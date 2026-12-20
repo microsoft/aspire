@@ -17,6 +17,30 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 {
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
+    public Task AzureStorageEmulator_WithExplicitStart_HealthyWhenReusingRunningContainer()
+    {
+        var firstRun = true;
+        return PersistentContainerTestHelpers.AssertResourceReusesContainerAsync(
+            testOutputHelper,
+            builder =>
+            {
+                var storage = builder.AddAzureStorage("storage")
+                    .RunAsEmulator(emulator => emulator.WithPersistentLifetime());
+
+                // Let the first AppHost start Azurite. The second discovers the running container
+                // without requesting another start, so its health check must work without a start event.
+                if (!firstRun)
+                {
+                    storage.WithExplicitStart();
+                }
+
+                firstRun = false;
+            },
+            "storage");
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnAzureStorageEmulatorForBlobsBlocksDependentResources()
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));

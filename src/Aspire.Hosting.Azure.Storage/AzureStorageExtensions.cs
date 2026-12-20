@@ -218,17 +218,18 @@ public static class AzureStorageExtensions
         QueueServiceClient? queueServiceClient = null;
 
         builder
-            .OnBeforeResourceStarted(async (storage, @event, ct) =>
+            .OnResourceEndpointsAllocated(async (storage, @event, ct) =>
             {
-                // The BlobServiceClient and QueueServiceClient are created before the health check is run.
-                // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string, so
-                // we use BeforeResourceStartedEvent
-
+                // A persistent emulator can already be running when the AppHost discovers it,
+                // so BeforeResourceStartedEvent may never fire. Both clients only need the
+                // allocated endpoints and must be available before health checks begin.
                 var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
-                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var blobConnectionString = await storage.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false)
+                    ?? throw new DistributedApplicationException($"The blob connection string for the '{storage.Name}' resource was null after endpoint allocation.");
                 blobServiceClient = CreateBlobServiceClient(blobConnectionString);
 
-                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
+                var queueConnectionString = await storage.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false)
+                    ?? throw new DistributedApplicationException($"The queue connection string for the '{storage.Name}' resource was null after endpoint allocation.");
                 queueServiceClient = CreateQueueServiceClient(queueConnectionString);
             })
             .OnResourceReady(async (storage, @event, ct) =>
