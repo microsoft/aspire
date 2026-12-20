@@ -951,6 +951,50 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
              .AppendContentAsFile(bicep, "bicep");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EventHandlerHubModuleProvisioningDependsOnOriginSelectedByExplicitDeployedUrl(bool sameProfile)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, step: "inspect");
+        builder.AddAzureContainerAppEnvironment("env");
+        var serviceA = builder.AddProject<ProjectA>("serviceA", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var serviceB = builder.AddProject<ProjectA>("serviceB", o => o.ExcludeLaunchProfile = true)
+            .WithHttpsEndpoint()
+            .WithExternalHttpEndpoints();
+        var frontDoorA = builder.AddAzureFrontDoor("frontdoora").WithOrigin(serviceA);
+        var frontDoorB = sameProfile ? frontDoorA.WithOrigin(serviceB) : builder.AddAzureFrontDoor("frontdoorb").WithOrigin(serviceB);
+        var hub = builder.AddAzureWebPubSub("wps1").AddHub("abc")
+            .AddEventHandler($"{serviceA.GetEndpoint("https")}/eventhandler/{{event}}");
+        serviceA.WithReference(hub);
+        serviceA.WithAnnotation(new AzureDeployedEndpointUrlAnnotation("https")
+        {
+            Url = frontDoorB.Resource.GetEndpointUrl(serviceB.Resource.Name)
+        });
+
+        IReadOnlyList<PipelineStep> steps = [];
+        builder.Pipeline.AddStep("inspect", _ => Task.CompletedTask);
+        builder.Pipeline.AddPipelineConfiguration(context =>
+        {
+            steps = context.Steps.ToArray();
+            return Task.CompletedTask;
+        });
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+        await app.Services.GetRequiredService<IDistributedApplicationPipeline>().ExecuteAsync(
+            new PipelineContext(app.Services.GetRequiredService<DistributedApplicationModel>(),
+                app.Services.GetRequiredService<DistributedApplicationExecutionContext>(), app.Services,
+                NullLogger.Instance, TestContext.Current.CancellationToken));
+
+        var hubStep = steps.Single(step => step.Name == "provision-abc");
+        Assert.Contains("provision-serviceA-containerapp", hubStep.DependsOnSteps);
+        Assert.Contains("provision-serviceB-containerapp", hubStep.DependsOnSteps);
+        Assert.Contains($"provision-{frontDoorB.Resource.Name}", hubStep.DependsOnSteps);
+    }
+
     private static HashSet<string> GetTransitiveDependencies(IReadOnlyList<PipelineStep> steps, PipelineStep step)
     {
         var stepsByName = steps.ToDictionary(s => s.Name);
