@@ -26,6 +26,7 @@ using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.Web;
@@ -884,15 +885,28 @@ public partial class MetricsTests : DashboardTestContext
 
         var metricsUrl = DashboardUrls.MetricsUrl();
         string[] selectedResources = restoreSelection ? ["api-1", "browser"] : [];
-        if (restoreSelection)
+        var navigated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<LocationChangedEventArgs> onNavigated = (_, _) => navigated.TrySetResult();
+        navigation.LocationChanged += onNavigated;
+        try
         {
-            metricsUrl = DashboardUrls.AddResourceSelection(metricsUrl, selectedResources);
-            navigation.NavigateTo(metricsUrl);
+            if (restoreSelection)
+            {
+                metricsUrl = DashboardUrls.AddResourceSelection(metricsUrl, selectedResources);
+                navigation.NavigateTo(metricsUrl);
+            }
+            else
+            {
+                await header.InvokeAsync(() => header.Find("#tab-Metrics").ClickAsync());
+            }
+
+            await navigated.Task.DefaultTimeout();
         }
-        else
+        finally
         {
-            await header.InvokeAsync(() => header.Find("#tab-Metrics").Click());
+            navigation.LocationChanged -= onNavigated;
         }
+
         Assert.Equal(metricsUrl, new Uri(navigation.Uri).PathAndQuery);
 
         // The test renderer has no router to replace the body on navigation.

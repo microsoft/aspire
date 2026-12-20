@@ -14,6 +14,7 @@ using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -151,9 +152,8 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         Assert.Equal(["api", "browser", "worker"], TelemetryNames());
         Assert.Equal(["api", "browser", "worker"], cut.Instance.GetSelectionPinResourceNames(null).Order());
 
-        await cut.InvokeAsync(() => cut.Find(".resource-pane [data-resource-name='api-1'] .resource-row-link")
-            .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand }));
-        cut.Render();
+        await RenderAfterNavigationAsync(cut, () => cut.InvokeAsync(() => cut.Find(".resource-pane [data-resource-name='api-1'] .resource-row-link")
+            .ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand })));
 
         Assert.Equal(["worker-1"], cut.Instance.SelectedResourceNames);
         Assert.Equal(["worker"], TelemetryNames());
@@ -181,8 +181,8 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
 
         await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
         var selector = clickGroup ? ".resource-pane .resource-tag-link" : ".resource-pane [data-resource-name='api-1'] .resource-row-link";
-        await cut.InvokeAsync(() => cut.Find(selector).ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand }));
-        cut.Render();
+        await RenderAfterNavigationAsync(cut, () => cut.InvokeAsync(() =>
+            cut.Find(selector).ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand })));
 
         Assert.Equal(["browser"], cut.Instance.SelectedResourceNames);
         Assert.Equal(["browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
@@ -212,9 +212,8 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
         Assert.Empty(cut.Instance.SelectedResourceNames);
 
         await cut.InvokeAsync(() => cut.Instance.ToggleStatusFilterAsync(HealthBucket.Running));
-        await cut.Instance.SelectGraphTagGroupAsync("Backend", new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand },
-            resources, showHiddenResources: false);
-        cut.Render();
+        await RenderAfterNavigationAsync(cut, () => cut.Instance.SelectGraphTagGroupAsync("Backend",
+            new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand }, resources, showHiddenResources: false));
 
         Assert.Equal(["worker-1", "browser"], cut.Instance.SelectedResourceNames);
         Assert.Equal(["browser", "worker"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name).Order());
@@ -284,6 +283,26 @@ public class ResourcesLayoutHomeTests : DashboardTestContext
                 body.OpenComponent<Components.Pages.Overview>(0);
                 body.CloseComponent();
             }));
+    }
+
+    private async Task RenderAfterNavigationAsync(IRenderedComponent<ResourcesLayout> cut, Func<Task> navigateAsync)
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var navigated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<LocationChangedEventArgs> onNavigated = (_, _) => navigated.TrySetResult();
+        navigation.LocationChanged += onNavigated;
+        try
+        {
+            await navigateAsync();
+            await navigated.Task.WaitAsync(DefaultWaitTimeout);
+        }
+        finally
+        {
+            navigation.LocationChanged -= onNavigated;
+        }
+
+        // Without a router, the layout needs a render to process the new location.
+        cut.Render();
     }
 
     [Fact]
