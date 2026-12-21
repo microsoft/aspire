@@ -315,10 +315,9 @@ internal static class CommandsConfigurationExtensions
 
             if (exitCode == 0)
             {
-                var replicaActions = replicaNames.ToDictionary(
-                    name => name,
-                    name => GetReplicaActionAfterRebuild(preRebuildStates.ContainsKey(name), preRebuildStates.GetValueOrDefault(name)),
-                    StringComparer.Ordinal);
+                var replicaActions = replicaNames
+                    .Select(name => (Name: name, Action: GetReplicaActionAfterRebuild(preRebuildStates.ContainsKey(name), preRebuildStates.GetValueOrDefault(name))))
+                    .ToArray();
 
                 // Restore first: the reported actions are based on the replicas' current states.
                 await RestoreStoppedReplicasAsync(resourceNotificationService, projectResource, replicaActions, preRebuildStates, postStopStates).ConfigureAwait(false);
@@ -372,11 +371,11 @@ internal static class CommandsConfigurationExtensions
     private static async Task RestoreStoppedReplicasAsync(
         ResourceNotificationService resourceNotificationService,
         IResource projectResource,
-        Dictionary<string, RebuildReplicaAction> replicaActions,
+        (string Name, RebuildReplicaAction Action)[] replicaActions,
         Dictionary<string, string?> preRebuildStates,
         Dictionary<string, string?> postStopStates)
     {
-        foreach (var (name, _) in replicaActions.Where(a => a.Value == RebuildReplicaAction.RestorePriorState))
+        foreach (var (name, _) in replicaActions.Where(r => r.Action == RebuildReplicaAction.RestorePriorState))
         {
             var restoredState = GetRestoredStateAfterRebuild(preRebuildStates[name]!, postStopStates.GetValueOrDefault(name));
             await resourceNotificationService.PublishUpdateAsync(projectResource, name,
@@ -388,13 +387,13 @@ internal static class CommandsConfigurationExtensions
     // actions that still match the replicas' current states are reported.
     private static RebuildReplicaAction[] GetReportedActions(
         ResourceNotificationService resourceNotificationService,
-        Dictionary<string, RebuildReplicaAction> replicaActions,
+        (string Name, RebuildReplicaAction Action)[] replicaActions,
         Dictionary<string, string?> preRebuildStates)
     {
-        return replicaActions.Select(a =>
+        return replicaActions.Select(r =>
         {
-            var currentState = resourceNotificationService.TryGetCurrentState(a.Key, out var evt) ? evt.Snapshot.State?.Text : null;
-            return GetReportedActionAfterRebuild(a.Value, preRebuildStates.GetValueOrDefault(a.Key), currentState);
+            var currentState = resourceNotificationService.TryGetCurrentState(r.Name, out var evt) ? evt.Snapshot.State?.Text : null;
+            return GetReportedActionAfterRebuild(r.Action, preRebuildStates.GetValueOrDefault(r.Name), currentState);
         }).ToArray();
     }
 
@@ -402,10 +401,10 @@ internal static class CommandsConfigurationExtensions
         ApplicationOrchestrator orchestrator,
         ResourceNotificationService resourceNotificationService,
         IResource projectResource,
-        Dictionary<string, RebuildReplicaAction> replicaActions,
+        (string Name, RebuildReplicaAction Action)[] replicaActions,
         CancellationToken cancellationToken)
     {
-        foreach (var (name, _) in replicaActions.Where(a => a.Value == RebuildReplicaAction.Restart))
+        foreach (var (name, _) in replicaActions.Where(r => r.Action == RebuildReplicaAction.Restart))
         {
             await resourceNotificationService.PublishUpdateAsync(projectResource, name, s => s with
             {
@@ -524,11 +523,8 @@ internal static class CommandsConfigurationExtensions
     }
 
     // True when every replica stays stopped after the rebuild.
-    internal static bool RemainsStoppedAfterRebuild(IEnumerable<RebuildReplicaAction> replicaActions)
-    {
-        var actions = replicaActions.ToHashSet();
-        return actions.Count == 1 && actions.Contains(RebuildReplicaAction.RestorePriorState);
-    }
+    internal static bool RemainsStoppedAfterRebuild(IReadOnlyCollection<RebuildReplicaAction> replicaActions) =>
+        replicaActions.Count > 0 && replicaActions.All(action => action == RebuildReplicaAction.RestorePriorState);
 
     // Prefer the stopped state a replica reached after being stopped for the rebuild over a transient
     // pre-rebuild state such as Stopping.
