@@ -1153,7 +1153,7 @@ internal sealed class TestPromptBackchannel : IAppHostCliBackchannel
     }
 
     // Default implementations for other interface methods
-    public Task RequestStopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<bool> RequestStopAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     public Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task NotifyAppHostReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
