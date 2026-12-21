@@ -291,6 +291,30 @@ public class ResourceCommandAnnotationTests
     }
 
     [Theory]
+    // Stopped by the rebuild. The DCP watcher can publish the terminal state late.
+    [InlineData("Running", "Finished", true)]
+    [InlineData("Running", "Stopping", true)]
+    [InlineData("Running", "Running", true)]
+    [InlineData(null, "Finished", true)]
+    // Already stopped.
+    [InlineData("Finished", "Finished", true)]
+    [InlineData("NotStarted", "NotStarted", true)]
+    [InlineData("Building", "Building", true)]
+    // Started while its siblings were being stopped.
+    [InlineData("Finished", "Starting", false)]
+    [InlineData("Finished", "Running", false)]
+    [InlineData("NotStarted", "Running", false)]
+    [InlineData("Finished", null, false)]
+    // Waiting for startup.
+    [InlineData("Finished", "Waiting", false)]
+    [InlineData("Running", "Waiting", false)]
+    [InlineData("Running", "UnresolvedParameters", false)]
+    public void ShouldShowBuilding_KeepsStateOfReplicasThatStarted(string? preRebuildState, string? currentState, bool expected)
+    {
+        Assert.Equal(expected, CommandsConfigurationExtensions.ShouldShowBuilding(preRebuildState, currentState));
+    }
+
+    [Theory]
     [InlineData("RestorePriorState", "Finished", "Finished", "RestorePriorState")]
     [InlineData("RestorePriorState", "Finished", "Terminated", "RestorePriorState")]
     [InlineData("RestorePriorState", "Finished", "NotStarted", "RestorePriorState")]

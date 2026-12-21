@@ -224,8 +224,6 @@ internal static class CommandsConfigurationExtensions
 
         await Task.WhenAll(replicasToStop.Select(name => orchestrator.StopResourceAsync(name, cancellationToken))).ConfigureAwait(false);
 
-        // Keep startup-waiting replicas unchanged: leaving Waiting would unblock dependency checks,
-        // and replacing UnresolvedParameters would discard the state restored when the parameter resolves.
         // The state each replica reached after stopping is captured in the same update that replaces it with
         // Building, so a terminal state published concurrently by the DCP watcher (e.g. Finished after Stopping)
         // is the one later restored.
@@ -235,9 +233,9 @@ internal static class CommandsConfigurationExtensions
             await resourceNotificationService.PublishUpdateAsync(projectResource, name, s =>
             {
                 postStopStates[name] = s.State?.Text;
-                return IsWaitingForStartup(s.State?.Text)
-                    ? s
-                    : s with { State = new ResourceStateSnapshot(KnownResourceStates.Building, KnownResourceStateStyles.Info) };
+                return ShouldShowBuilding(preRebuildStates[name], s.State?.Text)
+                    ? s with { State = new ResourceStateSnapshot(KnownResourceStates.Building, KnownResourceStateStyles.Info) }
+                    : s;
             }).ConfigureAwait(false);
         }
 
@@ -320,7 +318,7 @@ internal static class CommandsConfigurationExtensions
                     LogBuildInformation(mainLogger, buildOutput, message);
                 }
 
-                await RestartReplicasAsync(orchestrator, resourceNotificationService, projectResource, replicaActions, cancellationToken).ConfigureAwait(false);
+                await RestartReplicasAsync(orchestrator, resourceNotificationService, projectResource, replicaActions, postStopStates, cancellationToken).ConfigureAwait(false);
 
                 var successMessageFormat = RemainsStoppedAfterRebuild(reportedActions)
                     ? CommandStrings.ResourceRebuiltRemainsStopped
@@ -391,6 +389,7 @@ internal static class CommandsConfigurationExtensions
         ResourceNotificationService resourceNotificationService,
         IResource projectResource,
         (string Name, RebuildReplicaAction Action)[] replicaActions,
+        Dictionary<string, string?> postStopStates,
         CancellationToken cancellationToken)
     {
         foreach (var (name, _) in replicaActions.Where(r => r.Action == RebuildReplicaAction.Restart))
@@ -407,6 +406,10 @@ internal static class CommandsConfigurationExtensions
             if (!isWaiting)
             {
                 await orchestrator.StartResourceAsync(name, cancellationToken).ConfigureAwait(false);
+
+                // The replica is no longer stopped for the rebuild. If restarting a sibling fails, this one keeps its
+                // state, even if it has already exited.
+                postStopStates.Remove(name);
             }
         }
     }
@@ -450,6 +453,13 @@ internal static class CommandsConfigurationExtensions
         !(HasNoProcess(preRebuildState)
             || preRebuildState == KnownResourceStates.Building
             || IsWaitingForStartup(preRebuildState));
+
+    // Keeps startup-waiting replicas unchanged: leaving Waiting would unblock dependency checks, and replacing
+    // UnresolvedParameters would discard the state restored when the parameter resolves. Also keeps a replica that the
+    // rebuild didn't stop, but that was started while its siblings were being stopped.
+    internal static bool ShouldShowBuilding(string? preRebuildState, string? currentState) =>
+        !IsWaitingForStartup(currentState)
+        && (IsActiveForRebuild(preRebuildState) || !IsActiveForRebuild(currentState));
 
     // States of a replica that has no process. Terminated (killed by DCP) is passed through from DCP and isn't in
     // KnownResourceStates.TerminalStates. Unknown isn't listed: DCP lost track of the process, so it may still run.
