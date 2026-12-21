@@ -141,23 +141,32 @@ public static class YarpResourceExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configurationBuilder);
 
-        if (!builder.Resource.TryGetLastAnnotation<HostedYarpConfigurationAnnotation>(out var configuration))
+        var annotations = builder.Resource.Annotations;
+        lock (annotations)
         {
-            configuration = new HostedYarpConfigurationAnnotation();
-            // Later calls append to the same configuration so route IDs remain unique.
-            builder.WithAnnotation(configuration).WithEnvironment(context =>
-                YarpEnvConfigGenerator.PopulateEnvVariables(context.EnvironmentVariables, configuration.Routes, configuration.Clusters));
-
-            // A .NET project already has a language icon. Replace the default while preserving
-            // a custom icon configured on the gateway.
-            if (!builder.Resource.TryGetLastAnnotation<ResourceIconAnnotation>(out var icon) ||
-                (icon.IconVariant == IconVariant.Filled && icon.IconName is "CodeCsRectangle" or "CodeFsRectangle" or "CodeVbRectangle"))
+            if (!builder.Resource.TryGetLastAnnotation<HostedYarpConfigurationAnnotation>(out var configuration))
             {
-                builder.WithIconName(YarpIconName);
-            }
-        }
+                configuration = new HostedYarpConfigurationAnnotation();
+                // Later calls append to the same configuration so IDs remain unique.
+                builder.WithAnnotation(configuration).WithEnvironment(context =>
+                {
+                    lock (annotations)
+                    {
+                        configuration.PopulateEnvironment(context.EnvironmentVariables);
+                    }
+                });
 
-        configurationBuilder(new YarpConfigurationBuilder(builder, configuration.Routes, configuration.Clusters, HostedYarpConfigurationPrefix));
+                // A .NET project already has a language icon. Replace the default while preserving
+                // a custom icon configured on the gateway.
+                if (!builder.Resource.TryGetLastAnnotation<ResourceIconAnnotation>(out var icon) ||
+                    (icon.IconVariant == IconVariant.Filled && icon.IconName is "CodeCsRectangle" or "CodeFsRectangle" or "CodeVbRectangle"))
+                {
+                    builder.WithIconName(YarpIconName);
+                }
+            }
+
+            configurationBuilder(new YarpConfigurationBuilder(builder, configuration.Routes, configuration.Clusters, HostedYarpConfigurationPrefix));
+        }
 
         return builder;
     }
@@ -318,10 +327,36 @@ public static class YarpResourceExtensions
         return imageName;
     }
 
+    private static void PopulateYarpEnvironment(Dictionary<string, object> environmentVariables, List<YarpRoute> routes, List<YarpCluster> clusters)
+    {
+        var generated = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        YarpEnvConfigGenerator.PopulateEnvVariables(generated, routes, clusters);
+
+        foreach (var pair in generated)
+        {
+            environmentVariables[pair.Key] = pair.Value;
+        }
+    }
+
     private sealed class HostedYarpConfigurationAnnotation : IResourceAnnotation
     {
         public List<YarpRoute> Routes { get; } = [];
 
         public List<YarpCluster> Clusters { get; } = [];
+
+        public void PopulateEnvironment(Dictionary<string, object> environmentVariables)
+        {
+            // The flattener can otherwise merge duplicate clusters with non-overlapping settings.
+            var clusterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var cluster in Clusters)
+            {
+                if (!clusterIds.Add(cluster.ClusterConfig.ClusterId))
+                {
+                    throw new InvalidOperationException($"Duplicate YARP cluster ID '{cluster.ClusterConfig.ClusterId}'.");
+                }
+            }
+
+            PopulateYarpEnvironment(environmentVariables, Routes, Clusters);
+        }
     }
 }

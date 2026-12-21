@@ -28,7 +28,7 @@ internal sealed class YarpConfigurationBuilder(
     /// <inheritdoc/>
     public YarpCluster AddCluster(EndpointReference endpoint)
     {
-        var cluster = AddClusterCore(new YarpCluster(endpoint));
+        var cluster = AddClusterCore(new YarpCluster(endpoint), generatedFromResource: true);
         parent.WithReference(endpoint);
         return cluster;
     }
@@ -36,7 +36,7 @@ internal sealed class YarpConfigurationBuilder(
     /// <inheritdoc/>
     public YarpCluster AddCluster(IResourceBuilder<IResourceWithServiceDiscovery> resource)
     {
-        var cluster = AddClusterCore(new YarpCluster(resource.Resource));
+        var cluster = AddClusterCore(new YarpCluster(resource.Resource), generatedFromResource: true);
         parent.WithReference(resource);
         return cluster;
     }
@@ -44,7 +44,7 @@ internal sealed class YarpConfigurationBuilder(
     /// <inheritdoc/>
     public YarpCluster AddCluster(IResourceBuilder<ExternalServiceResource> externalService)
     {
-        var cluster = AddClusterCore(new YarpCluster(externalService.Resource));
+        var cluster = AddClusterCore(new YarpCluster(externalService.Resource), generatedFromResource: true);
         parent.WithReference(externalService);
         return cluster;
     }
@@ -71,7 +71,7 @@ internal sealed class YarpConfigurationBuilder(
             }
         }
 
-        return AddClusterCore(new YarpCluster(clusterName, destinations));
+        return AddClusterCore(new YarpCluster(clusterName, destinations), generatedFromResource: false);
     }
 
     internal YarpRoute AddRoute(string path, object destination)
@@ -80,11 +80,16 @@ internal sealed class YarpConfigurationBuilder(
         return AddRoute(path, cluster);
     }
 
-    private YarpCluster AddClusterCore(YarpCluster cluster)
+    private YarpCluster AddClusterCore(YarpCluster cluster, bool generatedFromResource)
     {
         if (configurationPrefix.Length > 0)
         {
-            cluster.Configure(config => config with { ClusterId = configurationPrefix + config.ClusterId });
+            // Named clusters use the cluster_ prefix. Keep generated resource IDs disjoint
+            // and assign one per cluster, not per target or route.
+            var clusterId = generatedFromResource
+                ? $"{configurationPrefix}resource_cluster{clusters.Count}"
+                : configurationPrefix + cluster.ClusterConfig.ClusterId;
+            cluster.Configure(config => config with { ClusterId = clusterId });
         }
 
         clusters.Add(cluster);
