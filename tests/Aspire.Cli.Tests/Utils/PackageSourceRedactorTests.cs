@@ -95,6 +95,12 @@ public class PackageSourceRedactorTests
         "Source: \"https://feed.example.com/v3/index.json?token=dummy#section\"",
         "Source: \"https://feed.example.com/v3/index.json\"")]
     [InlineData(
+        "Source (\"https://feed.example.com/feed?token=dummy;/example/value\").",
+        "Source (\"https://feed.example.com/feed\").")]
+    [InlineData(
+        "Source: \"https://feed.example.com/feed#dummy,./example/value\".",
+        "Source: \"https://feed.example.com/feed\".")]
+    [InlineData(
         "Source: \"https://user:dummy'password@feed.example.com/v3/index.json\"",
         "Source: \"https://***@feed.example.com/v3/index.json\"")]
     [InlineData(
@@ -103,6 +109,15 @@ public class PackageSourceRedactorTests
     [InlineData(
         "Feeds: 'https://first.example.com/feed?token=dummy','https://user:dummy'password@second.example.com/feed'",
         "Feeds: 'https://first.example.com/feed','https://***@second.example.com/feed'")]
+    [InlineData(
+        "Feeds: 'https://user:dummy'.password@first.example.com/feed?token=dummy,https://example.com/value';'https://second.example.com/feed#section'",
+        "Feeds: 'https://***@first.example.com/feed';'https://second.example.com/feed'")]
+    [InlineData(
+        @"Feeds: 'https://feed.example.com/feed#dummy;C:\example\value';/local/packages",
+        "Feeds: 'https://feed.example.com/feed';/local/packages")]
+    [InlineData(
+        "Source: 'https://user:dummy@alias'.suffix@feed.example.com/feed'",
+        "Source: '<unparseable http source>'")]
     [InlineData(
         "Feeds:\n  http://first.example.com/feed?token=dummy\n  https://second.example.com/feed#section",
         "Feeds:\n  http://first.example.com/feed\n  https://second.example.com/feed")]

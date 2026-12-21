@@ -108,16 +108,26 @@ internal static partial class PackageSourceRedactor
 
         return DiagnosticUrlRegex().Replace(value, static match =>
         {
+            var quotedSource = match.Groups["quoted"];
+            if (quotedSource.Success)
+            {
+                return $"{match.Value[0]}{RedactForDisplay(quotedSource.Value)}{match.Value[^1]}";
+            }
+
             // Preserve ordinary diagnostic punctuation after a URL, such as (https://host/feed).
             var source = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', '}', '\'');
             return RedactForDisplay(source) + match.Value[source.Length..];
         });
     }
 
-    // Diagnostics can contain quoted URLs or source lists such as https://host/feed;'https://other/feed'.
-    // Apostrophes may also occur inside a URL's credentials, so only trim them at its end.
-    // Preserve separators before another HTTP source or a recognizable local feed path.
-    [GeneratedRegex("""https?://(?:[^\s"<>;,]|[;,](?!['"]?(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // Inside quotes, punctuation followed by a path still belongs to the URL, as in "https://host/feed?key=value;/path".
+    // In a single-quoted URL, consume any user info first so an apostrophe in it cannot close the quote.
+    // Outside quotes, preserve separators before the next source, as in https://host/feed;'https://other/feed'.
+    [GeneratedRegex("""
+        "(?<quoted>https?://[^\s"<>]+)"
+        | '(?<quoted>https?://(?:[^\s"<>/?#]+@)?[^\s"<>]+?)'(?=$|[\s"'<>.,;:!?)\]}])
+        | https?://(?:[^\s"<>;,]|[;,](?!['"]?(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+
+        """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex DiagnosticUrlRegex();
 
     private static IEnumerable<(string Spelling, string Replacement)> GetDiagnosticReplacements(string source)
