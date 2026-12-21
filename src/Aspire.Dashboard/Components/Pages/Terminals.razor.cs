@@ -119,6 +119,13 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
 
     protected override async Task OnParametersSetAsync()
     {
+        // Blazor still calls OnParametersSetAsync after OnInitializedAsync swallows cancellation from disposal.
+        // DisposeAsync already unsubscribed, so subscribing now would leave the disposed page attached to the layout.
+        if (_disposed)
+        {
+            return;
+        }
+
         if (!ReferenceEquals(_subscribedLayout, ResourcesLayout))
         {
             _subscribedLayout?.ResourcesChanged -= OnLayoutResourcesChanged;
@@ -126,7 +133,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             _subscribedLayout?.ResourcesChanged += OnLayoutResourcesChanged;
         }
 
-        if (_disposed || _redirected || _resources is null)
+        if (_redirected || _resources is null)
         {
             return;
         }

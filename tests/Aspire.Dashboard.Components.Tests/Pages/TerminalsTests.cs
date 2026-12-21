@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Reflection;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Layout;
@@ -375,6 +376,40 @@ public class TerminalsTests : DashboardTestContext
         Assert.Empty(cut.FindComponents<TerminalView>());
         Assert.Equal("http://localhost/terminals/resource/shell", Services.GetRequiredService<NavigationManager>().Uri);
         Assert.Empty(client.ClosedTerminals);
+    }
+
+    [Fact]
+    public async Task ModernLayout_DisposalDuringInitialization_DoesNotSubscribeToLayout()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")),
+            services => services.AddSingleton<ISessionStorage>(new TestSessionStorage
+            {
+                OnGetTaskAsync = async _ =>
+                {
+                    await pending.Task;
+                    return (false, null);
+                }
+            }));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.TerminalsUrl("shell"));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
+            builder.CloseComponent();
+        }));
+        var page = cut.FindComponent<Terminals>();
+        var renderCount = page.RenderCount;
+
+        await cut.InvokeAsync(() => page.Instance.DisposeAsync().AsTask());
+        pending.SetResult();
+        page.WaitForState(() => page.RenderCount > renderCount);
+
+        // A disposed page must not stay subscribed, or the layout keeps it alive and keeps calling its handler.
+        var handlers = (typeof(ResourcesLayout).GetField(nameof(ResourcesLayout.ResourcesChanged), BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(cut.Instance) as Action)?.GetInvocationList() ?? [];
+        Assert.All(handlers, handler => Assert.NotSame(page.Instance, handler.Target));
     }
 
     [Fact]
