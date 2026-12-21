@@ -3,6 +3,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Yarp;
+using Yarp.ReverseProxy.Configuration;
 
 namespace Aspire.Hosting;
 
@@ -10,43 +11,46 @@ internal sealed class YarpConfigurationBuilder(
     IResourceBuilder<IResourceWithEnvironment> parent,
     List<YarpRoute> routes,
     List<YarpCluster> clusters,
-    string configurationPrefix) : IYarpConfigurationBuilder
+    string configurationPrefix,
+    object? syncRoot = null) : IYarpConfigurationBuilder
 {
     /// <inheritdoc/>
     public YarpRoute AddRoute(string path, YarpCluster cluster)
     {
-        var routeId = $"{configurationPrefix}route{routes.Count}";
-        var route = new YarpRoute(cluster, routeId);
-        if (path != null)
+        if (syncRoot is null)
         {
-            route.WithMatchPath(path);
+            return AddRouteCore();
         }
-        routes.Add(route);
-        return route;
+
+        lock (syncRoot)
+        {
+            return AddRouteCore();
+        }
+
+        YarpRoute AddRouteCore()
+        {
+            var route = new YarpRoute(cluster, $"{configurationPrefix}route{routes.Count}", path, syncRoot);
+            routes.Add(route);
+            return route;
+        }
     }
 
     /// <inheritdoc/>
-    public YarpCluster AddCluster(EndpointReference endpoint)
-    {
-        var cluster = AddClusterCore(new YarpCluster(endpoint), generatedFromResource: true);
-        parent.WithReference(endpoint);
-        return cluster;
-    }
+    public YarpCluster AddCluster(EndpointReference endpoint) =>
+        AddClusterCore(endpoint.Resource.Name, [endpoint], "resource_cluster", () => parent.WithReference(endpoint));
 
     /// <inheritdoc/>
     public YarpCluster AddCluster(IResourceBuilder<IResourceWithServiceDiscovery> resource)
     {
-        var cluster = AddClusterCore(new YarpCluster(resource.Resource), generatedFromResource: true);
-        parent.WithReference(resource);
-        return cluster;
+        var target = resource.Resource;
+        return AddClusterCore(target.Name, [target], "resource_cluster", () => parent.WithReference(resource));
     }
 
     /// <inheritdoc/>
     public YarpCluster AddCluster(IResourceBuilder<ExternalServiceResource> externalService)
     {
-        var cluster = AddClusterCore(new YarpCluster(externalService.Resource), generatedFromResource: true);
-        parent.WithReference(externalService);
-        return cluster;
+        var target = externalService.Resource;
+        return AddClusterCore(target.Name, [target], "resource_cluster", () => parent.WithReference(externalService));
     }
 
     /// <inheritdoc/>
@@ -60,8 +64,9 @@ internal sealed class YarpConfigurationBuilder(
             throw new ArgumentException("At least one destination must be provided.", nameof(destinations));
         }
 
-        // Validate that each destination is a supported type
-        foreach (var dest in destinations)
+        // Project callbacks can overlap on different threads, so the builder must own its collections.
+        var targets = syncRoot is null ? destinations : destinations.ToArray();
+        foreach (var dest in targets)
         {
             if (dest is not (IValueProvider or string or Uri))
             {
@@ -71,28 +76,72 @@ internal sealed class YarpConfigurationBuilder(
             }
         }
 
-        return AddClusterCore(new YarpCluster(clusterName, destinations), generatedFromResource: false);
+        return AddClusterCore(clusterName, targets);
     }
 
-    internal YarpRoute AddRoute(string path, object destination)
+    internal YarpRoute AddRoute(string path, string destination)
     {
-        var cluster = AddCluster(YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(path, destination.ToString()!), [destination]);
+        var cluster = syncRoot is null
+            ? AddCluster(YarpConfigurationBuilderHelpers.CreateSyntheticClusterName(path, destination), [destination])
+            : AddClusterCore(null, [destination], "destination_cluster");
         return AddRoute(path, cluster);
     }
 
-    private YarpCluster AddClusterCore(YarpCluster cluster, bool generatedFromResource)
+    internal (List<YarpRoute> Routes, List<YarpCluster> Clusters) GetSnapshot()
     {
-        if (configurationPrefix.Length > 0)
+        RouteConfig[] routeConfigs;
+        (ClusterConfig Config, object[] Targets)[] clusterConfigs;
+        lock (syncRoot ?? throw new InvalidOperationException("Snapshots are only supported for project-hosted YARP."))
         {
-            // Named clusters use the cluster_ prefix. Keep generated resource IDs disjoint
-            // and assign one per cluster, not per target or route.
-            var clusterId = generatedFromResource
-                ? $"{configurationPrefix}resource_cluster{clusters.Count}"
-                : configurationPrefix + cluster.ClusterConfig.ClusterId;
-            cluster.Configure(config => config with { ClusterId = clusterId });
+            routeConfigs = [.. routes.Select(route => route.RouteConfig)];
+            clusterConfigs = [.. clusters.Select(cluster => (cluster.ClusterConfig, cluster.TargetSources))];
         }
 
-        clusters.Add(cluster);
-        return cluster;
+        // Published project configs are replaced, not edited in place, so their collections can be copied outside the lock.
+        return (routeConfigs.Select(config => new YarpRoute(CopyRoute(config))).ToList(),
+            clusterConfigs.Select(cluster => new YarpCluster(CopyCluster(cluster.Config), [.. cluster.Targets])).ToList());
+    }
+
+    internal static IReadOnlyDictionary<string, string>? CopyMetadata(IReadOnlyDictionary<string, string>? metadata) =>
+        metadata is null ? null : new Dictionary<string, string>(metadata, StringComparer.Ordinal);
+
+    private static RouteConfig CopyRoute(RouteConfig config) => config with
+    {
+        Match = YarpRouteExtensions.CopyMatch(config.Match),
+        Metadata = CopyMetadata(config.Metadata),
+        Transforms = YarpRouteExtensions.CopyTransforms(config.Transforms),
+    };
+
+    private static ClusterConfig CopyCluster(ClusterConfig config) => config with
+    {
+        Metadata = CopyMetadata(config.Metadata),
+        Destinations = config.Destinations?.ToDictionary(
+            pair => pair.Key,
+            pair => pair.Value with { Metadata = CopyMetadata(pair.Value.Metadata) },
+            StringComparer.OrdinalIgnoreCase),
+    };
+
+    private YarpCluster AddClusterCore(string? name, object[] targets, string? generatedIdPrefix = null, Action? addReference = null)
+    {
+        if (syncRoot is null)
+        {
+            return AddCluster();
+        }
+
+        lock (syncRoot)
+        {
+            return AddCluster();
+        }
+
+        YarpCluster AddCluster()
+        {
+            var clusterId = syncRoot is not null && generatedIdPrefix is not null
+                ? $"{configurationPrefix}{generatedIdPrefix}{clusters.Count}"
+                : $"{configurationPrefix}cluster_{name}";
+            var cluster = new YarpCluster(clusterId, targets, syncRoot);
+            clusters.Add(cluster);
+            addReference?.Invoke();
+            return cluster;
+        }
     }
 }

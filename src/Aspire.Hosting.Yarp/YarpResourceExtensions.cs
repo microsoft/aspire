@@ -126,7 +126,7 @@ public static class YarpResourceExtensions
     /// The application must load the <c>ReverseProxy</c> configuration section. For destinations
     /// that reference Aspire resources, register YARP's service discovery destination resolver.
     /// Generated route and cluster IDs use the <c>aspire_</c> prefix.
-    /// <code>
+    /// <code language="csharp">
     /// var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj");
     /// builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
     ///     .WithYarp(yarp =&gt; yarp.AddRoute("/api/{**catchall}", backend));
@@ -141,20 +141,14 @@ public static class YarpResourceExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configurationBuilder);
 
+        YarpConfigurationBuilder configBuilder;
         var annotations = builder.Resource.Annotations;
         lock (annotations)
         {
             if (!builder.Resource.TryGetLastAnnotation<HostedYarpConfigurationAnnotation>(out var configuration))
             {
-                configuration = new HostedYarpConfigurationAnnotation();
-                // Later calls append to the same configuration so IDs remain unique.
-                builder.WithAnnotation(configuration).WithEnvironment(context =>
-                {
-                    lock (annotations)
-                    {
-                        configuration.PopulateEnvironment(context.EnvironmentVariables);
-                    }
-                });
+                configuration = new HostedYarpConfigurationAnnotation(new YarpConfigurationBuilder(builder, [], [], HostedYarpConfigurationPrefix, annotations));
+                builder.WithAnnotation(configuration).WithEnvironment(context => configuration.PopulateEnvironment(context.EnvironmentVariables));
 
                 // A .NET project already has a language icon. Replace the default while preserving
                 // a custom icon configured on the gateway.
@@ -165,9 +159,11 @@ public static class YarpResourceExtensions
                 }
             }
 
-            configurationBuilder(new YarpConfigurationBuilder(builder, configuration.Routes, configuration.Clusters, HostedYarpConfigurationPrefix));
+            configBuilder = configuration.Builder;
         }
 
+        // A guest callback can call WithYarp again from another thread.
+        configurationBuilder(configBuilder);
         return builder;
     }
 
@@ -327,28 +323,18 @@ public static class YarpResourceExtensions
         return imageName;
     }
 
-    private static void PopulateYarpEnvironment(Dictionary<string, object> environmentVariables, List<YarpRoute> routes, List<YarpCluster> clusters)
+    private sealed class HostedYarpConfigurationAnnotation(YarpConfigurationBuilder builder) : IResourceAnnotation
     {
-        var generated = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        YarpEnvConfigGenerator.PopulateEnvVariables(generated, routes, clusters);
-
-        foreach (var pair in generated)
-        {
-            environmentVariables[pair.Key] = pair.Value;
-        }
-    }
-
-    private sealed class HostedYarpConfigurationAnnotation : IResourceAnnotation
-    {
-        public List<YarpRoute> Routes { get; } = [];
-
-        public List<YarpCluster> Clusters { get; } = [];
+        public YarpConfigurationBuilder Builder { get; } = builder;
 
         public void PopulateEnvironment(Dictionary<string, object> environmentVariables)
         {
+            // Resolve targets and flatten the captured configuration outside the builder lock.
+            var (routes, clusters) = Builder.GetSnapshot();
+
             // The flattener can otherwise merge duplicate clusters with non-overlapping settings.
             var clusterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var cluster in Clusters)
+            foreach (var cluster in clusters)
             {
                 if (!clusterIds.Add(cluster.ClusterConfig.ClusterId))
                 {
@@ -356,7 +342,13 @@ public static class YarpResourceExtensions
                 }
             }
 
-            PopulateYarpEnvironment(environmentVariables, Routes, Clusters);
+            var generated = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            YarpEnvConfigGenerator.PopulateEnvVariables(generated, routes, clusters);
+
+            foreach (var pair in generated)
+            {
+                environmentVariables[pair.Key] = pair.Value;
+            }
         }
     }
 }
