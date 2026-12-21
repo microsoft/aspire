@@ -89,6 +89,12 @@ public partial class ResourcePaneFilter
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
 
+    private bool IsStatePresetActive(FilterGroup group) => HasStatePreset && group.Id == "states";
+
+    private bool? GetAllState(FilterGroup group, int selectedCount, int optionCount) =>
+        // A live preset still filters future states even when it matches every state currently listed.
+        selectedCount == optionCount ? (IsStatePresetActive(group) ? null : true) : selectedCount == 0 ? false : null;
+
     private void TogglePopover() => _isOpen = !_isOpen;
 
     private async Task FocusButtonAsync()
@@ -144,7 +150,7 @@ public partial class ResourcePaneFilter
 
     private async Task SetAllAsync(FilterGroup group, bool isVisible)
     {
-        await SetGroupAsync(group, isVisible);
+        await SetGroupAsync(group, isVisible || IsStatePresetActive(group));
         await OnChanged.InvokeAsync();
     }
 

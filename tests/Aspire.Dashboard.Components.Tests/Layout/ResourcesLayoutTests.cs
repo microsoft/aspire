@@ -3010,6 +3010,48 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(["api", "worker"], cut.FindAll(".resource-tag-group .resource-row-name").Select(n => n.TextContent.Trim()));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FilterPopover_StateAllClearsOverviewPreset(bool allStatesMatch)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api-service", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("worker-service", state: allStatesMatch ? KnownResourceState.Running : KnownResourceState.FailedToStart),
+                ModelTestHelpers.CreateResource("cache", state: KnownResourceState.Running)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[data-resource-name]").Count));
+
+        var search = cut.FindComponent<FluentTextInput>();
+        await search.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("service"));
+        await cut.Instance.ToggleOverviewStatusFilterAsync(HealthBucket.Running);
+        cut.WaitForAssertion(() => Assert.Equal(allStatesMatch ? ["api-service", "worker-service"] : ["api-service"], GetResourceNames()));
+
+        var filter = OpenFilter(cut);
+        var all = GetFilterCheckboxes(filter, "states")[0];
+        Assert.Null(all.Instance.CheckState);
+        await all.Find("fluent-checkbox").ChangeAsync(new ChangeEventArgs());
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.OverviewStatusFilter);
+            Assert.True(all.Instance.CheckState);
+            Assert.Equal(["api-service", "worker-service"], GetResourceNames());
+        });
+
+        await all.Find("fluent-checkbox").ChangeAsync(new ChangeEventArgs());
+        cut.WaitForAssertion(() => Assert.Empty(GetResourceNames()));
+
+        IEnumerable<string?> GetResourceNames() =>
+            cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order(StringComparer.Ordinal);
+    }
+
     [Fact]
     public async Task FilterPopover_ResetShowsEveryValueAgain()
     {

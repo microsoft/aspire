@@ -44,7 +44,7 @@
             var optionCount = options.Count + trailingOptions.Count;
             var selectedCount = options.Count(pair => pair.Value) + trailingOptions.Count(option => option.IsVisible());
             var isExpanded = IsExpanded(group, options);
-            var allState = selectedCount == optionCount ? true : selectedCount == 0 ? false : (bool?)null;
+            var allState = GetAllState(group, selectedCount, optionCount);
 
             <section class="resource-filter-group" @key="group.Id">
                 <button type="button"
@@ -52,7 +52,7 @@
                         aria-expanded="@(isExpanded ? "true" : "false")"
                         @onclick="@(() => ToggleGroup(group.Id, isExpanded))">
                     <span class="resource-filter-group-name">@group.Header</span>
-                    @if (allState != true)
+                    @if (selectedCount != optionCount)
                     {
                         @* Only a group that filters something says so. A group that shows everything stays quiet. *@
                         <span class="resource-filter-group-summary" data-tooltip="@($"{selectedCount}/{optionCount}")">@selectedCount/@optionCount</span>

@@ -26,7 +26,8 @@ Both non-zero states have a red status dot in the resource list; plain **Exited*
 **RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that
 need a value). Unread error logs do not affect status counts.
 Select the count again or select **(All)** under **State** to clear the state filter without
-changing your search or other filters. Counts can also be activated with Enter or Space.
+changing your search or other filters. **(All)** clears an active status preset even if every
+listed state is already checked. Counts can also be activated with Enter or Space.
 
 ## Grouping resources
 
