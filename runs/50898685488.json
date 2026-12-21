@@ -1,0 +1,54 @@
+{
+  "run_id": 50898685488,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50898685488",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-21T21:42:41Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23136,
+    "title": "Omit unset fields from generated Java DTO toMap()",
+    "author": "pcbeingused33",
+    "state": "closed",
+    "head_branch": "fix/java-dto-null-fields",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23136",
+    "merged_at": "2026-12-21T21:04:13Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "0d7c76ed8c0a004b5ac03f57bb9c7f0f75aefabd",
+    "failed_sha": "d076aa376dee8365e157c37083aa46fb7cd6874c",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "d076aa376dee8365e157c37083aa46fb7cd6874c",
+        "message": "Omit unset fields from generated Java DTO toMap() (#23136) ## Description Fixes #22948 Generated Java DTOs wrote every field in `toMap()`, so an unset list, map or other reference field was sent as an explicit `null`. The host deserializes DTOs with `JsonObjectCreationHandling.Replace`, so that `null` replaced the C# property initializer (for example `= []`), and integrations iterating those lists threw `NullReferenceException`. `AtsJavaCodeGenerator` now only puts reference-typed fields (includ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d076aa376dee8365e157c37083aa46fb7cd6874c",
+        "pull_request": {
+          "number": 23136,
+          "title": "Omit unset fields from generated Java DTO toMap()",
+          "url": "https://github.com/microsoft/aspire/pull/23136",
+          "merged_at": "2026-12-21T21:04:13Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, browser-debugger)",
+      "id": 157122125084,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50898685488/job/157122125084",
+      "classification": "transient-infra",
+      "reason": "Blazor WASM workspace build failed with a missing obj pdb during asset materialization, so the resource never reached Running; unrelated to the triggering Java DTO change",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "vscode-e2e-windows-blazor-wasm-asset-materialization-missing-file"
+  ]
+}

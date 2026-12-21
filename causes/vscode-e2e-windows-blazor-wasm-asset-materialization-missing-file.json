@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-windows-blazor-wasm-asset-materialization-missing-file",
+  "type": "infra-failure",
+  "title": "VS Code extension E2E (Windows) Blazor workspace build fails with missing source file during WASM framework asset materialization, so resource never runs",
+  "error_pattern": "does not exist for framework asset materialization.",
+  "occurrences": [
+    {
+      "run_id": 50898685488,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/50898685488",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, browser-debugger)",
+      "observed_at": "2026-12-21T21:42:41Z",
+      "pr_number": 0
+    }
+  ]
+}
