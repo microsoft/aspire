@@ -178,6 +178,60 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Resource icons must be UTF-8 encoded, but the file declares the encoding '{0}'.
+        /// </summary>
+        internal static string ResourceIconDeclaresOtherEncoding {
+            get {
+                return ResourceManager.GetString("ResourceIconDeclaresOtherEncoding", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource icons must be SVG documents with an {0} root element.
+        /// </summary>
+        internal static string ResourceIconInvalidRootElement {
+            get {
+                return ResourceManager.GetString("ResourceIconInvalidRootElement", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource icons must be non-empty and no larger than {0} KiB.
+        /// </summary>
+        internal static string ResourceIconInvalidSize {
+            get {
+                return ResourceManager.GetString("ResourceIconInvalidSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource icons must be SVG files.
+        /// </summary>
+        internal static string ResourceIconNotSvgFile {
+            get {
+                return ResourceManager.GetString("ResourceIconNotSvgFile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource icons must be UTF-8 encoded.
+        /// </summary>
+        internal static string ResourceIconNotUtf8 {
+            get {
+                return ResourceManager.GetString("ResourceIconNotUtf8", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource icon '{0}' is not a well-formed SVG document: {1}.
+        /// </summary>
+        internal static string ResourceIconNotWellFormed {
+            get {
+                return ResourceManager.GetString("ResourceIconNotWellFormed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Resource &apos;{0}&apos; may fail to start: {1}.
         /// </summary>
         internal static string ResourceMayFailToStart {

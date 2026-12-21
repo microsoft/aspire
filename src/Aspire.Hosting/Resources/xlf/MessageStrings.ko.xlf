@@ -67,6 +67,36 @@
         <target state="needs-review-translation">명령 '{0}' 유효성 검사가 실패했습니다. {1}. 설치 지침은 다음을 참조하세요. {2}</target>
         <note>Required command validation failure with an installation link. {0} is the executable name or path, such as docker; {1} is the reason, such as an unsupported version; {2} is the instructions URL, such as https://docs.docker.com/get-docker/, which must stay unchanged.</note>
       </trans-unit>
+      <trans-unit id="ResourceIconDeclaresOtherEncoding">
+        <source>Resource icons must be UTF-8 encoded, but the file declares the encoding '{0}'.</source>
+        <target state="new">Resource icons must be UTF-8 encoded, but the file declares the encoding '{0}'.</target>
+        <note>Error when the AppHost starts and the file passed to WithResourceIcon declares a different text encoding. Keep "UTF-8" unchanged. {0} is the declared encoding name (for example, iso-8859-1).</note>
+      </trans-unit>
+      <trans-unit id="ResourceIconInvalidRootElement">
+        <source>Resource icons must be SVG documents with an {0} root element.</source>
+        <target state="new">Resource icons must be SVG documents with an {0} root element.</target>
+        <note>Error when the AppHost starts and the file passed to WithResourceIcon is XML but not SVG. {0} is the required root tag (for example, &lt;svg xmlns="http://www.w3.org/2000/svg"&gt;); keep it unchanged.</note>
+      </trans-unit>
+      <trans-unit id="ResourceIconInvalidSize">
+        <source>Resource icons must be non-empty and no larger than {0} KiB.</source>
+        <target state="new">Resource icons must be non-empty and no larger than {0} KiB.</target>
+        <note>Error when the AppHost starts and the file passed to WithResourceIcon is empty or too large. {0} is the maximum size in kibibytes (for example, 64).</note>
+      </trans-unit>
+      <trans-unit id="ResourceIconNotSvgFile">
+        <source>Resource icons must be SVG files.</source>
+        <target state="new">Resource icons must be SVG files.</target>
+        <note>Error when the AppHost starts and the file passed to WithResourceIcon doesn't have the .svg extension. "SVG" is a file format name; keep it unchanged.</note>
+      </trans-unit>
+      <trans-unit id="ResourceIconNotUtf8">
+        <source>Resource icons must be UTF-8 encoded.</source>
+        <target state="new">Resource icons must be UTF-8 encoded.</target>
+        <note>Error when the AppHost starts and the file passed to WithResourceIcon isn't valid UTF-8 text. Keep "UTF-8" unchanged.</note>
+      </trans-unit>
+      <trans-unit id="ResourceIconNotWellFormed">
+        <source>Resource icon '{0}' is not a well-formed SVG document: {1}</source>
+        <target state="new">Resource icon '{0}' is not a well-formed SVG document: {1}</target>
+        <note>Error when the AppHost starts and the file passed to WithResourceIcon can't be parsed. {0} is the file path as the user wrote it (for example, ./icons/redis.svg). {1} is the XML parser's error message.</note>
+      </trans-unit>
       <trans-unit id="ResourceMayFailToStart">
         <source>Resource '{0}' may fail to start: {1}</source>
         <target state="needs-review-translation">리소스 '{0}'을(를) 시작하지 못할 수 있음: {1}</target>
