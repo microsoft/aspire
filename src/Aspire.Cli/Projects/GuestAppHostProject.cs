@@ -2079,9 +2079,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         }
 
                         var currentVersion = entry.Version;
+                        report(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, packageId));
                         try
                         {
-                            report(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, packageId));
                             var packages = await context.Channel.GetPackagesAsync(packageId, directory, cancellationToken);
                             var latestPackage = packages
                                 .Where(p => SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out _))
