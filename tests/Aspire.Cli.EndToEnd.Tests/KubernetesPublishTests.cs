@@ -17,13 +17,10 @@ namespace Aspire.Cli.EndToEnd.Tests;
 public sealed class KubernetesPublishTests(ITestOutputHelper output)
 {
     private const string ProjectName = "AspireKubernetesPublishTest";
-    private const string ClusterNamePrefix = "aspire-e2e";
 
     private static string KindVersion => KubernetesE2EVersions.KindVersion;
     private static string HelmVersion => KubernetesE2EVersions.HelmVersion;
-
-    private static string GenerateUniqueClusterName() =>
-        $"{ClusterNamePrefix}-{Guid.NewGuid():N}"[..32]; // KinD cluster names max 32 chars
+    private static string KubectlVersion => KubernetesE2EVersions.KubectlVersion;
 
     [Fact]
     [QuarantinedTest("https://github.com/microsoft/aspire/issues/15870")]
@@ -33,10 +30,11 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
         var strategy = CliInstallStrategy.Detect(output.WriteLine);
         using var workspace = TemporaryWorkspace.Create(output);
 
-        var clusterName = GenerateUniqueClusterName();
+        var clusterName = KubernetesDeployTestHelpers.GenerateUniqueClusterName();
 
         output.WriteLine($"Using KinD version: {KindVersion}");
         output.WriteLine($"Using Helm version: {HelmVersion}");
+        output.WriteLine($"Using kubectl version: {KubectlVersion}");
         output.WriteLine($"Using cluster name: {clusterName}");
 
         using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, mountDockerSocket: true, workspace: workspace);
@@ -52,40 +50,10 @@ public sealed class KubernetesPublishTests(ITestOutputHelper output)
         try
         {
             // =====================================================================
-            // Phase 1: Install KinD and Helm tools
+            // Phase 1: Install KinD, Helm, and kubectl
             // =====================================================================
 
-            // Install kind to ~/.local/bin (no sudo required)
-            await auto.TypeAsync("mkdir -p ~/.local/bin");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter);
-
-            await auto.TypeAsync($"curl -sSLo ~/.local/bin/kind \"https://github.com/kubernetes-sigs/kind/releases/download/{KindVersion}/kind-linux-amd64\"");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
-
-            await auto.TypeAsync("chmod +x ~/.local/bin/kind");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter);
-
-            // Install helm to ~/.local/bin
-            await auto.TypeAsync($"curl -sSL https://get.helm.sh/helm-{HelmVersion}-linux-amd64.tar.gz | tar xz -C /tmp");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromSeconds(60));
-
-            await auto.TypeAsync("mv /tmp/linux-amd64/helm ~/.local/bin/helm && rm -rf /tmp/linux-amd64");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter);
-
-            // Add ~/.local/bin to PATH for this session
-            await auto.TypeAsync("export PATH=\"$HOME/.local/bin:$PATH\"");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter);
-
-            // Verify installations
-            await auto.TypeAsync("kind version && helm version --short");
-            await auto.EnterAsync();
-            await auto.WaitForSuccessPromptAsync(counter);
+            await auto.InstallKindAndHelmAsync(counter);
 
             // =====================================================================
             // Phase 2: Create KinD cluster
@@ -285,7 +253,9 @@ builder.Build().Run();
             // Phase 6: Cleanup
             // =====================================================================
 
-            // Destroy the deployment using aspire destroy (runs helm uninstall)
+            // The chart was installed with helm directly, so there is no saved Aspire deployment state and
+            // aspire destroy has nothing to remove. Verify that it still completes successfully; deleting
+            // the KinD cluster below removes the release.
             await auto.AspireDestroyAsync(counter);
 
             // Delete the KinD cluster
@@ -295,24 +265,7 @@ builder.Build().Run();
         }
         finally
         {
-            // Best-effort cleanup: ensure cluster is deleted even if test fails
-            // This runs outside the terminal sequence to guarantee execution
-            try
-            {
-                using var cleanupProcess = new System.Diagnostics.Process();
-                cleanupProcess.StartInfo.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "kind");
-                cleanupProcess.StartInfo.Arguments = $"delete cluster --name={clusterName}";
-                cleanupProcess.StartInfo.RedirectStandardOutput = true;
-                cleanupProcess.StartInfo.RedirectStandardError = true;
-                cleanupProcess.StartInfo.UseShellExecute = false;
-                cleanupProcess.Start();
-                await cleanupProcess.WaitForExitAsync(TestContext.Current.CancellationToken);
-                output.WriteLine($"Cleanup: KinD cluster '{clusterName}' deleted (exit code: {cleanupProcess.ExitCode})");
-            }
-            catch (Exception ex)
-            {
-                output.WriteLine($"Cleanup: Failed to delete KinD cluster '{clusterName}': {ex.Message}");
-            }
+            await KubernetesDeployTestHelpers.CleanupKindClusterOutOfBandAsync(clusterName, output);
         }
     }
 
