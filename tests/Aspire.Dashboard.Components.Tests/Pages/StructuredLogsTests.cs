@@ -837,14 +837,18 @@ public partial class StructuredLogsTests : DashboardTestContext
     public async Task ResourcesLayout_OpenedWithUnviewedErrors_LogsLoadedOnce(params string[] selectedResources)
     {
         var loadCount = 0;
-        var loads = Channel.CreateUnbounded<int>();
+        var loadedLogCounts = Channel.CreateUnbounded<int>();
+        var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var continueFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         SetupStructureLogsServices();
         var viewport = SetupResourcesLayoutWithLogLoads(async (inner, context, cancellationToken) =>
         {
-            loads.Writer.TryWrite(Interlocked.Increment(ref loadCount));
+            Interlocked.Increment(ref loadCount);
+            firstLoadStarted.TrySetResult();
             await continueFirstLoad.Task.WaitAsync(cancellationToken);
-            return await inner.GetLogSummariesAsync(context, cancellationToken);
+            var logs = await inner.GetLogSummariesAsync(context, cancellationToken);
+            loadedLogCounts.Writer.TryWrite(logs.TotalItemCount);
+            return logs;
         });
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         foreach (var name in selectedResources)
@@ -853,9 +857,8 @@ public partial class StructuredLogsTests : DashboardTestContext
         }
 
         var cut = RenderSelectedResources(viewport, selectedResources);
-        Assert.Equal(1, await loads.Reader.ReadAsync().AsTask().DefaultTimeout());
+        await firstLoadStarted.Task.DefaultTimeout();
 
-        // The page subscribes before it loads logs, so this subscription is notified after the page's would be.
         var errorsViewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var subscription = repository.OnNewLogs(resourceKey: null, SubscriptionType.UnviewedErrorLogs, () =>
         {
@@ -867,14 +870,17 @@ public partial class StructuredLogsTests : DashboardTestContext
         });
         continueFirstLoad.SetResult();
         await errorsViewed.Task.DefaultTimeout();
+        Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
 
         // Run anything the page queued on the dispatcher.
         await cut.InvokeAsync(() => { });
         Assert.Equal(1, Volatile.Read(ref loadCount));
 
-        // New logs still refresh the page.
+        // New logs still refresh the page. Subscriptions are notified independently, so a load caused by marking the
+        // errors as viewed could start after the check above. The next load must therefore include the new log.
         await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
-        Assert.Equal(2, await loads.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.Equal(selectedResources.Length + 1, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.Equal(2, Volatile.Read(ref loadCount));
     }
 
     [Theory]
