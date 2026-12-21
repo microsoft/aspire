@@ -111,28 +111,6 @@ internal class CliDownloader(
         }
     }
 
-    internal static string GetDownloadDescriptor(string url, string? source = null)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            return url;
-        }
-
-        var fileName = Path.GetFileName(uri.AbsolutePath);
-
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            return url;
-        }
-
-        if (string.IsNullOrWhiteSpace(source))
-        {
-            return fileName;
-        }
-
-        return $"{fileName} from {source}";
-    }
-
     private string GetDownloadRid()
     {
         var os = DetectOperatingSystem();
@@ -192,7 +170,7 @@ internal class CliDownloader(
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-        var label = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadingCliFileFormat, GetDownloadDescriptor(url));
+        var label = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadingCliFileFormat, fileName);
         updateStatus(label);
         HttpResponseMessage response;
         try

@@ -358,9 +358,9 @@ internal sealed class UpdateCommand : BaseCommand
 
             PackageChannel channel;
 
-            var allChannels = await InteractionService.ShowDynamicStatusAsync(
+            var allChannels = await InteractionService.ShowStatusAsync(
                 UpdateCommandStrings.CheckingForUpdates,
-                async (_, _) => preserveNuGetPolicy
+                async () => preserveNuGetPolicy
                     ? [_packagingService.GetImplicitChannel()]
                     : await _packagingService.GetChannelsAsync(cancellationToken, channelName));
 
@@ -974,9 +974,9 @@ internal sealed class UpdateCommand : BaseCommand
         try
         {
             // Extract archive
-            await InteractionService.ShowDynamicStatusAsync(
+            await InteractionService.ShowStatusAsync(
                 UpdateCommandStrings.ExtractingNewCli,
-                async (_, _) =>
+                async () =>
                 {
                     await ArchiveHelper.ExtractAsync(archivePath, tempExtractDir, _environment, cancellationToken);
                     return 0;

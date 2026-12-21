@@ -305,9 +305,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 // SDK acquisition precedes MSBuild targets. Install only the selected SDK through
                 // the candidate policy. Dry runs use an isolated resolver cache as well as an
                 // isolated graph restore, leaving the developer's package folders untouched.
-                await interactionService.ShowDynamicStatusAsync(
+                await interactionService.ShowStatusAsync(
                     UpdateCommandStrings.PreparingSdkForUpdateStatus,
-                    async (_, _) =>
+                    async () =>
                     {
                         await nuGetService.AcquirePackageAsync(
                             ("Aspire.AppHost.Sdk", targetSdkVersion), candidatePackageConfiguration,
@@ -377,9 +377,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                     .Distinct(StringComparer.Ordinal)
                     .ToArray();
                 var restoreOutput = new OutputCollector(fileLoggerProvider, CliLogFormat.Categories.Package);
-                var restoreExitCode = await interactionService.ShowDynamicStatusAsync(
+                var restoreExitCode = await interactionService.ShowStatusAsync(
                     UpdateCommandStrings.RestoringPackagesAfterUpdate,
-                    async (_, _) =>
+                    async () =>
                     {
                         await transaction.VerifyAsync(cancellationToken);
                         return await runner.RestoreAsync(projectFile, new()

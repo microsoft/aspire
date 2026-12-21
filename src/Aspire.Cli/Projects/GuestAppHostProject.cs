@@ -2173,9 +2173,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             // Regeneration also installs guest dependencies. Complete it before saving
             // config or editing CLI pins so failure leaves both update plans unapplied.
             _interactionService.DisplayEmptyLine();
-            await _interactionService.ShowDynamicStatusAsync(
+            await _interactionService.ShowStatusAsync(
                 UpdateCommandStrings.RegeneratingSdkCode,
-                async (_, _) =>
+                async () =>
                 {
                     var requestedChannel = context.Channel.Type is PackageChannelType.Explicit
                         ? context.Channel.Name

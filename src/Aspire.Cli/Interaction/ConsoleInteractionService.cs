@@ -171,7 +171,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         NotifyStatusTextChanged(initialStatusText, allowMarkup: false);
 
-        if ((Console == ConsoleOutput.Error && System.Console.IsErrorRedirected) || !ShouldShowInteractiveStatus(initialStatusText))
+        if (!ShouldShowInteractiveStatus(initialStatusText))
         {
             if (!string.IsNullOrEmpty(initialStatusText))
             {
