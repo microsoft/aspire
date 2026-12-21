@@ -23,11 +23,13 @@ internal sealed class ResourceFilter
 {
     // State keys have the form "{State}:{Variant}", for example "Running:" or "Initializing: Azure:InProgress".
     // The variant separates resources with the same state text that the Overview counts under different statuses.
-    // It follows the last ':' because a state label can itself contain colons. Ordinary states have no variant.
+    // It follows the last ':' because a state label can itself contain colons. Only known states have no variant:
+    // the state dictionary ignores case, so a custom state such as "running" must not share the known "Running:" key.
     private const string UnhealthyVariant = "Unhealthy";
     private const string NonZeroVariant = "NonZero";
     private const string SuccessVariant = "Success";
     private const string InProgressVariant = "InProgress";
+    private const string CustomVariant = "Custom";
 
     public const string RunningUnhealthyStateKey = $"{nameof(KnownResourceState.Running)}:{UnhealthyVariant}";
     public const string ExitedNonZeroStateKey = $"{nameof(KnownResourceState.Exited)}:{NonZeroVariant}";
@@ -100,6 +102,7 @@ internal sealed class ResourceFilter
         { KnownState: KnownResourceState.Finished } when resource.TryGetNonZeroExitCode(out _) => FinishedNonZeroStateKey,
         { KnownState: null, StateStyle: KnownResourceStateStyles.Success } => $"{resource.State}:{SuccessVariant}",
         _ when resource.IsCustomStateInProgress() => $"{resource.State}:{InProgressVariant}",
+        { KnownState: null } => $"{resource.State}:{CustomVariant}",
         _ => $"{resource.State}:"
     };
 
@@ -118,6 +121,7 @@ internal sealed class ResourceFilter
         UnhealthyVariant or NonZeroVariant => HealthBucket.Attention,
         SuccessVariant => HealthBucket.Running,
         InProgressVariant => HealthBucket.Pending,
+        CustomVariant => HealthBucket.Unknown,
         _ => Enum.TryParse<KnownResourceState>(GetStateName(stateKey), out var state) ? GetHealthBucket(state) : HealthBucket.Unknown
     };
 

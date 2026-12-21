@@ -35,8 +35,9 @@
         @foreach (var group in groups)
         {
             var groupCounts = counts[group.Id];
+            // An unchecked value stays listed, even with no resources, so its exclusion can be seen and cleared.
             var options = group.Values.ToArray()
-                .Where(pair => groupCounts.ContainsKey(pair.Key) || group.HideWhenEmpty?.Invoke(pair.Key) != true)
+                .Where(pair => groupCounts.ContainsKey(pair.Key) || !pair.Value || group.HideWhenEmpty?.Invoke(pair.Key) != true)
                 .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(pair => KeyValuePair.Create(pair.Key, group.Preset?.Invoke(pair.Key) ?? pair.Value))
                 .ToList();

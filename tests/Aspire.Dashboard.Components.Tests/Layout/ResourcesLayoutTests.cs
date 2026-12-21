@@ -2922,6 +2922,22 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal(["cache"], GetResourceNames());
         });
 
+        await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Unhealthy))]);
+        await filter.WaitForAssertionAsync(() => Assert.Equal(["cache", "worker"], GetResourceNames()));
+        var unhealthy = Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == "Running (Unhealthy)");
+        await unhealthy.InvokeAsync(() => unhealthy.Instance.ValueChanged.InvokeAsync(false));
+
+        // An unchecked state stays listed after its last resource leaves it, so its exclusion can still be cleared.
+        await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Healthy))]);
+        await filter.WaitForAssertionAsync(() =>
+        {
+            Assert.Equal([("FailedToStart", "1"), ("Running", "2"), ("Running (Unhealthy)", "0")], GetStateCounts());
+            Assert.False(Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == "Running (Unhealthy)").Instance.Value);
+            Assert.Equal(["cache"], GetResourceNames());
+        });
+
         IEnumerable<(string? Label, string Count)> GetStateCounts() =>
             filter.FindComponents<FluentCheckbox>().Skip(1).Select(box => box.Instance.Label)
                 .Zip(filter.FindAll(".resource-filter-group .filter-option .filter-count").Select(count => count.TextContent.Trim()));
@@ -3047,6 +3063,41 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         await all.Find("fluent-checkbox").ChangeAsync(new ChangeEventArgs());
         cut.WaitForAssertion(() => Assert.Empty(GetResourceNames()));
+
+        IEnumerable<string?> GetResourceNames() =>
+            cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task FilterPopover_SeparatesCustomStateFromKnownStateWithTheSameText()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("worker", stateText: "running")
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-resource-name]").Count));
+
+        await cut.Instance.ToggleOverviewStatusFilterAsync(HealthBucket.Running);
+        cut.WaitForAssertion(() => Assert.Equal(["api"], GetResourceNames()));
+
+        var filter = OpenFilter(cut);
+        var states = GetFilterCheckboxes(filter, "states").Skip(1).ToList();
+        Assert.Equal([("Running (Running)", true), ("running (Unknown)", false)], states.Select(box => (box.Instance.Label, box.Instance.Value)));
+
+        // Editing a checkbox keeps the preset's checks, so the known state stays shown alongside the custom one.
+        var custom = states[1];
+        await custom.InvokeAsync(() => custom.Instance.ValueChanged.InvokeAsync(true));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(cut.Instance.OverviewStatusFilter);
+            Assert.Equal(["api", "worker"], GetResourceNames());
+        });
 
         IEnumerable<string?> GetResourceNames() =>
             cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order(StringComparer.Ordinal);
