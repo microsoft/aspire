@@ -1800,6 +1800,37 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
 
     [Fact]
     [SkipOnPlatform(TestPlatforms.Windows, "The self-update archive contains a POSIX shell executable.")]
+    public async Task UpdateCommand_SelfUpdate_WithNoLogo_WritesInstalledVersionToStdout()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var installDirectory = workspace.CreateDirectory("install");
+        var processPath = Path.Combine(installDirectory.FullName, "aspire");
+        var archivePath = await CreateSelfUpdateArchiveAsync(workspace);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            UseProcessPath(options, processPath);
+            options.CliDownloaderFactory = _ => new TestCliDownloader(workspace.WorkspaceRoot)
+            {
+                DownloadLatestCliAsyncCallback = (_, _) => Task.FromResult(archivePath)
+            };
+        });
+        services.AddSingleton(TestHelpers.CreateConsoleEnvironment(stdout, stderr));
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("update --self --channel stable --nologo").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Contains("Updated to version: 13.5.0", stdout.ToString());
+        Assert.DoesNotContain("Updated to version: 13.5.0", stderr.ToString());
+        Assert.Contains("Updating to channel: stable", stderr.ToString());
+        Assert.DoesNotContain("Updating to channel: stable", stdout.ToString());
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "The self-update archive contains a POSIX shell executable.")]
     public async Task UpdateCommand_SelfUpdate_WhenSidecarUpdateFails_RestoresPreviousExecutable()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
