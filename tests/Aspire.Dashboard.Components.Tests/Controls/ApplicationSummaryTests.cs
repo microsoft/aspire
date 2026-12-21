@@ -24,6 +24,7 @@ using Aspire.Tests.Shared.DashboardModel;
 using Aspire.Tests.Shared.Telemetry;
 using Bunit;
 using Google.Protobuf.Collections;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
@@ -91,6 +92,7 @@ public class ApplicationSummaryTests : DashboardTestContext
     [InlineData(KnownResourceState.Starting, 2, "2 of 2 resources are pending")]
     [InlineData(KnownResourceState.FailedToStart, 1, "1 resource needs attention")]
     [InlineData(KnownResourceState.FailedToStart, 2, "2 of 2 resources need attention")]
+    [InlineData(KnownResourceState.ValueMissing, 1, "1 resource needs attention")]
     [InlineData(KnownResourceState.Running, 0, "No resources found")]
     public void Render_ResourceCount_UsesSingularAndPluralHeadlines(KnownResourceState state, int count, string expectedHeadline)
     {
@@ -102,17 +104,20 @@ public class ApplicationSummaryTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(expectedHeadline, cut.Find(".home-hero-headline").TextContent));
     }
 
-    [Fact]
-    public void Render_MissingParameters_HeadlineSaysSo()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Render_MissingParameters_HeadlineAndAttentionCountIncludeMissingValues(bool hasRunningResource)
     {
         // Missing values keep resources from starting, so "no resources need attention" would be wrong.
-        var cut = RenderSummary(missingParameters: true, resources:
-        [
-            ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
-            ModelTestHelpers.CreateResource("parameter", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.ValueMissing)
-        ]);
+        var parameter = ModelTestHelpers.CreateResource("parameter", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.ValueMissing);
+        var cut = RenderSummary(resources: hasRunningResource
+            ? [ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running), parameter]
+            : [parameter]);
         cut.WaitForAssertion(() => Assert.Equal("1 parameter needs a value", cut.Find(".home-hero-headline").TextContent));
         Assert.Contains("state-warning", cut.Find(".home-hero").ClassList);
+        Assert.Equal("1", cut.FindAll(".home-legend-item").Single(item => item.QuerySelector(".home-legend-value + span")?.TextContent == "Need attention")
+            .QuerySelector(".home-legend-value")?.TextContent);
     }
 
     [Fact]
@@ -159,9 +164,12 @@ public class ApplicationSummaryTests : DashboardTestContext
                 ModelTestHelpers.CreateResource("logged-1", displayName: "logged", state: KnownResourceState.Running),
                 ModelTestHelpers.CreateResource("unhealthy", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Unhealthy),
                 ModelTestHelpers.CreateResource("job", state: KnownResourceState.Finished),
-                ModelTestHelpers.CreateResource("migrator", state: KnownResourceState.Exited),
+                CreateWithExitCode("migrator", KnownResourceState.Exited, 0),
+                CreateWithExitCode("exit-error", KnownResourceState.Exited, -1),
+                CreateWithExitCode("finished-error", KnownResourceState.Finished, 1),
                 ModelTestHelpers.CreateResource("worker", state: KnownResourceState.NotStarted),
                 ModelTestHelpers.CreateResource("mystery", state: KnownResourceState.Unknown),
+                ModelTestHelpers.CreateResource("missing-parameter", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.ValueMissing),
                 ModelTestHelpers.CreateResource("parameter", resourceType: KnownResourceTypes.Parameter, state: KnownResourceState.NotStarted)
             ],
             resourceChannelProvider: () =>
@@ -207,7 +215,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         {
             ("Running", ["api", "logged"]),
             ("Pending", ["build"]),
-            ("Need attention", ["broken", "unhealthy"]),
+            ("Need attention", ["broken", "exit-error", "finished-error", "missing-parameter", "unhealthy"]),
             ("Finished", ["job", "migrator"]),
             ("Not started", ["worker"]),
             ("Unknown", ["mystery"])
@@ -217,19 +225,21 @@ public class ApplicationSummaryTests : DashboardTestContext
             // A narrow viewport shows the filtered list in its drawer, over the overview.
             if (index > 0 && !isDesktop)
             {
-                await cut.Find(".resource-pane [aria-label='Hide resource list']").ClickAsync(new());
+                await CloseResourceDrawerAsync();
             }
 
-            var button = cut.FindAll("button.home-legend-button")[index];
-            Assert.Equal(status, button.QuerySelector(".home-legend-value + span")!.TextContent);
-            Assert.Equal(rows.Length.ToString(), button.QuerySelector(".home-legend-value")!.TextContent);
-            await button.ClickAsync(new());
+            await cut.InvokeAsync(async () =>
+            {
+                var button = cut.FindAll("button.home-legend-button")[index];
+                Assert.Equal(status, button.QuerySelector(".home-legend-value + span")!.TextContent);
+                Assert.Equal(rows.Length.ToString(), button.QuerySelector(".home-legend-value")!.TextContent);
+                await button.ClickAsync(new());
+            });
 
             cut.WaitForAssertion(() =>
             {
                 Assert.Equal(rows, GetPaneRowNames());
                 Assert.Equal(status, cut.Find("button.home-legend-button[aria-pressed='true'] .home-legend-value + span").TextContent);
-                Assert.Equal(status, cut.Find(".resource-pane-status-filter [role='status']").TextContent);
                 Assert.False(cut.Find(".resource-pane").HasAttribute("hidden"));
             });
         }
@@ -245,42 +255,81 @@ public class ApplicationSummaryTests : DashboardTestContext
         summary.WaitForAssertion(() =>
             Assert.Equal("0", summary.Find("button.home-legend-button[aria-pressed='true'] .home-legend-value").TextContent));
 
-        await cut.Find(".resource-pane-clear-status").ClickAsync(new());
+        if (!isDesktop)
+        {
+            await CloseResourceDrawerAsync();
+        }
+
+        await ClearOverviewPresetAsync();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api", "broken", "browser", "build", "job", "logged", "migrator", "mystery", "parameter", "unhealthy", "worker"], GetPaneRowNames());
-            Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true'], .resource-pane-status-filter"));
+            Assert.Equal(["api", "broken", "browser", "build", "exit-error", "finished-error", "job", "logged", "migrator", "missing-parameter", "mystery", "parameter", "unhealthy", "worker"], GetPaneRowNames());
+            Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
         });
 
         if (isDesktop && !paneCollapsed)
         {
-            await cut.FindAll("button.home-legend-button")[2].ClickAsync(new());
-            await cut.Find("#resourcePaneFilterButton").ClickAsync(new());
-            var statusSelect = cut.FindComponent<FluentSelect<SelectViewModel<HealthBucket?>, SelectViewModel<HealthBucket?>>>();
-            Assert.Equal("Need attention", statusSelect.Instance.Value?.Name);
-            var statusOptions = statusSelect.Instance.Items;
-            Assert.NotNull(statusOptions);
-            var pendingOption = Assert.Single(statusOptions, option => option.Name == "Pending");
-            await statusSelect.InvokeAsync(() => statusSelect.Instance.ValueChanged.InvokeAsync(pendingOption));
-            Assert.Equal(["build"], GetPaneRowNames());
-            Assert.Equal("Pending", cut.Find("button.home-legend-button[aria-pressed='true'] .home-legend-value + span").TextContent);
+            await cut.InvokeAsync(() => cut.FindAll("button.home-legend-button")[2].ClickAsync(new()));
+            await cut.InvokeAsync(() => cut.Find("#resourcePaneFilterButton").ClickAsync(new()));
+            var filter = cut.FindComponent<ResourcePaneFilter>();
+            var stateCheckboxes = GetStateCheckboxes();
+            Assert.Equal(
+                [("Building", false), ("Exited", false), ("Exited (Non-zero)", true), ("FailedToStart", true),
+                    ("Finished", false), ("Finished (Non-zero)", true), ("NotStarted", false), ("Running", false),
+                    ("Running (Unhealthy)", true), ("Unknown", false), ("ValueMissing", true)],
+                stateCheckboxes.Select(box => (box.Instance.Label, box.Instance.Value)));
+
+            var unhealthy = Assert.Single(stateCheckboxes, box => box.Instance.Label == "Running (Unhealthy)");
+            await unhealthy.InvokeAsync(() => unhealthy.Instance.ValueChanged.InvokeAsync(false));
+            Assert.Equal(["broken", "browser", "exit-error", "finished-error", "missing-parameter"], GetPaneRowNames());
+            Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
             Assert.False(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
-            await cut.Find(".filter-popover-reset").ClickAsync(new());
-            Assert.Equal("(All)", statusSelect.Instance.Value?.Name);
-            Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true'], .resource-pane-status-filter"));
-            await cut.Find(".filter-popover-done").ClickAsync(new());
+            await cut.InvokeAsync(() => cut.Find(".filter-popover-reset").ClickAsync(new()));
+            Assert.All(stateCheckboxes, box => Assert.True(box.Instance.Value));
+            Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
+
+            var successfulExits = new ResourceViewModelChange[]
+            {
+                new(ResourceViewModelChangeType.Upsert, CreateWithExitCode("exit-error", KnownResourceState.Exited, 0)),
+                new(ResourceViewModelChangeType.Upsert, ModelTestHelpers.CreateResource("finished-error", state: KnownResourceState.Finished))
+            };
+            foreach (var subscription in resourceSubscriptions)
+            {
+                await subscription.Writer.WriteAsync(successfulExits);
+            }
+            await filter.WaitForAssertionAsync(() =>
+                Assert.Equal(["Building", "Exited", "FailedToStart", "Finished", "NotStarted", "Running", "Running (Unhealthy)", "Unknown", "ValueMissing"],
+                    GetStateCheckboxes().Select(box => box.Instance.Label)));
+            await cut.InvokeAsync(() => cut.Find(".filter-popover-done").ClickAsync(new()));
 
             var search = cut.FindComponent<FluentTextInput>();
             await search.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("job"));
-            await cut.FindAll("button.home-legend-button")[3].ClickAsync(new());
+            await cut.InvokeAsync(() => cut.FindAll("button.home-legend-button")[3].ClickAsync(new()));
             Assert.Equal(["job"], GetPaneRowNames());
-            await cut.Find("button.home-legend-button[aria-pressed='true']").ClickAsync(new());
+            await ClearOverviewPresetAsync();
             Assert.Equal(["job"], GetPaneRowNames());
-            Assert.Empty(cut.FindAll(".resource-pane-status-filter"));
+            Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
+
+            IEnumerable<IRenderedComponent<FluentCheckbox>> GetStateCheckboxes() =>
+                filter.FindComponents<FluentCheckbox>()
+                    .Where(box => box.Instance.Label is not ("(All)" or "Container" or "Parameter" or "Telemetry sources" or "Show hidden resources"));
         }
 
         IEnumerable<string> GetPaneRowNames() => cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-name")
             .Select(name => name.TextContent.Trim()).Order(StringComparer.Ordinal);
+
+        Task ClearOverviewPresetAsync() =>
+            cut.InvokeAsync(() => cut.Find("button.home-legend-button[aria-pressed='true']").ClickAsync(new()));
+
+        Task CloseResourceDrawerAsync() =>
+            cut.InvokeAsync(() => cut.Find(".resource-pane [aria-label='Hide resource list']").ClickAsync(new()));
+
+        static ResourceViewModel CreateWithExitCode(string name, KnownResourceState state, int exitCode) =>
+            ModelTestHelpers.CreateResource(name, state, properties: new()
+            {
+                [KnownProperties.Resource.ExitCode] = new(KnownProperties.Resource.ExitCode, Value.ForNumber(exitCode),
+                    isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false)
+            });
     }
 
     [Fact]

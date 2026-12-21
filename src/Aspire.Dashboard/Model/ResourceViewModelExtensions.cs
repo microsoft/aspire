@@ -64,6 +64,11 @@ internal static class ResourceViewModelExtensions
         return resource.TryGetCustomDataInt(KnownProperties.Resource.ExitCode, out exitCode);
     }
 
+    public static bool TryGetNonZeroExitCode(this ResourceViewModel resource, out int exitCode)
+    {
+        return resource.TryGetExitCode(out exitCode) && exitCode is not 0;
+    }
+
     public static bool TryGetContainerImage(this ResourceViewModel resource, [NotNullWhen(returnValue: true)] out string? containerImage)
     {
         return resource.TryGetCustomDataString(KnownProperties.Container.Image, out containerImage);

@@ -8,14 +8,6 @@
     padding-block: 2px;
 }
 
-.resource-filter-overview-status {
-    padding-inline: 8px;
-}
-
-.resource-filter-overview-status ::deep fluent-dropdown {
-    width: 100%;
-}
-
 .resource-filter-group + .resource-filter-group {
     margin-top: 6px;
     padding-top: 8px;

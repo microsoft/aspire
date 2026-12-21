@@ -44,7 +44,7 @@
                                         Title="@filterTitle"
                                         Groups="@GetFilterGroups"
                                         Resources="@GetFilterCountResources"
-                                        @bind-OverviewStatusFilter="OverviewStatusFilter"
+                                        HasStatePreset="@(OverviewStatusFilter is not null)"
                                         ShowHiddenResources="@_filter.ShowHiddenResources"
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@GetHiddenResourceCount"
@@ -74,18 +74,6 @@
                                   aria-label="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneClose)]" />
                 }
             </div>
-
-            @if (OverviewStatusFilter is { } status)
-            {
-                <div class="resource-pane-status-filter" role="group" aria-label="@ResourcesLoc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)]">
-                    <span role="status">@ResourcesLoc[GetHealthBucketLabelKey(status)]</span>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="resource-pane-clear-status"
-                                  OnClick="@ClearOverviewStatusFilter">
-                        @ResourcesLoc[nameof(Dashboard.Resources.Resources.HomeStatusFilterClear)]
-                    </FluentButton>
-                </div>
-            }
 
             <nav class="resource-pane-list @(IsCompact ? "density-compact" : null)"
                  data-reorder-enabled="@CanReorderResources.ToString().ToLowerInvariant()"
