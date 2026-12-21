@@ -287,6 +287,16 @@
         <target state="translated">Rozpoczęto {0}</target>
         <note />
       </trans-unit>
+      <trans-unit id="HomeStatusFilterClear">
+        <source>Clear status filter</source>
+        <target state="new">Clear status filter</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HomeStatusFilterLabel">
+        <source>Filter resources by status</source>
+        <target state="new">Filter resources by status</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeSummaryLandmark">
         <source>Summary</source>
         <target state="translated">Podsumowanie</target>

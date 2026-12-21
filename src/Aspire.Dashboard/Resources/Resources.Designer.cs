@@ -574,6 +574,24 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Clear status filter.
+        /// </summary>
+        public static string HomeStatusFilterClear {
+            get {
+                return ResourceManager.GetString("HomeStatusFilterClear", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Filter resources by status.
+        /// </summary>
+        public static string HomeStatusFilterLabel {
+            get {
+                return ResourceManager.GetString("HomeStatusFilterLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Summary.
         /// </summary>
         public static string HomeSummaryLandmark {

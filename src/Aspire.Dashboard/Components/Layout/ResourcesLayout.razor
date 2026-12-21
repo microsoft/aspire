@@ -31,7 +31,6 @@
                                  ImmediateDelay="@FluentUIExtensions.InputDelay"
                                  Name="resource-pane-search"
                                  AutoComplete="off"
-                                 @ref="_resourcePaneSearch"
                                  @bind-Value="_filter.TextFilter">
                     <StartTemplate>
                         <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
@@ -45,6 +44,7 @@
                                         Title="@filterTitle"
                                         Groups="@GetFilterGroups"
                                         Resources="@GetFilterCountResources"
+                                        @bind-OverviewStatusFilter="OverviewStatusFilter"
                                         ShowHiddenResources="@_filter.ShowHiddenResources"
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@GetHiddenResourceCount"
@@ -74,6 +74,18 @@
                                   aria-label="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneClose)]" />
                 }
             </div>
+
+            @if (OverviewStatusFilter is { } status)
+            {
+                <div class="resource-pane-status-filter" role="group" aria-label="@ResourcesLoc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)]">
+                    <span role="status">@ResourcesLoc[GetHealthBucketLabelKey(status)]</span>
+                    <FluentButton Appearance="ButtonAppearance.Transparent"
+                                  Class="resource-pane-clear-status"
+                                  OnClick="@ClearOverviewStatusFilter">
+                        @ResourcesLoc[nameof(Dashboard.Resources.Resources.HomeStatusFilterClear)]
+                    </FluentButton>
+                </div>
+            }
 
             <nav class="resource-pane-list @(IsCompact ? "density-compact" : null)"
                  data-reorder-enabled="@CanReorderResources.ToString().ToLowerInvariant()"
@@ -234,7 +246,9 @@
             <div class="resource-tab-body" data-resource-tab="@CurrentTab">
                 <CascadingValue Value="this" IsFixed="true">
                     <CascadingValue Name="@nameof(ShowHiddenResources)" Value="@ShowHiddenResources">
-                        @Body
+                        <CascadingValue Name="@nameof(OverviewStatusFilter)" Value="@OverviewStatusFilter">
+                            @Body
+                        </CascadingValue>
                     </CascadingValue>
                 </CascadingValue>
             </div>

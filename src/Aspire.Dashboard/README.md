@@ -14,6 +14,14 @@ Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-se
 Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
 The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
 
+In **All resources > Overview**, select a status count such as **2 Not started** to filter the
+resource list to that status. The selected count stays pressed and the list shows the active status.
+The same selection is available under **Filters > Filter resources by status**. **Need attention**
+matches resources that failed to start, are runtime-unhealthy, have unresolved parameters, or report
+an unhealthy health check. Unread error logs do not affect status counts.
+Select the count again, choose **(All)** in the dropdown, or choose **Clear status filter** in the list
+to remove it without changing your search or other filters. Counts can also be activated with Enter or Space.
+
 ## Grouping resources
 
 Use **View options**, beside **Filters** in the resources pane, to group

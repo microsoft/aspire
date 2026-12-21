@@ -668,6 +668,12 @@
   <data name="HomeResourceStatesLabel" xml:space="preserve">
     <value>Resource states</value>
   </data>
+  <data name="HomeStatusFilterLabel" xml:space="preserve">
+    <value>Filter resources by status</value>
+  </data>
+  <data name="HomeStatusFilterClear" xml:space="preserve">
+    <value>Clear status filter</value>
+  </data>
   <data name="HomeLiveActivity" xml:space="preserve">
     <value>Live activity</value>
   </data>

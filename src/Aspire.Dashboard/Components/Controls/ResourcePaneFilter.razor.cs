@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Resources;
 using Microsoft.AspNetCore.Components;
 using Microsoft.FluentUI.AspNetCore.Components;
 
@@ -10,6 +12,8 @@ namespace Aspire.Dashboard.Components;
 
 public partial class ResourcePaneFilter
 {
+    private static readonly HealthBucket[] s_overviewStatuses = Enum.GetValues<HealthBucket>();
+
     // Types and states are what most filtering needs, so they start open. Health and tags open on their own once
     // they filter something. The user's choice to open or close a group wins after that.
     private static readonly string[] s_defaultExpandedGroups = ["types", "states"];
@@ -55,6 +59,12 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required Func<IEnumerable<ResourceViewModel>> Resources { get; set; }
 
+    [Parameter, EditorRequired]
+    public required HealthBucket? OverviewStatusFilter { get; set; }
+
+    [Parameter, EditorRequired]
+    public required EventCallback<HealthBucket?> OverviewStatusFilterChanged { get; set; }
+
     /// <summary>
     /// Raised after a filter value changes, so the pane applies it.
     /// </summary>
@@ -76,7 +86,22 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required Func<int> GetHiddenResourceCount { get; set; }
 
-    private bool IsFiltered => ShowHiddenResources || Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
+    private bool IsFiltered =>
+        OverviewStatusFilter is not null || ShowHiddenResources ||
+        Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
+
+    private List<SelectViewModel<HealthBucket?>> GetOverviewStatusOptions() =>
+    [
+        new() { Id = null, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelAll)] },
+        .. s_overviewStatuses.Select(status => new SelectViewModel<HealthBucket?>
+        {
+            Id = status,
+            Name = ResourcesLoc[ResourcesLayout.GetHealthBucketLabelKey(status)]
+        })
+    ];
+
+    private Task SetOverviewStatusAsync(SelectViewModel<HealthBucket?>? option) =>
+        OverviewStatusFilterChanged.InvokeAsync(option?.Id);
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
 
@@ -146,6 +171,8 @@ public partial class ResourcePaneFilter
 
     private async Task ResetAsync()
     {
+        await OverviewStatusFilterChanged.InvokeAsync(null);
+
         foreach (var group in Groups())
         {
             await SetGroupAsync(group, isVisible: true);

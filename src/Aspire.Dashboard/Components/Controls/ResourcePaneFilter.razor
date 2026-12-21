@@ -1,5 +1,7 @@
 ﻿@namespace Aspire.Dashboard.Components
 
+@using Aspire.Dashboard.Components.Layout
+@using Aspire.Dashboard.Model
 @using Aspire.Dashboard.Resources
 @inject IStringLocalizer<ControlsStrings> ControlsStringsLoc
 @inject IStringLocalizer<Aspire.Dashboard.Resources.Resources> ResourcesLoc
@@ -28,6 +30,17 @@
                    IsFiltered="@IsFiltered"
                    OnReset="@ResetAsync"
                    OnEscape="@FocusButtonAsync">
+        @{
+            var statusOptions = GetOverviewStatusOptions();
+        }
+        <div class="resource-filter-group resource-filter-overview-status">
+            <FluentSelect TOption="SelectViewModel<HealthBucket?>" TValue="SelectViewModel<HealthBucket?>"
+                          Items="@statusOptions"
+                          OptionText="@(option => option.Name)"
+                          Label="@ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.HomeStatusFilterLabel)]"
+                          Value="@statusOptions.Single(option => option.Id == OverviewStatusFilter)"
+                          ValueChanged="@SetOverviewStatusAsync" />
+        </div>
         @{
             var groups = Groups();
             var counts = GetCounts(groups);
