@@ -953,6 +953,19 @@ public class AzureWebPubSubExtensionsTests(ITestOutputHelper output)
         await Verify(hubBicep, "bicep");
     }
 
+    [Fact]
+    public void ExcludedExistingHubReadsOutputBackedNameFromItsSource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var names = builder.AddBicepTemplateString("names", "output hubName string = 'prod-chat'");
+        var hub = builder.AddAzureWebPubSub("wps1").AddHub("chat")
+            .WithAnnotation(new ExistingAzureResourceAnnotation(names.GetOutput("hubName")))
+            .ExcludeFromManifest();
+
+        // An excluded hub's module isn't published, so consumers can't read the name from it.
+        Assert.Equal("Endpoint={wps1.outputs.endpoint};Hub={names.outputs.hubName}", hub.Resource.ConnectionStringExpression.ValueExpression);
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 

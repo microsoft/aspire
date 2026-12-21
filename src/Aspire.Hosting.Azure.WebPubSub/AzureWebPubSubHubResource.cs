@@ -70,8 +70,11 @@ public class AzureWebPubSubHubResource : AzureProvisioningResource,
                 // Read an output-backed name from this hub's module instead of the module that produced it.
                 // Referencing the producer's output would make every consumer depend on that resource and
                 // receive its default role assignments. An existing hub can't have event handlers, so
-                // consumers can depend on the hub module without creating a deployment cycle.
-                BicepOutputReference => ReferenceExpression.Create($"{new BicepOutputReference("name", this)}"),
+                // consumers can depend on the hub module without creating a deployment cycle. A hub that's
+                // excluded from publishing has no module to read from, so it keeps the producer's output.
+                BicepOutputReference output => this.IsExcludedFromPublish()
+                    ? ReferenceExpression.Create($"{output}")
+                    : ReferenceExpression.Create($"{new BicepOutputReference("name", this)}"),
                 _ => ReferenceExpression.Create($"{(string)existing.Name}")
             }
             : ReferenceExpression.Create($"{HubName}");
