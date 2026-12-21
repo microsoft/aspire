@@ -3,6 +3,7 @@
 
 #pragma warning disable ASPIREDOTNETTOOL, ASPIREEXTENSION001, ASPIREPROJECTS001
 
+using System.Reflection;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.EntityFrameworkCore.Tests.TestServices;
@@ -291,7 +292,9 @@ public class EFMigrationSkipStartupTests
         {
             var projectPath = Path.Combine(tempDir.FullName, "Api.csproj");
             File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-            var binDll = Path.Combine(tempDir.FullName, "bin", "Debug", "net10.0", "Api.dll");
+            // The probed configuration comes from the entry assembly, which is this test assembly.
+            var configuration = typeof(EFMigrationSkipStartupTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+            var binDll = Path.Combine(tempDir.FullName, "bin", configuration, "net10.0", "Api.dll");
             TestMigrationAssemblyBuilder.CreateAssembly(
                 binDll,
                 "Api",
@@ -621,34 +624,5 @@ public class EFMigrationSkipStartupTests
     {
         return builder.AddResource(new DotnetProjectResource(name, Path.GetDirectoryName(projectPath)!))
             .WithAnnotation(new TargetProjectMetadata(projectPath, targetDllPath));
-    }
-
-    private sealed class TargetProjectMetadata(string projectPath, string? targetDllPath) : IProjectMetadata
-    {
-        public string ProjectPath => projectPath;
-        public ProjectBuildTarget? BuildTarget { get; } = targetDllPath is not null ? new(targetDllPath, useAppHost: false) : null;
-    }
-
-    private sealed class MigrationWorkspace : IDisposable
-    {
-        private readonly DirectoryInfo _dir;
-
-        public string ProjectPath { get; }
-        public string DllPath { get; }
-
-        public MigrationWorkspace(string dbContextTypeName, params string[] migrationIds)
-        {
-            _dir = Directory.CreateTempSubdirectory();
-            ProjectPath = Path.Combine(_dir.FullName, "TestApp.csproj");
-            File.WriteAllText(ProjectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-            DllPath = Path.Combine(_dir.FullName, "TestApp.dll");
-
-            var specs = migrationIds
-                .Select((id, idx) => new MigrationSpec($"TestApp.Migrations.Migration{idx}", id, dbContextTypeName))
-                .ToArray();
-            TestMigrationAssemblyBuilder.CreateAssembly(DllPath, "TestApp", specs);
-        }
-
-        public void Dispose() => _dir.Delete(recursive: true);
     }
 }
