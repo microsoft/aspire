@@ -9,8 +9,8 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
     public bool IsGroup => Key is not null && Hosts.Count > 1;
 
     /// <summary>
-    /// Where the group's repository is, when another entry in the section shows the same name.
-    /// Clones of one repository stay in separate groups, and the name alone cannot tell them apart.
+    /// Where the application is, when another entry in the section shows the same name. Clones of
+    /// one repository stay in separate groups, and the name alone cannot tell them apart.
     /// </summary>
     public string? Location { get; private init; }
 
@@ -43,31 +43,48 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
 
     private static TrayAppHostGroup[] LocateSameNames(TrayAppHostGroup[] applications)
     {
-        foreach (var sameName in applications.GroupBy(application => application.DisplayedName, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1).Select(group => group.ToHashSet()).ToArray())
+        foreach (var sameName in Enumerable.Range(0, applications.Length)
+            .GroupBy(index => applications[index].DisplayedName, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).ToArray())
         {
-            var locations = sameName.Where(application => application.IsGroup).ToDictionary(application => application,
-                application => GetCompactLocation(application.Hosts[0].Checkout!.RepositoryDirectory));
-            for (var i = 0; i < applications.Length; i++)
+            // A single instance's row already shows its own location.
+            var groups = sameName.Where(index => applications[index].IsGroup).ToArray();
+            var checkouts = groups.Select(index => applications[index].Hosts[0].Checkout!).ToArray();
+            var places = checkouts.Select(checkout =>
+                // The repository tells clones apart. AppHosts of one repository, such as
+                // src/Shop.AppHost and samples/Shop.AppHost, differ by their place inside it.
+                checkouts.Count(other => TrayAppHostPath.Comparer.Equals(other.RepositoryDirectory, checkout.RepositoryDirectory)) > 1
+                    ? Path.Combine(checkout.RepositoryDirectory, Path.GetDirectoryName(checkout.RelativeAppHostPath) ?? "")
+                    : checkout.RepositoryDirectory)
+                .Select(path => path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+                .ToArray();
+            for (var i = 0; i < groups.Length; i++)
             {
-                if (locations.TryGetValue(applications[i], out var location))
-                {
-                    // Clones such as /work/src/Shop and /home/src/Shop also share the short form.
-                    applications[i] = applications[i] with
-                    {
-                        Location = locations.Values.Count(other => TrayAppHostPath.Comparer.Equals(other, location)) > 1
-                            ? applications[i].Hosts[0].Checkout!.RepositoryDirectory : location
-                    };
-                }
+                applications[groups[i]] = applications[groups[i]] with { Location = GetDistinctLocation(places[i], places) };
             }
         }
         return applications;
     }
 
-    /// <summary>Returns a directory's name and its parent's, such as "work/Shop".</summary>
-    private static string GetCompactLocation(string directory)
-        => Path.Combine(Path.GetFileName(Path.GetDirectoryName(directory)) ?? "", Path.GetFileName(directory)) is { Length: > 0 } location
-            ? location : directory;
+    /// <summary>
+    /// Returns the end of a path, such as "work/Shop". When other paths end the same way, starts
+    /// from the directory that differs and elides what they share, such as "client-one/…/Shop":
+    /// a narrow row would cut a whole path in the middle, which is where they differ.
+    /// </summary>
+    private static string GetDistinctLocation(string[] path, string[][] all)
+    {
+        var length = 2;
+        foreach (var other in all)
+        {
+            var shared = path.Reverse().Zip(other.Reverse()).TakeWhile(pair => TrayAppHostPath.Comparer.Equals(pair.First, pair.Second)).Count();
+            if (shared < path.Length)
+            {
+                length = Math.Max(length, shared + 1);
+            }
+        }
+        return length <= 2 || length > path.Length ? Path.Combine(path[^Math.Min(2, path.Length)..])
+            : Path.Combine(path[^length], "\u2026", path[^1]);
+    }
 
     private static string GetApplicationName(AppHostMenuItem host)
         => host.Checkout is { } checkout
