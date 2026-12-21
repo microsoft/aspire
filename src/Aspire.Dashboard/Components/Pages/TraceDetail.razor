@@ -76,6 +76,9 @@
                     <FluentButton Appearance="ButtonAppearance.Default" aria-label="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" OnClick="() => OpenFilterAsync(null)">
                         <FluentIcon Class="align-text-bottom" Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary" /> @FilterLoc[nameof(StructuredFiltering.AddFilter)]
                     </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Default" aria-label="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailViewGraphButtonText)]" OnClick="OpenTraceGraphAsync">
+                        <FluentIcon Class="align-text-bottom" Value="@(new Icons.Regular.Size20.Flow())" Color="Color.Primary" /> @Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailViewGraphButtonText)]
+                    </FluentButton>
                     <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
                                       Icon="@(new Icons.Regular.Size20.Options())"
                                       ItemsProvider="@(() => _traceActionsMenuItems)"
@@ -435,6 +438,14 @@
                     <DesktopToolbarDivider />
 
                     <FluentButton Appearance="ButtonAppearance.Default" Class="toolbar-button" aria-label="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" OnClick="() => OpenFilterAsync(null)"><FluentIcon Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary" /></FluentButton>
+
+                    <DesktopToolbarDivider />
+
+                    <FluentButton Appearance="ButtonAppearance.Default"
+                                  Class="toolbar-button"
+                                  aria-label="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailViewGraphButtonText)]"
+                                  data-tooltip="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailViewGraphButtonText)]"
+                                  OnClick="OpenTraceGraphAsync"><FluentIcon Value="@(new Icons.Regular.Size20.Flow())" Color="Color.Primary" /></FluentButton>
 
                     <DesktopToolbarDivider />
 

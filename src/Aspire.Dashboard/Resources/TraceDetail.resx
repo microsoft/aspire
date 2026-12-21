@@ -143,6 +143,10 @@
   <data name="TraceDetailMobileToolbarButtonText" xml:space="preserve">
     <value>Trace details</value>
   </data>
+  <data name="TraceDetailViewGraphButtonText" xml:space="preserve">
+    <value>View trace graph</value>
+    <comment>Text, tooltip and accessible name of the button that opens a graph of the resources that the trace involved and the calls between them.</comment>
+  </data>
   <data name="TraceDetailNameHeader" xml:space="preserve">
     <value>Name</value>
   </data>

@@ -1,0 +1,170 @@
+.dialog-title-grid ::deep .trace-graph-dialog-title {
+    display: block;
+    overflow: hidden;
+    color: inherit;
+    font: inherit;
+}
+
+.dialog-title-grid ::deep .trace-id {
+    display: inline;
+    color: var(--foreground-subtext-rest);
+    padding-left: 0.5rem;
+    font-size: var(--aspire-font-size-secondary);
+    font-weight: var(--aspire-font-weight-regular);
+    line-height: 1;
+}
+
+/* The graph is drawn on the page background, which is what the resources are filled with. The controls inside it follow the
+   inset that the graph on the home page uses, scaled down for a dialog. */
+.trace-graph-container {
+    --resource-graph-control-inset-override: var(--aspire-space-3);
+    position: relative;
+    width: 100%;
+    height: 65vh;
+    overflow: hidden;
+    box-sizing: border-box;
+    border: var(--strokeWidthThin) solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--aspire-page-background);
+}
+
+.resource-graph {
+    width: 100%;
+    height: 100%;
+}
+
+/* The zoom controls are on the right. What the colors of the calls mean is on the left, so it can't run into them. */
+.trace-graph-container .resource-graph-controls.graph-flow-status {
+    left: var(--resource-graph-control-inset-override);
+    right: auto;
+    align-items: center;
+    max-width: calc(100% - var(--resource-graph-control-inset-override) * 3 - 106px);
+}
+
+.trace-graph-container .graph-control-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground2);
+}
+
+.graph-control-button {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--aspire-radius-small);
+    background: transparent;
+    color: var(--colorNeutralForeground2);
+    cursor: pointer;
+}
+
+.graph-control-button:hover {
+    background: var(--colorNeutralBackground1Hover);
+    color: var(--colorNeutralForeground1);
+}
+
+.graph-control-button:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+    outline-offset: 1px;
+}
+
+/* What the colors of the calls mean. */
+.graph-flow-status {
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    row-gap: var(--aspire-space-1);
+    padding: 6px 12px;
+    border: 1px solid var(--colorNeutralStroke1);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground2);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+    min-height: 34px;
+}
+
+.graph-flow-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--aspire-space-1) var(--aspire-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.graph-flow-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+}
+
+::deep .resource-graph .texts,
+::deep .resource-graph .nodes {
+    cursor: pointer;
+}
+
+::deep .resource-name {
+    fill: var(--colorNeutralForeground1);
+    font-size: var(--aspire-font-size-large);
+    text-anchor: middle;
+}
+
+::deep .resource-name > text {
+    stroke: var(--colorNeutralBackground1);
+    stroke-width: 4px;
+    paint-order: stroke;
+    stroke-linejoin: round;
+    text-decoration: none;
+}
+
+::deep .resource-name-hitbox {
+    fill: transparent;
+    stroke: none;
+    pointer-events: all;
+}
+
+::deep .resource-node {
+    fill: var(--aspire-page-background);
+    stroke: transparent;
+}
+
+::deep .resource-group-hover .resource-node {
+    fill: var(--resource-graph-hover-background) !important;
+}
+
+::deep .resource-group-selected .resource-node {
+    fill: var(--colorNeutralBackground3) !important;
+}
+
+::deep .resource-group-highlight .resource-node {
+    fill: url(#highlighted-pattern);
+}
+
+::deep .resource-node-border {
+    fill: transparent;
+    stroke: var(--colorNeutralStroke1);
+    stroke-width: 1;
+}
+
+::deep .resource-group-selected .resource-node-border,
+::deep .resource-group-highlight .resource-node-border,
+::deep .resource-group-hover .resource-node-border {
+    stroke: var(--aspire-button-hover-border);
+}
+
+::deep .resource-status-circle {
+    fill: var(--aspire-page-background);
+}
+
+/* The graph adds a menu button to every resource. A trace graph has no menu to open, so it has no button. */
+::deep .resource-menu-cog {
+    display: none;
+}

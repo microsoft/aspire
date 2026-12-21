@@ -115,6 +115,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to View trace graph.
+        /// </summary>
+        public static string TraceDetailViewGraphButtonText {
+            get {
+                return ResourceManager.GetString("TraceDetailViewGraphButtonText", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Name.
         /// </summary>
         public static string TraceDetailNameHeader {

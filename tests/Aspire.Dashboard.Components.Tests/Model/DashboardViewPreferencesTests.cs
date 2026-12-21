@@ -179,6 +179,125 @@ public class DashboardViewPreferencesTests : DashboardTestContext
         Assert.False(reopenedPreferences.HideEmptyPanels);
     }
 
+    [Theory]
+    [InlineData(null, GraphLayout.Hierarchical)]
+    [InlineData("invalid", GraphLayout.Hierarchical)]
+    [InlineData("999", GraphLayout.Hierarchical)]
+    [InlineData("Force", GraphLayout.Force)]
+    [InlineData("Hierarchical", GraphLayout.Hierarchical)]
+    public async Task Load_GraphLayout_UsesHierarchicalUnlessAKnownLayoutIsSaved(string? stored, GraphLayout expected)
+    {
+        var storage = new TestLocalStorage
+        {
+            OnGetUnprotectedAsync = key => key == BrowserStorageKeys.GraphLayout && stored is not null ? (true, stored) : (false, null),
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading the layout should not write a preference.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(expected, preferences.GraphLayout);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Load_ShowGraphFlow_DefaultsToShownUnlessHiddenIsSaved(bool? stored, bool expected)
+    {
+        var storage = new TestLocalStorage
+        {
+            OnGetUnprotectedAsync = key => key == BrowserStorageKeys.GraphFlow && stored is not null ? (true, stored) : (false, null),
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading the trace flow choice should not write a preference.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(expected, preferences.ShowGraphFlow);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Load_AnimateGraphFlow_DefaultsToMovingUnlessPausedIsSaved(bool? stored, bool expected)
+    {
+        var storage = new TestLocalStorage
+        {
+            OnGetUnprotectedAsync = key => key == BrowserStorageKeys.GraphFlowAnimation && stored is not null ? (true, stored) : (false, null),
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading the trace flow animation choice should not write a preference.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(expected, preferences.AnimateGraphFlow);
+    }
+
+    [Theory]
+    [InlineData(null, GraphFlowWindow.FiveMinutes)]
+    [InlineData("invalid", GraphFlowWindow.FiveMinutes)]
+    [InlineData("0", GraphFlowWindow.FiveMinutes)]
+    [InlineData("999", GraphFlowWindow.FiveMinutes)]
+    [InlineData("OneMinute", GraphFlowWindow.OneMinute)]
+    [InlineData("FifteenMinutes", GraphFlowWindow.FifteenMinutes)]
+    [InlineData("OneHour", GraphFlowWindow.OneHour)]
+    public async Task Load_GraphFlowWindow_UsesFiveMinutesUnlessAKnownWindowIsSaved(string? stored, GraphFlowWindow expected)
+    {
+        var storage = new TestLocalStorage
+        {
+            OnGetUnprotectedAsync = key => key == BrowserStorageKeys.GraphFlowWindow && stored is not null ? (true, stored) : (false, null),
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading the trace flow window should not write a preference.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(expected, preferences.GraphFlowWindow);
+    }
+
+    [Fact]
+    public async Task SetGraphChoices_SavesThemRestoresThemInNewCircuitAndIgnoresNoChanges()
+    {
+        var storage = new TestLocalStorage();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        await preferences.EnsureLoadedAsync();
+        var changes = 0;
+        preferences.Changed += () => changes++;
+
+        await preferences.SetGraphLayoutAsync(GraphLayout.Force);
+        await preferences.SetGraphLayoutAsync(GraphLayout.Force);
+        await preferences.SetShowGraphFlowAsync(false);
+        await preferences.SetShowGraphFlowAsync(false);
+        await preferences.SetAnimateGraphFlowAsync(false);
+        await preferences.SetAnimateGraphFlowAsync(false);
+        await preferences.SetGraphFlowWindowAsync(GraphFlowWindow.OneHour);
+        await preferences.SetGraphFlowWindowAsync(GraphFlowWindow.OneHour);
+        // A value that isn't one of the choices is ignored.
+        await preferences.SetGraphLayoutAsync((GraphLayout)99);
+        await preferences.SetGraphFlowWindowAsync((GraphFlowWindow)99);
+
+        Assert.Equal(4, changes);
+        Assert.Equal(GraphLayout.Force, preferences.GraphLayout);
+        Assert.False(preferences.ShowGraphFlow);
+        Assert.False(preferences.AnimateGraphFlow);
+        Assert.Equal(GraphFlowWindow.OneHour, preferences.GraphFlowWindow);
+        await using var reopened = new DashboardViewPreferencesTests();
+        FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
+        var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
+        await reopenedPreferences.EnsureLoadedAsync();
+        Assert.Equal(GraphLayout.Force, reopenedPreferences.GraphLayout);
+        Assert.False(reopenedPreferences.ShowGraphFlow);
+        Assert.False(reopenedPreferences.AnimateGraphFlow);
+        Assert.Equal(GraphFlowWindow.OneHour, reopenedPreferences.GraphFlowWindow);
+    }
+
     [Fact]
     public async Task Load_ReadsDensityAndGroupOverviewInSingleSnapshot()
     {

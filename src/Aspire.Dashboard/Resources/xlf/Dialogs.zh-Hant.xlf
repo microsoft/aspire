@@ -1265,6 +1265,21 @@ Configure your app to export logs, traces, and metrics using [OTLP]({0}).</sourc
         <target state="translated">停用自動換行</target>
         <note />
       </trans-unit>
+      <trans-unit id="TraceGraphDialogGraphLabel">
+        <source>Graph of the resources that the trace involved</source>
+        <target state="new">Graph of the resources that the trace involved</target>
+        <note>Accessible name of the graph in the dialog that shows a trace as a graph of the resources it involved and the calls between them.</note>
+      </trans-unit>
+      <trans-unit id="TraceGraphDialogNoCalls">
+        <source>This trace made no calls between resources</source>
+        <target state="new">This trace made no calls between resources</target>
+        <note>Message shown on the graph of a trace when all of its spans are in one resource, so that there are no calls between resources to draw.</note>
+      </trans-unit>
+      <trans-unit id="TraceGraphDialogTitle">
+        <source>Trace graph</source>
+        <target state="new">Trace graph</target>
+        <note>Title of the dialog that shows the resources that a trace involved and the calls between them as a graph. It is followed by a shortened ID of the trace.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>
