@@ -4,6 +4,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text;
 using Aspire.Deployment.EndToEnd.Tests.Helpers;
 using Hex1b.Automation;
 using Xunit;
@@ -31,6 +32,8 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
         const string projectName = "WebPubSubCallback";
         var marker = $"webpubsub-{Guid.NewGuid():N}";
         var probeToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        // Azure deployment state retains resolved parameters. Deploy only a verifier, never the bearer.
+        var probeHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Bearer {probeToken}")));
 
         try
         {
@@ -63,21 +66,27 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                 : "callback.PublishAsAzureContainerApp((_, app) => app.Template.Scale.MaxReplicas = 1);";
             DotnetProjectDeploymentHelpers.ReplaceInFile(appHostFile, "builder.Build().Run();", $$$"""
                 {{{environment}}}
+                var probeHash = builder.AddParameter("probehash", secret: true);
                 var pubsub = builder.AddAzureWebPubSub("pubsub").WithParameter("sku", "Standard_S1");
                 var hub = pubsub.AddHub("chat");
                 var callback = builder.AddDotnetProject("callback", "Callback/Callback.csproj")
                     .WithHttpEndpoint(targetPort: 8080)
                     .WithExternalHttpEndpoints()
                     .WithReference(hub)
-                    .WithEnvironment("PUBSUB_ENDPOINT", pubsub.Resource.ConnectionStringExpression);
+                    .WithEnvironment("PUBSUB_ENDPOINT", pubsub.Resource.ConnectionStringExpression)
+                    .WithEnvironment("CALLBACK_PROBE_HASH", probeHash);
                 {{{callbackConfiguration}}}
                 hub.AddEventHandler($"{callback.GetEndpoint("http")}/callbacks/{{hub}}/{{event}}?source=deployment",
                     systemEvents: ["connected"]);
                 builder.Build().Run();
                 """);
             File.Delete(Path.Combine(projectDir, "Callback", "Properties", "launchSettings.json"));
-            File.WriteAllText(Path.Combine(projectDir, "Callback", "Program.cs"), $$"""
+            var callbackProgramFile = Path.Combine(projectDir, "Callback", "Program.cs");
+            File.WriteAllText(callbackProgramFile, $$"""
+                using System.Buffers;
                 using System.Net.WebSockets;
+                using System.Security.Cryptography;
+                using System.Text;
                 using Azure;
                 using Azure.Identity;
                 using Azure.Messaging.WebPubSub;
@@ -88,6 +97,14 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                 if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != "https")
                 {
                     throw new InvalidOperationException("The Web PubSub endpoint is invalid.");
+                }
+
+                var expectedProbeHash = new byte[SHA256.HashSizeInBytes];
+                if (builder.Configuration["CALLBACK_PROBE_HASH"] is not { } probeHash ||
+                    Convert.FromHexString(probeHash, expectedProbeHash, out _, out var bytesWritten) != OperationStatus.Done ||
+                    bytesWritten != expectedProbeHash.Length)
+                {
+                    throw new InvalidOperationException("The callback probe verifier is missing or invalid.");
                 }
 
                 var identityClientId = builder.Configuration["AZURE_CLIENT_ID"]
@@ -126,7 +143,8 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                 app.MapPost("/verify-callback", async (HttpContext context) =>
                 {
                     // Keep the client access URI inside the test app and restrict who can start a connection.
-                    if (context.Request.Headers.Authorization != "Bearer {{probeToken}}")
+                    var authorizationHash = SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Headers.Authorization.ToString()));
+                    if (!CryptographicOperations.FixedTimeEquals(authorizationHash, expectedProbeHash))
                     {
                         return Results.Unauthorized();
                     }
@@ -157,9 +175,26 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
                 app.Run();
                 """);
 
+            Assert.False(File.ReadAllText(callbackProgramFile).Contains(probeToken, StringComparison.Ordinal),
+                "The generated callback source must not contain the probe bearer.");
+
+            // Keep the handoff outside the project and scope the verifier to the deploy command without recording it.
+            var probeHashFile = Path.Combine(workspace.WorkspaceRoot.FullName, "callback-probe-hash");
+            var probeHashFileOptions = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+            {
+                probeHashFileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+            using (var writer = new StreamWriter(probeHashFile, probeHashFileOptions))
+            {
+                writer.WriteLine(probeHash);
+            }
+
             await auto.RunCommandAsync(
                 $"unset ASPIRE_PLAYGROUND && export AZURE__LOCATION=westus3 AZURE__RESOURCEGROUP={resourceGroupName} AZURE__SUBSCRIPTIONID={subscriptionId}", counter);
-            await auto.TypeAsync("aspire deploy --clear-cache");
+            await auto.TypeAsync(
+                $"(set +x && IFS= read -r probe_hash < {AspireCliShellCommandHelpers.QuoteBashArg(probeHashFile)} && " +
+                "Parameters__probehash=\"$probe_hash\" aspire deploy --clear-cache)");
             await auto.EnterAsync();
             await auto.WaitForPipelineSuccessAsync(TimeSpan.FromMinutes(30), counter: counter);
             await auto.WaitForSuccessPromptAsync(counter, TimeSpan.FromMinutes(2));
@@ -186,6 +221,12 @@ public sealed class AzureWebPubSubDeploymentTests(ITestOutputHelper output)
             var url = File.ReadAllText(urlFile);
             await DotnetProjectDeploymentHelpers.VerifyResponseAsync($"{url}/deployment-marker", marker, cts.Token);
             using var httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) };
+            // The deployed verifier is not itself a valid bearer.
+            using var rejectedRequest = new HttpRequestMessage(HttpMethod.Post, $"{url}/verify-callback");
+            rejectedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", probeHash);
+            using var rejectedResponse = await httpClient.SendAsync(rejectedRequest, cts.Token);
+            Assert.Equal(HttpStatusCode.Unauthorized, rejectedResponse.StatusCode);
+
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{url}/verify-callback");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", probeToken);
             using var response = await httpClient.SendAsync(request, cts.Token);
