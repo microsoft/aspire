@@ -527,6 +527,11 @@
         <target state="needs-review-translation">(Удалить)</target>
         <note>Checkbox label for resources with no value for the selected filter property, such as an unset state. The parentheses set this fallback apart from an actual value.</note>
       </trans-unit>
+      <trans-unit id="ResourceFilterStateWithOverviewStatus">
+        <source>{0} ({1})</source>
+        <target state="new">{0} ({1})</target>
+        <note>Checkbox label in the Dashboard resource list's State filter when the same state name appears in more than one Overview status. {0} is the resource state name (for example, Initializing). {1} is the Overview status label (for example, Pending).</note>
+      </trans-unit>
       <trans-unit id="ResourceGraphGameExit">
         <source>Exit</source>
         <target state="translated">Выйти</target>

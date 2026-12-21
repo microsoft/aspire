@@ -73,9 +73,8 @@
                                         Value="@(allState is true)"
                                         @bind-CheckState:get="allState"
                                         @bind-CheckState:set="@(state => SetAllAsync(group, state is true))" />
-                        @foreach (var (key, isChecked) in options)
+                        @foreach (var (key, isChecked, label) in GetLabeledOptions(group, options))
                         {
-                            var label = group.GetText?.Invoke(key) ?? (string.IsNullOrEmpty(key) ? ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.ResourceFilterOptionEmpty)] : key);
                             <div class="filter-option" @key="@($"{group.Id}:{key}")">
                                 <FluentCheckbox Label="@label"
                                                 Class="aspire-checkbox"

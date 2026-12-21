@@ -11,6 +11,15 @@ internal sealed class ResourceFilter
     public const string RunningUnhealthyStateKey = $"{nameof(KnownResourceState.Running)}:Unhealthy";
     public const string ExitedNonZeroStateKey = $"{nameof(KnownResourceState.Exited)}:NonZero";
     public const string FinishedNonZeroStateKey = $"{nameof(KnownResourceState.Finished)}:NonZero";
+    private const string CustomSuccessSuffix = ":Success";
+    private const string CustomInProgressSuffix = ":InProgress";
+
+    public enum CustomStateKind
+    {
+        None,
+        Success,
+        InProgress
+    }
 
     public string TextFilter { get; set; } = "";
     public bool ShowHiddenResources { get; set; }
@@ -32,9 +41,14 @@ internal sealed class ResourceFilter
                && !resource.IsResourceHidden(ShowHiddenResources);
     }
 
-    // Ordinary keys (e.g. "Running:") end with ':' so custom states cannot collide with derived keys like "Running:Unhealthy".
+    // Reserve the suffix after the last ':' for classification. A state label can itself contain colons.
     public static string GetStateKey(ResourceViewModel resource) =>
-        GetDerivedStateKey(resource) ?? $"{resource.State}:";
+        GetDerivedStateKey(resource) ?? (GetCustomStateKind(resource) switch
+        {
+            CustomStateKind.Success => $"{resource.State}{CustomSuccessSuffix}",
+            CustomStateKind.InProgress => $"{resource.State}{CustomInProgressSuffix}",
+            _ => $"{resource.State}:"
+        });
 
     public static string? GetDerivedStateKey(ResourceViewModel resource) =>
         resource.KnownState switch
@@ -45,7 +59,20 @@ internal sealed class ResourceFilter
             _ => null
         };
 
-    public static bool IsDerivedStateKey(string key) => !key.EndsWith(':');
+    public static bool IsDerivedAttentionStateKey(string key) =>
+        key is RunningUnhealthyStateKey or ExitedNonZeroStateKey or FinishedNonZeroStateKey;
+
+    public static CustomStateKind GetCustomStateKind(ResourceViewModel resource) => resource switch
+    {
+        { KnownState: not null } or { StateStyle: KnownResourceStateStyles.Error or KnownResourceStateStyles.Warning } => CustomStateKind.None,
+        { StateStyle: KnownResourceStateStyles.Success } => CustomStateKind.Success,
+        { IsStateInProgress: true } => CustomStateKind.InProgress,
+        _ => CustomStateKind.None
+    };
+
+    public static CustomStateKind GetCustomStateKind(string key) =>
+        key.EndsWith(CustomSuccessSuffix, StringComparison.Ordinal) ? CustomStateKind.Success :
+        key.EndsWith(CustomInProgressSuffix, StringComparison.Ordinal) ? CustomStateKind.InProgress : CustomStateKind.None;
 
     public static string GetStateName(string key) => key[..key.LastIndexOf(':')];
 

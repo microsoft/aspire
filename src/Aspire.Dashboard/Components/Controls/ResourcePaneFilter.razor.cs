@@ -10,9 +10,13 @@ namespace Aspire.Dashboard.Components;
 
 public partial class ResourcePaneFilter
 {
+    internal const string TypesGroupId = "types";
+    internal const string StatesGroupId = "states";
+    internal const string TagsGroupId = "tags";
+
     // Types and states start open. Tags open on their own once they filter something.
     // The user's choice to open or close a group wins after that.
-    private static readonly string[] s_defaultExpandedGroups = ["types", "states"];
+    private static readonly string[] s_defaultExpandedGroups = [TypesGroupId, StatesGroupId];
 
     private readonly Dictionary<string, bool> _expandedOverrides = new(StringComparer.Ordinal);
     private bool _isOpen;
@@ -31,7 +35,8 @@ public partial class ResourcePaneFilter
         Func<string, bool>? IsValueVisible = null,
         Action? BeforeValuesChange = null,
         Func<string, bool>? HideWhenEmpty = null,
-        Func<string, string?>? GetTooltip = null);
+        Func<string, string?>? GetTooltip = null,
+        Func<string, string, string>? QualifyDuplicateLabel = null);
 
     /// <summary>
     /// An option listed after a group's values that isn't one of them, such as telemetry sources after the resource
@@ -89,7 +94,7 @@ public partial class ResourcePaneFilter
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
 
-    private bool IsStatePresetActive(FilterGroup group) => HasStatePreset && group.Id == "states";
+    private bool IsStatePresetActive(FilterGroup group) => HasStatePreset && group.Id == StatesGroupId;
 
     private bool? GetAllState(FilterGroup group, int selectedCount, int optionCount) =>
         // A live preset still filters future states even when it matches every state currently listed.
@@ -111,6 +116,24 @@ public partial class ResourcePaneFilter
             : s_defaultExpandedGroups.Contains(group.Id) || options.Any(pair => !pair.Value) || HidesTrailingOption(group);
 
     private void ToggleGroup(string groupId, bool isExpanded) => _expandedOverrides[groupId] = !isExpanded;
+
+    private IEnumerable<(string Key, bool IsChecked, string Label)> GetLabeledOptions(FilterGroup group, List<KeyValuePair<string, bool>> options)
+    {
+        var labeledOptions = options.Select(pair => (pair.Key, IsChecked: pair.Value,
+            Label: group.GetText?.Invoke(pair.Key) ?? (pair.Key.Length == 0
+                ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourceFilterOptionEmpty)].Value
+                : pair.Key)));
+        if (group.QualifyDuplicateLabel is not { } qualifyLabel)
+        {
+            return labeledOptions;
+        }
+
+        var entries = labeledOptions.ToList();
+        var byLabel = entries.ToLookup(entry => entry.Label, StringComparer.CurrentCultureIgnoreCase);
+        return entries.Select(entry => byLabel[entry.Label].Count() > 1
+            ? (entry.Key, entry.IsChecked, qualifyLabel(entry.Key, entry.Label))
+            : entry);
+    }
 
     private Dictionary<string, Dictionary<string, int>> GetCounts(IReadOnlyList<FilterGroup> groups)
     {

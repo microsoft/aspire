@@ -1006,6 +1006,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} ({1}).
+        /// </summary>
+        public static string ResourceFilterStateWithOverviewStatus {
+            get {
+                return ResourceManager.GetString("ResourceFilterStateWithOverviewStatus", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Exit.
         /// </summary>
         public static string ResourceGraphGameExit {

@@ -62,7 +62,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
             color = Color.Warning;
         }
         else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted() ||
-            (showCustomProgress && resource is { KnownState: null, IsStateInProgress: true, StateStyle: not ("error" or "warning" or "success") }))
+            (showCustomProgress && resource is { KnownState: null, IsStateInProgress: true, StateStyle: not (KnownResourceStateStyles.Error or KnownResourceStateStyles.Warning or KnownResourceStateStyles.Success) }))
         {
             icon = new Icons.Filled.Size16.CircleHint(); // A dashed, hollow circle.
             color = Color.Info;
@@ -81,10 +81,10 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         {
             (icon, color) = resource.StateStyle switch
             {
-                "warning" => ((Icon)new Icons.Filled.Size16.Warning(), Color.Warning),
-                "error" => (new Icons.Filled.Size16.ErrorCircle(), Color.Error),
-                "success" => (new Icons.Filled.Size16.CheckmarkCircle(), Color.Success),
-                "info" => (new Icons.Filled.Size16.Info(), Color.Info),
+                KnownResourceStateStyles.Warning => ((Icon)new Icons.Filled.Size16.Warning(), Color.Warning),
+                KnownResourceStateStyles.Error => (new Icons.Filled.Size16.ErrorCircle(), Color.Error),
+                KnownResourceStateStyles.Success => (new Icons.Filled.Size16.CheckmarkCircle(), Color.Success),
+                KnownResourceStateStyles.Info => (new Icons.Filled.Size16.Info(), Color.Info),
                 _ => (new Icons.Filled.Size16.Circle(), Color.Default)
             };
         }

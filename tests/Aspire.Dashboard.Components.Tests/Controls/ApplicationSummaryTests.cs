@@ -333,6 +333,58 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Render_StatusCounts_DistinguishCustomStatesWithTheSameLabel()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("ready", stateText: "Initializing: Azure", stateStyle: "success"),
+                ModelTestHelpers.CreateResource("deploying", stateText: "Initializing: Azure", stateStyle: "info", isStateInProgress: true),
+                ModelTestHelpers.CreateResource("waiting", stateText: "Initializing: Azure", stateStyle: "warning", isStateInProgress: true),
+                ModelTestHelpers.CreateResource("provisioned", stateText: "Provisioned", stateStyle: "success")
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources");
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Overview>(0);
+            body.CloseComponent();
+        }));
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal([("Running", "2"), ("Pending", "1"), ("Unknown", "1")],
+                cut.FindAll("button.home-legend-button").Select(button =>
+                    (button.QuerySelector(".home-legend-value + span")!.TextContent, button.QuerySelector(".home-legend-value")!.TextContent))));
+
+        await SelectStatusAsync("Running");
+        Assert.Equal(["provisioned", "ready"], GetPaneRowNames());
+        await SelectStatusAsync("Unknown");
+        Assert.Equal(["waiting"], GetPaneRowNames());
+        await SelectStatusAsync("Pending");
+        Assert.Equal(["deploying"], GetPaneRowNames());
+
+        await cut.InvokeAsync(() => cut.Find("#resourcePaneFilterButton").ClickAsync(new()));
+        var stateCheckboxes = cut.FindComponent<ResourcePaneFilter>().FindComponents<FluentCheckbox>()
+            .Where(box => box.Instance.Label is not ("(All)" or "Container" or "Telemetry sources" or "Show hidden resources"))
+            .ToList();
+        Assert.Equal([("Initializing: Azure (Unknown)", false), ("Initializing: Azure (Pending)", true),
+                ("Initializing: Azure (Running)", false), ("Provisioned", false)],
+            stateCheckboxes.Select(box => (box.Instance.Label, box.Instance.Value)));
+
+        var provisioned = Assert.Single(stateCheckboxes, box => box.Instance.Label == "Provisioned");
+        await provisioned.InvokeAsync(() => provisioned.Instance.ValueChanged.InvokeAsync(true));
+        Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
+        Assert.Equal(["deploying", "provisioned"], GetPaneRowNames());
+
+        Task SelectStatusAsync(string status) => cut.InvokeAsync(() => cut.FindAll("button.home-legend-button")
+            .Single(button => button.QuerySelector(".home-legend-value + span")!.TextContent == status).ClickAsync(new()));
+
+        IEnumerable<string> GetPaneRowNames() => cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-name")
+            .Select(name => name.TextContent.Trim()).Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task Render_ActivityAndInsights_UseLocalizedText()
     {
         var loc = new TestStringLocalizer<ResourceStrings>();

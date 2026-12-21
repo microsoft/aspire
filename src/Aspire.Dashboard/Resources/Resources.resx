@@ -157,6 +157,10 @@
     <value>(Unset)</value>
     <comment>Checkbox label for resources with no value for the selected filter property, such as an unset state. The parentheses set this fallback apart from an actual value.</comment>
   </data>
+  <data name="ResourceFilterStateWithOverviewStatus" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Checkbox label in the Dashboard resource list's State filter when the same state name appears in more than one Overview status. {0} is the resource state name (for example, Initializing). {1} is the Overview status label (for example, Pending).</comment>
+  </data>
   <data name="ResourceStateRunningUnhealthy" xml:space="preserve">
     <value>Running (Unhealthy)</value>
     <comment>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report an unhealthy status.</comment>
