@@ -293,28 +293,31 @@ public class ResourceCommandAnnotationTests
     }
 
     [Theory]
-    [InlineData("RestorePriorState", "Finished", "RestorePriorState")]
-    [InlineData("RestorePriorState", "Terminated", "RestorePriorState")]
-    [InlineData("RestorePriorState", "NotStarted", "RestorePriorState")]
-    [InlineData("RestorePriorState", "Unknown", "RestorePriorState")]
-    [InlineData("RestorePriorState", "Stopping", "RestorePriorState")]
-    [InlineData("RestorePriorState", "Starting", "None")]
-    [InlineData("RestorePriorState", "Running", "None")]
-    [InlineData("RestorePriorState", "Waiting", "None")]
-    [InlineData("RestorePriorState", "Building", "None")]
-    [InlineData("RestorePriorState", "Degraded", "None")]
-    [InlineData("RestorePriorState", null, "None")]
-    [InlineData("LeaveWaiting", "Waiting", "LeaveWaiting")]
-    [InlineData("LeaveWaiting", "UnresolvedParameters", "LeaveWaiting")]
-    [InlineData("LeaveWaiting", "Running", "None")]
-    [InlineData("LeaveWaiting", "FailedToStart", "None")]
-    [InlineData("Restart", "Building", "Restart")]
-    [InlineData("None", "Building", "None")]
-    public void GetReportedActionAfterRebuild_DropsOutcomesThatNoLongerHold(string actionName, string? currentState, string expected)
+    [InlineData("RestorePriorState", "Finished", "Finished", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Finished", "Terminated", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Finished", "NotStarted", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Finished", "Unknown", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Finished", "Stopping", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Finished", "Starting", "None")]
+    [InlineData("RestorePriorState", "Finished", "Running", "None")]
+    [InlineData("RestorePriorState", "Finished", "Waiting", "None")]
+    [InlineData("RestorePriorState", "Finished", "Building", "None")]
+    [InlineData("RestorePriorState", "Finished", "Degraded", "None")]
+    [InlineData("RestorePriorState", "Finished", null, "None")]
+    [InlineData("RestorePriorState", "Stopping", "Finished", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Building", "Finished", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Degraded", "Finished", "None")]
+    [InlineData("LeaveWaiting", "Waiting", "Waiting", "LeaveWaiting")]
+    [InlineData("LeaveWaiting", "Waiting", "UnresolvedParameters", "LeaveWaiting")]
+    [InlineData("LeaveWaiting", "Waiting", "Running", "None")]
+    [InlineData("LeaveWaiting", "Waiting", "FailedToStart", "None")]
+    [InlineData("Restart", "Running", "Building", "Restart")]
+    [InlineData("None", null, "Building", "None")]
+    public void GetReportedActionAfterRebuild_DropsOutcomesThatDoNotHold(string actionName, string? preRebuildState, string? currentState, string expected)
     {
         var action = Enum.Parse<CommandsConfigurationExtensions.RebuildReplicaAction>(actionName);
 
-        Assert.Equal(expected, CommandsConfigurationExtensions.GetReportedActionAfterRebuild(action, currentState).ToString());
+        Assert.Equal(expected, CommandsConfigurationExtensions.GetReportedActionAfterRebuild(action, preRebuildState, currentState).ToString());
     }
 
     public static TheoryData<string[], string[], bool> RebuildSucceededOutcomes => new()
