@@ -567,12 +567,22 @@ internal sealed class TrayPanelLayout
         TrayPanelGlyphs.AddStatus(commands, status, new(EdgeMargin, top + 16, 20, 20), palette);
         commands.Add(new TextCommand(new(TextLeft, top + 8, TrailingCenter - TextLeft - 20, 18), application.Name,
             PanelFontRole.Name, palette.TextPrimary));
+        var detail = $"{application.Hosts.Count} instances";
+        Range? pathRange = null;
+        if (application.Location is { } location)
+        {
+            var prefix = $"{detail} \u00b7 ";
+            detail = prefix + location;
+            pathRange = prefix.Length..detail.Length;
+        }
         commands.Add(new TextCommand(new(TextLeft, top + 27, TrailingCenter - TextLeft - 20, 16),
-            $"{application.Hosts.Count} instances", PanelFontRole.Body, palette.TextSecondary));
+            detail, PanelFontRole.Body, palette.TextSecondary) { TruncatablePath = pathRange });
         TrayPanelGlyphs.AddIcon(commands, expanded ? PanelIcon.ChevronDown : PanelIcon.ChevronRight,
             new(TrailingCenter - 8, top + 18, 16, 16), palette.TextSecondary);
+        // The full path is always available here, even while the row has no need to show it.
+        var repository = application.Hosts[0].Checkout!.RepositoryDirectory;
         AddTarget(targets, key, row, $"{(expanded ? "Hide" : "Show")} {application.Hosts.Count} instances of {application.Name}",
-            true, null, description: statusText);
+            true, null, description: $"{statusText}. {repository}", tooltip: $"{application.Name}\n{repository}");
     }
 
     private void AddRow(List<PanelCommand> commands, List<PanelHitTarget> targets, AppHostMenuItem host, PanelSection section,

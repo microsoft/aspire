@@ -125,17 +125,18 @@ internal static partial class TrayGitCheckoutReader
                 var key = OperatingSystem.IsWindows()
                     ? new TrayApplicationKey(common.ToUpperInvariant(), relative.ToUpperInvariant())
                     : new TrayApplicationKey(common, relative);
-                // Ordinary repositories store metadata in <checkout>/.git; bare repositories
-                // commonly use <name>.git directly, with no main checkout. Use a synthetic
-                // <name> root for presentation so the parent directory does not name the app.
+                // The repository's directory names the application. The common layouts are:
+                //   Shop/.git    an ordinary repository, inside its main checkout
+                //   Shop/.bare   a bare clone hidden beside its worktrees, with "gitdir: ./.bare"
+                //                in Shop/.git; any other hidden name works the same way
+                //   Shop.git     a bare repository with no main checkout. Use a synthetic "Shop"
+                //                root, so neither the suffix nor the parent directory names the app.
                 // https://git-scm.com/docs/git-worktree
                 var commonName = Path.GetFileName(common);
-                var canonicalRoot = commonName.Equals(".git", StringComparison.OrdinalIgnoreCase)
-                    ? Path.GetDirectoryName(common) ?? root
-                    : commonName.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
-                        ? common[..^4] : common;
-                var canonicalPath = Path.Combine(canonicalRoot, relative);
-                return new(key, root, label.ReplaceLineEndings(" ").Replace('\t', ' '), canonicalPath);
+                var hasGitSuffix = commonName.Length > ".git".Length && commonName.EndsWith(".git", StringComparison.OrdinalIgnoreCase);
+                var repository = !hasGitSuffix && commonName.StartsWith('.') ? Path.GetDirectoryName(common) ?? root : common;
+                var canonicalPath = Path.Combine(hasGitSuffix ? common[..^".git".Length] : repository, relative);
+                return new(key, root, label.ReplaceLineEndings(" ").Replace('\t', ' '), canonicalPath, repository);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)

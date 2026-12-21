@@ -39,6 +39,98 @@ public partial class TrayWorktreeGroupingTests
         Assert.Equal("Shop", Assert.Single(TrayAppHostGroup.Create([cart, main])).Name);
     }
 
+    [Theory]
+    [InlineData("apphost.cs")]
+    [InlineData("AppHost/apphost.cs")]
+    public void WorktreesOfAHiddenBareCloneUseTheContainingDirectoryName(string relativePath)
+    {
+        // Shop/.bare holds the repository, and its worktrees are Shop/main and Shop/cart.
+        using var repo = new TrayWorktreeRepository(bare: true) { BareDirectory = Path.Combine("Shop", ".bare") };
+        var main = Host(repo.CreateHost(Path.Combine("Shop", "main"), "main", relativePath), 1);
+        var cart = Host(repo.CreateHost(Path.Combine("Shop", "cart"), "feature/cart", relativePath), 2);
+        var group = Assert.Single(TrayAppHostGroup.Create([main, cart]));
+        Assert.True(group.IsGroup);
+        Assert.Equal("Shop", group.Name);
+        Assert.Equal("Shop", Path.GetFileName(main.Checkout!.RepositoryDirectory));
+    }
+
+    [Theory]
+    [InlineData("work/Shop", "home/Shop", "work/Shop", "home/Shop")]
+    // The short form is the same for both, so each shows its whole path.
+    [InlineData("work/src/Shop", "home/src/Shop", null, null)]
+    public void ApplicationsWithTheSameNameShowWhereTheirRepositoryIs(string firstClone, string secondClone, string? firstLocation, string? secondLocation)
+    {
+        using var first = new TrayWorktreeRepository { MainCheckout = Path.Combine(firstClone.Split('/')) };
+        using var second = new TrayWorktreeRepository { MainCheckout = Path.Combine(secondClone.Split('/')) };
+        var hosts = new[] { first, second }.SelectMany((repo, index) => new[]
+        {
+            Host(repo.CreateHost(repo.MainCheckout, "main"), index * 2 + 1),
+            Host(repo.CreateHost("cart", "cart"), index * 2 + 2)
+        }).ToArray();
+        var directories = new[] { hosts[0], hosts[2] }.Select(host => host.Checkout!.RepositoryDirectory).ToArray();
+        var locations = new[] { firstLocation?.Replace('/', Path.DirectorySeparatorChar) ?? directories[0],
+            secondLocation?.Replace('/', Path.DirectorySeparatorChar) ?? directories[1] };
+        var panel = new TrayPanel(new(DiscoveryState.Live, hosts, ""), TrayPanelPalette.Light);
+
+        Assert.Equal(locations.Select(location => $"2 instances \u00b7 {location}"),
+            panel.Scene.Commands.OfType<TextCommand>().Where(command => command.Text.StartsWith("2 instances", StringComparison.Ordinal)).Select(command => command.Text));
+        var applications = panel.Scene.Accessibility.Where(element => element.Target?.Kind == PanelTargetKind.ToggleApplication).ToArray();
+        Assert.Equal(directories.Select(directory => "Healthy. " + directory), applications.Select(element => element.Description));
+        Assert.Equal(directories.Select(directory => "Shop\n" + directory), applications.Select(element => element.Target!.Tooltip));
+    }
+
+    [Fact]
+    public void OnlyAnApplicationSharingItsNameShowsItsLocation()
+    {
+        using var repo = new TrayWorktreeRepository();
+        using var clone = new TrayWorktreeRepository();
+        var main = Host(repo.CreateHost("main", "main"), 1);
+        var cart = Host(repo.CreateHost("cart", "cart"), 2);
+        var standalone = Host(clone.CreateHost("main", "main"), 3);
+
+        Assert.Null(Assert.Single(TrayAppHostGroup.Create([main, cart])).Location);
+        var applications = TrayAppHostGroup.Create([main, cart, standalone]);
+        Assert.Equal([Path.Combine(Path.GetFileName(repo.Root), "main"), null], applications.Select(application => application.Location));
+    }
+
+    [Fact]
+    public async Task GitMetadataIsPolledOnlyWhileRequested()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var path = repo.CreateHost("main", "main");
+        var checkout = TrayGitCheckoutReader.Read(path);
+        Assert.NotNull(checkout);
+        var time = new FakeTimeProvider();
+        var reads = 0;
+        var published = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        // A new label for every read makes each one publish, once its path can be read again.
+        await using var cache = new TrayGitCheckoutCache(time, _ => checkout with { Label = $"{Interlocked.Increment(ref reads)}" });
+        cache.Changed += () => published.Writer.TryWrite(cache.Get(path)!.Label);
+        async Task<string> NextAsync() => await published.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        cache.SetPaths([path]);
+        cache.Start();
+        Assert.Equal("1", await NextAsync());
+        await AssertIdleAsync(1);
+
+        // Enabling refreshes at once, and then on every tick.
+        cache.SetPolling(true);
+        Assert.Equal("2", await NextAsync());
+        time.Advance(TrayGitCheckoutCache.RefreshInterval);
+        Assert.Equal("3", await NextAsync());
+
+        cache.SetPolling(false);
+        await AssertIdleAsync(3);
+
+        async Task AssertIdleAsync(int expected)
+        {
+            time.Advance(TrayGitCheckoutCache.RefreshInterval * 5);
+            // Give a refresh that should not have been requested the time to happen.
+            await Task.Delay(100);
+            Assert.Equal(expected, Volatile.Read(ref reads));
+        }
+    }
+
     [Fact]
     public async Task StartAfterDisposalDoesNotPublishOrExposeCacheErrors()
     {
@@ -388,6 +480,7 @@ public partial class TrayWorktreeGroupingTests
         var controller = new TrayController(client, new MemoryTraySavedStateStore(), 10, time, ReadCheckout);
         var blocked = new AppHostInfo(blockedPath, 1, null) { ProcessStartTimeUnixMilliseconds = 1001 };
         var healthy = new AppHostInfo(healthyPath, 2, null) { ProcessStartTimeUnixMilliseconds = 1002 };
+        controller.SetFlyoutVisible(true);
         controller.Start();
         client.Publish(new([blocked, healthy], DiscoveryState.Live));
         try
@@ -498,7 +591,7 @@ public partial class TrayWorktreeGroupingTests
         controller.SetPinned(path, true);
         Assert.Equal(initialReads, Volatile.Read(ref reads));
         Assert.Equal("main", Assert.Single(controller.State.AppHosts).Checkout!.Label);
-        time.Advance(TrayGitCheckoutCache.RefreshInterval);
+        controller.SetFlyoutVisible(true);
         await TestAppHostClient.WaitForStateAsync(controller, state => state.AppHosts.SingleOrDefault()?.Checkout?.Label == "feature/cart");
         Assert.True(Volatile.Read(ref reads) > initialReads);
     }
@@ -514,7 +607,7 @@ public partial class TrayWorktreeGroupingTests
         controller.Start();
         await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts.SingleOrDefault()?.Checkout?.Label == "main");
         File.WriteAllText(Path.Combine(repo.CommonDirectory, "HEAD"), "ref: refs/heads/feature/cart");
-        time.Advance(TrayGitCheckoutCache.RefreshInterval);
+        controller.SetFlyoutVisible(true);
         await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts.SingleOrDefault()?.Checkout?.Label == "feature/cart");
     }
 
@@ -728,7 +821,7 @@ public partial class TrayWorktreeGroupingTests
             await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "main" }, ..]);
             Volatile.Write(ref stalled, true);
             File.WriteAllText(Path.Combine(repo.CommonDirectory, "HEAD"), "ref: refs/heads/feature/cart");
-            time.Advance(TrayGitCheckoutCache.RefreshInterval);
+            controller.SetFlyoutVisible(true);
             await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "feature/cart" }, ..]);
             Assert.Equal(0, Volatile.Read(ref stalledProbes));
             Assert.Equal(["Stopped", "Stopped"], controller.State.RecentAppHosts.Select(host => host.Subtitle));
@@ -903,7 +996,7 @@ public partial class TrayWorktreeGroupingTests
         var second = Host(repo.CreateHost("cart", "cart"), 2);
         var panel = new TrayPanel(new(live ? DiscoveryState.Live : DiscoveryState.Disconnected, [first, second], ""), TrayPanelPalette.Light);
         var application = Assert.Single(panel.Scene.Accessibility, element => element.Target?.Kind == PanelTargetKind.ToggleApplication);
-        Assert.Equal(expected, application.Description);
+        Assert.Equal($"{expected}. {first.Checkout!.RepositoryDirectory}", application.Description);
         Assert.Equal("Show 2 instances of Shop", application.Name);
     }
 
