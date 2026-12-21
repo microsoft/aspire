@@ -265,7 +265,8 @@ public class EFMigrationAssemblyInspectorTests
                 projectPath,
                 "Debug",
                 "net10.0",
-                hasBuildCustomizations: true);
+                hasBuildCustomizations: true,
+                out _);
 
             Assert.Equal(customTargetDll, resolved);
 
@@ -286,7 +287,8 @@ public class EFMigrationAssemblyInspectorTests
                 projectPath,
                 "Debug",
                 "net10.0",
-                hasBuildCustomizations: true));
+                hasBuildCustomizations: true,
+                out _));
 
             Assert.Equal(standardBinDll, EFMigrationAssemblyInspector.ResolveMigrationsAssemblyPath(
                 migrationsNoTarget.Resource,
@@ -294,7 +296,8 @@ public class EFMigrationAssemblyInspectorTests
                 projectPath,
                 "Debug",
                 "net10.0",
-                hasBuildCustomizations: false));
+                hasBuildCustomizations: false,
+                out _));
         }
         finally
         {
@@ -306,7 +309,9 @@ public class EFMigrationAssemblyInspectorTests
     [InlineData("debug", "net10.0")]
     [InlineData("debug_net10.0", "net10.0")]
     [InlineData("debug_net9.0", "net10.0")]
-    public void TryFindInArtifactsBin_FindsSdkUseArtifactsOutputPivotLayouts(string pivotFolder, string appHostFramework)
+    [InlineData("debug_win-x64", "net10.0")]
+    [InlineData("debug_net10.0_win-x64", "net10.0")]
+    public void FindInArtifactsBin_FindsSdkUseArtifactsOutputPivotLayouts(string pivotFolder, string appHostFramework)
     {
         var tempDir = Directory.CreateTempSubdirectory();
         try
@@ -319,14 +324,14 @@ public class EFMigrationAssemblyInspectorTests
                 "MyService",
                 new MigrationSpec("M1", "20250101_M1", "MyApp.AppDbContext"));
 
-            var resolved = EFMigrationAssemblyInspector.TryFindInArtifactsBin(
+            var resolved = EFMigrationAssemblyInspector.FindInArtifactsBin(
                 projectPath,
                 "Debug",
                 appHostFramework,
                 "MyService.dll",
                 entryLocation);
 
-            Assert.Equal(expectedDll, resolved);
+            Assert.Equal([expectedDll], resolved);
         }
         finally
         {
@@ -335,7 +340,7 @@ public class EFMigrationAssemblyInspectorTests
     }
 
     [Fact]
-    public void TryFindInArtifactsBin_FindsArcadeArtifactsLayout()
+    public void FindInArtifactsBin_FindsArcadeArtifactsLayout()
     {
         var tempDir = Directory.CreateTempSubdirectory();
         try
@@ -348,19 +353,116 @@ public class EFMigrationAssemblyInspectorTests
                 "MyService",
                 new MigrationSpec("M1", "20250101_M1", "MyApp.AppDbContext"));
 
-            var resolved = EFMigrationAssemblyInspector.TryFindInArtifactsBin(
+            var resolved = EFMigrationAssemblyInspector.FindInArtifactsBin(
                 projectPath,
                 "Debug",
                 "net10.0",
                 "MyService.dll",
                 entryLocation);
 
-            Assert.Equal(expectedDll, resolved);
+            Assert.Equal([expectedDll], resolved);
         }
         finally
         {
             tempDir.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void ResolveMigrationsAssemblyPath_UsesNewestOutputWhenPreviousLayoutLeftStaleAssembly()
+    {
+        var tempDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var staleDll = Path.Combine(tempDir.FullName, "bin", "Debug", "net10.0", "Api.dll");
+            var currentDll = Path.Combine(tempDir.FullName, "bin", "Debug", "net10.0", "win-x64", "Api.dll");
+            CreateAssemblyWithWriteTime(staleDll, s_buildTime);
+            CreateAssemblyWithWriteTime(currentDll, s_buildTime.AddHours(2));
+            WriteSource(tempDir, Path.Combine("Migrations", "Second.cs"), "[Migration(\"20250202_Second\")]", s_buildTime.AddHours(1));
+
+            Assert.Equal(currentDll, ResolveWithoutBuildTarget(tempDir, out var failureReason));
+            Assert.Null(failureReason);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveMigrationsAssemblyPath_ReturnsNullWhenMigrationSourceIsNewerThanOnlyAssembly()
+    {
+        var tempDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            // The project now builds to a location that isn't probed, such as a custom OutputPath.
+            var staleDll = Path.Combine(tempDir.FullName, "bin", "Debug", "net10.0", "Api.dll");
+            CreateAssemblyWithWriteTime(staleDll, s_buildTime);
+            var source = WriteSource(tempDir, Path.Combine("Migrations", "Second.cs"), "[Migration(\"20250202_Second\")]", s_buildTime.AddHours(1));
+
+            Assert.Null(ResolveWithoutBuildTarget(tempDir, out var failureReason));
+            Assert.Equal($"Migration source '{source}' is newer than the compiled migrations assembly '{staleDll}'.", failureReason);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveMigrationsAssemblyPath_IgnoresNewerSourcesThatAreNotMigrations()
+    {
+        var tempDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var dll = Path.Combine(tempDir.FullName, "bin", "Debug", "net10.0", "Api.dll");
+            CreateAssemblyWithWriteTime(dll, s_buildTime);
+            WriteSource(tempDir, "Program.cs", "app.Run();", s_buildTime.AddHours(1));
+            WriteSource(tempDir, Path.Combine("obj", "Generated.cs"), "// Migration", s_buildTime.AddHours(1));
+
+            Assert.Equal(dll, ResolveWithoutBuildTarget(tempDir, out _));
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    private static readonly DateTime s_buildTime = new(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private static void CreateAssemblyWithWriteTime(string path, DateTime writeTimeUtc)
+    {
+        TestMigrationAssemblyBuilder.CreateAssembly(path, "Api", new MigrationSpec("M1", "20250101_Initial", "Api.AppDbContext"));
+        File.SetLastWriteTimeUtc(path, writeTimeUtc);
+    }
+
+    private static string WriteSource(DirectoryInfo projectDir, string relativePath, string content, DateTime writeTimeUtc)
+    {
+        var path = Path.Combine(projectDir.FullName, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        File.SetLastWriteTimeUtc(path, writeTimeUtc);
+        return path;
+    }
+
+    private static string? ResolveWithoutBuildTarget(DirectoryInfo projectDir, out string? failureReason)
+    {
+        var projectPath = Path.Combine(projectDir.FullName, "Api.csproj");
+        File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var migrations = builder.AddResource(new DotnetProjectResource("api", projectDir.FullName))
+            .WithAnnotation(new BuildTargetProjectMetadata(projectPath, targetPath: null))
+            .AddEFMigrations("migrations");
+
+        return EFMigrationAssemblyInspector.ResolveMigrationsAssemblyPath(
+            migrations.Resource,
+            projectPath,
+            projectPath,
+            "Debug",
+            "net10.0",
+            hasBuildCustomizations: false,
+            out failureReason);
     }
 
     private sealed class BuildTargetProjectMetadata(string projectPath, string? targetPath) : IProjectMetadata

@@ -500,25 +500,6 @@ public static class EFMigrationResourceBuilderExtensions
 
     internal static IResourceWithConnectionString? TryGetSingleConnectionStringResource(EFMigrationResource migrationResource)
     {
-        if (TryGetSingleLeafConnectionStringResource(migrationResource, out var resource))
-        {
-            return resource;
-        }
-
-        // Fall back to references declared on the startup project (which AddEFMigrationCommands copies
-        // into the tool resource environment), accepting only an unambiguous single leaf resource.
-        var startupCandidates = CollectConnectionStringCandidates<ResourceRelationshipAnnotation>(
-            migrationResource.StartupProjectResource,
-            annotation => annotation.Type == ReferenceRelationshipType ? annotation.Resource : null);
-
-        var startupLeaves = FilterToLeafResources(startupCandidates);
-        return startupLeaves.Count == 1 ? startupLeaves[0] : null;
-    }
-
-    private static bool TryGetSingleLeafConnectionStringResource(
-        EFMigrationResource migrationResource,
-        out IResourceWithConnectionString? resource)
-    {
         var candidates = CollectConnectionStringCandidates<ResourceRelationshipAnnotation>(
             migrationResource,
             annotation => annotation.Type == ReferenceRelationshipType ? annotation.Resource : null);
@@ -530,15 +511,18 @@ public static class EFMigrationResourceBuilderExtensions
                 annotation => annotation.Resource);
         }
 
-        var leaves = FilterToLeafResources(candidates);
-        if (leaves.Count == 1)
+        // Use the startup project's references (which the dotnet-ef tool resource also inherits) only when the
+        // migration resource declares no database. Using them to resolve an ambiguous declaration could check a
+        // different database than the one being migrated and wrongly skip the update.
+        if (candidates.Count == 0)
         {
-            resource = leaves[0];
-            return true;
+            candidates = CollectConnectionStringCandidates<ResourceRelationshipAnnotation>(
+                migrationResource.StartupProjectResource,
+                annotation => annotation.Type == ReferenceRelationshipType ? annotation.Resource : null);
         }
 
-        resource = null;
-        return false;
+        var leaves = FilterToLeafResources(candidates);
+        return leaves.Count == 1 ? leaves[0] : null;
     }
 
     private static List<IResourceWithConnectionString> FilterToLeafResources(List<IResourceWithConnectionString> candidates) =>

@@ -144,6 +144,7 @@ var apiMigrations = api.AddEFMigrations("api-migrations", "MyApp.Data.MyDbContex
 
 When enabled, Aspire inspects the compiled migrations assembly and compares its `[Migration]` attributes against the database's `__EFMigrationsHistory` table before invoking `dotnet-ef`. If all compiled migrations are already applied, `dotnet-ef` is skipped and the resource transitions directly to `Finished`. If the check is inconclusive (for example, the database or history table does not exist yet), Aspire falls back to running `dotnet-ef database update`.
 
+- The check queries the database referenced by the migration resource, or by its startup project when the migration resource references none. Leave `SkipIfNoPendingMigrations` disabled if `dotnet-ef` connects to a different database, for example through an `IDesignTimeDbContextFactory<TContext>` with its own connection string; otherwise pending migrations can be skipped.
 - Customize the history table name or schema using `options.MigrationsHistoryTableName` and `options.MigrationsHistoryTableSchema`.
 - Provide a custom check for unsupported providers or custom logic via `options.HasPendingMigrationsAsync`.
 - Leave `SkipIfNoPendingMigrations` disabled (`false`) if you rely on `dotnet-ef database update` running on every startup for EF Core `UseSeeding`/`UseAsyncSeeding` or pending model change validation.

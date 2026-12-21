@@ -51,10 +51,10 @@ internal static class EFMigrationPendingChecker
             targetProjectPath,
             configuration,
             framework,
-            hasBuildCustomizations);
+            hasBuildCustomizations,
+            out var assemblyFailureReason);
 
         IReadOnlyList<string>? compiledMigrationIds = null;
-        string? assemblyFailureReason;
 
         if (assemblyPath is not null)
         {
@@ -63,10 +63,6 @@ internal static class EFMigrationPendingChecker
                 migrationResource.DbContextTypeName,
                 out compiledMigrationIds,
                 out assemblyFailureReason);
-        }
-        else
-        {
-            assemblyFailureReason = "Could not locate the compiled migrations assembly.";
         }
 
         // Resolve the target database resource and connection string (best-effort for custom callbacks).

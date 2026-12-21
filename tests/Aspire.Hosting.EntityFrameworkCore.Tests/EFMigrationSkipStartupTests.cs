@@ -443,6 +443,38 @@ public class EFMigrationSkipStartupTests
     }
 
     [Fact]
+    public async Task RunDatabaseUpdateOnStart_InvokesDotnetEfWhenMigrationReferencesAreAmbiguous()
+    {
+        using var workspace = new MigrationWorkspace("MyApp.AppDbContext", "20250101_Initial");
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var migrated = builder.AddResource(new TestProviderDatabaseResource("migrated", "Host=localhost;Database=migrated", uri: "postgresql://localhost/migrated"));
+        var other = builder.AddResource(new TestProviderDatabaseResource("other", "Host=localhost;Database=other", uri: "postgresql://localhost/other"));
+
+        // The startup project's single reference must not be used to pick one of the two migration references.
+        var migrations = AddProjectWithTarget(builder, "api", workspace.ProjectPath, workspace.DllPath)
+            .WithReference(migrated)
+            .AddEFMigrations("migrations", "MyApp.AppDbContext")
+            .WithReference(migrated)
+            .WithReference(other)
+            .RunDatabaseUpdateOnStart(options =>
+            {
+                options.SkipIfNoPendingMigrations = true;
+                options.ConnectionFactory = (_, _) => new FakeDbConnection { AppliedMigrationIds = ["20250101_Initial"] };
+            });
+
+        var tool = new TestEfTool();
+        migrations.Resource.ToolResource = tool.Resource;
+        using var app = builder.Build();
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await app.ResourceNotifications.WaitForResourceAsync(migrations.Resource.Name, KnownResourceStates.Finished, token);
+
+        Assert.Single(tool.Invocations);
+    }
+
+    [Fact]
     public async Task RunDatabaseUpdateOnStart_DoesNotSkipWhenRequiresRebuildIsTrue()
     {
         using var workspace = new MigrationWorkspace("MyApp.AppDbContext", "20250101_Initial");

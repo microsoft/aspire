@@ -52,6 +52,13 @@ public sealed class EFDatabaseUpdateOptions
     /// Aspire falls back to running <c>dotnet-ef database update</c>.
     /// </para>
     /// <para>
+    /// The check queries the database resource referenced by the migration resource (or by its startup project
+    /// when the migration resource references none), whereas <c>dotnet-ef</c> uses the connection configured by
+    /// the design-time <c>DbContext</c>. Do not enable this option if they can differ, for example when an
+    /// <c>IDesignTimeDbContextFactory&lt;TContext&gt;</c> supplies its own connection string. Otherwise, pending
+    /// migrations can be skipped.
+    /// </para>
+    /// <para>
     /// Do not enable this option if your application relies on <c>dotnet-ef database update</c> running
     /// on every startup for EF Core <c>UseSeeding</c>/<c>UseAsyncSeeding</c> or pending model change
     /// validation. The manual <b>Update Database</b> dashboard command always invokes <c>dotnet-ef</c>
