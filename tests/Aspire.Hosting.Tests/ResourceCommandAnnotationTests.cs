@@ -283,11 +283,38 @@ public class ResourceCommandAnnotationTests
     [InlineData(true, "FailedToStart", false)]
     [InlineData(true, "NotStarted", false)]
     [InlineData(true, "Unknown", false)]
+    [InlineData(true, "Terminated", false)]
+    [InlineData(true, "RuntimeUnhealthy", false)]
     [InlineData(true, "Degraded", true)]
     [InlineData(true, "Building", false)]
     public void IsActiveForRebuild_OnlyReplicasThatCanBeStoppedAreActive(bool hasPreRebuildState, string? preRebuildState, bool expected)
     {
         Assert.Equal(expected, CommandsConfigurationExtensions.IsActiveForRebuild(hasPreRebuildState, preRebuildState));
+    }
+
+    [Theory]
+    [InlineData("RestorePriorState", "Finished", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Terminated", "RestorePriorState")]
+    [InlineData("RestorePriorState", "NotStarted", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Unknown", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Stopping", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Starting", "None")]
+    [InlineData("RestorePriorState", "Running", "None")]
+    [InlineData("RestorePriorState", "Waiting", "None")]
+    [InlineData("RestorePriorState", "Building", "None")]
+    [InlineData("RestorePriorState", "Degraded", "None")]
+    [InlineData("RestorePriorState", null, "None")]
+    [InlineData("LeaveWaiting", "Waiting", "LeaveWaiting")]
+    [InlineData("LeaveWaiting", "UnresolvedParameters", "LeaveWaiting")]
+    [InlineData("LeaveWaiting", "Running", "None")]
+    [InlineData("LeaveWaiting", "FailedToStart", "None")]
+    [InlineData("Restart", "Building", "Restart")]
+    [InlineData("None", "Building", "None")]
+    public void GetReportedActionAfterRebuild_DropsOutcomesThatNoLongerHold(string actionName, string? currentState, string expected)
+    {
+        var action = Enum.Parse<CommandsConfigurationExtensions.RebuildReplicaAction>(actionName);
+
+        Assert.Equal(expected, CommandsConfigurationExtensions.GetReportedActionAfterRebuild(action, currentState).ToString());
     }
 
     public static TheoryData<string[], string[], bool> RebuildSucceededOutcomes => new()
