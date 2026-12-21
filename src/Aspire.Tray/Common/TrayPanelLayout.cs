@@ -579,10 +579,11 @@ internal sealed class TrayPanelLayout
             detail, PanelFontRole.Body, palette.TextSecondary) { TruncatablePath = pathRange });
         TrayPanelGlyphs.AddIcon(commands, expanded ? PanelIcon.ChevronDown : PanelIcon.ChevronRight,
             new(TrailingCenter - 8, top + 18, 16, 16), palette.TextSecondary);
-        // The full path is always available here, even while the row has no need to show it.
-        var repository = application.Hosts[0].Checkout!.RepositoryDirectory;
+        // These always identify the application, even while the row has no need to show where it is.
+        var checkout = application.Hosts[0].Checkout!;
         AddTarget(targets, key, row, $"{(expanded ? "Hide" : "Show")} {application.Hosts.Count} instances of {application.Name}",
-            true, null, description: $"{statusText}. {repository}", tooltip: $"{application.Name}\n{repository}");
+            true, null, description: $"{statusText}. {checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}",
+            tooltip: $"{application.Name}\n{checkout.RepositoryDirectory}\n{checkout.RelativeAppHostPath}");
     }
 
     private void AddRow(List<PanelCommand> commands, List<PanelHitTarget> targets, AppHostMenuItem host, PanelSection section,

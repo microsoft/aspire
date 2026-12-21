@@ -11,6 +11,7 @@ internal readonly record struct TrayApplicationKey(string GitDirectory, string A
 /// <param name="Directory">The root of this checkout.</param>
 /// <param name="Label">The branch, or the checkout's directory name when it has none.</param>
 /// <param name="CanonicalAppHostPath">Names the application the same way from every checkout. The path need not exist.</param>
-/// <param name="RepositoryDirectory">Where the repository is: its main checkout, or the bare repository. Tells clones apart.</param>
+/// <param name="RepositoryDirectory">Where the repository is: the directory that contains it, or the repository itself when it stands alone. Tells clones apart.</param>
+/// <param name="RelativeAppHostPath">The AppHost's path inside any checkout. Tells the AppHosts of one repository apart.</param>
 internal sealed record TrayGitCheckout(TrayApplicationKey Application, string Directory, string Label, string CanonicalAppHostPath,
-    string RepositoryDirectory);
+    string RepositoryDirectory, string RelativeAppHostPath);

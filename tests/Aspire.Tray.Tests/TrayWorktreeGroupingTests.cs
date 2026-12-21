@@ -40,43 +40,78 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Theory]
-    [InlineData("apphost.cs")]
-    [InlineData("AppHost/apphost.cs")]
-    public void WorktreesOfAHiddenBareCloneUseTheContainingDirectoryName(string relativePath)
+    [InlineData(".bare", "apphost.cs", false)]
+    [InlineData(".bare", "AppHost/apphost.cs", false)]
+    [InlineData(".bare.git", "apphost.cs", false)]
+    // Any name works when Shop/.git points at the repository.
+    [InlineData(".repository", "apphost.cs", true)]
+    public void WorktreesOfAHiddenBareCloneUseTheContainingDirectoryName(string bareName, string relativePath, bool pointer)
     {
         // Shop/.bare holds the repository, and its worktrees are Shop/main and Shop/cart.
-        using var repo = new TrayWorktreeRepository(bare: true) { BareDirectory = Path.Combine("Shop", ".bare") };
-        var main = Host(repo.CreateHost(Path.Combine("Shop", "main"), "main", relativePath), 1);
-        var cart = Host(repo.CreateHost(Path.Combine("Shop", "cart"), "feature/cart", relativePath), 2);
-        var group = Assert.Single(TrayAppHostGroup.Create([main, cart]));
+        using var repo = new TrayWorktreeRepository(bare: true) { BareDirectory = Path.Combine("Shop", bareName) };
+        var main = repo.CreateHost(Path.Combine("Shop", "main"), "main", relativePath);
+        var cart = repo.CreateHost(Path.Combine("Shop", "cart"), "feature/cart", relativePath);
+        if (pointer)
+        {
+            File.WriteAllText(Path.Combine(repo.Root, "Shop", ".git"), $"gitdir: ./{bareName}\n");
+        }
+        var group = Assert.Single(TrayAppHostGroup.Create([Host(main, 1), Host(cart, 2)]));
         Assert.True(group.IsGroup);
         Assert.Equal("Shop", group.Name);
-        Assert.Equal("Shop", Path.GetFileName(main.Checkout!.RepositoryDirectory));
+        Assert.Equal("Shop", Path.GetFileName(group.Hosts[0].Checkout!.RepositoryDirectory));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("gitdir: ./.other")]
+    [InlineData("not a pointer")]
+    public void RepositoryInAFolderThatDoesNotPointAtItKeepsItsOwnName(string? neighbour)
+    {
+        // Like a submodule in .git/modules, or one of several repositories kept in one folder.
+        using var repo = new TrayWorktreeRepository(bare: true) { BareDirectory = Path.Combine("repositories", ".shop") };
+        var path = repo.CreateHost("main", "main", "apphost.cs");
+        if (neighbour is not null)
+        {
+            File.WriteAllText(Path.Combine(repo.Root, "repositories", ".git"), neighbour);
+        }
+        var host = Host(path, 1);
+        Assert.Equal(".shop", Assert.Single(TrayAppHostGroup.Create([host])).Name);
+        Assert.Equal(".shop", Path.GetFileName(host.Checkout!.RepositoryDirectory));
     }
 
     [Theory]
     [InlineData("work/Shop", "home/Shop", "work/Shop", "home/Shop")]
-    // The short form is the same for both, so each shows its whole path.
-    [InlineData("work/src/Shop", "home/src/Shop", null, null)]
-    public void ApplicationsWithTheSameNameShowWhereTheirRepositoryIs(string firstClone, string secondClone, string? firstLocation, string? secondLocation)
+    [InlineData("client-one/platform/src/Shop", "client-two/platform/src/Shop", "client-one/\u2026/Shop", "client-two/\u2026/Shop")]
+    public void ApplicationsWithTheSameNameShowWhereTheirRepositoryIs(string firstClone, string secondClone, string firstLocation, string secondLocation)
     {
         using var first = new TrayWorktreeRepository { MainCheckout = Path.Combine(firstClone.Split('/')) };
         using var second = new TrayWorktreeRepository { MainCheckout = Path.Combine(secondClone.Split('/')) };
-        var hosts = new[] { first, second }.SelectMany((repo, index) => new[]
-        {
-            Host(repo.CreateHost(repo.MainCheckout, "main"), index * 2 + 1),
-            Host(repo.CreateHost("cart", "cart"), index * 2 + 2)
-        }).ToArray();
-        var directories = new[] { hosts[0], hosts[2] }.Select(host => host.Checkout!.RepositoryDirectory).ToArray();
-        var locations = new[] { firstLocation?.Replace('/', Path.DirectorySeparatorChar) ?? directories[0],
-            secondLocation?.Replace('/', Path.DirectorySeparatorChar) ?? directories[1] };
-        var panel = new TrayPanel(new(DiscoveryState.Live, hosts, ""), TrayPanelPalette.Light);
+        AssertLocations(CreateInstances(first, "Shop.AppHost/apphost.cs", 1), CreateInstances(second, "Shop.AppHost/apphost.cs", 3),
+            firstLocation, secondLocation);
+    }
 
-        Assert.Equal(locations.Select(location => $"2 instances \u00b7 {location}"),
+    [Fact]
+    public void ApplicationsWithTheSameNameInOneRepositoryShowWhereTheyAreInIt()
+    {
+        using var repo = new TrayWorktreeRepository();
+        AssertLocations(CreateInstances(repo, "src/Shop.AppHost/apphost.cs", 1), CreateInstances(repo, "samples/Shop.AppHost/apphost.cs", 3),
+            "src/Shop.AppHost", "samples/Shop.AppHost");
+    }
+
+    private static AppHostMenuItem[] CreateInstances(TrayWorktreeRepository repo, string relativePath, int pid)
+        => [Host(repo.CreateHost(repo.MainCheckout, "main", relativePath), pid), Host(repo.CreateHost("cart", "cart", relativePath), pid + 1)];
+
+    private static void AssertLocations(AppHostMenuItem[] first, AppHostMenuItem[] second, params string[] locations)
+    {
+        var checkouts = new[] { first[0].Checkout!, second[0].Checkout! };
+        var panel = new TrayPanel(new(DiscoveryState.Live, [.. first, .. second], ""), TrayPanelPalette.Light);
+        Assert.Equal(locations.Select(location => $"2 instances \u00b7 {location.Replace('/', Path.DirectorySeparatorChar)}"),
             panel.Scene.Commands.OfType<TextCommand>().Where(command => command.Text.StartsWith("2 instances", StringComparison.Ordinal)).Select(command => command.Text));
         var applications = panel.Scene.Accessibility.Where(element => element.Target?.Kind == PanelTargetKind.ToggleApplication).ToArray();
-        Assert.Equal(directories.Select(directory => "Healthy. " + directory), applications.Select(element => element.Description));
-        Assert.Equal(directories.Select(directory => "Shop\n" + directory), applications.Select(element => element.Target!.Tooltip));
+        Assert.Equal(checkouts.Select(checkout => $"Healthy. {checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}"),
+            applications.Select(element => element.Description));
+        Assert.Equal(checkouts.Select(checkout => $"Shop\n{checkout.RepositoryDirectory}\n{checkout.RelativeAppHostPath}"),
+            applications.Select(element => element.Target!.Tooltip));
     }
 
     [Fact]
@@ -996,7 +1031,7 @@ public partial class TrayWorktreeGroupingTests
         var second = Host(repo.CreateHost("cart", "cart"), 2);
         var panel = new TrayPanel(new(live ? DiscoveryState.Live : DiscoveryState.Disconnected, [first, second], ""), TrayPanelPalette.Light);
         var application = Assert.Single(panel.Scene.Accessibility, element => element.Target?.Kind == PanelTargetKind.ToggleApplication);
-        Assert.Equal($"{expected}. {first.Checkout!.RepositoryDirectory}", application.Description);
+        Assert.Equal($"{expected}. {first.Checkout!.RelativeAppHostPath} in {first.Checkout.RepositoryDirectory}", application.Description);
         Assert.Equal("Show 2 instances of Shop", application.Name);
     }
 

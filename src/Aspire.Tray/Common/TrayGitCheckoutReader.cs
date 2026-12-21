@@ -26,17 +26,14 @@ internal static partial class TrayGitCheckoutReader
                 string? realRoot = null;
                 if (File.Exists(git))
                 {
-                    // Linked worktrees use "gitdir: /repo/.git/worktrees/cart"; relative paths
-                    // are relative to the pointer file, not the tray's working directory.
-                    var pointer = ReadMetadata(git);
-                    if (!pointer.StartsWith("gitdir:", StringComparison.Ordinal))
-                    {
-                        return null;
-                    }
                     // Resolve links first: Git resolves a relative pointer from the real directory,
                     // while Path.GetFullPath would cancel ".." against a link's own name.
                     realRoot = ResolveLinks(root);
-                    git = ResolveLinks(Path.GetFullPath(pointer[7..].Trim(), realRoot));
+                    if (ReadPointer(git, realRoot) is not { } target)
+                    {
+                        return null;
+                    }
+                    git = target;
                     // A copied checkout retains its old .git pointer, so the Git directory must
                     // name this checkout in return. Git writes these paths with symbolic links
                     // resolved, while an AppHost can be reported through a link (/tmp and /var on
@@ -127,16 +124,18 @@ internal static partial class TrayGitCheckoutReader
                     : new TrayApplicationKey(common, relative);
                 // The repository's directory names the application. The common layouts are:
                 //   Shop/.git    an ordinary repository, inside its main checkout
-                //   Shop/.bare   a bare clone hidden beside its worktrees, with "gitdir: ./.bare"
-                //                in Shop/.git; any other hidden name works the same way
+                //   Shop/.bare   a bare clone beside its worktrees, with "gitdir: ./.bare" in Shop/.git
                 //   Shop.git     a bare repository with no main checkout. Use a synthetic "Shop"
                 //                root, so neither the suffix nor the parent directory names the app.
+                // Anything else keeps its own name: the parent of a submodule's .git/modules/shared,
+                // or of one of several repositories in a folder, says nothing about the application.
                 // https://git-scm.com/docs/git-worktree
                 var commonName = Path.GetFileName(common);
-                var hasGitSuffix = commonName.Length > ".git".Length && commonName.EndsWith(".git", StringComparison.OrdinalIgnoreCase);
-                var repository = !hasGitSuffix && commonName.StartsWith('.') ? Path.GetDirectoryName(common) ?? root : common;
-                var canonicalPath = Path.Combine(hasGitSuffix ? common[..^".git".Length] : repository, relative);
-                return new(key, root, label.ReplaceLineEndings(" ").Replace('\t', ' '), canonicalPath, repository);
+                var repository = Path.GetDirectoryName(common) is { } parent && IsContainedRepository(parent, common, commonName)
+                    ? parent : common;
+                var canonicalRoot = repository == common && commonName.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
+                    ? common[..^".git".Length] : repository;
+                return new(key, root, label.ReplaceLineEndings(" ").Replace('\t', ' '), Path.Combine(canonicalRoot, relative), repository, relative);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
@@ -144,6 +143,43 @@ internal static partial class TrayGitCheckoutReader
             // Missing or unreadable Git metadata must never hide an AppHost or guess a group.
         }
         return null;
+    }
+
+    /// <summary>Returns whether a repository belongs to the directory it is in, which then names it.</summary>
+    private static bool IsContainedRepository(string parent, string common, string commonName)
+    {
+        // ".bare" is only ever a hidden clone's name, so accept it without the optional pointer.
+        if (commonName.Equals(".git", StringComparison.OrdinalIgnoreCase)
+            || commonName.Equals(".bare", StringComparison.OrdinalIgnoreCase)
+            || commonName.Equals(".bare.git", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        try
+        {
+            var git = Path.Combine(parent, ".git");
+            return File.Exists(git) && ReadPointer(git, parent) is { } target
+                && TrayAppHostPath.Comparer.Equals(Path.TrimEndingDirectorySeparator(target), common);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            // This only chooses a name, so an unreadable neighbour must not cost the checkout its group.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns the real path of the Git directory a <c>.git</c> file points to, or null when the
+    /// file is not a pointer.
+    /// </summary>
+    private static string? ReadPointer(string gitFile, string realRoot)
+    {
+        // Linked worktrees use "gitdir: /repo/.git/worktrees/cart"; relative paths
+        // are relative to the pointer file, not the tray's working directory.
+        const string Prefix = "gitdir:";
+        var pointer = ReadMetadata(gitFile);
+        return pointer.StartsWith(Prefix, StringComparison.Ordinal)
+            ? ResolveLinks(Path.GetFullPath(pointer[Prefix.Length..].Trim(), realRoot)) : null;
     }
 
     /// <summary>

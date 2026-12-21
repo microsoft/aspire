@@ -283,7 +283,7 @@ Enter, Space or a screen reader, to reveal the branch/worktree labels and each i
 existing actions. Single instances remain directly accessible. Application identity uses
 the common Git directory and repository-relative AppHost path, keeping unrelated clones
 and different AppHosts separate; when two entries share a name, the application row also
-shows where its repository is. Missing Git metadata leaves entries visible individually.
+shows a location that tells them apart. Missing Git metadata leaves entries visible individually.
 Branch and worktree labels refresh when the flyout opens and while it stays open.
 The GNOME AppIndicator menu lists every instance individually.
 Expansion follows the application across process restarts; actions still target the exact
