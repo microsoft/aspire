@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Xml.Linq;
 using Xunit;
 
 namespace Aspire.Dashboard.Tests;
@@ -25,6 +26,18 @@ public class BlazorAssetsTests
         var blazorScriptIndex = app.IndexOf("""<script src="@Assets["_framework/blazor.web.js"]"></script>""", StringComparison.Ordinal);
         Assert.True(imaskScriptIndex >= 0, "Expected App.razor to load the bundled IMask script.");
         Assert.True(blazorScriptIndex > imaskScriptIndex, "IMask must load before Blazor renders FluentNumberInput components.");
+    }
+
+    [Fact]
+    public void Favicon_UsesCurrentBrandArtwork()
+    {
+        // The favicon is also the artwork AspireLogo shows.
+        var svg = XDocument.Load(Path.Combine(GetRepoRoot(), "src", "Aspire.Dashboard", "wwwroot", "favicon.svg")).Root!;
+
+        Assert.Equal("0 0 256 256", svg.Attribute("viewBox")?.Value);
+        Assert.Equal(
+            ["#512BD4", "#7455DD", "#9780E5", "#B9AAEE", "#DCD5F6", "#9780E5"],
+            svg.Elements().Select(path => path.Attribute("fill")?.Value));
     }
 
     [Fact]

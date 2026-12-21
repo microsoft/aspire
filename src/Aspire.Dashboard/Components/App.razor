@@ -14,7 +14,10 @@
     <meta name="aspire-dashboard-legacy-available" content="@DashboardExperienceComponents.IsLegacyAvailable.ToString().ToLowerInvariant()" />
     <meta name="aspire-dashboard-default-experience" content="@(DashboardExperienceComponents.IsLegacyAvailable && DashboardOptions.CurrentValue.UI.DisableModernDashboard == true ? "legacy" : "modern")" />
     <base href="/" />
-    <link rel="icon" type="image/x-icon" href="@Assets["favicon.ico"]" />
+    @* Browsers that support SVG icons use favicon.svg. The .ico is a fallback for the others. Its explicit size matters:
+       without one, Chromium can prefer the .ico over the SVG. *@
+    <link rel="icon" type="image/x-icon" sizes="32x32" href="@Assets["favicon.ico"]" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]" />
     <link rel="stylesheet" href="@Assets["css/design.css"]" />
     <link rel="stylesheet" href="@Assets["css/controls.css"]" />
