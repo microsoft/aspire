@@ -361,4 +361,33 @@ public class SearchTextParserTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData("duration:>", "duration:>")]
+    [InlineData("severity:>=", "severity:>=")]
+    [InlineData("-duration:<", "-duration:<")]
+    [InlineData("@user.id:<=", "@user.id:<=")]
+    public void ParseSearch_ComparisonWithoutValue_IsIncompleteComparisonAndText(string search, string expected)
+    {
+        var result = SearchTextParser.ParseSearch(search);
+
+        Assert.Equal([expected], result.IncompleteComparisons);
+        Assert.Equal([expected], result.TextFragments);
+        Assert.Empty(result.Qualifiers);
+        Assert.Empty(result.NegatedQualifiers);
+    }
+
+    [Theory]
+    // No operator, so not a comparison.
+    [InlineData("severity:")]
+    // Quoted text and unknown keys are text, whatever they contain.
+    [InlineData("\"severity:>=\"")]
+    [InlineData("size:>")]
+    public void ParseSearch_TextThatLooksLikeComparison_IsNotIncompleteComparison(string search)
+    {
+        var result = SearchTextParser.ParseSearch(search, key => key is "severity" or "duration");
+
+        Assert.Equal([search.Trim('"')], result.TextFragments);
+        Assert.Empty(result.IncompleteComparisons);
+    }
 }
