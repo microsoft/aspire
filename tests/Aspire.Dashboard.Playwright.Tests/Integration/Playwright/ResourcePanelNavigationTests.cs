@@ -385,10 +385,10 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
             foreach (var (path, reason) in new[]
             {
                 ("consolelogs", Resources.Layout.ResourcePaneParameterNoConsoleLogs),
-                ("structuredlogs", Resources.Layout.ResourcePaneParameterNoStructuredLogs),
-                ("traces", Resources.Layout.ResourcePaneParameterNoTraces),
-                ("metrics", Resources.Layout.ResourcePaneParameterNoMetrics),
-                ("terminals", Resources.Layout.ResourcePaneParameterNoTerminal)
+                ("structuredlogs", Resources.Layout.ResourcePaneParameterWithoutStructuredLogs),
+                ("traces", Resources.Layout.ResourcePaneParameterWithoutTraces),
+                ("metrics", Resources.Layout.ResourcePaneParameterWithoutMetrics),
+                ("terminals", Resources.Layout.ResourcePaneParameterWithoutTerminal)
             })
             {
                 await page.GotoAsync($"/{path}");
@@ -399,7 +399,8 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 }
                 var row = page.Locator(".resource-row[data-resource-name='api-key']");
                 var link = row.Locator(".resource-row-link");
-                var expectedUrl = path == "consolelogs" ? "/consolelogs/resource/api-key" : "/resources/api-key";
+                // Selecting an unavailable row stays on the current tab, which explains why it's empty.
+                var expectedUrl = $"/{path}/resource/api-key";
                 await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
                 await Assertions.Expect(link).ToHaveAttributeAsync("href", expectedUrl);
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-description", new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(reason)));
@@ -420,16 +421,15 @@ public sealed class ResourcePanelNavigationTests(ResourcePanelNavigationTests.Na
                 {
                     await page.Locator(".resource-picker").ClickAsync();
                 }
+                await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
+                await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
                 if (path == "consolelogs")
                 {
-                    await Assertions.Expect(row).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
-                    await Assertions.Expect(link).ToHaveAttributeAsync("data-resource-unavailable-reason", reason);
                     await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.ConsoleLogs.ConsoleLogsNoLogsForSelectedResource);
                 }
-                else
+                else if (path == "terminals")
                 {
-                    await Assertions.Expect(row).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex("resource-row-unavailable"));
-                    Assert.Null(await link.GetAttributeAsync("data-resource-unavailable-reason"));
+                    await Assertions.Expect(page.Locator(".aspire-page-empty-content .aspire-empty-message")).ToHaveTextAsync(Resources.TerminalStrings.TerminalsResourceHasNoTerminal);
                 }
                 await Assertions.Expect(link).ToHaveAttributeAsync("aria-current", "page");
                 await Assertions.Expect(page.Locator(".resource-row.selected")).ToHaveCountAsync(1);

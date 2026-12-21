@@ -2102,12 +2102,19 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal("/terminals/resource/api", terminalTab.GetAttribute("href"));
     }
 
-    [Fact]
-    public async Task TerminalTab_AndOverviewPreservePaneQueryAndFragment()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TerminalTab_AndOverviewPreservePaneQueryAndFragment(bool hasTerminal)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [TerminalSetupHelpers.CreateTerminalResource("shell")],
+            initialResources:
+            [
+                hasTerminal ? TerminalSetupHelpers.CreateTerminalResource("shell") : ModelTestHelpers.CreateResource("shell"),
+                // Another resource's terminal keeps the tab visible when the selected resource has none.
+                TerminalSetupHelpers.CreateTerminalResource("other-shell")
+            ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/shell?pane=tags#output");

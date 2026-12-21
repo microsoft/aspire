@@ -512,24 +512,24 @@
         <target state="translated">Los parámetros no generan registros de consola.</target>
         <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoMetrics">
+      <trans-unit id="ResourcePaneParameterWithoutMetrics">
         <source>Parameters do not produce metrics.</source>
-        <target state="needs-review-translation">Los parámetros no generan métricas. Seleccione esta opción para ver la información general de este parámetro.</target>
+        <target state="new">Parameters do not produce metrics.</target>
         <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoStructuredLogs">
+      <trans-unit id="ResourcePaneParameterWithoutStructuredLogs">
         <source>Parameters do not produce structured logs.</source>
-        <target state="needs-review-translation">Los parámetros no generan registros estructurados. Seleccione esta opción para ver la información general de este parámetro.</target>
+        <target state="new">Parameters do not produce structured logs.</target>
         <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTerminal">
+      <trans-unit id="ResourcePaneParameterWithoutTerminal">
         <source>Parameters do not support terminal sessions.</source>
-        <target state="needs-review-translation">Los parámetros no admiten sesiones de terminal. Seleccione esta opción para ver la información general de este parámetro.</target>
+        <target state="new">Parameters do not support terminal sessions.</target>
         <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTraces">
+      <trans-unit id="ResourcePaneParameterWithoutTraces">
         <source>Parameters do not produce traces.</source>
-        <target state="needs-review-translation">Los parámetros no generan seguimientos. Seleccione esta opción para ver la información general de este parámetro.</target>
+        <target state="new">Parameters do not produce traces.</target>
         <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">

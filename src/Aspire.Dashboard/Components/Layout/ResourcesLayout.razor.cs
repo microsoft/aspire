@@ -323,6 +323,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
 
+    /// <summary>
+    /// Gets a value indicating whether resources have loaded and the one selected name matches no resource or
+    /// telemetry source. The resource header reports the same state.
+    /// </summary>
+    internal bool IsSelectedResourceNotFound => _isLoaded && _selectedItems is [{ Resource: null, TelemetryOnly: null }];
+
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
     internal ConcurrentDictionary<string, ResourceViewModel> ResourceByName => _resourceByName;
@@ -972,11 +978,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal string GetTabUrl(ResourceTab tab)
     {
-        if (tab == ResourceTab.Terminal && !IsTabAvailable(tab))
+        if (tab == ResourceTab.Terminal && _selectedResourceNames.Count > 1)
         {
-            // The Terminals page shows one resource's terminal. Keep a single selected resource, and the page explains
-            // that it has no terminal. Several resources can't be shown, so open the page to choose one.
-            return DashboardUrls.TerminalsUrl(_selectedResourceNames.Count == 1 ? _selectedResourceNames[0] : null);
+            // The Terminals page shows one resource's terminal. Several resources can't be shown, so open the page to
+            // choose one. A single selected resource is kept even without a terminal, and the page explains why it's
+            // empty.
+            return DashboardUrls.TerminalsUrl();
         }
 
         if (_selectedResourceNames.Count == 1 && tab is ResourceTab.Overview or ResourceTab.Terminal &&
@@ -2403,10 +2410,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneParameterNoConsoleLogs)].Value,
                 ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics when telemetryResource is not null => GetTelemetryUnavailableReason(telemetryResource),
-                ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterNoStructuredLogs)].Value,
-                ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTraces)].Value,
-                ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterNoMetrics)].Value,
-                ResourceTab.Terminal => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTerminal)].Value,
+                ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutStructuredLogs)].Value,
+                ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutTraces)].Value,
+                ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutMetrics)].Value,
+                ResourceTab.Terminal => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutTerminal)].Value,
                 _ => null
             };
         }

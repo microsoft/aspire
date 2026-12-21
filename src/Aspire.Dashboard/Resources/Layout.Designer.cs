@@ -981,36 +981,36 @@ namespace Aspire.Dashboard.Resources {
         /// <summary>
         ///   Looks up a localized string similar to Parameters do not produce metrics..
         /// </summary>
-        public static string ResourcePaneParameterNoMetrics {
+        public static string ResourcePaneParameterWithoutMetrics {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoMetrics", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutMetrics", resourceCulture);
             }
         }
         
         /// <summary>
         ///   Looks up a localized string similar to Parameters do not produce structured logs..
         /// </summary>
-        public static string ResourcePaneParameterNoStructuredLogs {
+        public static string ResourcePaneParameterWithoutStructuredLogs {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoStructuredLogs", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutStructuredLogs", resourceCulture);
             }
         }
         
         /// <summary>
         ///   Looks up a localized string similar to Parameters do not support terminal sessions..
         /// </summary>
-        public static string ResourcePaneParameterNoTerminal {
+        public static string ResourcePaneParameterWithoutTerminal {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoTerminal", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutTerminal", resourceCulture);
             }
         }
         
         /// <summary>
         ///   Looks up a localized string similar to Parameters do not produce traces..
         /// </summary>
-        public static string ResourcePaneParameterNoTraces {
+        public static string ResourcePaneParameterWithoutTraces {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoTraces", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutTraces", resourceCulture);
             }
         }
         

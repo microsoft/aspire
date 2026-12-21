@@ -28,7 +28,7 @@
             <div class="aspire-empty-content aspire-page-empty-content" role="status">
                 <div class="aspire-empty-message">
                     <FluentIcon Icon="Icons.Regular.Size20.WindowConsole" Width="24px" Color="Color.Primary" aria-hidden="true" />
-                    @(IsRouteResourceWithoutTerminal() ? Loc[nameof(TerminalStrings.TerminalsResourceHasNoTerminal)] : Loc[nameof(TerminalStrings.TerminalsSelectAResource)])
+                    @GetEmptyMessage()
                 </div>
             </div>
         }
