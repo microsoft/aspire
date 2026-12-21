@@ -266,6 +266,7 @@ internal sealed class RunCommand : BaseCommand
         CancellationTokenSource? runCts = null;
         CancellationTokenRegistration runCancellationRegistration = default;
         var cancellationRequested = false;
+        var stopUnconfirmed = false;
         TimeSpan? completedCancellationCleanupTimeout = null;
 
         async Task DrainCancelledRunAsync()
@@ -655,7 +656,8 @@ internal sealed class RunCommand : BaseCommand
                     runActivity?.Stop();
 
                     int? profileStopExitCode = profileStopAcknowledged is { } acknowledged
-                        ? await backchannel.WaitForExitAfterStopAsync(runTask, acknowledged, _timeProvider, cancellationToken).ConfigureAwait(false)
+                        ? await backchannel.WaitForExitAfterStopAsync(runTask, acknowledged, _timeProvider, cancellationToken,
+                            () => BackchannelDisconnectHelpers.CancelAndDrainAfterStopDeadlineAsync(runCts, runTask, _timeProvider, _logger)).ConfigureAwait(false)
                         : null;
                     if (profileStopExitCode.HasValue)
                     {
@@ -761,6 +763,7 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (AppHostStopUnconfirmedException ex)
         {
+            stopUnconfirmed = true;
             Telemetry.RecordError(ex.Message, ex);
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
         }
@@ -801,7 +804,8 @@ internal sealed class RunCommand : BaseCommand
                     // The fenced call below handles cancellation arriving during later teardown.
                     await DrainCancelledRunAsync().ConfigureAwait(false);
 
-                    if (IsDetachedStartChild() && runTask is { IsCompleted: false } detachedAppHostRun)
+                    // An unconfirmed stop already handled cleanup for CLI-owned launches only.
+                    if (!stopUnconfirmed && IsDetachedStartChild() && runTask is { IsCompleted: false } detachedAppHostRun)
                     {
                         // If the runTask is still running here, that is an abnormal exit.
                         // Cancel the run and wait for teardown so we don't leak child processes.

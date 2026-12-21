@@ -3297,7 +3297,8 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var disconnected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var requestStopCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+        var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod, BackchannelDisconnectHelpers.s_unconfirmedStopCleanupBudget);
         var interaction = new TestInteractionService();
 
         var runnerFactory = (IServiceProvider sp) =>
@@ -3307,11 +3308,11 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             runner.GetAppHostInformationAsyncCallback = (projectFile, options, ct) => (0, true, VersionHelper.GetDefaultTemplateVersion());
             runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, ct) =>
             {
+                using var registration = ct.Register(() => launchCancelled.TrySetResult());
                 var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
                 backchannelCompletionSource!.SetResult(backchannel);
 
-                var processExit = extensionLaunch ? disconnected.Task : appHostExitCode.Task;
-                return await (cancel ? processExit : processExit.WaitAsync(ct));
+                return await (extensionLaunch ? disconnected.Task : appHostExitCode.Task);
             };
 
             return runner;
@@ -3329,10 +3330,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 StopAcknowledged = acknowledged,
                 RequestStopAsyncCallback = () =>
                 {
-                    disconnected.TrySetResult(0);
+                    if (acknowledged && extensionLaunch)
+                    {
+                        disconnected.SetResult(0);
+                    }
                     return Task.CompletedTask;
                 },
                 RunCompletesOnDisconnect = extensionLaunch,
+                RootExitTask = appHostExitCode.Task,
                 GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync
             };
             options.DotNetCliRunnerFactory = runnerFactory;
@@ -3362,12 +3367,20 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             {
                 appHostExitCode.SetResult(code);
             }
-            else
+            else if (!extensionLaunch)
             {
                 clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+                Assert.Same(launchCancelled.Task, await Task.WhenAny(invocation, launchCancelled.Task).DefaultTimeout());
+                await clock.SecondaryTimerCreated.Task.DefaultTimeout();
+                Assert.False(invocation.IsCompleted);
+                appHostExitCode.SetResult(0);
             }
 
             Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
+            if (extensionLaunch)
+            {
+                Assert.False(launchCancelled.Task.IsCompleted);
+            }
             if (cancel)
             {
                 Assert.Empty(interaction.DisplayedErrors);

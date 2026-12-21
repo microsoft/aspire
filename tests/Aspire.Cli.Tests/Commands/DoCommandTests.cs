@@ -442,19 +442,13 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+        var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod, BackchannelDisconnectHelpers.s_unconfirmedStopCleanupBudget);
         var backchannel = new TestAppHostBackchannel
         {
             StopAcknowledged = false,
             RunCompletesOnDisconnect = extensionLaunch,
-            RequestStopAsyncCallback = () =>
-            {
-                if (extensionLaunch)
-                {
-                    processExit.SetResult(0);
-                }
-                return Task.CompletedTask;
-            },
+            RootExitTask = processExit.Task,
             GetPipelineStepsAsyncCallback = (_, _) => Task.FromResult(new GetPipelineStepsResponse { Steps = [] })
         };
         var interaction = new TestInteractionService();
@@ -467,10 +461,11 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
             {
                 BuildAsyncCallback = (_, _, _, _) => 0,
                 GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
-                RunAsyncCallback = (_, _, _, _, _, _, connected, _, _) =>
+                RunAsyncCallback = async (_, _, _, _, _, _, connected, _, launchToken) =>
                 {
+                    using var registration = launchToken.Register(() => launchCancelled.TrySetResult());
                     connected!.SetResult(backchannel);
-                    return processExit.Task;
+                    return await processExit.Task;
                 }
             };
         });
@@ -491,9 +486,18 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
             else if (!extensionLaunch)
             {
                 clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+                Assert.Same(launchCancelled.Task, await Task.WhenAny(invocation, launchCancelled.Task).DefaultTimeout());
+                await clock.SecondaryTimerCreated.Task.DefaultTimeout();
+                Assert.False(invocation.IsCompleted);
+                processExit.SetResult(0);
             }
 
             Assert.Equal(processExitCode ?? CliExitCodes.FailedToBuildArtifacts, await invocation.DefaultTimeout());
+            if (extensionLaunch)
+            {
+                Assert.False(launchCancelled.Task.IsCompleted);
+                Assert.False(processExit.Task.IsCompleted);
+            }
             if (processExitCode is null)
             {
                 Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, interaction.DisplayedErrors);
@@ -855,7 +859,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                         GetCapabilitiesAsyncCallback = _ => Task.FromResult<string[]>(["baseline.v2"])
                     });
                     await requestStopCalled.Task.DefaultTimeout();
-                    return stopAcknowledged ? 0 : await processExit.Task;
+                    return stopAcknowledged ? 0 : await processExit.Task.WaitAsync(cancellationToken);
                 }
             };
         });

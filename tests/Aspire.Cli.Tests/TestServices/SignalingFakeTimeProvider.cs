@@ -5,9 +5,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Cli.Tests.TestServices;
 
-internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime) : FakeTimeProvider
+internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime, TimeSpan? secondaryDueTime = null) : FakeTimeProvider
 {
     public TaskCompletionSource TimerCreated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource SecondaryTimerCreated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Action? TimerCreatedCallback { get; set; }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
@@ -17,6 +18,10 @@ internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime) : Fake
         {
             TimerCreatedCallback?.Invoke();
             TimerCreated.TrySetResult();
+        }
+        if (dueTime == secondaryDueTime)
+        {
+            SecondaryTimerCreated.TrySetResult();
         }
 
         return timer;

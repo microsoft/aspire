@@ -243,6 +243,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             StartTerminalProgressBar();
         }
 
+        using var launchCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             using var activity = Telemetry.StartDiagnosticActivity(this.Name);
@@ -313,8 +314,10 @@ internal abstract class PipelineCommandBase : BaseCommand
                 NoBuild = noBuild
             };
 
-            var runTask = project.PublishAsync(publishContext, cancellationToken);
+            var runTask = project.PublishAsync(publishContext, launchCancellation.Token);
             pendingRun = runTask;
+
+            Task CancelLaunchAsync() => BackchannelDisconnectHelpers.CancelAndDrainAfterStopDeadlineAsync(launchCancellation, runTask, _timeProvider, _logger);
 
             // If we use the --wait-for-debugger option we print out the process ID
             // of the apphost so that the user can attach to it.
@@ -363,7 +366,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 {
                     try
                     {
-                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
+                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken, CancelLaunchAsync).ConfigureAwait(false);
                         await BackchannelDisconnectHelpers.ObserveRunAfterStopAsync(runTask, _logger).ConfigureAwait(false);
                     }
                     catch (AppHostStopUnconfirmedException ex) when (!inspectionSucceeded)
@@ -391,7 +394,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence
             StopTerminalProgressBar();
 
-            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
+            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken, CancelLaunchAsync).ConfigureAwait(false);
             await BackchannelDisconnectHelpers.ObserveRunAfterStopAsync(runTask, _logger).ConfigureAwait(false);
 
             // If the apphost returned a non-zero exit code, use it directly.

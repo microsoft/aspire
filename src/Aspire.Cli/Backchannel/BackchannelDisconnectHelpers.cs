@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 using StreamJsonRpc;
 
@@ -13,14 +15,17 @@ namespace Aspire.Cli.Backchannel;
 internal static class BackchannelDisconnectHelpers
 {
     internal static readonly TimeSpan s_stopDisconnectGracePeriod = TimeSpan.FromSeconds(5);
+    private static readonly ChildProcessOptions s_defaultChildProcessOptions = new();
+    internal static readonly TimeSpan s_unconfirmedStopCleanupBudget = RunCommand.s_gracefulShutdownBudget
+        + s_defaultChildProcessOptions.TerminationTimeout + s_defaultChildProcessOptions.OutputDrainIdleTimeout;
 
-    internal static async Task<int> StopAndWaitForExitAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, TimeProvider timeProvider, CancellationToken stopToken, CancellationToken cancellationToken)
+    internal static async Task<int> StopAndWaitForExitAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, TimeProvider timeProvider, CancellationToken stopToken, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired = null)
     {
         var acknowledged = await backchannel.RequestStopAsync(stopToken).ConfigureAwait(false);
-        return await backchannel.WaitForExitAfterStopAsync(pendingRun, acknowledged, timeProvider, cancellationToken).ConfigureAwait(false);
+        return await backchannel.WaitForExitAfterStopAsync(pendingRun, acknowledged, timeProvider, cancellationToken, onStopDeadlineExpired).ConfigureAwait(false);
     }
 
-    internal static async Task<int> WaitForExitAfterStopAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, bool acknowledged, TimeProvider timeProvider, CancellationToken cancellationToken)
+    internal static async Task<int> WaitForExitAfterStopAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, bool acknowledged, TimeProvider timeProvider, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired = null)
     {
         if (acknowledged)
         {
@@ -64,7 +69,42 @@ internal static class BackchannelDisconnectHelpers
                 // The process may have finished at the deadline. Preserve its actual outcome.
                 return await exit.ConfigureAwait(false);
             }
+
+            if (!pendingRun.IsCompleted && onStopDeadlineExpired is not null)
+            {
+                await onStopDeadlineExpired().ConfigureAwait(false);
+            }
+
             throw new AppHostStopUnconfirmedException(ex);
+        }
+    }
+
+    internal static async Task CancelAndDrainAfterStopDeadlineAsync(CancellationTokenSource launchCancellation, Task<int> pendingRun, TimeProvider timeProvider, ILogger logger)
+    {
+        // Observe both tasks even if the cleanup budget expires before they complete.
+        var cleanup = Task.WhenAll(ObserveCleanupAsync(launchCancellation.CancelAsync()), ObserveCleanupAsync(pendingRun));
+        try
+        {
+            await cleanup.WaitAsync(s_unconfirmedStopCleanupBudget, timeProvider).ConfigureAwait(false);
+        }
+        catch (TimeoutException ex)
+        {
+            logger.LogWarning(ex, "Timed out waiting for AppHost cleanup after an unconfirmed stop.");
+        }
+
+        async Task ObserveCleanupAsync(Task task)
+        {
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (task.IsCanceled)
+            {
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "AppHost cleanup failed after an unconfirmed stop.");
+            }
         }
     }
 
