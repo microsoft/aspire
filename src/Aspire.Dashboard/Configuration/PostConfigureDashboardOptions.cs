@@ -144,6 +144,10 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
             LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxTraceCount), () => options.TelemetryLimits.MaxTraceCount = int.MaxValue);
             LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxMetricsCount), () => options.TelemetryLimits.MaxMetricsCount = int.MaxValue);
 
+            // Past this limit new resources are refused rather than evicting old ones. Every process instance is a
+            // resource, so a recording of a large build can have more than the default allows.
+            LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxResourceCount), () => options.TelemetryLimits.MaxResourceCount = int.MaxValue);
+
             // The UI caps attributes per item at 128 to keep views readable, but a recording is read by other tools, and
             // silently dropping attributes would lose data the app sent. The byte budget bounds the store instead.
             LiftDefaultLimit(nameof(TelemetryLimitOptions.MaxAttributeCount), () => options.TelemetryLimits.MaxAttributeCount = int.MaxValue);

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Net;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -13,6 +14,7 @@ using Aspire.Hosting;
 using Aspire.Shared.Recording;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -269,6 +271,9 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
     [InlineData("DOTNET_RESOURCE_SERVICE_ENDPOINT_URL", true)]
     [InlineData("Kestrel__Endpoints__Extra__Url", true)]
     [InlineData("ASPIRE_CLI_PID", true)]
+    [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", true)]
+    [InlineData("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", true)]
+    [InlineData("OTEL_EXPORTER_OTLP_HEADERS", true)]
     [InlineData("ASPIRE_DASHBOARD_TELEMETRY_OPTOUT", false)]
     [InlineData("DASHBOARD__DEBUGSESSION__TELEMETRYOPTOUT", false)]
     [InlineData("PATH", false)]
@@ -403,6 +408,168 @@ public class TelemetryRecordCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(Path.Combine(directory.FullName, "a.json"), stateFilePath);
         Assert.Equal(42, state.ProcessId);
         Assert.Equal("key", state.ControlApiKey);
+    }
+
+    [Theory]
+    [InlineData("otel record dotnet publish -o out")]
+    [InlineData("otel record dotnet")]
+    [InlineData("otel record dotnet -- publish")]
+    public async Task RecordCommand_CommandWithoutSeparator_ReturnsInvalidCommand(string commandLine)
+    {
+        var (exitCode, interactionService) = await InvokeAsync(commandLine);
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordCommandWithoutSeparator, "--", "aspire otel record -- dotnet test"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Fact]
+    public async Task RecordCommand_CommandWithItsOwnSeparator_IsAccepted()
+    {
+        // The command gets past parsing: it's refused for not existing, not for where the separator is.
+        var (exitCode, interactionService) = await InvokeAsync("otel record -- aspire-test-command-that-does-not-exist -- --output x");
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordCommandNotFound, "aspire-test-command-that-does-not-exist"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Fact]
+    public async Task RecordCommand_OutputCannotBeWritten_FailsBeforeRecording()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        // A directory can't be created under a file, for any user on any platform.
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "file"), "content");
+
+        var (exitCode, interactionService) = await InvokeAsync(workspace, "otel record --output file/recording");
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var expectedStart = string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingFailed, Path.Combine(workspace.WorkspaceRoot.FullName, "file", "recording"), string.Empty);
+        Assert.StartsWith(expectedStart, Assert.Single(interactionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData("recording")]
+    [InlineData("missing/parent/recording")]
+    [InlineData("existing")]
+    public void EnsureOutputCanBeWritten_LeavesNothingBehind(string relativePath)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        workspace.WorkspaceRoot.CreateSubdirectory("existing");
+        var entries = Directory.GetFileSystemEntries(workspace.WorkspaceRoot.FullName, "*", SearchOption.AllDirectories);
+
+        TelemetryRecordHelpers.EnsureOutputCanBeWritten(Path.Combine(workspace.WorkspaceRoot.FullName, relativePath));
+
+        Assert.Equal(entries, Directory.GetFileSystemEntries(workspace.WorkspaceRoot.FullName, "*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("build", new[] { "build", "build.cmd" }, "build.CMD")]
+    [InlineData("build.cmd", new[] { "build.cmd" }, "build.cmd")]
+    [InlineData("app.v1", new[] { "app.v1.exe" }, "app.v1.EXE")]
+    [InlineData("script", new[] { "script" }, "script")]
+    [InlineData("missing", new[] { "build.cmd" }, null)]
+    public void FindExecutableFile_WithPathExtensions_AppliesThem(string path, string[] files, string? expected)
+    {
+        Assert.Equal(expected, TelemetryRecordHelpers.FindExecutableFile(path, [".EXE", ".CMD"], file => files.Contains(file, StringComparer.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public void FindExecutableFile_WithoutPathExtensions_ReturnsOnlyTheExactPath()
+    {
+        Assert.Null(TelemetryRecordHelpers.FindExecutableFile("build", pathExtensions: null, file => file == "build.cmd"));
+        Assert.Equal("build", TelemetryRecordHelpers.FindExecutableFile("build", pathExtensions: null, file => file == "build"));
+    }
+
+    [Fact]
+    public void CreateControlHandler_DoesNotUseAProxy()
+    {
+        using var handler = TelemetryRecordHelpers.CreateControlHandler();
+
+        Assert.False(handler.UseProxy);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, 1, true, false)]
+    // A server error can be temporary, so it's retried. A refused key isn't.
+    [InlineData(HttpStatusCode.ServiceUnavailable, 3, true, true)]
+    [InlineData(HttpStatusCode.Unauthorized, 1, true, true)]
+    [InlineData(HttpStatusCode.Unauthorized, 1, false, true)]
+    public async Task StopLaunchedRecorderAsync_RequestRefused_SignalsTheProcess(HttpStatusCode statusCode, int expectedRequests, bool signalResult, bool expectedSignal)
+    {
+        var requests = 0;
+        var signals = 0;
+        using var handler = new MockHttpMessageHandler(_ =>
+        {
+            requests++;
+            return new HttpResponseMessage(statusCode);
+        });
+        using var httpClient = new HttpClient(handler);
+
+        var (_, isStopping) = await TelemetryRecordHelpers.StopLaunchedRecorderAsync(
+            httpClient,
+            CreateState(RecordingConstants.StatusRecording, processId: 1),
+            requestTimeout: TimeSpan.FromMinutes(1),
+            _ =>
+            {
+                signals++;
+                return Task.FromResult(signalResult);
+            },
+            NullLogger.Instance).DefaultTimeout();
+
+        Assert.Equal(expectedRequests, requests);
+        Assert.Equal(expectedSignal ? 1 : 0, signals);
+        Assert.Equal(signalResult, isStopping);
+    }
+
+    [Fact]
+    public async Task StopLaunchedRecorderAsync_RequestTimesOutAndSignalFails_ReportsThatItIsNotStopping()
+    {
+        using var handler = new MockHttpMessageHandler(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return new HttpResponseMessage();
+        });
+        using var httpClient = new HttpClient(handler);
+
+        var (request, isStopping) = await TelemetryRecordHelpers.StopLaunchedRecorderAsync(
+            httpClient,
+            CreateState(RecordingConstants.StatusRecording, processId: 1),
+            requestTimeout: TimeSpan.FromMilliseconds(1),
+            _ => throw new InvalidOperationException("No signal."),
+            NullLogger.Instance).DefaultTimeout();
+
+        Assert.Equal(StopRequestOutcome.TimedOut, request.Outcome);
+        Assert.False(isStopping);
+    }
+
+    [Theory]
+    [InlineData(null, 9, false)]
+    [InlineData(null, 10, true)]
+    [InlineData(25, 34, false)]
+    [InlineData(25, 35, true)]
+    public void HasStalled_MeasuresFromTheLastProgress(int? progressMinute, int nowMinute, bool expected)
+    {
+        var state = CreateState(RecordingConstants.StatusRecording, processId: 1);
+        state.SavingProgressAt = progressMinute is { } minute ? DateTimeOffset.UnixEpoch.AddMinutes(minute) : null;
+
+        Assert.Equal(expected, TelemetryRecordHelpers.HasStalled(state, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMinutes(nowMinute), TimeSpan.FromMinutes(10)));
+    }
+
+    [Fact]
+    public void DisplayResult_TelemetryRejected_WarnsEvenWhenNotTruncated()
+    {
+        var interactionService = new TestInteractionService();
+        var state = CreateState(RecordingConstants.StatusCompleted, processId: 1);
+        state.Statistics = new RecordingStatistics { ReceivedMetricPoints = 7, RejectedMetricPoints = 7 };
+
+        Assert.True(TelemetryRecordHelpers.DisplayResult(interactionService, state, state.OutputPath, "npm", out _));
+
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingRejected, 0, 0, 7),
+            Assert.Single(interactionService.DisplayedMessages).Message);
     }
 
     private async Task<(int ExitCode, TestInteractionService InteractionService)> InvokeAsync(string commandLine)

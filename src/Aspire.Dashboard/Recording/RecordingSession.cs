@@ -16,6 +16,8 @@ namespace Aspire.Dashboard.Recording;
 /// </summary>
 internal sealed class RecordingSession
 {
+    private static readonly TimeSpan s_savingProgressInterval = TimeSpan.FromSeconds(5);
+
     private readonly DashboardDataSourcePool _dataSourcePool;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly TimeProvider _timeProvider;
@@ -24,6 +26,7 @@ internal sealed class RecordingSession
     private string? _controlUrl;
     private string? _otlpGrpcUrl;
     private string? _otlpHttpUrl;
+    private DateTimeOffset? _savingProgressAt;
 
     public RecordingSession(
         IOptions<DashboardOptions> options,
@@ -105,12 +108,11 @@ internal sealed class RecordingSession
         {
         }
 
-        // Write into a sibling directory and rename it into place once it's complete, so an interrupted write never
-        // leaves a partial recording at the path the user asked for. A rename within one parent directory is atomic, so
-        // the staging directory must be next to the output rather than in the system temp directory. Its name is
-        // random so it never collides with (and never deletes) a user's directory or another recorder's staging output.
-        var temporaryPath = $"{OutputPath}.{Path.GetRandomFileName()}.tmp";
+        // Write into a staging directory and move it into place once it's complete, so an interrupted write never leaves
+        // a partial recording at the path the user asked for.
+        var temporaryPath = RecordingStagingDirectory.GetPath(OutputPath);
         var createdTemporaryDirectory = false;
+        var written = false;
         try
         {
             if (Directory.Exists(temporaryPath))
@@ -122,21 +124,11 @@ internal sealed class RecordingSession
             // owner-only. Users who share a recording can widen access.
             OwnerOnlyDirectory.Create(temporaryPath);
             createdTemporaryDirectory = true;
-            await RecordingJsonLinesWriter.WriteAsync(GetRepository(lease), temporaryPath, CreateManifest(budget), cancellationToken).ConfigureAwait(false);
+            ReportSavingProgress(force: true);
+            await RecordingJsonLinesWriter.WriteAsync(GetRepository(lease), temporaryPath, CreateManifest(budget), () => ReportSavingProgress(force: false), cancellationToken).ConfigureAwait(false);
+            written = true;
 
-            // The CLI refuses a non-empty output directory before recording starts, and users may create an empty one
-            // ahead of time. Anything that appeared there since is left alone rather than overwritten.
-            if (Directory.Exists(OutputPath))
-            {
-                if (Directory.EnumerateFileSystemEntries(OutputPath).Any())
-                {
-                    throw new IOException($"The recording directory '{OutputPath}' isn't empty.");
-                }
-
-                Directory.Delete(OutputPath);
-            }
-
-            Directory.Move(temporaryPath, OutputPath);
+            MoveToOutput(temporaryPath);
 
             var state = CreateState(RecordingConstants.StatusCompleted);
             state.OutputSizeBytes = Directory.EnumerateFiles(OutputPath).Sum(path => new FileInfo(path).Length);
@@ -147,16 +139,97 @@ internal sealed class RecordingSession
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to write the recording to {OutputPath}.", OutputPath);
-            if (createdTemporaryDirectory)
+
+            var state = CreateState(RecordingConstants.StatusFailed);
+            state.Error = ex.Message;
+            if (written && Directory.Exists(temporaryPath))
+            {
+                // The recording is complete and only couldn't be moved. The store it was written from is temporary, so
+                // this is the only copy: keep it, and tell the user where it is.
+                _logger.LogWarning("The recording was kept in {TemporaryPath}.", temporaryPath);
+                state.Error = $"{ex.Message} The complete recording was kept in '{temporaryPath}'.";
+            }
+            else if (createdTemporaryDirectory)
             {
                 DeleteDirectoryIfExists(temporaryPath);
             }
 
-            var state = CreateState(RecordingConstants.StatusFailed);
-            state.Error = ex.Message;
             WriteState(state);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Moves a complete recording from its staging directory to the output directory.
+    /// </summary>
+    private void MoveToOutput(string stagingPath)
+    {
+        if (!Directory.Exists(OutputPath))
+        {
+            Directory.Move(stagingPath, OutputPath);
+            return;
+        }
+
+        // The CLI refuses a non-empty output directory before recording starts, and users may create an empty one
+        // ahead of time. Anything that appeared there since is left alone rather than mixed with the recording. The
+        // staging directory itself is normally inside an output directory that already existed.
+        if (Directory.EnumerateFileSystemEntries(OutputPath).Any(path => !string.Equals(Path.GetFileName(path), Path.GetFileName(stagingPath), StringComparison.Ordinal)))
+        {
+            throw new IOException($"The recording directory '{OutputPath}' isn't empty.");
+        }
+
+        // Move the files into the existing directory instead of replacing it. It can be the current directory of the
+        // user's shell or a mount point (a container volume), which either can't be deleted or breaks what uses it.
+        // Moving several files isn't atomic, so the manifest goes last: a directory that has one is complete.
+        var fileNames = Directory.EnumerateFiles(stagingPath)
+            .Select(path => Path.GetFileName(path))
+            .OrderBy(name => name == RecordingConstants.ManifestFileName)
+            .ToList();
+        var movedFileNames = new List<string>();
+        try
+        {
+            foreach (var fileName in fileNames)
+            {
+                File.Move(Path.Combine(stagingPath, fileName), Path.Combine(OutputPath, fileName));
+                movedFileNames.Add(fileName);
+            }
+        }
+        catch
+        {
+            // Put the files back together, so the kept staging directory is the complete recording.
+            foreach (var fileName in movedFileNames)
+            {
+                File.Move(Path.Combine(OutputPath, fileName), Path.Combine(stagingPath, fileName));
+            }
+
+            throw;
+        }
+
+        try
+        {
+            Directory.Delete(stagingPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The recording is in place. An empty directory left next to it isn't a reason to report it as failed.
+            _logger.LogWarning(ex, "Failed to delete the staging directory {TemporaryPath}.", stagingPath);
+        }
+    }
+
+    /// <summary>
+    /// Publishes that the recording is still being written, so the CLI keeps waiting for it.
+    /// </summary>
+    private void ReportSavingProgress(bool force)
+    {
+        // Pages can be written many times a second. The CLI only needs to see progress every few minutes.
+        var now = _timeProvider.GetUtcNow();
+        if (!force && now - _savingProgressAt < s_savingProgressInterval)
+        {
+            return;
+        }
+
+        _savingProgressAt = now;
+        WriteState(CreateState(RecordingConstants.StatusRecording));
     }
 
     private RecordingManifest CreateManifest(TelemetryStorageBudget budget) => new()
@@ -181,6 +254,7 @@ internal sealed class RecordingSession
         ControlUrl = _controlUrl,
         ControlApiKey = Options.ControlApiKey,
         LauncherProcessId = Options.LauncherProcessId,
+        SavingProgressAt = _savingProgressAt,
         OtlpGrpcUrl = _otlpGrpcUrl,
         OtlpHttpUrl = _otlpHttpUrl,
         Statistics = status == RecordingConstants.StatusRecording ? null : CreateStatistics(Budget)
@@ -197,8 +271,12 @@ internal sealed class RecordingSession
         DroppedLogs = budget.DroppedLogs,
         DroppedMetricPoints = budget.DroppedMetricPoints,
         EvictedTraces = budget.EvictedTraces,
+        EvictedSpans = budget.EvictedSpans,
         EvictedLogs = budget.EvictedLogs,
-        EvictedMetricPoints = budget.EvictedMetricPoints
+        EvictedMetricPoints = budget.EvictedMetricPoints,
+        RejectedSpans = budget.RejectedSpans,
+        RejectedLogs = budget.RejectedLogs,
+        RejectedMetricPoints = budget.RejectedMetricPoints
     };
 
     private void WriteState(RecordingState state)

@@ -296,7 +296,7 @@
     <comment>Help text for the 'aspire otel record' command. Keep 'aspire dashboard run --file' and '--' unchanged; they are a literal command and separator. Keep Ctrl+C unchanged; it is a key combination. OTLP and OpenTelemetry are product names.</comment>
   </data>
   <data name="RecordOutputOptionDescription" xml:space="preserve">
-    <value>The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</value>
+    <value>The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Attribute values are written as strings. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</value>
     <comment>Help text for the --output option of 'aspire otel record'. Keep traces.jsonl, logs.jsonl, metrics.jsonl and aspire-recording-&lt;date&gt;-&lt;time&gt; unchanged; they are literal file and directory names. OTLP and JSON Lines are format names.</comment>
   </data>
   <data name="RecordMaxSizeOptionDescription" xml:space="preserve">
@@ -388,8 +388,8 @@
     <comment>Error shown by 'aspire otel record' when writing the recording file fails. {0} is the full path of the file, for example '/home/user/recording.zip'; {1} is the error message, for example 'Disk full.'.</comment>
   </data>
   <data name="RecordingTruncatedRolling" xml:space="preserve">
-    <value>The recording reached its {0} limit. The oldest {1} traces, {2} log entries and {3} metric points were removed to make room for newer data.</value>
-    <comment>Warning shown after 'aspire otel record' saved a recording that reached its size limit in rolling mode. {0} is the size limit, for example '200 MB'; {1}, {2} and {3} are counts, for example 120.</comment>
+    <value>The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points were removed to make room for newer data.</value>
+    <comment>Warning shown after 'aspire otel record' saved a recording that reached its size limit in rolling mode. {0} is the size limit, for example '200 MB'; {1}, {2}, {3} and {4} are counts, for example 120. {1} counts traces removed completely; {4} counts spans removed from traces that were otherwise kept. A span is one operation within a trace.</comment>
   </data>
   <data name="RecordingTruncatedStop" xml:space="preserve">
     <value>The recording reached its {0} limit. {1} spans, {2} log entries and {3} metric points received after that weren't recorded.</value>
@@ -487,5 +487,13 @@
   <data name="RecordStopRejected" xml:space="preserve">
     <value>The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</value>
     <comment>Error shown by 'aspire otel record stop' when a recorder refuses to stop. {0} is the full path of the recording directory, for example '/home/user/recording'; {1} is an HTTP status code, for example 401, or '-' when there is none.</comment>
+  </data>
+  <data name="RecordCommandWithoutSeparator" xml:space="preserve">
+    <value>Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}</value>
+    <comment>Error shown by 'aspire otel record' when a command to record is given without the separator before it. {0} is the separator '--'; {1} is an example command line, 'aspire otel record -- dotnet test'.</comment>
+  </data>
+  <data name="RecordingRejected" xml:space="preserve">
+    <value>{0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support.</value>
+    <comment>Warning shown after 'aspire otel record' saved a recording that some received data couldn't be added to. {0}, {1} and {2} are counts, for example 120. A span is one operation within a trace.</comment>
   </data>
 </root>

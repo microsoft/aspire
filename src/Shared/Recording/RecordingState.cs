@@ -58,6 +58,12 @@ internal sealed class RecordingState
     /// </summary>
     public int? LauncherProcessId { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the recorder last made progress writing its output, or <see langword="null"/> before it
+    /// started. The CLI keeps waiting for a recorder that makes progress, however long a large recording takes.
+    /// </summary>
+    public DateTimeOffset? SavingProgressAt { get; set; }
+
     public string? OtlpGrpcUrl { get; set; }
     public string? OtlpHttpUrl { get; set; }
     /// <summary>
@@ -79,6 +85,17 @@ internal sealed class RecordingManifest
     public required DateTimeOffset EndedAt { get; set; }
     public required string WhenFull { get; set; }
     public required long MaxSizeBytes { get; set; }
+
+    /// <summary>
+    /// Gets the type every attribute value has in the recording's files, whatever type the app sent.
+    /// </summary>
+    /// <remarks>
+    /// The recorder stores telemetry in the dashboard's store, which keeps attribute values as text, so an integer
+    /// such as <c>http.response.status_code</c> is written as <c>{"stringValue":"500"}</c>. The manifest says so for
+    /// tools that would otherwise expect the types of the OTLP/JSON files a Collector writes.
+    /// </remarks>
+    public string AttributeValueType { get; } = "string";
+
     public required RecordingStatistics Statistics { get; set; }
 }
 
@@ -98,8 +115,39 @@ internal sealed class RecordingStatistics
     public long DroppedLogs { get; set; }
     public long DroppedMetricPoints { get; set; }
     public long EvictedTraces { get; set; }
+
+    // The oldest spans removed from traces that were otherwise kept. Spans of evicted traces aren't counted here.
+    public long EvictedSpans { get; set; }
     public long EvictedLogs { get; set; }
     public long EvictedMetricPoints { get; set; }
+
+    // Items the store couldn't hold for reasons other than its size, such as exponential histograms, which it doesn't
+    // support, or invalid data. They don't make a recording truncated: a larger size limit wouldn't have kept them.
+    public long RejectedSpans { get; set; }
+    public long RejectedLogs { get; set; }
+    public long RejectedMetricPoints { get; set; }
+}
+
+/// <summary>
+/// Decides where a recording is written before it's moved to its output directory.
+/// </summary>
+internal static class RecordingStagingDirectory
+{
+    /// <summary>
+    /// Gets a new path to write a recording to before it's moved to <paramref name="outputPath"/>.
+    /// </summary>
+    /// <remarks>
+    /// Moving is only atomic, and on Unix only possible for a directory, within one volume, so the staging directory
+    /// must be on the volume of the output rather than in the system temp directory. That is beside an output directory
+    /// that doesn't exist yet. One that exists can be a mount point, whose parent is on another volume and may not be
+    /// writable, so then it's inside it. The name is random so that it never collides with a user's directory or another
+    /// recorder's staging directory.
+    /// </remarks>
+    public static string GetPath(string outputPath)
+    {
+        var name = $"{Path.GetFileName(outputPath)}.{Path.GetRandomFileName()}.tmp";
+        return Path.Combine(Directory.Exists(outputPath) ? outputPath : Path.GetDirectoryName(outputPath) ?? outputPath, name);
+    }
 }
 
 /// <summary>

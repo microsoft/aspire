@@ -240,6 +240,328 @@ public sealed class TelemetryRecordingTests
         }
     }
 
+    [Fact]
+    public async Task Rolling_OneTraceHoldsTheWholeStore_EvictsOnlyItsOldestSpans()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        // A build or test run: every span is under one root, which ends, and so is exported, last.
+        const int spanCount = 400;
+        for (var i = 0; i < spanCount; i++)
+        {
+            await AddSpanAsync($"span-{i:D3}", parentSpanId: "root", s_testTime.AddSeconds(i), s_testTime.AddSeconds(i + 1));
+        }
+        await AddSpanAsync("root", parentSpanId: null, s_testTime, s_testTime.AddSeconds(spanCount + 1));
+
+        Assert.Equal(0, budget.EvictedTraces);
+        Assert.InRange(budget.EvictedSpans, 1, spanCount - 1);
+        Assert.True(budget.IsTruncated);
+        Assert.InRange(budget.UsedBytes, 1, budget.MaxBytes);
+
+        // The spans that are left are the newest ones, without gaps, and the root although it started first.
+        var trace = Assert.Single(Assert.Single(context.Repository.ReadTracePages(pageSize: 10, CancellationToken.None)));
+        Assert.Equal(
+            Enumerable.Range((int)budget.EvictedSpans, spanCount - (int)budget.EvictedSpans).Select(i => GetHexId($"span-{i:D3}")).Append(GetHexId("root")).Order(StringComparer.Ordinal),
+            trace.Spans.Select(span => span.SpanId).Order(StringComparer.Ordinal));
+
+        // The trace list is read from summaries, which must describe the spans that are left.
+        var summary = Assert.Single((await context.Repository.GetTraceSummariesAsync(CreateTracesRequest(), CancellationToken.None)).PagedResult.Items);
+        Assert.Equal("app: Test span. Id: root", summary.FullName);
+        Assert.Equal(s_testTime, summary.StartTime);
+        Assert.Equal(trace.Spans.Count, Assert.Single(summary.Resources).TotalSpans);
+
+        async Task AddSpanAsync(string spanId, string? parentSpanId, DateTime start, DateTime end)
+        {
+            var addContext = new AddContext();
+            await writer.AddTracesAsync(addContext, CreateResourceSpans(CreateResource(name: "app"),
+                CreateSpan("build", spanId, start, end, parentSpanId, attributes: [new("payload", s_payload)])));
+            Assert.Equal(1, addContext.SuccessCount);
+        }
+    }
+
+    [Fact]
+    public async Task Rolling_PrimarySpanAndResourceOfALargeTraceEvicted_SummaryUsesTheRemainingSpans()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        // The root is a short span of another service that fails: it's the first span to be evicted.
+        await writer.AddTracesAsync(new AddContext(), CreateResourceSpans(CreateResource(name: "starter"),
+            CreateSpan("build", "root", s_testTime, s_testTime.AddMilliseconds(1), status: new Status { Code = Status.Types.StatusCode.Error })));
+        var i = 0;
+        for (; budget.EvictedSpans == 0; i++)
+        {
+            Assert.True(i < 1_000, "No spans were evicted.");
+            await writer.AddTracesAsync(new AddContext(), CreateResourceSpans(CreateResource(name: "app"),
+                CreateSpan("build", $"span-{i:D3}", s_testTime.AddSeconds(i + 1), s_testTime.AddSeconds(i + 2), parentSpanId: "root", attributes: [new("payload", s_payload)])));
+        }
+
+        var response = await context.Repository.GetTraceSummariesAsync(CreateTracesRequest(), CancellationToken.None);
+        var summary = Assert.Single(response.PagedResult.Items);
+        var firstRemaining = budget.EvictedSpans - 1;
+        Assert.Equal($"app: Test span. Id: span-{firstRemaining:D3}", summary.FullName);
+        Assert.Equal(s_testTime.AddSeconds(firstRemaining + 1), summary.StartTime);
+        Assert.False(summary.HasError);
+        var resource = Assert.Single(summary.Resources);
+        Assert.Equal(("app", i - (int)firstRemaining, 0), (resource.Resource.ResourceName, resource.TotalSpans, resource.ErroredSpans));
+        // Nothing refers to the other service any more, so its resource is reclaimed.
+        Assert.Equal(["app"], context.Repository.GetResources().Select(r => r.ResourceName));
+    }
+
+    [Fact]
+    public async Task Rolling_LargeTraceAmongSmallOnes_EvictsTheOldestOfBoth()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        const int stepCount = 150;
+        for (var i = 0; i < stepCount; i++)
+        {
+            var start = s_testTime.AddSeconds(i);
+            await writer.AddTracesAsync(new AddContext(), CreateResourceSpans(CreateResource(name: "app"),
+                CreateSpan("large", $"span-{i:D3}", start, start.AddMilliseconds(1), attributes: [new("payload", s_payload)]),
+                CreateSpan($"small-{i:D3}", "root", start, start.AddMilliseconds(2), attributes: [new("payload", s_payload)])));
+        }
+
+        Assert.True(budget.EvictedTraces > 0);
+        Assert.True(budget.EvictedSpans > 0);
+        var traces = Assert.Single(context.Repository.ReadTracePages(pageSize: 1_000, CancellationToken.None));
+        var large = traces.Single(trace => trace.TraceId == GetHexId("large"));
+        // The newest telemetry of both kinds is kept, and the small traces that are left are the newest ones.
+        Assert.Contains(large.Spans, span => span.SpanId == GetHexId($"span-{stepCount - 1:D3}"));
+        Assert.Equal(
+            Enumerable.Range((int)budget.EvictedTraces, stepCount - (int)budget.EvictedTraces).Select(i => GetHexId($"small-{i:D3}")),
+            traces.Where(trace => trace != large).Select(trace => trace.TraceId).Order(StringComparer.Ordinal));
+        Assert.Equal(stepCount - (int)budget.EvictedSpans, large.Spans.Count);
+    }
+
+    [Fact]
+    public async Task Rolling_FirstPointsOfACumulativeSeriesEvicted_ExportKeepsTheSeriesStart()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        const int pointCount = 20;
+        for (var i = 1; i <= pointCount; i++)
+        {
+            await writer.AddMetricsAsync(new AddContext(), CreateResourceMetrics(new Metric
+            {
+                Name = "requests",
+                Sum = new Sum
+                {
+                    AggregationTemporality = AggregationTemporality.Cumulative,
+                    IsMonotonic = true,
+                    DataPoints = { CreateNumberDataPoint(s_testTime, s_testTime.AddSeconds(i), i, path: null, exemplar: false) }
+                }
+            }));
+        }
+
+        // Evict in more than one pass: only the first one sees the point that has the series' own start.
+        for (var batch = 0; budget.EvictedMetricPoints < 5; batch++)
+        {
+            Assert.True(batch < 1_000, "Not enough metric points were evicted.");
+            await writer.AddTracesAsync(new AddContext(), CreateTraceBatch(batch, traceCount: 5));
+        }
+
+        var resource = Assert.Single(context.Repository.GetResources());
+        var page = Assert.Single(context.Repository.ReadInstrumentPages(resource.ResourceKey, "meter", "requests", maxPointsPerPage: 100, CancellationToken.None));
+        var values = Assert.Single(page.Dimensions).Values;
+        Assert.Equal(pointCount - (int)budget.EvictedMetricPoints, values.Count);
+        Assert.All(values, value => Assert.Equal(DateTimeToUnixNanoseconds(s_testTime), value.StartTimeUnixNano));
+    }
+
+    [Fact]
+    public async Task Rejected_TelemetryTheStoreCannotHold_IsCountedApartFromDroppedTelemetry()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        await writer.AddMetricsAsync(new AddContext(), CreateResourceMetrics(new Metric
+        {
+            Name = "latency",
+            ExponentialHistogram = new ExponentialHistogram
+            {
+                AggregationTemporality = AggregationTemporality.Cumulative,
+                DataPoints = { new ExponentialHistogramDataPoint(), new ExponentialHistogramDataPoint() }
+            }
+        }));
+        // An exporter that retries sends spans again that are already stored, which isn't a loss. One batch also repeats a span.
+        await writer.AddTracesAsync(new AddContext(), CreateSpans("trace", ("root", null)));
+        await writer.AddTracesAsync(new AddContext(), CreateSpans("trace", ("root", null), ("child", "root"), ("child", "root")));
+        // A span that is its own parent can't be stored.
+        await writer.AddTracesAsync(new AddContext(), CreateSpans("trace", ("loop", "loop")));
+
+        Assert.Equal((2, 2), (budget.ReceivedMetricPoints, budget.RejectedMetricPoints));
+        Assert.Equal((5, 1), (budget.ReceivedSpans, budget.RejectedSpans));
+        Assert.Equal((0, 0, 0), (budget.DroppedSpans, budget.DroppedLogs, budget.DroppedMetricPoints));
+        Assert.False(budget.IsTruncated);
+    }
+
+    [Fact]
+    public async Task Rejected_DroppedForSize_IsNotCountedAsRejected()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Stop);
+        var budget = context.Repository.StorageBudget!;
+        var writer = context.Repository.AsWriter();
+
+        for (var batch = 0; budget.DroppedSpans == 0; batch++)
+        {
+            Assert.True(batch < 1_000, "No spans were dropped.");
+            await writer.AddTracesAsync(new AddContext(), CreateTraceBatch(batch, traceCount: 5));
+        }
+        await writer.AddLogsAsync(new AddContext(), CreateLogs(3));
+
+        Assert.Equal(3, budget.DroppedLogs);
+        Assert.Equal((0, 0, 0), (budget.RejectedSpans, budget.RejectedLogs, budget.RejectedMetricPoints));
+    }
+
+    [Fact]
+    public async Task ReadPages_ReturnEveryLogAndTraceOnceInOrder()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var writer = context.Repository.AsWriter();
+        await writer.AddLogsAsync(new AddContext(), CreateLogs(5));
+        // Logs with equal timestamps, across a page boundary.
+        await writer.AddLogsAsync(new AddContext(), CreateLogs(5));
+        await writer.AddTracesAsync(new AddContext(), CreateTraceBatch(batch: 0, traceCount: 5, payload: "small"));
+
+        var logPages = context.Repository.ReadLogPages(pageSize: 3, CancellationToken.None).ToList();
+        var tracePages = context.Repository.ReadTracePages(pageSize: 2, CancellationToken.None).ToList();
+
+        Assert.Equal([3, 3, 3, 1], logPages.Select(page => page.Count));
+        Assert.Equal(["log 0", "log 0", "log 1", "log 1", "log 2", "log 2", "log 3", "log 3", "log 4", "log 4"], logPages.SelectMany(page => page).Select(log => log.Message));
+        Assert.Equal(10, logPages.SelectMany(page => page).Select(log => log.InternalId).Distinct().Count());
+        Assert.Equal([2, 2, 1], tracePages.Select(page => page.Count));
+        Assert.Equal(Enumerable.Range(0, 5).Select(trace => GetTraceId(batch: 0, trace)), tracePages.SelectMany(page => page).Select(trace => trace.TraceId));
+        Assert.All(tracePages.SelectMany(page => page), trace => Assert.Equal(2, trace.Spans.Count));
+    }
+
+    [Fact]
+    public async Task JsonLinesRecording_ProcessesWithTheSameResourceKey_KeepTheirOwnAttributes()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var writer = context.Repository.AsWriter();
+        foreach (var host in (string[])["a", "b"])
+        {
+            var resource = CreateResource(name: "worker", attributes: [new("host.name", host)]);
+            await writer.AddTracesAsync(new AddContext(), CreateResourceSpans(resource, CreateSpan($"trace-{host}", $"span-{host}", s_testTime, s_testTime.AddSeconds(1))));
+            await writer.AddLogsAsync(new AddContext(),
+            [
+                new ResourceLogs { Resource = resource, ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { CreateLogRecord(time: s_testTime, message: $"log {host}") } } } }
+            ]);
+        }
+
+        var directory = Directory.CreateDirectory(Path.Combine(context.TemporaryDirectory!.FullName, "written"));
+        await RecordingJsonLinesWriter.WriteAsync(context.Repository, directory.FullName, new RecordingManifest
+        {
+            AspireVersion = null,
+            StartedAt = s_testTime,
+            EndedAt = s_testTime,
+            WhenFull = "Rolling",
+            MaxSizeBytes = 1,
+            Statistics = new RecordingStatistics()
+        }, onPageWritten: () => { }, CancellationToken.None);
+
+        var spans = Assert.Single(ReadJsonLines(directory, RecordingConstants.TracesFileName)).GetProperty("resourceSpans").EnumerateArray()
+            .Select(resource => (GetHost(resource), Assert.Single(resource.GetProperty("scopeSpans")[0].GetProperty("spans").EnumerateArray()).GetProperty("name").GetString()));
+        Assert.Equal([("a", "Test span. Id: span-a"), ("b", "Test span. Id: span-b")], spans.Order());
+        var logs = Assert.Single(ReadJsonLines(directory, RecordingConstants.LogsFileName)).GetProperty("resourceLogs").EnumerateArray()
+            .Select(resource => (GetHost(resource), Assert.Single(resource.GetProperty("scopeLogs")[0].GetProperty("logRecords").EnumerateArray()).GetProperty("body").GetProperty("stringValue").GetString()));
+        Assert.Equal([("a", "log a"), ("b", "log b")], logs.Order());
+
+        // Tools are told that attribute values lost their type.
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory.FullName, RecordingConstants.ManifestFileName)));
+        Assert.Equal("string", manifest.RootElement.GetProperty("attributeValueType").GetString());
+
+        static string? GetHost(JsonElement resource) => resource.GetProperty("resource").GetProperty("attributes").EnumerateArray()
+            .Single(attribute => attribute.GetProperty("key").GetString() == "host.name").GetProperty("value").GetProperty("stringValue").GetString();
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_ExistingEmptyOutputDirectory_IsKeptAndFilled()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var output = context.TemporaryDirectory!.CreateSubdirectory("output");
+        // Replacing the directory, as opposed to filling it, would lose its own metadata.
+        var creationTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        const UnixFileMode outputMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        if (OperatingSystem.IsWindows())
+        {
+            output.CreationTimeUtc = creationTime;
+        }
+        else
+        {
+            output.UnixFileMode = outputMode;
+        }
+
+        var state = await FinalizeRecordingAsync(context, output.FullName);
+
+        Assert.Equal(RecordingConstants.StatusCompleted, state.Status);
+        Assert.NotNull(state.SavingProgressAt);
+        Assert.Equal(
+            [RecordingConstants.LogsFileName, RecordingConstants.MetricsFileName, RecordingConstants.ManifestFileName, RecordingConstants.TracesFileName],
+            output.EnumerateFileSystemInfos().Select(entry => entry.Name).Order(StringComparer.Ordinal));
+        output.Refresh();
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(creationTime, output.CreationTimeUtc);
+        }
+        else
+        {
+            Assert.Equal(outputMode, output.UnixFileMode);
+            // Others can list the user's directory, but not read the recording.
+            Assert.All(output.EnumerateFiles(), file => Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, file.UnixFileMode));
+        }
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_OutputDirectoryNoLongerEmpty_KeepsTheRecordingAndReportsWhere()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        await context.Repository.AsWriter().AddTracesAsync(new AddContext(), CreateTraceBatch(batch: 0, traceCount: 1, payload: "small"));
+        var output = context.TemporaryDirectory!.CreateSubdirectory("output");
+        var otherFile = Path.Combine(output.FullName, RecordingConstants.TracesFileName);
+        await File.WriteAllTextAsync(otherFile, "another recording");
+
+        var state = await FinalizeRecordingAsync(context, output.FullName);
+
+        Assert.Equal(RecordingConstants.StatusFailed, state.Status);
+        Assert.Equal("another recording", await File.ReadAllTextAsync(otherFile));
+        var kept = Assert.Single(output.EnumerateDirectories());
+        Assert.Contains($"'{kept.FullName}'", state.Error);
+        Assert.Equal(
+            [RecordingConstants.LogsFileName, RecordingConstants.MetricsFileName, RecordingConstants.ManifestFileName, RecordingConstants.TracesFileName],
+            kept.EnumerateFiles().Select(file => file.Name).Order(StringComparer.Ordinal));
+        Assert.Single(ReadJsonLines(kept, RecordingConstants.TracesFileName));
+    }
+
+    // Finalizes the recording and returns the final state published for the CLI, whether or not finalizing succeeded.
+    private static async Task<RecordingState> FinalizeRecordingAsync(SqliteRepositoryTestContext<SqliteTelemetryRepository> context, string outputPath)
+    {
+        var stateFilePath = Path.Combine(context.TemporaryDirectory!.FullName, "state.json");
+        var runStore = new TestDashboardRunStore(databasePath: Path.Combine(context.TemporaryDirectory.FullName, "pool.db"));
+        await using var dashboardClient = new TestDashboardClient();
+        using var dataSourcePool = TestDashboardDataSource.CreatePool(context.Repository, dashboardClient, runStore);
+        using var lifetime = new TestHostApplicationLifetime();
+        var options = new DashboardOptions
+        {
+            Recording = { Enabled = true, OutputPath = outputPath, ControlApiKey = "key", StateFilePath = stateFilePath }
+        };
+        var session = new RecordingSession(Options.Create(options), dataSourcePool, lifetime, TimeProvider.System, NullLogger<RecordingSession>.Instance);
+
+        var exception = await Record.ExceptionAsync(() => session.FinalizeAsync(CancellationToken.None));
+
+        var state = RecordingStateFile.TryRead(stateFilePath)!;
+        Assert.Equal(state.Status == RecordingConstants.StatusFailed, exception is IOException);
+        return state;
+    }
+
     [SupportedOSPlatform("windows")]
     private static void AssertOnlyCurrentUserHasAccess(string path)
     {
@@ -427,7 +749,7 @@ public sealed class TelemetryRecordingTests
                 MaxSizeBytes = RecordingOptions.DefaultMaxSizeBytes,
                 Statistics = new RecordingStatistics { UsedBytes = 123 }
             };
-            await RecordingJsonLinesWriter.WriteAsync(source.Repository, directory.FullName, manifest, CancellationToken.None);
+            await RecordingJsonLinesWriter.WriteAsync(source.Repository, directory.FullName, manifest, onPageWritten: () => { }, CancellationToken.None);
 
             Assert.Equal(
                 [RecordingConstants.LogsFileName, RecordingConstants.MetricsFileName, RecordingConstants.ManifestFileName, RecordingConstants.TracesFileName],
@@ -541,7 +863,7 @@ public sealed class TelemetryRecordingTests
                 WhenFull = nameof(RecordingWhenFull.Rolling),
                 MaxSizeBytes = RecordingOptions.DefaultMaxSizeBytes,
                 Statistics = new RecordingStatistics()
-            }, CancellationToken.None);
+            }, onPageWritten: () => { }, CancellationToken.None);
 
             var metricLines = ReadJsonLines(directory, RecordingConstants.MetricsFileName);
             Assert.Equal(2, metricLines.Count);
@@ -617,7 +939,7 @@ public sealed class TelemetryRecordingTests
                 WhenFull = nameof(RecordingWhenFull.Rolling),
                 MaxSizeBytes = RecordingOptions.DefaultMaxSizeBytes,
                 Statistics = new RecordingStatistics()
-            }, CancellationToken.None);
+            }, onPageWritten: () => { }, CancellationToken.None);
 
             var exported = ReadJsonLines(directory, RecordingConstants.MetricsFileName)
                 .SelectMany(line => line.GetProperty("resourceMetrics").EnumerateArray())
@@ -749,6 +1071,9 @@ public sealed class TelemetryRecordingTests
             }
         ];
     }
+
+    private static RepeatedField<ResourceSpans> CreateResourceSpans(Resource resource, params Span[] spans) =>
+        [new ResourceSpans { Resource = resource, ScopeSpans = { new ScopeSpans { Scope = CreateScope(), Spans = { spans } } } }];
 
     private static RepeatedField<ResourceLogs> CreateLogs(int count)
     {

@@ -217,6 +217,11 @@
         <target state="new">A command can't be recorded with {0}.</target>
         <note>Error shown by 'aspire otel record' when a command is given together with the detach option. {0} is the option name '--detach'.</note>
       </trans-unit>
+      <trans-unit id="RecordCommandWithoutSeparator">
+        <source>Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}</source>
+        <target state="new">Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}</target>
+        <note>Error shown by 'aspire otel record' when a command to record is given without the separator before it. {0} is the separator '--'; {1} is an example command line, 'aspire otel record -- dotnet test'.</note>
+      </trans-unit>
       <trans-unit id="RecordDescription">
         <source>Record OpenTelemetry data to a file with a headless OTLP collector, without the dashboard UI. Record until Ctrl+C, or pass a command after '--' to record it until it exits. Open the recording with 'aspire dashboard run --file'.</source>
         <target state="new">Record OpenTelemetry data to a file with a headless OTLP collector, without the dashboard UI. Record until Ctrl+C, or pass a command after '--' to record it until it exits. Open the recording with 'aspire dashboard run --file'.</target>
@@ -263,8 +268,8 @@
         <note>Error shown by 'aspire otel record' when the output path is a file or a directory that isn't empty. {0} is the full path, for example '/home/user/recording'.</note>
       </trans-unit>
       <trans-unit id="RecordOutputOptionDescription">
-        <source>The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</source>
-        <target state="new">The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</target>
+        <source>The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Attribute values are written as strings. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</source>
+        <target state="new">The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Attribute values are written as strings. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</target>
         <note>Help text for the --output option of 'aspire otel record'. Keep traces.jsonl, logs.jsonl, metrics.jsonl and aspire-recording-&lt;date&gt;-&lt;time&gt; unchanged; they are literal file and directory names. OTLP and JSON Lines are format names.</note>
       </trans-unit>
       <trans-unit id="RecordStopAllOptionDescription">
@@ -399,6 +404,11 @@
         <target state="new">Recording</target>
         <note>Label in the 'aspire otel record' summary, followed by a colon and the path of the recording file. Noun.</note>
       </trans-unit>
+      <trans-unit id="RecordingRejected">
+        <source>{0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support.</source>
+        <target state="new">{0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support.</target>
+        <note>Warning shown after 'aspire otel record' saved a recording that some received data couldn't be added to. {0}, {1} and {2} are counts, for example 120. A span is one operation within a trace.</note>
+      </trans-unit>
       <trans-unit id="RecordingSaved">
         <source>Recording saved to {0} ({1}).</source>
         <target state="new">Recording saved to {0} ({1}).</target>
@@ -425,9 +435,9 @@
         <note>Shown when the user presses Ctrl+C to stop 'aspire otel record'.</note>
       </trans-unit>
       <trans-unit id="RecordingTruncatedRolling">
-        <source>The recording reached its {0} limit. The oldest {1} traces, {2} log entries and {3} metric points were removed to make room for newer data.</source>
-        <target state="new">The recording reached its {0} limit. The oldest {1} traces, {2} log entries and {3} metric points were removed to make room for newer data.</target>
-        <note>Warning shown after 'aspire otel record' saved a recording that reached its size limit in rolling mode. {0} is the size limit, for example '200 MB'; {1}, {2} and {3} are counts, for example 120.</note>
+        <source>The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points were removed to make room for newer data.</source>
+        <target state="new">The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points were removed to make room for newer data.</target>
+        <note>Warning shown after 'aspire otel record' saved a recording that reached its size limit in rolling mode. {0} is the size limit, for example '200 MB'; {1}, {2}, {3} and {4} are counts, for example 120. {1} counts traces removed completely; {4} counts spans removed from traces that were otherwise kept. A span is one operation within a trace.</note>
       </trans-unit>
       <trans-unit id="RecordingTruncatedStop">
         <source>The recording reached its {0} limit. {1} spans, {2} log entries and {3} metric points received after that weren't recorded.</source>

@@ -772,7 +772,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The recording reached its {0} limit. The oldest {1} traces, {2} log entries and {3} metric points we....
+        ///   Looks up a localized string similar to The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points we....
         /// </summary>
         internal static string RecordingTruncatedRolling {
             get {
@@ -993,6 +993,24 @@ namespace Aspire.Cli.Resources {
         internal static string RecordStopRejected {
             get {
                 return ResourceManager.GetString("RecordStopRejected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}.
+        /// </summary>
+        internal static string RecordCommandWithoutSeparator {
+            get {
+                return ResourceManager.GetString("RecordCommandWithoutSeparator", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support..
+        /// </summary>
+        internal static string RecordingRejected {
+            get {
+                return ResourceManager.GetString("RecordingRejected", resourceCulture);
             }
         }
     }

@@ -14,7 +14,6 @@ namespace Aspire.Cli.Commands;
 /// </summary>
 internal sealed class TelemetryRecordStopCommand : BaseCommand
 {
-    private readonly IHttpClientFactory _httpClientFactory;
     private readonly TimeProvider _timeProvider;
 
     private static readonly Option<string?> s_outputOption = new("--output", "-o")
@@ -27,10 +26,9 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
         Description = TelemetryCommandStrings.RecordStopAllOptionDescription
     };
 
-    public TelemetryRecordStopCommand(IHttpClientFactory httpClientFactory, TimeProvider timeProvider, CommonCommandServices services)
+    public TelemetryRecordStopCommand(TimeProvider timeProvider, CommonCommandServices services)
         : base("stop", TelemetryCommandStrings.RecordStopDescription, services)
     {
-        _httpClientFactory = httpClientFactory;
         _timeProvider = timeProvider;
 
         Options.Add(s_outputOption);
@@ -83,18 +81,19 @@ internal sealed class TelemetryRecordStopCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordStopMultipleRunning, "--output", "--all", list));
         }
 
-        using var httpClient = _httpClientFactory.CreateClient();
+        using var httpClient = TelemetryRecordHelpers.CreateControlClient();
         var failed = false;
         foreach (var (stateFilePath, state) in running)
         {
             RecordingState? finalState;
             try
             {
-                var stopRequest = await TelemetryRecordHelpers.RequestStopAsync(httpClient, state, cancellationToken).ConfigureAwait(false);
+                var stopRequest = await TelemetryRecordHelpers.RequestStopAsync(httpClient, state, TelemetryRecordHelpers.StopRequestTimeout, cancellationToken).ConfigureAwait(false);
                 if (stopRequest.Outcome == StopRequestOutcome.Rejected)
                 {
                     // A refused request won't make the recorder stop, so waiting the full finalize time would only delay
-                    // the error. An unreachable recorder is different: it's usually already stopping, so wait for it.
+                    // the error. An unreachable recorder, or one that didn't answer in time, may already be stopping, so
+                    // wait for it.
                     InteractionService.DisplayError(string.Format(
                         CultureInfo.CurrentCulture,
                         TelemetryCommandStrings.RecordStopRejected,

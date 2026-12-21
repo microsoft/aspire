@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using Aspire.Cli.Bundles;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
+using Aspire.Cli.Processes;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
@@ -50,7 +52,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
     private readonly IBundleService _bundleService;
     private readonly LayoutProcessRunner _layoutProcessRunner;
     private readonly FileLoggerProvider _fileLoggerProvider;
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IProcessTreeGracefulShutdownSignaler _gracefulShutdownSignaler;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<TelemetryRecordCommand> _logger;
 
@@ -106,7 +108,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         IBundleService bundleService,
         LayoutProcessRunner layoutProcessRunner,
         FileLoggerProvider fileLoggerProvider,
-        IHttpClientFactory httpClientFactory,
+        IProcessTreeGracefulShutdownSignaler gracefulShutdownSignaler,
         TimeProvider timeProvider,
         ILogger<TelemetryRecordCommand> logger,
         CommonCommandServices services)
@@ -115,7 +117,7 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         _bundleService = bundleService;
         _layoutProcessRunner = layoutProcessRunner;
         _fileLoggerProvider = fileLoggerProvider;
-        _httpClientFactory = httpClientFactory;
+        _gracefulShutdownSignaler = gracefulShutdownSignaler;
         _timeProvider = timeProvider;
         _logger = logger;
 
@@ -135,9 +137,10 @@ internal sealed class TelemetryRecordCommand : BaseCommand
 
     protected override string CancellationMessage => TelemetryCommandStrings.RecordingStopping;
 
-    // Stopping an attached recording writes the output file, which can take a while for a large recording. Give the
-    // recorder that long after the first Ctrl+C; a second Ctrl+C still abandons it immediately.
-    protected override TimeSpan GracefulShutdownBudget => TelemetryRecordHelpers.FinalizeTimeout;
+    // Stopping an attached recording writes the output, which takes as long as the recording is large. The wait for the
+    // recorder has its own limit, on time without progress (see TelemetryRecordHelpers.FinalizeTimeout), so this one
+    // only has to be longer than any real recording needs. A second Ctrl+C still abandons the recording immediately.
+    protected override TimeSpan GracefulShutdownBudget => TimeSpan.FromDays(1);
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -151,6 +154,15 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         RecordedCommand? recordedCommand = null;
         if (parseResult.GetValue(s_commandArgument) is { Length: > 0 } command)
         {
+            // Without the separator, options this command also has, such as -o or --format, are parsed as its own and
+            // silently removed from the command: `aspire otel record dotnet publish -o out` would run `dotnet publish`
+            // and record to `out`. Don't echo the command in the error, as its arguments can hold secrets.
+            var forwardedTokenCount = parseResult.Tokens.SkipWhile(token => token.Type != TokenType.DoubleDash).Skip(1).Count();
+            if (forwardedTokenCount != command.Length)
+            {
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordCommandWithoutSeparator, "--", "aspire otel record -- dotnet test"));
+            }
+
             if (detach)
             {
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordCommandWithDetach, "--detach"));
@@ -158,7 +170,9 @@ internal sealed class TelemetryRecordCommand : BaseCommand
 
             // Resolve before starting the recorder so a typo fails fast instead of producing an empty recording.
             // A path (rather than a bare command name) is returned as given without being checked, so check it here.
-            if (!PathLookupHelper.TryResolveExecutablePath(command[0], out var executablePath) || !File.Exists(executablePath))
+            var pathExtensions = OperatingSystem.IsWindows() ? PathLookupHelper.GetWindowsPathExtensions(Environment.GetEnvironmentVariable("PATHEXT")) : null;
+            if (!PathLookupHelper.TryResolveExecutablePath(command[0], out var resolvedPath) ||
+                TelemetryRecordHelpers.FindExecutableFile(resolvedPath, pathExtensions, File.Exists) is not { } executablePath)
             {
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordCommandNotFound, command[0]));
             }
@@ -181,6 +195,15 @@ internal sealed class TelemetryRecordCommand : BaseCommand
         if (!TelemetryRecordHelpers.TryParseSize(maxSizeText, out var maxSizeBytes) || maxSizeBytes < 1024 * 1024)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordInvalidMaxSize, maxSizeText));
+        }
+
+        try
+        {
+            TelemetryRecordHelpers.EnsureOutputCanBeWritten(outputPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.RecordingFailed, outputPath, ex.Message));
         }
 
         using var layoutLease = await DashboardRunCommand.EnsureDashboardBundleAsync(_bundleService, InteractionService, cancellationToken).ConfigureAwait(false);
@@ -301,14 +324,30 @@ internal sealed class TelemetryRecordCommand : BaseCommand
                 // output. If the terminal also delivered Ctrl+C to the recorder, it's already stopping and the request
                 // is redundant. The command's telemetry has already arrived: OTLP exporters wait for each export's
                 // response, and SDKs flush pending telemetry when the app shuts down.
-                using var httpClient = _httpClientFactory.CreateClient();
-                await TelemetryRecordHelpers.RequestStopAsync(httpClient, state, CancellationToken.None).ConfigureAwait(false);
-
-                var finalizeTimeout = Task.Delay(TelemetryRecordHelpers.FinalizeTimeout, _timeProvider, CancellationToken.None);
-                var completed = await InteractionService.ShowStatusAsync(
+                using var httpClient = TelemetryRecordHelpers.CreateControlClient();
+                var exited = await InteractionService.ShowStatusAsync(
                     TelemetryCommandStrings.RecordingWritingOutput,
-                    () => Task.WhenAny(exitTask, finalizeTimeout)).ConfigureAwait(false);
-                if (completed != exitTask)
+                    async () =>
+                    {
+                        var (stopRequest, isStopping) = await TelemetryRecordHelpers.StopLaunchedRecorderAsync(
+                            httpClient,
+                            state,
+                            TelemetryRecordHelpers.StopRequestTimeout,
+                            token => _gracefulShutdownSignaler.RequestProcessTreeGracefulShutdownAsync(process.ProcessId, process.StartTime, includeStartTimeForDcp: false, token),
+                            _logger).ConfigureAwait(false);
+                        if (!isStopping && !exitTask.IsCompleted)
+                        {
+                            InteractionService.DisplayError(string.Format(
+                                CultureInfo.CurrentCulture,
+                                TelemetryCommandStrings.RecordStopRejected,
+                                state.OutputPath,
+                                stopRequest.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "-"));
+                            return false;
+                        }
+
+                        return await TelemetryRecordHelpers.WaitForRecorderExitAsync(exitTask, stateFilePath, TelemetryRecordHelpers.FinalizeTimeout, _timeProvider).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                if (!exited)
                 {
                     process.Kill(entireProcessTree: true);
                 }

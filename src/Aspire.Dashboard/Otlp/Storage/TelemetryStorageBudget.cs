@@ -37,8 +37,12 @@ internal sealed class TelemetryStorageBudget
     private long _droppedLogs;
     private long _droppedMetricPoints;
     private long _evictedTraces;
+    private long _evictedSpans;
     private long _evictedLogs;
     private long _evictedMetricPoints;
+    private long _rejectedSpans;
+    private long _rejectedLogs;
+    private long _rejectedMetricPoints;
     private volatile bool _isSoftFull;
     private volatile bool _isHardFull;
     private volatile bool _isClosed;
@@ -80,16 +84,34 @@ internal sealed class TelemetryStorageBudget
 
     public long EvictedTraces => Interlocked.Read(ref _evictedTraces);
 
+    /// <summary>
+    /// Gets the number of spans evicted from traces that were otherwise kept. Spans of evicted traces aren't included.
+    /// </summary>
+    public long EvictedSpans => Interlocked.Read(ref _evictedSpans);
+
     public long EvictedLogs => Interlocked.Read(ref _evictedLogs);
 
     public long EvictedMetricPoints => Interlocked.Read(ref _evictedMetricPoints);
+
+    /// <summary>
+    /// Gets the number of spans the store refused for reasons other than the budget, such as invalid data.
+    /// </summary>
+    /// <remarks>
+    /// The rejected counts are separate from the dropped ones because the remedy differs: a larger budget doesn't help.
+    /// Without them, an app that only sends an unsupported kind of metric would get an empty recording and no reason.
+    /// </remarks>
+    public long RejectedSpans => Interlocked.Read(ref _rejectedSpans);
+
+    public long RejectedLogs => Interlocked.Read(ref _rejectedLogs);
+
+    public long RejectedMetricPoints => Interlocked.Read(ref _rejectedMetricPoints);
 
     /// <summary>
     /// Gets a value indicating whether telemetry was lost because of the budget, either dropped or evicted.
     /// </summary>
     public bool IsTruncated =>
         DroppedSpans > 0 || DroppedLogs > 0 || DroppedMetricPoints > 0 ||
-        EvictedTraces > 0 || EvictedLogs > 0 || EvictedMetricPoints > 0;
+        EvictedTraces > 0 || EvictedSpans > 0 || EvictedLogs > 0 || EvictedMetricPoints > 0;
 
     /// <summary>
     /// Gets a value indicating whether new telemetry is rejected. Spans for traces that already exist are still
@@ -124,9 +146,16 @@ internal sealed class TelemetryStorageBudget
 
     public void RecordDroppedMetricPoints(long count) => Interlocked.Add(ref _droppedMetricPoints, count);
 
-    public void RecordEvicted(long traces, long logs, long metricPoints)
+    public void RecordRejectedSpans(long count) => Interlocked.Add(ref _rejectedSpans, count);
+
+    public void RecordRejectedLogs(long count) => Interlocked.Add(ref _rejectedLogs, count);
+
+    public void RecordRejectedMetricPoints(long count) => Interlocked.Add(ref _rejectedMetricPoints, count);
+
+    public void RecordEvicted(long traces, long spans, long logs, long metricPoints)
     {
         Interlocked.Add(ref _evictedTraces, traces);
+        Interlocked.Add(ref _evictedSpans, spans);
         Interlocked.Add(ref _evictedLogs, logs);
         Interlocked.Add(ref _evictedMetricPoints, metricPoints);
     }

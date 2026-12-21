@@ -99,6 +99,7 @@ public sealed partial class SqliteTelemetryRepository
                              (budget.RejectsNewTelemetry && !ingestionState.ExistingTraces.ContainsKey(span.TraceId.ToHexString()))))
                         {
                             context.FailureCount++;
+                            context.DroppedCount++;
                             budget.RecordDroppedSpans(1);
                             continue;
                         }
@@ -122,6 +123,10 @@ public sealed partial class SqliteTelemetryRepository
                         catch (Exception exception)
                         {
                             context.FailureCount++;
+                            if (IsStoredSpan(ingestionState, traces, span))
+                            {
+                                context.DuplicateCount++;
+                            }
                             _otlpContext.Logger.LogInformation(exception, "Error adding span.");
                         }
                     }
@@ -147,6 +152,15 @@ public sealed partial class SqliteTelemetryRepository
         }
 
         return addedSpans;
+    }
+
+    // Whether the store or the write in progress already has a span with this ID.
+    private static bool IsStoredSpan(TraceIngestionState ingestionState, Dictionary<string, OtlpTrace> traces, Span span)
+    {
+        var traceId = span.TraceId.ToHexString();
+        var spanId = span.SpanId.ToHexString();
+        return ingestionState.ExistingSpans.ContainsKey((traceId, spanId)) ||
+            (traces.TryGetValue(traceId, out var trace) && trace.Spans.Contains(spanId));
     }
 
     private static TraceIngestionState LoadTraceIngestionState(

@@ -118,8 +118,8 @@ public sealed partial class SqliteTelemetryRepository
             transaction,
             buffered: false);
 
-        // The start of each dimension's cumulative number series: its first stored point's start, which is the start
-        // its first export reported. See CreateInstrumentPage.
+        // The start of each dimension's cumulative number series: its first point's start, which is the start its first
+        // export reported. See CreateInstrumentPage.
         var seriesStarts = new Dictionary<long, long>();
 
         // The kept points of the current page, and the copies dropped in favor of one of them (copy ID, kept ID).
@@ -150,10 +150,11 @@ public sealed partial class SqliteTelemetryRepository
                 droppedCopies.Clear();
             }
 
-            // Points are ordered by start within a dimension, so the first one seen starts the series.
+            // Points are ordered by start within a dimension, so the first one seen starts the series, unless eviction
+            // removed earlier ones.
             if (IsCumulativeNumber(point))
             {
-                seriesStarts.TryAdd(point.DimensionId, point.StartTimeUnixNano);
+                seriesStarts.TryAdd(point.DimensionId, _evictedSeriesStarts.GetValueOrDefault(point.DimensionId, point.StartTimeUnixNano));
             }
 
             page.Add(point);

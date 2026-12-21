@@ -235,7 +235,7 @@ public sealed class TelemetryExportService
     {
         // Group logs by resource and scope
         var resourceLogs = logs
-            .GroupBy(l => l.ResourceView.ResourceKey)
+            .GroupBy(l => l.ResourceView, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstLog = resourceGroup.First();
@@ -283,7 +283,7 @@ public sealed class TelemetryExportService
     {
         // Group spans by resource and scope
         var resourceSpans = spans
-            .GroupBy(s => s.Source.ResourceKey)
+            .GroupBy(s => s.Source, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstSpan = resourceGroup.First();
@@ -344,7 +344,7 @@ public sealed class TelemetryExportService
     {
         // Group spans by resource and scope
         var spansByResourceAndScope = trace.Spans
-            .GroupBy(s => s.Source.ResourceKey)
+            .GroupBy(s => s.Source, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstSpan = resourceGroup.First();
@@ -459,7 +459,7 @@ public sealed class TelemetryExportService
 
         // Group logs by resource and scope
         return logs
-            .GroupBy(l => l.ResourceView.ResourceKey)
+            .GroupBy(l => l.ResourceView, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstLog = resourceGroup.First();
@@ -854,5 +854,33 @@ public sealed class TelemetryExportService
     private static string? GetDestination(OtlpSpan span)
     {
         return span.GetDestination()?.ResourceKey.GetCompositeName() ?? span.Attributes.GetPeerAddress();
+    }
+
+    /// <summary>
+    /// Compares resource views by their full set of resource attributes.
+    /// </summary>
+    /// <remarks>
+    /// A resource key is only the service name and instance ID, and the instance ID is optional. Grouping by the key would
+    /// write several processes of a service under the first one's attributes, such as its host name and process ID.
+    /// </remarks>
+    private sealed class ResourceViewComparer : IEqualityComparer<OtlpResourceView>
+    {
+        public static readonly ResourceViewComparer Instance = new();
+
+        // Properties are sorted when a view is created, so equal sets have the same order.
+        public bool Equals(OtlpResourceView? x, OtlpResourceView? y) =>
+            ReferenceEquals(x, y) ||
+            (x is not null && y is not null && x.ResourceKey == y.ResourceKey && x.Properties.AsSpan().SequenceEqual(y.Properties));
+
+        public int GetHashCode(OtlpResourceView view)
+        {
+            var hash = new HashCode();
+            hash.Add(view.ResourceKey);
+            foreach (var property in view.Properties)
+            {
+                hash.Add(property);
+            }
+            return hash.ToHashCode();
+        }
     }
 }

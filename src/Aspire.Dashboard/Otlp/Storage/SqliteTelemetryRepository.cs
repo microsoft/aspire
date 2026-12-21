@@ -127,6 +127,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
             if (budget.RejectsNewTelemetry)
             {
                 context.FailureCount += count;
+                context.DroppedCount += count;
                 budget.RecordDroppedLogs(count);
                 return;
             }
@@ -135,7 +136,9 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         EnsureWritable();
         try
         {
+            var rejectedCountBefore = context.RejectedCount;
             var logs = await AddLogsToDatabaseAsync(context, resourceLogs).ConfigureAwait(false);
+            StorageBudget?.RecordRejectedLogs(context.RejectedCount - rejectedCountBefore);
             if (logs.Count > 0)
             {
                 Interlocked.Exchange(ref _hasReceivedTelemetry, 1);
@@ -167,6 +170,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
             if (budget.RejectsNewTelemetry)
             {
                 context.FailureCount += count;
+                context.DroppedCount += count;
                 budget.RecordDroppedMetricPoints(count);
                 return;
             }
@@ -174,7 +178,9 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
 
         EnsureWritable();
         var successCount = context.SuccessCount;
+        var rejectedCountBefore = context.RejectedCount;
         await AddMetricsToDatabaseAsync(context, resourceMetrics).ConfigureAwait(false);
+        StorageBudget?.RecordRejectedMetricPoints(context.RejectedCount - rejectedCountBefore);
         if (context.SuccessCount > successCount)
         {
             Interlocked.Exchange(ref _hasReceivedTelemetry, 1);
@@ -199,6 +205,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
             if (budget.RejectsAllTelemetry)
             {
                 context.FailureCount += count;
+                context.DroppedCount += count;
                 budget.RecordDroppedSpans(count);
                 return;
             }
@@ -207,7 +214,9 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         EnsureWritable();
         try
         {
+            var rejectedCountBefore = context.RejectedCount;
             var spans = await AddTracesToDatabaseAsync(context, resourceSpans).ConfigureAwait(false);
+            StorageBudget?.RecordRejectedSpans(context.RejectedCount - rejectedCountBefore);
             if (spans.Count > 0)
             {
                 Interlocked.Exchange(ref _hasReceivedTelemetry, 1);

@@ -96,6 +96,7 @@ public sealed class DashboardOptionsTests
         Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxTraceCount);
         Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxMetricsCount);
         Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxAttributeCount);
+        Assert.Equal(int.MaxValue, options.TelemetryLimits.MaxResourceCount);
     }
 
     [Fact]

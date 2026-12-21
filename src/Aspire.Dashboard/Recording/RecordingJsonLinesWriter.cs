@@ -28,6 +28,11 @@ namespace Aspire.Dashboard.Recording;
 /// https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/fileexporter/README.md.
 /// </para>
 /// <para>
+/// One difference from the Collector's files: every attribute value is a <c>stringValue</c>, whatever type the app sent
+/// (<c>{"stringValue":"500"}</c> rather than <c>{"intValue":"500"}</c>), because the dashboard's store keeps attribute
+/// values as text. The command's help and <see cref="RecordingManifest.AttributeValueType"/> say so.
+/// </para>
+/// <para>
 /// <c>recording.json</c> describes the recording (<see cref="RecordingManifest"/>). It isn't OTLP data.
 /// </para>
 /// </remarks>
@@ -35,7 +40,7 @@ internal static class RecordingJsonLinesWriter
 {
     private const int FileBufferSize = 64 * 1024;
 
-    public static async Task WriteAsync(SqliteTelemetryRepository repository, string directory, RecordingManifest manifest, CancellationToken cancellationToken)
+    public static async Task WriteAsync(SqliteTelemetryRepository repository, string directory, RecordingManifest manifest, Action onPageWritten, CancellationToken cancellationToken)
     {
         var tracesStream = CreateFile(directory, RecordingConstants.TracesFileName);
         await using var _ = tracesStream.ConfigureAwait(false);
@@ -58,6 +63,7 @@ internal static class RecordingJsonLinesWriter
             // String values that contain newlines are escaped as \n by the serializer, so they can't split a line.
             await JsonSerializer.SerializeAsync(stream, page.Data, OtlpJsonSerializerContext.Default.OtlpTelemetryDataJson, cancellationToken).ConfigureAwait(false);
             stream.WriteByte((byte)'\n');
+            onPageWritten();
         }
 
         var manifestStream = CreateFile(directory, RecordingConstants.ManifestFileName);
@@ -65,6 +71,23 @@ internal static class RecordingJsonLinesWriter
         await JsonSerializer.SerializeAsync(manifestStream, manifest, RecordingJsonSerializerContext.Default.RecordingManifest, cancellationToken).ConfigureAwait(false);
     }
 
-    private static FileStream CreateFile(string directory, string fileName) =>
-        new(Path.Combine(directory, fileName), FileMode.CreateNew, FileAccess.Write, FileShare.None, FileBufferSize, useAsync: true);
+    private static FileStream CreateFile(string directory, string fileName)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            BufferSize = FileBufferSize,
+            Options = FileOptions.Asynchronous
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            // The staging directory is owner-only, but the files can be moved from it into a directory the user created,
+            // which others may be able to read. On Windows, files keep the access they inherited where they were created.
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(Path.Combine(directory, fileName), options);
+    }
 }

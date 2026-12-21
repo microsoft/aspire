@@ -38,51 +38,18 @@ internal static class TelemetryPageReader
 
     public static async IAsyncEnumerable<TelemetryPage> ReadAsync(SqliteTelemetryRepository repository, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Logs and traces are read across all resources (an empty resource filter). A trace that spans several
-        // services belongs to each of them, so reading traces per resource would write it once per service. The OTLP
-        // JSON conversion still groups each page's items by resource.
-        for (var page = 0; ; page++)
+        // Logs and traces are read across all resources. A trace that spans several services belongs to each of them, so
+        // reading traces per resource would write it once per service. The OTLP JSON conversion still groups each page's
+        // items by resource.
+        foreach (var logs in repository.ReadLogPages(LogPageSize, cancellationToken))
         {
-            var logs = await repository.GetLogsAsync(new GetLogsContext
-            {
-                ResourceKeys = [],
-                StartIndex = page * LogPageSize,
-                Count = LogPageSize,
-                Filters = []
-            }, cancellationToken).ConfigureAwait(false);
-
-            if (logs.Items.Count > 0)
-            {
-                // Recordings are read by other tools, so they don't carry the dashboard's internal log IDs.
-                yield return new TelemetryPage(TelemetrySignal.Logs, TelemetryExportService.ConvertLogsToOtlpJson(logs.Items, includeLogIds: false));
-            }
-
-            if (logs.Items.Count < LogPageSize)
-            {
-                break;
-            }
+            // Recordings are read by other tools, so they don't carry the dashboard's internal log IDs.
+            yield return new TelemetryPage(TelemetrySignal.Logs, TelemetryExportService.ConvertLogsToOtlpJson(logs, includeLogIds: false));
         }
 
-        for (var page = 0; ; page++)
+        foreach (var traces in repository.ReadTracePages(TracePageSize, cancellationToken))
         {
-            var traces = await repository.GetTracesAsync(new GetTracesRequest
-            {
-                ResourceKeys = [],
-                StartIndex = page * TracePageSize,
-                Count = TracePageSize,
-                Filters = []
-            }, cancellationToken).ConfigureAwait(false);
-
-            var items = traces.PagedResult.Items;
-            if (items.Count > 0)
-            {
-                yield return new TelemetryPage(TelemetrySignal.Traces, TelemetryExportService.ConvertTracesToOtlpJson(items));
-            }
-
-            if (items.Count < TracePageSize)
-            {
-                break;
-            }
+            yield return new TelemetryPage(TelemetrySignal.Traces, TelemetryExportService.ConvertTracesToOtlpJson(traces));
         }
 
         // A recording lifts the per-dimension point limit, so one busy instrument can hold most of the store. Instruments
