@@ -1816,17 +1816,20 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
                 DownloadLatestCliAsyncCallback = (_, _) => Task.FromResult(archivePath)
             };
         });
-        services.AddSingleton(TestHelpers.CreateConsoleEnvironment(stdout, stderr));
+        var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
+        services.AddSingleton(consoleEnvironment);
         using var provider = services.BuildServiceProvider();
 
         var exitCode = await provider.GetRequiredService<RootCommand>()
             .Parse("update --self --channel stable --nologo").InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.Contains("Updated to version: 13.5.0", stdout.ToString());
-        Assert.DoesNotContain("Updated to version: 13.5.0", stderr.ToString());
+        const string confirmation = "Updated to version: 13.5.0";
+        var expectedLine = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.CheckMarkButton, consoleEnvironment.Out, replaceEmoji: true) + confirmation;
+        var stdoutLines = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(expectedLine, Assert.Single(stdoutLines));
+        Assert.DoesNotContain(confirmation, stderr.ToString());
         Assert.Contains("Updating to channel: stable", stderr.ToString());
-        Assert.DoesNotContain("Updating to channel: stable", stdout.ToString());
     }
 
     [Fact]
