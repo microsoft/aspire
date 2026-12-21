@@ -670,7 +670,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             }
         };
         using var interaction = CreateExtensionInteractionService(workspace, backchannel);
-        await interaction.ShowDynamicStatusAsync("Analyzing [[AppHost]]", async report =>
+        await interaction.ShowDynamicStatusAsync("Analyzing [[AppHost]]", async (report, _) =>
         {
             await interaction.FlushAsync().DefaultTimeout();
             report("Updating [[AppHost]]");
@@ -680,6 +680,50 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         await interaction.FlushAsync().DefaultTimeout();
 
         Assert.Equal(["Analyzing [[AppHost]]", "Updating [[AppHost]]", null], statuses);
+    }
+
+    [Fact]
+    public async Task ShowDynamicStatusAsync_UsesPlainTextEvenWithColorConsole()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var output = new StringWriter();
+        var colorConsole = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.EightBit,
+            Interactive = InteractionSupport.Yes,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        var statuses = new List<string?>();
+        var backchannel = new TestExtensionBackchannel
+        {
+            ShowStatusAsyncCallback = status =>
+            {
+                statuses.Add(status);
+                return Task.CompletedTask;
+            }
+        };
+        using var interaction = CreateExtensionInteractionService(workspace, backchannel, console: colorConsole);
+
+        await interaction.ShowDynamicStatusAsync("Downloading", async (report, canRenderStyledStatus) =>
+        {
+            await interaction.FlushAsync().DefaultTimeout();
+            if (canRenderStyledStatus)
+            {
+                report("[blue]Bar[/] 5 MB / 10 MB", allowMarkup: true);
+            }
+            else
+            {
+                report("Download [5 MB / 10 MB]");
+            }
+            await interaction.FlushAsync().DefaultTimeout();
+            return 0;
+        }).DefaultTimeout();
+        await interaction.FlushAsync().DefaultTimeout();
+
+        Assert.Equal(["Downloading", "Download [5 MB / 10 MB]", null], statuses);
+        Assert.Contains("Download [5 MB / 10 MB]", output.ToString());
     }
 
     [Fact]
@@ -781,7 +825,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         };
         using var interaction = CreateExtensionInteractionService(workspace, backchannel);
 
-        await interaction.ShowDynamicStatusAsync("Restoring and building", async updateStatus =>
+        await interaction.ShowDynamicStatusAsync("Restoring and building", async (updateStatus, _) =>
         {
             await firstStatusReceived.Task.DefaultTimeout();
             updateStatus("Restoring");
@@ -838,9 +882,10 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         TestExtensionBackchannel backchannel,
         FileLoggerProvider? fileLoggerProvider = null,
         ICliHostEnvironment? hostEnvironment = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        IAnsiConsole? console = null)
     {
-        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        console ??= AnsiConsole.Create(new AnsiConsoleSettings
         {
             Ansi = AnsiSupport.No,
             ColorSystem = ColorSystemSupport.NoColors,

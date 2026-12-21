@@ -944,9 +944,10 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLogger, TimeProvider.System);
 
         consoleEnvironment.Error.Profile.Width = 12;
-        await interaction.ShowDynamicStatusAsync("Downloading", report =>
+        await interaction.ShowDynamicStatusAsync("Downloading", (report, canRenderStyledStatus) =>
         {
-            report("Downloaded [10 B] from a channel with a long name", "[blue]Styled download progress[/]");
+            Assert.False(canRenderStyledStatus);
+            report("Downloaded [10 B] from a channel with a long name");
             return Task.FromResult(0);
         }, consoleOverride: ConsoleOutput.Error);
         interaction.DisplayRawText("result");
@@ -964,7 +965,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData(ColorSystem.NoColors, "Download 5 MB / 10 MB")]
-    [InlineData(ColorSystem.TrueColor, "Styled download progress")]
+    [InlineData(ColorSystem.TrueColor, "Styled [download] progress")]
     public async Task ShowDynamicStatusAsync_UsesStyledTextOnlyInColorTerminals(ColorSystem colorSystem, string expectedText)
     {
         var output = new StringBuilder();
@@ -972,9 +973,16 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         console.Profile.Capabilities.ColorSystem = colorSystem;
         var interaction = CreateInteractionService(console);
 
-        await interaction.ShowDynamicStatusAsync("Downloading", report =>
+        await interaction.ShowDynamicStatusAsync("Downloading", (report, canRenderStyledStatus) =>
         {
-            report("Download 5 MB / 10 MB", "[#0078d4]Styled download progress[/]");
+            if (canRenderStyledStatus)
+            {
+                report("[#0078d4]Styled [[download]] progress[/]", allowMarkup: true);
+            }
+            else
+            {
+                report("Download 5 MB / 10 MB");
+            }
             return Task.FromResult(0);
         }).DefaultTimeout();
 
@@ -994,7 +1002,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var interactionService = CreateInteractionService(console, CreateExecutionContext(debugMode: true));
 
-        var statusValue = await interactionService.ShowDynamicStatusAsync("Processing request...", updateStatus =>
+        var statusValue = await interactionService.ShowDynamicStatusAsync("Processing request...", (updateStatus, _) =>
         {
             updateStatus("Still processing...");
             return Task.FromResult(GetInStatus(interactionService));
@@ -1025,7 +1033,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var interactionService = CreateInteractionService(console, CreateExecutionContext(consoleLogLevel: consoleLogLevel), loggerFactory: loggerFactory);
 
         var asyncStatusValue = await interactionService.ShowStatusAsync("Working...", () => Task.FromResult(GetInStatus(interactionService))).DefaultTimeout();
-        var dynamicStatusValue = await interactionService.ShowDynamicStatusAsync("Working...", updateStatus =>
+        var dynamicStatusValue = await interactionService.ShowDynamicStatusAsync("Working...", (updateStatus, _) =>
         {
             updateStatus("Still working...");
             return Task.FromResult(GetInStatus(interactionService));
@@ -1058,7 +1066,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var output = new StringBuilder();
         var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
 
-        var result = await interactionService.ShowDynamicStatusAsync("Working...", update =>
+        var result = await interactionService.ShowDynamicStatusAsync("Working...", (update, _) =>
         {
             update("Still working [1]");
             return Task.FromResult(42);
@@ -1260,7 +1268,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(debugMode: true);
         var interactionService = CreateInteractionService(AnsiConsole.Console, executionContext);
 
-        await interactionService.ShowDynamicStatusAsync<int>("Working...", _ => Task.FromResult(0)).DefaultTimeout();
+        await interactionService.ShowDynamicStatusAsync<int>("Working...", (_, _) => Task.FromResult(0)).DefaultTimeout();
 
         Assert.Equal(0, GetInStatus(interactionService));
     }
@@ -1300,7 +1308,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         };
 
         await interactionService.ShowStatusAsync("[bold]Building[/] AppHost...", () => Task.FromResult(0), allowMarkup: true).DefaultTimeout();
-        await interactionService.ShowDynamicStatusAsync("Starting [AppHost]...", updateStatus =>
+        await interactionService.ShowDynamicStatusAsync("Starting [AppHost]...", (updateStatus, _) =>
         {
             updateStatus("Waiting for dashboard...");
             return Task.FromResult(0);

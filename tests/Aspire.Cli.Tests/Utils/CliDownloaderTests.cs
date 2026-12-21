@@ -47,14 +47,15 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public async Task DownloadLatestCliAsync_ReportsBothFilesAndValidatesChecksum(bool hasContentLength, bool slowTransfer)
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, false)]
+    public async Task DownloadLatestCliAsync_ReportsBothFilesAndValidatesChecksum(bool hasContentLength, bool slowTransfer, bool supportsStyledStatus)
     {
         var bytes = slowTransfer ? new byte[256 * 1024] : "archive contents"u8.ToArray();
         var checksum = Encoding.ASCII.GetBytes(Convert.ToHexString(SHA512.HashData(bytes)));
-        var interaction = new TestInteractionService();
+        var interaction = new TestInteractionService { SupportsStyledStatus = supportsStyledStatus };
         using var handler = new MockHttpMessageHandler(async (request, cancellationToken) =>
         {
             var data = request.RequestUri!.AbsolutePath.EndsWith(".sha512", StringComparison.Ordinal) ? checksum : bytes;
@@ -83,11 +84,10 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
             }
             else
             {
-                expected.Add(hasContentLength ? $"{label}  16 B / 16 B" : $"{label}  16 B");
+                expected.Add($"{label}  {FormatProgress("16 B")}");
             }
             expected.Add($"{label}.sha512");
-            var checksumProgress = hasContentLength ? "128 B / 128 B" : "128 B";
-            expected.Add($"{label}.sha512  {checksumProgress}");
+            expected.Add($"{label}.sha512  {FormatProgress("128 B")}");
             expected.Add("Verifying CLI archive checksum...");
             Assert.Equal(expected, interaction.DynamicStatusTexts);
         }
@@ -95,6 +95,13 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         {
             Directory.Delete(Path.GetDirectoryName(archive)!, recursive: true);
         }
+
+        string FormatProgress(string size) => (hasContentLength, supportsStyledStatus) switch
+        {
+            (true, true) => $"[#0078d4]{new string('█', 20)}[/][#002642][/] {size} / {size}",
+            (true, false) => $"{size} / {size}",
+            _ => size
+        };
     }
 
     [Theory]
@@ -308,7 +315,7 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         using var destination = new FaultingWriteStream(writeFailure);
 
         var exception = await Assert.ThrowsAsync<IOException>(() => CliDownloader.CopyResponseBodyAsync(
-            content, destination, "aspire-cli-win-x64.zip", PackageChannelNames.Stable, "Downloading", (_, _) => { }, TimeProvider.System, TestContext.Current.CancellationToken));
+            content, destination, "aspire-cli-win-x64.zip", PackageChannelNames.Stable, "Downloading", (_, _) => { }, showProgressBar: false, TimeProvider.System, TestContext.Current.CancellationToken));
 
         Assert.Same(writeFailure, exception);
     }

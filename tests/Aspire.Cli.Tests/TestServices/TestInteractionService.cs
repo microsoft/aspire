@@ -111,11 +111,13 @@ internal sealed class TestInteractionService : IInteractionService
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
+    public bool SupportsStyledStatus { get; init; }
+
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
     {
         AddDynamicStatusText(initialStatusText);
 
-        return action((text, _) => AddDynamicStatusText(text));
+        return action((text, _) => AddDynamicStatusText(text), SupportsStyledStatus);
 
         void AddDynamicStatusText(string text)
         {

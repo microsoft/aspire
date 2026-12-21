@@ -2046,7 +2046,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         ExceptionDispatchInfo? updateCheckFailure = null;
         var updates = await _interactionService.ShowDynamicStatusAsync(
             string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, context.AppHostFile.Name),
-            async report =>
+            async (report, _supportsStyledStatus) =>
             {
                 var packageUpdates = new List<(string PackageId, string CurrentVersion, string NewVersion)>();
 
@@ -2175,7 +2175,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             _interactionService.DisplayEmptyLine();
             await _interactionService.ShowDynamicStatusAsync(
                 UpdateCommandStrings.RegeneratingSdkCode,
-                async _ =>
+                async (_, _) =>
                 {
                     var requestedChannel = context.Channel.Type is PackageChannelType.Explicit
                         ? context.Channel.Name

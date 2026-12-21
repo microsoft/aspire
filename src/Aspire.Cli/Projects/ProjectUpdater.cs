@@ -112,7 +112,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
         var updatePlan = await interactionService.ShowDynamicStatusAsync(
             UpdateCommandStrings.AnalyzingProjectStatus,
-            report => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, report, cancellationToken),
+            (report, _) => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, report, cancellationToken),
             consoleOverride: ConsoleOutput.Error);
         var projectUpdateSteps = updatePlan.UpdateSteps.ToArray();
         var updateSteps = projectUpdateSteps.Concat(context.AdditionalUpdateSteps).ToArray();
@@ -308,7 +308,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 // isolated graph restore, leaving the developer's package folders untouched.
                 await interactionService.ShowDynamicStatusAsync(
                     UpdateCommandStrings.PreparingSdkForUpdateStatus,
-                    async _ =>
+                    async (_, _) =>
                     {
                         await nuGetService.AcquirePackageAsync(
                             ("Aspire.AppHost.Sdk", targetSdkVersion), candidatePackageConfiguration,
@@ -325,7 +325,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             {
                 await interactionService.ShowDynamicStatusAsync(
                     context.DryRun ? UpdateCommandStrings.DryRunValidating : UpdateCommandStrings.ApplyingUpdates,
-                    async report =>
+                    async (report, _) =>
                     {
                         report(string.Format(
                             CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, sdkRepairStep.Description));
@@ -347,7 +347,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             interactionService.DisplayEmptyLine();
             await interactionService.ShowDynamicStatusAsync(
                 context.DryRun ? UpdateCommandStrings.DryRunValidating : UpdateCommandStrings.ApplyingUpdates,
-                async report =>
+                async (report, _) =>
                 {
                     foreach (var updateStep in candidateSteps)
                     {
@@ -380,7 +380,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 var restoreOutput = new OutputCollector(fileLoggerProvider, CliLogFormat.Categories.Package);
                 var restoreExitCode = await interactionService.ShowDynamicStatusAsync(
                     UpdateCommandStrings.RestoringPackagesAfterUpdate,
-                    async _ =>
+                    async (_, _) =>
                     {
                         await transaction.VerifyAsync(cancellationToken);
                         return await runner.RestoreAsync(projectFile, new()

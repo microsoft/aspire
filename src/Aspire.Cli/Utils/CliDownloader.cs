@@ -40,13 +40,13 @@ internal class CliDownloader(
     {
         var archivePath = await interactionService.ShowDynamicStatusAsync(
             string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ResolvingUpdateChannelFormat, channelName),
-            updateStatus => DownloadLatestCliAsync(channelName, updateStatus, cancellationToken),
+            (updateStatus, showProgressBar) => DownloadLatestCliAsync(channelName, updateStatus, showProgressBar, cancellationToken),
             consoleOverride: ConsoleOutput.Error);
         interactionService.DisplaySuccess("Download completed successfully");
         return archivePath;
     }
 
-    private async Task<string> DownloadLatestCliAsync(string channelName, UpdateStatus updateStatus, CancellationToken cancellationToken)
+    private async Task<string> DownloadLatestCliAsync(string channelName, UpdateStatus updateStatus, bool showProgressBar, CancellationToken cancellationToken)
     {
         var channels = await packagingService.GetChannelsAsync(cancellationToken, channelName);
         var channel = channels.FirstOrDefault(c => c.Name.Equals(channelName, StringComparisons.ChannelName));
@@ -85,10 +85,10 @@ internal class CliDownloader(
             var archivePath = Path.Combine(tempDir, archiveFilename);
             var checksumPath = Path.Combine(tempDir, checksumFilename);
             logger.LogDebug("Downloading archive from {Url} to {Path}", archiveUrl, archivePath);
-            await DownloadFileAsync(httpClient, archiveUrl, archivePath, archiveFilename, channel.Name, ArchiveDownloadTimeoutSeconds, updateStatus, cancellationToken);
+            await DownloadFileAsync(httpClient, archiveUrl, archivePath, archiveFilename, channel.Name, ArchiveDownloadTimeoutSeconds, updateStatus, showProgressBar, cancellationToken);
 
             logger.LogDebug("Downloading checksum from {Url} to {Path}", checksumUrl, checksumPath);
-            await DownloadFileAsync(httpClient, checksumUrl, checksumPath, checksumFilename, channel.Name, ChecksumDownloadTimeoutSeconds, updateStatus, cancellationToken);
+            await DownloadFileAsync(httpClient, checksumUrl, checksumPath, checksumFilename, channel.Name, ChecksumDownloadTimeoutSeconds, updateStatus, showProgressBar, cancellationToken);
 
             updateStatus(UpdateCommandStrings.VerifyingCliChecksum);
             await ValidateChecksumAsync(archivePath, checksumPath, cancellationToken);
@@ -187,6 +187,7 @@ internal class CliDownloader(
         string channelName,
         int timeoutSeconds,
         UpdateStatus updateStatus,
+        bool showProgressBar,
         CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -231,7 +232,7 @@ internal class CliDownloader(
             await using var fileStream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
             try
             {
-                await CopyResponseBodyAsync(response.Content, fileStream, fileName, channelName, label, updateStatus, timeProvider, cts.Token);
+                await CopyResponseBodyAsync(response.Content, fileStream, fileName, channelName, label, updateStatus, showProgressBar, timeProvider, cts.Token);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -251,6 +252,7 @@ internal class CliDownloader(
         string channelName,
         string label,
         UpdateStatus updateStatus,
+        bool showProgressBar,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -317,11 +319,18 @@ internal class CliDownloader(
             var size = FormatHelpers.FormatFileSize(downloaded);
             if (totalBytes is { } total)
             {
-                const int barWidth = 20;
-                var filled = downloaded >= total ? barWidth : (int)(barWidth * (double)downloaded / total);
-                var colorBar = $"[#0078d4]{new string('█', filled)}[/][#002642]{new string('█', barWidth - filled)}[/]";
                 var sizes = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadSizesFormat, size, FormatHelpers.FormatFileSize(total));
-                updateStatus($"{label}  {sizes}", $"{label.EscapeMarkup()}  {colorBar} {sizes.EscapeMarkup()}");
+                if (showProgressBar)
+                {
+                    const int barWidth = 20;
+                    var filled = downloaded >= total ? barWidth : (int)(barWidth * (double)downloaded / total);
+                    var colorBar = $"[#0078d4]{new string('█', filled)}[/][#002642]{new string('█', barWidth - filled)}[/]";
+                    updateStatus($"{label.EscapeMarkup()}  {colorBar} {sizes.EscapeMarkup()}", allowMarkup: true);
+                }
+                else
+                {
+                    updateStatus($"{label}  {sizes}");
+                }
                 return;
             }
 

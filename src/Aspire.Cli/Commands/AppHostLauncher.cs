@@ -245,7 +245,7 @@ internal sealed class AppHostLauncher(
         {
             launchResult = await interactionService.ShowDynamicStatusAsync(
                 RunCommandStrings.StartingAppHostInBackground,
-                async updateStatus =>
+                async (updateStatus, _) =>
                 {
                     // Mirror the child's own statuses (restore, build, launch) so a long startup shows
                     // what it is waiting on rather than only "starting in background".

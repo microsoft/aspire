@@ -163,7 +163,7 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
     {
         var console = GetConsoleOutput(consoleOverride);
         var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, console) : string.Empty;
@@ -182,15 +182,16 @@ internal class ConsoleInteractionService : IInteractionService
                 GetLogger(consoleOverride).LogInformation("Status: {StatusText}", initialStatusText);
             }
 
-            return await action((text, _) =>
+            return await action((text, allowMarkup) =>
             {
-                NotifyStatusTextChanged(text, allowMarkup: false);
+                var plainText = allowMarkup ? StringUtils.RemoveMarkup(text) : text;
+                NotifyStatusTextChanged(plainText, allowMarkup: false);
 
-                if (!string.IsNullOrEmpty(text))
+                if (!string.IsNullOrEmpty(plainText))
                 {
-                    WriteStatusLine(text);
+                    WriteStatusLine(plainText);
                 }
-            });
+            }, false);
 
             void WriteStatusLine(string text)
             {
@@ -214,11 +215,11 @@ internal class ConsoleInteractionService : IInteractionService
             return await RunInteractiveStatusAsync(console, initialDisplayText, async update =>
             {
                 using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, initialDisplayText, _timeProvider) : null;
-                return await action((text, consoleMarkup) =>
+                return await action((text, allowMarkup) =>
                 {
-                    NotifyStatusTextChanged(text, allowMarkup: false);
+                    NotifyStatusTextChanged(text, allowMarkup);
 
-                    var displayText = emojiPrefix + (canRenderStyledStatus && consoleMarkup is not null ? consoleMarkup : text.EscapeMarkup());
+                    var displayText = emojiPrefix + (allowMarkup ? text : text.EscapeMarkup());
                     if (elapsedTime is not null)
                     {
                         elapsedTime.SetText(displayText);
@@ -227,7 +228,7 @@ internal class ConsoleInteractionService : IInteractionService
                     {
                         update(displayText);
                     }
-                });
+                }, canRenderStyledStatus);
             });
         }
         finally
