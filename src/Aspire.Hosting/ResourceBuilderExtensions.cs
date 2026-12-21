@@ -5221,21 +5221,23 @@ public static class ResourceBuilderExtensions
         }
 
         // Bound the allocation and transport payload: the markup is included in resource updates.
-        var length = new FileInfo(path).Length;
-        if (length is 0 or > ResourceIconLimits.MaxSvgBytes)
+        // Use the open file's length because FileInfo reports 0 for a symbolic link on Windows.
+        using var stream = File.OpenRead(path);
+        if (stream.Length is 0 or > ResourceIconLimits.MaxSvgBytes)
         {
             throw new ArgumentException($"Resource icons must be non-empty and no larger than {ResourceIconLimits.MaxSvgBytes / 1024} KiB.", nameof(iconPath));
         }
 
-        var content = File.ReadAllBytes(path);
+        var content = new byte[stream.Length];
+        stream.ReadExactly(content);
         var svg = DecodeIconSvg(content);
-        ValidateIconSvg(content, iconPath);
+        ValidateIconSvg(svg, iconPath);
 
         return builder.WithAnnotation(new ResourceIconAnnotation(string.Empty) { IconSvg = svg }, ResourceAnnotationMutationBehavior.Replace);
 
         // The dashboard treats icon markup as untrusted and only renders it as an image, so this isn't a security
         // boundary. It reports a wrong or broken file while the AppHost starts, rather than as a broken image.
-        static void ValidateIconSvg(byte[] content, string iconPath)
+        static void ValidateIconSvg(string svg, string iconPath)
         {
             const string SvgNamespace = "http://www.w3.org/2000/svg";
 
@@ -5243,9 +5245,16 @@ public static class ResourceBuilderExtensions
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
             try
             {
-                // Read the bytes rather than a decoded string, so that a wrong encoding declaration (UTF-16, for example)
-                // is reported too.
-                using var reader = XmlReader.Create(new MemoryStream(content), settings);
+                using var reader = XmlReader.Create(new StringReader(svg), settings);
+
+                // The reader ignores the declared encoding because it reads a string, but the browser doesn't: it would
+                // show garbled text for <?xml version="1.0" encoding="iso-8859-1"?>. The declaration and its encoding are optional.
+                if (reader.Read() && reader.NodeType == XmlNodeType.XmlDeclaration
+                    && reader.GetAttribute("encoding") is { } encoding && !string.Equals(encoding, "utf-8", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException($"Resource icons must be UTF-8 encoded, but the file declares the encoding '{encoding}'.", nameof(iconPath));
+                }
+
                 if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != SvgNamespace)
                 {
                     throw new ArgumentException($"Resource icons must be SVG documents with an <svg xmlns=\"{SvgNamespace}\"> root element.", nameof(iconPath));
@@ -5262,8 +5271,7 @@ public static class ResourceBuilderExtensions
             }
         }
 
-        // The dashboard receives the markup as text and gives it to the browser as UTF-8. Another encoding would no longer
-        // match the encoding="..." in the XML declaration, so the browser would show garbled text or a broken image.
+        // The dashboard receives the markup as text and gives it to the browser as UTF-8, whatever the file's encoding was.
         static string DecodeIconSvg(byte[] content)
         {
             try
