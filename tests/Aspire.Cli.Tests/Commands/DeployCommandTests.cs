@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Interaction;
@@ -13,11 +14,13 @@ using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Spectre.Console;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
@@ -1168,6 +1171,172 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                     StatusText = "Deployment completed with errors",
                     CompletionState = CompletionStates.CompletedWithError,
                     StepId = null
+                }
+            };
+        }
+    }
+
+    [Fact]
+    public async Task DeployCommandAppendsInProgressTaskStatusUpdatesWhenOutputIsNotInteractive()
+    {
+        var (succeeded, output) = await ProcessPublishingActivitiesAsync(interactive: false, GetTaskActivities(includeStatusUpdates: true));
+
+        Assert.True(succeeded);
+
+        // The repeated "(1s elapsed)" update does not produce a second line.
+        Assert.Equal(
+            [
+                "(Deploy app) → Starting Deploy app...",
+                "(Deploy app) → Starting long operation",
+                "(Deploy app) → Operation in progress (1s elapsed)...",
+                "(Deploy app) → Operation in progress (2s elapsed)...",
+                "(Deploy app) ✓ Operation completed (<duration>)",
+                "(Deploy app) ✓ Deploy app completed"
+            ],
+            GetStepRows(output));
+    }
+
+    [Fact]
+    public async Task DeployCommandShowsInProgressTaskStatusUpdatesOnTheSpinnerRowWhenOutputIsInteractive()
+    {
+        var (succeeded, output) = await ProcessPublishingActivitiesAsync(interactive: true, GetTaskActivities(includeStatusUpdates: true));
+
+        Assert.True(succeeded);
+
+        // The status is drawn next to the spinner while the task is in progress...
+        Assert.Contains("Operation in progress (1s elapsed)...", output);
+        Assert.Contains("Operation in progress (2s elapsed)...", output);
+
+        // ...but never ends up in the scrollback.
+        Assert.Equal(
+            [
+                "(Deploy app) → Starting Deploy app...",
+                "(Deploy app) → Starting long operation",
+                "(Deploy app) ✓ Operation completed (<duration>)",
+                "(Deploy app) ✓ Deploy app completed"
+            ],
+            GetStepRows(output));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeployCommandWithoutTaskStatusUpdatesOnlyWritesTaskStartAndCompletion(bool interactive)
+    {
+        var (succeeded, output) = await ProcessPublishingActivitiesAsync(interactive, GetTaskActivities(includeStatusUpdates: false));
+
+        Assert.True(succeeded);
+
+        // The completion activity carries different status text than the one that created the task,
+        // which must not be reported as an in-progress update.
+        Assert.Equal(
+            [
+                "(Deploy app) → Starting Deploy app...",
+                "(Deploy app) → Starting long operation",
+                "(Deploy app) ✓ Operation completed (<duration>)",
+                "(Deploy app) ✓ Deploy app completed"
+            ],
+            GetStepRows(output));
+    }
+
+    private async Task<(bool Succeeded, string Output)> ProcessPublishingActivitiesAsync(bool interactive, IAsyncEnumerable<PublishingActivity> activities)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = interactive ? AnsiSupport.Yes : AnsiSupport.No,
+            ColorSystem = interactive ? ColorSystemSupport.Standard : ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
+        });
+        console.Profile.Width = int.MaxValue;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => interactive
+                ? TestHelpers.CreateInteractiveHostEnvironment()
+                : TestHelpers.CreateNonInteractiveHostEnvironment();
+        });
+        services.RemoveAll<IAnsiConsole>();
+        services.AddSingleton<IAnsiConsole>(console);
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<DeployCommand>();
+
+        var succeeded = await command.ProcessAndDisplayPublishingActivitiesAsync(activities, backchannel: null!, isDebugOrTraceLoggingEnabled: false, CancellationToken.None).DefaultTimeout();
+
+        return (succeeded, output.ToString());
+    }
+
+    private static string[] GetStepRows(string output)
+    {
+        return TerminalScreen.GetActivityLogRows(output).Where(row => row.StartsWith("(Deploy app)", StringComparison.Ordinal)).ToArray();
+    }
+
+    private static async IAsyncEnumerable<PublishingActivity> GetTaskActivities(bool includeStatusUpdates)
+    {
+        await Task.CompletedTask;
+
+        yield return new PublishingActivity
+        {
+            Type = PublishingActivityTypes.Step,
+            Data = new PublishingActivityData
+            {
+                Id = "deploy-step",
+                StatusText = "Deploy app",
+                CompletionState = CompletionStates.InProgress,
+                StepId = null
+            }
+        };
+
+        yield return CreateTaskActivity("Starting long operation", CompletionStates.InProgress);
+
+        if (includeStatusUpdates)
+        {
+            yield return CreateTaskActivity("Operation in progress (1s elapsed)...", CompletionStates.InProgress);
+            yield return CreateTaskActivity("Operation in progress (1s elapsed)...", CompletionStates.InProgress);
+            yield return CreateTaskActivity("Operation in progress (2s elapsed)...", CompletionStates.InProgress);
+        }
+
+        yield return CreateTaskActivity("Operation finished", CompletionStates.Completed, completionMessage: "Operation completed");
+
+        yield return new PublishingActivity
+        {
+            Type = PublishingActivityTypes.Step,
+            Data = new PublishingActivityData
+            {
+                Id = "deploy-step",
+                StatusText = "Deploy app completed",
+                CompletionState = CompletionStates.Completed,
+                StepId = null
+            }
+        };
+
+        yield return new PublishingActivity
+        {
+            Type = PublishingActivityTypes.PublishComplete,
+            Data = new PublishingActivityData
+            {
+                Id = "publish-complete",
+                StatusText = "Deployment completed",
+                CompletionState = CompletionStates.Completed,
+                StepId = null
+            }
+        };
+
+        static PublishingActivity CreateTaskActivity(string statusText, string completionState, string? completionMessage = null)
+        {
+            return new PublishingActivity
+            {
+                Type = PublishingActivityTypes.Task,
+                Data = new PublishingActivityData
+                {
+                    Id = "long-task",
+                    StatusText = statusText,
+                    CompletionState = completionState,
+                    CompletionMessage = completionMessage,
+                    StepId = "deploy-step"
                 }
             };
         }
