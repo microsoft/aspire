@@ -27,9 +27,10 @@ public sealed partial class SqliteTelemetryRepository
     // way, and a recording's store never outlives the process. Changing the schema would discard every persisted dashboard.
     private readonly ConcurrentDictionary<long, long> _evictedSeriesStarts = new();
 
-    // Bounds the work done under the write lock. A store that is still over budget after this many passes (for
-    // example because the budget is smaller than its resource metadata) is reduced further on the next write.
-    private const int MaxEvictionPasses = 20;
+    // How many passes can be spent on freeing space beyond the limit, down to RollingTargetRatio, which only saves later
+    // writes from evicting again. Getting below the limit itself isn't bounded: no other write may follow to finish the
+    // job, and the recording would then be saved over the size the user asked for.
+    private const int MaxHeadroomEvictionPasses = 20;
 
     /// <summary>
     /// Gets the size budget for a recording store, or <see langword="null"/> when the store has no budget.
@@ -169,7 +170,8 @@ public sealed partial class SqliteTelemetryRepository
         var metricStateChanged = false;
         var metadataDeleted = false;
 
-        for (var pass = 0; pass < MaxEvictionPasses && usedBytes > targetBytes; pass++)
+        // This ends: every pass removes a share of what's left, rounded up, and one that finds nothing to remove breaks.
+        for (var pass = 0; usedBytes > (pass < MaxHeadroomEvictionPasses ? targetBytes : budget.MaxBytes); pass++)
         {
             using var transaction = connection.BeginTransaction();
 

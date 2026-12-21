@@ -207,7 +207,8 @@ public sealed partial class SqliteTelemetryRepository
             // the interval each value covers. In OTLP, every point of a cumulative series instead carries the series'
             // start, and a new start means the counter reset. Exporting the stored starts would make tools read every
             // point as a reset, so cumulative numbers are given their series' start. A real reset can't be told apart
-            // in the store; it shows as a drop in the value. Histograms store their aggregation start separately.
+            // in the store; it shows as a drop in the value. Histograms store their aggregation start separately, and
+            // a recording stores delta numbers with the start they were sent with (see AddNumberMetricPoint).
             var value = IsCumulativeNumber(point)
                 ? CreateMetricValue(point, seriesStarts[point.DimensionId])
                 : CreateMetricValue(point);

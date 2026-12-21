@@ -376,6 +376,105 @@ public sealed class TelemetryRecordingTests
     }
 
     [Fact]
+    public async Task Rolling_OneExportFarLargerThanTheBudget_IsReducedBelowTheLimitAtOnce()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var budget = context.Repository.StorageBudget!;
+        var usedByEmptyStore = budget.UsedBytes;
+
+        // Twenty passes that each remove a tenth leave about 12% of the export, so it must be more than eight times
+        // the budget to need more of them.
+        var payloadCount = (int)(budget.MaxBytes * 16 / s_payload.Length);
+        var logs = new RepeatedField<LogRecord>();
+        for (var i = 0; i < payloadCount; i++)
+        {
+            logs.Add(CreateLogRecord(time: s_testTime.AddSeconds(i), message: $"{i} {s_payload}"));
+        }
+        await context.Repository.AsWriter().AddLogsAsync(new AddContext(),
+        [
+            new ResourceLogs { Resource = CreateResource(name: "app"), ScopeLogs = { new ScopeLogs { Scope = CreateScope(), LogRecords = { logs } } } }
+        ]);
+
+        // No other write follows that could finish the job.
+        Assert.InRange(budget.UsedBytes, usedByEmptyStore + 1, budget.MaxBytes);
+        var kept = context.Repository.ReadLogPages(pageSize: 1_000, CancellationToken.None).SelectMany(page => page).ToList();
+        Assert.Equal(payloadCount - budget.EvictedLogs, kept.Count);
+        Assert.StartsWith($"{payloadCount - 1} ", kept[^1].Message);
+    }
+
+    [Fact]
+    public async Task JsonLinesRecording_DeltasOutOfOrderAndRetried_KeepTheIntervalsTheyWereSentWith()
+    {
+        using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);
+        var writer = context.Repository.AsWriter();
+        // The second export arrives late, the third is a retry of the first, and the last follows a gap. Each is sent as a
+        // counter and as a histogram, which the store keeps differently.
+        foreach (var (start, end, value) in ((int, int, int)[])[(10, 20, 1), (0, 10, 2), (10, 20, 1), (50, 60, 3)])
+        {
+            await writer.AddMetricsAsync(new AddContext(), CreateResourceMetrics(
+                new Metric
+                {
+                    Name = "counter",
+                    Sum = new Sum
+                    {
+                        AggregationTemporality = AggregationTemporality.Delta,
+                        IsMonotonic = true,
+                        DataPoints = { CreateNumberDataPoint(s_testTime.AddSeconds(start), s_testTime.AddSeconds(end), value, path: null, exemplar: false) }
+                    }
+                },
+                new Metric
+                {
+                    Name = "histogram",
+                    Histogram = new Histogram
+                    {
+                        AggregationTemporality = AggregationTemporality.Delta,
+                        DataPoints =
+                        {
+                            new HistogramDataPoint
+                            {
+                                Count = (ulong)value,
+                                Sum = value,
+                                ExplicitBounds = { 1 },
+                                BucketCounts = { (ulong)value, 0 },
+                                StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(start)),
+                                TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(end))
+                            }
+                        }
+                    }
+                }));
+        }
+
+        var directory = Directory.CreateDirectory(Path.Combine(context.TemporaryDirectory!.FullName, "written"));
+        await RecordingJsonLinesWriter.WriteAsync(context.Repository, directory.FullName, new RecordingManifest
+        {
+            AspireVersion = null,
+            StartedAt = s_testTime,
+            EndedAt = s_testTime,
+            WhenFull = "Rolling",
+            MaxSizeBytes = 1,
+            Statistics = new RecordingStatistics()
+        }, onPageWritten: () => { }, CancellationToken.None);
+
+        var metrics = ReadJsonLines(directory, RecordingConstants.MetricsFileName)
+            .SelectMany(line => line.GetProperty("resourceMetrics").EnumerateArray())
+            .SelectMany(resource => resource.GetProperty("scopeMetrics").EnumerateArray())
+            .SelectMany(scope => scope.GetProperty("metrics").EnumerateArray())
+            .ToList();
+        (int, int, string)[] expected = [(0, 10, "2"), (10, 20, "1"), (50, 60, "3")];
+        Assert.Equal(expected, GetIntervals("counter", "sum", "asInt"));
+        Assert.Equal(expected, GetIntervals("histogram", "histogram", "count"));
+
+        IEnumerable<(int Start, int End, string Value)> GetIntervals(string name, string kind, string valueProperty) => metrics
+            .Where(metric => metric.GetProperty("name").GetString() == name)
+            .SelectMany(metric => metric.GetProperty(kind).GetProperty("dataPoints").EnumerateArray())
+            .Select(point => (GetSeconds(point, "startTimeUnixNano"), GetSeconds(point, "timeUnixNano"), point.GetProperty(valueProperty).ToString() ?? string.Empty))
+            .Order();
+
+        static int GetSeconds(JsonElement point, string property) =>
+            (int)((ulong.Parse(point.GetProperty(property).GetString()!, CultureInfo.InvariantCulture) - DateTimeToUnixNanoseconds(s_testTime)) / 1_000_000_000);
+    }
+
+    [Fact]
     public async Task Rejected_TelemetryTheStoreCannotHold_IsCountedApartFromDroppedTelemetry()
     {
         using var context = await CreateRecordingRepositoryAsync(RecordingWhenFull.Rolling);

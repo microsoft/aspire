@@ -254,7 +254,13 @@ public sealed partial class SqliteTelemetryRepository
             else
             {
                 var start = checked((long)point.StartTimeUnixNano);
-                if (latestPointType == pointType)
+                // Chain the point to the previous one, so charts can tell the interval each value covers. A recording keeps the
+                // start a delta was sent with instead: it's exported for other tools, which need the real interval. Exports
+                // that arrive out of order would otherwise be written with an interval that starts after it ends, such as
+                // [20s, 10s] for [0s, 10s] received after [10s, 20s]. Delta numbers are deduplicated by their end, so their
+                // start doesn't have to be unique. Cumulative points do need the chain; the export restores their start.
+                var keepsSentStart = StorageBudget is not null && temporality == OtlpAggregationTemporality.Delta;
+                if (latestPointType == pointType && !keepsSentStart)
                 {
                     start = latestEndTimeUnixNano!.Value;
                 }
