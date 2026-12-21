@@ -110,6 +110,12 @@ internal sealed class TrayController : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Tells the controller whether the flyout is showing. Branch and worktree labels are only
+    /// kept current while it is, and are refreshed at once when it opens.
+    /// </summary>
+    public void SetFlyoutVisible(bool visible) => _checkoutCache.SetPolling(visible);
+
     public AppHostInfo RequireLiveInstance(AppHostId id)
     {
         lock (_gate)

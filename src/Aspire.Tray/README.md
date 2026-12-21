@@ -282,7 +282,10 @@ application row with an instance count and aggregate status. Click it, or activa
 Enter, Space or a screen reader, to reveal the branch/worktree labels and each instance's
 existing actions. Single instances remain directly accessible. Application identity uses
 the common Git directory and repository-relative AppHost path, keeping unrelated clones
-and different AppHosts separate. Missing Git metadata leaves entries visible individually.
+and different AppHosts separate; when two entries share a name, the application row also
+shows where its repository is. Missing Git metadata leaves entries visible individually.
+Branch and worktree labels refresh when the flyout opens and while it stays open.
+The GNOME AppIndicator menu lists every instance individually.
 Expansion follows the application across process restarts; actions still target the exact
 selected process lifetime. Recent and Pinned expand independently of Running.
 

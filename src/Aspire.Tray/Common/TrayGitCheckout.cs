@@ -7,4 +7,10 @@ namespace Aspire.Tray;
 internal readonly record struct TrayApplicationKey(string GitDirectory, string AppHostPath);
 
 /// <summary>Immutable repository and checkout metadata, independent of tray interaction state.</summary>
-internal sealed record TrayGitCheckout(TrayApplicationKey Application, string Directory, string Label, string CanonicalAppHostPath);
+/// <param name="Application">The application this checkout shares with related worktrees.</param>
+/// <param name="Directory">The root of this checkout.</param>
+/// <param name="Label">The branch, or the checkout's directory name when it has none.</param>
+/// <param name="CanonicalAppHostPath">Names the application the same way from every checkout. The path need not exist.</param>
+/// <param name="RepositoryDirectory">Where the repository is: its main checkout, or the bare repository. Tells clones apart.</param>
+internal sealed record TrayGitCheckout(TrayApplicationKey Application, string Directory, string Label, string CanonicalAppHostPath,
+    string RepositoryDirectory);

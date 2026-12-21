@@ -231,9 +231,9 @@ internal enum PanelAccessibleRole
 /// An interactive region. <see cref="Bounds"/> is where it is drawn and <see cref="HitBounds"/>
 /// is the part that is visible through the list clip, which is what pointer input tests.
 /// Icon-only buttons carry a <see cref="Tooltip"/>, which hosts show as a native tooltip; buttons
-/// with a visible label have none. A row nested under an application also carries one, for its
-/// checkout directory. Hosts with native tooltip rectangles take them from
-/// <see cref="TrayPanelScene.GetTooltipRegions"/>, since that row lies under its own buttons.
+/// with a visible label have none. An application row and the rows nested under it also carry
+/// one, for the repository and checkout directory. Hosts with native tooltip rectangles take them from
+/// <see cref="TrayPanelScene.GetTooltipRegions"/>, since a nested row lies under its own buttons.
 /// </summary>
 internal sealed record PanelHitTarget(
     PanelTargetKey Key,

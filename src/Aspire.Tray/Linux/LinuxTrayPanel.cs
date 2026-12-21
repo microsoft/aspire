@@ -175,6 +175,7 @@ internal sealed class LinuxTrayPanel : IDisposable
         EnsureSurfaces();
         _panel.Palette = ReadPalette();
         Visible = true;
+        _controller.SetFlyoutVisible(true);
         Layout();
         if (_backend == LinuxPanelBackend.X11 && !_grabbed)
         {
@@ -215,6 +216,7 @@ internal sealed class LinuxTrayPanel : IDisposable
             return;
         }
         Visible = false;
+        _controller.SetFlyoutVisible(false);
         _hiddenAt = Environment.TickCount64;
         if (_grabbed)
         {

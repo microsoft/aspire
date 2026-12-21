@@ -15,7 +15,13 @@ internal sealed class TrayWorktreeRepository : IDisposable
     /// </summary>
     public bool AbsolutePointers { get; init; }
 
-    public string CommonDirectory => _bare ? Path.Combine(_directory.FullName, "Shop.git") : Path.Combine(_directory.FullName, "main", ".git");
+    /// <summary>The bare repository's path under <see cref="Root"/>.</summary>
+    public string BareDirectory { get; init; } = "Shop.git";
+
+    /// <summary>The main checkout's path under <see cref="Root"/>, for a repository that has one.</summary>
+    public string MainCheckout { get; init; } = "main";
+
+    public string CommonDirectory => _bare ? Path.Combine(_directory.FullName, BareDirectory) : Path.Combine(_directory.FullName, MainCheckout, ".git");
 
     public TrayWorktreeRepository(bool bare = false)
     {
@@ -31,8 +37,8 @@ internal sealed class TrayWorktreeRepository : IDisposable
         }
         var root = Path.Combine(_directory.FullName, checkout);
         Directory.CreateDirectory(root);
-        var linked = _bare || checkout != "main";
-        var git = linked ? Path.Combine(CommonDirectory, "worktrees", checkout) : CommonDirectory;
+        var linked = _bare || checkout != MainCheckout;
+        var git = linked ? Path.Combine(CommonDirectory, "worktrees", Path.GetFileName(checkout)) : CommonDirectory;
         Directory.CreateDirectory(git);
         if (linked)
         {

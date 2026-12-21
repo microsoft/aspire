@@ -6,12 +6,15 @@ using System.Threading.Channels;
 namespace Aspire.Tray;
 
 /// <summary>Refreshes optional checkout metadata without blocking AppHost actions or publication.</summary>
+/// <remarks>
+/// Each path is read when it is first tracked, so groups are ready when the flyout opens. After
+/// that, metadata is only polled between <see cref="SetPolling"/> calls that turn it on and off.
+/// </remarks>
 internal sealed class TrayGitCheckoutCache : IAsyncDisposable
 {
     internal static TimeSpan RefreshInterval => TimeSpan.FromSeconds(2);
 
     private readonly object _gate = new();
-    private readonly TimeProvider _timeProvider;
     private readonly Func<string, TrayGitCheckout?> _read;
     private readonly Dictionary<string, TrayGitCheckout?> _entries = new(TrayAppHostPath.Comparer);
     // In-flight reads by path. The value is true once the path was removed while its read was
@@ -25,8 +28,9 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
         SingleReader = true
     });
     private readonly CancellationTokenSource _shutdown = new();
+    // Requests a refresh on each tick. Idle, rather than ignored, while nothing polls.
+    private readonly ITimer _timer;
     private Task? _worker;
-    private Task? _invalidator;
     private Task? _disposeTask;
     private bool _disposed;
 
@@ -36,8 +40,8 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
 
     internal TrayGitCheckoutCache(TimeProvider timeProvider, Func<string, TrayGitCheckout?> read)
     {
-        _timeProvider = timeProvider;
         _read = read;
+        _timer = timeProvider.CreateTimer(_ => _refresh.Writer.TryWrite(0), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     // Invoked outside the cache lock: consumers may publish state and read the cache again.
@@ -87,23 +91,30 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
                 throw new InvalidOperationException("The checkout cache is already started.");
             }
             _worker = Task.Run(RefreshAsync);
-            _invalidator = InvalidateAsync();
         }
     }
 
-    private async Task InvalidateAsync()
+    /// <summary>
+    /// Turns polling on or off. Ref changes need not produce discovery updates, especially for
+    /// offline entries, so they are polled for while someone can see the labels. The tray runs all
+    /// day with its flyout closed, and polling then would keep network shares and sleeping disks busy.
+    /// </summary>
+    public void SetPolling(bool enabled)
     {
-        // Ref changes need not produce discovery updates, especially for offline entries.
-        using var timer = new PeriodicTimer(RefreshInterval, _timeProvider);
-        try
+        lock (_gate)
         {
-            while (await timer.WaitForNextTickAsync(_shutdown.Token).ConfigureAwait(false))
+            // Closing the flyout can race with quitting.
+            if (_disposed)
             {
+                return;
+            }
+            if (enabled)
+            {
+                // Catch up on changes made while nothing polled, without waiting for a tick.
                 _refresh.Writer.TryWrite(0);
             }
-        }
-        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
-        {
+            var interval = enabled ? RefreshInterval : Timeout.InfiniteTimeSpan;
+            _timer.Change(interval, interval);
         }
     }
 
@@ -191,7 +202,8 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
         try
         {
             await _shutdown.CancelAsync().ConfigureAwait(false);
-            await Task.WhenAll(_worker ?? Task.CompletedTask, _invalidator ?? Task.CompletedTask).ConfigureAwait(false);
+            await _timer.DisposeAsync().ConfigureAwait(false);
+            await (_worker ?? Task.CompletedTask).ConfigureAwait(false);
         }
         finally
         {
