@@ -290,12 +290,12 @@
       <trans-unit id="HomeStatusFilterClear">
         <source>Clear status filter</source>
         <target state="new">Clear status filter</target>
-        <note />
+        <note>Accessible label and tooltip for the button that clears the active overview status filter in the Dashboard resource list.</note>
       </trans-unit>
       <trans-unit id="HomeStatusFilterLabel">
         <source>Filter resources by status</source>
         <target state="new">Filter resources by status</target>
-        <note />
+        <note>Accessible label for the status count buttons in the Dashboard resource overview and label for the matching dropdown in the resource list's Filters panel.</note>
       </trans-unit>
       <trans-unit id="HomeSummaryLandmark">
         <source>Summary</source>
