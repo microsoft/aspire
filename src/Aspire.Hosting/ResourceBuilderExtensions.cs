@@ -5198,9 +5198,9 @@ public static class ResourceBuilderExtensions
     /// <returns>The resource builder.</returns>
     /// <remarks>
     /// The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-    /// well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-    /// the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-    /// in it are ignored.
+    /// well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+    /// renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+    /// ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
     /// Calling this method or <see cref="WithIconName{T}(IResourceBuilder{T}, string, IconVariant)"/> replaces the previous icon configuration.
     /// </remarks>
     /// <example>
@@ -5227,15 +5227,15 @@ public static class ResourceBuilderExtensions
             throw new ArgumentException($"Resource icons must be non-empty and no larger than {ResourceIconLimits.MaxSvgBytes / 1024} KiB.", nameof(iconPath));
         }
 
-        // Detects a byte order mark and otherwise decodes as UTF-8, the XML default encoding.
-        var svg = File.ReadAllText(path);
-        ValidateIconSvg(svg, iconPath);
+        var content = File.ReadAllBytes(path);
+        var svg = DecodeIconSvg(content);
+        ValidateIconSvg(content, iconPath);
 
         return builder.WithAnnotation(new ResourceIconAnnotation(string.Empty) { IconSvg = svg }, ResourceAnnotationMutationBehavior.Replace);
 
         // The dashboard treats icon markup as untrusted and only renders it as an image, so this isn't a security
         // boundary. It reports a wrong or broken file while the AppHost starts, rather than as a broken image.
-        static void ValidateIconSvg(string svg, string iconPath)
+        static void ValidateIconSvg(byte[] content, string iconPath)
         {
             const string SvgNamespace = "http://www.w3.org/2000/svg";
 
@@ -5243,7 +5243,9 @@ public static class ResourceBuilderExtensions
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
             try
             {
-                using var reader = XmlReader.Create(new StringReader(svg), settings);
+                // Read the bytes rather than a decoded string, so that a wrong encoding declaration (UTF-16, for example)
+                // is reported too.
+                using var reader = XmlReader.Create(new MemoryStream(content), settings);
                 if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != SvgNamespace)
                 {
                     throw new ArgumentException($"Resource icons must be SVG documents with an <svg xmlns=\"{SvgNamespace}\"> root element.", nameof(iconPath));
@@ -5257,6 +5259,21 @@ public static class ResourceBuilderExtensions
             catch (XmlException ex)
             {
                 throw new ArgumentException($"Resource icon '{iconPath}' is not a well-formed SVG document: {ex.Message}", nameof(iconPath), ex);
+            }
+        }
+
+        // The dashboard receives the markup as text and gives it to the browser as UTF-8. Another encoding would no longer
+        // match the encoding="..." in the XML declaration, so the browser would show garbled text or a broken image.
+        static string DecodeIconSvg(byte[] content)
+        {
+            try
+            {
+                var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+                return encoding.GetString(content).TrimStart('\uFEFF');
+            }
+            catch (DecoderFallbackException ex)
+            {
+                throw new ArgumentException("Resource icons must be UTF-8 encoded.", nameof(iconPath), ex);
             }
         }
     }

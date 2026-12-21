@@ -23,7 +23,8 @@ public sealed class ResourceIconHelpersTests
     {
         var resource = ModelTestHelpers.CreateResource(iconSvg: svg);
         var icon = ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16);
-        Assert.IsType<IconFromImage>(icon);
+        Assert.Equal(IconSize.Size16, icon.Size);
+        Assert.Equal($"""<img src="{expectedDataUri}" alt="" style="display: block; width: 100%; aspect-ratio: 1; object-fit: contain;" />""", icon.Content);
         Assert.Equal(expectedDataUri, resource.IconSvgDataUri);
     }
 

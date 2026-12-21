@@ -13725,9 +13725,9 @@ export interface ContainerRegistryResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -14132,9 +14132,9 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -15017,9 +15017,9 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -16536,9 +16536,9 @@ export interface ContainerResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -17440,9 +17440,9 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -19670,9 +19670,9 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -21306,9 +21306,9 @@ export interface CSharpAppResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -22050,9 +22050,9 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -23868,9 +23868,9 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -25534,9 +25534,9 @@ export interface DotnetToolResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -26314,9 +26314,9 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -28230,9 +28230,9 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -29875,9 +29875,9 @@ export interface ExecutableResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -30616,9 +30616,9 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -32422,9 +32422,9 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -33796,9 +33796,9 @@ export interface ExternalServiceResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -34208,9 +34208,9 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -35117,9 +35117,9 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -36237,9 +36237,9 @@ export interface ParameterResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -36692,9 +36692,9 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -37680,9 +37680,9 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -39081,9 +39081,9 @@ export interface ProjectResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -39825,9 +39825,9 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -41644,9 +41644,9 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -43437,9 +43437,9 @@ export interface TestDatabaseResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -44341,9 +44341,9 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -46570,9 +46570,9 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -48383,9 +48383,9 @@ export interface TestRedisResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -49371,9 +49371,9 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -51704,9 +51704,9 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -53794,9 +53794,9 @@ export interface TestVaultResource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -54700,9 +54700,9 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -56931,9 +56931,9 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -58599,9 +58599,9 @@ export interface Resource {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -59006,9 +59006,9 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.
@@ -59892,9 +59892,9 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * Specifies a custom SVG icon to display for the resource in the dashboard.
      *
      * The file is read during AppHost configuration and its markup is included in resource updates. It must be a
-     * well-formed SVG document no larger than 64 KiB, without a document type declaration. The dashboard renders
-     * the icon as an image, so it keeps its original colors and any scripts, animations, or external references
-     * in it are ignored.
+     * well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+     * renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+     * ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
      * Calling this method or `WithIconName``1` replaces the previous icon configuration.
      * @param iconPath A path to an SVG file, relative to the AppHost directory or absolute.
      * @returns The resource builder.

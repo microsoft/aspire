@@ -15,10 +15,10 @@ internal static class ResourceIconHelpers
     /// </summary>
     public static Icon GetIconForResource(IconResolver iconResolver, ResourceViewModel resource, IconSize desiredSize, IconVariant desiredVariant = IconVariant.Filled)
     {
-        if (resource.IconSvgDataUri is { } dataUri)
+        if (resource.IconSvgImageMarkup is { } imageMarkup)
         {
             // Renders as <img>, so the SVG can't run script. See CreateSvgDataUri.
-            return Icon.FromImageUrl(dataUri);
+            return new Icon(string.Empty, desiredVariant, desiredSize, imageMarkup);
         }
 
         // Check if the resource has a custom icon specified
@@ -77,8 +77,8 @@ internal static class ResourceIconHelpers
     /// <remarks>
     /// The markup comes from resource metadata and is untrusted, so it is never inserted into the page. It is only
     /// rendered as an image (<c>&lt;img&gt;</c> or SVG <c>&lt;image&gt;</c>), which browsers process in secure
-    /// static mode: scripts, animations, and external resources such as other images or fonts don't run or load.
-    /// See https://www.w3.org/TR/SVG2/conform.html#secure-static-mode. Base64 encoding means the markup can't
+    /// animated mode: scripts don't run, and external resources such as other images or fonts don't load.
+    /// See https://www.w3.org/TR/SVG2/conform.html#secure-animated-mode. Base64 encoding means the markup can't
     /// break out of the attribute that holds the URI, whatever characters it contains.
     /// </remarks>
     public static string? CreateSvgDataUri(string? svg)
@@ -91,6 +91,21 @@ internal static class ResourceIconHelpers
         }
 
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+    }
+
+    /// <summary>
+    /// Creates the image markup for a custom icon's data URI, which must come from <see cref="CreateSvgDataUri"/>.
+    /// </summary>
+    /// <remarks>
+    /// Used instead of <see cref="Icon.FromImageUrl"/>, which only sets the image's width. The height would follow the
+    /// SVG's aspect ratio, so a tall icon would overflow its row. The square box here scales the icon to fit, as the
+    /// resource graph does. The empty alt text marks the icon as decorative, because the resource's name is next to it.
+    /// </remarks>
+    public static string? CreateIconImageMarkup(string? svgDataUri)
+    {
+        return svgDataUri is null
+            ? null
+            : $"""<img src="{svgDataUri}" alt="" style="display: block; width: 100%; aspect-ratio: 1; object-fit: contain;" />""";
     }
 
     public static (Icon? icon, Color color) GetHealthStatusIcon(HealthStatus? healthStatus)

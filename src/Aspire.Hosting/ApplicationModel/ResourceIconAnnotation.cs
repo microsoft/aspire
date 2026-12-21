@@ -32,7 +32,7 @@ public sealed class ResourceIconAnnotation(string iconName, IconVariant iconVari
     /// When set, it takes precedence over <see cref="IconName"/>.
     /// </summary>
     /// <remarks>
-    /// The dashboard renders the markup as an image, so scripts, animations, and external references in it don't run.
+    /// The dashboard renders the markup as an image, so scripts in it don't run and external references don't load.
     /// </remarks>
     public string? IconSvg { get; init; }
 }

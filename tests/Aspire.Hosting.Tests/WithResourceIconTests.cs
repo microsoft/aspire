@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using System.Xml;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Utils;
 
@@ -89,6 +90,33 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
 
         Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
         Assert.Empty(resource.Resource.Annotations.OfType<ResourceIconAnnotation>());
+    }
+
+    [Theory]
+    [InlineData("iso-8859-1")]
+    [InlineData("utf-16")]
+    public void WithResourceIcon_RejectsOtherEncodings(string encodingName)
+    {
+        var svg = $"""<?xml version="1.0" encoding="{encodingName}"?><svg xmlns="http://www.w3.org/2000/svg"><title>Café</title></svg>""";
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", svg, Encoding.GetEncoding(encodingName));
+
+        var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
+        Assert.Equal("Resource icons must be UTF-8 encoded. (Parameter 'iconPath')", exception.Message);
+        Assert.Empty(resource.Resource.Annotations.OfType<ResourceIconAnnotation>());
+    }
+
+    [Fact]
+    public void WithResourceIcon_RejectsWrongEncodingDeclaration()
+    {
+        const string svg = """<?xml version="1.0" encoding="utf-16"?><svg xmlns="http://www.w3.org/2000/svg"/>""";
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", svg);
+
+        var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
+        Assert.IsType<XmlException>(exception.InnerException);
     }
 
     [Fact]

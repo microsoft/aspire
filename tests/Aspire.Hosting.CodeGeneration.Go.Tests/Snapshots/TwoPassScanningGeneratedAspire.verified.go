@@ -3671,11 +3671,12 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -8025,11 +8026,12 @@ type CSharpAppResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -13029,11 +13031,12 @@ type ContainerRegistryResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -15853,11 +15856,12 @@ type ContainerResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -22491,11 +22495,12 @@ type DotnetToolResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -27876,11 +27881,12 @@ type ExecutableResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -31544,11 +31550,12 @@ type ExternalServiceResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -36407,11 +36414,12 @@ type ParameterResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -40103,11 +40111,12 @@ type ProjectResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -46603,11 +46612,12 @@ type TestDatabaseResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
@@ -51354,11 +51364,12 @@ type TestRedisResource interface {
 	// the dashboard.
 	//
 	// The file is read during AppHost configuration and its markup is included in
-	// resource updates. It must be a well-formed SVG document no larger than 64
-	// KiB, without a document type declaration. The dashboard renders the icon as
-	// an image, so it keeps its original colors and any scripts, animations, or
-	// external references in it are ignored. Calling this method or WithIconName
-	// replaces the previous icon configuration.
+	// resource updates. It must be a well-formed, UTF-8 encoded SVG document no
+	// larger than 64 KiB, without a document type declaration. The dashboard
+	// renders the icon as an image, so it keeps its original colors and any scripts
+	// or external references in it are ignored. The icon isn't applied to a
+	// resource whose state snapshot already specifies its own icon. Calling this
+	// method or WithIconName replaces the previous icon configuration.
 	//
 	// Parameters:
 	//   - iconPath: A path to an SVG file, relative to the AppHost directory or
