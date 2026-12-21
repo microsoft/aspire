@@ -164,14 +164,13 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         .Where(option => option.Value != GroupOverview.Graph || ViewPreferences.IsGraphEnabled)
         .ToList();
 
-    private int GetMissingParameterCount() =>
-        _resourceByName.Values.Count(resource => resource.HasMissingParameterValueState() && IsInScope(resource));
+    private IEnumerable<ResourceViewModel> GetMissingParameters() =>
+        _resourceByName.Values.Where(resource => resource.HasMissingParameterValueState() && IsInScope(resource));
 
     private string GetMissingParametersUrl() =>
         DashboardUrls.AddResourceSelection(
             DashboardUrls.ResourceListUrl(),
-            _resourceByName.Values
-                .Where(resource => resource.HasMissingParameterValueState() && IsInScope(resource))
+            GetMissingParameters()
                 .OrderBy(resource => resource.DisplayName, StringComparers.ResourceName)
                 .Select(resource => resource.Name));
 
@@ -857,12 +856,14 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             }
         }
 
-        return new HealthSummary(resources.Count, running, pending, attention, finished, notStarted, unknown, startedAt, GetMissingParameterCount());
+        var missingParameters = GetMissingParameters().ToList();
+        return new HealthSummary(resources.Count, running, pending, attention, finished, notStarted, unknown, startedAt,
+            missingParameters.Count, missingParameters.Count(resource => !resource.IsResourceHidden(showHiddenResources: false)));
     }
 
     private string GetHeadline(HealthSummary summary)
     {
-        if (summary.Total == 0)
+        if (summary.Total == 0 && summary.VisibleMissingParameters == 0)
         {
             return Loc[nameof(Dashboard.Resources.Resources.ResourcesNoResources)];
         }
@@ -1023,7 +1024,13 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
     }
 
-    private readonly record struct HealthSummary(int Total, int Running, int Pending, int Attention, int Finished, int NotStarted, int Unknown, DateTime? StartedAt, int MissingParameters);
+    private readonly record struct HealthSummary(int Total, int Running, int Pending, int Attention, int Finished, int NotStarted, int Unknown,
+        DateTime? StartedAt, int MissingParameters, int VisibleMissingParameters)
+    {
+        // Missing parameters are actionable in the same list filter, but the headline distinguishes them from resources.
+        public int FilterTotal => Total + VisibleMissingParameters;
+        public int FilterAttention => Attention + VisibleMissingParameters;
+    }
 
     private sealed class HomeActivity
     {

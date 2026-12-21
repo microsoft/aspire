@@ -5,7 +5,7 @@
 
 <StableSectionContent SectionName="@ResourcesLayout.HeaderActionsSectionName">
     <div class="overview-header-actions">
-        @if (GetMissingParameterCount() is > 0 and var missingParameterCount)
+        @if (GetMissingParameters().Count() is > 0 and var missingParameterCount)
         {
             var missingParametersText = string.Format(
                 CultureInfo.CurrentCulture,
@@ -140,21 +140,21 @@
                     }
                 </div>
             </div>
-            @if (summary.Total > 0)
+            @if (summary.FilterTotal > 0)
             {
                 <div class="home-health-bar" role="img" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeResourceStatesLabel)]">
-                    @HealthBarSegment(summary.Running, summary.Total, "state-success")
-                    @HealthBarSegment(summary.Pending, summary.Total, "state-pending")
-                    @HealthBarSegment(summary.Attention, summary.Total, "state-error")
-                    @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.Total, "state-neutral")
+                    @HealthBarSegment(summary.Running, summary.FilterTotal, "state-success")
+                    @HealthBarSegment(summary.Pending, summary.FilterTotal, "state-pending")
+                    @HealthBarSegment(summary.FilterAttention, summary.FilterTotal, "state-error")
+                    @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.FilterTotal, "state-neutral")
                 </div>
             }
-            @if (summary.Total > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
+            @if (summary.FilterTotal > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
             {
                 <ul class="home-legend" aria-label="@(CanFilterByStatus ? Loc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)].Value : null)">
                     @HealthLegendItem(HealthBucket.Running, summary.Running, "state-success")
                     @HealthLegendItem(HealthBucket.Pending, summary.Pending, "state-pending")
-                    @HealthLegendItem(HealthBucket.Attention, summary.Attention, "state-error")
+                    @HealthLegendItem(HealthBucket.Attention, summary.FilterAttention, "state-error")
                     @HealthLegendItem(HealthBucket.Finished, summary.Finished, "state-neutral")
                     @HealthLegendItem(HealthBucket.NotStarted, summary.NotStarted, "state-neutral")
                     @HealthLegendItem(HealthBucket.Unknown, summary.Unknown, "state-neutral")

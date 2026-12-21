@@ -23,6 +23,7 @@ using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -58,6 +59,27 @@ public class ResourcesLayoutTests : DashboardTestContext
     public void KnownResourceState_TakesPrecedenceOverProgress(KnownResourceState state, string expected)
     {
         var resource = ModelTestHelpers.CreateResource(state: state, isStateInProgress: true);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
+    [InlineData(KnownResourceState.Exited, -1, "state-error")]
+    [InlineData(KnownResourceState.Finished, 1, "state-error")]
+    [InlineData(KnownResourceState.Exited, 0, "state-neutral")]
+    [InlineData(KnownResourceState.Finished, 0, "state-neutral")]
+    [InlineData(KnownResourceState.Exited, null, "state-neutral")]
+    [InlineData(KnownResourceState.Finished, null, "state-neutral")]
+    public void StoppedResourceState_UsesErrorStyleOnlyForNonZeroExitCode(KnownResourceState state, int? exitCode, string expected)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>();
+        if (exitCode is int code)
+        {
+            properties.Add(KnownProperties.Resource.ExitCode, new(KnownProperties.Resource.ExitCode, Value.ForNumber(code),
+                isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false));
+        }
+
+        var resource = ModelTestHelpers.CreateResource(state: state, properties: properties);
 
         Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
     }
@@ -1592,7 +1614,6 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("Search")]
     [InlineData("types")]
     [InlineData("states")]
-    [InlineData("health")]
     public async Task AppHost_GroupReorderingRequiresClearSearchAndFilters(string filter)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -2833,7 +2854,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
     private static List<IRenderedComponent<FluentCheckbox>> GetFilterCheckboxes(IRenderedComponent<ResourcePaneFilter> filter, string groupId)
     {
-        var target = groupId switch { "types" => 0, "states" => 1, "health" => 2, _ => 3 };
+        var target = groupId switch { "types" => 0, "states" => 1, _ => 2 };
         // The "Show" section at the top lists kinds, not values, and doesn't collapse.
         var count = filter.FindAll("button.resource-filter-group-header").Count;
         for (var i = 0; i < count; i++)
@@ -2855,7 +2876,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.InvokeAsync(() => GetFilterCheckboxes(filter, groupId)[0].Instance.CheckStateChanged.InvokeAsync(isVisible));
 
     [Fact]
-    public void FilterPopover_ShowsHowManyResourcesEachValueMatches()
+    public async Task FilterPopover_ShowsStateCountsAndSplitsUnhealthyRunningResources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2863,7 +2884,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             initialResources:
             [
                 ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
-                ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Healthy),
                 ModelTestHelpers.CreateResource("cache", state: KnownResourceState.FailedToStart)
             ],
             resourceChannelProvider: () => channel));
@@ -2877,9 +2898,31 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         // "All" has no count: it isn't a value of the filter.
         Assert.Equal("(All)", boxes[0].Instance.Label);
-        Assert.Equal(
-            [(nameof(KnownResourceState.FailedToStart), "1"), (nameof(KnownResourceState.Running), "2")],
-            boxes.Skip(1).Select(box => box.Instance.Label!).Zip(filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count").Select(count => count.TextContent.Trim())));
+        Assert.Equal([("FailedToStart", "1"), ("Running", "2")], GetStateCounts());
+
+        await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Unhealthy))]);
+        await filter.WaitForAssertionAsync(() =>
+            Assert.Equal([("FailedToStart", "1"), ("Running", "1"), ("Running (Unhealthy)", "1")], GetStateCounts()));
+
+        var running = Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == "Running");
+        await running.InvokeAsync(() => running.Instance.ValueChanged.InvokeAsync(false));
+        Assert.Equal(["cache", "worker"], GetResourceNames());
+
+        await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
+            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Healthy))]);
+        await filter.WaitForAssertionAsync(() =>
+        {
+            Assert.Equal([("FailedToStart", "1"), ("Running", "2")], GetStateCounts());
+            Assert.Equal(["cache"], GetResourceNames());
+        });
+
+        IEnumerable<(string? Label, string Count)> GetStateCounts() =>
+            filter.FindComponents<FluentCheckbox>().Skip(1).Select(box => box.Instance.Label)
+                .Zip(filter.FindAll(".resource-filter-group .filter-option .filter-count").Select(count => count.TextContent.Trim()));
+
+        IEnumerable<string?> GetResourceNames() =>
+            cut.FindAll("[data-resource-name]").Select(row => row.GetAttribute("data-resource-name")).Order(StringComparer.Ordinal);
     }
 
     [Fact]
@@ -3410,7 +3453,6 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("Search")]
     [InlineData("types")]
     [InlineData("states")]
-    [InlineData("health")]
     [InlineData("Tags")]
     [InlineData("ResourceType")]
     [InlineData("State")]
@@ -3437,7 +3479,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             await cut.InvokeAsync(() => input.Instance.ValueChanged.InvokeAsync("a"));
             reset = () => input.Instance.ValueChanged.InvokeAsync(string.Empty);
         }
-        else if (mode is "types" or "states" or "health")
+        else if (mode is "types" or "states")
         {
             var filterPopover = OpenFilter(cut);
             await SetAllFilterValuesAsync(cut, filterPopover, mode, isVisible: false);
@@ -3761,7 +3803,7 @@ public class ResourcesLayoutTests : DashboardTestContext
 
         Assert.Equal("true", cut.Find("#resourcePaneFilterButton").GetAttribute("aria-expanded"));
         Assert.Single(cut.FindAll(".filter-popover-content"));
-        Assert.Equal(["Resource types", "State", "Health state", "Tags"], cut.FindAll(".resource-filter-group-name").Select(name => name.TextContent.Trim()));
+        Assert.Equal(["Resource types", "State", "Tags"], cut.FindAll(".resource-filter-group-name").Select(name => name.TextContent.Trim()));
     }
 
     [Theory]

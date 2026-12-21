@@ -555,8 +555,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         // New types and states are visible unless the user has hidden them already.
         _filter.ResourceTypesToVisibility.TryAdd(resource.ResourceType, true);
-        _filter.ResourceStatesToVisibility.TryAdd(resource.State ?? string.Empty, true);
-        _filter.ResourceHealthStatusesToVisibility.TryAdd(resource.HealthStatus?.Humanize() ?? string.Empty, true);
+        _filter.ResourceStatesToVisibility.TryAdd(ResourceFilter.GetStateKey(resource), true);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -1769,8 +1768,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     () => ShowTelemetryOnlyResources,
                     SetTelemetrySourcesShownAsync)
             ]),
-        new("states", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)], _filter.ResourceStatesToVisibility, r => [r.State ?? string.Empty]),
-        new("health", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesDetailsHealthStateProperty)], _filter.ResourceHealthStatusesToVisibility, r => [r.HealthStatus?.Humanize() ?? string.Empty]),
+        new("states", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)],
+            _filter.ResourceStatesToVisibility, r => [ResourceFilter.GetStateKey(r)], GetStateFilterLabel,
+            IsValueVisible: OverviewStatusFilter is { } status ? key => MatchesStatePreset(key, status) : null,
+            BeforeValuesChange: EditStateFilter,
+            HideWhenEmpty: ResourceFilter.IsDerivedStateKey,
+            GetTooltip: GetStateFilterTooltip),
         new("tags",
             Loc[nameof(Resources.Layout.NavMenuTagsTab)],
             _filter.ResourceTagsToVisibility,
@@ -1780,6 +1783,36 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private IEnumerable<ResourceViewModel> GetFilterCountResources() =>
         _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
+
+    private string GetStateFilterLabel(string key) =>
+        ResourceStateViewModel.GetDerivedStateLabel(key) ?? (key == ":"
+            ? ResourcesLoc[nameof(Resources.Resources.ResourceFilterOptionEmpty)].Value
+            : ResourceFilter.GetStateName(key));
+
+    private string? GetStateFilterTooltip(string key) =>
+        key is ResourceFilter.ExitedNonZeroStateKey or ResourceFilter.FinishedNonZeroStateKey
+            ? ResourcesLoc[nameof(Resources.Resources.ResourceFilterNonZeroExitCodeTooltip)].Value
+            : null;
+
+    private static bool MatchesStatePreset(string key, HealthBucket status) =>
+        GetHealthBucket(
+            Enum.TryParse<KnownResourceState>(ResourceFilter.GetStateName(key), out var state) ? state : null,
+            ResourceFilter.IsDerivedStateKey(key)) == status;
+
+    private void EditStateFilter()
+    {
+        if (OverviewStatusFilter is not { } status)
+        {
+            return;
+        }
+
+        // Keep the preset's current checkboxes when the user edits them, but stop applying it to new states.
+        foreach (var key in _filter.ResourceStatesToVisibility.Keys)
+        {
+            _filter.ResourceStatesToVisibility[key] = MatchesStatePreset(key, status);
+        }
+        OverviewStatusFilter = null;
+    }
 
     private void UpdateResourceTagFilters()
     {
@@ -1812,7 +1845,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         OverviewStatusFilter is null &&
         _filter.ResourceTypesToVisibility.Values.All(v => v) &&
         _filter.ResourceStatesToVisibility.Values.All(v => v) &&
-        _filter.ResourceHealthStatusesToVisibility.Values.All(v => v) &&
         _filter.ResourceTagsToVisibility.Values.All(v => v);
 
     private bool CanReorderPane =>
@@ -1828,7 +1860,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool MatchesOverviewStatus(ResourceViewModel resource) =>
         OverviewStatusFilter is not { } status ||
-        (!resource.IsParameter && !resource.IsResourceHidden(showHiddenResources: false) &&
+        ((!resource.IsParameter || resource.HasMissingParameterValueState()) && !resource.IsResourceHidden(showHiddenResources: false) &&
             GetHealthBucket(resource) == status);
 
     private string GetReorderParentName(ResourceViewModel resource)
@@ -1946,6 +1978,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal Task ToggleOverviewStatusFilterAsync(HealthBucket status) => InvokeAsync(() =>
     {
+        foreach (var key in _filter.ResourceStatesToVisibility.Keys)
+        {
+            _filter.ResourceStatesToVisibility[key] = true;
+        }
+
         OverviewStatusFilter = OverviewStatusFilter == status ? null : status;
         if (OverviewStatusFilter is not null)
         {
@@ -1962,12 +1999,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         StateHasChanged();
     });
-
-    private void ClearOverviewStatusFilter()
-    {
-        OverviewStatusFilter = null;
-        _focusResourcePaneSearch = true;
-    }
 
     [JSInvokable]
     public Task OnResourcePickerClosedAsync() => InvokeAsync(() =>
@@ -3206,23 +3237,20 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     // The summary and the list must classify resources identically, including derived attention states.
-    internal static HealthBucket GetHealthBucket(ResourceViewModel resource)
-    {
-        if (resource.HealthStatus == HealthStatus.Unhealthy)
-        {
-            return HealthBucket.Attention;
-        }
+    internal static HealthBucket GetHealthBucket(ResourceViewModel resource) =>
+        GetHealthBucket(resource.KnownState, ResourceFilter.GetDerivedStateKey(resource) is not null);
 
-        return resource.KnownState switch
-        {
-            KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy or KnownResourceState.UnresolvedParameters => HealthBucket.Attention,
-            KnownResourceState.Running => HealthBucket.Running,
-            KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => HealthBucket.Pending,
-            KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
-            KnownResourceState.NotStarted => HealthBucket.NotStarted,
-            _ => HealthBucket.Unknown
-        };
-    }
+    private static HealthBucket GetHealthBucket(KnownResourceState? state, bool isDerivedAttentionState) =>
+        isDerivedAttentionState ? HealthBucket.Attention :
+            state switch
+            {
+                KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy or KnownResourceState.UnresolvedParameters or KnownResourceState.ValueMissing => HealthBucket.Attention,
+                KnownResourceState.Running => HealthBucket.Running,
+                KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => HealthBucket.Pending,
+                KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
+                KnownResourceState.NotStarted => HealthBucket.NotStarted,
+                _ => HealthBucket.Unknown
+            };
 
     internal static string GetHealthBucketLabelKey(HealthBucket status) => status switch
     {
@@ -3244,7 +3272,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 KnownResourceState.Running => "state-success",
                 KnownResourceState.UnresolvedParameters => "state-warning",
                 KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
-                KnownResourceState.Exited when resource.TryGetExitCode(out var exitCode) && exitCode is not 0 => "state-error",
+                KnownResourceState.Exited or KnownResourceState.Finished when resource.TryGetNonZeroExitCode(out _) => "state-error",
                 KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
                 null when resource.StateStyle == "error" => "state-error",
                 null when resource.StateStyle == "warning" => "state-warning",

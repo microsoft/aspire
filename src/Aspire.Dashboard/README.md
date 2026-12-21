@@ -15,12 +15,18 @@ Selecting **Select all** (or **All sources** in a standalone dashboard) always c
 The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
 
 In **All resources > Overview**, select a status count such as **2 Not started** to filter the
-resource list to that status. The selected count stays pressed and the list shows the active status.
-The same selection is available under **Filters > Filter resources by status**. **Need attention**
-matches resources that failed to start, are runtime-unhealthy, have unresolved parameters, or report
-an unhealthy health check. Unread error logs do not affect status counts.
-Select the count again, choose **(All)** in the dropdown, or choose **Clear status filter** in the list
-to remove it without changing your search or other filters. Counts can also be activated with Enter or Space.
+resource list to that status. The selected count stays pressed.
+The selection is reflected under **Filters > State**. **Running** includes running resources that
+do not report **Unhealthy**. **Running (Unhealthy)** appears only when there are unhealthy running
+resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching
+resources exist. The picker and Status card use the same labels for these states.
+Both non-zero states have a red status dot in the resource list; plain **Exited** and
+**Finished** cover zero or unreported exit codes.
+**Need attention** selects these unhealthy and non-zero states along with **FailedToStart**,
+**RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that
+need a value). Unread error logs do not affect status counts.
+Select the count again or select **(All)** under **State** to clear the state filter without
+changing your search or other filters. Counts can also be activated with Enter or Space.
 
 ## Grouping resources
 

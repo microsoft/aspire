@@ -1,7 +1,5 @@
 ﻿@namespace Aspire.Dashboard.Components
 
-@using Aspire.Dashboard.Components.Layout
-@using Aspire.Dashboard.Model
 @using Aspire.Dashboard.Resources
 @inject IStringLocalizer<ControlsStrings> ControlsStringsLoc
 @inject IStringLocalizer<Aspire.Dashboard.Resources.Resources> ResourcesLoc
@@ -31,23 +29,17 @@
                    OnReset="@ResetAsync"
                    OnEscape="@FocusButtonAsync">
         @{
-            var statusOptions = GetOverviewStatusOptions();
-        }
-        <div class="resource-filter-group resource-filter-overview-status">
-            <FluentSelect TOption="SelectViewModel<HealthBucket?>" TValue="SelectViewModel<HealthBucket?>"
-                          Items="@statusOptions"
-                          OptionText="@(option => option.Name)"
-                          Label="@ResourcesLoc[nameof(Aspire.Dashboard.Resources.Resources.HomeStatusFilterLabel)]"
-                          Value="@statusOptions.Single(option => option.Id == OverviewStatusFilter)"
-                          ValueChanged="@SetOverviewStatusAsync" />
-        </div>
-        @{
             var groups = Groups();
             var counts = GetCounts(groups);
         }
         @foreach (var group in groups)
         {
-            var options = group.Values.ToArray().OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            var groupCounts = counts[group.Id];
+            var options = group.Values.ToArray()
+                .Where(pair => groupCounts.ContainsKey(pair.Key) || group.HideWhenEmpty?.Invoke(pair.Key) != true)
+                .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(pair => KeyValuePair.Create(pair.Key, group.IsValueVisible?.Invoke(pair.Key) ?? pair.Value))
+                .ToList();
             var trailingOptions = group.TrailingOptions ?? [];
             var optionCount = options.Count + trailingOptions.Count;
             var selectedCount = options.Count(pair => pair.Value) + trailingOptions.Count(option => option.IsVisible());
@@ -87,10 +79,10 @@
                             <div class="filter-option" @key="@($"{group.Id}:{key}")">
                                 <FluentCheckbox Label="@label"
                                                 Class="aspire-checkbox"
-                                                data-tooltip="@label"
+                                                data-tooltip="@(group.GetTooltip?.Invoke(key) ?? label)"
                                                 @bind-Value:get="isChecked"
                                                 @bind-Value:set="@(value => SetValueAsync(group, key, value))" />
-                                <span class="filter-count" aria-hidden="true">@counts[group.Id].GetValueOrDefault(key)</span>
+                                <span class="filter-count" aria-hidden="true">@groupCounts.GetValueOrDefault(key)</span>
                             </div>
                         }
                         @foreach (var option in trailingOptions)
