@@ -909,6 +909,48 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DoCommandWithListStepsKeepsInspectionErrorWhenStopRequestFails()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var requestStopCalled = new TaskCompletionSource();
+        var interaction = new TestInteractionService();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) =>
+                    (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        RequestStopAsyncCalled = requestStopCalled,
+                        RequestStopAsyncCallback = () => throw new InvalidOperationException("Stop request failed."),
+                        GetCapabilitiesAsyncCallback = _ => Task.FromResult<string[]>(["baseline.v2"])
+                    });
+                    await requestStopCalled.Task.DefaultTimeout();
+                    return 0;
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("do --list-steps --format json")
+            .InvokeAsync(cancellationToken: TestContext.Current.CancellationToken)
+            .DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
+        Assert.Equal(["The AppHost does not support --list-steps. Update the AppHost to a newer version of Aspire."], interaction.DisplayedErrors);
+        Assert.True(requestStopCalled.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task DoCommandListStepsDisplaysCustomSteps()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);

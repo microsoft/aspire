@@ -368,9 +368,12 @@ internal abstract class PipelineCommandBase : BaseCommand
                     {
                         inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken, CancelLaunchAsync, _logger).ConfigureAwait(false);
                     }
-                    catch (AppHostStopUnconfirmedException ex) when (!inspectionSucceeded)
+                    // When inspection already failed, that failure is the actionable result. A secondary
+                    // shutdown failure (unconfirmed stop, stop RPC fault, lost connection, etc.) is logged
+                    // instead of replacing it. After a successful inspection, shutdown failures still surface.
+                    catch (Exception ex) when (!inspectionSucceeded)
                     {
-                        _logger.LogWarning(ex, "AppHost shutdown could not be confirmed after pipeline step inspection failed.");
+                        _logger.LogWarning(ex, "AppHost shutdown failed after pipeline step inspection failed.");
                     }
                 }
 

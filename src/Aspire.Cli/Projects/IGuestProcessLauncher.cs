@@ -35,7 +35,15 @@ namespace Aspire.Cli.Projects;
 internal sealed record GuestLaunchOptions(
     bool IsolateConsoleForGracefulShutdown = false,
     IProcessTreeGracefulShutdownSignaler? GracefulShutdownSignaler = null,
-    IGracefulShutdownWindow? ShutdownService = null);
+    IGracefulShutdownWindow? ShutdownService = null)
+{
+    /// <summary>
+    /// Receives a task for the launched process's root exit before the after-launch callback runs.
+    /// The task completes when the root process exits, without waiting for redirected output to drain.
+    /// Launchers that do not own a local process (for example, the VS Code extension launcher) never invoke it.
+    /// </summary>
+    public Action<Task<int>>? RootExitStarted { get; init; }
+}
 
 /// <summary>
 /// Strategy for launching a guest language process.
