@@ -2864,7 +2864,12 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -7452,7 +7457,12 @@ type CSharpAppResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -12807,7 +12817,12 @@ type ContainerRegistryResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -15172,7 +15187,12 @@ type ContainerResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -22033,7 +22053,12 @@ type DotnetToolResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -27460,7 +27485,12 @@ type ExecutableResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -31475,7 +31505,12 @@ type ExternalServiceResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -36369,7 +36404,12 @@ type ParameterResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -39816,7 +39856,12 @@ type ProjectResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -46166,7 +46211,12 @@ type TestDatabaseResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.
@@ -50891,7 +50941,12 @@ type TestRedisResource interface {
 	// them contains the value of a resolved secret parameter. The safeguard only
 	// recognizes values of parameters marked secret: a credential written as
 	// literal text, or any other sensitive value, is shown as is. This matches how
-	// environment variable values are redacted.
+	// environment variable values are redacted. The safeguard cannot look inside a
+	// command substitution ($(...) or backticks), ${...}, a here-document, a
+	// process substitution, or $'...' and $"..." quoting. When the AppHost has any
+	// resolved secret parameter, a command that uses one of them where a shell
+	// would interpret it is not shown. Use plain variable references such as
+	// "$DB_PASSWORD" instead.
 	//
 	// Parameters:
 	//   - tool: The name of the client tool the command runs, such as psql.

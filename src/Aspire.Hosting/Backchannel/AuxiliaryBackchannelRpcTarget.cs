@@ -1428,8 +1428,15 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         // and a match only hides the entry, which fails safe. When the command uses syntax quote removal does not model,
         // such as "$(...)", a secret could be reassembled in ways the match cannot see, so the entry is hidden whenever
         // a secret value is known. No built-in integration's command uses that syntax.
+        //
+        // Only a shell that really parses the text can reassemble it, and a host command is parsed once. In
+        // mysql -e 'SELECT `id` FROM `orders`', the backticks are literal, and only the second removal sees them bare. So
+        // for a host command the second removal can add matches, but failing to model it does not hide the entry.
         var unquotedCommand = ConnectCommandLineResolver.RemoveShellQuotes(connect.Command);
         var twiceUnquotedCommand = unquotedCommand is null ? null : ConnectCommandLineResolver.RemoveShellQuotes(unquotedCommand);
+        var canInspectCommand = connect.Runs == ResourceSnapshotConnect.RunsOnHost
+            ? unquotedCommand is not null
+            : twiceUnquotedCommand is not null;
 
         foreach (var secretValue in secretParameterValues)
         {
@@ -1439,7 +1446,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
                 continue;
             }
 
-            if (twiceUnquotedCommand is null)
+            if (!canInspectCommand)
             {
                 logger.LogDebug("Omitting the connect command for resource '{ResourceName}' because it uses shell syntax the secret check cannot inspect.", resourceName);
                 return null;
@@ -1447,7 +1454,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
             if (connect.Command.Contains(secretValue, StringComparison.Ordinal) ||
                 unquotedCommand!.Contains(secretValue, StringComparison.Ordinal) ||
-                twiceUnquotedCommand.Contains(secretValue, StringComparison.Ordinal) ||
+                twiceUnquotedCommand?.Contains(secretValue, StringComparison.Ordinal) == true ||
                 connect.Tool.Contains(secretValue, StringComparison.Ordinal) ||
                 connect.Append?.Contains(secretValue, StringComparison.Ordinal) == true ||
                 connect.Note?.Contains(secretValue, StringComparison.Ordinal) == true)

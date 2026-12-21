@@ -45,6 +45,10 @@ public static class ConnectCommandLineBuilderExtensions
     /// when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
     /// parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
     /// This matches how environment variable values are redacted.
+    /// The safeguard cannot look inside a command substitution (<c>$(...)</c> or backticks), <c>${...}</c>, a
+    /// here-document, a process substitution, or <c>$'...'</c> and <c>$"..."</c> quoting. When the AppHost has any resolved
+    /// secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+    /// variable references such as <c>"$DB_PASSWORD"</c> instead.
     /// </remarks>
     /// <example>
     /// <code>

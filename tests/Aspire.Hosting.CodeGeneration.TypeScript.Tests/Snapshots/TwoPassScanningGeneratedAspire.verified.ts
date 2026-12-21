@@ -13495,6 +13495,10 @@ export interface ContainerRegistryResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -13911,6 +13915,10 @@ export interface ContainerRegistryResourcePromise extends PromiseLike<ContainerR
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -14347,6 +14355,10 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -15908,6 +15920,10 @@ export interface ContainerResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -16821,6 +16837,10 @@ export interface ContainerResourcePromise extends PromiseLike<ContainerResource>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -17755,6 +17775,10 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -20870,6 +20894,10 @@ export interface CSharpAppResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -21623,6 +21651,10 @@ export interface CSharpAppResourcePromise extends PromiseLike<CSharpAppResource>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -22396,6 +22428,10 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -25095,6 +25131,10 @@ export interface DotnetToolResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -25884,6 +25924,10 @@ export interface DotnetToolResourcePromise extends PromiseLike<DotnetToolResourc
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -26693,6 +26737,10 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -29506,6 +29554,10 @@ export interface ExecutableResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -30256,6 +30308,10 @@ export interface ExecutableResourcePromise extends PromiseLike<ExecutableResourc
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -31033,6 +31089,10 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -33716,6 +33776,10 @@ export interface ExternalServiceResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -34137,6 +34201,10 @@ export interface ExternalServiceResourcePromise extends PromiseLike<ExternalServ
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -34578,6 +34646,10 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -36164,6 +36236,10 @@ export interface ParameterResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -36628,6 +36704,10 @@ export interface ParameterResourcePromise extends PromiseLike<ParameterResource>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -37113,6 +37193,10 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -38800,6 +38884,10 @@ export interface ProjectResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -39553,6 +39641,10 @@ export interface ProjectResourcePromise extends PromiseLike<ProjectResource> {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -40327,6 +40419,10 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -43026,6 +43122,10 @@ export interface TestDatabaseResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -43939,6 +44039,10 @@ export interface TestDatabaseResourcePromise extends PromiseLike<TestDatabaseRes
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -44872,6 +44976,10 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -47987,6 +48095,10 @@ export interface TestRedisResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -48984,6 +49096,10 @@ export interface TestRedisResourcePromise extends PromiseLike<TestRedisResource>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -50001,6 +50117,10 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -53445,6 +53565,10 @@ export interface TestVaultResource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -54360,6 +54484,10 @@ export interface TestVaultResourcePromise extends PromiseLike<TestVaultResource>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -55295,6 +55423,10 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -58710,6 +58842,10 @@ export interface Resource {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -59126,6 +59262,10 @@ export interface ResourcePromise extends PromiseLike<Resource> {
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.
@@ -59563,6 +59703,10 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
      * when any of them contains the value of a resolved secret parameter. The safeguard only recognizes values of
      * parameters marked secret: a credential written as literal text, or any other sensitive value, is shown as is.
      * This matches how environment variable values are redacted.
+     * The safeguard cannot look inside a command substitution (`$(...)` or backticks), `${...}`, a
+     * here-document, a process substitution, or `$'...'` and `$"..."` quoting. When the AppHost has any resolved
+     * secret parameter, a command that uses one of them where a shell would interpret it is not shown. Use plain
+     * variable references such as `"$DB_PASSWORD"` instead.
      * @param tool The name of the client tool the command runs, such as `psql`.
      * @param location Where the command runs. For `Container`, `command` is a shell script that runs in the resource's container. For `Host`, it is a host command line. Either way, tooling shows a POSIX `sh` command line, so write host commands in POSIX shell syntax; on Windows, users run them from a POSIX shell such as Git Bash or WSL.
      * @param command The command, ending where the client's own arguments go. It is displayed by tooling, so it can reference only literal text and the resource's own endpoint values, never secrets. Read credentials from the container's environment variables instead.

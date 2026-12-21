@@ -73,6 +73,23 @@ public class AddRedisTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(ConnectCommandLineLocation.Host, connect.Location);
     }
 
+    [Fact]
+    public async Task RedisWithCertificateDoesNotRestoreConnectCommandLineTheAppRemoved()
+    {
+        // Enabling TLS at BeforeStart refreshes the integration's default, which must not bring back a command the app
+        // removed so that tooling does not show it.
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        using var cert = CreateTestCertificate();
+        var redis = builder.AddRedis("redis").WithHttpsCertificate(cert);
+        redis.Resource.Annotations.Remove(Assert.Single(redis.Resource.Annotations.OfType<ConnectCommandLineAnnotation>()));
+
+        using var app = builder.Build();
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
+
+        Assert.True(redis.Resource.TlsEnabled);
+        Assert.Empty(redis.Resource.Annotations.OfType<ConnectCommandLineAnnotation>());
+    }
+
     private static string GetConnectEndpointName(ConnectCommandLineAnnotation connect)
         => Assert.IsType<EndpointReferenceExpression>(Assert.Single(connect.Command.ValueProviders)).Endpoint.EndpointName;
 

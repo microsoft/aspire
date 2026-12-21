@@ -355,6 +355,36 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
     }
 
+    // The host shell parses a host command once, so a backtick or "$(" inside single quotes is literal text that the
+    // secret check can inspect. A known secret elsewhere in the model must not hide the command.
+    [Theory]
+    [InlineData("mysql -h 127.0.0.1 -e 'SELECT `id` FROM `orders`'")]
+    [InlineData("tool-cli --template '$(name)'")]
+    public async Task GetResourceSnapshotsAsync_KeepsHostConnectCommandLineWithSingleQuotedShellSyntaxWhenASecretIsKnown(string command)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddParameter("toolpassword", "s3cr3t-value", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        builder.AddResource(new CustomResource("tool"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"{command}"));
+#pragma warning restore ASPIRECONNECT001
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Equal(command, Assert.Single(result, r => r.Name == "tool").Connect?.Command);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
     [Fact]
     public async Task GetResourceSnapshotsAsync_KeepsConnectCommandLineWithUnmodeledShellSyntaxWhenNoSecretIsKnown()
     {

@@ -17,7 +17,8 @@ internal static partial class IntegrationConnectCommandLine
     private static readonly ConditionalWeakTable<IResource, ConnectCommandLineAnnotation> s_defaults = new();
 
     /// <summary>
-    /// Declares or refreshes the integration's default connect command, unless the app declared its own.
+    /// Declares or refreshes the integration's default connect command, unless the app declared its own or removed the
+    /// default.
     /// </summary>
     internal static IResourceBuilder<T> WithDefaultConnectCommandLine<T>(
         this IResourceBuilder<T> builder,
@@ -28,8 +29,12 @@ internal static partial class IntegrationConnectCommandLine
         string? note = null) where T : IResource
     {
         var resource = builder.Resource;
-        if (resource.TryGetLastAnnotation<ConnectCommandLineAnnotation>(out var current) &&
-            (!s_defaults.TryGetValue(resource, out var integrationDefault) || !ReferenceEquals(current, integrationDefault)))
+        resource.TryGetLastAnnotation<ConnectCommandLineAnnotation>(out var current);
+        s_defaults.TryGetValue(resource, out var integrationDefault);
+
+        // Both are null on the first declaration, and the same instance while the integration's default is in place.
+        // Otherwise the app declared its own command, or removed the default so that tooling does not show one.
+        if (!ReferenceEquals(current, integrationDefault))
         {
             return builder;
         }
