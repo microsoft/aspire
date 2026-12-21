@@ -75,7 +75,7 @@ public class AzureWebPubSubConnectionPropertiesTests(ITestOutputHelper testOutpu
     [Theory]
     [InlineData(DistributedApplicationOperation.Publish, "string", "prod-chat")]
     [InlineData(DistributedApplicationOperation.Publish, "parameter", "{hubName.value}")]
-    [InlineData(DistributedApplicationOperation.Publish, "output", "{names.outputs.hubName}")]
+    [InlineData(DistributedApplicationOperation.Publish, "output", "{chat.outputs.name}")]
     [InlineData(DistributedApplicationOperation.Run, "string", "prod-chat")]
     [InlineData(DistributedApplicationOperation.Run, "parameter", "{hubName.value}")]
     public void ExistingAzureWebPubSubHubUsesExistingNameInConnectionValues(DistributedApplicationOperation operation, string nameKind, string expectedHubName)

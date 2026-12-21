@@ -67,7 +67,11 @@ public class AzureWebPubSubHubResource : AzureProvisioningResource,
             ? existing.Name switch
             {
                 ParameterResource parameter => ReferenceExpression.Create($"{parameter}"),
-                BicepOutputReference output => ReferenceExpression.Create($"{output}"),
+                // Read an output-backed name from this hub's module instead of the module that produced it.
+                // Referencing the producer's output would make every consumer depend on that resource and
+                // receive its default role assignments. An existing hub can't have event handlers, so
+                // consumers can depend on the hub module without creating a deployment cycle.
+                BicepOutputReference => ReferenceExpression.Create($"{new BicepOutputReference("name", this)}"),
                 _ => ReferenceExpression.Create($"{(string)existing.Name}")
             }
             : ReferenceExpression.Create($"{HubName}");
