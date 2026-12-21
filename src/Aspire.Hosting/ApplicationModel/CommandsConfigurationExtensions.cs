@@ -320,6 +320,7 @@ internal static class CommandsConfigurationExtensions
                     name => GetReplicaActionAfterRebuild(preRebuildStates.ContainsKey(name), preRebuildStates.GetValueOrDefault(name)),
                     StringComparer.Ordinal);
 
+                // Restore first: the reported actions are based on the replicas' current states.
                 await RestoreStoppedReplicasAsync(resourceNotificationService, projectResource, replicaActions, preRebuildStates, postStopStates).ConfigureAwait(false);
 
                 var reportedActions = GetReportedActions(resourceNotificationService, replicaActions, preRebuildStates);
@@ -453,13 +454,13 @@ internal static class CommandsConfigurationExtensions
     // than the active ones, because an AppHost can publish a custom state (e.g. "Degraded") for a running project.
     internal static bool IsActiveForRebuild(bool hasPreRebuildState, string? preRebuildState) =>
         !hasPreRebuildState
-        || !(IsStopped(preRebuildState)
+        || !(HasNoProcess(preRebuildState)
             || preRebuildState == KnownResourceStates.Building
             || IsWaitingForStartup(preRebuildState));
 
     // States of a replica that has no process. Terminated (killed by DCP) and Unknown are passed through from DCP and
     // aren't in KnownResourceStates.TerminalStates. Unknown counts as stopped, as it does for the start command.
-    private static bool IsStopped(string? state) =>
+    private static bool HasNoProcess(string? state) =>
         KnownResourceStates.TerminalStates.Contains(state)
         || state == KnownResourceStates.NotStarted
         || state == KnownResourceStates.RuntimeUnhealthy
@@ -468,6 +469,8 @@ internal static class CommandsConfigurationExtensions
 
     // Drops an action that would be reported wrongly. "Remains stopped" needs the replica to be stopped both before and
     // after the rebuild: one in a custom state (e.g. "Degraded") may have been running until the rebuild stopped it.
+    // The current state is checked, rather than whether "Building" was replaced, because the DCP watcher can publish the
+    // stop's terminal state late, over "Building".
     internal static RebuildReplicaAction GetReportedActionAfterRebuild(RebuildReplicaAction action, string? preRebuildState, string? currentState) =>
         action switch
         {
@@ -477,7 +480,7 @@ internal static class CommandsConfigurationExtensions
         };
 
     // The rebuild waits for a replica that is Stopping, so it is stopped even if its terminal state is still pending.
-    private static bool IsStoppedOrStopping(string? state) => IsStopped(state) || state == KnownResourceStates.Stopping;
+    private static bool IsStoppedOrStopping(string? state) => HasNoProcess(state) || state == KnownResourceStates.Stopping;
 
     // "Building" means that an earlier rebuild already stopped the replica.
     private static bool WasStopped(string? preRebuildState) =>
@@ -527,10 +530,10 @@ internal static class CommandsConfigurationExtensions
         return actions.Count == 1 && actions.Contains(RebuildReplicaAction.RestorePriorState);
     }
 
-    // Prefer the terminal state a replica reached after being stopped for the rebuild over a transient
+    // Prefer the stopped state a replica reached after being stopped for the rebuild over a transient
     // pre-rebuild state such as Stopping.
     internal static string GetRestoredStateAfterRebuild(string preRebuildState, string? postStopState) =>
-        postStopState is not null && (KnownResourceStates.TerminalStates.Contains(postStopState) || postStopState == ExecutableState.Terminated)
+        postStopState is not null && HasNoProcess(postStopState)
             ? postStopState
             : preRebuildState;
 

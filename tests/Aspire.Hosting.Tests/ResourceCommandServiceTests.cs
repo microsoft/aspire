@@ -1938,6 +1938,8 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
 
     // The rebuild command's own status lines. Build output from `dotnet build` is interleaved with them in the
     // result data (every line is prefixed with "[build] "), so pick out only the known status lines, in order.
+    // dotnet build's own "Build succeeded." doesn't match, because its forwarded lines have a timestamp after the prefix:
+    //   [build] 2026-05-10T18:34:22.1230000Z Build succeeded.
     private static readonly HashSet<string> s_rebuildStatusLines =
     [
         "[build] Stopping resource for rebuild...",
