@@ -529,6 +529,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The selected resource doesn&apos;t have a terminal.
+        /// </summary>
+        public static string TerminalsResourceHasNoTerminal {
+            get {
+                return ResourceManager.GetString("TerminalsResourceHasNoTerminal", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Select resource.
         /// </summary>
         public static string TerminalsSelectResourceToolbar {

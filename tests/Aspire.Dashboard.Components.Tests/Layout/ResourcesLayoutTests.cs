@@ -2064,7 +2064,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task TerminalTab_NavigatesWithinTheSelectionAndFallsBackForNonTerminalResources()
+    public async Task TerminalTab_NavigatesWithinTheSelectionAndStaysForNonTerminalResources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2092,13 +2092,14 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(["other-shell"], cut.Instance.SelectedResourceNames);
 
         cut.Find(".resource-row-link[aria-label='api']").Click();
-        Assert.Equal("http://localhost/resources/api", navigation.Uri);
+        Assert.Equal("http://localhost/terminals/resource/api", navigation.Uri);
         cut.Render();
+        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
         Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Terminal));
-        // Another resource has a terminal, so the tab stays and opens the Terminals page instead.
+        // Another resource has a terminal, so the tab stays and keeps the selected resource.
         var terminalTab = header.Find("#tab-Terminal");
         Assert.Equal("Terminals", terminalTab.TextContent.Trim());
-        Assert.Equal("/terminals", terminalTab.GetAttribute("href"));
+        Assert.Equal("/terminals/resource/api", terminalTab.GetAttribute("href"));
     }
 
     [Fact]
@@ -3245,7 +3246,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("Metrics")]
     [InlineData("Traces")]
     [InlineData("StructuredLogs")]
-    public async Task Telemetry_SelectingOnlyAParameterNavigatesToOverview(string tabName)
+    public async Task Telemetry_SelectingOnlyAParameterStaysOnTheCurrentTab(string tabName)
     {
         var tab = System.Enum.Parse<ResourceTab>(tabName);
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -3259,10 +3260,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
 
         var parameterLink = cut.Find("[data-resource-name='parameter'] .resource-row-link");
-        Assert.Equal(DashboardUrls.ResourceOverviewUrl("parameter"), parameterLink.GetAttribute("href"));
+        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["parameter"]), parameterLink.GetAttribute("href"));
         await cut.InvokeAsync(() => parameterLink.Click());
 
-        Assert.Equal("http://localhost/resources/parameter", navigation.Uri);
+        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["parameter"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
     }
 
     [Fact]

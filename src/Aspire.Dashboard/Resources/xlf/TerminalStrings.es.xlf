@@ -307,6 +307,11 @@
         <target state="translated">Terminales</target>
         <note />
       </trans-unit>
+      <trans-unit id="TerminalsResourceHasNoTerminal">
+        <source>The selected resource doesn't have a terminal</source>
+        <target state="new">The selected resource doesn't have a terminal</target>
+        <note>Empty-state message on the Terminals page when the resource selected in the resource list has no interactive terminal session, for example a parameter or a resource that doesn't run in a terminal.</note>
+      </trans-unit>
       <trans-unit id="TerminalsSelectAResource">
         <source>Select a resource to view its terminal</source>
         <target state="translated">Seleccionar un recurso para ver su terminal</target>

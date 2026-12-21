@@ -513,24 +513,24 @@
         <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
-        <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
-        <target state="translated">パラメーターはメトリックを生成しません。選択すると、このパラメーターの概要が表示されます。</target>
-        <note />
+        <source>Parameters do not produce metrics.</source>
+        <target state="needs-review-translation">パラメーターはメトリックを生成しません。選択すると、このパラメーターの概要が表示されます。</target>
+        <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoStructuredLogs">
-        <source>Parameters do not produce structured logs. Select to view this parameter's overview.</source>
-        <target state="translated">パラメーターは構造化ログを生成しません。選択すると、このパラメーターの概要が表示されます。</target>
-        <note />
+        <source>Parameters do not produce structured logs.</source>
+        <target state="needs-review-translation">パラメーターは構造化ログを生成しません。選択すると、このパラメーターの概要が表示されます。</target>
+        <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoTerminal">
-        <source>Parameters do not support terminal sessions. Select to view this parameter's overview.</source>
-        <target state="translated">パラメーターはターミナル セッションをサポートしていません。選択すると、このパラメーターの概要が表示されます。</target>
-        <note />
+        <source>Parameters do not support terminal sessions.</source>
+        <target state="needs-review-translation">パラメーターはターミナル セッションをサポートしていません。選択すると、このパラメーターの概要が表示されます。</target>
+        <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoTraces">
-        <source>Parameters do not produce traces. Select to view this parameter's overview.</source>
-        <target state="translated">パラメーターはトレースを生成しません。選択すると、このパラメーターの概要が表示されます。</target>
-        <note />
+        <source>Parameters do not produce traces.</source>
+        <target state="needs-review-translation">パラメーターはトレースを生成しません。選択すると、このパラメーターの概要が表示されます。</target>
+        <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">
         <source>References {0}</source>

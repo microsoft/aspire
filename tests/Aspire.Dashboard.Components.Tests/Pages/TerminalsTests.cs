@@ -145,6 +145,30 @@ public class TerminalsTests : DashboardTestContext
         Assert.Equal("http://localhost/terminals", navigation.Uri);
     }
 
+    [Fact]
+    public void ModernLayout_SelectedResourceWithoutTerminal_KeepsSelectionAndExplains()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(
+            TerminalSetupHelpers.CreateTerminalResource("shell"),
+            ModelTestHelpers.CreateResource("cache")));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.TerminalsUrl("cache"));
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "cache");
+            builder.CloseComponent();
+        }));
+
+        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal,
+            cut.Find(".resource-terminal-page [role='status']").TextContent.Trim()));
+        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
+        Assert.Equal("http://localhost/terminals/resource/cache", navigation.Uri);
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData(false, false)]

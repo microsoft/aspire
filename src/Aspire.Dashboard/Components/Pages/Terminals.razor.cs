@@ -227,12 +227,18 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         var url = GetUrlFromSerializableViewModel(ConvertViewModelToSerializable());
         await SessionStorage.SetAsync(SessionStorageKey, ConvertViewModelToSerializable());
         // Persisting state yields to navigation. Never canonicalize an earlier route over a newer selection.
+        // Selecting a resource without a terminal in the resource list keeps this page open, which then explains
+        // that the resource has no terminal. Keep that selection in the URL.
         if (string.Equals(location, NavigationManager.Uri, StringComparison.Ordinal) &&
+            !IsRouteResourceWithoutTerminal() &&
             NavigationManager.ToBaseRelativePath(location) != url.TrimStart('/'))
         {
             NavigationManager.NavigateTo(url, new NavigationOptions { ReplaceHistoryEntry = true });
         }
     }
+
+    private bool IsRouteResourceWithoutTerminal() =>
+        ResourcesLayout is not null && ResourceName is not null && GetSelectedResource() is null;
 
     public string GetUrlFromSerializableViewModel(TerminalsPageState serializable)
     {

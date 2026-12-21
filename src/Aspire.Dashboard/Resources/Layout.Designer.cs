@@ -979,7 +979,7 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce metrics. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not produce metrics..
         /// </summary>
         public static string ResourcePaneParameterNoMetrics {
             get {
@@ -988,7 +988,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce structured logs. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not produce structured logs..
         /// </summary>
         public static string ResourcePaneParameterNoStructuredLogs {
             get {
@@ -997,7 +997,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not support terminal sessions. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not support terminal sessions..
         /// </summary>
         public static string ResourcePaneParameterNoTerminal {
             get {
@@ -1006,7 +1006,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce traces. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not produce traces..
         /// </summary>
         public static string ResourcePaneParameterNoTraces {
             get {

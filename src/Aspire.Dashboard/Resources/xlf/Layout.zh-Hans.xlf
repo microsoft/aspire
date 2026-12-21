@@ -513,24 +513,24 @@
         <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoMetrics">
-        <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
-        <target state="translated">参数不会生成指标。选择此选项可查看此参数的概述。</target>
-        <note />
+        <source>Parameters do not produce metrics.</source>
+        <target state="needs-review-translation">参数不会生成指标。选择此选项可查看此参数的概述。</target>
+        <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoStructuredLogs">
-        <source>Parameters do not produce structured logs. Select to view this parameter's overview.</source>
-        <target state="translated">参数不会生成结构化日志。选择此选项可查看此参数的概述。</target>
-        <note />
+        <source>Parameters do not produce structured logs.</source>
+        <target state="needs-review-translation">参数不会生成结构化日志。选择此选项可查看此参数的概述。</target>
+        <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoTerminal">
-        <source>Parameters do not support terminal sessions. Select to view this parameter's overview.</source>
-        <target state="translated">参数不支持终端会话。选择此选项可查看此参数的概述。</target>
-        <note />
+        <source>Parameters do not support terminal sessions.</source>
+        <target state="needs-review-translation">参数不支持终端会话。选择此选项可查看此参数的概述。</target>
+        <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoTraces">
-        <source>Parameters do not produce traces. Select to view this parameter's overview.</source>
-        <target state="translated">参数不会生成跟踪。选择此选项可查看此参数的概述。</target>
-        <note />
+        <source>Parameters do not produce traces.</source>
+        <target state="needs-review-translation">参数不会生成跟踪。选择此选项可查看此参数的概述。</target>
+        <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">
         <source>References {0}</source>
