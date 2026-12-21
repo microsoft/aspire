@@ -592,36 +592,31 @@ public abstract class LogTests : TelemetryRepositoryTestBase
     [Fact]
     public async Task MarkViewedErrorLogs_OnlyUnviewedErrorLogsSubscriptionNotified()
     {
-        using var repositoryContext = await CreateRepositoryAsync(subscriptionMinExecuteInterval: TimeSpan.Zero);
+        using var repositoryContext = await CreateRepositoryAsync();
         var repository = repositoryContext.Repository;
         await AddErrorLogAsync();
 
-        // Each notification records the unviewed count that its subscriber reads. The count is 0 after marking the error
-        // as viewed and 1 after the next error, so it says which of the changes caused the notification.
-        var readCounts = Channel.CreateUnbounded<int>();
-        var otherCounts = Channel.CreateUnbounded<int>();
-        var unviewedErrorLogsCounts = Channel.CreateUnbounded<int>();
-
         // The read subscription is for another resource, so it doesn't stop new errors from being counted.
-        using var readSubscription = Subscribe(new ResourceKey("OtherService", "1"), SubscriptionType.Read, readCounts);
-        using var otherSubscription = Subscribe(resourceKey: null, SubscriptionType.Other, otherCounts);
-        using var unviewedErrorLogsSubscription = Subscribe(resourceKey: null, SubscriptionType.UnviewedErrorLogs, unviewedErrorLogsCounts);
+        using var readSubscription = Subscribe(new ResourceKey("OtherService", "1"), SubscriptionType.Read);
+        using var otherSubscription = Subscribe(resourceKey: null, SubscriptionType.Other);
+        using var unviewedErrorLogsSubscription = Subscribe(resourceKey: null, SubscriptionType.UnviewedErrorLogs);
 
         repository.MarkViewedErrorLogs(key: null);
-        Assert.Equal(0, await unviewedErrorLogsCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.Equal((0, 0, 1), GetNotificationCounts());
 
-        // New logs notify every subscription, and it's the first notification for the ones that don't read the count.
+        // There are no unviewed errors left, so nothing changes.
+        repository.MarkViewedErrorLogs(key: null);
+        Assert.Equal((0, 0, 1), GetNotificationCounts());
+
+        // New logs notify every subscription.
         await AddErrorLogAsync();
-        Assert.Equal(1, await readCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
-        Assert.Equal(1, await otherCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
-        Assert.Equal(1, await unviewedErrorLogsCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.Equal((1, 1, 2), GetNotificationCounts());
 
-        Subscription Subscribe(ResourceKey? resourceKey, SubscriptionType subscriptionType, Channel<int> counts) =>
-            repository.OnNewLogs(resourceKey, subscriptionType, () =>
-            {
-                counts.Writer.TryWrite(repository.GetResourceUnviewedErrorLogsCount().Values.Sum());
-                return Task.CompletedTask;
-            });
+        Subscription Subscribe(ResourceKey? resourceKey, SubscriptionType subscriptionType) =>
+            repository.OnNewLogs(resourceKey, subscriptionType, () => Task.CompletedTask);
+
+        (int Read, int Other, int UnviewedErrorLogs) GetNotificationCounts() =>
+            (readSubscription.NotificationCount, otherSubscription.NotificationCount, unviewedErrorLogsSubscription.NotificationCount);
 
         async Task AddErrorLogAsync()
         {

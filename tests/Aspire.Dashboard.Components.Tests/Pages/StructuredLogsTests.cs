@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Controls.Grid;
@@ -837,6 +838,7 @@ public partial class StructuredLogsTests : DashboardTestContext
     public async Task ResourcesLayout_OpenedWithUnviewedErrors_LogsLoadedOnce(params string[] selectedResources)
     {
         var loadCount = 0;
+        var logSubscriptions = new ConcurrentBag<Subscription>();
         var loadedLogCounts = Channel.CreateUnbounded<int>();
         var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var continueFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -849,14 +851,14 @@ public partial class StructuredLogsTests : DashboardTestContext
             var logs = await inner.GetLogSummariesAsync(context, cancellationToken);
             loadedLogCounts.Writer.TryWrite(logs.TotalItemCount);
             return logs;
-        });
+        }, logSubscriptions.Add);
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         foreach (var name in selectedResources)
         {
             await AddLogAsync(repository, name, SeverityNumber.Error);
         }
 
-        var cut = RenderSelectedResources(viewport, selectedResources);
+        RenderSelectedResources(viewport, selectedResources);
         await firstLoadStarted.Task.DefaultTimeout();
 
         var errorsViewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -872,12 +874,14 @@ public partial class StructuredLogsTests : DashboardTestContext
         await errorsViewed.Task.DefaultTimeout();
         Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
 
-        // Run anything the page queued on the dispatcher.
-        await cut.InvokeAsync(() => { });
+        // Marking the errors as viewed didn't notify the page's subscription. Check the notifications instead of only the
+        // loads because a load they cause runs in the background and could start after this check.
+        var pageSubscriptions = logSubscriptions.Where(s => s.SubscriptionType != SubscriptionType.UnviewedErrorLogs).ToList();
+        Assert.NotEmpty(pageSubscriptions);
+        Assert.All(pageSubscriptions, s => Assert.Equal(0, s.NotificationCount));
         Assert.Equal(1, Volatile.Read(ref loadCount));
 
-        // New logs still refresh the page. Subscriptions are notified independently, so a load caused by marking the
-        // errors as viewed could start after the check above. The next load must therefore include the new log.
+        // New logs still refresh the page.
         await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
         Assert.Equal(selectedResources.Length + 1, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
         Assert.Equal(2, Volatile.Read(ref loadCount));
@@ -916,7 +920,8 @@ public partial class StructuredLogsTests : DashboardTestContext
     }
 
     private ViewportInformation SetupResourcesLayoutWithLogLoads(
-        Func<ITelemetryRepository, GetLogsContext, CancellationToken, Task<PagedResult<LogSummary>>> loadLogs)
+        Func<ITelemetryRepository, GetLogsContext, CancellationToken, Task<PagedResult<LogSummary>>> loadLogs,
+        Action<Subscription>? onNewLogsSubscribed = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -927,7 +932,8 @@ public partial class StructuredLogsTests : DashboardTestContext
                 var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
                 return new TestTelemetryRepository(inner)
                 {
-                    GetLogSummariesAsyncHandler = (context, cancellationToken) => loadLogs(inner, context, cancellationToken)
+                    GetLogSummariesAsyncHandler = (context, cancellationToken) => loadLogs(inner, context, cancellationToken),
+                    OnNewLogsSubscribed = onNewLogsSubscribed
                 };
             }));
         Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
