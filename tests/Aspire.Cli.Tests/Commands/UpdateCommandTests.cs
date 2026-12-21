@@ -1798,38 +1798,42 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("preserved", document.RootElement.GetProperty("futureField").GetString());
     }
 
-    [Fact]
-    [SkipOnPlatform(TestPlatforms.Windows, "The self-update archive contains a POSIX shell executable.")]
-    public async Task UpdateCommand_SelfUpdate_WithNoLogo_WritesInstalledVersionToStdout()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateCommand_SelfUpdate_WithNoLogo_KeepsMessagesOnStdout(bool useNoLogoOption)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var installDirectory = workspace.CreateDirectory("install");
-        var processPath = Path.Combine(installDirectory.FullName, "aspire");
-        var archivePath = await CreateSelfUpdateArchiveAsync(workspace);
+        var processPath = Path.Combine(installDirectory.FullName, GetAspireExecutableName());
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             UseProcessPath(options, processPath);
+            if (!useNoLogoOption)
+            {
+                options.ConfigurationCallback += config => config[CliConfigNames.NoLogo] = "true";
+            }
             options.CliDownloaderFactory = _ => new TestCliDownloader(workspace.WorkspaceRoot)
             {
-                DownloadLatestCliAsyncCallback = (_, _) => Task.FromResult(archivePath)
+                DownloadLatestCliAsyncCallback = (_, _) => throw new OperationCanceledException()
             };
         });
         var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
+        consoleEnvironment.Out.Profile.Width = int.MaxValue;
         services.AddSingleton(consoleEnvironment);
         using var provider = services.BuildServiceProvider();
 
+        var commandLine = useNoLogoOption ? "update --self --channel stable --nologo" : "update --self --channel stable";
         var exitCode = await provider.GetRequiredService<RootCommand>()
-            .Parse("update --self --channel stable --nologo").InvokeAsync().DefaultTimeout();
+            .Parse(commandLine).InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(CliExitCodes.Success, exitCode);
-        const string confirmation = "Updated to version: 13.5.0";
-        var expectedLine = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.CheckMarkButton, consoleEnvironment.Out, replaceEmoji: true) + confirmation;
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
         var stdoutLines = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Equal(expectedLine, Assert.Single(stdoutLines));
-        Assert.DoesNotContain(confirmation, stderr.ToString());
-        Assert.Contains("Updating to channel: stable", stderr.ToString());
+        Assert.Collection(stdoutLines,
+            line => Assert.EndsWith($"Current CLI location: {processPath}", line),
+            line => Assert.EndsWith("Updating to channel: stable", line));
     }
 
     [Fact]

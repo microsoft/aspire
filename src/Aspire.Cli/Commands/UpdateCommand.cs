@@ -917,16 +917,9 @@ internal sealed class UpdateCommand : BaseCommand
             }
         }
 
-        var previousConsole = InteractionService.Console;
         string installedVersion;
         try
         {
-            // Keep archive update progress off stdout so scripts can read the installed version.
-            if (parseResult.GetValue(RootCommand.NoLogoOption) || _configuration.GetBool(CliConfigNames.NoLogo, defaultValue: false))
-            {
-                InteractionService.Console = ConsoleOutput.Error;
-            }
-
             // Get current executable path for display purposes only
             var currentExePath = _processPathProvider.ProcessPath;
             if (string.IsNullOrEmpty(currentExePath))
@@ -954,11 +947,6 @@ internal sealed class UpdateCommand : BaseCommand
             var errorMessage = $"Failed to update CLI: {ex.Message}";
             return CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage);
         }
-        finally
-        {
-            InteractionService.Console = previousConsole;
-        }
-
         InteractionService.DisplaySuccess($"Updated to version: {installedVersion}");
         return CommandResult.Success();
     }
