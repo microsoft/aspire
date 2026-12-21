@@ -5,32 +5,42 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** AddContainerOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class AddContainerOptions implements JsonSerializable {
     private String image;
     private String tag;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getImage() { return image; }
-    public void setImage(String value) { this.image = value; }
+    public void setImage(String value) { this.image = value; __aspirePresentFields.add("image"); }
     public String getTag() { return tag; }
-    public void setTag(String value) { this.tag = value; }
+    public void setTag(String value) { this.tag = value; __aspirePresentFields.add("tag"); }
 
     @SuppressWarnings("unchecked")
     public static AddContainerOptions fromMap(Map<String, Object> map) {
         var value = new AddContainerOptions();
-        var imageValue = map.get("image");
-        value.setImage((String) imageValue);
-        var tagValue = map.get("tag");
-        value.setTag(tagValue == null ? null : (String) tagValue);
+        if (map.containsKey("image")) {
+            var imageValue = map.get("image");
+            value.setImage((String) imageValue);
+        }
+        if (map.containsKey("tag")) {
+            var tagValue = map.get("tag");
+            value.setTag(tagValue == null ? null : (String) tagValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("image", AspireClient.serializeValue(image));
-        map.put("tag", AspireClient.serializeValue(tag));
+        if (__aspirePresentFields.contains("image")) {
+            map.put("image", AspireClient.serializeValue(image));
+        }
+        if (__aspirePresentFields.contains("tag")) {
+            map.put("tag", AspireClient.serializeValue(tag));
+        }
         return map;
     }
 }
@@ -2231,32 +2241,42 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** BoolInteractionResult DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class BoolInteractionResult implements JsonSerializable {
     private boolean canceled;
     private Boolean value;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public boolean getCanceled() { return canceled; }
-    public void setCanceled(boolean value) { this.canceled = value; }
+    public void setCanceled(boolean value) { this.canceled = value; __aspirePresentFields.add("canceled"); }
     public Boolean getValue() { return value; }
-    public void setValue(Boolean value) { this.value = value; }
+    public void setValue(Boolean value) { this.value = value; __aspirePresentFields.add("value"); }
 
     @SuppressWarnings("unchecked")
     public static BoolInteractionResult fromMap(Map<String, Object> map) {
         var value = new BoolInteractionResult();
-        var canceledValue = map.get("canceled");
-        value.setCanceled((Boolean) canceledValue);
-        var valueValue = map.get("value");
-        value.setValue(valueValue == null ? null : (Boolean) valueValue);
+        if (map.containsKey("canceled")) {
+            var canceledValue = map.get("canceled");
+            value.setCanceled((Boolean) canceledValue);
+        }
+        if (map.containsKey("value")) {
+            var valueValue = map.get("value");
+            value.setValue(valueValue == null ? null : (Boolean) valueValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("canceled", AspireClient.serializeValue(canceled));
-        map.put("value", AspireClient.serializeValue(value));
+        if (__aspirePresentFields.contains("canceled")) {
+            map.put("canceled", AspireClient.serializeValue(canceled));
+        }
+        if (__aspirePresentFields.contains("value")) {
+            map.put("value", AspireClient.serializeValue(value));
+        }
         return map;
     }
 }
@@ -4312,6 +4332,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** CertificateTrustExecutionConfigurationContext DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -4320,36 +4341,53 @@ public class CertificateTrustExecutionConfigurationContext implements JsonSerial
     private ReferenceExpression certificateDirectoriesPath;
     private String rootCertificatesPath;
     private Boolean isContainer;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public ReferenceExpression getCertificateBundlePath() { return certificateBundlePath; }
-    public void setCertificateBundlePath(ReferenceExpression value) { this.certificateBundlePath = value; }
+    public void setCertificateBundlePath(ReferenceExpression value) { this.certificateBundlePath = value; __aspirePresentFields.add("certificateBundlePath"); }
     public ReferenceExpression getCertificateDirectoriesPath() { return certificateDirectoriesPath; }
-    public void setCertificateDirectoriesPath(ReferenceExpression value) { this.certificateDirectoriesPath = value; }
+    public void setCertificateDirectoriesPath(ReferenceExpression value) { this.certificateDirectoriesPath = value; __aspirePresentFields.add("certificateDirectoriesPath"); }
     public String getRootCertificatesPath() { return rootCertificatesPath; }
-    public void setRootCertificatesPath(String value) { this.rootCertificatesPath = value; }
+    public void setRootCertificatesPath(String value) { this.rootCertificatesPath = value; __aspirePresentFields.add("rootCertificatesPath"); }
     public Boolean getIsContainer() { return isContainer; }
-    public void setIsContainer(Boolean value) { this.isContainer = value; }
+    public void setIsContainer(Boolean value) { this.isContainer = value; __aspirePresentFields.add("isContainer"); }
 
     @SuppressWarnings("unchecked")
     public static CertificateTrustExecutionConfigurationContext fromMap(Map<String, Object> map) {
         var value = new CertificateTrustExecutionConfigurationContext();
-        var certificateBundlePathValue = map.get("certificateBundlePath");
-        value.setCertificateBundlePath((ReferenceExpression) certificateBundlePathValue);
-        var certificateDirectoriesPathValue = map.get("certificateDirectoriesPath");
-        value.setCertificateDirectoriesPath((ReferenceExpression) certificateDirectoriesPathValue);
-        var rootCertificatesPathValue = map.get("rootCertificatesPath");
-        value.setRootCertificatesPath((String) rootCertificatesPathValue);
-        var isContainerValue = map.get("isContainer");
-        value.setIsContainer(isContainerValue == null ? null : (Boolean) isContainerValue);
+        if (map.containsKey("certificateBundlePath")) {
+            var certificateBundlePathValue = map.get("certificateBundlePath");
+            value.setCertificateBundlePath((ReferenceExpression) certificateBundlePathValue);
+        }
+        if (map.containsKey("certificateDirectoriesPath")) {
+            var certificateDirectoriesPathValue = map.get("certificateDirectoriesPath");
+            value.setCertificateDirectoriesPath((ReferenceExpression) certificateDirectoriesPathValue);
+        }
+        if (map.containsKey("rootCertificatesPath")) {
+            var rootCertificatesPathValue = map.get("rootCertificatesPath");
+            value.setRootCertificatesPath((String) rootCertificatesPathValue);
+        }
+        if (map.containsKey("isContainer")) {
+            var isContainerValue = map.get("isContainer");
+            value.setIsContainer(isContainerValue == null ? null : (Boolean) isContainerValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("certificateBundlePath", AspireClient.serializeValue(certificateBundlePath));
-        map.put("certificateDirectoriesPath", AspireClient.serializeValue(certificateDirectoriesPath));
-        map.put("rootCertificatesPath", AspireClient.serializeValue(rootCertificatesPath));
-        map.put("isContainer", AspireClient.serializeValue(isContainer));
+        if (__aspirePresentFields.contains("certificateBundlePath")) {
+            map.put("certificateBundlePath", AspireClient.serializeValue(certificateBundlePath));
+        }
+        if (__aspirePresentFields.contains("certificateDirectoriesPath")) {
+            map.put("certificateDirectoriesPath", AspireClient.serializeValue(certificateDirectoriesPath));
+        }
+        if (__aspirePresentFields.contains("rootCertificatesPath")) {
+            map.put("rootCertificatesPath", AspireClient.serializeValue(rootCertificatesPath));
+        }
+        if (__aspirePresentFields.contains("isContainer")) {
+            map.put("isContainer", AspireClient.serializeValue(isContainer));
+        }
         return map;
     }
 }
@@ -4361,6 +4399,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** CertificateTrustExecutionConfigurationExportData DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -4368,31 +4407,44 @@ public class CertificateTrustExecutionConfigurationExportData implements JsonSer
     private CertificateTrustScope scope;
     private String[] certificateSubjects;
     private String[] customBundlePaths;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public CertificateTrustScope getScope() { return scope; }
-    public void setScope(CertificateTrustScope value) { this.scope = value; }
+    public void setScope(CertificateTrustScope value) { this.scope = value; __aspirePresentFields.add("scope"); }
     public String[] getCertificateSubjects() { return certificateSubjects; }
-    public void setCertificateSubjects(String[] value) { this.certificateSubjects = value; }
+    public void setCertificateSubjects(String[] value) { this.certificateSubjects = value; __aspirePresentFields.add("certificateSubjects"); }
     public String[] getCustomBundlePaths() { return customBundlePaths; }
-    public void setCustomBundlePaths(String[] value) { this.customBundlePaths = value; }
+    public void setCustomBundlePaths(String[] value) { this.customBundlePaths = value; __aspirePresentFields.add("customBundlePaths"); }
 
     @SuppressWarnings("unchecked")
     public static CertificateTrustExecutionConfigurationExportData fromMap(Map<String, Object> map) {
         var value = new CertificateTrustExecutionConfigurationExportData();
-        var scopeValue = map.get("scope");
-        value.setScope(CertificateTrustScope.fromValue((String) scopeValue));
-        var certificateSubjectsValue = map.get("certificateSubjects");
-        value.setCertificateSubjects((String[]) AspireClient.convertArray(certificateSubjectsValue, String[].class.getComponentType(), item0 -> (String) item0));
-        var customBundlePathsValue = map.get("customBundlePaths");
-        value.setCustomBundlePaths((String[]) AspireClient.convertArray(customBundlePathsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        if (map.containsKey("scope")) {
+            var scopeValue = map.get("scope");
+            value.setScope(CertificateTrustScope.fromValue((String) scopeValue));
+        }
+        if (map.containsKey("certificateSubjects")) {
+            var certificateSubjectsValue = map.get("certificateSubjects");
+            value.setCertificateSubjects((String[]) AspireClient.convertArray(certificateSubjectsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        }
+        if (map.containsKey("customBundlePaths")) {
+            var customBundlePathsValue = map.get("customBundlePaths");
+            value.setCustomBundlePaths((String[]) AspireClient.convertArray(customBundlePathsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("scope", AspireClient.serializeValue(scope));
-        map.put("certificateSubjects", AspireClient.serializeValue(certificateSubjects));
-        map.put("customBundlePaths", AspireClient.serializeValue(customBundlePaths));
+        if (__aspirePresentFields.contains("scope")) {
+            map.put("scope", AspireClient.serializeValue(scope));
+        }
+        if (__aspirePresentFields.contains("certificateSubjects")) {
+            map.put("certificateSubjects", AspireClient.serializeValue(certificateSubjects));
+        }
+        if (__aspirePresentFields.contains("customBundlePaths")) {
+            map.put("customBundlePaths", AspireClient.serializeValue(customBundlePaths));
+        }
         return map;
     }
 }
@@ -4546,6 +4598,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /** CommandOptions DTO. */
@@ -4562,76 +4615,117 @@ public class CommandOptions implements JsonSerializable {
     private boolean isHighlighted;
     private AspireFunc1<UpdateCommandStateContext, ResourceCommandState> updateState;
     private CommandProgressOptions progress;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getDescription() { return description; }
-    public void setDescription(String value) { this.description = value; }
+    public void setDescription(String value) { this.description = value; __aspirePresentFields.add("description"); }
     public Object getParameter() { return parameter; }
-    public void setParameter(Object value) { this.parameter = value; }
+    public void setParameter(Object value) { this.parameter = value; __aspirePresentFields.add("parameter"); }
     public InteractionInput[] getArguments() { return arguments; }
-    public void setArguments(InteractionInput[] value) { this.arguments = value; }
+    public void setArguments(InteractionInput[] value) { this.arguments = value; __aspirePresentFields.add("arguments"); }
     public AspireAction1<InputsDialogValidationContext> getValidateArguments() { return validateArguments; }
-    public void setValidateArguments(AspireAction1<InputsDialogValidationContext> value) { this.validateArguments = value; }
+    public void setValidateArguments(AspireAction1<InputsDialogValidationContext> value) { this.validateArguments = value; __aspirePresentFields.add("validateArguments"); }
     public ResourceCommandVisibility getVisibility() { return visibility; }
-    public void setVisibility(ResourceCommandVisibility value) { this.visibility = value; }
+    public void setVisibility(ResourceCommandVisibility value) { this.visibility = value; __aspirePresentFields.add("visibility"); }
     public String getConfirmationMessage() { return confirmationMessage; }
-    public void setConfirmationMessage(String value) { this.confirmationMessage = value; }
+    public void setConfirmationMessage(String value) { this.confirmationMessage = value; __aspirePresentFields.add("confirmationMessage"); }
     public String getIconName() { return iconName; }
-    public void setIconName(String value) { this.iconName = value; }
+    public void setIconName(String value) { this.iconName = value; __aspirePresentFields.add("iconName"); }
     public IconVariant getIconVariant() { return iconVariant; }
-    public void setIconVariant(IconVariant value) { this.iconVariant = value; }
+    public void setIconVariant(IconVariant value) { this.iconVariant = value; __aspirePresentFields.add("iconVariant"); }
     public boolean getIsHighlighted() { return isHighlighted; }
-    public void setIsHighlighted(boolean value) { this.isHighlighted = value; }
+    public void setIsHighlighted(boolean value) { this.isHighlighted = value; __aspirePresentFields.add("isHighlighted"); }
     public AspireFunc1<UpdateCommandStateContext, ResourceCommandState> getUpdateState() { return updateState; }
-    public void setUpdateState(AspireFunc1<UpdateCommandStateContext, ResourceCommandState> value) { this.updateState = value; }
+    public void setUpdateState(AspireFunc1<UpdateCommandStateContext, ResourceCommandState> value) { this.updateState = value; __aspirePresentFields.add("updateState"); }
     public CommandProgressOptions getProgress() { return progress; }
-    public void setProgress(CommandProgressOptions value) { this.progress = value; }
+    public void setProgress(CommandProgressOptions value) { this.progress = value; __aspirePresentFields.add("progress"); }
 
     @SuppressWarnings("unchecked")
     public static CommandOptions fromMap(Map<String, Object> map) {
         var value = new CommandOptions();
-        var descriptionValue = map.get("description");
-        value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
-        var parameterValue = map.get("parameter");
-        value.setParameter(parameterValue);
-        var argumentsValue = map.get("arguments");
-        value.setArguments((InteractionInput[]) AspireClient.convertArray(argumentsValue, InteractionInput[].class.getComponentType(), item0 -> InteractionInput.fromMap((Map<String, Object>) item0)));
-        var visibilityValue = map.get("visibility");
-        value.setVisibility(ResourceCommandVisibility.fromValue((String) visibilityValue));
-        var confirmationMessageValue = map.get("confirmationMessage");
-        value.setConfirmationMessage(confirmationMessageValue == null ? null : (String) confirmationMessageValue);
-        var iconNameValue = map.get("iconName");
-        value.setIconName(iconNameValue == null ? null : (String) iconNameValue);
-        var iconVariantValue = map.get("iconVariant");
-        value.setIconVariant(iconVariantValue == null ? null : IconVariant.fromValue((String) iconVariantValue));
-        var isHighlightedValue = map.get("isHighlighted");
-        value.setIsHighlighted((Boolean) isHighlightedValue);
-        var progressValue = map.get("progress");
-        value.setProgress(progressValue == null ? null : CommandProgressOptions.fromMap((Map<String, Object>) progressValue));
+        if (map.containsKey("description")) {
+            var descriptionValue = map.get("description");
+            value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
+        }
+        if (map.containsKey("parameter")) {
+            var parameterValue = map.get("parameter");
+            value.setParameter(parameterValue);
+        }
+        if (map.containsKey("arguments")) {
+            var argumentsValue = map.get("arguments");
+            value.setArguments((InteractionInput[]) AspireClient.convertArray(argumentsValue, InteractionInput[].class.getComponentType(), item0 -> InteractionInput.fromMap((Map<String, Object>) item0)));
+        }
+        if (map.containsKey("visibility")) {
+            var visibilityValue = map.get("visibility");
+            value.setVisibility(ResourceCommandVisibility.fromValue((String) visibilityValue));
+        }
+        if (map.containsKey("confirmationMessage")) {
+            var confirmationMessageValue = map.get("confirmationMessage");
+            value.setConfirmationMessage(confirmationMessageValue == null ? null : (String) confirmationMessageValue);
+        }
+        if (map.containsKey("iconName")) {
+            var iconNameValue = map.get("iconName");
+            value.setIconName(iconNameValue == null ? null : (String) iconNameValue);
+        }
+        if (map.containsKey("iconVariant")) {
+            var iconVariantValue = map.get("iconVariant");
+            value.setIconVariant(iconVariantValue == null ? null : IconVariant.fromValue((String) iconVariantValue));
+        }
+        if (map.containsKey("isHighlighted")) {
+            var isHighlightedValue = map.get("isHighlighted");
+            value.setIsHighlighted((Boolean) isHighlightedValue);
+        }
+        if (map.containsKey("progress")) {
+            var progressValue = map.get("progress");
+            value.setProgress(progressValue == null ? null : CommandProgressOptions.fromMap((Map<String, Object>) progressValue));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("parameter", AspireClient.serializeValue(parameter));
-        map.put("arguments", AspireClient.serializeValue(arguments));
-        map.put("validateArguments", validateArguments == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
-            var arg = (InputsDialogValidationContext) transportArg;
-            validateArguments.invoke(arg);
-            var __aspireCallbackArguments = new HashMap<String, Object>();
-            __aspireCallbackArguments.put("p0", arg);
-            return __aspireCallbackArguments;
-        }));
-        map.put("visibility", AspireClient.serializeValue(visibility));
-        map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
-        map.put("iconName", AspireClient.serializeValue(iconName));
-        map.put("iconVariant", AspireClient.serializeValue(iconVariant));
-        map.put("isHighlighted", AspireClient.serializeValue(isHighlighted));
-        map.put("updateState", updateState == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
-            var arg = (UpdateCommandStateContext) transportArg;
-            return AspireClient.awaitValue(updateState.invoke(arg));
-        }));
-        map.put("progress", AspireClient.serializeValue(progress));
+        if (__aspirePresentFields.contains("description")) {
+            map.put("description", AspireClient.serializeValue(description));
+        }
+        if (__aspirePresentFields.contains("parameter")) {
+            map.put("parameter", AspireClient.serializeValue(parameter));
+        }
+        if (__aspirePresentFields.contains("arguments")) {
+            map.put("arguments", AspireClient.serializeValue(arguments));
+        }
+        if (__aspirePresentFields.contains("validateArguments")) {
+            map.put("validateArguments", validateArguments == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+                var arg = (InputsDialogValidationContext) transportArg;
+                validateArguments.invoke(arg);
+                var __aspireCallbackArguments = new HashMap<String, Object>();
+                __aspireCallbackArguments.put("p0", arg);
+                return __aspireCallbackArguments;
+            }));
+        }
+        if (__aspirePresentFields.contains("visibility")) {
+            map.put("visibility", AspireClient.serializeValue(visibility));
+        }
+        if (__aspirePresentFields.contains("confirmationMessage")) {
+            map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
+        }
+        if (__aspirePresentFields.contains("iconName")) {
+            map.put("iconName", AspireClient.serializeValue(iconName));
+        }
+        if (__aspirePresentFields.contains("iconVariant")) {
+            map.put("iconVariant", AspireClient.serializeValue(iconVariant));
+        }
+        if (__aspirePresentFields.contains("isHighlighted")) {
+            map.put("isHighlighted", AspireClient.serializeValue(isHighlighted));
+        }
+        if (__aspirePresentFields.contains("updateState")) {
+            map.put("updateState", updateState == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+                var arg = (UpdateCommandStateContext) transportArg;
+                return AspireClient.awaitValue(updateState.invoke(arg));
+            }));
+        }
+        if (__aspirePresentFields.contains("progress")) {
+            map.put("progress", AspireClient.serializeValue(progress));
+        }
         return map;
     }
 }
@@ -4643,6 +4737,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** CommandProgressOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -4650,31 +4745,44 @@ public class CommandProgressOptions implements JsonSerializable {
     private String message;
     private String title;
     private boolean hideCancelButton;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getMessage() { return message; }
-    public void setMessage(String value) { this.message = value; }
+    public void setMessage(String value) { this.message = value; __aspirePresentFields.add("message"); }
     public String getTitle() { return title; }
-    public void setTitle(String value) { this.title = value; }
+    public void setTitle(String value) { this.title = value; __aspirePresentFields.add("title"); }
     public boolean getHideCancelButton() { return hideCancelButton; }
-    public void setHideCancelButton(boolean value) { this.hideCancelButton = value; }
+    public void setHideCancelButton(boolean value) { this.hideCancelButton = value; __aspirePresentFields.add("hideCancelButton"); }
 
     @SuppressWarnings("unchecked")
     public static CommandProgressOptions fromMap(Map<String, Object> map) {
         var value = new CommandProgressOptions();
-        var messageValue = map.get("message");
-        value.setMessage(messageValue == null ? null : (String) messageValue);
-        var titleValue = map.get("title");
-        value.setTitle(titleValue == null ? null : (String) titleValue);
-        var hideCancelButtonValue = map.get("hideCancelButton");
-        value.setHideCancelButton((Boolean) hideCancelButtonValue);
+        if (map.containsKey("message")) {
+            var messageValue = map.get("message");
+            value.setMessage(messageValue == null ? null : (String) messageValue);
+        }
+        if (map.containsKey("title")) {
+            var titleValue = map.get("title");
+            value.setTitle(titleValue == null ? null : (String) titleValue);
+        }
+        if (map.containsKey("hideCancelButton")) {
+            var hideCancelButtonValue = map.get("hideCancelButton");
+            value.setHideCancelButton((Boolean) hideCancelButtonValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("message", AspireClient.serializeValue(message));
-        map.put("title", AspireClient.serializeValue(title));
-        map.put("hideCancelButton", AspireClient.serializeValue(hideCancelButton));
+        if (__aspirePresentFields.contains("message")) {
+            map.put("message", AspireClient.serializeValue(message));
+        }
+        if (__aspirePresentFields.contains("title")) {
+            map.put("title", AspireClient.serializeValue(title));
+        }
+        if (__aspirePresentFields.contains("hideCancelButton")) {
+            map.put("hideCancelButton", AspireClient.serializeValue(hideCancelButton));
+        }
         return map;
     }
 }
@@ -4686,6 +4794,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** CommandResultData DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -4693,31 +4802,44 @@ public class CommandResultData implements JsonSerializable {
     private String value;
     private CommandResultFormat format;
     private Boolean displayImmediately;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getValue() { return value; }
-    public void setValue(String value) { this.value = value; }
+    public void setValue(String value) { this.value = value; __aspirePresentFields.add("value"); }
     public CommandResultFormat getFormat() { return format; }
-    public void setFormat(CommandResultFormat value) { this.format = value; }
+    public void setFormat(CommandResultFormat value) { this.format = value; __aspirePresentFields.add("format"); }
     public Boolean getDisplayImmediately() { return displayImmediately; }
-    public void setDisplayImmediately(Boolean value) { this.displayImmediately = value; }
+    public void setDisplayImmediately(Boolean value) { this.displayImmediately = value; __aspirePresentFields.add("displayImmediately"); }
 
     @SuppressWarnings("unchecked")
     public static CommandResultData fromMap(Map<String, Object> map) {
         var value = new CommandResultData();
-        var valueValue = map.get("value");
-        value.setValue((String) valueValue);
-        var formatValue = map.get("format");
-        value.setFormat(formatValue == null ? null : CommandResultFormat.fromValue((String) formatValue));
-        var displayImmediatelyValue = map.get("displayImmediately");
-        value.setDisplayImmediately(displayImmediatelyValue == null ? null : (Boolean) displayImmediatelyValue);
+        if (map.containsKey("value")) {
+            var valueValue = map.get("value");
+            value.setValue((String) valueValue);
+        }
+        if (map.containsKey("format")) {
+            var formatValue = map.get("format");
+            value.setFormat(formatValue == null ? null : CommandResultFormat.fromValue((String) formatValue));
+        }
+        if (map.containsKey("displayImmediately")) {
+            var displayImmediatelyValue = map.get("displayImmediately");
+            value.setDisplayImmediately(displayImmediatelyValue == null ? null : (Boolean) displayImmediatelyValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("format", AspireClient.serializeValue(format));
-        map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        if (__aspirePresentFields.contains("value")) {
+            map.put("value", AspireClient.serializeValue(value));
+        }
+        if (__aspirePresentFields.contains("format")) {
+            map.put("format", AspireClient.serializeValue(format));
+        }
+        if (__aspirePresentFields.contains("displayImmediately")) {
+            map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        }
         return map;
     }
 }
@@ -5218,6 +5340,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ContainerFilesOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -5225,31 +5348,44 @@ public class ContainerFilesOptions implements JsonSerializable {
     private Number defaultOwner;
     private Number defaultGroup;
     private Number umask;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public Number getDefaultOwner() { return defaultOwner; }
-    public void setDefaultOwner(Number value) { this.defaultOwner = value; }
+    public void setDefaultOwner(Number value) { this.defaultOwner = value; __aspirePresentFields.add("defaultOwner"); }
     public Number getDefaultGroup() { return defaultGroup; }
-    public void setDefaultGroup(Number value) { this.defaultGroup = value; }
+    public void setDefaultGroup(Number value) { this.defaultGroup = value; __aspirePresentFields.add("defaultGroup"); }
     public Number getUmask() { return umask; }
-    public void setUmask(Number value) { this.umask = value; }
+    public void setUmask(Number value) { this.umask = value; __aspirePresentFields.add("umask"); }
 
     @SuppressWarnings("unchecked")
     public static ContainerFilesOptions fromMap(Map<String, Object> map) {
         var value = new ContainerFilesOptions();
-        var defaultOwnerValue = map.get("defaultOwner");
-        value.setDefaultOwner(defaultOwnerValue == null ? null : ((Number) defaultOwnerValue).doubleValue());
-        var defaultGroupValue = map.get("defaultGroup");
-        value.setDefaultGroup(defaultGroupValue == null ? null : ((Number) defaultGroupValue).doubleValue());
-        var umaskValue = map.get("umask");
-        value.setUmask(umaskValue == null ? null : ((Number) umaskValue).doubleValue());
+        if (map.containsKey("defaultOwner")) {
+            var defaultOwnerValue = map.get("defaultOwner");
+            value.setDefaultOwner(defaultOwnerValue == null ? null : ((Number) defaultOwnerValue).doubleValue());
+        }
+        if (map.containsKey("defaultGroup")) {
+            var defaultGroupValue = map.get("defaultGroup");
+            value.setDefaultGroup(defaultGroupValue == null ? null : ((Number) defaultGroupValue).doubleValue());
+        }
+        if (map.containsKey("umask")) {
+            var umaskValue = map.get("umask");
+            value.setUmask(umaskValue == null ? null : ((Number) umaskValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("defaultOwner", AspireClient.serializeValue(defaultOwner));
-        map.put("defaultGroup", AspireClient.serializeValue(defaultGroup));
-        map.put("umask", AspireClient.serializeValue(umask));
+        if (__aspirePresentFields.contains("defaultOwner")) {
+            map.put("defaultOwner", AspireClient.serializeValue(defaultOwner));
+        }
+        if (__aspirePresentFields.contains("defaultGroup")) {
+            map.put("defaultGroup", AspireClient.serializeValue(defaultGroup));
+        }
+        if (__aspirePresentFields.contains("umask")) {
+            map.put("umask", AspireClient.serializeValue(umask));
+        }
         return map;
     }
 }
@@ -8707,6 +8843,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** CreateBuilderOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -8719,56 +8856,89 @@ public class CreateBuilderOptions implements JsonSerializable {
     private String dashboardApplicationName;
     private boolean allowUnsecuredTransport;
     private boolean enableResourceLogging;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String[] getArgs() { return args; }
-    public void setArgs(String[] value) { this.args = value; }
+    public void setArgs(String[] value) { this.args = value; __aspirePresentFields.add("args"); }
     public String getProjectDirectory() { return projectDirectory; }
-    public void setProjectDirectory(String value) { this.projectDirectory = value; }
+    public void setProjectDirectory(String value) { this.projectDirectory = value; __aspirePresentFields.add("projectDirectory"); }
     public String getAppHostFilePath() { return appHostFilePath; }
-    public void setAppHostFilePath(String value) { this.appHostFilePath = value; }
+    public void setAppHostFilePath(String value) { this.appHostFilePath = value; __aspirePresentFields.add("appHostFilePath"); }
     public String getContainerRegistryOverride() { return containerRegistryOverride; }
-    public void setContainerRegistryOverride(String value) { this.containerRegistryOverride = value; }
+    public void setContainerRegistryOverride(String value) { this.containerRegistryOverride = value; __aspirePresentFields.add("containerRegistryOverride"); }
     public boolean getDisableDashboard() { return disableDashboard; }
-    public void setDisableDashboard(boolean value) { this.disableDashboard = value; }
+    public void setDisableDashboard(boolean value) { this.disableDashboard = value; __aspirePresentFields.add("disableDashboard"); }
     public String getDashboardApplicationName() { return dashboardApplicationName; }
-    public void setDashboardApplicationName(String value) { this.dashboardApplicationName = value; }
+    public void setDashboardApplicationName(String value) { this.dashboardApplicationName = value; __aspirePresentFields.add("dashboardApplicationName"); }
     public boolean getAllowUnsecuredTransport() { return allowUnsecuredTransport; }
-    public void setAllowUnsecuredTransport(boolean value) { this.allowUnsecuredTransport = value; }
+    public void setAllowUnsecuredTransport(boolean value) { this.allowUnsecuredTransport = value; __aspirePresentFields.add("allowUnsecuredTransport"); }
     public boolean getEnableResourceLogging() { return enableResourceLogging; }
-    public void setEnableResourceLogging(boolean value) { this.enableResourceLogging = value; }
+    public void setEnableResourceLogging(boolean value) { this.enableResourceLogging = value; __aspirePresentFields.add("enableResourceLogging"); }
 
     @SuppressWarnings("unchecked")
     public static CreateBuilderOptions fromMap(Map<String, Object> map) {
         var value = new CreateBuilderOptions();
-        var argsValue = map.get("args");
-        value.setArgs(argsValue == null ? null : (String[]) AspireClient.convertArray(argsValue, String[].class.getComponentType(), item0 -> (String) item0));
-        var projectDirectoryValue = map.get("projectDirectory");
-        value.setProjectDirectory(projectDirectoryValue == null ? null : (String) projectDirectoryValue);
-        var appHostFilePathValue = map.get("appHostFilePath");
-        value.setAppHostFilePath(appHostFilePathValue == null ? null : (String) appHostFilePathValue);
-        var containerRegistryOverrideValue = map.get("containerRegistryOverride");
-        value.setContainerRegistryOverride(containerRegistryOverrideValue == null ? null : (String) containerRegistryOverrideValue);
-        var disableDashboardValue = map.get("disableDashboard");
-        value.setDisableDashboard((Boolean) disableDashboardValue);
-        var dashboardApplicationNameValue = map.get("dashboardApplicationName");
-        value.setDashboardApplicationName(dashboardApplicationNameValue == null ? null : (String) dashboardApplicationNameValue);
-        var allowUnsecuredTransportValue = map.get("allowUnsecuredTransport");
-        value.setAllowUnsecuredTransport((Boolean) allowUnsecuredTransportValue);
-        var enableResourceLoggingValue = map.get("enableResourceLogging");
-        value.setEnableResourceLogging((Boolean) enableResourceLoggingValue);
+        if (map.containsKey("args")) {
+            var argsValue = map.get("args");
+            value.setArgs(argsValue == null ? null : (String[]) AspireClient.convertArray(argsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        }
+        if (map.containsKey("projectDirectory")) {
+            var projectDirectoryValue = map.get("projectDirectory");
+            value.setProjectDirectory(projectDirectoryValue == null ? null : (String) projectDirectoryValue);
+        }
+        if (map.containsKey("appHostFilePath")) {
+            var appHostFilePathValue = map.get("appHostFilePath");
+            value.setAppHostFilePath(appHostFilePathValue == null ? null : (String) appHostFilePathValue);
+        }
+        if (map.containsKey("containerRegistryOverride")) {
+            var containerRegistryOverrideValue = map.get("containerRegistryOverride");
+            value.setContainerRegistryOverride(containerRegistryOverrideValue == null ? null : (String) containerRegistryOverrideValue);
+        }
+        if (map.containsKey("disableDashboard")) {
+            var disableDashboardValue = map.get("disableDashboard");
+            value.setDisableDashboard((Boolean) disableDashboardValue);
+        }
+        if (map.containsKey("dashboardApplicationName")) {
+            var dashboardApplicationNameValue = map.get("dashboardApplicationName");
+            value.setDashboardApplicationName(dashboardApplicationNameValue == null ? null : (String) dashboardApplicationNameValue);
+        }
+        if (map.containsKey("allowUnsecuredTransport")) {
+            var allowUnsecuredTransportValue = map.get("allowUnsecuredTransport");
+            value.setAllowUnsecuredTransport((Boolean) allowUnsecuredTransportValue);
+        }
+        if (map.containsKey("enableResourceLogging")) {
+            var enableResourceLoggingValue = map.get("enableResourceLogging");
+            value.setEnableResourceLogging((Boolean) enableResourceLoggingValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("args", AspireClient.serializeValue(args));
-        map.put("projectDirectory", AspireClient.serializeValue(projectDirectory));
-        map.put("appHostFilePath", AspireClient.serializeValue(appHostFilePath));
-        map.put("containerRegistryOverride", AspireClient.serializeValue(containerRegistryOverride));
-        map.put("disableDashboard", AspireClient.serializeValue(disableDashboard));
-        map.put("dashboardApplicationName", AspireClient.serializeValue(dashboardApplicationName));
-        map.put("allowUnsecuredTransport", AspireClient.serializeValue(allowUnsecuredTransport));
-        map.put("enableResourceLogging", AspireClient.serializeValue(enableResourceLogging));
+        if (__aspirePresentFields.contains("args")) {
+            map.put("args", AspireClient.serializeValue(args));
+        }
+        if (__aspirePresentFields.contains("projectDirectory")) {
+            map.put("projectDirectory", AspireClient.serializeValue(projectDirectory));
+        }
+        if (__aspirePresentFields.contains("appHostFilePath")) {
+            map.put("appHostFilePath", AspireClient.serializeValue(appHostFilePath));
+        }
+        if (__aspirePresentFields.contains("containerRegistryOverride")) {
+            map.put("containerRegistryOverride", AspireClient.serializeValue(containerRegistryOverride));
+        }
+        if (__aspirePresentFields.contains("disableDashboard")) {
+            map.put("disableDashboard", AspireClient.serializeValue(disableDashboard));
+        }
+        if (__aspirePresentFields.contains("dashboardApplicationName")) {
+            map.put("dashboardApplicationName", AspireClient.serializeValue(dashboardApplicationName));
+        }
+        if (__aspirePresentFields.contains("allowUnsecuredTransport")) {
+            map.put("allowUnsecuredTransport", AspireClient.serializeValue(allowUnsecuredTransport));
+        }
+        if (__aspirePresentFields.contains("enableResourceLogging")) {
+            map.put("enableResourceLogging", AspireClient.serializeValue(enableResourceLogging));
+        }
         return map;
     }
 }
@@ -8943,6 +9113,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** CreateInteractionInputOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -8959,76 +9130,125 @@ public class CreateInteractionInputOptions implements JsonSerializable {
     private Number maxFileSize;
     private Boolean allowMultipleFiles;
     private String fileFilter;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getLabel() { return label; }
-    public void setLabel(String value) { this.label = value; }
+    public void setLabel(String value) { this.label = value; __aspirePresentFields.add("label"); }
     public String getDescription() { return description; }
-    public void setDescription(String value) { this.description = value; }
+    public void setDescription(String value) { this.description = value; __aspirePresentFields.add("description"); }
     public Boolean getEnableDescriptionMarkdown() { return enableDescriptionMarkdown; }
-    public void setEnableDescriptionMarkdown(Boolean value) { this.enableDescriptionMarkdown = value; }
+    public void setEnableDescriptionMarkdown(Boolean value) { this.enableDescriptionMarkdown = value; __aspirePresentFields.add("enableDescriptionMarkdown"); }
     public Boolean getRequired() { return required; }
-    public void setRequired(Boolean value) { this.required = value; }
+    public void setRequired(Boolean value) { this.required = value; __aspirePresentFields.add("required"); }
     public String getPlaceholder() { return placeholder; }
-    public void setPlaceholder(String value) { this.placeholder = value; }
+    public void setPlaceholder(String value) { this.placeholder = value; __aspirePresentFields.add("placeholder"); }
     public String getValue() { return value; }
-    public void setValue(String value) { this.value = value; }
+    public void setValue(String value) { this.value = value; __aspirePresentFields.add("value"); }
     public Boolean getAllowCustomChoice() { return allowCustomChoice; }
-    public void setAllowCustomChoice(Boolean value) { this.allowCustomChoice = value; }
+    public void setAllowCustomChoice(Boolean value) { this.allowCustomChoice = value; __aspirePresentFields.add("allowCustomChoice"); }
     public Boolean getDisabled() { return disabled; }
-    public void setDisabled(Boolean value) { this.disabled = value; }
+    public void setDisabled(Boolean value) { this.disabled = value; __aspirePresentFields.add("disabled"); }
     public Number getMaxLength() { return maxLength; }
-    public void setMaxLength(Number value) { this.maxLength = value; }
+    public void setMaxLength(Number value) { this.maxLength = value; __aspirePresentFields.add("maxLength"); }
     public Number getMaxFileSize() { return maxFileSize; }
-    public void setMaxFileSize(Number value) { this.maxFileSize = value; }
+    public void setMaxFileSize(Number value) { this.maxFileSize = value; __aspirePresentFields.add("maxFileSize"); }
     public Boolean getAllowMultipleFiles() { return allowMultipleFiles; }
-    public void setAllowMultipleFiles(Boolean value) { this.allowMultipleFiles = value; }
+    public void setAllowMultipleFiles(Boolean value) { this.allowMultipleFiles = value; __aspirePresentFields.add("allowMultipleFiles"); }
     public String getFileFilter() { return fileFilter; }
-    public void setFileFilter(String value) { this.fileFilter = value; }
+    public void setFileFilter(String value) { this.fileFilter = value; __aspirePresentFields.add("fileFilter"); }
 
     @SuppressWarnings("unchecked")
     public static CreateInteractionInputOptions fromMap(Map<String, Object> map) {
         var value = new CreateInteractionInputOptions();
-        var labelValue = map.get("label");
-        value.setLabel(labelValue == null ? null : (String) labelValue);
-        var descriptionValue = map.get("description");
-        value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
-        var enableDescriptionMarkdownValue = map.get("enableDescriptionMarkdown");
-        value.setEnableDescriptionMarkdown(enableDescriptionMarkdownValue == null ? null : (Boolean) enableDescriptionMarkdownValue);
-        var requiredValue = map.get("required");
-        value.setRequired(requiredValue == null ? null : (Boolean) requiredValue);
-        var placeholderValue = map.get("placeholder");
-        value.setPlaceholder(placeholderValue == null ? null : (String) placeholderValue);
-        var valueValue = map.get("value");
-        value.setValue(valueValue == null ? null : (String) valueValue);
-        var allowCustomChoiceValue = map.get("allowCustomChoice");
-        value.setAllowCustomChoice(allowCustomChoiceValue == null ? null : (Boolean) allowCustomChoiceValue);
-        var disabledValue = map.get("disabled");
-        value.setDisabled(disabledValue == null ? null : (Boolean) disabledValue);
-        var maxLengthValue = map.get("maxLength");
-        value.setMaxLength(maxLengthValue == null ? null : ((Number) maxLengthValue).doubleValue());
-        var maxFileSizeValue = map.get("maxFileSize");
-        value.setMaxFileSize(maxFileSizeValue == null ? null : ((Number) maxFileSizeValue).doubleValue());
-        var allowMultipleFilesValue = map.get("allowMultipleFiles");
-        value.setAllowMultipleFiles(allowMultipleFilesValue == null ? null : (Boolean) allowMultipleFilesValue);
-        var fileFilterValue = map.get("fileFilter");
-        value.setFileFilter(fileFilterValue == null ? null : (String) fileFilterValue);
+        if (map.containsKey("label")) {
+            var labelValue = map.get("label");
+            value.setLabel(labelValue == null ? null : (String) labelValue);
+        }
+        if (map.containsKey("description")) {
+            var descriptionValue = map.get("description");
+            value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
+        }
+        if (map.containsKey("enableDescriptionMarkdown")) {
+            var enableDescriptionMarkdownValue = map.get("enableDescriptionMarkdown");
+            value.setEnableDescriptionMarkdown(enableDescriptionMarkdownValue == null ? null : (Boolean) enableDescriptionMarkdownValue);
+        }
+        if (map.containsKey("required")) {
+            var requiredValue = map.get("required");
+            value.setRequired(requiredValue == null ? null : (Boolean) requiredValue);
+        }
+        if (map.containsKey("placeholder")) {
+            var placeholderValue = map.get("placeholder");
+            value.setPlaceholder(placeholderValue == null ? null : (String) placeholderValue);
+        }
+        if (map.containsKey("value")) {
+            var valueValue = map.get("value");
+            value.setValue(valueValue == null ? null : (String) valueValue);
+        }
+        if (map.containsKey("allowCustomChoice")) {
+            var allowCustomChoiceValue = map.get("allowCustomChoice");
+            value.setAllowCustomChoice(allowCustomChoiceValue == null ? null : (Boolean) allowCustomChoiceValue);
+        }
+        if (map.containsKey("disabled")) {
+            var disabledValue = map.get("disabled");
+            value.setDisabled(disabledValue == null ? null : (Boolean) disabledValue);
+        }
+        if (map.containsKey("maxLength")) {
+            var maxLengthValue = map.get("maxLength");
+            value.setMaxLength(maxLengthValue == null ? null : ((Number) maxLengthValue).doubleValue());
+        }
+        if (map.containsKey("maxFileSize")) {
+            var maxFileSizeValue = map.get("maxFileSize");
+            value.setMaxFileSize(maxFileSizeValue == null ? null : ((Number) maxFileSizeValue).doubleValue());
+        }
+        if (map.containsKey("allowMultipleFiles")) {
+            var allowMultipleFilesValue = map.get("allowMultipleFiles");
+            value.setAllowMultipleFiles(allowMultipleFilesValue == null ? null : (Boolean) allowMultipleFilesValue);
+        }
+        if (map.containsKey("fileFilter")) {
+            var fileFilterValue = map.get("fileFilter");
+            value.setFileFilter(fileFilterValue == null ? null : (String) fileFilterValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("label", AspireClient.serializeValue(label));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
-        map.put("required", AspireClient.serializeValue(required));
-        map.put("placeholder", AspireClient.serializeValue(placeholder));
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
-        map.put("disabled", AspireClient.serializeValue(disabled));
-        map.put("maxLength", AspireClient.serializeValue(maxLength));
-        map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
-        map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
-        map.put("fileFilter", AspireClient.serializeValue(fileFilter));
+        if (__aspirePresentFields.contains("label")) {
+            map.put("label", AspireClient.serializeValue(label));
+        }
+        if (__aspirePresentFields.contains("description")) {
+            map.put("description", AspireClient.serializeValue(description));
+        }
+        if (__aspirePresentFields.contains("enableDescriptionMarkdown")) {
+            map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
+        }
+        if (__aspirePresentFields.contains("required")) {
+            map.put("required", AspireClient.serializeValue(required));
+        }
+        if (__aspirePresentFields.contains("placeholder")) {
+            map.put("placeholder", AspireClient.serializeValue(placeholder));
+        }
+        if (__aspirePresentFields.contains("value")) {
+            map.put("value", AspireClient.serializeValue(value));
+        }
+        if (__aspirePresentFields.contains("allowCustomChoice")) {
+            map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
+        }
+        if (__aspirePresentFields.contains("disabled")) {
+            map.put("disabled", AspireClient.serializeValue(disabled));
+        }
+        if (__aspirePresentFields.contains("maxLength")) {
+            map.put("maxLength", AspireClient.serializeValue(maxLength));
+        }
+        if (__aspirePresentFields.contains("maxFileSize")) {
+            map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
+        }
+        if (__aspirePresentFields.contains("allowMultipleFiles")) {
+            map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
+        }
+        if (__aspirePresentFields.contains("fileFilter")) {
+            map.put("fileFilter", AspireClient.serializeValue(fileFilter));
+        }
         return map;
     }
 }
@@ -11538,32 +11758,42 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** DynamicLoadingOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class DynamicLoadingOptions implements JsonSerializable {
     private Boolean alwaysLoadOnStart;
     private String[] dependsOnInputs;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public Boolean getAlwaysLoadOnStart() { return alwaysLoadOnStart; }
-    public void setAlwaysLoadOnStart(Boolean value) { this.alwaysLoadOnStart = value; }
+    public void setAlwaysLoadOnStart(Boolean value) { this.alwaysLoadOnStart = value; __aspirePresentFields.add("alwaysLoadOnStart"); }
     public String[] getDependsOnInputs() { return dependsOnInputs; }
-    public void setDependsOnInputs(String[] value) { this.dependsOnInputs = value; }
+    public void setDependsOnInputs(String[] value) { this.dependsOnInputs = value; __aspirePresentFields.add("dependsOnInputs"); }
 
     @SuppressWarnings("unchecked")
     public static DynamicLoadingOptions fromMap(Map<String, Object> map) {
         var value = new DynamicLoadingOptions();
-        var alwaysLoadOnStartValue = map.get("alwaysLoadOnStart");
-        value.setAlwaysLoadOnStart(alwaysLoadOnStartValue == null ? null : (Boolean) alwaysLoadOnStartValue);
-        var dependsOnInputsValue = map.get("dependsOnInputs");
-        value.setDependsOnInputs(dependsOnInputsValue == null ? null : (String[]) AspireClient.convertArray(dependsOnInputsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        if (map.containsKey("alwaysLoadOnStart")) {
+            var alwaysLoadOnStartValue = map.get("alwaysLoadOnStart");
+            value.setAlwaysLoadOnStart(alwaysLoadOnStartValue == null ? null : (Boolean) alwaysLoadOnStartValue);
+        }
+        if (map.containsKey("dependsOnInputs")) {
+            var dependsOnInputsValue = map.get("dependsOnInputs");
+            value.setDependsOnInputs(dependsOnInputsValue == null ? null : (String[]) AspireClient.convertArray(dependsOnInputsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("alwaysLoadOnStart", AspireClient.serializeValue(alwaysLoadOnStart));
-        map.put("dependsOnInputs", AspireClient.serializeValue(dependsOnInputs));
+        if (__aspirePresentFields.contains("alwaysLoadOnStart")) {
+            map.put("alwaysLoadOnStart", AspireClient.serializeValue(alwaysLoadOnStart));
+        }
+        if (__aspirePresentFields.contains("dependsOnInputs")) {
+            map.put("dependsOnInputs", AspireClient.serializeValue(dependsOnInputs));
+        }
         return map;
     }
 }
@@ -14194,6 +14424,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ExecuteCommandResult DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -14203,41 +14434,62 @@ public class ExecuteCommandResult implements JsonSerializable {
     private String errorMessage;
     private String message;
     private CommandResultData data;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public boolean getSuccess() { return success; }
-    public void setSuccess(boolean value) { this.success = value; }
+    public void setSuccess(boolean value) { this.success = value; __aspirePresentFields.add("success"); }
     public Boolean getCanceled() { return canceled; }
-    public void setCanceled(Boolean value) { this.canceled = value; }
+    public void setCanceled(Boolean value) { this.canceled = value; __aspirePresentFields.add("canceled"); }
     public String getErrorMessage() { return errorMessage; }
-    public void setErrorMessage(String value) { this.errorMessage = value; }
+    public void setErrorMessage(String value) { this.errorMessage = value; __aspirePresentFields.add("errorMessage"); }
     public String getMessage() { return message; }
-    public void setMessage(String value) { this.message = value; }
+    public void setMessage(String value) { this.message = value; __aspirePresentFields.add("message"); }
     public CommandResultData getData() { return data; }
-    public void setData(CommandResultData value) { this.data = value; }
+    public void setData(CommandResultData value) { this.data = value; __aspirePresentFields.add("data"); }
 
     @SuppressWarnings("unchecked")
     public static ExecuteCommandResult fromMap(Map<String, Object> map) {
         var value = new ExecuteCommandResult();
-        var successValue = map.get("success");
-        value.setSuccess((Boolean) successValue);
-        var canceledValue = map.get("canceled");
-        value.setCanceled(canceledValue == null ? null : (Boolean) canceledValue);
-        var errorMessageValue = map.get("errorMessage");
-        value.setErrorMessage(errorMessageValue == null ? null : (String) errorMessageValue);
-        var messageValue = map.get("message");
-        value.setMessage(messageValue == null ? null : (String) messageValue);
-        var dataValue = map.get("data");
-        value.setData(dataValue == null ? null : CommandResultData.fromMap((Map<String, Object>) dataValue));
+        if (map.containsKey("success")) {
+            var successValue = map.get("success");
+            value.setSuccess((Boolean) successValue);
+        }
+        if (map.containsKey("canceled")) {
+            var canceledValue = map.get("canceled");
+            value.setCanceled(canceledValue == null ? null : (Boolean) canceledValue);
+        }
+        if (map.containsKey("errorMessage")) {
+            var errorMessageValue = map.get("errorMessage");
+            value.setErrorMessage(errorMessageValue == null ? null : (String) errorMessageValue);
+        }
+        if (map.containsKey("message")) {
+            var messageValue = map.get("message");
+            value.setMessage(messageValue == null ? null : (String) messageValue);
+        }
+        if (map.containsKey("data")) {
+            var dataValue = map.get("data");
+            value.setData(dataValue == null ? null : CommandResultData.fromMap((Map<String, Object>) dataValue));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("success", AspireClient.serializeValue(success));
-        map.put("canceled", AspireClient.serializeValue(canceled));
-        map.put("errorMessage", AspireClient.serializeValue(errorMessage));
-        map.put("message", AspireClient.serializeValue(message));
-        map.put("data", AspireClient.serializeValue(data));
+        if (__aspirePresentFields.contains("success")) {
+            map.put("success", AspireClient.serializeValue(success));
+        }
+        if (__aspirePresentFields.contains("canceled")) {
+            map.put("canceled", AspireClient.serializeValue(canceled));
+        }
+        if (__aspirePresentFields.contains("errorMessage")) {
+            map.put("errorMessage", AspireClient.serializeValue(errorMessage));
+        }
+        if (__aspirePresentFields.contains("message")) {
+            map.put("message", AspireClient.serializeValue(message));
+        }
+        if (__aspirePresentFields.contains("data")) {
+            map.put("data", AspireClient.serializeValue(data));
+        }
         return map;
     }
 }
@@ -15264,6 +15516,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** GenerateParameterDefault DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -15277,61 +15530,98 @@ public class GenerateParameterDefault implements JsonSerializable {
     private double minUpper;
     private double minNumeric;
     private double minSpecial;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public double getMinLength() { return minLength; }
-    public void setMinLength(double value) { this.minLength = value; }
+    public void setMinLength(double value) { this.minLength = value; __aspirePresentFields.add("minLength"); }
     public boolean getLower() { return lower; }
-    public void setLower(boolean value) { this.lower = value; }
+    public void setLower(boolean value) { this.lower = value; __aspirePresentFields.add("lower"); }
     public boolean getUpper() { return upper; }
-    public void setUpper(boolean value) { this.upper = value; }
+    public void setUpper(boolean value) { this.upper = value; __aspirePresentFields.add("upper"); }
     public boolean getNumeric() { return numeric; }
-    public void setNumeric(boolean value) { this.numeric = value; }
+    public void setNumeric(boolean value) { this.numeric = value; __aspirePresentFields.add("numeric"); }
     public boolean getSpecial() { return special; }
-    public void setSpecial(boolean value) { this.special = value; }
+    public void setSpecial(boolean value) { this.special = value; __aspirePresentFields.add("special"); }
     public double getMinLower() { return minLower; }
-    public void setMinLower(double value) { this.minLower = value; }
+    public void setMinLower(double value) { this.minLower = value; __aspirePresentFields.add("minLower"); }
     public double getMinUpper() { return minUpper; }
-    public void setMinUpper(double value) { this.minUpper = value; }
+    public void setMinUpper(double value) { this.minUpper = value; __aspirePresentFields.add("minUpper"); }
     public double getMinNumeric() { return minNumeric; }
-    public void setMinNumeric(double value) { this.minNumeric = value; }
+    public void setMinNumeric(double value) { this.minNumeric = value; __aspirePresentFields.add("minNumeric"); }
     public double getMinSpecial() { return minSpecial; }
-    public void setMinSpecial(double value) { this.minSpecial = value; }
+    public void setMinSpecial(double value) { this.minSpecial = value; __aspirePresentFields.add("minSpecial"); }
 
     @SuppressWarnings("unchecked")
     public static GenerateParameterDefault fromMap(Map<String, Object> map) {
         var value = new GenerateParameterDefault();
-        var minLengthValue = map.get("minLength");
-        value.setMinLength(((Number) minLengthValue).doubleValue());
-        var lowerValue = map.get("lower");
-        value.setLower((Boolean) lowerValue);
-        var upperValue = map.get("upper");
-        value.setUpper((Boolean) upperValue);
-        var numericValue = map.get("numeric");
-        value.setNumeric((Boolean) numericValue);
-        var specialValue = map.get("special");
-        value.setSpecial((Boolean) specialValue);
-        var minLowerValue = map.get("minLower");
-        value.setMinLower(((Number) minLowerValue).doubleValue());
-        var minUpperValue = map.get("minUpper");
-        value.setMinUpper(((Number) minUpperValue).doubleValue());
-        var minNumericValue = map.get("minNumeric");
-        value.setMinNumeric(((Number) minNumericValue).doubleValue());
-        var minSpecialValue = map.get("minSpecial");
-        value.setMinSpecial(((Number) minSpecialValue).doubleValue());
+        if (map.containsKey("minLength")) {
+            var minLengthValue = map.get("minLength");
+            value.setMinLength(((Number) minLengthValue).doubleValue());
+        }
+        if (map.containsKey("lower")) {
+            var lowerValue = map.get("lower");
+            value.setLower((Boolean) lowerValue);
+        }
+        if (map.containsKey("upper")) {
+            var upperValue = map.get("upper");
+            value.setUpper((Boolean) upperValue);
+        }
+        if (map.containsKey("numeric")) {
+            var numericValue = map.get("numeric");
+            value.setNumeric((Boolean) numericValue);
+        }
+        if (map.containsKey("special")) {
+            var specialValue = map.get("special");
+            value.setSpecial((Boolean) specialValue);
+        }
+        if (map.containsKey("minLower")) {
+            var minLowerValue = map.get("minLower");
+            value.setMinLower(((Number) minLowerValue).doubleValue());
+        }
+        if (map.containsKey("minUpper")) {
+            var minUpperValue = map.get("minUpper");
+            value.setMinUpper(((Number) minUpperValue).doubleValue());
+        }
+        if (map.containsKey("minNumeric")) {
+            var minNumericValue = map.get("minNumeric");
+            value.setMinNumeric(((Number) minNumericValue).doubleValue());
+        }
+        if (map.containsKey("minSpecial")) {
+            var minSpecialValue = map.get("minSpecial");
+            value.setMinSpecial(((Number) minSpecialValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("minLength", AspireClient.serializeValue(minLength));
-        map.put("lower", AspireClient.serializeValue(lower));
-        map.put("upper", AspireClient.serializeValue(upper));
-        map.put("numeric", AspireClient.serializeValue(numeric));
-        map.put("special", AspireClient.serializeValue(special));
-        map.put("minLower", AspireClient.serializeValue(minLower));
-        map.put("minUpper", AspireClient.serializeValue(minUpper));
-        map.put("minNumeric", AspireClient.serializeValue(minNumeric));
-        map.put("minSpecial", AspireClient.serializeValue(minSpecial));
+        if (__aspirePresentFields.contains("minLength")) {
+            map.put("minLength", AspireClient.serializeValue(minLength));
+        }
+        if (__aspirePresentFields.contains("lower")) {
+            map.put("lower", AspireClient.serializeValue(lower));
+        }
+        if (__aspirePresentFields.contains("upper")) {
+            map.put("upper", AspireClient.serializeValue(upper));
+        }
+        if (__aspirePresentFields.contains("numeric")) {
+            map.put("numeric", AspireClient.serializeValue(numeric));
+        }
+        if (__aspirePresentFields.contains("special")) {
+            map.put("special", AspireClient.serializeValue(special));
+        }
+        if (__aspirePresentFields.contains("minLower")) {
+            map.put("minLower", AspireClient.serializeValue(minLower));
+        }
+        if (__aspirePresentFields.contains("minUpper")) {
+            map.put("minUpper", AspireClient.serializeValue(minUpper));
+        }
+        if (__aspirePresentFields.contains("minNumeric")) {
+            map.put("minNumeric", AspireClient.serializeValue(minNumeric));
+        }
+        if (__aspirePresentFields.contains("minSpecial")) {
+            map.put("minSpecial", AspireClient.serializeValue(minSpecial));
+        }
         return map;
     }
 }
@@ -15407,6 +15697,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** HealthCheckResult DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -15414,31 +15705,44 @@ public class HealthCheckResult implements JsonSerializable {
     private HealthStatus status;
     private String description;
     private Map<String, String> data;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public HealthStatus getStatus() { return status; }
-    public void setStatus(HealthStatus value) { this.status = value; }
+    public void setStatus(HealthStatus value) { this.status = value; __aspirePresentFields.add("status"); }
     public String getDescription() { return description; }
-    public void setDescription(String value) { this.description = value; }
+    public void setDescription(String value) { this.description = value; __aspirePresentFields.add("description"); }
     public Map<String, String> getData() { return data; }
-    public void setData(Map<String, String> value) { this.data = value; }
+    public void setData(Map<String, String> value) { this.data = value; __aspirePresentFields.add("data"); }
 
     @SuppressWarnings("unchecked")
     public static HealthCheckResult fromMap(Map<String, Object> map) {
         var value = new HealthCheckResult();
-        var statusValue = map.get("status");
-        value.setStatus(HealthStatus.fromValue((String) statusValue));
-        var descriptionValue = map.get("description");
-        value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
-        var dataValue = map.get("data");
-        value.setData(dataValue == null ? null : (Map<String, String>) dataValue);
+        if (map.containsKey("status")) {
+            var statusValue = map.get("status");
+            value.setStatus(HealthStatus.fromValue((String) statusValue));
+        }
+        if (map.containsKey("description")) {
+            var descriptionValue = map.get("description");
+            value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
+        }
+        if (map.containsKey("data")) {
+            var dataValue = map.get("data");
+            value.setData(dataValue == null ? null : (Map<String, String>) dataValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("status", AspireClient.serializeValue(status));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("data", AspireClient.serializeValue(data));
+        if (__aspirePresentFields.contains("status")) {
+            map.put("status", AspireClient.serializeValue(status));
+        }
+        if (__aspirePresentFields.contains("description")) {
+            map.put("description", AspireClient.serializeValue(description));
+        }
+        if (__aspirePresentFields.contains("data")) {
+            map.put("data", AspireClient.serializeValue(data));
+        }
         return map;
     }
 }
@@ -15478,6 +15782,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /** HttpCommandExportOptions DTO. */
@@ -15494,72 +15799,115 @@ public class HttpCommandExportOptions implements JsonSerializable {
     private String methodName;
     private AspireFunc1<HttpCommandPrepareRequestContext, HttpCommandRequestExportData> prepareRequest;
     private HttpCommandResultMode resultMode;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public CommandOptions getCommandOptions() { return commandOptions; }
-    public void setCommandOptions(CommandOptions value) { this.commandOptions = value; }
+    public void setCommandOptions(CommandOptions value) { this.commandOptions = value; __aspirePresentFields.add("commandOptions"); }
     public String getDescription() { return description; }
-    public void setDescription(String value) { this.description = value; }
+    public void setDescription(String value) { this.description = value; __aspirePresentFields.add("description"); }
     public String getConfirmationMessage() { return confirmationMessage; }
-    public void setConfirmationMessage(String value) { this.confirmationMessage = value; }
+    public void setConfirmationMessage(String value) { this.confirmationMessage = value; __aspirePresentFields.add("confirmationMessage"); }
     public String getIconName() { return iconName; }
-    public void setIconName(String value) { this.iconName = value; }
+    public void setIconName(String value) { this.iconName = value; __aspirePresentFields.add("iconName"); }
     public IconVariant getIconVariant() { return iconVariant; }
-    public void setIconVariant(IconVariant value) { this.iconVariant = value; }
+    public void setIconVariant(IconVariant value) { this.iconVariant = value; __aspirePresentFields.add("iconVariant"); }
     public boolean getIsHighlighted() { return isHighlighted; }
-    public void setIsHighlighted(boolean value) { this.isHighlighted = value; }
+    public void setIsHighlighted(boolean value) { this.isHighlighted = value; __aspirePresentFields.add("isHighlighted"); }
     public String getCommandName() { return commandName; }
-    public void setCommandName(String value) { this.commandName = value; }
+    public void setCommandName(String value) { this.commandName = value; __aspirePresentFields.add("commandName"); }
     public String getEndpointName() { return endpointName; }
-    public void setEndpointName(String value) { this.endpointName = value; }
+    public void setEndpointName(String value) { this.endpointName = value; __aspirePresentFields.add("endpointName"); }
     public String getMethodName() { return methodName; }
-    public void setMethodName(String value) { this.methodName = value; }
+    public void setMethodName(String value) { this.methodName = value; __aspirePresentFields.add("methodName"); }
     public AspireFunc1<HttpCommandPrepareRequestContext, HttpCommandRequestExportData> getPrepareRequest() { return prepareRequest; }
-    public void setPrepareRequest(AspireFunc1<HttpCommandPrepareRequestContext, HttpCommandRequestExportData> value) { this.prepareRequest = value; }
+    public void setPrepareRequest(AspireFunc1<HttpCommandPrepareRequestContext, HttpCommandRequestExportData> value) { this.prepareRequest = value; __aspirePresentFields.add("prepareRequest"); }
     public HttpCommandResultMode getResultMode() { return resultMode; }
-    public void setResultMode(HttpCommandResultMode value) { this.resultMode = value; }
+    public void setResultMode(HttpCommandResultMode value) { this.resultMode = value; __aspirePresentFields.add("resultMode"); }
 
     @SuppressWarnings("unchecked")
     public static HttpCommandExportOptions fromMap(Map<String, Object> map) {
         var value = new HttpCommandExportOptions();
-        var commandOptionsValue = map.get("commandOptions");
-        value.setCommandOptions(commandOptionsValue == null ? null : CommandOptions.fromMap((Map<String, Object>) commandOptionsValue));
-        var descriptionValue = map.get("description");
-        value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
-        var confirmationMessageValue = map.get("confirmationMessage");
-        value.setConfirmationMessage(confirmationMessageValue == null ? null : (String) confirmationMessageValue);
-        var iconNameValue = map.get("iconName");
-        value.setIconName(iconNameValue == null ? null : (String) iconNameValue);
-        var iconVariantValue = map.get("iconVariant");
-        value.setIconVariant(iconVariantValue == null ? null : IconVariant.fromValue((String) iconVariantValue));
-        var isHighlightedValue = map.get("isHighlighted");
-        value.setIsHighlighted((Boolean) isHighlightedValue);
-        var commandNameValue = map.get("commandName");
-        value.setCommandName(commandNameValue == null ? null : (String) commandNameValue);
-        var endpointNameValue = map.get("endpointName");
-        value.setEndpointName(endpointNameValue == null ? null : (String) endpointNameValue);
-        var methodNameValue = map.get("methodName");
-        value.setMethodName(methodNameValue == null ? null : (String) methodNameValue);
-        var resultModeValue = map.get("resultMode");
-        value.setResultMode(HttpCommandResultMode.fromValue((String) resultModeValue));
+        if (map.containsKey("commandOptions")) {
+            var commandOptionsValue = map.get("commandOptions");
+            value.setCommandOptions(commandOptionsValue == null ? null : CommandOptions.fromMap((Map<String, Object>) commandOptionsValue));
+        }
+        if (map.containsKey("description")) {
+            var descriptionValue = map.get("description");
+            value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
+        }
+        if (map.containsKey("confirmationMessage")) {
+            var confirmationMessageValue = map.get("confirmationMessage");
+            value.setConfirmationMessage(confirmationMessageValue == null ? null : (String) confirmationMessageValue);
+        }
+        if (map.containsKey("iconName")) {
+            var iconNameValue = map.get("iconName");
+            value.setIconName(iconNameValue == null ? null : (String) iconNameValue);
+        }
+        if (map.containsKey("iconVariant")) {
+            var iconVariantValue = map.get("iconVariant");
+            value.setIconVariant(iconVariantValue == null ? null : IconVariant.fromValue((String) iconVariantValue));
+        }
+        if (map.containsKey("isHighlighted")) {
+            var isHighlightedValue = map.get("isHighlighted");
+            value.setIsHighlighted((Boolean) isHighlightedValue);
+        }
+        if (map.containsKey("commandName")) {
+            var commandNameValue = map.get("commandName");
+            value.setCommandName(commandNameValue == null ? null : (String) commandNameValue);
+        }
+        if (map.containsKey("endpointName")) {
+            var endpointNameValue = map.get("endpointName");
+            value.setEndpointName(endpointNameValue == null ? null : (String) endpointNameValue);
+        }
+        if (map.containsKey("methodName")) {
+            var methodNameValue = map.get("methodName");
+            value.setMethodName(methodNameValue == null ? null : (String) methodNameValue);
+        }
+        if (map.containsKey("resultMode")) {
+            var resultModeValue = map.get("resultMode");
+            value.setResultMode(HttpCommandResultMode.fromValue((String) resultModeValue));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("commandOptions", AspireClient.serializeValue(commandOptions));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
-        map.put("iconName", AspireClient.serializeValue(iconName));
-        map.put("iconVariant", AspireClient.serializeValue(iconVariant));
-        map.put("isHighlighted", AspireClient.serializeValue(isHighlighted));
-        map.put("commandName", AspireClient.serializeValue(commandName));
-        map.put("endpointName", AspireClient.serializeValue(endpointName));
-        map.put("methodName", AspireClient.serializeValue(methodName));
-        map.put("prepareRequest", prepareRequest == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
-            var arg = (HttpCommandPrepareRequestContext) transportArg;
-            return AspireClient.awaitValue(prepareRequest.invoke(arg));
-        }));
-        map.put("resultMode", AspireClient.serializeValue(resultMode));
+        if (__aspirePresentFields.contains("commandOptions")) {
+            map.put("commandOptions", AspireClient.serializeValue(commandOptions));
+        }
+        if (__aspirePresentFields.contains("description")) {
+            map.put("description", AspireClient.serializeValue(description));
+        }
+        if (__aspirePresentFields.contains("confirmationMessage")) {
+            map.put("confirmationMessage", AspireClient.serializeValue(confirmationMessage));
+        }
+        if (__aspirePresentFields.contains("iconName")) {
+            map.put("iconName", AspireClient.serializeValue(iconName));
+        }
+        if (__aspirePresentFields.contains("iconVariant")) {
+            map.put("iconVariant", AspireClient.serializeValue(iconVariant));
+        }
+        if (__aspirePresentFields.contains("isHighlighted")) {
+            map.put("isHighlighted", AspireClient.serializeValue(isHighlighted));
+        }
+        if (__aspirePresentFields.contains("commandName")) {
+            map.put("commandName", AspireClient.serializeValue(commandName));
+        }
+        if (__aspirePresentFields.contains("endpointName")) {
+            map.put("endpointName", AspireClient.serializeValue(endpointName));
+        }
+        if (__aspirePresentFields.contains("methodName")) {
+            map.put("methodName", AspireClient.serializeValue(methodName));
+        }
+        if (__aspirePresentFields.contains("prepareRequest")) {
+            map.put("prepareRequest", prepareRequest == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+                var arg = (HttpCommandPrepareRequestContext) transportArg;
+                return AspireClient.awaitValue(prepareRequest.invoke(arg));
+            }));
+        }
+        if (__aspirePresentFields.contains("resultMode")) {
+            map.put("resultMode", AspireClient.serializeValue(resultMode));
+        }
         return map;
     }
 }
@@ -15620,6 +15968,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** HttpCommandRequestExportData DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -15628,36 +15977,53 @@ public class HttpCommandRequestExportData implements JsonSerializable {
     private Map<String, String> headers;
     private String content;
     private String contentType;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getMethodName() { return methodName; }
-    public void setMethodName(String value) { this.methodName = value; }
+    public void setMethodName(String value) { this.methodName = value; __aspirePresentFields.add("methodName"); }
     public Map<String, String> getHeaders() { return headers; }
-    public void setHeaders(Map<String, String> value) { this.headers = value; }
+    public void setHeaders(Map<String, String> value) { this.headers = value; __aspirePresentFields.add("headers"); }
     public String getContent() { return content; }
-    public void setContent(String value) { this.content = value; }
+    public void setContent(String value) { this.content = value; __aspirePresentFields.add("content"); }
     public String getContentType() { return contentType; }
-    public void setContentType(String value) { this.contentType = value; }
+    public void setContentType(String value) { this.contentType = value; __aspirePresentFields.add("contentType"); }
 
     @SuppressWarnings("unchecked")
     public static HttpCommandRequestExportData fromMap(Map<String, Object> map) {
         var value = new HttpCommandRequestExportData();
-        var methodNameValue = map.get("methodName");
-        value.setMethodName(methodNameValue == null ? null : (String) methodNameValue);
-        var headersValue = map.get("headers");
-        value.setHeaders(headersValue == null ? null : (Map<String, String>) headersValue);
-        var contentValue = map.get("content");
-        value.setContent(contentValue == null ? null : (String) contentValue);
-        var contentTypeValue = map.get("contentType");
-        value.setContentType(contentTypeValue == null ? null : (String) contentTypeValue);
+        if (map.containsKey("methodName")) {
+            var methodNameValue = map.get("methodName");
+            value.setMethodName(methodNameValue == null ? null : (String) methodNameValue);
+        }
+        if (map.containsKey("headers")) {
+            var headersValue = map.get("headers");
+            value.setHeaders(headersValue == null ? null : (Map<String, String>) headersValue);
+        }
+        if (map.containsKey("content")) {
+            var contentValue = map.get("content");
+            value.setContent(contentValue == null ? null : (String) contentValue);
+        }
+        if (map.containsKey("contentType")) {
+            var contentTypeValue = map.get("contentType");
+            value.setContentType(contentTypeValue == null ? null : (String) contentTypeValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("methodName", AspireClient.serializeValue(methodName));
-        map.put("headers", AspireClient.serializeValue(headers));
-        map.put("content", AspireClient.serializeValue(content));
-        map.put("contentType", AspireClient.serializeValue(contentType));
+        if (__aspirePresentFields.contains("methodName")) {
+            map.put("methodName", AspireClient.serializeValue(methodName));
+        }
+        if (__aspirePresentFields.contains("headers")) {
+            map.put("headers", AspireClient.serializeValue(headers));
+        }
+        if (__aspirePresentFields.contains("content")) {
+            map.put("content", AspireClient.serializeValue(content));
+        }
+        if (__aspirePresentFields.contains("contentType")) {
+            map.put("contentType", AspireClient.serializeValue(contentType));
+        }
         return map;
     }
 }
@@ -15787,6 +16153,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** HttpsCertificateExecutionConfigurationContext DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -15795,36 +16162,53 @@ public class HttpsCertificateExecutionConfigurationContext implements JsonSerial
     private ReferenceExpression keyPath;
     private ReferenceExpression certificateWithKeyPath;
     private ReferenceExpression pfxPath;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public ReferenceExpression getCertificatePath() { return certificatePath; }
-    public void setCertificatePath(ReferenceExpression value) { this.certificatePath = value; }
+    public void setCertificatePath(ReferenceExpression value) { this.certificatePath = value; __aspirePresentFields.add("certificatePath"); }
     public ReferenceExpression getKeyPath() { return keyPath; }
-    public void setKeyPath(ReferenceExpression value) { this.keyPath = value; }
+    public void setKeyPath(ReferenceExpression value) { this.keyPath = value; __aspirePresentFields.add("keyPath"); }
     public ReferenceExpression getCertificateWithKeyPath() { return certificateWithKeyPath; }
-    public void setCertificateWithKeyPath(ReferenceExpression value) { this.certificateWithKeyPath = value; }
+    public void setCertificateWithKeyPath(ReferenceExpression value) { this.certificateWithKeyPath = value; __aspirePresentFields.add("certificateWithKeyPath"); }
     public ReferenceExpression getPfxPath() { return pfxPath; }
-    public void setPfxPath(ReferenceExpression value) { this.pfxPath = value; }
+    public void setPfxPath(ReferenceExpression value) { this.pfxPath = value; __aspirePresentFields.add("pfxPath"); }
 
     @SuppressWarnings("unchecked")
     public static HttpsCertificateExecutionConfigurationContext fromMap(Map<String, Object> map) {
         var value = new HttpsCertificateExecutionConfigurationContext();
-        var certificatePathValue = map.get("certificatePath");
-        value.setCertificatePath((ReferenceExpression) certificatePathValue);
-        var keyPathValue = map.get("keyPath");
-        value.setKeyPath((ReferenceExpression) keyPathValue);
-        var certificateWithKeyPathValue = map.get("certificateWithKeyPath");
-        value.setCertificateWithKeyPath((ReferenceExpression) certificateWithKeyPathValue);
-        var pfxPathValue = map.get("pfxPath");
-        value.setPfxPath((ReferenceExpression) pfxPathValue);
+        if (map.containsKey("certificatePath")) {
+            var certificatePathValue = map.get("certificatePath");
+            value.setCertificatePath((ReferenceExpression) certificatePathValue);
+        }
+        if (map.containsKey("keyPath")) {
+            var keyPathValue = map.get("keyPath");
+            value.setKeyPath((ReferenceExpression) keyPathValue);
+        }
+        if (map.containsKey("certificateWithKeyPath")) {
+            var certificateWithKeyPathValue = map.get("certificateWithKeyPath");
+            value.setCertificateWithKeyPath((ReferenceExpression) certificateWithKeyPathValue);
+        }
+        if (map.containsKey("pfxPath")) {
+            var pfxPathValue = map.get("pfxPath");
+            value.setPfxPath((ReferenceExpression) pfxPathValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("certificatePath", AspireClient.serializeValue(certificatePath));
-        map.put("keyPath", AspireClient.serializeValue(keyPath));
-        map.put("certificateWithKeyPath", AspireClient.serializeValue(certificateWithKeyPath));
-        map.put("pfxPath", AspireClient.serializeValue(pfxPath));
+        if (__aspirePresentFields.contains("certificatePath")) {
+            map.put("certificatePath", AspireClient.serializeValue(certificatePath));
+        }
+        if (__aspirePresentFields.contains("keyPath")) {
+            map.put("keyPath", AspireClient.serializeValue(keyPath));
+        }
+        if (__aspirePresentFields.contains("certificateWithKeyPath")) {
+            map.put("certificateWithKeyPath", AspireClient.serializeValue(certificateWithKeyPath));
+        }
+        if (__aspirePresentFields.contains("pfxPath")) {
+            map.put("pfxPath", AspireClient.serializeValue(pfxPath));
+        }
         return map;
     }
 }
@@ -15836,6 +16220,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** HttpsCertificateExecutionConfigurationExportData DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -15848,56 +16233,89 @@ public class HttpsCertificateExecutionConfigurationExportData implements JsonSer
     private boolean isCertificateWithKeyPathReferenced;
     private boolean isPfxPathReferenced;
     private String password;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getSubject() { return subject; }
-    public void setSubject(String value) { this.subject = value; }
+    public void setSubject(String value) { this.subject = value; __aspirePresentFields.add("subject"); }
     public String getThumbprint() { return thumbprint; }
-    public void setThumbprint(String value) { this.thumbprint = value; }
+    public void setThumbprint(String value) { this.thumbprint = value; __aspirePresentFields.add("thumbprint"); }
     public String getKeyPathExpression() { return keyPathExpression; }
-    public void setKeyPathExpression(String value) { this.keyPathExpression = value; }
+    public void setKeyPathExpression(String value) { this.keyPathExpression = value; __aspirePresentFields.add("keyPathExpression"); }
     public String getPfxPathExpression() { return pfxPathExpression; }
-    public void setPfxPathExpression(String value) { this.pfxPathExpression = value; }
+    public void setPfxPathExpression(String value) { this.pfxPathExpression = value; __aspirePresentFields.add("pfxPathExpression"); }
     public boolean getIsKeyPathReferenced() { return isKeyPathReferenced; }
-    public void setIsKeyPathReferenced(boolean value) { this.isKeyPathReferenced = value; }
+    public void setIsKeyPathReferenced(boolean value) { this.isKeyPathReferenced = value; __aspirePresentFields.add("isKeyPathReferenced"); }
     public boolean getIsCertificateWithKeyPathReferenced() { return isCertificateWithKeyPathReferenced; }
-    public void setIsCertificateWithKeyPathReferenced(boolean value) { this.isCertificateWithKeyPathReferenced = value; }
+    public void setIsCertificateWithKeyPathReferenced(boolean value) { this.isCertificateWithKeyPathReferenced = value; __aspirePresentFields.add("isCertificateWithKeyPathReferenced"); }
     public boolean getIsPfxPathReferenced() { return isPfxPathReferenced; }
-    public void setIsPfxPathReferenced(boolean value) { this.isPfxPathReferenced = value; }
+    public void setIsPfxPathReferenced(boolean value) { this.isPfxPathReferenced = value; __aspirePresentFields.add("isPfxPathReferenced"); }
     public String getPassword() { return password; }
-    public void setPassword(String value) { this.password = value; }
+    public void setPassword(String value) { this.password = value; __aspirePresentFields.add("password"); }
 
     @SuppressWarnings("unchecked")
     public static HttpsCertificateExecutionConfigurationExportData fromMap(Map<String, Object> map) {
         var value = new HttpsCertificateExecutionConfigurationExportData();
-        var subjectValue = map.get("subject");
-        value.setSubject((String) subjectValue);
-        var thumbprintValue = map.get("thumbprint");
-        value.setThumbprint(thumbprintValue == null ? null : (String) thumbprintValue);
-        var keyPathExpressionValue = map.get("keyPathExpression");
-        value.setKeyPathExpression((String) keyPathExpressionValue);
-        var pfxPathExpressionValue = map.get("pfxPathExpression");
-        value.setPfxPathExpression((String) pfxPathExpressionValue);
-        var isKeyPathReferencedValue = map.get("isKeyPathReferenced");
-        value.setIsKeyPathReferenced((Boolean) isKeyPathReferencedValue);
-        var isCertificateWithKeyPathReferencedValue = map.get("isCertificateWithKeyPathReferenced");
-        value.setIsCertificateWithKeyPathReferenced((Boolean) isCertificateWithKeyPathReferencedValue);
-        var isPfxPathReferencedValue = map.get("isPfxPathReferenced");
-        value.setIsPfxPathReferenced((Boolean) isPfxPathReferencedValue);
-        var passwordValue = map.get("password");
-        value.setPassword(passwordValue == null ? null : (String) passwordValue);
+        if (map.containsKey("subject")) {
+            var subjectValue = map.get("subject");
+            value.setSubject((String) subjectValue);
+        }
+        if (map.containsKey("thumbprint")) {
+            var thumbprintValue = map.get("thumbprint");
+            value.setThumbprint(thumbprintValue == null ? null : (String) thumbprintValue);
+        }
+        if (map.containsKey("keyPathExpression")) {
+            var keyPathExpressionValue = map.get("keyPathExpression");
+            value.setKeyPathExpression((String) keyPathExpressionValue);
+        }
+        if (map.containsKey("pfxPathExpression")) {
+            var pfxPathExpressionValue = map.get("pfxPathExpression");
+            value.setPfxPathExpression((String) pfxPathExpressionValue);
+        }
+        if (map.containsKey("isKeyPathReferenced")) {
+            var isKeyPathReferencedValue = map.get("isKeyPathReferenced");
+            value.setIsKeyPathReferenced((Boolean) isKeyPathReferencedValue);
+        }
+        if (map.containsKey("isCertificateWithKeyPathReferenced")) {
+            var isCertificateWithKeyPathReferencedValue = map.get("isCertificateWithKeyPathReferenced");
+            value.setIsCertificateWithKeyPathReferenced((Boolean) isCertificateWithKeyPathReferencedValue);
+        }
+        if (map.containsKey("isPfxPathReferenced")) {
+            var isPfxPathReferencedValue = map.get("isPfxPathReferenced");
+            value.setIsPfxPathReferenced((Boolean) isPfxPathReferencedValue);
+        }
+        if (map.containsKey("password")) {
+            var passwordValue = map.get("password");
+            value.setPassword(passwordValue == null ? null : (String) passwordValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("subject", AspireClient.serializeValue(subject));
-        map.put("thumbprint", AspireClient.serializeValue(thumbprint));
-        map.put("keyPathExpression", AspireClient.serializeValue(keyPathExpression));
-        map.put("pfxPathExpression", AspireClient.serializeValue(pfxPathExpression));
-        map.put("isKeyPathReferenced", AspireClient.serializeValue(isKeyPathReferenced));
-        map.put("isCertificateWithKeyPathReferenced", AspireClient.serializeValue(isCertificateWithKeyPathReferenced));
-        map.put("isPfxPathReferenced", AspireClient.serializeValue(isPfxPathReferenced));
-        map.put("password", AspireClient.serializeValue(password));
+        if (__aspirePresentFields.contains("subject")) {
+            map.put("subject", AspireClient.serializeValue(subject));
+        }
+        if (__aspirePresentFields.contains("thumbprint")) {
+            map.put("thumbprint", AspireClient.serializeValue(thumbprint));
+        }
+        if (__aspirePresentFields.contains("keyPathExpression")) {
+            map.put("keyPathExpression", AspireClient.serializeValue(keyPathExpression));
+        }
+        if (__aspirePresentFields.contains("pfxPathExpression")) {
+            map.put("pfxPathExpression", AspireClient.serializeValue(pfxPathExpression));
+        }
+        if (__aspirePresentFields.contains("isKeyPathReferenced")) {
+            map.put("isKeyPathReferenced", AspireClient.serializeValue(isKeyPathReferenced));
+        }
+        if (__aspirePresentFields.contains("isCertificateWithKeyPathReferenced")) {
+            map.put("isCertificateWithKeyPathReferenced", AspireClient.serializeValue(isCertificateWithKeyPathReferenced));
+        }
+        if (__aspirePresentFields.contains("isPfxPathReferenced")) {
+            map.put("isPfxPathReferenced", AspireClient.serializeValue(isPfxPathReferenced));
+        }
+        if (__aspirePresentFields.contains("password")) {
+            map.put("password", AspireClient.serializeValue(password));
+        }
         return map;
     }
 }
@@ -15909,6 +16327,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** HttpsCertificateInfo DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -15916,31 +16335,44 @@ public class HttpsCertificateInfo implements JsonSerializable {
     private String subject;
     private String issuer;
     private String thumbprint;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getSubject() { return subject; }
-    public void setSubject(String value) { this.subject = value; }
+    public void setSubject(String value) { this.subject = value; __aspirePresentFields.add("subject"); }
     public String getIssuer() { return issuer; }
-    public void setIssuer(String value) { this.issuer = value; }
+    public void setIssuer(String value) { this.issuer = value; __aspirePresentFields.add("issuer"); }
     public String getThumbprint() { return thumbprint; }
-    public void setThumbprint(String value) { this.thumbprint = value; }
+    public void setThumbprint(String value) { this.thumbprint = value; __aspirePresentFields.add("thumbprint"); }
 
     @SuppressWarnings("unchecked")
     public static HttpsCertificateInfo fromMap(Map<String, Object> map) {
         var value = new HttpsCertificateInfo();
-        var subjectValue = map.get("subject");
-        value.setSubject((String) subjectValue);
-        var issuerValue = map.get("issuer");
-        value.setIssuer((String) issuerValue);
-        var thumbprintValue = map.get("thumbprint");
-        value.setThumbprint(thumbprintValue == null ? null : (String) thumbprintValue);
+        if (map.containsKey("subject")) {
+            var subjectValue = map.get("subject");
+            value.setSubject((String) subjectValue);
+        }
+        if (map.containsKey("issuer")) {
+            var issuerValue = map.get("issuer");
+            value.setIssuer((String) issuerValue);
+        }
+        if (map.containsKey("thumbprint")) {
+            var thumbprintValue = map.get("thumbprint");
+            value.setThumbprint(thumbprintValue == null ? null : (String) thumbprintValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("subject", AspireClient.serializeValue(subject));
-        map.put("issuer", AspireClient.serializeValue(issuer));
-        map.put("thumbprint", AspireClient.serializeValue(thumbprint));
+        if (__aspirePresentFields.contains("subject")) {
+            map.put("subject", AspireClient.serializeValue(subject));
+        }
+        if (__aspirePresentFields.contains("issuer")) {
+            map.put("issuer", AspireClient.serializeValue(issuer));
+        }
+        if (__aspirePresentFields.contains("thumbprint")) {
+            map.put("thumbprint", AspireClient.serializeValue(thumbprint));
+        }
         return map;
     }
 }
@@ -18250,32 +18682,42 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** InputInteractionResult DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class InputInteractionResult implements JsonSerializable {
     private boolean canceled;
     private InteractionInput input;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public boolean getCanceled() { return canceled; }
-    public void setCanceled(boolean value) { this.canceled = value; }
+    public void setCanceled(boolean value) { this.canceled = value; __aspirePresentFields.add("canceled"); }
     public InteractionInput getInput() { return input; }
-    public void setInput(InteractionInput value) { this.input = value; }
+    public void setInput(InteractionInput value) { this.input = value; __aspirePresentFields.add("input"); }
 
     @SuppressWarnings("unchecked")
     public static InputInteractionResult fromMap(Map<String, Object> map) {
         var value = new InputInteractionResult();
-        var canceledValue = map.get("canceled");
-        value.setCanceled((Boolean) canceledValue);
-        var inputValue = map.get("input");
-        value.setInput(inputValue == null ? null : InteractionInput.fromMap((Map<String, Object>) inputValue));
+        if (map.containsKey("canceled")) {
+            var canceledValue = map.get("canceled");
+            value.setCanceled((Boolean) canceledValue);
+        }
+        if (map.containsKey("input")) {
+            var inputValue = map.get("input");
+            value.setInput(inputValue == null ? null : InteractionInput.fromMap((Map<String, Object>) inputValue));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("canceled", AspireClient.serializeValue(canceled));
-        map.put("input", AspireClient.serializeValue(input));
+        if (__aspirePresentFields.contains("canceled")) {
+            map.put("canceled", AspireClient.serializeValue(canceled));
+        }
+        if (__aspirePresentFields.contains("input")) {
+            map.put("input", AspireClient.serializeValue(input));
+        }
         return map;
     }
 }
@@ -18401,32 +18843,42 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** InteractionChoiceOption DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class InteractionChoiceOption implements JsonSerializable {
     private String value;
     private String label;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getValue() { return value; }
-    public void setValue(String value) { this.value = value; }
+    public void setValue(String value) { this.value = value; __aspirePresentFields.add("value"); }
     public String getLabel() { return label; }
-    public void setLabel(String value) { this.label = value; }
+    public void setLabel(String value) { this.label = value; __aspirePresentFields.add("label"); }
 
     @SuppressWarnings("unchecked")
     public static InteractionChoiceOption fromMap(Map<String, Object> map) {
         var value = new InteractionChoiceOption();
-        var valueValue = map.get("value");
-        value.setValue((String) valueValue);
-        var labelValue = map.get("label");
-        value.setLabel((String) labelValue);
+        if (map.containsKey("value")) {
+            var valueValue = map.get("value");
+            value.setValue((String) valueValue);
+        }
+        if (map.containsKey("label")) {
+            var labelValue = map.get("label");
+            value.setLabel((String) labelValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("label", AspireClient.serializeValue(label));
+        if (__aspirePresentFields.contains("value")) {
+            map.put("value", AspireClient.serializeValue(value));
+        }
+        if (__aspirePresentFields.contains("label")) {
+            map.put("label", AspireClient.serializeValue(label));
+        }
         return map;
     }
 }
@@ -18438,6 +18890,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** InteractionInput DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -18457,91 +18910,152 @@ public class InteractionInput implements JsonSerializable {
     private Boolean allowMultipleFiles;
     private String fileFilter;
     private Number maxFileSize;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getName() { return name; }
-    public void setName(String value) { this.name = value; }
+    public void setName(String value) { this.name = value; __aspirePresentFields.add("name"); }
     public String getLabel() { return label; }
-    public void setLabel(String value) { this.label = value; }
+    public void setLabel(String value) { this.label = value; __aspirePresentFields.add("label"); }
     public String getDescription() { return description; }
-    public void setDescription(String value) { this.description = value; }
+    public void setDescription(String value) { this.description = value; __aspirePresentFields.add("description"); }
     public Boolean getEnableDescriptionMarkdown() { return enableDescriptionMarkdown; }
-    public void setEnableDescriptionMarkdown(Boolean value) { this.enableDescriptionMarkdown = value; }
+    public void setEnableDescriptionMarkdown(Boolean value) { this.enableDescriptionMarkdown = value; __aspirePresentFields.add("enableDescriptionMarkdown"); }
     public InputType getInputType() { return inputType; }
-    public void setInputType(InputType value) { this.inputType = value; }
+    public void setInputType(InputType value) { this.inputType = value; __aspirePresentFields.add("inputType"); }
     public Boolean getRequired() { return required; }
-    public void setRequired(Boolean value) { this.required = value; }
+    public void setRequired(Boolean value) { this.required = value; __aspirePresentFields.add("required"); }
     public Object[] getOptions() { return options; }
-    public void setOptions(Object[] value) { this.options = value; }
+    public void setOptions(Object[] value) { this.options = value; __aspirePresentFields.add("options"); }
     public String getValue() { return value; }
-    public void setValue(String value) { this.value = value; }
+    public void setValue(String value) { this.value = value; __aspirePresentFields.add("value"); }
     public String getPlaceholder() { return placeholder; }
-    public void setPlaceholder(String value) { this.placeholder = value; }
+    public void setPlaceholder(String value) { this.placeholder = value; __aspirePresentFields.add("placeholder"); }
     public Boolean getAllowCustomChoice() { return allowCustomChoice; }
-    public void setAllowCustomChoice(Boolean value) { this.allowCustomChoice = value; }
+    public void setAllowCustomChoice(Boolean value) { this.allowCustomChoice = value; __aspirePresentFields.add("allowCustomChoice"); }
     public boolean getDisabled() { return disabled; }
-    public void setDisabled(boolean value) { this.disabled = value; }
+    public void setDisabled(boolean value) { this.disabled = value; __aspirePresentFields.add("disabled"); }
     public Number getMaxLength() { return maxLength; }
-    public void setMaxLength(Number value) { this.maxLength = value; }
+    public void setMaxLength(Number value) { this.maxLength = value; __aspirePresentFields.add("maxLength"); }
     public Boolean getAllowMultipleFiles() { return allowMultipleFiles; }
-    public void setAllowMultipleFiles(Boolean value) { this.allowMultipleFiles = value; }
+    public void setAllowMultipleFiles(Boolean value) { this.allowMultipleFiles = value; __aspirePresentFields.add("allowMultipleFiles"); }
     public String getFileFilter() { return fileFilter; }
-    public void setFileFilter(String value) { this.fileFilter = value; }
+    public void setFileFilter(String value) { this.fileFilter = value; __aspirePresentFields.add("fileFilter"); }
     public Number getMaxFileSize() { return maxFileSize; }
-    public void setMaxFileSize(Number value) { this.maxFileSize = value; }
+    public void setMaxFileSize(Number value) { this.maxFileSize = value; __aspirePresentFields.add("maxFileSize"); }
 
     @SuppressWarnings("unchecked")
     public static InteractionInput fromMap(Map<String, Object> map) {
         var value = new InteractionInput();
-        var nameValue = map.get("name");
-        value.setName((String) nameValue);
-        var labelValue = map.get("label");
-        value.setLabel(labelValue == null ? null : (String) labelValue);
-        var descriptionValue = map.get("description");
-        value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
-        var enableDescriptionMarkdownValue = map.get("enableDescriptionMarkdown");
-        value.setEnableDescriptionMarkdown(enableDescriptionMarkdownValue == null ? null : (Boolean) enableDescriptionMarkdownValue);
-        var inputTypeValue = map.get("inputType");
-        value.setInputType(InputType.fromValue((String) inputTypeValue));
-        var requiredValue = map.get("required");
-        value.setRequired(requiredValue == null ? null : (Boolean) requiredValue);
-        var optionsValue = map.get("options");
-        value.setOptions(optionsValue == null ? null : (Object[]) AspireClient.convertArray(optionsValue, Object[].class.getComponentType(), item0 -> item0));
-        var valueValue = map.get("value");
-        value.setValue(valueValue == null ? null : (String) valueValue);
-        var placeholderValue = map.get("placeholder");
-        value.setPlaceholder(placeholderValue == null ? null : (String) placeholderValue);
-        var allowCustomChoiceValue = map.get("allowCustomChoice");
-        value.setAllowCustomChoice(allowCustomChoiceValue == null ? null : (Boolean) allowCustomChoiceValue);
-        var disabledValue = map.get("disabled");
-        value.setDisabled((Boolean) disabledValue);
-        var maxLengthValue = map.get("maxLength");
-        value.setMaxLength(maxLengthValue == null ? null : ((Number) maxLengthValue).doubleValue());
-        var allowMultipleFilesValue = map.get("allowMultipleFiles");
-        value.setAllowMultipleFiles(allowMultipleFilesValue == null ? null : (Boolean) allowMultipleFilesValue);
-        var fileFilterValue = map.get("fileFilter");
-        value.setFileFilter(fileFilterValue == null ? null : (String) fileFilterValue);
-        var maxFileSizeValue = map.get("maxFileSize");
-        value.setMaxFileSize(maxFileSizeValue == null ? null : ((Number) maxFileSizeValue).doubleValue());
+        if (map.containsKey("name")) {
+            var nameValue = map.get("name");
+            value.setName((String) nameValue);
+        }
+        if (map.containsKey("label")) {
+            var labelValue = map.get("label");
+            value.setLabel(labelValue == null ? null : (String) labelValue);
+        }
+        if (map.containsKey("description")) {
+            var descriptionValue = map.get("description");
+            value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
+        }
+        if (map.containsKey("enableDescriptionMarkdown")) {
+            var enableDescriptionMarkdownValue = map.get("enableDescriptionMarkdown");
+            value.setEnableDescriptionMarkdown(enableDescriptionMarkdownValue == null ? null : (Boolean) enableDescriptionMarkdownValue);
+        }
+        if (map.containsKey("inputType")) {
+            var inputTypeValue = map.get("inputType");
+            value.setInputType(InputType.fromValue((String) inputTypeValue));
+        }
+        if (map.containsKey("required")) {
+            var requiredValue = map.get("required");
+            value.setRequired(requiredValue == null ? null : (Boolean) requiredValue);
+        }
+        if (map.containsKey("options")) {
+            var optionsValue = map.get("options");
+            value.setOptions(optionsValue == null ? null : (Object[]) AspireClient.convertArray(optionsValue, Object[].class.getComponentType(), item0 -> item0));
+        }
+        if (map.containsKey("value")) {
+            var valueValue = map.get("value");
+            value.setValue(valueValue == null ? null : (String) valueValue);
+        }
+        if (map.containsKey("placeholder")) {
+            var placeholderValue = map.get("placeholder");
+            value.setPlaceholder(placeholderValue == null ? null : (String) placeholderValue);
+        }
+        if (map.containsKey("allowCustomChoice")) {
+            var allowCustomChoiceValue = map.get("allowCustomChoice");
+            value.setAllowCustomChoice(allowCustomChoiceValue == null ? null : (Boolean) allowCustomChoiceValue);
+        }
+        if (map.containsKey("disabled")) {
+            var disabledValue = map.get("disabled");
+            value.setDisabled((Boolean) disabledValue);
+        }
+        if (map.containsKey("maxLength")) {
+            var maxLengthValue = map.get("maxLength");
+            value.setMaxLength(maxLengthValue == null ? null : ((Number) maxLengthValue).doubleValue());
+        }
+        if (map.containsKey("allowMultipleFiles")) {
+            var allowMultipleFilesValue = map.get("allowMultipleFiles");
+            value.setAllowMultipleFiles(allowMultipleFilesValue == null ? null : (Boolean) allowMultipleFilesValue);
+        }
+        if (map.containsKey("fileFilter")) {
+            var fileFilterValue = map.get("fileFilter");
+            value.setFileFilter(fileFilterValue == null ? null : (String) fileFilterValue);
+        }
+        if (map.containsKey("maxFileSize")) {
+            var maxFileSizeValue = map.get("maxFileSize");
+            value.setMaxFileSize(maxFileSizeValue == null ? null : ((Number) maxFileSizeValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
-        map.put("label", AspireClient.serializeValue(label));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
-        map.put("inputType", AspireClient.serializeValue(inputType));
-        map.put("required", AspireClient.serializeValue(required));
-        map.put("options", AspireClient.serializeValue(options));
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("placeholder", AspireClient.serializeValue(placeholder));
-        map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
-        map.put("disabled", AspireClient.serializeValue(disabled));
-        map.put("maxLength", AspireClient.serializeValue(maxLength));
-        map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
-        map.put("fileFilter", AspireClient.serializeValue(fileFilter));
-        map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
+        if (__aspirePresentFields.contains("name")) {
+            map.put("name", AspireClient.serializeValue(name));
+        }
+        if (__aspirePresentFields.contains("label")) {
+            map.put("label", AspireClient.serializeValue(label));
+        }
+        if (__aspirePresentFields.contains("description")) {
+            map.put("description", AspireClient.serializeValue(description));
+        }
+        if (__aspirePresentFields.contains("enableDescriptionMarkdown")) {
+            map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
+        }
+        if (__aspirePresentFields.contains("inputType")) {
+            map.put("inputType", AspireClient.serializeValue(inputType));
+        }
+        if (__aspirePresentFields.contains("required")) {
+            map.put("required", AspireClient.serializeValue(required));
+        }
+        if (__aspirePresentFields.contains("options")) {
+            map.put("options", AspireClient.serializeValue(options));
+        }
+        if (__aspirePresentFields.contains("value")) {
+            map.put("value", AspireClient.serializeValue(value));
+        }
+        if (__aspirePresentFields.contains("placeholder")) {
+            map.put("placeholder", AspireClient.serializeValue(placeholder));
+        }
+        if (__aspirePresentFields.contains("allowCustomChoice")) {
+            map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
+        }
+        if (__aspirePresentFields.contains("disabled")) {
+            map.put("disabled", AspireClient.serializeValue(disabled));
+        }
+        if (__aspirePresentFields.contains("maxLength")) {
+            map.put("maxLength", AspireClient.serializeValue(maxLength));
+        }
+        if (__aspirePresentFields.contains("allowMultipleFiles")) {
+            map.put("allowMultipleFiles", AspireClient.serializeValue(allowMultipleFiles));
+        }
+        if (__aspirePresentFields.contains("fileFilter")) {
+            map.put("fileFilter", AspireClient.serializeValue(fileFilter));
+        }
+        if (__aspirePresentFields.contains("maxFileSize")) {
+            map.put("maxFileSize", AspireClient.serializeValue(maxFileSize));
+        }
         return map;
     }
 }
@@ -18708,6 +19222,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /** InteractionInputsDialogOptions DTO. */
@@ -18719,50 +19234,73 @@ public class InteractionInputsDialogOptions implements JsonSerializable {
     private Boolean showDismiss;
     private Boolean enableMessageMarkdown;
     private AspireAction1<InputsDialogValidationContext> validationCallback;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getPrimaryButtonText() { return primaryButtonText; }
-    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; }
+    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; __aspirePresentFields.add("primaryButtonText"); }
     public String getSecondaryButtonText() { return secondaryButtonText; }
-    public void setSecondaryButtonText(String value) { this.secondaryButtonText = value; }
+    public void setSecondaryButtonText(String value) { this.secondaryButtonText = value; __aspirePresentFields.add("secondaryButtonText"); }
     public Boolean getShowSecondaryButton() { return showSecondaryButton; }
-    public void setShowSecondaryButton(Boolean value) { this.showSecondaryButton = value; }
+    public void setShowSecondaryButton(Boolean value) { this.showSecondaryButton = value; __aspirePresentFields.add("showSecondaryButton"); }
     public Boolean getShowDismiss() { return showDismiss; }
-    public void setShowDismiss(Boolean value) { this.showDismiss = value; }
+    public void setShowDismiss(Boolean value) { this.showDismiss = value; __aspirePresentFields.add("showDismiss"); }
     public Boolean getEnableMessageMarkdown() { return enableMessageMarkdown; }
-    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; }
+    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; __aspirePresentFields.add("enableMessageMarkdown"); }
     public AspireAction1<InputsDialogValidationContext> getValidationCallback() { return validationCallback; }
-    public void setValidationCallback(AspireAction1<InputsDialogValidationContext> value) { this.validationCallback = value; }
+    public void setValidationCallback(AspireAction1<InputsDialogValidationContext> value) { this.validationCallback = value; __aspirePresentFields.add("validationCallback"); }
 
     @SuppressWarnings("unchecked")
     public static InteractionInputsDialogOptions fromMap(Map<String, Object> map) {
         var value = new InteractionInputsDialogOptions();
-        var primaryButtonTextValue = map.get("primaryButtonText");
-        value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
-        var secondaryButtonTextValue = map.get("secondaryButtonText");
-        value.setSecondaryButtonText(secondaryButtonTextValue == null ? null : (String) secondaryButtonTextValue);
-        var showSecondaryButtonValue = map.get("showSecondaryButton");
-        value.setShowSecondaryButton(showSecondaryButtonValue == null ? null : (Boolean) showSecondaryButtonValue);
-        var showDismissValue = map.get("showDismiss");
-        value.setShowDismiss(showDismissValue == null ? null : (Boolean) showDismissValue);
-        var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
-        value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
+        if (map.containsKey("primaryButtonText")) {
+            var primaryButtonTextValue = map.get("primaryButtonText");
+            value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
+        }
+        if (map.containsKey("secondaryButtonText")) {
+            var secondaryButtonTextValue = map.get("secondaryButtonText");
+            value.setSecondaryButtonText(secondaryButtonTextValue == null ? null : (String) secondaryButtonTextValue);
+        }
+        if (map.containsKey("showSecondaryButton")) {
+            var showSecondaryButtonValue = map.get("showSecondaryButton");
+            value.setShowSecondaryButton(showSecondaryButtonValue == null ? null : (Boolean) showSecondaryButtonValue);
+        }
+        if (map.containsKey("showDismiss")) {
+            var showDismissValue = map.get("showDismiss");
+            value.setShowDismiss(showDismissValue == null ? null : (Boolean) showDismissValue);
+        }
+        if (map.containsKey("enableMessageMarkdown")) {
+            var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
+            value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
-        map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
-        map.put("showDismiss", AspireClient.serializeValue(showDismiss));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("validationCallback", validationCallback == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
-            var arg = (InputsDialogValidationContext) transportArg;
-            validationCallback.invoke(arg);
-            var __aspireCallbackArguments = new HashMap<String, Object>();
-            __aspireCallbackArguments.put("p0", arg);
-            return __aspireCallbackArguments;
-        }));
+        if (__aspirePresentFields.contains("primaryButtonText")) {
+            map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        }
+        if (__aspirePresentFields.contains("secondaryButtonText")) {
+            map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
+        }
+        if (__aspirePresentFields.contains("showSecondaryButton")) {
+            map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
+        }
+        if (__aspirePresentFields.contains("showDismiss")) {
+            map.put("showDismiss", AspireClient.serializeValue(showDismiss));
+        }
+        if (__aspirePresentFields.contains("enableMessageMarkdown")) {
+            map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        }
+        if (__aspirePresentFields.contains("validationCallback")) {
+            map.put("validationCallback", validationCallback == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+                var arg = (InputsDialogValidationContext) transportArg;
+                validationCallback.invoke(arg);
+                var __aspireCallbackArguments = new HashMap<String, Object>();
+                __aspireCallbackArguments.put("p0", arg);
+                return __aspireCallbackArguments;
+            }));
+        }
         return map;
     }
 }
@@ -18815,6 +19353,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** InteractionMessageBoxOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -18825,46 +19364,71 @@ public class InteractionMessageBoxOptions implements JsonSerializable {
     private Boolean showDismiss;
     private Boolean enableMessageMarkdown;
     private MessageIntent intent;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getPrimaryButtonText() { return primaryButtonText; }
-    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; }
+    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; __aspirePresentFields.add("primaryButtonText"); }
     public String getSecondaryButtonText() { return secondaryButtonText; }
-    public void setSecondaryButtonText(String value) { this.secondaryButtonText = value; }
+    public void setSecondaryButtonText(String value) { this.secondaryButtonText = value; __aspirePresentFields.add("secondaryButtonText"); }
     public Boolean getShowSecondaryButton() { return showSecondaryButton; }
-    public void setShowSecondaryButton(Boolean value) { this.showSecondaryButton = value; }
+    public void setShowSecondaryButton(Boolean value) { this.showSecondaryButton = value; __aspirePresentFields.add("showSecondaryButton"); }
     public Boolean getShowDismiss() { return showDismiss; }
-    public void setShowDismiss(Boolean value) { this.showDismiss = value; }
+    public void setShowDismiss(Boolean value) { this.showDismiss = value; __aspirePresentFields.add("showDismiss"); }
     public Boolean getEnableMessageMarkdown() { return enableMessageMarkdown; }
-    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; }
+    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; __aspirePresentFields.add("enableMessageMarkdown"); }
     public MessageIntent getIntent() { return intent; }
-    public void setIntent(MessageIntent value) { this.intent = value; }
+    public void setIntent(MessageIntent value) { this.intent = value; __aspirePresentFields.add("intent"); }
 
     @SuppressWarnings("unchecked")
     public static InteractionMessageBoxOptions fromMap(Map<String, Object> map) {
         var value = new InteractionMessageBoxOptions();
-        var primaryButtonTextValue = map.get("primaryButtonText");
-        value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
-        var secondaryButtonTextValue = map.get("secondaryButtonText");
-        value.setSecondaryButtonText(secondaryButtonTextValue == null ? null : (String) secondaryButtonTextValue);
-        var showSecondaryButtonValue = map.get("showSecondaryButton");
-        value.setShowSecondaryButton(showSecondaryButtonValue == null ? null : (Boolean) showSecondaryButtonValue);
-        var showDismissValue = map.get("showDismiss");
-        value.setShowDismiss(showDismissValue == null ? null : (Boolean) showDismissValue);
-        var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
-        value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
-        var intentValue = map.get("intent");
-        value.setIntent(intentValue == null ? null : MessageIntent.fromValue((String) intentValue));
+        if (map.containsKey("primaryButtonText")) {
+            var primaryButtonTextValue = map.get("primaryButtonText");
+            value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
+        }
+        if (map.containsKey("secondaryButtonText")) {
+            var secondaryButtonTextValue = map.get("secondaryButtonText");
+            value.setSecondaryButtonText(secondaryButtonTextValue == null ? null : (String) secondaryButtonTextValue);
+        }
+        if (map.containsKey("showSecondaryButton")) {
+            var showSecondaryButtonValue = map.get("showSecondaryButton");
+            value.setShowSecondaryButton(showSecondaryButtonValue == null ? null : (Boolean) showSecondaryButtonValue);
+        }
+        if (map.containsKey("showDismiss")) {
+            var showDismissValue = map.get("showDismiss");
+            value.setShowDismiss(showDismissValue == null ? null : (Boolean) showDismissValue);
+        }
+        if (map.containsKey("enableMessageMarkdown")) {
+            var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
+            value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
+        }
+        if (map.containsKey("intent")) {
+            var intentValue = map.get("intent");
+            value.setIntent(intentValue == null ? null : MessageIntent.fromValue((String) intentValue));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
-        map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
-        map.put("showDismiss", AspireClient.serializeValue(showDismiss));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("intent", AspireClient.serializeValue(intent));
+        if (__aspirePresentFields.contains("primaryButtonText")) {
+            map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        }
+        if (__aspirePresentFields.contains("secondaryButtonText")) {
+            map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
+        }
+        if (__aspirePresentFields.contains("showSecondaryButton")) {
+            map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
+        }
+        if (__aspirePresentFields.contains("showDismiss")) {
+            map.put("showDismiss", AspireClient.serializeValue(showDismiss));
+        }
+        if (__aspirePresentFields.contains("enableMessageMarkdown")) {
+            map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        }
+        if (__aspirePresentFields.contains("intent")) {
+            map.put("intent", AspireClient.serializeValue(intent));
+        }
         return map;
     }
 }
@@ -18876,6 +19440,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** InteractionNotificationOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -18888,56 +19453,89 @@ public class InteractionNotificationOptions implements JsonSerializable {
     private MessageIntent intent;
     private String linkText;
     private String linkUrl;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getPrimaryButtonText() { return primaryButtonText; }
-    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; }
+    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; __aspirePresentFields.add("primaryButtonText"); }
     public String getSecondaryButtonText() { return secondaryButtonText; }
-    public void setSecondaryButtonText(String value) { this.secondaryButtonText = value; }
+    public void setSecondaryButtonText(String value) { this.secondaryButtonText = value; __aspirePresentFields.add("secondaryButtonText"); }
     public Boolean getShowSecondaryButton() { return showSecondaryButton; }
-    public void setShowSecondaryButton(Boolean value) { this.showSecondaryButton = value; }
+    public void setShowSecondaryButton(Boolean value) { this.showSecondaryButton = value; __aspirePresentFields.add("showSecondaryButton"); }
     public Boolean getShowDismiss() { return showDismiss; }
-    public void setShowDismiss(Boolean value) { this.showDismiss = value; }
+    public void setShowDismiss(Boolean value) { this.showDismiss = value; __aspirePresentFields.add("showDismiss"); }
     public Boolean getEnableMessageMarkdown() { return enableMessageMarkdown; }
-    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; }
+    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; __aspirePresentFields.add("enableMessageMarkdown"); }
     public MessageIntent getIntent() { return intent; }
-    public void setIntent(MessageIntent value) { this.intent = value; }
+    public void setIntent(MessageIntent value) { this.intent = value; __aspirePresentFields.add("intent"); }
     public String getLinkText() { return linkText; }
-    public void setLinkText(String value) { this.linkText = value; }
+    public void setLinkText(String value) { this.linkText = value; __aspirePresentFields.add("linkText"); }
     public String getLinkUrl() { return linkUrl; }
-    public void setLinkUrl(String value) { this.linkUrl = value; }
+    public void setLinkUrl(String value) { this.linkUrl = value; __aspirePresentFields.add("linkUrl"); }
 
     @SuppressWarnings("unchecked")
     public static InteractionNotificationOptions fromMap(Map<String, Object> map) {
         var value = new InteractionNotificationOptions();
-        var primaryButtonTextValue = map.get("primaryButtonText");
-        value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
-        var secondaryButtonTextValue = map.get("secondaryButtonText");
-        value.setSecondaryButtonText(secondaryButtonTextValue == null ? null : (String) secondaryButtonTextValue);
-        var showSecondaryButtonValue = map.get("showSecondaryButton");
-        value.setShowSecondaryButton(showSecondaryButtonValue == null ? null : (Boolean) showSecondaryButtonValue);
-        var showDismissValue = map.get("showDismiss");
-        value.setShowDismiss(showDismissValue == null ? null : (Boolean) showDismissValue);
-        var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
-        value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
-        var intentValue = map.get("intent");
-        value.setIntent(intentValue == null ? null : MessageIntent.fromValue((String) intentValue));
-        var linkTextValue = map.get("linkText");
-        value.setLinkText(linkTextValue == null ? null : (String) linkTextValue);
-        var linkUrlValue = map.get("linkUrl");
-        value.setLinkUrl(linkUrlValue == null ? null : (String) linkUrlValue);
+        if (map.containsKey("primaryButtonText")) {
+            var primaryButtonTextValue = map.get("primaryButtonText");
+            value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
+        }
+        if (map.containsKey("secondaryButtonText")) {
+            var secondaryButtonTextValue = map.get("secondaryButtonText");
+            value.setSecondaryButtonText(secondaryButtonTextValue == null ? null : (String) secondaryButtonTextValue);
+        }
+        if (map.containsKey("showSecondaryButton")) {
+            var showSecondaryButtonValue = map.get("showSecondaryButton");
+            value.setShowSecondaryButton(showSecondaryButtonValue == null ? null : (Boolean) showSecondaryButtonValue);
+        }
+        if (map.containsKey("showDismiss")) {
+            var showDismissValue = map.get("showDismiss");
+            value.setShowDismiss(showDismissValue == null ? null : (Boolean) showDismissValue);
+        }
+        if (map.containsKey("enableMessageMarkdown")) {
+            var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
+            value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
+        }
+        if (map.containsKey("intent")) {
+            var intentValue = map.get("intent");
+            value.setIntent(intentValue == null ? null : MessageIntent.fromValue((String) intentValue));
+        }
+        if (map.containsKey("linkText")) {
+            var linkTextValue = map.get("linkText");
+            value.setLinkText(linkTextValue == null ? null : (String) linkTextValue);
+        }
+        if (map.containsKey("linkUrl")) {
+            var linkUrlValue = map.get("linkUrl");
+            value.setLinkUrl(linkUrlValue == null ? null : (String) linkUrlValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
-        map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
-        map.put("showDismiss", AspireClient.serializeValue(showDismiss));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("intent", AspireClient.serializeValue(intent));
-        map.put("linkText", AspireClient.serializeValue(linkText));
-        map.put("linkUrl", AspireClient.serializeValue(linkUrl));
+        if (__aspirePresentFields.contains("primaryButtonText")) {
+            map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        }
+        if (__aspirePresentFields.contains("secondaryButtonText")) {
+            map.put("secondaryButtonText", AspireClient.serializeValue(secondaryButtonText));
+        }
+        if (__aspirePresentFields.contains("showSecondaryButton")) {
+            map.put("showSecondaryButton", AspireClient.serializeValue(showSecondaryButton));
+        }
+        if (__aspirePresentFields.contains("showDismiss")) {
+            map.put("showDismiss", AspireClient.serializeValue(showDismiss));
+        }
+        if (__aspirePresentFields.contains("enableMessageMarkdown")) {
+            map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        }
+        if (__aspirePresentFields.contains("intent")) {
+            map.put("intent", AspireClient.serializeValue(intent));
+        }
+        if (__aspirePresentFields.contains("linkText")) {
+            map.put("linkText", AspireClient.serializeValue(linkText));
+        }
+        if (__aspirePresentFields.contains("linkUrl")) {
+            map.put("linkUrl", AspireClient.serializeValue(linkUrl));
+        }
         return map;
     }
 }
@@ -18949,6 +19547,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /** InteractionProgressOptions DTO. */
@@ -18958,40 +19557,55 @@ public class InteractionProgressOptions implements JsonSerializable {
     private String primaryButtonText;
     private Boolean enableMessageMarkdown;
     private AspireAction1<ProgressContext> work;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getTitle() { return title; }
-    public void setTitle(String value) { this.title = value; }
+    public void setTitle(String value) { this.title = value; __aspirePresentFields.add("title"); }
     public String getPrimaryButtonText() { return primaryButtonText; }
-    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; }
+    public void setPrimaryButtonText(String value) { this.primaryButtonText = value; __aspirePresentFields.add("primaryButtonText"); }
     public Boolean getEnableMessageMarkdown() { return enableMessageMarkdown; }
-    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; }
+    public void setEnableMessageMarkdown(Boolean value) { this.enableMessageMarkdown = value; __aspirePresentFields.add("enableMessageMarkdown"); }
     public AspireAction1<ProgressContext> getWork() { return work; }
-    public void setWork(AspireAction1<ProgressContext> value) { this.work = value; }
+    public void setWork(AspireAction1<ProgressContext> value) { this.work = value; __aspirePresentFields.add("work"); }
 
     @SuppressWarnings("unchecked")
     public static InteractionProgressOptions fromMap(Map<String, Object> map) {
         var value = new InteractionProgressOptions();
-        var titleValue = map.get("title");
-        value.setTitle(titleValue == null ? null : (String) titleValue);
-        var primaryButtonTextValue = map.get("primaryButtonText");
-        value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
-        var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
-        value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
+        if (map.containsKey("title")) {
+            var titleValue = map.get("title");
+            value.setTitle(titleValue == null ? null : (String) titleValue);
+        }
+        if (map.containsKey("primaryButtonText")) {
+            var primaryButtonTextValue = map.get("primaryButtonText");
+            value.setPrimaryButtonText(primaryButtonTextValue == null ? null : (String) primaryButtonTextValue);
+        }
+        if (map.containsKey("enableMessageMarkdown")) {
+            var enableMessageMarkdownValue = map.get("enableMessageMarkdown");
+            value.setEnableMessageMarkdown(enableMessageMarkdownValue == null ? null : (Boolean) enableMessageMarkdownValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("title", AspireClient.serializeValue(title));
-        map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
-        map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
-        map.put("work", work == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
-            var arg = (ProgressContext) transportArg;
-            work.invoke(arg);
-            var __aspireCallbackArguments = new HashMap<String, Object>();
-            __aspireCallbackArguments.put("p0", arg);
-            return __aspireCallbackArguments;
-        }));
+        if (__aspirePresentFields.contains("title")) {
+            map.put("title", AspireClient.serializeValue(title));
+        }
+        if (__aspirePresentFields.contains("primaryButtonText")) {
+            map.put("primaryButtonText", AspireClient.serializeValue(primaryButtonText));
+        }
+        if (__aspirePresentFields.contains("enableMessageMarkdown")) {
+            map.put("enableMessageMarkdown", AspireClient.serializeValue(enableMessageMarkdown));
+        }
+        if (__aspirePresentFields.contains("work")) {
+            map.put("work", work == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+                var arg = (ProgressContext) transportArg;
+                work.invoke(arg);
+                var __aspireCallbackArguments = new HashMap<String, Object>();
+                __aspireCallbackArguments.put("p0", arg);
+                return __aspireCallbackArguments;
+            }));
+        }
         return map;
     }
 }
@@ -19164,6 +19778,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ParameterCustomInputOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -19178,66 +19793,107 @@ public class ParameterCustomInputOptions implements JsonSerializable {
     private Boolean allowCustomChoice;
     private Boolean disabled;
     private Number maxLength;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public InputType getInputType() { return inputType; }
-    public void setInputType(InputType value) { this.inputType = value; }
+    public void setInputType(InputType value) { this.inputType = value; __aspirePresentFields.add("inputType"); }
     public String getLabel() { return label; }
-    public void setLabel(String value) { this.label = value; }
+    public void setLabel(String value) { this.label = value; __aspirePresentFields.add("label"); }
     public String getDescription() { return description; }
-    public void setDescription(String value) { this.description = value; }
+    public void setDescription(String value) { this.description = value; __aspirePresentFields.add("description"); }
     public Boolean getEnableDescriptionMarkdown() { return enableDescriptionMarkdown; }
-    public void setEnableDescriptionMarkdown(Boolean value) { this.enableDescriptionMarkdown = value; }
+    public void setEnableDescriptionMarkdown(Boolean value) { this.enableDescriptionMarkdown = value; __aspirePresentFields.add("enableDescriptionMarkdown"); }
     public Map<String, String> getOptions() { return options; }
-    public void setOptions(Map<String, String> value) { this.options = value; }
+    public void setOptions(Map<String, String> value) { this.options = value; __aspirePresentFields.add("options"); }
     public String getValue() { return value; }
-    public void setValue(String value) { this.value = value; }
+    public void setValue(String value) { this.value = value; __aspirePresentFields.add("value"); }
     public String getPlaceholder() { return placeholder; }
-    public void setPlaceholder(String value) { this.placeholder = value; }
+    public void setPlaceholder(String value) { this.placeholder = value; __aspirePresentFields.add("placeholder"); }
     public Boolean getAllowCustomChoice() { return allowCustomChoice; }
-    public void setAllowCustomChoice(Boolean value) { this.allowCustomChoice = value; }
+    public void setAllowCustomChoice(Boolean value) { this.allowCustomChoice = value; __aspirePresentFields.add("allowCustomChoice"); }
     public Boolean getDisabled() { return disabled; }
-    public void setDisabled(Boolean value) { this.disabled = value; }
+    public void setDisabled(Boolean value) { this.disabled = value; __aspirePresentFields.add("disabled"); }
     public Number getMaxLength() { return maxLength; }
-    public void setMaxLength(Number value) { this.maxLength = value; }
+    public void setMaxLength(Number value) { this.maxLength = value; __aspirePresentFields.add("maxLength"); }
 
     @SuppressWarnings("unchecked")
     public static ParameterCustomInputOptions fromMap(Map<String, Object> map) {
         var value = new ParameterCustomInputOptions();
-        var inputTypeValue = map.get("inputType");
-        value.setInputType(inputTypeValue == null ? null : InputType.fromValue((String) inputTypeValue));
-        var labelValue = map.get("label");
-        value.setLabel(labelValue == null ? null : (String) labelValue);
-        var descriptionValue = map.get("description");
-        value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
-        var enableDescriptionMarkdownValue = map.get("enableDescriptionMarkdown");
-        value.setEnableDescriptionMarkdown(enableDescriptionMarkdownValue == null ? null : (Boolean) enableDescriptionMarkdownValue);
-        var optionsValue = map.get("options");
-        value.setOptions(optionsValue == null ? null : (Map<String, String>) optionsValue);
-        var valueValue = map.get("value");
-        value.setValue(valueValue == null ? null : (String) valueValue);
-        var placeholderValue = map.get("placeholder");
-        value.setPlaceholder(placeholderValue == null ? null : (String) placeholderValue);
-        var allowCustomChoiceValue = map.get("allowCustomChoice");
-        value.setAllowCustomChoice(allowCustomChoiceValue == null ? null : (Boolean) allowCustomChoiceValue);
-        var disabledValue = map.get("disabled");
-        value.setDisabled(disabledValue == null ? null : (Boolean) disabledValue);
-        var maxLengthValue = map.get("maxLength");
-        value.setMaxLength(maxLengthValue == null ? null : ((Number) maxLengthValue).doubleValue());
+        if (map.containsKey("inputType")) {
+            var inputTypeValue = map.get("inputType");
+            value.setInputType(inputTypeValue == null ? null : InputType.fromValue((String) inputTypeValue));
+        }
+        if (map.containsKey("label")) {
+            var labelValue = map.get("label");
+            value.setLabel(labelValue == null ? null : (String) labelValue);
+        }
+        if (map.containsKey("description")) {
+            var descriptionValue = map.get("description");
+            value.setDescription(descriptionValue == null ? null : (String) descriptionValue);
+        }
+        if (map.containsKey("enableDescriptionMarkdown")) {
+            var enableDescriptionMarkdownValue = map.get("enableDescriptionMarkdown");
+            value.setEnableDescriptionMarkdown(enableDescriptionMarkdownValue == null ? null : (Boolean) enableDescriptionMarkdownValue);
+        }
+        if (map.containsKey("options")) {
+            var optionsValue = map.get("options");
+            value.setOptions(optionsValue == null ? null : (Map<String, String>) optionsValue);
+        }
+        if (map.containsKey("value")) {
+            var valueValue = map.get("value");
+            value.setValue(valueValue == null ? null : (String) valueValue);
+        }
+        if (map.containsKey("placeholder")) {
+            var placeholderValue = map.get("placeholder");
+            value.setPlaceholder(placeholderValue == null ? null : (String) placeholderValue);
+        }
+        if (map.containsKey("allowCustomChoice")) {
+            var allowCustomChoiceValue = map.get("allowCustomChoice");
+            value.setAllowCustomChoice(allowCustomChoiceValue == null ? null : (Boolean) allowCustomChoiceValue);
+        }
+        if (map.containsKey("disabled")) {
+            var disabledValue = map.get("disabled");
+            value.setDisabled(disabledValue == null ? null : (Boolean) disabledValue);
+        }
+        if (map.containsKey("maxLength")) {
+            var maxLengthValue = map.get("maxLength");
+            value.setMaxLength(maxLengthValue == null ? null : ((Number) maxLengthValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("inputType", AspireClient.serializeValue(inputType));
-        map.put("label", AspireClient.serializeValue(label));
-        map.put("description", AspireClient.serializeValue(description));
-        map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
-        map.put("options", AspireClient.serializeValue(options));
-        map.put("value", AspireClient.serializeValue(value));
-        map.put("placeholder", AspireClient.serializeValue(placeholder));
-        map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
-        map.put("disabled", AspireClient.serializeValue(disabled));
-        map.put("maxLength", AspireClient.serializeValue(maxLength));
+        if (__aspirePresentFields.contains("inputType")) {
+            map.put("inputType", AspireClient.serializeValue(inputType));
+        }
+        if (__aspirePresentFields.contains("label")) {
+            map.put("label", AspireClient.serializeValue(label));
+        }
+        if (__aspirePresentFields.contains("description")) {
+            map.put("description", AspireClient.serializeValue(description));
+        }
+        if (__aspirePresentFields.contains("enableDescriptionMarkdown")) {
+            map.put("enableDescriptionMarkdown", AspireClient.serializeValue(enableDescriptionMarkdown));
+        }
+        if (__aspirePresentFields.contains("options")) {
+            map.put("options", AspireClient.serializeValue(options));
+        }
+        if (__aspirePresentFields.contains("value")) {
+            map.put("value", AspireClient.serializeValue(value));
+        }
+        if (__aspirePresentFields.contains("placeholder")) {
+            map.put("placeholder", AspireClient.serializeValue(placeholder));
+        }
+        if (__aspirePresentFields.contains("allowCustomChoice")) {
+            map.put("allowCustomChoice", AspireClient.serializeValue(allowCustomChoice));
+        }
+        if (__aspirePresentFields.contains("disabled")) {
+            map.put("disabled", AspireClient.serializeValue(disabled));
+        }
+        if (__aspirePresentFields.contains("maxLength")) {
+            map.put("maxLength", AspireClient.serializeValue(maxLength));
+        }
         return map;
     }
 }
@@ -20721,6 +21377,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /** ProcessCommandExportOptions DTO. */
@@ -20738,77 +21395,124 @@ public class ProcessCommandExportOptions implements JsonSerializable {
     private Number maxOutputLineCount;
     private Boolean displayImmediately;
     private double[] successExitCodes;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getExecutablePath() { return executablePath; }
-    public void setExecutablePath(String value) { this.executablePath = value; }
+    public void setExecutablePath(String value) { this.executablePath = value; __aspirePresentFields.add("executablePath"); }
     public String[] getArguments() { return arguments; }
-    public void setArguments(String[] value) { this.arguments = value; }
+    public void setArguments(String[] value) { this.arguments = value; __aspirePresentFields.add("arguments"); }
     public String getWorkingDirectory() { return workingDirectory; }
-    public void setWorkingDirectory(String value) { this.workingDirectory = value; }
+    public void setWorkingDirectory(String value) { this.workingDirectory = value; __aspirePresentFields.add("workingDirectory"); }
     public Map<String, String> getEnvironmentVariables() { return environmentVariables; }
-    public void setEnvironmentVariables(Map<String, String> value) { this.environmentVariables = value; }
+    public void setEnvironmentVariables(Map<String, String> value) { this.environmentVariables = value; __aspirePresentFields.add("environmentVariables"); }
     public Boolean getInheritEnvironmentVariables() { return inheritEnvironmentVariables; }
-    public void setInheritEnvironmentVariables(Boolean value) { this.inheritEnvironmentVariables = value; }
+    public void setInheritEnvironmentVariables(Boolean value) { this.inheritEnvironmentVariables = value; __aspirePresentFields.add("inheritEnvironmentVariables"); }
     public String getStandardInputContent() { return standardInputContent; }
-    public void setStandardInputContent(String value) { this.standardInputContent = value; }
+    public void setStandardInputContent(String value) { this.standardInputContent = value; __aspirePresentFields.add("standardInputContent"); }
     public Boolean getKillEntireProcessTree() { return killEntireProcessTree; }
-    public void setKillEntireProcessTree(Boolean value) { this.killEntireProcessTree = value; }
+    public void setKillEntireProcessTree(Boolean value) { this.killEntireProcessTree = value; __aspirePresentFields.add("killEntireProcessTree"); }
     public AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> getCreateProcessSpec() { return createProcessSpec; }
-    public void setCreateProcessSpec(AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> value) { this.createProcessSpec = value; }
+    public void setCreateProcessSpec(AspireFunc1<ExecuteCommandContext, ProcessCommandSpecExportData> value) { this.createProcessSpec = value; __aspirePresentFields.add("createProcessSpec"); }
     public CommandOptions getCommandOptions() { return commandOptions; }
-    public void setCommandOptions(CommandOptions value) { this.commandOptions = value; }
+    public void setCommandOptions(CommandOptions value) { this.commandOptions = value; __aspirePresentFields.add("commandOptions"); }
     public Number getMaxOutputLineCount() { return maxOutputLineCount; }
-    public void setMaxOutputLineCount(Number value) { this.maxOutputLineCount = value; }
+    public void setMaxOutputLineCount(Number value) { this.maxOutputLineCount = value; __aspirePresentFields.add("maxOutputLineCount"); }
     public Boolean getDisplayImmediately() { return displayImmediately; }
-    public void setDisplayImmediately(Boolean value) { this.displayImmediately = value; }
+    public void setDisplayImmediately(Boolean value) { this.displayImmediately = value; __aspirePresentFields.add("displayImmediately"); }
     public double[] getSuccessExitCodes() { return successExitCodes; }
-    public void setSuccessExitCodes(double[] value) { this.successExitCodes = value; }
+    public void setSuccessExitCodes(double[] value) { this.successExitCodes = value; __aspirePresentFields.add("successExitCodes"); }
 
     @SuppressWarnings("unchecked")
     public static ProcessCommandExportOptions fromMap(Map<String, Object> map) {
         var value = new ProcessCommandExportOptions();
-        var executablePathValue = map.get("executablePath");
-        value.setExecutablePath(executablePathValue == null ? null : (String) executablePathValue);
-        var argumentsValue = map.get("arguments");
-        value.setArguments(argumentsValue == null ? null : (String[]) AspireClient.convertArray(argumentsValue, String[].class.getComponentType(), item0 -> (String) item0));
-        var workingDirectoryValue = map.get("workingDirectory");
-        value.setWorkingDirectory(workingDirectoryValue == null ? null : (String) workingDirectoryValue);
-        var environmentVariablesValue = map.get("environmentVariables");
-        value.setEnvironmentVariables(environmentVariablesValue == null ? null : (Map<String, String>) environmentVariablesValue);
-        var inheritEnvironmentVariablesValue = map.get("inheritEnvironmentVariables");
-        value.setInheritEnvironmentVariables(inheritEnvironmentVariablesValue == null ? null : (Boolean) inheritEnvironmentVariablesValue);
-        var standardInputContentValue = map.get("standardInputContent");
-        value.setStandardInputContent(standardInputContentValue == null ? null : (String) standardInputContentValue);
-        var killEntireProcessTreeValue = map.get("killEntireProcessTree");
-        value.setKillEntireProcessTree(killEntireProcessTreeValue == null ? null : (Boolean) killEntireProcessTreeValue);
-        var commandOptionsValue = map.get("commandOptions");
-        value.setCommandOptions(commandOptionsValue == null ? null : CommandOptions.fromMap((Map<String, Object>) commandOptionsValue));
-        var maxOutputLineCountValue = map.get("maxOutputLineCount");
-        value.setMaxOutputLineCount(maxOutputLineCountValue == null ? null : ((Number) maxOutputLineCountValue).doubleValue());
-        var displayImmediatelyValue = map.get("displayImmediately");
-        value.setDisplayImmediately(displayImmediatelyValue == null ? null : (Boolean) displayImmediatelyValue);
-        var successExitCodesValue = map.get("successExitCodes");
-        value.setSuccessExitCodes(successExitCodesValue == null ? null : (double[]) AspireClient.convertArray(successExitCodesValue, double[].class.getComponentType(), item0 -> ((Number) item0).doubleValue()));
+        if (map.containsKey("executablePath")) {
+            var executablePathValue = map.get("executablePath");
+            value.setExecutablePath(executablePathValue == null ? null : (String) executablePathValue);
+        }
+        if (map.containsKey("arguments")) {
+            var argumentsValue = map.get("arguments");
+            value.setArguments(argumentsValue == null ? null : (String[]) AspireClient.convertArray(argumentsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        }
+        if (map.containsKey("workingDirectory")) {
+            var workingDirectoryValue = map.get("workingDirectory");
+            value.setWorkingDirectory(workingDirectoryValue == null ? null : (String) workingDirectoryValue);
+        }
+        if (map.containsKey("environmentVariables")) {
+            var environmentVariablesValue = map.get("environmentVariables");
+            value.setEnvironmentVariables(environmentVariablesValue == null ? null : (Map<String, String>) environmentVariablesValue);
+        }
+        if (map.containsKey("inheritEnvironmentVariables")) {
+            var inheritEnvironmentVariablesValue = map.get("inheritEnvironmentVariables");
+            value.setInheritEnvironmentVariables(inheritEnvironmentVariablesValue == null ? null : (Boolean) inheritEnvironmentVariablesValue);
+        }
+        if (map.containsKey("standardInputContent")) {
+            var standardInputContentValue = map.get("standardInputContent");
+            value.setStandardInputContent(standardInputContentValue == null ? null : (String) standardInputContentValue);
+        }
+        if (map.containsKey("killEntireProcessTree")) {
+            var killEntireProcessTreeValue = map.get("killEntireProcessTree");
+            value.setKillEntireProcessTree(killEntireProcessTreeValue == null ? null : (Boolean) killEntireProcessTreeValue);
+        }
+        if (map.containsKey("commandOptions")) {
+            var commandOptionsValue = map.get("commandOptions");
+            value.setCommandOptions(commandOptionsValue == null ? null : CommandOptions.fromMap((Map<String, Object>) commandOptionsValue));
+        }
+        if (map.containsKey("maxOutputLineCount")) {
+            var maxOutputLineCountValue = map.get("maxOutputLineCount");
+            value.setMaxOutputLineCount(maxOutputLineCountValue == null ? null : ((Number) maxOutputLineCountValue).doubleValue());
+        }
+        if (map.containsKey("displayImmediately")) {
+            var displayImmediatelyValue = map.get("displayImmediately");
+            value.setDisplayImmediately(displayImmediatelyValue == null ? null : (Boolean) displayImmediatelyValue);
+        }
+        if (map.containsKey("successExitCodes")) {
+            var successExitCodesValue = map.get("successExitCodes");
+            value.setSuccessExitCodes(successExitCodesValue == null ? null : (double[]) AspireClient.convertArray(successExitCodesValue, double[].class.getComponentType(), item0 -> ((Number) item0).doubleValue()));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("executablePath", AspireClient.serializeValue(executablePath));
-        map.put("arguments", AspireClient.serializeValue(arguments));
-        map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
-        map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
-        map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
-        map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
-        map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
-        map.put("createProcessSpec", createProcessSpec == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
-            var arg = (ExecuteCommandContext) transportArg;
-            return AspireClient.awaitValue(createProcessSpec.invoke(arg));
-        }));
-        map.put("commandOptions", AspireClient.serializeValue(commandOptions));
-        map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
-        map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
-        map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
+        if (__aspirePresentFields.contains("executablePath")) {
+            map.put("executablePath", AspireClient.serializeValue(executablePath));
+        }
+        if (__aspirePresentFields.contains("arguments")) {
+            map.put("arguments", AspireClient.serializeValue(arguments));
+        }
+        if (__aspirePresentFields.contains("workingDirectory")) {
+            map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
+        }
+        if (__aspirePresentFields.contains("environmentVariables")) {
+            map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
+        }
+        if (__aspirePresentFields.contains("inheritEnvironmentVariables")) {
+            map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
+        }
+        if (__aspirePresentFields.contains("standardInputContent")) {
+            map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
+        }
+        if (__aspirePresentFields.contains("killEntireProcessTree")) {
+            map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
+        }
+        if (__aspirePresentFields.contains("createProcessSpec")) {
+            map.put("createProcessSpec", createProcessSpec == null ? null : (java.util.function.Function<Object, Object>) (transportArg -> {
+                var arg = (ExecuteCommandContext) transportArg;
+                return AspireClient.awaitValue(createProcessSpec.invoke(arg));
+            }));
+        }
+        if (__aspirePresentFields.contains("commandOptions")) {
+            map.put("commandOptions", AspireClient.serializeValue(commandOptions));
+        }
+        if (__aspirePresentFields.contains("maxOutputLineCount")) {
+            map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
+        }
+        if (__aspirePresentFields.contains("displayImmediately")) {
+            map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        }
+        if (__aspirePresentFields.contains("successExitCodes")) {
+            map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
+        }
         return map;
     }
 }
@@ -20820,6 +21524,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ProcessCommandResultExportOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -20828,36 +21533,53 @@ public class ProcessCommandResultExportOptions implements JsonSerializable {
     private Number maxOutputLineCount;
     private Boolean displayImmediately;
     private double[] successExitCodes;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public CommandOptions getCommandOptions() { return commandOptions; }
-    public void setCommandOptions(CommandOptions value) { this.commandOptions = value; }
+    public void setCommandOptions(CommandOptions value) { this.commandOptions = value; __aspirePresentFields.add("commandOptions"); }
     public Number getMaxOutputLineCount() { return maxOutputLineCount; }
-    public void setMaxOutputLineCount(Number value) { this.maxOutputLineCount = value; }
+    public void setMaxOutputLineCount(Number value) { this.maxOutputLineCount = value; __aspirePresentFields.add("maxOutputLineCount"); }
     public Boolean getDisplayImmediately() { return displayImmediately; }
-    public void setDisplayImmediately(Boolean value) { this.displayImmediately = value; }
+    public void setDisplayImmediately(Boolean value) { this.displayImmediately = value; __aspirePresentFields.add("displayImmediately"); }
     public double[] getSuccessExitCodes() { return successExitCodes; }
-    public void setSuccessExitCodes(double[] value) { this.successExitCodes = value; }
+    public void setSuccessExitCodes(double[] value) { this.successExitCodes = value; __aspirePresentFields.add("successExitCodes"); }
 
     @SuppressWarnings("unchecked")
     public static ProcessCommandResultExportOptions fromMap(Map<String, Object> map) {
         var value = new ProcessCommandResultExportOptions();
-        var commandOptionsValue = map.get("commandOptions");
-        value.setCommandOptions(commandOptionsValue == null ? null : CommandOptions.fromMap((Map<String, Object>) commandOptionsValue));
-        var maxOutputLineCountValue = map.get("maxOutputLineCount");
-        value.setMaxOutputLineCount(maxOutputLineCountValue == null ? null : ((Number) maxOutputLineCountValue).doubleValue());
-        var displayImmediatelyValue = map.get("displayImmediately");
-        value.setDisplayImmediately(displayImmediatelyValue == null ? null : (Boolean) displayImmediatelyValue);
-        var successExitCodesValue = map.get("successExitCodes");
-        value.setSuccessExitCodes(successExitCodesValue == null ? null : (double[]) AspireClient.convertArray(successExitCodesValue, double[].class.getComponentType(), item0 -> ((Number) item0).doubleValue()));
+        if (map.containsKey("commandOptions")) {
+            var commandOptionsValue = map.get("commandOptions");
+            value.setCommandOptions(commandOptionsValue == null ? null : CommandOptions.fromMap((Map<String, Object>) commandOptionsValue));
+        }
+        if (map.containsKey("maxOutputLineCount")) {
+            var maxOutputLineCountValue = map.get("maxOutputLineCount");
+            value.setMaxOutputLineCount(maxOutputLineCountValue == null ? null : ((Number) maxOutputLineCountValue).doubleValue());
+        }
+        if (map.containsKey("displayImmediately")) {
+            var displayImmediatelyValue = map.get("displayImmediately");
+            value.setDisplayImmediately(displayImmediatelyValue == null ? null : (Boolean) displayImmediatelyValue);
+        }
+        if (map.containsKey("successExitCodes")) {
+            var successExitCodesValue = map.get("successExitCodes");
+            value.setSuccessExitCodes(successExitCodesValue == null ? null : (double[]) AspireClient.convertArray(successExitCodesValue, double[].class.getComponentType(), item0 -> ((Number) item0).doubleValue()));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("commandOptions", AspireClient.serializeValue(commandOptions));
-        map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
-        map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
-        map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
+        if (__aspirePresentFields.contains("commandOptions")) {
+            map.put("commandOptions", AspireClient.serializeValue(commandOptions));
+        }
+        if (__aspirePresentFields.contains("maxOutputLineCount")) {
+            map.put("maxOutputLineCount", AspireClient.serializeValue(maxOutputLineCount));
+        }
+        if (__aspirePresentFields.contains("displayImmediately")) {
+            map.put("displayImmediately", AspireClient.serializeValue(displayImmediately));
+        }
+        if (__aspirePresentFields.contains("successExitCodes")) {
+            map.put("successExitCodes", AspireClient.serializeValue(successExitCodes));
+        }
         return map;
     }
 }
@@ -20869,6 +21591,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ProcessCommandSpecExportData DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -20880,51 +21603,80 @@ public class ProcessCommandSpecExportData implements JsonSerializable {
     private Boolean inheritEnvironmentVariables;
     private String standardInputContent;
     private Boolean killEntireProcessTree;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getExecutablePath() { return executablePath; }
-    public void setExecutablePath(String value) { this.executablePath = value; }
+    public void setExecutablePath(String value) { this.executablePath = value; __aspirePresentFields.add("executablePath"); }
     public String[] getArguments() { return arguments; }
-    public void setArguments(String[] value) { this.arguments = value; }
+    public void setArguments(String[] value) { this.arguments = value; __aspirePresentFields.add("arguments"); }
     public String getWorkingDirectory() { return workingDirectory; }
-    public void setWorkingDirectory(String value) { this.workingDirectory = value; }
+    public void setWorkingDirectory(String value) { this.workingDirectory = value; __aspirePresentFields.add("workingDirectory"); }
     public Map<String, String> getEnvironmentVariables() { return environmentVariables; }
-    public void setEnvironmentVariables(Map<String, String> value) { this.environmentVariables = value; }
+    public void setEnvironmentVariables(Map<String, String> value) { this.environmentVariables = value; __aspirePresentFields.add("environmentVariables"); }
     public Boolean getInheritEnvironmentVariables() { return inheritEnvironmentVariables; }
-    public void setInheritEnvironmentVariables(Boolean value) { this.inheritEnvironmentVariables = value; }
+    public void setInheritEnvironmentVariables(Boolean value) { this.inheritEnvironmentVariables = value; __aspirePresentFields.add("inheritEnvironmentVariables"); }
     public String getStandardInputContent() { return standardInputContent; }
-    public void setStandardInputContent(String value) { this.standardInputContent = value; }
+    public void setStandardInputContent(String value) { this.standardInputContent = value; __aspirePresentFields.add("standardInputContent"); }
     public Boolean getKillEntireProcessTree() { return killEntireProcessTree; }
-    public void setKillEntireProcessTree(Boolean value) { this.killEntireProcessTree = value; }
+    public void setKillEntireProcessTree(Boolean value) { this.killEntireProcessTree = value; __aspirePresentFields.add("killEntireProcessTree"); }
 
     @SuppressWarnings("unchecked")
     public static ProcessCommandSpecExportData fromMap(Map<String, Object> map) {
         var value = new ProcessCommandSpecExportData();
-        var executablePathValue = map.get("executablePath");
-        value.setExecutablePath(executablePathValue == null ? null : (String) executablePathValue);
-        var argumentsValue = map.get("arguments");
-        value.setArguments(argumentsValue == null ? null : (String[]) AspireClient.convertArray(argumentsValue, String[].class.getComponentType(), item0 -> (String) item0));
-        var workingDirectoryValue = map.get("workingDirectory");
-        value.setWorkingDirectory(workingDirectoryValue == null ? null : (String) workingDirectoryValue);
-        var environmentVariablesValue = map.get("environmentVariables");
-        value.setEnvironmentVariables(environmentVariablesValue == null ? null : (Map<String, String>) environmentVariablesValue);
-        var inheritEnvironmentVariablesValue = map.get("inheritEnvironmentVariables");
-        value.setInheritEnvironmentVariables(inheritEnvironmentVariablesValue == null ? null : (Boolean) inheritEnvironmentVariablesValue);
-        var standardInputContentValue = map.get("standardInputContent");
-        value.setStandardInputContent(standardInputContentValue == null ? null : (String) standardInputContentValue);
-        var killEntireProcessTreeValue = map.get("killEntireProcessTree");
-        value.setKillEntireProcessTree(killEntireProcessTreeValue == null ? null : (Boolean) killEntireProcessTreeValue);
+        if (map.containsKey("executablePath")) {
+            var executablePathValue = map.get("executablePath");
+            value.setExecutablePath(executablePathValue == null ? null : (String) executablePathValue);
+        }
+        if (map.containsKey("arguments")) {
+            var argumentsValue = map.get("arguments");
+            value.setArguments(argumentsValue == null ? null : (String[]) AspireClient.convertArray(argumentsValue, String[].class.getComponentType(), item0 -> (String) item0));
+        }
+        if (map.containsKey("workingDirectory")) {
+            var workingDirectoryValue = map.get("workingDirectory");
+            value.setWorkingDirectory(workingDirectoryValue == null ? null : (String) workingDirectoryValue);
+        }
+        if (map.containsKey("environmentVariables")) {
+            var environmentVariablesValue = map.get("environmentVariables");
+            value.setEnvironmentVariables(environmentVariablesValue == null ? null : (Map<String, String>) environmentVariablesValue);
+        }
+        if (map.containsKey("inheritEnvironmentVariables")) {
+            var inheritEnvironmentVariablesValue = map.get("inheritEnvironmentVariables");
+            value.setInheritEnvironmentVariables(inheritEnvironmentVariablesValue == null ? null : (Boolean) inheritEnvironmentVariablesValue);
+        }
+        if (map.containsKey("standardInputContent")) {
+            var standardInputContentValue = map.get("standardInputContent");
+            value.setStandardInputContent(standardInputContentValue == null ? null : (String) standardInputContentValue);
+        }
+        if (map.containsKey("killEntireProcessTree")) {
+            var killEntireProcessTreeValue = map.get("killEntireProcessTree");
+            value.setKillEntireProcessTree(killEntireProcessTreeValue == null ? null : (Boolean) killEntireProcessTreeValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("executablePath", AspireClient.serializeValue(executablePath));
-        map.put("arguments", AspireClient.serializeValue(arguments));
-        map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
-        map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
-        map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
-        map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
-        map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
+        if (__aspirePresentFields.contains("executablePath")) {
+            map.put("executablePath", AspireClient.serializeValue(executablePath));
+        }
+        if (__aspirePresentFields.contains("arguments")) {
+            map.put("arguments", AspireClient.serializeValue(arguments));
+        }
+        if (__aspirePresentFields.contains("workingDirectory")) {
+            map.put("workingDirectory", AspireClient.serializeValue(workingDirectory));
+        }
+        if (__aspirePresentFields.contains("environmentVariables")) {
+            map.put("environmentVariables", AspireClient.serializeValue(environmentVariables));
+        }
+        if (__aspirePresentFields.contains("inheritEnvironmentVariables")) {
+            map.put("inheritEnvironmentVariables", AspireClient.serializeValue(inheritEnvironmentVariables));
+        }
+        if (__aspirePresentFields.contains("standardInputContent")) {
+            map.put("standardInputContent", AspireClient.serializeValue(standardInputContent));
+        }
+        if (__aspirePresentFields.contains("killEntireProcessTree")) {
+            map.put("killEntireProcessTree", AspireClient.serializeValue(killEntireProcessTree));
+        }
         return map;
     }
 }
@@ -23118,6 +23870,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ReferenceEnvironmentInjectionOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -23126,36 +23879,53 @@ public class ReferenceEnvironmentInjectionOptions implements JsonSerializable {
     private boolean connectionProperties;
     private boolean serviceDiscovery;
     private boolean endpoints;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public boolean getConnectionString() { return connectionString; }
-    public void setConnectionString(boolean value) { this.connectionString = value; }
+    public void setConnectionString(boolean value) { this.connectionString = value; __aspirePresentFields.add("connectionString"); }
     public boolean getConnectionProperties() { return connectionProperties; }
-    public void setConnectionProperties(boolean value) { this.connectionProperties = value; }
+    public void setConnectionProperties(boolean value) { this.connectionProperties = value; __aspirePresentFields.add("connectionProperties"); }
     public boolean getServiceDiscovery() { return serviceDiscovery; }
-    public void setServiceDiscovery(boolean value) { this.serviceDiscovery = value; }
+    public void setServiceDiscovery(boolean value) { this.serviceDiscovery = value; __aspirePresentFields.add("serviceDiscovery"); }
     public boolean getEndpoints() { return endpoints; }
-    public void setEndpoints(boolean value) { this.endpoints = value; }
+    public void setEndpoints(boolean value) { this.endpoints = value; __aspirePresentFields.add("endpoints"); }
 
     @SuppressWarnings("unchecked")
     public static ReferenceEnvironmentInjectionOptions fromMap(Map<String, Object> map) {
         var value = new ReferenceEnvironmentInjectionOptions();
-        var connectionStringValue = map.get("connectionString");
-        value.setConnectionString((Boolean) connectionStringValue);
-        var connectionPropertiesValue = map.get("connectionProperties");
-        value.setConnectionProperties((Boolean) connectionPropertiesValue);
-        var serviceDiscoveryValue = map.get("serviceDiscovery");
-        value.setServiceDiscovery((Boolean) serviceDiscoveryValue);
-        var endpointsValue = map.get("endpoints");
-        value.setEndpoints((Boolean) endpointsValue);
+        if (map.containsKey("connectionString")) {
+            var connectionStringValue = map.get("connectionString");
+            value.setConnectionString((Boolean) connectionStringValue);
+        }
+        if (map.containsKey("connectionProperties")) {
+            var connectionPropertiesValue = map.get("connectionProperties");
+            value.setConnectionProperties((Boolean) connectionPropertiesValue);
+        }
+        if (map.containsKey("serviceDiscovery")) {
+            var serviceDiscoveryValue = map.get("serviceDiscovery");
+            value.setServiceDiscovery((Boolean) serviceDiscoveryValue);
+        }
+        if (map.containsKey("endpoints")) {
+            var endpointsValue = map.get("endpoints");
+            value.setEndpoints((Boolean) endpointsValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("connectionString", AspireClient.serializeValue(connectionString));
-        map.put("connectionProperties", AspireClient.serializeValue(connectionProperties));
-        map.put("serviceDiscovery", AspireClient.serializeValue(serviceDiscovery));
-        map.put("endpoints", AspireClient.serializeValue(endpoints));
+        if (__aspirePresentFields.contains("connectionString")) {
+            map.put("connectionString", AspireClient.serializeValue(connectionString));
+        }
+        if (__aspirePresentFields.contains("connectionProperties")) {
+            map.put("connectionProperties", AspireClient.serializeValue(connectionProperties));
+        }
+        if (__aspirePresentFields.contains("serviceDiscovery")) {
+            map.put("serviceDiscovery", AspireClient.serializeValue(serviceDiscovery));
+        }
+        if (__aspirePresentFields.contains("endpoints")) {
+            map.put("endpoints", AspireClient.serializeValue(endpoints));
+        }
         return map;
     }
 }
@@ -23633,6 +24403,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ResourceEventDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -23643,46 +24414,71 @@ public class ResourceEventDto implements JsonSerializable {
     private String stateStyle;
     private String healthStatus;
     private Number exitCode;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getResourceName() { return resourceName; }
-    public void setResourceName(String value) { this.resourceName = value; }
+    public void setResourceName(String value) { this.resourceName = value; __aspirePresentFields.add("resourceName"); }
     public String getResourceId() { return resourceId; }
-    public void setResourceId(String value) { this.resourceId = value; }
+    public void setResourceId(String value) { this.resourceId = value; __aspirePresentFields.add("resourceId"); }
     public String getState() { return state; }
-    public void setState(String value) { this.state = value; }
+    public void setState(String value) { this.state = value; __aspirePresentFields.add("state"); }
     public String getStateStyle() { return stateStyle; }
-    public void setStateStyle(String value) { this.stateStyle = value; }
+    public void setStateStyle(String value) { this.stateStyle = value; __aspirePresentFields.add("stateStyle"); }
     public String getHealthStatus() { return healthStatus; }
-    public void setHealthStatus(String value) { this.healthStatus = value; }
+    public void setHealthStatus(String value) { this.healthStatus = value; __aspirePresentFields.add("healthStatus"); }
     public Number getExitCode() { return exitCode; }
-    public void setExitCode(Number value) { this.exitCode = value; }
+    public void setExitCode(Number value) { this.exitCode = value; __aspirePresentFields.add("exitCode"); }
 
     @SuppressWarnings("unchecked")
     public static ResourceEventDto fromMap(Map<String, Object> map) {
         var value = new ResourceEventDto();
-        var resourceNameValue = map.get("resourceName");
-        value.setResourceName((String) resourceNameValue);
-        var resourceIdValue = map.get("resourceId");
-        value.setResourceId((String) resourceIdValue);
-        var stateValue = map.get("state");
-        value.setState(stateValue == null ? null : (String) stateValue);
-        var stateStyleValue = map.get("stateStyle");
-        value.setStateStyle(stateStyleValue == null ? null : (String) stateStyleValue);
-        var healthStatusValue = map.get("healthStatus");
-        value.setHealthStatus(healthStatusValue == null ? null : (String) healthStatusValue);
-        var exitCodeValue = map.get("exitCode");
-        value.setExitCode(exitCodeValue == null ? null : ((Number) exitCodeValue).doubleValue());
+        if (map.containsKey("resourceName")) {
+            var resourceNameValue = map.get("resourceName");
+            value.setResourceName((String) resourceNameValue);
+        }
+        if (map.containsKey("resourceId")) {
+            var resourceIdValue = map.get("resourceId");
+            value.setResourceId((String) resourceIdValue);
+        }
+        if (map.containsKey("state")) {
+            var stateValue = map.get("state");
+            value.setState(stateValue == null ? null : (String) stateValue);
+        }
+        if (map.containsKey("stateStyle")) {
+            var stateStyleValue = map.get("stateStyle");
+            value.setStateStyle(stateStyleValue == null ? null : (String) stateStyleValue);
+        }
+        if (map.containsKey("healthStatus")) {
+            var healthStatusValue = map.get("healthStatus");
+            value.setHealthStatus(healthStatusValue == null ? null : (String) healthStatusValue);
+        }
+        if (map.containsKey("exitCode")) {
+            var exitCodeValue = map.get("exitCode");
+            value.setExitCode(exitCodeValue == null ? null : ((Number) exitCodeValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("resourceName", AspireClient.serializeValue(resourceName));
-        map.put("resourceId", AspireClient.serializeValue(resourceId));
-        map.put("state", AspireClient.serializeValue(state));
-        map.put("stateStyle", AspireClient.serializeValue(stateStyle));
-        map.put("healthStatus", AspireClient.serializeValue(healthStatus));
-        map.put("exitCode", AspireClient.serializeValue(exitCode));
+        if (__aspirePresentFields.contains("resourceName")) {
+            map.put("resourceName", AspireClient.serializeValue(resourceName));
+        }
+        if (__aspirePresentFields.contains("resourceId")) {
+            map.put("resourceId", AspireClient.serializeValue(resourceId));
+        }
+        if (__aspirePresentFields.contains("state")) {
+            map.put("state", AspireClient.serializeValue(state));
+        }
+        if (__aspirePresentFields.contains("stateStyle")) {
+            map.put("stateStyle", AspireClient.serializeValue(stateStyle));
+        }
+        if (__aspirePresentFields.contains("healthStatus")) {
+            map.put("healthStatus", AspireClient.serializeValue(healthStatus));
+        }
+        if (__aspirePresentFields.contains("exitCode")) {
+            map.put("exitCode", AspireClient.serializeValue(exitCode));
+        }
         return map;
     }
 }
@@ -23974,6 +24770,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** ResourceUrlAnnotation DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -23983,41 +24780,62 @@ public class ResourceUrlAnnotation implements JsonSerializable {
     private EndpointReference endpoint;
     private Number displayOrder;
     private UrlDisplayLocation displayLocation;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getUrl() { return url; }
-    public void setUrl(String value) { this.url = value; }
+    public void setUrl(String value) { this.url = value; __aspirePresentFields.add("url"); }
     public String getDisplayText() { return displayText; }
-    public void setDisplayText(String value) { this.displayText = value; }
+    public void setDisplayText(String value) { this.displayText = value; __aspirePresentFields.add("displayText"); }
     public EndpointReference getEndpoint() { return endpoint; }
-    public void setEndpoint(EndpointReference value) { this.endpoint = value; }
+    public void setEndpoint(EndpointReference value) { this.endpoint = value; __aspirePresentFields.add("endpoint"); }
     public Number getDisplayOrder() { return displayOrder; }
-    public void setDisplayOrder(Number value) { this.displayOrder = value; }
+    public void setDisplayOrder(Number value) { this.displayOrder = value; __aspirePresentFields.add("displayOrder"); }
     public UrlDisplayLocation getDisplayLocation() { return displayLocation; }
-    public void setDisplayLocation(UrlDisplayLocation value) { this.displayLocation = value; }
+    public void setDisplayLocation(UrlDisplayLocation value) { this.displayLocation = value; __aspirePresentFields.add("displayLocation"); }
 
     @SuppressWarnings("unchecked")
     public static ResourceUrlAnnotation fromMap(Map<String, Object> map) {
         var value = new ResourceUrlAnnotation();
-        var urlValue = map.get("url");
-        value.setUrl((String) urlValue);
-        var displayTextValue = map.get("displayText");
-        value.setDisplayText(displayTextValue == null ? null : (String) displayTextValue);
-        var endpointValue = map.get("endpoint");
-        value.setEndpoint((EndpointReference) endpointValue);
-        var displayOrderValue = map.get("displayOrder");
-        value.setDisplayOrder(displayOrderValue == null ? null : ((Number) displayOrderValue).doubleValue());
-        var displayLocationValue = map.get("displayLocation");
-        value.setDisplayLocation(UrlDisplayLocation.fromValue((String) displayLocationValue));
+        if (map.containsKey("url")) {
+            var urlValue = map.get("url");
+            value.setUrl((String) urlValue);
+        }
+        if (map.containsKey("displayText")) {
+            var displayTextValue = map.get("displayText");
+            value.setDisplayText(displayTextValue == null ? null : (String) displayTextValue);
+        }
+        if (map.containsKey("endpoint")) {
+            var endpointValue = map.get("endpoint");
+            value.setEndpoint((EndpointReference) endpointValue);
+        }
+        if (map.containsKey("displayOrder")) {
+            var displayOrderValue = map.get("displayOrder");
+            value.setDisplayOrder(displayOrderValue == null ? null : ((Number) displayOrderValue).doubleValue());
+        }
+        if (map.containsKey("displayLocation")) {
+            var displayLocationValue = map.get("displayLocation");
+            value.setDisplayLocation(UrlDisplayLocation.fromValue((String) displayLocationValue));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("url", AspireClient.serializeValue(url));
-        map.put("displayText", AspireClient.serializeValue(displayText));
-        map.put("endpoint", AspireClient.serializeValue(endpoint));
-        map.put("displayOrder", AspireClient.serializeValue(displayOrder));
-        map.put("displayLocation", AspireClient.serializeValue(displayLocation));
+        if (__aspirePresentFields.contains("url")) {
+            map.put("url", AspireClient.serializeValue(url));
+        }
+        if (__aspirePresentFields.contains("displayText")) {
+            map.put("displayText", AspireClient.serializeValue(displayText));
+        }
+        if (__aspirePresentFields.contains("endpoint")) {
+            map.put("endpoint", AspireClient.serializeValue(endpoint));
+        }
+        if (__aspirePresentFields.contains("displayOrder")) {
+            map.put("displayOrder", AspireClient.serializeValue(displayOrder));
+        }
+        if (__aspirePresentFields.contains("displayLocation")) {
+            map.put("displayLocation", AspireClient.serializeValue(displayLocation));
+        }
         return map;
     }
 }
@@ -24159,26 +24977,32 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** RunConfiguration DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class RunConfiguration implements JsonSerializable {
     private Boolean watchEnabled;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public Boolean getWatchEnabled() { return watchEnabled; }
-    public void setWatchEnabled(Boolean value) { this.watchEnabled = value; }
+    public void setWatchEnabled(Boolean value) { this.watchEnabled = value; __aspirePresentFields.add("watchEnabled"); }
 
     @SuppressWarnings("unchecked")
     public static RunConfiguration fromMap(Map<String, Object> map) {
         var value = new RunConfiguration();
-        var watchEnabledValue = map.get("watchEnabled");
-        value.setWatchEnabled(watchEnabledValue == null ? null : (Boolean) watchEnabledValue);
+        if (map.containsKey("watchEnabled")) {
+            var watchEnabledValue = map.get("watchEnabled");
+            value.setWatchEnabled(watchEnabledValue == null ? null : (Boolean) watchEnabledValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("watchEnabled", AspireClient.serializeValue(watchEnabled));
+        if (__aspirePresentFields.contains("watchEnabled")) {
+            map.put("watchEnabled", AspireClient.serializeValue(watchEnabled));
+        }
         return map;
     }
 }
@@ -24215,32 +25039,42 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** TerminalOptions DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class TerminalOptions implements JsonSerializable {
     private double columns;
     private double rows;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public double getColumns() { return columns; }
-    public void setColumns(double value) { this.columns = value; }
+    public void setColumns(double value) { this.columns = value; __aspirePresentFields.add("columns"); }
     public double getRows() { return rows; }
-    public void setRows(double value) { this.rows = value; }
+    public void setRows(double value) { this.rows = value; __aspirePresentFields.add("rows"); }
 
     @SuppressWarnings("unchecked")
     public static TerminalOptions fromMap(Map<String, Object> map) {
         var value = new TerminalOptions();
-        var columnsValue = map.get("columns");
-        value.setColumns(((Number) columnsValue).doubleValue());
-        var rowsValue = map.get("rows");
-        value.setRows(((Number) rowsValue).doubleValue());
+        if (map.containsKey("columns")) {
+            var columnsValue = map.get("columns");
+            value.setColumns(((Number) columnsValue).doubleValue());
+        }
+        if (map.containsKey("rows")) {
+            var rowsValue = map.get("rows");
+            value.setRows(((Number) rowsValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("columns", AspireClient.serializeValue(columns));
-        map.put("rows", AspireClient.serializeValue(rows));
+        if (__aspirePresentFields.contains("columns")) {
+            map.put("columns", AspireClient.serializeValue(columns));
+        }
+        if (__aspirePresentFields.contains("rows")) {
+            map.put("rows", AspireClient.serializeValue(rows));
+        }
         return map;
     }
 }
@@ -24356,6 +25190,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** TestConfigDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -24364,36 +25199,53 @@ public class TestConfigDto implements JsonSerializable {
     private double port;
     private boolean enabled;
     private String optionalField;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getName() { return name; }
-    public void setName(String value) { this.name = value; }
+    public void setName(String value) { this.name = value; __aspirePresentFields.add("name"); }
     public double getPort() { return port; }
-    public void setPort(double value) { this.port = value; }
+    public void setPort(double value) { this.port = value; __aspirePresentFields.add("port"); }
     public boolean getEnabled() { return enabled; }
-    public void setEnabled(boolean value) { this.enabled = value; }
+    public void setEnabled(boolean value) { this.enabled = value; __aspirePresentFields.add("enabled"); }
     public String getOptionalField() { return optionalField; }
-    public void setOptionalField(String value) { this.optionalField = value; }
+    public void setOptionalField(String value) { this.optionalField = value; __aspirePresentFields.add("optionalField"); }
 
     @SuppressWarnings("unchecked")
     public static TestConfigDto fromMap(Map<String, Object> map) {
         var value = new TestConfigDto();
-        var nameValue = map.get("name");
-        value.setName((String) nameValue);
-        var portValue = map.get("port");
-        value.setPort(((Number) portValue).doubleValue());
-        var enabledValue = map.get("enabled");
-        value.setEnabled((Boolean) enabledValue);
-        var optionalFieldValue = map.get("optionalField");
-        value.setOptionalField(optionalFieldValue == null ? null : (String) optionalFieldValue);
+        if (map.containsKey("name")) {
+            var nameValue = map.get("name");
+            value.setName((String) nameValue);
+        }
+        if (map.containsKey("port")) {
+            var portValue = map.get("port");
+            value.setPort(((Number) portValue).doubleValue());
+        }
+        if (map.containsKey("enabled")) {
+            var enabledValue = map.get("enabled");
+            value.setEnabled((Boolean) enabledValue);
+        }
+        if (map.containsKey("optionalField")) {
+            var optionalFieldValue = map.get("optionalField");
+            value.setOptionalField(optionalFieldValue == null ? null : (String) optionalFieldValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
-        map.put("port", AspireClient.serializeValue(port));
-        map.put("enabled", AspireClient.serializeValue(enabled));
-        map.put("optionalField", AspireClient.serializeValue(optionalField));
+        if (__aspirePresentFields.contains("name")) {
+            map.put("name", AspireClient.serializeValue(name));
+        }
+        if (__aspirePresentFields.contains("port")) {
+            map.put("port", AspireClient.serializeValue(port));
+        }
+        if (__aspirePresentFields.contains("enabled")) {
+            map.put("enabled", AspireClient.serializeValue(enabled));
+        }
+        if (__aspirePresentFields.contains("optionalField")) {
+            map.put("optionalField", AspireClient.serializeValue(optionalField));
+        }
         return map;
     }
 }
@@ -26543,32 +27395,42 @@ package aspire;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** TestDeeplyNestedDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
 public class TestDeeplyNestedDto implements JsonSerializable {
     private Map<String, List<TestConfigDto>> nestedData;
     private Map<String, String>[] metadataArray;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public Map<String, List<TestConfigDto>> getNestedData() { return nestedData; }
-    public void setNestedData(Map<String, List<TestConfigDto>> value) { this.nestedData = value; }
+    public void setNestedData(Map<String, List<TestConfigDto>> value) { this.nestedData = value; __aspirePresentFields.add("nestedData"); }
     public Map<String, String>[] getMetadataArray() { return metadataArray; }
-    public void setMetadataArray(Map<String, String>[] value) { this.metadataArray = value; }
+    public void setMetadataArray(Map<String, String>[] value) { this.metadataArray = value; __aspirePresentFields.add("metadataArray"); }
 
     @SuppressWarnings("unchecked")
     public static TestDeeplyNestedDto fromMap(Map<String, Object> map) {
         var value = new TestDeeplyNestedDto();
-        var nestedDataValue = map.get("nestedData");
-        value.setNestedData((Map<String, List<TestConfigDto>>) nestedDataValue);
-        var metadataArrayValue = map.get("metadataArray");
-        value.setMetadataArray((Map<String, String>[]) AspireClient.convertArray(metadataArrayValue, Map[].class.getComponentType(), item0 -> (Map<String, String>) item0));
+        if (map.containsKey("nestedData")) {
+            var nestedDataValue = map.get("nestedData");
+            value.setNestedData((Map<String, List<TestConfigDto>>) nestedDataValue);
+        }
+        if (map.containsKey("metadataArray")) {
+            var metadataArrayValue = map.get("metadataArray");
+            value.setMetadataArray((Map<String, String>[]) AspireClient.convertArray(metadataArrayValue, Map[].class.getComponentType(), item0 -> (Map<String, String>) item0));
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("nestedData", AspireClient.serializeValue(nestedData));
-        map.put("metadataArray", AspireClient.serializeValue(metadataArray));
+        if (__aspirePresentFields.contains("nestedData")) {
+            map.put("nestedData", AspireClient.serializeValue(nestedData));
+        }
+        if (__aspirePresentFields.contains("metadataArray")) {
+            map.put("metadataArray", AspireClient.serializeValue(metadataArray));
+        }
         return map;
     }
 }
@@ -26702,6 +27564,7 @@ package aspire;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** TestNestedDto DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -26710,36 +27573,53 @@ public class TestNestedDto implements JsonSerializable {
     private TestConfigDto config;
     private List<String> tags;
     private Map<String, Number> counts;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getId() { return id; }
-    public void setId(String value) { this.id = value; }
+    public void setId(String value) { this.id = value; __aspirePresentFields.add("id"); }
     public TestConfigDto getConfig() { return config; }
-    public void setConfig(TestConfigDto value) { this.config = value; }
+    public void setConfig(TestConfigDto value) { this.config = value; __aspirePresentFields.add("config"); }
     public List<String> getTags() { return tags; }
-    public void setTags(List<String> value) { this.tags = value; }
+    public void setTags(List<String> value) { this.tags = value; __aspirePresentFields.add("tags"); }
     public Map<String, Number> getCounts() { return counts; }
-    public void setCounts(Map<String, Number> value) { this.counts = value; }
+    public void setCounts(Map<String, Number> value) { this.counts = value; __aspirePresentFields.add("counts"); }
 
     @SuppressWarnings("unchecked")
     public static TestNestedDto fromMap(Map<String, Object> map) {
         var value = new TestNestedDto();
-        var idValue = map.get("id");
-        value.setId((String) idValue);
-        var configValue = map.get("config");
-        value.setConfig(configValue == null ? null : TestConfigDto.fromMap((Map<String, Object>) configValue));
-        var tagsValue = map.get("tags");
-        value.setTags(((List<Object>) tagsValue).stream().map(item0 -> (String) item0).toList());
-        var countsValue = map.get("counts");
-        value.setCounts((Map<String, Number>) countsValue);
+        if (map.containsKey("id")) {
+            var idValue = map.get("id");
+            value.setId((String) idValue);
+        }
+        if (map.containsKey("config")) {
+            var configValue = map.get("config");
+            value.setConfig(configValue == null ? null : TestConfigDto.fromMap((Map<String, Object>) configValue));
+        }
+        if (map.containsKey("tags")) {
+            var tagsValue = map.get("tags");
+            value.setTags(((List<Object>) tagsValue).stream().map(item0 -> (String) item0).toList());
+        }
+        if (map.containsKey("counts")) {
+            var countsValue = map.get("counts");
+            value.setCounts((Map<String, Number>) countsValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("id", AspireClient.serializeValue(id));
-        map.put("config", AspireClient.serializeValue(config));
-        map.put("tags", AspireClient.serializeValue(tags));
-        map.put("counts", AspireClient.serializeValue(counts));
+        if (__aspirePresentFields.contains("id")) {
+            map.put("id", AspireClient.serializeValue(id));
+        }
+        if (__aspirePresentFields.contains("config")) {
+            map.put("config", AspireClient.serializeValue(config));
+        }
+        if (__aspirePresentFields.contains("tags")) {
+            map.put("tags", AspireClient.serializeValue(tags));
+        }
+        if (__aspirePresentFields.contains("counts")) {
+            map.put("counts", AspireClient.serializeValue(counts));
+        }
         return map;
     }
 }
@@ -29286,6 +30166,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** TestResult DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -29294,36 +30175,53 @@ public class TestResult implements JsonSerializable {
     private TestOutcome outcome;
     private Number duration;
     private String message;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getName() { return name; }
-    public void setName(String value) { this.name = value; }
+    public void setName(String value) { this.name = value; __aspirePresentFields.add("name"); }
     public TestOutcome getOutcome() { return outcome; }
-    public void setOutcome(TestOutcome value) { this.outcome = value; }
+    public void setOutcome(TestOutcome value) { this.outcome = value; __aspirePresentFields.add("outcome"); }
     public Number getDuration() { return duration; }
-    public void setDuration(Number value) { this.duration = value; }
+    public void setDuration(Number value) { this.duration = value; __aspirePresentFields.add("duration"); }
     public String getMessage() { return message; }
-    public void setMessage(String value) { this.message = value; }
+    public void setMessage(String value) { this.message = value; __aspirePresentFields.add("message"); }
 
     @SuppressWarnings("unchecked")
     public static TestResult fromMap(Map<String, Object> map) {
         var value = new TestResult();
-        var nameValue = map.get("name");
-        value.setName((String) nameValue);
-        var outcomeValue = map.get("outcome");
-        value.setOutcome(TestOutcome.fromValue((String) outcomeValue));
-        var durationValue = map.get("duration");
-        value.setDuration(durationValue == null ? null : ((Number) durationValue).doubleValue());
-        var messageValue = map.get("message");
-        value.setMessage(messageValue == null ? null : (String) messageValue);
+        if (map.containsKey("name")) {
+            var nameValue = map.get("name");
+            value.setName((String) nameValue);
+        }
+        if (map.containsKey("outcome")) {
+            var outcomeValue = map.get("outcome");
+            value.setOutcome(TestOutcome.fromValue((String) outcomeValue));
+        }
+        if (map.containsKey("duration")) {
+            var durationValue = map.get("duration");
+            value.setDuration(durationValue == null ? null : ((Number) durationValue).doubleValue());
+        }
+        if (map.containsKey("message")) {
+            var messageValue = map.get("message");
+            value.setMessage(messageValue == null ? null : (String) messageValue);
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("name", AspireClient.serializeValue(name));
-        map.put("outcome", AspireClient.serializeValue(outcome));
-        map.put("duration", AspireClient.serializeValue(duration));
-        map.put("message", AspireClient.serializeValue(message));
+        if (__aspirePresentFields.contains("name")) {
+            map.put("name", AspireClient.serializeValue(name));
+        }
+        if (__aspirePresentFields.contains("outcome")) {
+            map.put("outcome", AspireClient.serializeValue(outcome));
+        }
+        if (__aspirePresentFields.contains("duration")) {
+            map.put("duration", AspireClient.serializeValue(duration));
+        }
+        if (__aspirePresentFields.contains("message")) {
+            map.put("message", AspireClient.serializeValue(message));
+        }
         return map;
     }
 }
@@ -31628,6 +32526,7 @@ package aspire;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** UpdateCommandStateResourceSnapshot DTO. */
 @SuppressWarnings({"all", "unchecked", "serial"})
@@ -31637,41 +32536,62 @@ public class UpdateCommandStateResourceSnapshot implements JsonSerializable {
     private String stateStyle;
     private HealthStatus healthStatus;
     private Number exitCode;
+    private final Set<String> __aspirePresentFields = new java.util.HashSet<>();
 
     public String getResourceType() { return resourceType; }
-    public void setResourceType(String value) { this.resourceType = value; }
+    public void setResourceType(String value) { this.resourceType = value; __aspirePresentFields.add("resourceType"); }
     public String getState() { return state; }
-    public void setState(String value) { this.state = value; }
+    public void setState(String value) { this.state = value; __aspirePresentFields.add("state"); }
     public String getStateStyle() { return stateStyle; }
-    public void setStateStyle(String value) { this.stateStyle = value; }
+    public void setStateStyle(String value) { this.stateStyle = value; __aspirePresentFields.add("stateStyle"); }
     public HealthStatus getHealthStatus() { return healthStatus; }
-    public void setHealthStatus(HealthStatus value) { this.healthStatus = value; }
+    public void setHealthStatus(HealthStatus value) { this.healthStatus = value; __aspirePresentFields.add("healthStatus"); }
     public Number getExitCode() { return exitCode; }
-    public void setExitCode(Number value) { this.exitCode = value; }
+    public void setExitCode(Number value) { this.exitCode = value; __aspirePresentFields.add("exitCode"); }
 
     @SuppressWarnings("unchecked")
     public static UpdateCommandStateResourceSnapshot fromMap(Map<String, Object> map) {
         var value = new UpdateCommandStateResourceSnapshot();
-        var resourceTypeValue = map.get("resourceType");
-        value.setResourceType((String) resourceTypeValue);
-        var stateValue = map.get("state");
-        value.setState(stateValue == null ? null : (String) stateValue);
-        var stateStyleValue = map.get("stateStyle");
-        value.setStateStyle(stateStyleValue == null ? null : (String) stateStyleValue);
-        var healthStatusValue = map.get("healthStatus");
-        value.setHealthStatus(healthStatusValue == null ? null : HealthStatus.fromValue((String) healthStatusValue));
-        var exitCodeValue = map.get("exitCode");
-        value.setExitCode(exitCodeValue == null ? null : ((Number) exitCodeValue).doubleValue());
+        if (map.containsKey("resourceType")) {
+            var resourceTypeValue = map.get("resourceType");
+            value.setResourceType((String) resourceTypeValue);
+        }
+        if (map.containsKey("state")) {
+            var stateValue = map.get("state");
+            value.setState(stateValue == null ? null : (String) stateValue);
+        }
+        if (map.containsKey("stateStyle")) {
+            var stateStyleValue = map.get("stateStyle");
+            value.setStateStyle(stateStyleValue == null ? null : (String) stateStyleValue);
+        }
+        if (map.containsKey("healthStatus")) {
+            var healthStatusValue = map.get("healthStatus");
+            value.setHealthStatus(healthStatusValue == null ? null : HealthStatus.fromValue((String) healthStatusValue));
+        }
+        if (map.containsKey("exitCode")) {
+            var exitCodeValue = map.get("exitCode");
+            value.setExitCode(exitCodeValue == null ? null : ((Number) exitCodeValue).doubleValue());
+        }
         return value;
     }
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new HashMap<>();
-        map.put("resourceType", AspireClient.serializeValue(resourceType));
-        map.put("state", AspireClient.serializeValue(state));
-        map.put("stateStyle", AspireClient.serializeValue(stateStyle));
-        map.put("healthStatus", AspireClient.serializeValue(healthStatus));
-        map.put("exitCode", AspireClient.serializeValue(exitCode));
+        if (__aspirePresentFields.contains("resourceType")) {
+            map.put("resourceType", AspireClient.serializeValue(resourceType));
+        }
+        if (__aspirePresentFields.contains("state")) {
+            map.put("state", AspireClient.serializeValue(state));
+        }
+        if (__aspirePresentFields.contains("stateStyle")) {
+            map.put("stateStyle", AspireClient.serializeValue(stateStyle));
+        }
+        if (__aspirePresentFields.contains("healthStatus")) {
+            map.put("healthStatus", AspireClient.serializeValue(healthStatus));
+        }
+        if (__aspirePresentFields.contains("exitCode")) {
+            map.put("exitCode", AspireClient.serializeValue(exitCode));
+        }
         return map;
     }
 }
