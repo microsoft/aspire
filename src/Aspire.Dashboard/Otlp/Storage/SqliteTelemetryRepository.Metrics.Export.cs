@@ -130,10 +130,9 @@ public sealed partial class SqliteTelemetryRepository
         {
             if (kept is not null && IsSameObservation(kept, point))
             {
-                // The instrument read attaches a copy's exemplars to the kept point only when both have the same type and
-                // stored start (see MaterializeMetricExemplars). A resent delta number is stored with a later start, so
-                // its older copy's exemplars aren't returned there, and aren't here either.
-                if (point.PointType == kept.PointType && point.StartTimeUnixNano == kept.StartTimeUnixNano)
+                // The instrument read attaches a copy's exemplars to the kept point only when both have the same type (see
+                // MaterializeMetricExemplars), so exemplars of a copy with another type aren't returned here either.
+                if (point.PointType == kept.PointType)
                 {
                     droppedCopies.Add((point.PointId, kept.PointId));
                 }
