@@ -384,6 +384,8 @@ internal static class CommandsConfigurationExtensions
             .ToArray();
     }
 
+    // Skips a replica that was started again while the build ran and now waits for startup: it launches the new binary by
+    // itself, and leaving Waiting would release its dependency wait.
     private static async Task RestartReplicasAsync(
         ApplicationOrchestrator orchestrator,
         ResourceNotificationService resourceNotificationService,
@@ -393,12 +395,19 @@ internal static class CommandsConfigurationExtensions
     {
         foreach (var (name, _) in replicaActions.Where(r => r.Action == RebuildReplicaAction.Restart))
         {
-            await resourceNotificationService.PublishUpdateAsync(projectResource, name, s => s with
+            var isWaiting = false;
+            await resourceNotificationService.PublishUpdateAsync(projectResource, name, s =>
             {
-                State = new ResourceStateSnapshot(KnownResourceStates.Starting, KnownResourceStateStyles.Info)
+                isWaiting = IsWaitingForStartup(s.State?.Text);
+                return isWaiting
+                    ? s
+                    : s with { State = new ResourceStateSnapshot(KnownResourceStates.Starting, KnownResourceStateStyles.Info) };
             }).ConfigureAwait(false);
 
-            await orchestrator.StartResourceAsync(name, cancellationToken).ConfigureAwait(false);
+            if (!isWaiting)
+            {
+                await orchestrator.StartResourceAsync(name, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -442,24 +451,25 @@ internal static class CommandsConfigurationExtensions
             || preRebuildState == KnownResourceStates.Building
             || IsWaitingForStartup(preRebuildState));
 
-    // States of a replica that has no process. Terminated (killed by DCP) and Unknown are passed through from DCP and
-    // aren't in KnownResourceStates.TerminalStates. Unknown counts as stopped, as it does for the start command.
+    // States of a replica that has no process. Terminated (killed by DCP) is passed through from DCP and isn't in
+    // KnownResourceStates.TerminalStates. Unknown isn't listed: DCP lost track of the process, so it may still run.
     private static bool HasNoProcess(string? state) =>
         KnownResourceStates.TerminalStates.Contains(state)
         || state == KnownResourceStates.NotStarted
         || state == KnownResourceStates.RuntimeUnhealthy
-        || state == ExecutableState.Terminated
-        || state == ExecutableState.Unknown;
+        || state == ExecutableState.Terminated;
 
-    // Drops an action that would be reported wrongly. "Remains stopped" needs the replica to be stopped both before and
+    // Corrects an action that would be reported wrongly. A replica that waits for startup now, even if it was started
+    // while the build ran, will launch the new binary. "Remains stopped" needs the replica to be stopped both before and
     // after the rebuild: one in a custom state (e.g. "Degraded") may have been running until the rebuild stopped it.
     // The current state is checked, rather than whether "Building" was replaced, because the DCP watcher can publish the
     // stop's terminal state late, over "Building".
     internal static RebuildReplicaAction GetReportedActionAfterRebuild(RebuildReplicaAction action, string? preRebuildState, string? currentState) =>
         action switch
         {
+            _ when IsWaitingForStartup(currentState) => RebuildReplicaAction.LeaveWaiting,
             RebuildReplicaAction.RestorePriorState when !WasStopped(preRebuildState) || !IsStoppedOrStopping(currentState) => RebuildReplicaAction.None,
-            RebuildReplicaAction.LeaveWaiting when !IsWaitingForStartup(currentState) => RebuildReplicaAction.None,
+            RebuildReplicaAction.LeaveWaiting => RebuildReplicaAction.None,
             _ => action
         };
 

@@ -280,7 +280,7 @@ public class ResourceCommandAnnotationTests
     [InlineData("Exited", false)]
     [InlineData("FailedToStart", false)]
     [InlineData("NotStarted", false)]
-    [InlineData("Unknown", false)]
+    [InlineData("Unknown", true)]
     [InlineData("Terminated", false)]
     [InlineData("RuntimeUnhealthy", false)]
     [InlineData("Degraded", true)]
@@ -294,11 +294,12 @@ public class ResourceCommandAnnotationTests
     [InlineData("RestorePriorState", "Finished", "Finished", "RestorePriorState")]
     [InlineData("RestorePriorState", "Finished", "Terminated", "RestorePriorState")]
     [InlineData("RestorePriorState", "Finished", "NotStarted", "RestorePriorState")]
-    [InlineData("RestorePriorState", "Finished", "Unknown", "RestorePriorState")]
+    [InlineData("RestorePriorState", "Finished", "Unknown", "None")]
+    [InlineData("RestorePriorState", "Unknown", "Finished", "None")]
     [InlineData("RestorePriorState", "Finished", "Stopping", "RestorePriorState")]
     [InlineData("RestorePriorState", "Finished", "Starting", "None")]
     [InlineData("RestorePriorState", "Finished", "Running", "None")]
-    [InlineData("RestorePriorState", "Finished", "Waiting", "None")]
+    [InlineData("RestorePriorState", "Finished", "Waiting", "LeaveWaiting")]
     [InlineData("RestorePriorState", "Finished", "Building", "None")]
     [InlineData("RestorePriorState", "Finished", "Degraded", "None")]
     [InlineData("RestorePriorState", "Finished", null, "None")]
@@ -310,8 +311,10 @@ public class ResourceCommandAnnotationTests
     [InlineData("LeaveWaiting", "Waiting", "Running", "None")]
     [InlineData("LeaveWaiting", "Waiting", "FailedToStart", "None")]
     [InlineData("Restart", "Running", "Building", "Restart")]
+    [InlineData("Restart", "Running", "Waiting", "LeaveWaiting")]
+    [InlineData("Restart", "Running", "UnresolvedParameters", "LeaveWaiting")]
     [InlineData("None", null, "Building", "None")]
-    public void GetReportedActionAfterRebuild_DropsOutcomesThatDoNotHold(string actionName, string? preRebuildState, string? currentState, string expected)
+    public void GetReportedActionAfterRebuild_ReportsOnlyOutcomesThatHold(string actionName, string? preRebuildState, string? currentState, string expected)
     {
         var action = Enum.Parse<CommandsConfigurationExtensions.RebuildReplicaAction>(actionName);
 
