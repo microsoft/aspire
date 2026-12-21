@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Fix for hang waiting on AppHost exit after lost stop reply",
+  "mergedAt": "2026-12-21T06:41:29Z",
+  "number": 23090,
+  "runDate": "2026-12-21T12:05:00Z",
+  "status": "included",
+  "title": "Bound the wait for AppHost exit after a disconnected stop"
+}
