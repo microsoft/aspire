@@ -32,6 +32,8 @@ public class ResourceNameDisplayTests : DashboardTestContext
 
         var image = Assert.Single(cut.FindAll("img"));
         Assert.Equal("data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg)), image.GetAttribute("src"));
+        // The name is next to the icon, so screen readers should skip the image.
+        Assert.Equal("", image.GetAttribute("alt"));
         Assert.Null(image.GetAttribute("onerror"));
         Assert.Empty(cut.FindAll("script"));
         Assert.Equal("app", cut.Find(".resource-name-text").TextContent);

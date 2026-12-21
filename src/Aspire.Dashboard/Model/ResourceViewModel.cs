@@ -61,6 +61,11 @@ public sealed class ResourceViewModel
     /// </remarks>
     internal string? IconSvgDataUri => field ??= ResourceIconHelpers.CreateSvgDataUri(IconSvg);
 
+    /// <summary>
+    /// The <c>&lt;img&gt;</c> markup that shows <see cref="IconSvgDataUri"/>. Cached for the same reason.
+    /// </summary>
+    internal string? IconSvgImageMarkup => field ??= ResourceIconHelpers.CreateIconImageMarkup(IconSvgDataUri);
+
     public string? IconName { get; init; }
     public IconVariant? IconVariant { get; init; }
     internal bool ConsoleLogsLoaded { get; set; }

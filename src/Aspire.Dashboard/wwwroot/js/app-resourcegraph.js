@@ -875,8 +875,8 @@ class ResourceGraph {
             });
         // Custom icons are AppHost-provided SVG markup, which is untrusted. Render it through an
         // <image> data URI rather than inserting it into the graph DOM: browsers load SVG images in
-        // secure static mode, where scripts, animations and external resources are disabled.
-        // https://www.w3.org/TR/SVG2/conform.html#secure-static-mode
+        // secure animated mode, where scripts and external resources are disabled.
+        // https://www.w3.org/TR/SVG2/conform.html#secure-animated-mode
         iconTransform.selectAll("image")
             .data(n => n.resourceIcon.svgDataUri ? [n] : [])
             .join("image")
