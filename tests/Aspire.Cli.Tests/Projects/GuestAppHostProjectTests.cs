@@ -1451,6 +1451,46 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatePackagesAsync_WhenPackageProgressReportingFails_PropagatesException()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+        var progressFailure = new InvalidOperationException("Package progress reporting failed.");
+        var packageStatus = string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting");
+        var interaction = new TestInteractionService
+        {
+            ShowDynamicStatusCallback = status =>
+            {
+                if (status == packageStatus)
+                {
+                    throw progressFailure;
+                }
+            }
+        };
+        var project = CreateGuestAppHostProject(interactionService: interaction);
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = false,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel("1.0.0", explicitChannel: false),
+            ConfirmBinding = PromptBinding.CreateDefault(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => project.UpdatePackagesAsync(context, CancellationToken.None));
+
+        Assert.Same(progressFailure, exception);
+    }
+
+    [Fact]
     public async Task AddPackageAsync_WhenRegenerationFails_DoesNotMutateConfig()
     {
         var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
@@ -3163,6 +3203,8 @@ public class GuestAppHostProjectTests : IDisposable
         var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
 
         Assert.True(result.UpdatesApplied);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, "apphost.ts"), interactionService.DynamicStatusTexts);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, "Aspire.Hosting"), interactionService.DynamicStatusTexts);
         Assert.Empty(interactionService.DisplayedErrors);
         Assert.Collection(interactionService.DisplayedMessages,
             m =>

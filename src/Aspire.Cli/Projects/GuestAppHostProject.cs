@@ -2044,9 +2044,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         // Find updates for SDK version and packages
         string? newSdkVersion = null;
         ExceptionDispatchInfo? updateCheckFailure = null;
-        var updates = await _interactionService.ShowStatusAsync(
-            UpdateCommandStrings.AnalyzingProjectStatus,
-            async () =>
+        var updates = await _interactionService.ShowDynamicStatusAsync(
+            string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.AnalyzeProjectFormat, context.AppHostFile.Name),
+            async (report, _supportsStyledStatus) =>
             {
                 var packageUpdates = new List<(string PackageId, string CurrentVersion, string NewVersion)>();
 
@@ -2079,6 +2079,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         }
 
                         var currentVersion = entry.Version;
+                        report(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CheckingPackageFormat, packageId));
                         try
                         {
                             var packages = await context.Channel.GetPackagesAsync(packageId, directory, cancellationToken);
