@@ -384,26 +384,40 @@
 
 .home-legend-button {
     font: inherit;
-    color: inherit;
-    border: 1px solid var(--colorNeutralStroke3);
-    border-radius: var(--aspire-radius-small);
+    border: 0;
     background: transparent;
     cursor: pointer;
 }
 
-.home-legend-button:hover {
-    background: var(--colorNeutralBackground1Hover);
+.home-legend-button,
+.home-activity-totals a {
+    padding: var(--aspire-space-1);
+    border-radius: var(--aspire-control-radius);
+    color: var(--colorNeutralForeground2);
+    font-size: var(--aspire-font-size-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.home-legend-button:is(:hover, :focus-visible),
+.home-activity-totals a:is(:hover, :focus-visible) {
+    background-color: var(--colorNeutralBackground3);
+}
+
+.home-legend-button:focus-visible,
+.home-activity-totals a:focus-visible {
+    outline-offset: -2px;
 }
 
 .home-legend-button[aria-pressed="true"] {
-    border-color: var(--colorBrandStroke1);
-    background: var(--colorBrandBackground2);
-    color: var(--colorBrandForeground1);
+    background-color: var(--colorBrandBackground2);
+    box-shadow: inset 0 0 0 1px var(--colorBrandStroke1);
 }
 
-.home-legend-button:focus-visible {
-    outline: 2px solid var(--colorStrokeFocus2);
-    outline-offset: 1px;
+@media (forced-colors: active) {
+    .home-legend-button[aria-pressed="true"] {
+        text-decoration: underline;
+    }
 }
 
 .home-legend-swatch {
@@ -413,7 +427,8 @@
     background: var(--home-state-color);
 }
 
-.home-legend-value {
+.home-legend-value,
+.home-activity-totals strong {
     color: var(--colorNeutralForeground1);
     font-weight: var(--aspire-font-weight-semibold);
     font-variant-numeric: tabular-nums;
@@ -504,29 +519,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--aspire-space-1) var(--aspire-space-2);
-    font-size: var(--aspire-font-size-secondary);
-}
-
-.home-activity-totals a {
-    padding: var(--aspire-space-1);
-    border-radius: var(--aspire-control-radius);
-    color: var(--colorNeutralForeground2);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.home-activity-totals a:is(:hover, :focus-visible) {
-    background-color: var(--colorNeutralBackground3);
-}
-
-.home-activity-totals a:focus-visible {
-    outline-offset: -2px;
-}
-
-.home-activity-totals strong {
-    color: var(--colorNeutralForeground1);
-    font-weight: var(--aspire-font-weight-semibold);
-    font-variant-numeric: tabular-nums;
 }
 
 .home-activity-body {
