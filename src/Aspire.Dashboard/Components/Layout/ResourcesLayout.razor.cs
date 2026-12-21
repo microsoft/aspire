@@ -24,18 +24,6 @@ using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Layout;
 
-// Keep this enum outside the component so Blazor's OpenComponent does not preserve its
-// inherited Enum.GetValues(Type), which requires dynamic code under Native AOT.
-public enum HealthBucket
-{
-    Running,
-    Pending,
-    Attention,
-    Finished,
-    NotStarted,
-    Unknown
-}
-
 /// <summary>
 /// Layout for the resource-centric pages (overview, console logs, structured logs, traces and metrics).
 /// It hosts the resource list on the left, and the selected resource's header and tabs above the page.
@@ -131,7 +119,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string? _resourcePickerSelectionLocation;
     private bool _wasResourcePickerOpen;
     private bool _focusResourcePaneSearch;
-    internal HealthBucket? OverviewStatusFilter { get; private set; }
+    internal HealthBucket? OverviewStatusFilter => _filter.StatusPreset;
     // Null until the saved filter loads or the user makes a choice. The pane shows all sources by default.
     private bool? _showTelemetryOnlyResources;
     private bool ShowTelemetryOnlyResources => _showTelemetryOnlyResources ?? true;
@@ -1503,7 +1491,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private List<ResourceViewModel> GetParameterPaneRows() =>
         _resourceByName.Values
-            .Where(r => r.IsParameter && MatchesOverviewStatus(r) && _filter.Matches(r))
+            .Where(r => r.IsParameter && _filter.Matches(r))
             .OrderBy(r => r.HasMissingParameterValueState() ? 0 : 1)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .ToList();
@@ -1593,7 +1581,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => MatchesOverviewStatus(r) && _filter.Matches(r, textFilter)).ToList());
+                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1817,8 +1805,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             ]),
         new(ResourcePaneFilter.StatesGroupId, ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)],
             _filter.ResourceStatesToVisibility, r => [ResourceFilter.GetStateKey(r)], GetStateFilterLabel,
-            IsValueVisible: OverviewStatusFilter is { } status ? key => GetStateFilterBucket(key) == status : null,
-            BeforeValuesChange: EditStateFilter,
+            Preset: OverviewStatusFilter is null ? null : _filter.IsStateVisible,
+            BeforeValuesChange: _filter.FreezeStatusPreset,
             HideWhenEmpty: ResourceFilter.IsDerivedAttentionStateKey,
             GetTooltip: GetStateFilterTooltip,
             QualifyDuplicateLabel: QualifyStateFilterLabel),
@@ -1842,33 +1830,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private string QualifyStateFilterLabel(string key, string label) =>
         ResourcesLoc[nameof(Resources.Resources.ResourceFilterStateWithOverviewStatus),
-            label, ResourcesLoc[GetHealthBucketLabelKey(GetStateFilterBucket(key))]];
+            label, ResourcesLoc[GetHealthBucketLabelKey(ResourceFilter.GetHealthBucket(key))]];
 
     private string? GetStateFilterTooltip(string key) =>
         key is ResourceFilter.ExitedNonZeroStateKey or ResourceFilter.FinishedNonZeroStateKey
             ? ResourcesLoc[nameof(Resources.Resources.ResourceFilterNonZeroExitCodeTooltip)].Value
             : null;
-
-    private static HealthBucket GetStateFilterBucket(string key) =>
-        GetHealthBucket(
-            Enum.TryParse<KnownResourceState>(ResourceFilter.GetStateName(key), out var state) ? state : null,
-            ResourceFilter.IsDerivedAttentionStateKey(key),
-            ResourceFilter.GetCustomStateKind(key));
-
-    private void EditStateFilter()
-    {
-        if (OverviewStatusFilter is not { } status)
-        {
-            return;
-        }
-
-        // Keep the preset's current checkboxes when the user edits them, but stop applying it to new states.
-        foreach (var key in _filter.ResourceStatesToVisibility.Keys)
-        {
-            _filter.ResourceStatesToVisibility[key] = GetStateFilterBucket(key) == status;
-        }
-        OverviewStatusFilter = null;
-    }
 
     private void UpdateResourceTagFilters()
     {
@@ -1912,12 +1879,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool CanReorderGroups => CanReorderPane && _grouping != ResourcePaneGrouping.None;
 
     private bool MatchesResourceFilter(ResourceViewModel resource) =>
-        !resource.IsParameter && MatchesOverviewStatus(resource) && _filter.Matches(resource);
-
-    private bool MatchesOverviewStatus(ResourceViewModel resource) =>
-        OverviewStatusFilter is not { } status ||
-        ((!resource.IsParameter || resource.HasMissingParameterValueState()) && !resource.IsResourceHidden(showHiddenResources: false) &&
-            GetHealthBucket(resource) == status);
+        !resource.IsParameter && _filter.Matches(resource);
 
     private string GetReorderParentName(ResourceViewModel resource)
     {
@@ -2034,12 +1996,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     internal Task ToggleOverviewStatusFilterAsync(HealthBucket status) => InvokeAsync(() =>
     {
-        foreach (var key in _filter.ResourceStatesToVisibility.Keys)
-        {
-            _filter.ResourceStatesToVisibility[key] = true;
-        }
-
-        OverviewStatusFilter = OverviewStatusFilter == status ? null : status;
+        _filter.SetStatusPreset(OverviewStatusFilter == status ? null : status);
         if (OverviewStatusFilter is not null)
         {
             if (!ViewportInformation.IsDesktop)
@@ -3295,24 +3252,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    // The summary and the list must classify resources identically, including derived attention states.
-    internal static HealthBucket GetHealthBucket(ResourceViewModel resource) =>
-        GetHealthBucket(resource.KnownState, ResourceFilter.GetDerivedStateKey(resource) is not null, ResourceFilter.GetCustomStateKind(resource));
-
-    private static HealthBucket GetHealthBucket(KnownResourceState? state, bool isDerivedAttentionState, ResourceFilter.CustomStateKind customState) =>
-        isDerivedAttentionState ? HealthBucket.Attention :
-            state switch
-            {
-                KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy or KnownResourceState.UnresolvedParameters or KnownResourceState.ValueMissing => HealthBucket.Attention,
-                KnownResourceState.Running => HealthBucket.Running,
-                KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => HealthBucket.Pending,
-                KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
-                KnownResourceState.NotStarted => HealthBucket.NotStarted,
-                null when customState == ResourceFilter.CustomStateKind.Success => HealthBucket.Running,
-                null when customState == ResourceFilter.CustomStateKind.InProgress => HealthBucket.Pending,
-                _ => HealthBucket.Unknown
-            };
-
     internal static string GetHealthBucketLabelKey(HealthBucket status) => status switch
     {
         HealthBucket.Attention => nameof(Resources.Resources.HomeNeedsAttentionLabel),
@@ -3337,12 +3276,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
                 null when resource.StateStyle == KnownResourceStateStyles.Error => "state-error",
                 null when resource.StateStyle == KnownResourceStateStyles.Warning => "state-warning",
-                null => ResourceFilter.GetCustomStateKind(resource) switch
-                {
-                    ResourceFilter.CustomStateKind.Success => "state-success",
-                    ResourceFilter.CustomStateKind.InProgress => "state-pending",
-                    _ => "state-neutral"
-                },
+                null when resource.StateStyle == KnownResourceStateStyles.Success => "state-success",
+                null when resource.IsStateInProgress => "state-pending",
                 _ => "state-neutral"
             };
 

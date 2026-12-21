@@ -38,7 +38,7 @@
             var options = group.Values.ToArray()
                 .Where(pair => groupCounts.ContainsKey(pair.Key) || group.HideWhenEmpty?.Invoke(pair.Key) != true)
                 .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(pair => KeyValuePair.Create(pair.Key, group.IsValueVisible?.Invoke(pair.Key) ?? pair.Value))
+                .Select(pair => KeyValuePair.Create(pair.Key, group.Preset?.Invoke(pair.Key) ?? pair.Value))
                 .ToList();
             var trailingOptions = group.TrailingOptions ?? [];
             var optionCount = options.Count + trailingOptions.Count;

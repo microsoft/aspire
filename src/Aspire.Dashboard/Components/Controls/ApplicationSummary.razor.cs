@@ -769,7 +769,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private List<ResourceViewModel> GetResources()
     {
         return GetResourcesInScope(showHiddenResources: false)
-            .OrderBy(r => ResourcesLayout.GetHealthBucket(r) == HealthBucket.Attention ? 0 : 1)
+            .OrderBy(r => ResourceFilter.GetHealthBucket(r) == HealthBucket.Attention ? 0 : 1)
             .ThenBy(r => r.ResourceType)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .ToList();
@@ -828,7 +828,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         DateTime? startedAt = null;
         foreach (var resource in resources)
         {
-            switch (ResourcesLayout.GetHealthBucket(resource))
+            switch (ResourceFilter.GetHealthBucket(resource))
             {
                 case HealthBucket.Attention:
                     attention++;

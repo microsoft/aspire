@@ -32,7 +32,8 @@ public partial class ResourcePaneFilter
         Func<ResourceViewModel, IEnumerable<string>> GetKeys,
         Func<string, string>? GetText = null,
         IReadOnlyList<FilterOption>? TrailingOptions = null,
-        Func<string, bool>? IsValueVisible = null,
+        // Set while a live preset decides which values are checked. Changing a value ends the preset.
+        Func<string, bool>? Preset = null,
         Action? BeforeValuesChange = null,
         Func<string, bool>? HideWhenEmpty = null,
         Func<string, string?>? GetTooltip = null,
@@ -64,9 +65,6 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required Func<IEnumerable<ResourceViewModel>> Resources { get; set; }
 
-    [Parameter, EditorRequired]
-    public required bool HasStatePreset { get; set; }
-
     /// <summary>
     /// Raised after a filter value changes, so the pane applies it.
     /// </summary>
@@ -89,16 +87,14 @@ public partial class ResourcePaneFilter
     public required Func<int> GetHiddenResourceCount { get; set; }
 
     private bool IsFiltered =>
-        HasStatePreset || ShowHiddenResources ||
-        Groups().Any(group => group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
+        ShowHiddenResources ||
+        Groups().Any(group => group.Preset is not null || group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
 
     private static bool HidesTrailingOption(FilterGroup group) => group.TrailingOptions?.Any(option => !option.IsVisible()) == true;
 
-    private bool IsStatePresetActive(FilterGroup group) => HasStatePreset && group.Id == StatesGroupId;
-
-    private bool? GetAllState(FilterGroup group, int selectedCount, int optionCount) =>
-        // A live preset still filters future states even when it matches every state currently listed.
-        selectedCount == optionCount ? (IsStatePresetActive(group) ? null : true) : selectedCount == 0 ? false : null;
+    private static bool? GetAllState(FilterGroup group, int selectedCount, int optionCount) =>
+        // A live preset still filters future values even when it checks every value currently listed.
+        selectedCount == optionCount ? (group.Preset is null ? true : null) : selectedCount == 0 ? false : null;
 
     private void TogglePopover() => _isOpen = !_isOpen;
 
@@ -173,7 +169,8 @@ public partial class ResourcePaneFilter
 
     private async Task SetAllAsync(FilterGroup group, bool isVisible)
     {
-        await SetGroupAsync(group, isVisible || IsStatePresetActive(group));
+        // Selecting (All) during a preset clears it and shows every value, even when its checks already cover them all.
+        await SetGroupAsync(group, isVisible || group.Preset is not null);
         await OnChanged.InvokeAsync();
     }
 

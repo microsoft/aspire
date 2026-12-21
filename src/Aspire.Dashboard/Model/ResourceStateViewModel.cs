@@ -62,7 +62,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
             color = Color.Warning;
         }
         else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted() ||
-            (showCustomProgress && resource is { KnownState: null, IsStateInProgress: true, StateStyle: not (KnownResourceStateStyles.Error or KnownResourceStateStyles.Warning or KnownResourceStateStyles.Success) }))
+            (showCustomProgress && resource.IsCustomStateInProgress()))
         {
             icon = new Icons.Filled.Size16.CircleHint(); // A dashed, hollow circle.
             color = Color.Info;
@@ -171,7 +171,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     };
 
     private static string GetStateText(ResourceViewModel resource, IStringLocalizer<Columns> loc) =>
-        GetDerivedStateLabel(ResourceFilter.GetDerivedStateKey(resource)) ?? (resource switch
+        GetDerivedStateLabel(ResourceFilter.GetStateKey(resource)) ?? (resource switch
         {
             { State: null or "" } => loc[Columns.UnknownStateLabel],
             { KnownState: KnownResourceState.Running, HealthStatus: not HealthStatus.Healthy } => $"{resource.State.Humanize()} ({(resource.HealthStatus ?? HealthStatus.Unhealthy).Humanize()})",

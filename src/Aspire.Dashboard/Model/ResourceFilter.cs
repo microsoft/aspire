@@ -2,27 +2,43 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using Aspire.Dashboard.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Dashboard.Model;
 
+// Keep this enum outside the component so Blazor's OpenComponent does not preserve its
+// inherited Enum.GetValues(Type), which requires dynamic code under Native AOT.
+public enum HealthBucket
+{
+    Running,
+    Pending,
+    Attention,
+    Finished,
+    NotStarted,
+    Unknown
+}
+
 internal sealed class ResourceFilter
 {
-    public const string RunningUnhealthyStateKey = $"{nameof(KnownResourceState.Running)}:Unhealthy";
-    public const string ExitedNonZeroStateKey = $"{nameof(KnownResourceState.Exited)}:NonZero";
-    public const string FinishedNonZeroStateKey = $"{nameof(KnownResourceState.Finished)}:NonZero";
-    private const string CustomSuccessSuffix = ":Success";
-    private const string CustomInProgressSuffix = ":InProgress";
+    // State keys have the form "{State}:{Variant}", for example "Running:" or "Initializing: Azure:InProgress".
+    // The variant separates resources with the same state text that the Overview counts under different statuses.
+    // It follows the last ':' because a state label can itself contain colons. Ordinary states have no variant.
+    private const string UnhealthyVariant = "Unhealthy";
+    private const string NonZeroVariant = "NonZero";
+    private const string SuccessVariant = "Success";
+    private const string InProgressVariant = "InProgress";
 
-    public enum CustomStateKind
-    {
-        None,
-        Success,
-        InProgress
-    }
+    public const string RunningUnhealthyStateKey = $"{nameof(KnownResourceState.Running)}:{UnhealthyVariant}";
+    public const string ExitedNonZeroStateKey = $"{nameof(KnownResourceState.Exited)}:{NonZeroVariant}";
+    public const string FinishedNonZeroStateKey = $"{nameof(KnownResourceState.Finished)}:{NonZeroVariant}";
 
     public string TextFilter { get; set; } = "";
     public bool ShowHiddenResources { get; set; }
+
+    // An Overview status selected as a live filter. Unlike state choices, it also covers states that appear later.
+    public HealthBucket? StatusPreset { get; private set; }
+
     public ConcurrentDictionary<string, bool> ResourceTypesToVisibility { get; } = new(StringComparers.ResourceName);
     public ConcurrentDictionary<string, bool> ResourceStatesToVisibility { get; } = new(StringComparers.ResourceState);
     public ConcurrentDictionary<string, bool> ResourceTagsToVisibility { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -35,46 +51,85 @@ internal sealed class ResourceFilter
     public bool Matches(ResourceViewModel resource, string textFilter, bool ignoreResourceType = false)
     {
         return (ignoreResourceType || IsKeyValueTrue(resource.ResourceType, ResourceTypesToVisibility))
-               && IsKeyValueTrue(GetStateKey(resource), ResourceStatesToVisibility)
+               && MatchesState(resource)
                && IsResourceTagVisible(resource)
                && (textFilter.Length == 0 || resource.MatchesFilter(textFilter))
                && !resource.IsResourceHidden(ShowHiddenResources);
     }
 
-    // Reserve the suffix after the last ':' for classification. A state label can itself contain colons.
-    public static string GetStateKey(ResourceViewModel resource) =>
-        GetDerivedStateKey(resource) ?? (GetCustomStateKind(resource) switch
-        {
-            CustomStateKind.Success => $"{resource.State}{CustomSuccessSuffix}",
-            CustomStateKind.InProgress => $"{resource.State}{CustomInProgressSuffix}",
-            _ => $"{resource.State}:"
-        });
+    public bool IsStateVisible(string stateKey) =>
+        StatusPreset is { } status ? GetHealthBucket(stateKey) == status : IsKeyValueTrue(stateKey, ResourceStatesToVisibility);
 
-    public static string? GetDerivedStateKey(ResourceViewModel resource) =>
-        resource.KnownState switch
+    public void SetStatusPreset(HealthBucket? status)
+    {
+        // Selecting or clearing a preset replaces the state choices, so clearing it shows every state.
+        foreach (var key in ResourceStatesToVisibility.Keys)
         {
-            KnownResourceState.Running when resource.HealthStatus == HealthStatus.Unhealthy => RunningUnhealthyStateKey,
-            KnownResourceState.Exited when resource.TryGetNonZeroExitCode(out _) => ExitedNonZeroStateKey,
-            KnownResourceState.Finished when resource.TryGetNonZeroExitCode(out _) => FinishedNonZeroStateKey,
-            _ => null
-        };
+            ResourceStatesToVisibility[key] = true;
+        }
+
+        StatusPreset = status;
+    }
+
+    // Keeps the preset's current checks as ordinary state choices, which no longer apply to states that appear later.
+    public void FreezeStatusPreset()
+    {
+        if (StatusPreset is null)
+        {
+            return;
+        }
+
+        foreach (var key in ResourceStatesToVisibility.Keys)
+        {
+            ResourceStatesToVisibility[key] = IsStateVisible(key);
+        }
+
+        StatusPreset = null;
+    }
+
+    private bool MatchesState(ResourceViewModel resource) =>
+        IsStateVisible(GetStateKey(resource)) &&
+        // A preset lists what its Overview count includes, which leaves out hidden resources and parameters that have a value.
+        (StatusPreset is null ||
+            ((!resource.IsParameter || resource.HasMissingParameterValueState()) && !resource.IsResourceHidden(showHiddenResources: false)));
+
+    public static string GetStateKey(ResourceViewModel resource) => resource switch
+    {
+        { KnownState: KnownResourceState.Running, HealthStatus: HealthStatus.Unhealthy } => RunningUnhealthyStateKey,
+        { KnownState: KnownResourceState.Exited } when resource.TryGetNonZeroExitCode(out _) => ExitedNonZeroStateKey,
+        { KnownState: KnownResourceState.Finished } when resource.TryGetNonZeroExitCode(out _) => FinishedNonZeroStateKey,
+        { KnownState: null, StateStyle: KnownResourceStateStyles.Success } => $"{resource.State}:{SuccessVariant}",
+        _ when resource.IsCustomStateInProgress() => $"{resource.State}:{InProgressVariant}",
+        _ => $"{resource.State}:"
+    };
 
     public static bool IsDerivedAttentionStateKey(string key) =>
         key is RunningUnhealthyStateKey or ExitedNonZeroStateKey or FinishedNonZeroStateKey;
 
-    public static CustomStateKind GetCustomStateKind(ResourceViewModel resource) => resource switch
+    public static string GetStateName(string key) => key[..key.LastIndexOf(':')];
+
+    private static string GetStateVariant(string key) => key[(key.LastIndexOf(':') + 1)..];
+
+    // Both the Overview counts and the State filter classify by state key, so they always agree.
+    public static HealthBucket GetHealthBucket(ResourceViewModel resource) => GetHealthBucket(GetStateKey(resource));
+
+    public static HealthBucket GetHealthBucket(string stateKey) => GetStateVariant(stateKey) switch
     {
-        { KnownState: not null } or { StateStyle: KnownResourceStateStyles.Error or KnownResourceStateStyles.Warning } => CustomStateKind.None,
-        { StateStyle: KnownResourceStateStyles.Success } => CustomStateKind.Success,
-        { IsStateInProgress: true } => CustomStateKind.InProgress,
-        _ => CustomStateKind.None
+        UnhealthyVariant or NonZeroVariant => HealthBucket.Attention,
+        SuccessVariant => HealthBucket.Running,
+        InProgressVariant => HealthBucket.Pending,
+        _ => Enum.TryParse<KnownResourceState>(GetStateName(stateKey), out var state) ? GetHealthBucket(state) : HealthBucket.Unknown
     };
 
-    public static CustomStateKind GetCustomStateKind(string key) =>
-        key.EndsWith(CustomSuccessSuffix, StringComparison.Ordinal) ? CustomStateKind.Success :
-        key.EndsWith(CustomInProgressSuffix, StringComparison.Ordinal) ? CustomStateKind.InProgress : CustomStateKind.None;
-
-    public static string GetStateName(string key) => key[..key.LastIndexOf(':')];
+    private static HealthBucket GetHealthBucket(KnownResourceState state) => state switch
+    {
+        KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy or KnownResourceState.UnresolvedParameters or KnownResourceState.ValueMissing => HealthBucket.Attention,
+        KnownResourceState.Running => HealthBucket.Running,
+        KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => HealthBucket.Pending,
+        KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
+        KnownResourceState.NotStarted => HealthBucket.NotStarted,
+        _ => HealthBucket.Unknown
+    };
 
     private bool IsResourceTagVisible(ResourceViewModel resource)
     {
