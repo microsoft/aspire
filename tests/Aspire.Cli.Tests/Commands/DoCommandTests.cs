@@ -461,13 +461,15 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
 
     [Theory]
     [InlineData("do deploy")]
+    [InlineData("do deploy --debug")]
     [InlineData("do --list-steps --format json")]
+    [InlineData("do --list-steps --format json --debug")]
     public async Task UnacknowledgedStopReportsConnectionLostAndStopsAppHostWhenItKeepsRunning(string arguments)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout, PipelineCommandBase.s_connectionLostAppHostExitTimeout);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
         var interaction = new TestInteractionService();
         var services = CreateUnacknowledgedStopServices(workspace, clock, interaction, processExit.Task, launchCancelled);
 
@@ -477,11 +479,8 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         try
         {
             await clock.TimerCreated.Task.DefaultTimeout();
-            clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
-
-            await clock.SecondaryTimerCreated.Task.DefaultTimeout();
             Assert.False(launchCancelled.Task.IsCompleted);
-            clock.Advance(PipelineCommandBase.s_connectionLostAppHostExitTimeout);
+            clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
 
             Assert.Equal(CliExitCodes.FailedToBuildArtifacts, await invocation.DefaultTimeout());
             Assert.True(launchCancelled.Task.IsCompleted);

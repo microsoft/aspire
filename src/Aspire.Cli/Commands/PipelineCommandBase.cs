@@ -42,7 +42,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
     // A closed backchannel normally means the AppHost process is already exiting. This bounds how long
     // the command waits to observe the exit code before treating the AppHost as still running.
-    internal static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
 
     // Pipeline commands have no graceful shutdown budget, so cancelling the launch terminates the AppHost
     // immediately. This bounds the wait for that termination and the redirected output drain that follows.
@@ -513,11 +513,16 @@ internal abstract class PipelineCommandBase : BaseCommand
 
             int? appHostExitCode;
             var observedExit = ObserveAppHostExitAsync(pendingRun);
+
+            // A lost stop reply has already been given time for the AppHost to exit, so only check whether it has.
+            // Waiting again, or without a timeout under --debug, would keep the CLI waiting on an AppHost that
+            // isn't exiting.
+            var appHostExitTimeout = stopLaunchOnExit ? TimeSpan.Zero : s_connectionLostAppHostExitTimeout;
             try
             {
                 try
                 {
-                    appHostExitCode = await observedExit.WaitAsync(s_connectionLostAppHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                    appHostExitCode = await observedExit.WaitAsync(appHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
                 {
@@ -540,7 +545,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
                 // Debugging can keep the AppHost alive long after the pipeline was interrupted. Classify
                 // the disconnect first, then keep waiting for the actual process exit without a timeout.
-                if (debugMode && appHostExitCode is null)
+                if (debugMode && !stopLaunchOnExit && appHostExitCode is null)
                 {
                     appHostExitCode = await observedExit.WaitAsync(cancellationToken).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
