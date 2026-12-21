@@ -791,9 +791,11 @@
   </data>
   <data name="HomeStatusFilterLabel" xml:space="preserve">
     <value>Filter resources by status</value>
+    <comment>Accessible label for the status count buttons in the Dashboard resource overview and label for the matching dropdown in the resource list's Filters panel.</comment>
   </data>
   <data name="HomeStatusFilterClear" xml:space="preserve">
     <value>Clear status filter</value>
+    <comment>Accessible label and tooltip for the button that clears the active overview status filter in the Dashboard resource list.</comment>
   </data>
   <data name="HomeLiveActivity" xml:space="preserve">
     <value>Live activity</value>
