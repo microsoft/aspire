@@ -657,6 +657,10 @@ internal sealed class RunCommand : BaseCommand
                     int? profileStopExitCode = profileStopAcknowledged is { } acknowledged
                         ? await backchannel.WaitForExitAfterStopAsync(runTask, acknowledged, _timeProvider, cancellationToken).ConfigureAwait(false)
                         : null;
+                    if (profileStopExitCode.HasValue)
+                    {
+                        await BackchannelDisconnectHelpers.ObserveRunAfterStopAsync(runTask, _logger).ConfigureAwait(false);
+                    }
 
                     try
                     {

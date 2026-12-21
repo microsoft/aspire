@@ -36,13 +36,19 @@ internal interface IAppHostCliBackchannel
     Task<UploadFileResponse> UploadFileAsync(string filePath, string fileName, int interactionId, string inputName, CancellationToken cancellationToken);
 }
 
+internal interface IAppHostRootExitBackchannel
+{
+    Task<int>? RootExitTask { get; set; }
+}
+
 internal sealed class AppHostCliBackchannel(
     ILogger<AppHostCliBackchannel> logger,
     IEnvironment environment,
     AspireCliTelemetry telemetry,
-    ProfilingTelemetry profilingTelemetry) : IAppHostCliBackchannel
+    ProfilingTelemetry profilingTelemetry) : IAppHostCliBackchannel, IAppHostRootExitBackchannel
 {
     public bool RunCompletesOnDisconnect { get; set; }
+    public Task<int>? RootExitTask { get; set; }
 
     private const string BaselineCapability = "baseline.v2";
     private TaskCompletionSource<JsonRpc> _rpcTaskCompletionSource = new();

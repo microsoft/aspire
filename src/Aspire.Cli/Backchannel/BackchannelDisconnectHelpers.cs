@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Cli.Resources;
+using Microsoft.Extensions.Logging;
 using StreamJsonRpc;
 
 namespace Aspire.Cli.Backchannel;
@@ -34,11 +35,23 @@ internal static class BackchannelDisconnectHelpers
             throw new AppHostStopUnconfirmedException();
         }
 
+        var exit = pendingRun;
+        if (backchannel is IAppHostRootExitBackchannel { RootExitTask: { } rootExit })
+        {
+            exit = rootExit;
+            // A timeout or cancellation can end the command before the run task finishes.
+            _ = pendingRun.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
         using var deadline = new CancellationTokenSource(s_stopDisconnectGracePeriod, timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {
-            return await pendingRun.WaitAsync(linked.Token).ConfigureAwait(false);
+            return await exit.WaitAsync(linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex) when (ex.CancellationToken == linked.Token && cancellationToken.IsCancellationRequested)
         {
@@ -46,12 +59,25 @@ internal static class BackchannelDisconnectHelpers
         }
         catch (OperationCanceledException ex) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            if (pendingRun.IsCompleted)
+            if (exit.IsCompleted)
             {
                 // The process may have finished at the deadline. Preserve its actual outcome.
-                return await pendingRun.ConfigureAwait(false);
+                return await exit.ConfigureAwait(false);
             }
             throw new AppHostStopUnconfirmedException(ex);
+        }
+    }
+
+    internal static async Task ObserveRunAfterStopAsync(Task<int> pendingRun, ILogger logger)
+    {
+        try
+        {
+            await pendingRun.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // Cleanup can fail after the AppHost's exit code is already known.
+            logger.LogWarning(ex, "AppHost run cleanup failed after process exit.");
         }
     }
 

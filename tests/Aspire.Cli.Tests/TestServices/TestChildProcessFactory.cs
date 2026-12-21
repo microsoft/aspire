@@ -165,6 +165,7 @@ internal sealed class TestChildProcess : IChildProcess
     private readonly ChildProcessOptions _options;
     private readonly Func<int, ChildProcessOptions, CancellationToken, Task<(int ExitCode, string? Stdout)>> _attemptCallback;
     private readonly Func<int> _attemptCounter;
+    private readonly TaskCompletionSource<int> _rootExit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _started;
     private bool _hasExited;
     private int _exitCode;
@@ -221,6 +222,8 @@ internal sealed class TestChildProcess : IChildProcess
 
     public Func<ChildProcessOptions, CancellationToken, Task<int>>? WaitForExitAsyncCallback { get; init; }
 
+    public Func<CancellationToken, Task<int>>? WaitForRootExitAsyncCallback { get; init; }
+
     public Action<bool>? KillCallback { get; init; }
 
     /// <summary>
@@ -254,6 +257,9 @@ internal sealed class TestChildProcess : IChildProcess
         return Task.FromResult(true);
     }
 
+    public Task<int> WaitForRootExitAsync(CancellationToken cancellationToken) =>
+        WaitForRootExitAsyncCallback?.Invoke(cancellationToken) ?? _rootExit.Task.WaitAsync(cancellationToken);
+
     public async Task<int> WaitForExitAsync(CancellationToken cancellationToken)
     {
         if (!_started)
@@ -265,6 +271,7 @@ internal sealed class TestChildProcess : IChildProcess
         {
             _exitCode = await WaitForExitAsyncCallback(_options, cancellationToken).ConfigureAwait(false);
             _hasExited = true;
+            _rootExit.TrySetResult(_exitCode);
             return _exitCode;
         }
 
@@ -272,6 +279,7 @@ internal sealed class TestChildProcess : IChildProcess
         var (exitCode, stdout) = await _attemptCallback(attempt, _options, cancellationToken).ConfigureAwait(false);
         _exitCode = exitCode;
         _hasExited = true;
+        _rootExit.TrySetResult(_exitCode);
         if (stdout is not null)
         {
             _options.StandardOutputCallback?.Invoke(stdout);
@@ -289,6 +297,7 @@ internal sealed class TestChildProcess : IChildProcess
         {
             _exitCode = 137;
             _hasExited = true;
+            _rootExit.TrySetResult(_exitCode);
         }
     }
 
