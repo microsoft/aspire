@@ -107,13 +107,30 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         Assert.Empty(resource.Resource.Annotations.OfType<ResourceIconAnnotation>());
     }
 
-    [Fact]
-    public void WithResourceIcon_RejectsWrongEncodingDeclaration()
+    [Theory]
+    [InlineData("iso-8859-1")]
+    [InlineData("utf-16")]
+    public void WithResourceIcon_RejectsOtherDeclaredEncodings(string encodingName)
     {
-        const string svg = """<?xml version="1.0" encoding="utf-16"?><svg xmlns="http://www.w3.org/2000/svg"/>""";
+        // The file itself is UTF-8, so only the declaration is wrong.
+        var svg = $"""<?xml version="1.0" encoding="{encodingName}"?><svg xmlns="http://www.w3.org/2000/svg"><title>Café</title></svg>""";
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create();
         var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", svg);
+
+        var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
+        Assert.Equal($"Resource icons must be UTF-8 encoded, but the file declares the encoding '{encodingName}'. (Parameter 'iconPath')", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithResourceIcon_RejectsUtf16WithoutByteOrderMark(bool bigEndian)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        // ASCII characters in UTF-16 are also valid UTF-8, with a NUL next to each character.
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", Svg, new UnicodeEncoding(bigEndian, byteOrderMark: false));
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
         Assert.IsType<XmlException>(exception.InnerException);
