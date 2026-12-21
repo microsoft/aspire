@@ -242,8 +242,10 @@ internal abstract class PipelineCommandBase : BaseCommand
         Task<int>? pendingRun = null;
         PublishContext? publishContext = null;
 
-        // Set once the command asks the AppHost to stop or loses its connection. From then on the command
-        // can end while the AppHost is still running with no client, so it must be terminated.
+        // Set once the command asks the AppHost to stop. From then on a lost stop reply can leave the AppHost
+        // running with no client, so it must be terminated. A connection lost before any stop request leaves
+        // the AppHost running instead: CliOrphanDetector shuts it down gracefully once the CLI exits, which
+        // lets in-progress work such as Azure deployments cancel cleanly rather than being killed.
         var stopLaunchOnExit = false;
 
         // Machine-readable output must not contain terminal control sequences.
@@ -497,7 +499,6 @@ internal abstract class PipelineCommandBase : BaseCommand
             (cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex)))
         {
             StopTerminalProgressBar();
-            stopLaunchOnExit = true;
 
             if (cancellationToken.IsCancellationRequested)
             {
@@ -578,9 +579,9 @@ internal abstract class PipelineCommandBase : BaseCommand
         }
         finally
         {
-            // A stop that wasn't confirmed or a lost connection can leave the AppHost running. Terminate it
-            // rather than leaving it running after the CLI exits. On cancellation the launch was already
-            // cancelled through the linked token.
+            // A stop that wasn't confirmed can leave the AppHost running. Terminate it rather than leaving it
+            // running after the CLI exits. On cancellation the launch was already cancelled through the
+            // linked token.
             if (stopLaunchOnExit && pendingRun is { IsCompleted: false } && !cancellationToken.IsCancellationRequested)
             {
                 await CancelLaunchAsync(launchCancellation, pendingRun).ConfigureAwait(false);
