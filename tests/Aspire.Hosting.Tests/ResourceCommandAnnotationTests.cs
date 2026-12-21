@@ -409,4 +409,36 @@ public class ResourceCommandAnnotationTests
 
         Assert.Equal(expected, restored.State?.Text);
     }
+
+    [Theory]
+    // Stopped by the rebuild and still stopped.
+    [InlineData("Running", "Finished", "Building", "FailedToStart")]
+    [InlineData("Running", "Stopping", "Finished", "FailedToStart")]
+    [InlineData("Starting", "Finished", "Building", "FailedToStart")]
+    [InlineData(null, "Finished", "Building", "FailedToStart")]
+    [InlineData("Degraded", "Finished", "Building", "FailedToStart")]
+    [InlineData("Building", "Building", "Building", "FailedToStart")]
+    // Already stopped before the rebuild.
+    [InlineData("Finished", "Finished", "Building", "Finished")]
+    [InlineData("Exited", "Exited", "Building", "Exited")]
+    [InlineData("NotStarted", "NotStarted", "Building", "NotStarted")]
+    [InlineData("Stopping", "Finished", "Building", "Finished")]
+    // Started again since.
+    [InlineData("Running", "Finished", "Running", "Running")]
+    [InlineData("Running", "Finished", "Starting", "Starting")]
+    [InlineData("Running", "Finished", "Waiting", "Waiting")]
+    [InlineData("Finished", "Finished", "Running", "Running")]
+    public void GetSnapshotAfterUnsuccessfulRebuild_OnlyChangesReplicasTheRebuildStopped(string? preRebuildState, string? postStopState, string currentState, string expected)
+    {
+        var snapshot = new CustomResourceSnapshot
+        {
+            ResourceType = KnownResourceTypes.Project,
+            State = new ResourceStateSnapshot(currentState, null),
+            Properties = []
+        };
+
+        var updated = CommandsConfigurationExtensions.GetSnapshotAfterUnsuccessfulRebuild(snapshot, preRebuildState, postStopState, new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error));
+
+        Assert.Equal(expected, updated.State?.Text);
+    }
 }
