@@ -202,7 +202,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         await Task.WhenAll(ViewPreferences.EnsureLoadedAsync(), TagStore.EnsureLoadedAsync());
 
         _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
+        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.UnviewedErrorLogs, OnTelemetryChanged);
         _tracesSubscription = TelemetryRepository.OnNewTraces(null, SubscriptionType.Other, OnTelemetryChanged);
         _metricsSubscription = TelemetryRepository.OnNewMetrics(null, SubscriptionType.Other, OnTelemetryChanged);
         _activityRefreshTask = RefreshActivityPeriodicallyAsync(_cts.Token);

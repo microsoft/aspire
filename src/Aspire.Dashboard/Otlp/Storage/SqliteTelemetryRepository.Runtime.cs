@@ -60,8 +60,11 @@ public sealed partial class SqliteTelemetryRepository
     public void MarkViewedErrorLogs(ResourceKey? key)
     {
         var changed = false;
+        List<Subscription> unviewedErrorLogsSubscriptions;
         lock (_subscriptionLock)
         {
+            unviewedErrorLogsSubscriptions = _logSubscriptions.FindAll(subscription => subscription.SubscriptionType == SubscriptionType.UnviewedErrorLogs);
+
             if (key is null)
             {
                 changed = _resourceUnviewedErrorLogs.Count > 0;
@@ -82,7 +85,9 @@ public sealed partial class SqliteTelemetryRepository
 
         if (changed)
         {
-            RaiseSubscriptionChanged(_logSubscriptions);
+            // Only the unviewed counts changed, not the logs. The structured logs page marks errors as viewed each time
+            // it loads logs, so notifying every log subscription would make the page load the same logs again.
+            RaiseSubscriptionChanged(unviewedErrorLogsSubscriptions);
         }
     }
 

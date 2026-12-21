@@ -433,7 +433,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.UnviewedErrorLogs, async () =>
         {
             var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
             await InvokeAsync(() =>

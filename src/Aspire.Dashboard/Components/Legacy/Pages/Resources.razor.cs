@@ -233,7 +233,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         await SubscribeResourcesAsync();
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.UnviewedErrorLogs, async () =>
         {
             var newResourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 

@@ -198,8 +198,8 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         var afterError = cut.RenderCount;
         await notifyLogs();
         Assert.Equal(afterError, cut.RenderCount);
+        // Marking errors as viewed notifies the resource list, so the callback isn't invoked here.
         repository.MarkViewedErrorLogs(new ResourceKey("service-0", "TestId"));
-        await notifyLogs();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".resource-row .error-badge")));
 
         Task AddLogAsync(SeverityNumber severity) => repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>

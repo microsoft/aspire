@@ -15,5 +15,10 @@ public enum SubscriptionType
     /// <summary>
     /// On subscription notification the app won't read the latest data.
     /// </summary>
-    Other
+    Other,
+    /// <summary>
+    /// On subscription notification the app will read the number of unviewed error logs.
+    /// In addition to log changes, the subscription is notified when error logs are marked as viewed.
+    /// </summary>
+    UnviewedErrorLogs
 }
