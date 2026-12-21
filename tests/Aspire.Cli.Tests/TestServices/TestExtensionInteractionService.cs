@@ -54,7 +54,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         return action();
     }
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         return action((_, _) => { }, false);
     }

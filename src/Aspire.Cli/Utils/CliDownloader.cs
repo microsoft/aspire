@@ -40,8 +40,7 @@ internal class CliDownloader(
     {
         var archivePath = await interactionService.ShowDynamicStatusAsync(
             string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ResolvingUpdateChannelFormat, channelName),
-            (updateStatus, showProgressBar) => DownloadLatestCliAsync(channelName, updateStatus, showProgressBar, cancellationToken),
-            consoleOverride: ConsoleOutput.Error);
+            (updateStatus, showProgressBar) => DownloadLatestCliAsync(channelName, updateStatus, showProgressBar, cancellationToken));
         interactionService.DisplaySuccess("Download completed successfully");
         return archivePath;
     }

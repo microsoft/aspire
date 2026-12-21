@@ -112,8 +112,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
         var updatePlan = await interactionService.ShowDynamicStatusAsync(
             UpdateCommandStrings.AnalyzingProjectStatus,
-            (report, _) => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, report, cancellationToken),
-            consoleOverride: ConsoleOutput.Error);
+            (report, _) => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, report, cancellationToken));
         var projectUpdateSteps = updatePlan.UpdateSteps.ToArray();
         var updateSteps = projectUpdateSteps.Concat(context.AdditionalUpdateSteps).ToArray();
         updatePlan.AmbientPolicies[projectFile.DirectoryName!] = ambientSettings.CacheIdentity;
@@ -315,7 +314,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                             dryRunRestore?.PackagesDirectory ?? nuGetService.GetGlobalPackagesFolder(projectFile.Directory!),
                             bypassCaches: context.DryRun, cancellationToken);
                         return 0;
-                    }, consoleOverride: ConsoleOutput.Error);
+                    });
             }
 
             var sdkRepairStep = restoreConfigurationDeferred
@@ -331,7 +330,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                             CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, sdkRepairStep.Description));
                         await transaction.ApplyAsync(sdkRepairStep.Files, sdkRepairStep.Callback, cancellationToken);
                         return 0;
-                    }, consoleOverride: ConsoleOutput.Error);
+                    });
             }
             if (restoreConfigurationDeferred)
             {
@@ -359,7 +358,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                         await transaction.ApplyAsync(updateStep.Files, updateStep.Callback, cancellationToken);
                     }
                     return 0;
-                }, consoleOverride: ConsoleOutput.Error);
+                });
 
             if (requiresRestore && (!hasExplicitChannelPolicy || context.DryRun))
             {
@@ -402,7 +401,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                             IsolatedRestorePackagesDirectory = dryRunRestore is null ? null : new DirectoryInfo(dryRunRestore.PackagesDirectory),
                             EnvironmentVariables = dryRunRestore?.EnvironmentVariables
                         }, cancellationToken);
-                    }, consoleOverride: ConsoleOutput.Error);
+                    });
                 if (restoreExitCode != 0)
                 {
                     interactionService.DisplayLines(restoreOutput.GetLines());

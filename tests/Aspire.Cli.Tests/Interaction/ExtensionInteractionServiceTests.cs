@@ -676,7 +676,7 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
             report("Updating [[AppHost]]");
             await interaction.FlushAsync().DefaultTimeout();
             return 0;
-        }, consoleOverride: ConsoleOutput.Error);
+        });
         await interaction.FlushAsync().DefaultTimeout();
 
         Assert.Equal(["Analyzing [[AppHost]]", "Updating [[AppHost]]", null], statuses);

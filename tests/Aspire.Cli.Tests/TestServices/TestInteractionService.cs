@@ -113,7 +113,7 @@ internal sealed class TestInteractionService : IInteractionService
 
     public bool SupportsStyledStatus { get; init; }
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         AddDynamicStatusText(initialStatusText);
 

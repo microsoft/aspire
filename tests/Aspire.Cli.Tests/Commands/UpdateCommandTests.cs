@@ -1701,7 +1701,8 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         const string originalExecutable = "original cli payload";
         await File.WriteAllTextAsync(processPath, originalExecutable);
 
-        var interactionService = new TestInteractionService();
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
         var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
         var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
         string? interruptedFileName = null;
@@ -1728,7 +1729,6 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             UseProcessPath(options, processPath);
-            options.InteractionServiceFactory = _ => interactionService;
             options.PackagingServiceFactory = _ => new TestPackagingService
             {
                 GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
@@ -1736,6 +1736,10 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             };
             options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
         });
+        var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
+        consoleEnvironment.Out.Profile.Width = int.MaxValue;
+        consoleEnvironment.Error.Profile.Width = int.MaxValue;
+        services.AddSingleton(consoleEnvironment);
         services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
         services.Replace(ServiceDescriptor.Singleton<Aspire.Shared.ITemporaryStorage>(temporaryStorage));
 
@@ -1747,11 +1751,11 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        var error = Assert.Single(interactionService.DisplayedErrors);
         Assert.NotNull(interruptedFileName);
-        Assert.Equal(
+        Assert.Contains(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ResolvingUpdateChannelFormat, PackageChannelNames.Stable), stdout.ToString());
+        Assert.Contains(
             $"Failed to update CLI: {string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, interruptedFileName, PackageChannelNames.Stable, "aspire update --self")}",
-            error);
+            stderr.ToString());
         Assert.Equal(originalExecutable, await File.ReadAllTextAsync(processPath));
         Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }
@@ -4115,7 +4119,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     }
 
     public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false) => _innerService.ShowStatusAsync(statusText, action, emoji, allowMarkup, showElapsedTime);
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null) => _innerService.ShowDynamicStatusAsync(initialStatusText, action, emoji, showElapsedTime, consoleOverride);
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => _innerService.ShowDynamicStatusAsync(initialStatusText, action, emoji, showElapsedTime);
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false) => _innerService.ShowStatus(statusText, action, emoji, allowMarkup);
     public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
         => _innerService.PromptForStringAsync(promptText, validator, isSecret, required, binding, logResponse, cancellationToken);

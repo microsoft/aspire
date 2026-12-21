@@ -2102,7 +2102,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 }
 
                 return packageUpdates;
-            }, consoleOverride: ConsoleOutput.Error);
+            });
 
         var explicitChannelName = context.Channel.ShouldPersistChannelName() ? context.Channel.Name : null;
         // Determine if this restore involves a change from a previously persisted channel selection in the Aspire config to a new channel selection.
@@ -2198,7 +2198,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     }
 
                     return 0;
-                }, consoleOverride: ConsoleOutput.Error);
+                });
 
             SaveConfiguration(config, directory);
         }

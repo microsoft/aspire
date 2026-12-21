@@ -116,7 +116,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false, ConsoleOutput? consoleOverride = null)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         var result = QueueStatusUpdate(initialStatusText);
         Debug.Assert(result);
@@ -133,7 +133,7 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
                     updateStatus(plainText);
                 }, false),
                 emoji,
-                showElapsedTime, consoleOverride).ConfigureAwait(false);
+                showElapsedTime).ConfigureAwait(false);
         }
         finally
         {

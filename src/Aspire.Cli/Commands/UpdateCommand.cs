@@ -362,8 +362,7 @@ internal sealed class UpdateCommand : BaseCommand
                 UpdateCommandStrings.CheckingForUpdates,
                 async (_, _) => preserveNuGetPolicy
                     ? [_packagingService.GetImplicitChannel()]
-                    : await _packagingService.GetChannelsAsync(cancellationToken, channelName),
-                consoleOverride: ConsoleOutput.Error);
+                    : await _packagingService.GetChannelsAsync(cancellationToken, channelName));
 
             if (!string.IsNullOrWhiteSpace(channelName))
             {
@@ -982,7 +981,7 @@ internal sealed class UpdateCommand : BaseCommand
                     await ArchiveHelper.ExtractAsync(archivePath, tempExtractDir, _environment, cancellationToken);
                     return 0;
                 },
-                KnownEmojis.Package, consoleOverride: ConsoleOutput.Error);
+                KnownEmojis.Package);
 
             InteractionService.DisplayMessage(KnownEmojis.Package, UpdateCommandStrings.ExtractedNewCli);
 

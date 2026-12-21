@@ -246,7 +246,6 @@ This protects the Dashboard's executable **and static assets** from cleanup duri
 - Commands that require bundled components ensure extraction before using them. This includes Dashboard and AppHost workflows, not just guest-language projects.
 - For self-updatable installs, `aspire update --self` replaces and verifies the CLI executable. The new CLI extracts its payload lazily when a subsequent command needs bundled components. The update does not proactively extract the payload or overwrite a running leased version in place.
 - Self-update downloads show downloaded/total size when the server reports the total, with a two-tone blue progress bar in standalone interactive terminals that support 256 colors or true color. VS Code and redirected output show the sizes without the bar. If the total is unknown, the status shows only the downloaded size.
-- Download and extraction progress is written to stderr. `--nologo` suppresses the banner without changing where the command writes its other messages.
 
 ## Component Discovery
 

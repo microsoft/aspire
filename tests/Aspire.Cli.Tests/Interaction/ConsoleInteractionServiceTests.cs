@@ -933,34 +933,31 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(statusText, outputString);
     }
 
-    [Fact]
-    public async Task ShowDynamicStatusAsync_ProgressOnStderrPreservesStdoutForResults()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowDynamicStatusAsync_UsesConfiguredOutputStream(bool useStandardError)
     {
-        var stdout = new StringBuilder();
-        var stderr = new StringBuilder();
-        var consoleEnvironment = new ConsoleEnvironment(CreateConsole(stdout), CreateConsole(stderr), TextReader.Null);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
         using var fileLogger = FileLoggerProvider.CreateDisabled("unused.log");
         var interaction = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateNonInteractiveHostEnvironment(),
-            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLogger, TimeProvider.System);
+            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLogger, TimeProvider.System)
+        {
+            Console = useStandardError ? ConsoleOutput.Error : ConsoleOutput.Standard
+        };
 
-        consoleEnvironment.Error.Profile.Width = 12;
         await interaction.ShowDynamicStatusAsync("Downloading", (report, canRenderStyledStatus) =>
         {
             Assert.False(canRenderStyledStatus);
-            report("Downloaded [10 B] from a channel with a long name");
+            report("Downloaded [10 B]");
             return Task.FromResult(0);
-        }, consoleOverride: ConsoleOutput.Error);
-        interaction.DisplayRawText("result");
+        }).DefaultTimeout();
 
-        Assert.Equal($"result{Environment.NewLine}", stdout.ToString());
-        Assert.Equal($"Downloading{Environment.NewLine}Downloaded [10 B] from a channel with a long name{Environment.NewLine}", stderr.ToString());
-
-        static IAnsiConsole CreateConsole(StringBuilder output) => AnsiConsole.Create(new AnsiConsoleSettings
-        {
-            Ansi = AnsiSupport.Yes,
-            ColorSystem = ColorSystemSupport.NoColors,
-            Out = new AnsiConsoleOutput(new StringWriter(output))
-        });
+        var progress = $"Downloading{Environment.NewLine}Downloaded [10 B]{Environment.NewLine}";
+        Assert.Equal(useStandardError ? string.Empty : progress, stdout.ToString());
+        Assert.Equal(useStandardError ? progress : string.Empty, stderr.ToString());
     }
 
     [Theory]
