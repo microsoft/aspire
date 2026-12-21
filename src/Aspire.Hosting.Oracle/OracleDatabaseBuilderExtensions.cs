@@ -174,9 +174,26 @@ public static class OracleDatabaseBuilderExtensions
         // Oracle's startup/setup subdirectory layout while making flat files execute as startup scripts.
         var usesOracleScriptsLayout = Directory.Exists(Path.Combine(importFullPath, "startup"))
             || Directory.Exists(Path.Combine(importFullPath, "setup"));
-        var initPath = usesOracleScriptsLayout ? "/opt/oracle/scripts" : "/opt/oracle/scripts/startup";
 
-        return builder.WithContainerFiles(initPath, importFullPath);
+        if (!usesOracleScriptsLayout)
+        {
+            return builder.WithContainerFiles("/opt/oracle/scripts/startup", importFullPath);
+        }
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            return builder.WithContainerFiles("/opt/oracle/scripts", importFullPath);
+        }
+
+        // In publish mode WithContainerFiles creates a bind mount, which replaces the target directory instead of
+        // merging into it. The image's entrypoint is /opt/oracle/scripts/base/runOracle.sh, so mounting over the parent
+        // directory would hide it and the container could not start. Mount each entry separately instead.
+        foreach (var entry in Directory.GetFileSystemEntries(importFullPath).Order(StringComparer.Ordinal))
+        {
+            builder.WithContainerFiles($"/opt/oracle/scripts/{Path.GetFileName(entry)}", entry);
+        }
+
+        return builder;
     }
 
     /// <summary>
@@ -187,8 +204,9 @@ public static class OracleDatabaseBuilderExtensions
     /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// Oracle executes setup scripts only when creating a database. Oracle Database Free images contain a pre-built database,
-    /// so configure an empty data volume or bind mount with <see cref="WithDataVolume"/> or <see cref="WithDataBindMount"/>
-    /// to create a new database and run the setup scripts.
+    /// so use <see cref="WithDataBindMount"/> with an empty host directory to create a new database and run the setup scripts.
+    /// <see cref="WithDataVolume"/> doesn't run them, because container runtimes initialize a new volume with the image's
+    /// pre-built database.
     /// </remarks>
     /// <seealso href="https://container-registry.oracle.com/ords/ocr/ba/database/free">Oracle Database Free container image documentation</seealso>
     /// <ats-returns>The resource builder.</ats-returns>

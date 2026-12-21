@@ -330,6 +330,42 @@ public class AddOracleTests
     }
 
     [Fact]
+    public void WithInitFilesMountsOracleScriptsLayoutEntriesSeparatelyInPublishMode()
+    {
+        var sourceDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var commonPath = Path.Combine(sourceDirectory.FullName, "common.sql");
+            File.WriteAllText(commonPath, "SELECT 1 FROM DUAL;");
+            var setupPath = sourceDirectory.CreateSubdirectory("setup").FullName;
+            var startupPath = sourceDirectory.CreateSubdirectory("startup").FullName;
+
+            using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+            var oracle = builder.AddOracle("oracle")
+                .WithInitFiles(sourceDirectory.FullName);
+
+            // Mounting over /opt/oracle/scripts would hide the image's entrypoint in /opt/oracle/scripts/base.
+            Assert.Collection(oracle.Resource.Annotations.OfType<ContainerMountAnnotation>(),
+                mount => AssertReadOnlyBindMount(mount, commonPath, "/opt/oracle/scripts/common.sql"),
+                mount => AssertReadOnlyBindMount(mount, setupPath, "/opt/oracle/scripts/setup"),
+                mount => AssertReadOnlyBindMount(mount, startupPath, "/opt/oracle/scripts/startup"));
+        }
+        finally
+        {
+            sourceDirectory.Delete(recursive: true);
+        }
+
+        static void AssertReadOnlyBindMount(ContainerMountAnnotation mount, string source, string target)
+        {
+            Assert.Equal(source, mount.Source);
+            Assert.Equal(target, mount.Target);
+            Assert.Equal(ContainerMountType.BindMount, mount.Type);
+            Assert.True(mount.IsReadOnly);
+        }
+    }
+
+    [Fact]
     public void WithDbSetupBindMountAddsSetupDirectoryMount()
     {
         using var builder = TestDistributedApplicationBuilder.Create();

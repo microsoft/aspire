@@ -55,13 +55,13 @@ const oracle = await builder.addOracle("oracle")
 
 For compatibility, `WithInitFiles` also accepts a parent directory containing Oracle's `startup` or `setup` subdirectories. Aspire preserves that directory layout under `/opt/oracle/scripts`.
 
-Use `WithDbSetupBindMount` for scripts that should run once while Oracle creates the database. Oracle Database Free images include a pre-built database, so setup scripts run only when the container starts with empty data storage. Configure a new data volume or an empty data bind mount together with the setup scripts:
+Use `WithDbSetupBindMount` for scripts that should run once while Oracle creates the database. Oracle Database Free images include a pre-built database, so setup scripts run only when the container starts with an empty data directory. Use `WithDataBindMount` with an empty host directory that the container's `oracle` user (UID 54321) can write to. `WithDataVolume` doesn't run setup scripts, because container runtimes initialize a new volume with the image's pre-built database:
 
 **C#**
 
 ```csharp
 var oracle = builder.AddOracle("oracle")
-                    .WithDataVolume()
+                    .WithDataBindMount("./oracle/data")
                     .WithDbSetupBindMount("./oracle/setup");
 ```
 
@@ -69,7 +69,7 @@ var oracle = builder.AddOracle("oracle")
 
 ```typescript
 const oracle = await builder.addOracle("oracle")
-                            .withDataVolume()
+                            .withDataBindMount("./oracle/data")
                             .withDbSetupBindMount("./oracle/setup");
 ```
 
