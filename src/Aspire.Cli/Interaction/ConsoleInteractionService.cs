@@ -209,7 +209,8 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            var useColor = console.Profile.Capabilities is { Interactive: true, Ansi: true, ColorSystem: ColorSystem.EightBit or ColorSystem.TrueColor };
+            var canRenderStyledStatus = console.Profile.Capabilities is { Interactive: true, Ansi: true } &&
+                console.Profile.Supports(ColorSystem.EightBit);
             return await RunInteractiveStatusAsync(console, initialDisplayText, async update =>
             {
                 using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, initialDisplayText, _timeProvider) : null;
@@ -217,7 +218,7 @@ internal class ConsoleInteractionService : IInteractionService
                 {
                     NotifyStatusTextChanged(text, allowMarkup: false);
 
-                    var displayText = emojiPrefix + (useColor && consoleMarkup is not null ? consoleMarkup : text.EscapeMarkup());
+                    var displayText = emojiPrefix + (canRenderStyledStatus && consoleMarkup is not null ? consoleMarkup : text.EscapeMarkup());
                     if (elapsedTime is not null)
                     {
                         elapsedTime.SetText(displayText);
