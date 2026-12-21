@@ -430,18 +430,21 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("do deploy", null, false)]
-    [InlineData("do deploy --debug", null, false)]
-    [InlineData("do --list-steps --format json", null, false)]
-    [InlineData("do --list-steps --format json --debug", null, false)]
-    [InlineData("do deploy", 42, false)]
-    [InlineData("do --list-steps --format json", 0, false)]
-    [InlineData("do deploy --debug", null, true)]
-    [InlineData("do --list-steps --format json", null, true)]
-    public async Task DisconnectedStopRequiresAppHostExit(string arguments, int? processExitCode, bool extensionLaunch)
+    [InlineData("do deploy", null, false, false)]
+    [InlineData("do deploy --debug", null, false, false)]
+    [InlineData("do --list-steps --format json", null, false, false)]
+    [InlineData("do --list-steps --format json --debug", null, false, false)]
+    [InlineData("do deploy", 42, false, false)]
+    [InlineData("do --list-steps --format json", 0, false, false)]
+    [InlineData("do deploy --debug", null, true, false)]
+    [InlineData("do --list-steps --format json", null, true, false)]
+    [InlineData("do deploy", 0, false, true)]
+    [InlineData("do --list-steps --format json", 0, false, true)]
+    public async Task DisconnectedStopRequiresAppHostExit(string arguments, int? processExitCode, bool extensionLaunch, bool cancelDuringDrain)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var drainReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod, BackchannelDisconnectHelpers.s_unconfirmedStopCleanupBudget);
         var backchannel = new TestAppHostBackchannel
@@ -465,13 +468,19 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 {
                     using var registration = launchToken.Register(() => launchCancelled.TrySetResult());
                     connected!.SetResult(backchannel);
-                    return await processExit.Task;
+                    var code = await processExit.Task;
+                    if (cancelDuringDrain)
+                    {
+                        await drainReleased.Task;
+                    }
+                    return code;
                 }
             };
         });
 
         using var provider = services.BuildServiceProvider();
-        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: caller.Token);
 
         try
         {
@@ -492,7 +501,17 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 processExit.SetResult(0);
             }
 
-            Assert.Equal(processExitCode ?? CliExitCodes.FailedToBuildArtifacts, await invocation.DefaultTimeout());
+            if (cancelDuringDrain)
+            {
+                // The stop deadline is disposed after the root exit is observed, while the run task is still draining.
+                await clock.TimerDisposed.Task.DefaultTimeout();
+                await caller.CancelAsync();
+                Assert.False(invocation.IsCompleted);
+                drainReleased.SetResult();
+            }
+
+            var expectedExitCode = cancelDuringDrain ? CliExitCodes.FailedToBuildArtifacts : processExitCode ?? CliExitCodes.FailedToBuildArtifacts;
+            Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
             if (extensionLaunch)
             {
                 Assert.False(launchCancelled.Task.IsCompleted);
@@ -506,6 +525,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         finally
         {
             processExit.TrySetResult(0);
+            drainReleased.TrySetResult();
         }
     }
 

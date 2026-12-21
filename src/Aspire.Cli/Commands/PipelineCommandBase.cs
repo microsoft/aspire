@@ -366,8 +366,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 {
                     try
                     {
-                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken, CancelLaunchAsync).ConfigureAwait(false);
-                        await BackchannelDisconnectHelpers.ObserveRunAfterStopAsync(runTask, _logger).ConfigureAwait(false);
+                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken, CancelLaunchAsync, _logger).ConfigureAwait(false);
                     }
                     catch (AppHostStopUnconfirmedException ex) when (!inspectionSucceeded)
                     {
@@ -394,8 +393,7 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence
             StopTerminalProgressBar();
 
-            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken, CancelLaunchAsync).ConfigureAwait(false);
-            await BackchannelDisconnectHelpers.ObserveRunAfterStopAsync(runTask, _logger).ConfigureAwait(false);
+            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken, CancelLaunchAsync, _logger).ConfigureAwait(false);
 
             // If the apphost returned a non-zero exit code, use it directly.
             // This ensures we properly propagate apphost failures (e.g., exceptions, crashes).

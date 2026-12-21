@@ -19,13 +19,13 @@ internal static class BackchannelDisconnectHelpers
     internal static readonly TimeSpan s_unconfirmedStopCleanupBudget = RunCommand.s_gracefulShutdownBudget
         + s_defaultChildProcessOptions.TerminationTimeout + s_defaultChildProcessOptions.OutputDrainIdleTimeout;
 
-    internal static async Task<int> StopAndWaitForExitAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, TimeProvider timeProvider, CancellationToken stopToken, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired = null)
+    internal static async Task<int> StopAndWaitForExitAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, TimeProvider timeProvider, CancellationToken stopToken, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired = null, ILogger? drainLogger = null)
     {
         var acknowledged = await backchannel.RequestStopAsync(stopToken).ConfigureAwait(false);
-        return await backchannel.WaitForExitAfterStopAsync(pendingRun, acknowledged, timeProvider, cancellationToken, onStopDeadlineExpired).ConfigureAwait(false);
+        return await backchannel.WaitForExitAfterStopAsync(pendingRun, acknowledged, timeProvider, cancellationToken, onStopDeadlineExpired, drainLogger).ConfigureAwait(false);
     }
 
-    internal static async Task<int> WaitForExitAfterStopAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, bool acknowledged, TimeProvider timeProvider, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired = null)
+    internal static async Task<int> WaitForExitAfterStopAsync(this IAppHostCliBackchannel backchannel, Task<int> pendingRun, bool acknowledged, TimeProvider timeProvider, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired = null, ILogger? drainLogger = null)
     {
         if (acknowledged)
         {
@@ -40,6 +40,18 @@ internal static class BackchannelDisconnectHelpers
             throw new AppHostStopUnconfirmedException();
         }
 
+        var exitCode = await WaitForUnacknowledgedExitAsync(backchannel, pendingRun, timeProvider, cancellationToken, onStopDeadlineExpired).ConfigureAwait(false);
+        if (drainLogger is not null)
+        {
+            await ObserveRunAfterStopAsync(pendingRun, drainLogger).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        return exitCode;
+    }
+
+    private static async Task<int> WaitForUnacknowledgedExitAsync(IAppHostCliBackchannel backchannel, Task<int> pendingRun, TimeProvider timeProvider, CancellationToken cancellationToken, Func<Task>? onStopDeadlineExpired)
+    {
         var exit = pendingRun;
         if (backchannel is IAppHostRootExitBackchannel { RootExitTask: { } rootExit })
         {
@@ -108,7 +120,7 @@ internal static class BackchannelDisconnectHelpers
         }
     }
 
-    internal static async Task ObserveRunAfterStopAsync(Task<int> pendingRun, ILogger logger)
+    private static async Task ObserveRunAfterStopAsync(Task<int> pendingRun, ILogger logger)
     {
         try
         {
