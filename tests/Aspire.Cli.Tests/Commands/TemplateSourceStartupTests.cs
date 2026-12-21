@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Acquisition;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
@@ -407,7 +408,8 @@ public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
         var loggingOptions = Program.ParseLoggingOptions(args);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory(args, loggingOptions, errorWriter, logBufferContext);
+        var fileLoggerProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, errorWriter, loggingOptions.IsAutomaticLogFile);
+        var loggerFactory = Program.CreateLoggerFactory(args, loggingOptions, logBufferContext, fileLoggerProvider);
         return new Program.CliStartupContext(
             loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext,
             loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager,

@@ -601,7 +601,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         using var nativeProvider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var nativeRunner = nativeProvider.GetRequiredService<IDotNetCliRunner>();
         var inspectionCount = 0;
@@ -615,7 +615,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                     inspectionCount++;
                     Assert.Equal(inspectionCount == 1, result.ExitCode != 0);
                 }
-                return result;
+                return (result.ExitCode, result.Output);
             },
             SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
                 (0, [new NuGetPackageCli { Id = query, Version = newVersion, Source = newFeed.FullName }]),
@@ -703,7 +703,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         using var nativeProvider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var nativeRunner = nativeProvider.GetRequiredService<IDotNetCliRunner>();
         var evaluatedMetadata = false;
@@ -722,7 +722,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                 Assert.Equal(evaluatedPath, package.GetProperty("DefiningProjectFullPath").GetString());
                 evaluatedMetadata = true;
             }
-            return result;
+            return (result.ExitCode, result.Output);
         };
         runner.SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
             (0, [new NuGetPackageCli { Id = query, Version = newVersion, Source = feed.FullName }]);
@@ -736,9 +736,11 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         {
             restoreCount++;
             var output = new OutputCollector();
-            options.StandardOutputCallback = output.AppendOutput;
-            options.StandardErrorCallback = output.AppendError;
-            var exitCode = await nativeRunner.RestoreAsync(file, options, token);
+            var exitCode = await nativeRunner.RestoreAsync(file, options with
+            {
+                StandardOutputCallback = output.AppendOutput,
+                StandardErrorCallback = output.AppendError
+            }, token);
             Assert.True(exitCode == 0, string.Join(Environment.NewLine, output.GetLines().Select(static line => line.Line)));
             return succeeds ? 0 : 1;
         };

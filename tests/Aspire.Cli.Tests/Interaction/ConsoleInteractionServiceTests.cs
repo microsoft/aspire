@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.InternalTesting;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
@@ -29,6 +30,10 @@ namespace Aspire.Cli.Tests.Interaction;
 
 public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 {
+    private const string UpdateNoticeVersion = "13.2.0-preview [beta]";
+    private const string UpdateNoticeCommand = "aspire update --channel [stable]";
+    private const string UpdateNoticeUrl = "https://aka.ms/aspire/update";
+
     private static readonly DirectoryInfo s_tempRoot = Directory.CreateTempSubdirectory();
     private static readonly DirectoryInfo s_runtimeDirectory = s_tempRoot.CreateSubdirectory("runtimes");
     private static readonly DirectoryInfo s_logsDirectory = s_tempRoot.CreateSubdirectory("logs");
@@ -36,11 +41,11 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     private static CliExecutionContext CreateExecutionContext(bool debugMode = false, LogLevel? consoleLogLevel = null, string? logFilePath = null) =>
         new(new DirectoryInfo("."), new DirectoryInfo("."), new DirectoryInfo("."), s_runtimeDirectory, s_logsDirectory, logFilePath ?? "test.log", identityChannel: "local", debugMode: debugMode, consoleLogLevel: consoleLogLevel);
 
-    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null)
+    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null, FileLoggerProvider? fileLoggerProvider = null)
     {
         executionContext ??= CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(console, console, TextReader.Null);
-        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLoggerProvider ?? FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
     }
 
     [Theory]
@@ -262,6 +267,31 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
         rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
         await Verify(rendered, "txt").UseParameters(ansi).ScrubLinesWithReplace(line => line.TrimEnd());
+    }
+
+    [Fact]
+    public async Task DisplayMarkupLine_WithoutEmojiExpansion_PreservesStylesAndLinks()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.Standard,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = 160;
+        console.Profile.Capabilities.Links = true;
+        var interaction = CreateInteractionService(console, workspace.CreateExecutionContext());
+        const string url = "https://example.test/docs";
+
+        interaction.DisplayMarkupLine($"[red]resource[/] [dim]timestamp[/] [link={url}]docs[/] :rocket:", expandEmoji: false);
+
+        var rendered = output.ToString();
+        TerminalLinkAssert.ContainsLink(rendered, url, "docs");
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt");
     }
 
     [Theory]
@@ -1214,7 +1244,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext(), TimeProvider.System)
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System)
         {
             StatusTextChanged = statuses.Add
         };
@@ -1449,6 +1481,78 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains("Build failed for [Project Alpha].", output.ToString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisplayVersionUpdateNotification_RendersStyledNotice(bool includeUpdateCommand)
+    {
+        var rendered = RenderVersionUpdateNotification(CultureInfo.InvariantCulture, includeUpdateCommand, ansi: true);
+
+        TerminalLinkAssert.ContainsLink(rendered, UpdateNoticeUrl, UpdateNoticeUrl);
+        // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt").UseParameters(includeUpdateCommand);
+    }
+
+    [Theory]
+    [InlineData("es-ES", true)]
+    [InlineData("es-ES", false)]
+    [InlineData("pl-PL", true)]
+    [InlineData("pl-PL", false)]
+    [InlineData("de-DE", true)]
+    [InlineData("de-DE", false)]
+    [InlineData("pt-BR", true)]
+    [InlineData("pt-BR", false)]
+    public void DisplayVersionUpdateNotification_LocalizedNotice(string cultureName, bool includeUpdateCommand)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var rendered = RenderVersionUpdateNotification(culture, includeUpdateCommand, ansi: false);
+
+        // Compare with the resources for this culture, including fallback when translations are pending.
+        var expectedLines = new List<string> { "", FormatResource(nameof(InteractionServiceStrings.NewCliVersionAvailable), UpdateNoticeVersion) };
+        if (includeUpdateCommand)
+        {
+            expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.ToUpdateRunCommand), UpdateNoticeCommand));
+        }
+        expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.MoreInfoNewCliVersion), UpdateNoticeUrl));
+        expectedLines.Add("");
+
+        Assert.Equal(string.Join(Environment.NewLine, expectedLines), rendered);
+
+        string FormatResource(string resourceName, string argument) =>
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ResourceManager.GetString(resourceName, culture)!, argument);
+    }
+
+    private static string RenderVersionUpdateNotification(CultureInfo culture, bool includeUpdateCommand, bool ansi)
+    {
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        var console = new ConsoleEnvironment(
+            CliServiceCollectionTestOptions.CreateAnsiConsole(output, ansi),
+            CliServiceCollectionTestOptions.CreateAnsiConsole(errors, ansi),
+            TextReader.Null);
+        console.Error.Profile.Capabilities.Links = ansi;
+        console.Error.Profile.Width = int.MaxValue;
+        var interactionService = new ConsoleInteractionService(console, CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance, new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = culture;
+            interactionService.DisplayVersionUpdateNotification(UpdateNoticeVersion, includeUpdateCommand ? UpdateNoticeCommand : null);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+
+        Assert.Empty(output.ToString());
+        return errors.ToString();
+    }
+
     [Fact]
     public void DisplayVersionUpdateNotification_WithMarkupCharactersInVersion_DoesNotThrow()
     {
@@ -1532,7 +1636,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
         ConsoleOutput? consoleOverride = useStderr ? ConsoleOutput.Error : null;
 
         interactionService.DisplayCancellationMessage(message, consoleOverride);
@@ -1565,7 +1669,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         // Console defaults to Standard (stdout), but errors should still go to stderr
         interactionService.DisplayError("Something went wrong");
@@ -1594,12 +1698,52 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), TimeProvider.System);
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         interactionService.DisplayMessage(KnownEmojis.Information, "Status update");
 
         Assert.Contains("Status update", stdoutOutput.ToString());
         Assert.Empty(stderrOutput.ToString());
+    }
+
+    [Fact]
+    public void DisplayError_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
+    }
+
+    [Fact]
+    public void DisplayWarning_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
+
+    [Fact]
+    public void DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        Assert.False(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update")));
+    }
+
+    private bool AutomaticLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+
+        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
+        {
+            display(CreateInteractionService(console, fileLoggerProvider: provider));
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
+        }
+
+        Assert.Empty(errorWriter.MarkupLines);
+        return File.Exists(logFilePath);
     }
 
     [Fact]
@@ -2083,6 +2227,32 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         // Assert - pressing Enter should accept the default value
         Assert.Equal(defaultValue, result);
+    }
+
+    [Theory]
+    [InlineData("de", "j", "n", "J", true, true, "[J/n]", "J")]
+    [InlineData("fr", "o", "n", "y", false, true, "[o/N]", "y")]
+    [InlineData("fr", "o", "x", "N", true, false, "[O/x]", "N")]
+    [InlineData("tr", "i", "h", "İ", false, true, "[i/H]", "İ")]
+    [InlineData("tr", "i", "h", "\r", true, true, "[İ/h]", "İ")]
+    [InlineData("ja", "y", "n", "N", false, false, "[y/N]", "N")]
+    [InlineData("de", "n", "j", "Y", true, true, "[Y/n]", "Y")]
+    [InlineData("de", "j", "J", "n", true, false, "[Y/n]", "n")]
+    [InlineData("de", "ja", "n", "\r", false, false, "[y/N]", "N")]
+    public async Task ConfirmAsync_MatchesDisplayedKeysAndEnglishAliases(string cultureName, string yesKey, string noKey,
+        string input, bool defaultValue, bool expected, string hint, string echo)
+    {
+        var output = new StringBuilder();
+        var key = new ConsoleKeyInfo(input[0], input == "\r" ? ConsoleKey.Enter : default,
+            shift: char.IsUpper(input[0]), alt: false, control: false);
+        var console = new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), [key]);
+        var interactionService = CreateInteractionService(console);
+
+        var result = await interactionService.PromptConfirmWithSingleKeyAsync("Proceed?", yesKey, noKey,
+            CultureInfo.GetCultureInfo(cultureName), defaultValue, CancellationToken.None);
+
+        Assert.Equal(expected, result);
+        Assert.Equal($"Proceed? {hint}: {echo}\n", output.ToString().ReplaceLineEndings("\n"));
     }
 
     [Theory]

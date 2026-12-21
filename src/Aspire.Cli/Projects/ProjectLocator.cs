@@ -127,7 +127,10 @@ internal interface IProjectLocator
         => GetAppHostFromSettingsAsync(cancellationToken);
 }
 
-internal sealed record AppHostProjectCandidate(FileInfo AppHostFile, string Language, AppHostProjectCandidateStatus Status = AppHostProjectCandidateStatus.Buildable);
+internal sealed record AppHostProjectCandidate(FileInfo AppHostFile, string Language, AppHostProjectCandidateStatus Status = AppHostProjectCandidateStatus.Buildable)
+{
+    public string? EvaluationDiagnostic { get; init; }
+}
 
 internal enum AppHostProjectCandidateStatus
 {
@@ -457,7 +460,10 @@ internal sealed class ProjectLocator(
                         AppHostProjectCandidate appHostProject;
                         lock (lockObject)
                         {
-                            appHostProject = new AppHostProjectCandidate(candidateFile, handler.LanguageId, AppHostProjectCandidateStatus.PossiblyUnbuildable);
+                            appHostProject = new AppHostProjectCandidate(candidateFile, handler.LanguageId, AppHostProjectCandidateStatus.PossiblyUnbuildable)
+                            {
+                                EvaluationDiagnostic = validationResult.Message
+                            };
                             unbuildableSuspectedAppHostProjects.Add(appHostProject);
                         }
                         await ReportCandidateFoundAsync(appHostProject, ct).ConfigureAwait(false);
@@ -552,7 +558,10 @@ internal sealed class ProjectLocator(
                 }
                 else if (validationResult.IsPossiblyUnbuildable)
                 {
-                    var appHostProject = new AppHostProjectCandidate(settingsAppHost, handler.LanguageId, AppHostProjectCandidateStatus.PossiblyUnbuildable);
+                    var appHostProject = new AppHostProjectCandidate(settingsAppHost, handler.LanguageId, AppHostProjectCandidateStatus.PossiblyUnbuildable)
+                    {
+                        EvaluationDiagnostic = validationResult.Message
+                    };
                     unbuildableSuspectedAppHostProjects.Add(appHostProject);
                     await ReportCandidateFoundAsync(appHostProject, cancellationToken).ConfigureAwait(false);
                 }
@@ -585,14 +594,14 @@ internal sealed class ProjectLocator(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var relativePath = Path.GetRelativePath(executionContext.WorkingDirectory.FullName, appHostProject.AppHostFile.FullName);
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.ProjectFileMayBeUnbuildableAppHost, relativePath));
+                interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.ProjectFileMayBeUnbuildableAppHost, relativePath));
             }
 
             foreach (var unsupportedProject in results.UnsupportedProjects.OrderBy(file => file.FullName, StringComparer.Ordinal))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var relativePath = Path.GetRelativePath(executionContext.WorkingDirectory.FullName, unsupportedProject.FullName);
-                interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, relativePath));
+                interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, relativePath));
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -773,7 +782,7 @@ internal sealed class ProjectLocator(
                 {
                     if (!silent)
                     {
-                        interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostWasSpecifiedButDoesntExist, configFilePath, qualifiedPath));
+                        interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostWasSpecifiedButDoesntExist, configFilePath, qualifiedPath));
                     }
                     return null;
                 }
@@ -833,7 +842,7 @@ internal sealed class ProjectLocator(
                                     // settings (PR #17234); see https://github.com/microsoft/aspire/issues/17620
                                     // for the user-facing impact of pointing users at a file they did
                                     // not create.
-                                    interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostWasSpecifiedButDoesntExist, settingsFile.FullName, qualifiedAppHostPath));
+                                    interactionService.DisplayWarning(string.Format(CultureInfo.CurrentCulture, ErrorStrings.AppHostWasSpecifiedButDoesntExist, settingsFile.FullName, qualifiedAppHostPath));
                                 }
                                 return null;
                             }
@@ -1211,7 +1220,14 @@ internal sealed class ProjectLocator(
             }
             else
             {
-                throw new ProjectLocatorException(ErrorStrings.AppHostsMayNotBeBuildable, ProjectLocatorFailureReason.AppHostsMayNotBeBuildable);
+                // Probes finish concurrently. Pick one failing project in stable path order.
+                throw new ProjectLocatorException(ErrorStrings.AppHostsMayNotBeBuildable, ProjectLocatorFailureReason.AppHostsMayNotBeBuildable)
+                {
+                    EvaluationDiagnostic = results.UnbuildableSuspectedAppHostProjects
+                        .OrderBy(candidate => candidate.AppHostFile.FullName, StringComparer.Ordinal)
+                        .Select(candidate => candidate.EvaluationDiagnostic)
+                        .FirstOrDefault(diagnostic => !string.IsNullOrWhiteSpace(diagnostic))
+                };
             }
         }
         else if (results.BuildableAppHost.Count == 1)
@@ -1498,6 +1514,9 @@ internal class ProjectLocatorException(string message, ProjectLocatorFailureReas
 {
     public ProjectLocatorFailureReason FailureReason { get; } = failureReason;
 
+    // Project-specific MSBuild output is for display. Exception.Message is also sent to telemetry.
+    public string? EvaluationDiagnostic { get; init; }
+
     // Preserve the fallback paths for commands that can proceed without resolving an AppHost.
     public bool IsAppHostNotFound => FailureReason is
         ProjectLocatorFailureReason.NoProjectFileFound or
@@ -1530,7 +1549,9 @@ internal static class ProjectLocatorErrorHelper
             ProjectLocatorFailureReason.NoProjectFileFound
                 => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound),
             ProjectLocatorFailureReason.AppHostsMayNotBeBuildable
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.UnbuildableAppHostsDetected),
+                => (CliExitCodes.FailedToFindProject, ex.EvaluationDiagnostic is { } diagnostic
+                    ? InteractionServiceStrings.UnbuildableAppHostsDetected + Environment.NewLine + diagnostic
+                    : InteractionServiceStrings.UnbuildableAppHostsDetected),
             _ => (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message))
         };
     }

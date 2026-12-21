@@ -1563,11 +1563,13 @@ public class WithProcessCommandTests(ITestOutputHelper testOutputHelper)
             await writer.WriteLineAsync(Environment.ProcessId.ToString());
             await pipe.ReadExactlyAsync(new byte[1]);
             """);
+        // Launch the DLL directly so the reported PID is the process the runner waits for on cancellation.
+        var assemblyPath = await DotnetFileAppProcess.BuildAssemblyAsync(appPath, TestContext.Current.CancellationToken);
         using var builder = CreateTestDistributedApplicationBuilder(new DefaultProcessRunner());
         var resource = builder.AddResource(new CustomResource("resource"))
             .WithProcessCommand("wait", "Wait", _ => new ProcessCommandSpec(DotnetFileAppProcess.ResolvedExecutablePath)
             {
-                Arguments = DotnetFileAppProcess.CreateArguments(appPath, [pipeName]),
+                Arguments = [assemblyPath, pipeName],
                 StandardInputContent = new string('x', 2_000_000)
             });
         using var app = builder.Build();

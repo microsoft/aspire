@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="TraceDetailBreadcrumb">
         <source>Breadcrumb</source>
-        <target state="new">Breadcrumb</target>
+        <target state="translated">痕迹导航</target>
         <note />
       </trans-unit>
       <trans-unit id="TraceDetailDepthHeader">

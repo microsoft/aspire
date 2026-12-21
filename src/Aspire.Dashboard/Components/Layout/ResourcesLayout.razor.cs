@@ -39,8 +39,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string GroupingButtonId = "resourcePaneGroupingButton";
     private const string ResourcePickerButtonId = "resourcePanePickerButton";
     // The list has layouts down to this width (see the resource-pane container queries in ResourcesLayout.razor.css):
-    // the type column narrows and the lowest-priority row actions give way first. It opens wider, at the default.
-    internal const int MinimumPaneWidthPx = 300;
+    // below 380px the type column goes, and names truncate with an ellipsis while the icon, the start of the name and
+    // the state stay visible. A row's action rail keeps its width, so on hover, focus or touch screens the names get
+    // the least room; any narrower and nested rows lose their names entirely. It opens wider, at the default.
+    internal const int MinimumPaneWidthPx = 240;
     internal const int MaximumPaneWidthPx = 560;
     internal const int DefaultPaneWidthPx = 420;
     private const string ResourcesSectionKey = "section:resources";
@@ -314,6 +316,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// also includes an app model resource, or a name that doesn't match a resource, isn't telemetry-only.
     /// </summary>
     internal bool IsTelemetryOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.TelemetryOnly is not null);
+
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and none of them write console logs, because each is a
+    /// parameter or a telemetry source.
+    /// </summary>
+    internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
 
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
@@ -2725,7 +2733,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     /// <summary>
     /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
-    /// the resources support the current tab. Terminals stays open when clearing the selection.
+    /// the resources support the current tab. Console logs stays open to explain selections without logs.
+    /// Terminals stays open when clearing the selection.
     /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
@@ -2733,7 +2742,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
-        if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        if (CurrentTab == ResourceTab.Console || IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
         {
             tab = CurrentTab;
         }
@@ -2741,11 +2750,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection is not [{ Resource: { IsParameter: true } }])
         {
             // Keep the chosen telemetry page so it can explain why the selection has no data.
-            tab = CurrentTab;
-        }
-        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
-        {
-            // Console logs explains that a telemetry source has no console logs.
             tab = CurrentTab;
         }
         else

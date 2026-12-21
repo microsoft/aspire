@@ -137,8 +137,10 @@
   </data>
   <data name="YesOptionDescription" xml:space="preserve">
     <value>Do not prompt for confirmation before clearing deployment state</value>
+    <comment>Shown in the aspire deploy --help output as the description of the --yes (-y) option. There are no numbered placeholders.</comment>
   </data>
   <data name="ClearCacheRequiresNewerAppHost" xml:space="preserve">
     <value>The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</value>
+    <comment>Shown as a CLI error when aspire deploy --clear-cache runs non-interactively without --yes and the AppHost uses an older Aspire Hosting version. {0} is the Aspire Hosting version the AppHost uses (for example, 13.2.0). {1} is the minimum Aspire version required to proceed without --yes (for example, 13.3.0). Keep the --yes option spelling unchanged.</comment>
   </data>
 </root>

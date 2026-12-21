@@ -48,7 +48,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     private readonly IAppHostServerProjectFactory _appHostServerProjectFactory;
     private readonly ICertificateService _certificateService;
     private readonly IDotNetCliRunner _runner;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
     private readonly IPackagingService _packagingService;
     private readonly IConfiguration _configuration;
     private readonly IFeatures _features;
@@ -83,7 +83,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostServerProjectFactory appHostServerProjectFactory,
         ICertificateService certificateService,
         IDotNetCliRunner runner,
-        IProcessExecutionFactory processExecutionFactory,
+        IChildProcessFactory childProcessFactory,
         IPackagingService packagingService,
         IConfiguration configuration,
         IFeatures features,
@@ -106,7 +106,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         _appHostServerProjectFactory = appHostServerProjectFactory;
         _certificateService = certificateService;
         _runner = runner;
-        _processExecutionFactory = processExecutionFactory;
+        _childProcessFactory = childProcessFactory;
         _packagingService = packagingService;
         _configuration = configuration;
         _features = features;
@@ -342,10 +342,10 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
     /// Builds the AppHost server project and generates SDK code.
     /// </summary>
     /// <returns><see langword="true"/> if the code was generated successfully; otherwise, <see langword="false"/>.</returns>
-    internal Task<bool> BuildAndGenerateSdkAsync(DirectoryInfo directory, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
-        => BuildAndGenerateSdkAsync(ResolveAppHostFile(directory), packageSourceOverride, cancellationToken);
+    internal Task<bool> BuildAndGenerateSdkAsync(DirectoryInfo directory, bool updateDependencies, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
+        => BuildAndGenerateSdkAsync(ResolveAppHostFile(directory), updateDependencies, packageSourceOverride, cancellationToken);
 
-    internal Task<bool> BuildAndGenerateSdkAsync(FileInfo appHostFile, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
+    internal Task<bool> BuildAndGenerateSdkAsync(FileInfo appHostFile, bool updateDependencies, string? packageSourceOverride = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(appHostFile);
 
@@ -356,6 +356,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             appHostFile,
             config,
             config.Channel,
+            updateDependencies,
             packageSourceOverride,
             packageSourceOverridePattern: null,
             cancellationToken);
@@ -366,6 +367,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         FileInfo appHostFile,
         AspireConfigFile config,
         string? requestedChannel,
+        bool updateDependencies,
         string? packageSourceOverride = null,
         string? packageSourceOverridePattern = null,
         CancellationToken cancellationToken = default)
@@ -409,15 +411,17 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             integrations,
             config.SdkVersion,
             serverEnvironmentVariables: null,
-            guestEnvironmentVariables: new Dictionary<string, string>(),
+            guestEnvironmentVariables: _environment.GetExecutableLookupOverrides(),
+            updateDependencies,
             treatMissingJavaScriptToolAsWarning: !hasNpmIntegrationHosts,
             showProgress: false,
             reportEmptyFailureError: true,
-            cancellationToken);
+            cancellationToken,
+            forceCleanInstall: true);
 
         // npm lifecycle scripts can compile the host's ATS imports. Generate the
         // core SDK and install its transport dependencies before running those scripts.
-        if (hasNpmIntegrationHosts && installResult != 0)
+        if (installResult != 0)
         {
             return false;
         }
@@ -472,10 +476,13 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         string? targetSdkVersion,
         Dictionary<string, string>? serverEnvironmentVariables,
         IDictionary<string, string> guestEnvironmentVariables,
+        bool updateDependencies,
         bool treatMissingJavaScriptToolAsWarning,
         bool showProgress,
         bool reportEmptyFailureError,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool skipDependencyRestore = false,
+        bool forceCleanInstall = false)
     {
         // Integration hosts import the SDK being generated here. Skip them explicitly in this
         // core-only pass instead of treating failed host startup as successful discovery.
@@ -518,19 +525,29 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             ? await _interactionService.ShowStatusAsync(InteractionServiceStrings.GeneratingAppHostSdk, StartServerAndGenerateCodeAsync, showElapsedTime: true)
             : await StartServerAndGenerateCodeAsync();
 
+        // SDK generation above is still required to run an already-installed guest, but NoRestore
+        // must leave its dependency trees untouched.
+        if (skipDependencyRestore)
+        {
+            return 0;
+        }
+
         return await InstallDependenciesAsync(
             directory,
             rpcClient,
             guestEnvironmentVariables,
+            updateDependencies,
             treatMissingJavaScriptToolAsWarning,
             showProgress,
             reportEmptyFailureError,
-            cancellationToken);
+            cancellationToken,
+            forceCleanInstall);
     }
 
     Task<bool> IGuestAppHostSdkGenerator.BuildAndGenerateSdkAsync(DirectoryInfo directory, string? packageSourceOverride, CancellationToken cancellationToken)
     {
-        return BuildAndGenerateSdkAsync(directory, packageSourceOverride, cancellationToken);
+        // Starter templates have just scaffolded their dependency manifests.
+        return BuildAndGenerateSdkAsync(directory, updateDependencies: true, packageSourceOverride, cancellationToken);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -706,10 +723,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     config.SdkVersion,
                     launchSettingsEnvVars,
                     environmentVariables,
+                    updateDependencies: false,
                     treatMissingJavaScriptToolAsWarning: false,
                     showProgress: true,
                     reportEmptyFailureError: true,
-                    cancellationToken);
+                    cancellationToken,
+                    skipDependencyRestore: context.NoRestore);
                 if (bootstrapResult != 0)
                 {
                     context.BuildCompletionSource?.TrySetResult(false);
@@ -719,7 +738,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Host lifecycle scripts need the bootstrap SDK, but the final server
             // must not start until all integration dependencies are installed.
-            if (!await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: true, cancellationToken))
+            if (!context.NoRestore && !await RestoreIntegrationHostDependenciesAsync(integrations, showProgress: true, cancellationToken))
             {
                 _interactionService.DisplayError("Failed to restore one or more integration host packages.");
                 context.BuildCompletionSource?.TrySetResult(false);
@@ -853,10 +872,11 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             {
                 // Step 7: Install dependencies (using GuestRuntime)
                 // npm integration hosts already required installation during SDK bootstrapping.
-                var installResult = hasNpmIntegrationHosts ? 0 : await InstallDependenciesAsync(
+                var installResult = hasNpmIntegrationHosts || context.NoRestore ? 0 : await InstallDependenciesAsync(
                         directory,
                         rpcClient,
                         environmentVariables,
+                        updateDependencies: false,
                         treatMissingJavaScriptToolAsWarning: false,
                         showProgress: true,
                         reportEmptyFailureError: true,
@@ -1192,9 +1212,9 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         {
             var exitCodePath = Path.Combine(resultDirectory.FullName, "exit-code");
             var startInfo = NpmRunner.CreateNpmProcessStartInfo(npmPath, ["install"], hostDir, _environment, null);
-            await using var execution = _processExecutionFactory.CreateExecution(
+            await using var execution = _childProcessFactory.Create(
                 startInfo,
-                new ProcessInvocationOptions
+                new ChildProcessOptions
                 {
                     Lifetime = ChildProcessLifetime.OwnedTree,
                     CompletionPath = exitCodePath,
@@ -1567,6 +1587,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     config.SdkVersion,
                     launchSettingsEnvVars,
                     environmentVariables,
+                    updateDependencies: false,
                     treatMissingJavaScriptToolAsWarning: false,
                     showProgress: false,
                     reportEmptyFailureError: false,
@@ -1675,6 +1696,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         directory,
                         rpcClient,
                         environmentVariables,
+                        updateDependencies: false,
                         treatMissingJavaScriptToolAsWarning: false,
                         showProgress: false,
                         reportEmptyFailureError: false,
@@ -2002,6 +2024,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             context.AppHostFile,
             config,
             requestedChannel,
+            updateDependencies: true,
             context.Source,
             context.SourcePackagePattern,
             cancellationToken);
@@ -2169,6 +2192,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         context.AppHostFile,
                         config,
                         requestedChannel,
+                        updateDependencies: true,
                         packageSourceOverridePattern: null,
                         cancellationToken: cancellationToken);
 
@@ -2280,8 +2304,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             // Nudge the user toward the modern `apphost.mts` layout. The legacy layout keeps
             // working, so this is a single, non-blocking warning that points at `aspire update --migrate`.
-            _interactionService.DisplayMessage(
-                KnownEmojis.PoliceCarLight,
+            _interactionService.DisplayWarning(
                 $"[yellow]{Markup.Escape(ErrorStrings.LegacyTypeScriptAppHostWarning)}[/]",
                 allowMarkup: true);
         }
@@ -2414,7 +2437,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 ErrorStrings.CodegenVersionSkewWarning,
                 cliVersion,
                 sdkVersion);
-            _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
+            _interactionService.DisplayWarning($"[yellow]{Markup.Escape(message)}[/]", allowMarkup: true);
         }
         catch (Exception ex)
         {
@@ -2677,7 +2700,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 _logger,
                 _environment,
                 _profilingTelemetry,
-                _processExecutionFactory,
+                _childProcessFactory,
                 _fileLoggerProvider,
                 installDependencies);
 
@@ -2699,10 +2722,12 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         DirectoryInfo directory,
         IAppHostRpcClient rpcClient,
         IDictionary<string, string> environmentVariables,
+        bool updateDependencies,
         bool treatMissingJavaScriptToolAsWarning,
         bool showProgress,
         bool reportEmptyFailureError,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool forceCleanInstall = false)
     {
         await EnsureRuntimeCreatedAsync(directory, rpcClient, cancellationToken);
 
@@ -2734,7 +2759,13 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             JavaAppHostToolchainResolver.ClearStagedDependencies(javaToolchain);
         }
 
-        var (result, output) = await _guestRuntime.InstallDependenciesAsync(directory, environmentVariables, statusDisplay, cancellationToken);
+        var (result, output) = await _guestRuntime.InstallDependenciesAsync(
+            directory,
+            environmentVariables,
+            statusDisplay,
+            cancellationToken,
+            updateDependencies,
+            forceCleanInstall);
         if (result != 0)
         {
             var lines = output.GetLines().ToArray();
@@ -2749,7 +2780,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
 
             if (treatMissingJavaScriptToolAsWarning && MissingJavaScriptToolWarning.IsMatch(lines))
             {
-                _interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
+                _interactionService.DisplayWarning(MissingJavaScriptToolWarning.GetMessage(directory, _resolvedLanguage, _environment));
                 return 0;
             }
         }
@@ -2902,8 +2933,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
                 _logger.LogWarning(ex, "Failed to combine {EnvironmentVariableName} bundle {ExistingBundlePath} with the Aspire development certificate", environmentVariableName, existingCertificateBundle);
-                _interactionService.DisplayMessage(
-                    KnownEmojis.PoliceCarLight,
+                _interactionService.DisplayWarning(
                     $"Unable to add the Aspire development certificate to {environmentVariableName} '{existingCertificateBundle}'. The existing certificate bundle will be used unchanged.");
                 certificateBundlePath = existingCertificateBundle;
             }

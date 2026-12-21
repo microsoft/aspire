@@ -8,7 +8,6 @@ using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Git;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Processes;
@@ -42,7 +41,7 @@ internal sealed class AppHostLauncher(
     ProfilingTelemetry profilingTelemetry,
     FileLoggerProvider fileLoggerProvider,
     IAppHostStopper processShutdownService,
-    IProcessExecutionFactory processExecutionFactory,
+    IChildProcessFactory childProcessFactory,
     ITemporaryStorage temporaryStorage,
     IConfiguration configuration,
     ILogger<AppHostLauncher> logger,
@@ -226,7 +225,7 @@ internal sealed class AppHostLauncher(
         await StopExistingInstancesAsync(effectiveAppHostFile, cancellationToken);
 
         // Build child process arguments
-        var childLogFile = GenerateChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
+        var childLogFile = AutomaticLogFiles.GenerateDetachedChildLogFilePath(executionContext.LogsDirectory.FullName, timeProvider);
         executionContext.AppHostCliLogFilePath = childLogFile;
         var (executablePath, childArgs) = BuildChildProcessArgs(effectiveAppHostFile, childLogFile, isolatedOption, globalArgs, additionalArgs);
 
@@ -453,7 +452,7 @@ internal sealed class AppHostLauncher(
         return environment;
     }
 
-    private record LaunchResult(IProcessExecution? ChildProcess, IAppHostAuxiliaryBackchannel? Backchannel, DashboardUrlsState? DashboardUrls, bool ChildExitedEarly, int ChildExitCode, DateTimeOffset? ChildStartedAt = null);
+    private record LaunchResult(IChildProcess? ChildProcess, IAppHostAuxiliaryBackchannel? Backchannel, DashboardUrlsState? DashboardUrls, bool ChildExitedEarly, int ChildExitCode, DateTimeOffset? ChildStartedAt = null);
 
     private async Task<LaunchResult> LaunchAndWaitForBackchannelAsync(
         string executablePath,
@@ -465,26 +464,23 @@ internal sealed class AppHostLauncher(
         Action<string> updateStatus,
         CancellationToken cancellationToken)
     {
-        IProcessExecution? childProcess = null;
+        IChildProcess? childProcess = null;
 
         using (var spawnActivity = profilingTelemetry.StartDetachedSpawnChild(executablePath, childArgs, "run"))
         {
             try
             {
-                var options = new ProcessInvocationOptions
-                {
-                    Detached = true,
-                    IsolateConsole = true,
-                    EnvironmentVariableFilter = IsExtensionEnvironmentVariable
-                };
-                var environment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
-                environment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
-                childProcess = processExecutionFactory.CreateExecution(
-                    executablePath,
-                    childArgs.ToArray(),
-                    environment,
-                    executionContext.WorkingDirectory,
-                    options);
+                var childEnvironment = CreateDetachedChildEnvironment(Activity.Current, appHostSelectionOrigin);
+                childEnvironment[KnownConfigNames.CliStartupStatusFile] = startupStatusFile ?? string.Empty;
+                childProcess = childProcessFactory.Create(
+                    new ProcessStartInfo(executablePath, childArgs) { WorkingDirectory = executionContext.WorkingDirectory.FullName },
+                    new ChildProcessOptions
+                    {
+                        Detached = true,
+                        IsolateConsole = true,
+                        EnvironmentVariableFilter = IsExtensionEnvironmentVariable,
+                        EnvironmentVariables = childEnvironment
+                    });
 
                 await childProcess.StartAsync(cancellationToken).ConfigureAwait(false);
                 spawnActivity.SetProcessId(childProcess.ProcessId);
@@ -659,7 +655,7 @@ internal sealed class AppHostLauncher(
         return new LaunchResult(childProcess, null, dashboardUrls, false, 0, childStartedAt);
     }
 
-    private async ValueTask DisposeAfterFailedStartAsync(IProcessExecution? childProcess)
+    private async ValueTask DisposeAfterFailedStartAsync(IChildProcess? childProcess)
     {
         if (childProcess is null)
         {
@@ -676,7 +672,7 @@ internal sealed class AppHostLauncher(
         }
     }
 
-    private Task RequestGracefulShutdownThenForceKillAsync(IProcessExecution childProcess, DateTimeOffset? childStartedAt)
+    private Task RequestGracefulShutdownThenForceKillAsync(IChildProcess childProcess, DateTimeOffset? childStartedAt)
     {
         return processShutdownService.StopProcessTreeAsync(
             childProcess.ProcessId,
@@ -761,7 +757,7 @@ internal sealed class AppHostLauncher(
             canonicalAppHostPath);
     }
 
-    private LaunchResult CreateChildExitedLaunchResult(IProcessExecution childProcess, ProfilingTelemetry.ActivityScope waitForBackchannelActivity, DateTimeOffset? childStartedAt)
+    private LaunchResult CreateChildExitedLaunchResult(IChildProcess childProcess, ProfilingTelemetry.ActivityScope waitForBackchannelActivity, DateTimeOffset? childStartedAt)
     {
         var exitCode = childProcess.ExitCode;
         waitForBackchannelActivity.SetProcessExitCode(exitCode);
@@ -1035,17 +1031,6 @@ internal sealed class AppHostLauncher(
 
     internal static bool IsSuccessfulDetachedEarlyExit(int childExitCode)
         => childExitCode == CliExitCodes.Success;
-
-    /// <summary>
-    /// Generates a unique log file path for a detached child CLI process.
-    /// </summary>
-    internal static string GenerateChildLogFilePath(string logsDirectory, TimeProvider timeProvider)
-    {
-        var timestamp = timeProvider.GetUtcNow().ToString("yyyyMMddTHHmmssfff", CultureInfo.InvariantCulture);
-        var uniqueId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-        var fileName = $"cli_{timestamp}_detach-child_{uniqueId}.log";
-        return Path.Combine(logsDirectory, fileName);
-    }
 
     internal static IReadOnlyList<string> ReadChildLogTail(string childLogFile, int maxLines = 80)
     {
