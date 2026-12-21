@@ -513,7 +513,7 @@ internal static class CommandsConfigurationExtensions
     // Prefer the terminal state a replica reached after being stopped for the rebuild over a transient
     // pre-rebuild state such as Stopping.
     internal static string GetRestoredStateAfterRebuild(string preRebuildState, string? postStopState) =>
-        postStopState is not null && KnownResourceStates.TerminalStates.Contains(postStopState)
+        postStopState is not null && (KnownResourceStates.TerminalStates.Contains(postStopState) || postStopState == ExecutableState.Terminated)
             ? postStopState
             : preRebuildState;
 

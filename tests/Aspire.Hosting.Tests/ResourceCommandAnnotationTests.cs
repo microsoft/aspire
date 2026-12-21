@@ -382,6 +382,7 @@ public class ResourceCommandAnnotationTests
     [Theory]
     [InlineData("Stopping", "Finished", "Finished")]
     [InlineData("Stopping", "Exited", "Exited")]
+    [InlineData("Stopping", "Terminated", "Terminated")]
     [InlineData("Stopping", "Stopping", "Stopping")]
     [InlineData("Finished", "Finished", "Finished")]
     [InlineData("FailedToStart", "FailedToStart", "FailedToStart")]
