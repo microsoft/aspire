@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -194,7 +195,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("tabindex", "0");
                 await resizer.FocusAsync();
                 await page.Keyboard.PressAsync("Home");
-                await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "300");
+                await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture));
             }
 
             var selectAll = page.Locator(".resource-row-all .resource-row-link");

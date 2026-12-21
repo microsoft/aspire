@@ -597,6 +597,9 @@ public sealed partial class SqliteTelemetryRepository
         // Match the SQL partition using source timestamps and types, independently of the displayed start and type.
         // A cumulative reset's representative can start at 3.5s while its SQL group starts at 3s, and an integer sum too
         // large for an integer is returned as a double, next to the double rollup of the same interval.
+        // A delta number is keyed by its end, like in s_effectiveMetricPointsCteSql, also without a rollup: its stored start
+        // is the previous export's end, which a resent interval repeats. Exports of (2s, 3s], (1s, 2s] again and (3s, 4s]
+        // are stored as [2s, 3s], [3s, 2s] and [2s, 4s], so two effective points share a start of 2s but not an end.
         var temporalities = new Dictionary<long, int>();
         foreach (var point in points)
         {
@@ -636,10 +639,10 @@ public sealed partial class SqliteTelemetryRepository
         {
             var isDeltaNumber = pointType != HistogramPointType &&
                 temporalities.GetValueOrDefault(dimensionId) == (int)OtlpAggregationTemporality.Delta;
-            var groupStartTimeUnixNano = pointIntervalUnixNano is { } intervalUnixNano
+            var groupTimeUnixNano = pointIntervalUnixNano is { } intervalUnixNano
                 ? ((isDeltaNumber ? sourceEndTimeUnixNano - 1 : sourceStartTimeUnixNano) / intervalUnixNano) * intervalUnixNano
-                : sourceStartTimeUnixNano;
-            return new MetricPointKey(dimensionId, pointType, groupStartTimeUnixNano, aggregationId);
+                : isDeltaNumber ? sourceEndTimeUnixNano : sourceStartTimeUnixNano;
+            return new MetricPointKey(dimensionId, pointType, groupTimeUnixNano, aggregationId);
         }
     }
 
@@ -701,5 +704,10 @@ public sealed partial class SqliteTelemetryRepository
 
     private sealed record StoredMetricDimension(long DimensionId, DimensionScope Scope);
 
-    private readonly record struct MetricPointKey(long DimensionId, int PointType, long StartTimeUnixNano, long? HistogramAggregationId);
+    /// <summary>
+    /// Identifies a point within a dimension. Reads use it for the effective point or rollup that a stored point belongs to,
+    /// where <see cref="GroupTimeUnixNano"/> is the start of a level or histogram, the end of a delta number, or the start of
+    /// the rollup interval with a data point interval. Ingestion uses it to find inserted histogram ids by their start.
+    /// </summary>
+    private readonly record struct MetricPointKey(long DimensionId, int PointType, long GroupTimeUnixNano, long? HistogramAggregationId);
 }

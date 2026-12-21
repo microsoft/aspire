@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Options;
@@ -26,7 +25,7 @@ public sealed class PipelineOutputComparisonTests : IDisposable
         File.WriteAllText(changed, "before");
         File.WriteAllText(removed, "removed");
         File.WriteAllText(unchanged, "unchanged");
-        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
         var before = await snapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal(new[] { changed, removed, unchanged }, before.Files.Keys.Order(PipelineOutputRoot.PathComparer));
         Assert.False(File.Exists(added));
@@ -68,7 +67,7 @@ public sealed class PipelineOutputComparisonTests : IDisposable
             }
 
             return ValueTask.FromResult<ReadOnlyMemory<byte>>(File.ReadAllBytes(file.FullName));
-        })), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        })), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
 
         var exception = await Assert.ThrowsAsync<IOException>(() => snapshotter.CaptureAsync(root, TestContext.Current.CancellationToken));
 
@@ -88,8 +87,8 @@ public sealed class PipelineOutputComparisonTests : IDisposable
         var path = Path.Combine(root, "artifact.txt");
         File.WriteAllText(path, "first");
         var snapshotter = new PipelineOutputSnapshotter();
-        var first = new DefaultPipelineOutputSnapshotter(snapshotter, new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
-        var second = new DefaultPipelineOutputSnapshotter(snapshotter, new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        var first = new DefaultPipelineOutputSnapshotter(snapshotter, PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        var second = new DefaultPipelineOutputSnapshotter(snapshotter, PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
         var firstBefore = await first.CaptureAsync(root, TestContext.Current.CancellationToken);
         Assert.Equal("first", File.ReadAllText(path));
         File.WriteAllText(path, "second");
@@ -121,7 +120,7 @@ public sealed class PipelineOutputComparisonTests : IDisposable
         {
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult<ReadOnlyMemory<byte>>(new byte[] { 42 });
-        })), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        })), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         Assert.True(cts.IsCancellationRequested);
@@ -140,7 +139,7 @@ public sealed class PipelineOutputComparisonTests : IDisposable
         var root = _fileSystem.TempDirectory.CreateTempSubdirectory().Path;
         var path = Path.Combine(root, "artifact.txt");
         File.WriteAllText(path, "before");
-        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
         var before = await snapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
         File.WriteAllText(path, "after!");
         var after = await snapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);
@@ -163,7 +162,7 @@ public sealed class PipelineOutputComparisonTests : IDisposable
         var root = Directory.CreateDirectory(Path.Combine(parent, "nested")).FullName;
         var path = Path.Combine(root, "artifact.txt");
         File.WriteAllText(path, "before");
-        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), new DefaultProcessRunner(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
+        var snapshotter = new DefaultPipelineOutputSnapshotter(new(), PipelineOutputTestProcessFactory.CreateSystem(), Options.Create(new PipelineOutputDiffOptions { Mode = PipelineOutputDiffMode.FileSystem }));
         var before = await snapshotter.CaptureAsync(parent, TestContext.Current.CancellationToken);
         File.WriteAllText(path, "after!");
         var after = await snapshotter.CaptureAsync(root, TestContext.Current.CancellationToken);

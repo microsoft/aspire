@@ -656,6 +656,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var timeProvider = new SignalingFakeTimeProvider(classificationWindow);
         var errorDisplayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var appHostStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var errorRecorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var interactionService = new TestInteractionService
         {
@@ -686,7 +687,15 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                     {
                         GetPublishingActivitiesAsyncCallback = LoseConnectionAsync
                     });
-                    await appHostStopped.Task.WaitAsync(cancellationToken);
+                    try
+                    {
+                        await appHostStopped.Task.WaitAsync(cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        launchCancelled.TrySetResult();
+                        throw;
+                    }
                     return appHostExitCode;
                 }
             };
@@ -724,6 +733,12 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
 
             var exitCode = await invokeTask.DefaultTimeout();
             Assert.Equal(debug && !cancelAfterClassification ? appHostExitCode : CliExitCodes.FailedToBuildArtifacts, exitCode);
+            // No stop was requested, so the AppHost is left running for its orphan detector to shut it down
+            // gracefully rather than being killed in the middle of the deployment.
+            if (!cancelAfterClassification)
+            {
+                Assert.False(launchCancelled.Task.IsCompleted);
+            }
             Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
                 InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
                 StringComparison.Ordinal));

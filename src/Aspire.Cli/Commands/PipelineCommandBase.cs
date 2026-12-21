@@ -19,6 +19,7 @@ using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.Markdown;
 using Aspire.Dashboard.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Semver;
@@ -42,6 +43,10 @@ internal abstract class PipelineCommandBase : BaseCommand
     // A closed backchannel normally means the AppHost process is already exiting. This bounds how long
     // the command waits to observe the exit code before treating the AppHost as still running.
     private static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
+
+    // Pipeline commands have no graceful shutdown budget, so cancelling the launch terminates the AppHost
+    // immediately. This bounds the wait for that termination and the redirected output drain that follows.
+    private static readonly TimeSpan s_launchCleanupTimeout = GetLaunchCleanupTimeout();
 
     private bool _terminalProgressBarStarted;
 
@@ -237,12 +242,19 @@ internal abstract class PipelineCommandBase : BaseCommand
         Task<int>? pendingRun = null;
         PublishContext? publishContext = null;
 
+        // Set once the command asks the AppHost to stop. From then on a lost stop reply can leave the AppHost
+        // running with no client, so it must be terminated. A connection lost before any stop request leaves
+        // the AppHost running instead: CliOrphanDetector shuts it down gracefully once the CLI exits, which
+        // lets in-progress work such as Azure deployments cancel cleanly rather than being killed.
+        var stopLaunchOnExit = false;
+
         // Machine-readable output must not contain terminal control sequences.
         if (!listSteps || outputFormat is not OutputFormat.Json)
         {
             StartTerminalProgressBar();
         }
 
+        using var launchCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             using var activity = Telemetry.StartDiagnosticActivity(this.Name);
@@ -313,7 +325,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 NoBuild = noBuild
             };
 
-            var runTask = project.PublishAsync(publishContext, cancellationToken);
+            var runTask = project.PublishAsync(publishContext, launchCancellation.Token);
             pendingRun = runTask;
 
             // If we use the --wait-for-debugger option we print out the process ID
@@ -332,7 +344,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             if (listSteps)
             {
                 StopTerminalProgressBar();
-                int inspectionExitCode;
+                var inspectionSucceeded = false;
+                var inspectionExitCode = CliExitCodes.FailedToBuildArtifacts;
 
                 try
                 {
@@ -355,16 +368,22 @@ internal abstract class PipelineCommandBase : BaseCommand
                     {
                         PrintPipelineSteps(response.Steps);
                     }
+
+                    inspectionSucceeded = true;
                 }
                 finally
                 {
                     try
                     {
-                        await backchannel.RequestStopAsync(CancellationToken.None).ConfigureAwait(false);
+                        stopLaunchOnExit = true;
+                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
                     }
-                    finally
+                    // When inspection already failed, that failure is the actionable result. A secondary
+                    // shutdown failure (stop RPC fault, lost connection, etc.) is logged instead of
+                    // replacing it. After a successful inspection, shutdown failures still surface.
+                    catch (Exception ex) when (!inspectionSucceeded)
                     {
-                        inspectionExitCode = await pendingRun;
+                        _logger.LogWarning(ex, "AppHost shutdown failed after pipeline step inspection failed.");
                     }
                 }
 
@@ -387,8 +406,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence
             StopTerminalProgressBar();
 
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            var exitCode = await pendingRun;
+            stopLaunchOnExit = true;
+            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
 
             // If the apphost returned a non-zero exit code, use it directly.
             // This ensures we properly propagate apphost failures (e.g., exceptions, crashes).
@@ -494,11 +513,16 @@ internal abstract class PipelineCommandBase : BaseCommand
 
             int? appHostExitCode;
             var observedExit = ObserveAppHostExitAsync(pendingRun);
+
+            // A lost stop reply has already been given time for the AppHost to exit, so only check whether it has.
+            // Waiting again, or without a timeout under --debug, would keep the CLI waiting on an AppHost that
+            // isn't exiting.
+            var appHostExitTimeout = stopLaunchOnExit ? TimeSpan.Zero : s_connectionLostAppHostExitTimeout;
             try
             {
                 try
                 {
-                    appHostExitCode = await observedExit.WaitAsync(s_connectionLostAppHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                    appHostExitCode = await observedExit.WaitAsync(appHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
                 {
@@ -521,7 +545,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
                 // Debugging can keep the AppHost alive long after the pipeline was interrupted. Classify
                 // the disconnect first, then keep waiting for the actual process exit without a timeout.
-                if (debugMode && appHostExitCode is null)
+                if (debugMode && !stopLaunchOnExit && appHostExitCode is null)
                 {
                     appHostExitCode = await observedExit.WaitAsync(cancellationToken).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
@@ -557,6 +581,39 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
+        }
+        finally
+        {
+            // A stop that wasn't confirmed can leave the AppHost running. Terminate it rather than leaving it
+            // running after the CLI exits. On cancellation the launch was already cancelled through the
+            // linked token.
+            if (stopLaunchOnExit && pendingRun is { IsCompleted: false } && !cancellationToken.IsCancellationRequested)
+            {
+                await CancelLaunchAsync(launchCancellation, pendingRun).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static TimeSpan GetLaunchCleanupTimeout()
+    {
+        var defaults = new ChildProcessOptions();
+        return defaults.TerminationTimeout + defaults.OutputDrainIdleTimeout;
+    }
+
+    private async Task CancelLaunchAsync(CancellationTokenSource launchCancellation, Task<int> pendingRun)
+    {
+        try
+        {
+            await launchCancellation.CancelAsync().ConfigureAwait(false);
+            await ObserveAppHostExitAsync(pendingRun).WaitAsync(s_launchCleanupTimeout, _timeProvider, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogWarning("The AppHost did not exit within {Timeout} after its launch was cancelled.", s_launchCleanupTimeout);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to cancel the AppHost launch.");
         }
     }
 
