@@ -692,7 +692,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             // SDK resolution errors use stderr, while MSBuild errors can use stdout.
             // Keep both with the cached result so failed evaluations retain their diagnostics.
             var output = new OutputCollector();
-            var options = new ProcessInvocationOptions
+            var options = new DotNetCliOptions
             {
                 NoRestore = true,
                 ExcludeRestorePackageImports = true,
@@ -1824,7 +1824,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
             return null;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ProjectUpdaterException)
         {
             logger.LogWarning(ex, "Exception while resolving MSBuild property '{PropertyName}' for project '{ProjectFile}'", propertyName, projectFile.FullName);
             return null;

@@ -3090,12 +3090,13 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("The SDK 'Aspire.AppHost.Sdk' could not be found. [C:\\projects\\AppHost.csproj]", "error MSB4236: The SDK was not found.", false)]
-    [InlineData("A compatible .NET SDK was not found. [C:\\projects\\global.json]", "", false)]
-    [InlineData("", "Requested SDK version [10.0.300-preview.0.26177.108] was not found.", false)]
-    [InlineData("", "", false)]
-    [InlineData("Failed to load the service index for source", "error NU1301: Unable to load the service index for source", true)]
-    public async Task UpdateProjectFileAsync_ReferencedProjectEvaluationFailure_PreservesDiagnostics(string standardOutput, string standardError, bool includeSensitiveSources)
+    [InlineData("The SDK 'Aspire.AppHost.Sdk' could not be found. [C:\\projects\\AppHost.csproj]", "error MSB4236: The SDK was not found.", false, false)]
+    [InlineData("A compatible .NET SDK was not found. [C:\\projects\\global.json]", "", false, false)]
+    [InlineData("", "Requested SDK version [10.0.300-preview.0.26177.108] was not found.", false, false)]
+    [InlineData("", "", false, false)]
+    [InlineData("Failed to load the service index for source", "error NU1301: Unable to load the service index for source", true, false)]
+    [InlineData("Failed to load the service index for source", "error NU1301: Unable to load the service index for source", true, true)]
+    public async Task UpdateProjectFileAsync_ReferencedProjectEvaluationFailure_PreservesDiagnostics(string standardOutput, string standardError, bool includeSensitiveSources, bool failCentralPackagePropertyProbe)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
@@ -3114,7 +3115,30 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
                 </ItemGroup>
             </Project>
             """);
-        await File.WriteAllTextAsync(referencedProjectFile.FullName, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        if (failCentralPackagePropertyProbe)
+        {
+            await File.WriteAllTextAsync(referencedProjectFile.FullName, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                    <ItemGroup>
+                        <PackageReference Include="Aspire.Hosting.Redis" />
+                    </ItemGroup>
+                </Project>
+                """);
+            await File.WriteAllTextAsync(Path.Combine(referencedFolder.FullName, "Directory.Packages.props"), """
+                <Project>
+                    <PropertyGroup>
+                        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+                    </PropertyGroup>
+                    <ItemGroup>
+                        <PackageVersion Include="Aspire.Hosting.Redis" Version="$(AspireVersion)" />
+                    </ItemGroup>
+                </Project>
+                """);
+        }
+        else
+        {
+            await File.WriteAllTextAsync(referencedProjectFile.FullName, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        }
 
         var expectedOutput = standardOutput;
         var expectedError = standardError;
@@ -3138,7 +3162,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
             expectedError += " https://***@stderr.example/v3/index.json";
         }
 
-        var referencedProjectEvaluationCount = 0;
+        var failedEvaluationCount = 0;
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, config =>
         {
             config.NuGetClientFactory = _ => NuGetTestHelper.CreateClient();
@@ -3149,7 +3173,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
                     Assert.Equal("Aspire.AppHost.Sdk", query);
                     return (0, [new NuGetPackageCli { Id = query, Version = "9.5.0", Source = "nuget.org" }]);
                 },
-                GetProjectItemsAndPropertiesAsyncCallback = (projectFile, _, _, options, _) =>
+                GetProjectItemsAndPropertiesAsyncCallback = (projectFile, items, properties, options, _) =>
                 {
                     if (projectFile.FullName == appHostProjectFile.FullName)
                     {
@@ -3160,7 +3184,19 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
                     }
 
                     Assert.Equal(referencedProjectFile.FullName, projectFile.FullName);
-                    referencedProjectEvaluationCount++;
+                    if (failCentralPackagePropertyProbe)
+                    {
+                        if (items.Contains("PackageReference"))
+                        {
+                            var itemsAndProperties = new JsonObject().WithPackageReferenceWithoutVersion("Aspire.Hosting.Redis");
+                            return (0, JsonDocument.Parse(itemsAndProperties.ToJsonString()));
+                        }
+
+                        Assert.Empty(items);
+                        Assert.Equal(["AspireVersion"], properties);
+                    }
+
+                    failedEvaluationCount++;
                     if (!string.IsNullOrEmpty(standardOutput))
                     {
                         options.StandardOutputCallback!(standardOutput);
@@ -3193,7 +3229,7 @@ public class ProjectUpdaterTests(ITestOutputHelper outputHelper)
         var firstException = await Assert.ThrowsAsync<ProjectUpdaterException>(() => projectUpdater.UpdateProjectAsync(context).DefaultTimeout());
         var secondException = await Assert.ThrowsAsync<ProjectUpdaterException>(() => projectUpdater.UpdateProjectAsync(context).DefaultTimeout());
 
-        Assert.Equal(1, referencedProjectEvaluationCount);
+        Assert.Equal(1, failedEvaluationCount);
         Assert.Equal(ProjectUpdaterFailureReason.ProjectEvaluation, firstException.FailureReason);
         Assert.Equal(ProjectUpdaterFailureReason.ProjectEvaluation, secondException.FailureReason);
         Assert.Equal(firstException.Message, secondException.Message);
