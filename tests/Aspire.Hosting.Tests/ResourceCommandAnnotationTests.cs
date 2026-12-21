@@ -283,7 +283,7 @@ public class ResourceCommandAnnotationTests
     [InlineData(true, "FailedToStart", false)]
     [InlineData(true, "NotStarted", false)]
     [InlineData(true, "Unknown", false)]
-    [InlineData(true, "RuntimeUnhealthy", false)]
+    [InlineData(true, "Degraded", true)]
     [InlineData(true, "Building", false)]
     public void IsActiveForRebuild_OnlyReplicasThatCanBeStoppedAreActive(bool hasPreRebuildState, string? preRebuildState, bool expected)
     {
@@ -304,12 +304,12 @@ public class ResourceCommandAnnotationTests
         },
         {
             ["RestorePriorState"],
-            ["Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary."],
+            ["Build succeeded. Resource remains stopped. Start it to run the updated binary."],
             true
         },
         {
             ["RestorePriorState", "RestorePriorState"],
-            ["Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary."],
+            ["Build succeeded. Resource remains stopped. Start it to run the updated binary."],
             true
         },
         {
@@ -319,17 +319,17 @@ public class ResourceCommandAnnotationTests
         },
         {
             ["RestorePriorState", "Restart"],
-            ["Build succeeded. Restarting resource...", "Build succeeded. Replicas that were not running remain stopped."],
+            ["Build succeeded. Restarting resource...", "Build succeeded. Some replicas remain stopped."],
             false
         },
         {
             ["LeaveWaiting", "RestorePriorState"],
-            ["Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.", "Build succeeded. Replicas that were not running remain stopped."],
+            ["Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.", "Build succeeded. Some replicas remain stopped."],
             false
         },
         {
             ["None", "RestorePriorState"],
-            ["Build succeeded. Replicas that were not running remain stopped."],
+            ["Build succeeded. Some replicas remain stopped."],
             false
         },
         {

@@ -124,7 +124,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Successfully rebuilt &apos;{0}&apos;. It was not running and remains stopped..
+        ///   Looks up a localized string similar to Successfully rebuilt &apos;{0}&apos;. It remains stopped..
         /// </summary>
         internal static string ResourceRebuiltRemainsStopped {
             get {

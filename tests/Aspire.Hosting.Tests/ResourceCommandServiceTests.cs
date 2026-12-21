@@ -1842,7 +1842,7 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
                     "[build] Stopping resource for rebuild...",
                     "[build] Building project...",
                     "[build] Build succeeded. Restarting resource...",
-                    "[build] Build succeeded. Replicas that were not running remain stopped."
+                    "[build] Build succeeded. Some replicas remain stopped."
                 ],
                 GetRebuildStatusLines(result.Data.Value));
 
@@ -1891,12 +1891,55 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(
             [
                 "[build] Building project...",
-                "[build] Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary."
+                "[build] Build succeeded. Resource remains stopped. Start it to run the updated binary."
             ],
             GetRebuildStatusLines(result.Data.Value));
 
         Assert.True(resourceNotificationService.TryGetCurrentState(project.Resource.Name, out var resourceEvent));
         Assert.Equal(KnownResourceStates.Finished, resourceEvent.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_RebuildCommand_DoesNotReportStoppedWhenStartedDuringBuild()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+
+        using var builder = CreateBuilder();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true);
+#pragma warning restore CS0618
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        // Without the keep-alive file the test program exits immediately, so the project ends up Finished.
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.Finished, cts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        // Publish Running as soon as the rebuild reports Building. A real start would run a second build of the same
+        // project next to the rebuild's one, and the two could fail on each other's output files.
+        var rebuildTask = app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand);
+        await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.Building, cts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        await resourceNotificationService.PublishUpdateAsync(project.Resource, s => s with { State = KnownResourceStates.Running });
+
+        var result = await rebuildTask.DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceRebuilt, project.Resource.Name), result.Message);
+        Assert.NotNull(result.Data);
+        Assert.Equal(
+            [
+                "[build] Building project...",
+                "[build] Build succeeded."
+            ],
+            GetRebuildStatusLines(result.Data.Value));
+
+        // The newer state is kept.
+        Assert.True(resourceNotificationService.TryGetCurrentState(project.Resource.Name, out var resourceEvent));
+        Assert.Equal(KnownResourceStates.Running, resourceEvent.Snapshot.State?.Text);
     }
 
     [Fact]
@@ -1944,8 +1987,9 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         "[build] Building project...",
         "[build] Build succeeded. Restarting resource...",
         "[build] Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.",
-        "[build] Build succeeded. Resource was not running and remains stopped. Start it to run the updated binary.",
-        "[build] Build succeeded. Replicas that were not running remain stopped."
+        "[build] Build succeeded. Resource remains stopped. Start it to run the updated binary.",
+        "[build] Build succeeded.",
+        "[build] Build succeeded. Some replicas remain stopped."
     ];
 
     private static string[] GetRebuildStatusLines(string buildOutput) =>

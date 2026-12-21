@@ -182,8 +182,8 @@
     <comment>{0} is the resource name.</comment>
   </data>
   <data name="ResourceRebuiltRemainsStopped" xml:space="preserve">
-    <value>Successfully rebuilt '{0}'. It was not running and remains stopped.</value>
-    <comment>Result message of the Rebuild command on a .NET project resource, shown in the dashboard and returned to the CLI, when the resource was stopped before the rebuild and was not started again. {0} is the resource name, for example 'api'.</comment>
+    <value>Successfully rebuilt '{0}'. It remains stopped.</value>
+    <comment>Result message of the Rebuild command on a .NET project resource, shown in the dashboard and returned to the CLI, when the rebuild did not start the resource again because it was stopped or stopping beforehand. {0} is the resource name, for example 'api'.</comment>
   </data>
   <data name="ResourceRestarted" xml:space="preserve">
     <value>Successfully restarted '{0}'.</value>
