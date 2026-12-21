@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Test-only unquarantine",
+  "mergedAt": "2026-12-21T04:46:39Z",
+  "number": 23288,
+  "runDate": "2026-12-21T06:10:00Z",
+  "status": "excluded",
+  "title": "Unquarantine ExecutableResourceFailureLoggingTests.ExecutableExitsImmediately"
+}

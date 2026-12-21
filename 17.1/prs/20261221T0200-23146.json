@@ -1,0 +1,9 @@
+{
+  "author": "Gabriel-Silva-7",
+  "comment": "Graceful launcher shutdown fix",
+  "mergedAt": "2026-12-21T02:00:00Z",
+  "number": 23146,
+  "runDate": "2026-12-21T06:10:00Z",
+  "status": "included",
+  "title": "fix(cli): let the aspire run launcher exit before aspire stop force-kills it"
+}
