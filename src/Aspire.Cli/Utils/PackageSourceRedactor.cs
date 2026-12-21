@@ -121,11 +121,12 @@ internal static partial class PackageSourceRedactor
     }
 
     // Inside quotes, punctuation followed by a path still belongs to the URL, as in "https://host/feed?key=value;/path".
-    // In a single-quoted URL, consume any user info first so an apostrophe in it cannot close the quote.
+    // Use the last apostrophe in a single-quoted token unless a comma or semicolon introduces
+    // another quoted feed, as in 'https://host/feed';'https://other/feed'.
     // Outside quotes, preserve separators before the next source, as in https://host/feed;'https://other/feed'.
     [GeneratedRegex("""
         "(?<quoted>https?://[^\s"<>]+)"
-        | '(?<quoted>https?://(?:[^\s"<>/?#]+@)?[^\s"<>]+?)'(?=$|[\s"'<>.,;:!?)\]}])
+        | '(?<quoted>https?://(?:[^\s"'<>]|'(?![;,]'(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+)'(?=$|[\s"'<>.,;:!?)\]}])
         | https?://(?:[^\s"<>;,]|[;,](?!['"]?(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+
         """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex DiagnosticUrlRegex();
