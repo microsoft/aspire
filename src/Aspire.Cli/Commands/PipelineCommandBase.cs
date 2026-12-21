@@ -332,7 +332,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             if (listSteps)
             {
                 StopTerminalProgressBar();
-                int inspectionExitCode;
+                var inspectionSucceeded = false;
+                var inspectionExitCode = CliExitCodes.FailedToBuildArtifacts;
 
                 try
                 {
@@ -355,10 +356,19 @@ internal abstract class PipelineCommandBase : BaseCommand
                     {
                         PrintPipelineSteps(response.Steps);
                     }
+
+                    inspectionSucceeded = true;
                 }
                 finally
                 {
-                    inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (AppHostStopUnconfirmedException ex) when (!inspectionSucceeded)
+                    {
+                        _logger.LogWarning(ex, "AppHost shutdown could not be confirmed after pipeline step inspection failed.");
+                    }
                 }
 
                 return CommandResult.FromExitCode(inspectionExitCode);

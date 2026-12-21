@@ -825,14 +825,21 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         Assert.False(runCalled);
     }
 
-    [Fact]
-    public async Task DoCommandWithListStepsStopsAppHostWhenCapabilityIsMissing()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DoCommandWithListStepsStopsAppHostWhenCapabilityIsMissing(bool stopAcknowledged)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var requestStopCalled = new TaskCompletionSource();
+        var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+        var interaction = new TestInteractionService();
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.TimeProvider = clock;
+            options.InteractionServiceFactory = _ => interaction;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
             {
@@ -844,10 +851,11 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                     backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
                     {
                         RequestStopAsyncCalled = requestStopCalled,
+                        StopAcknowledged = stopAcknowledged,
                         GetCapabilitiesAsyncCallback = _ => Task.FromResult<string[]>(["baseline.v2"])
                     });
                     await requestStopCalled.Task.DefaultTimeout();
-                    return 0;
+                    return stopAcknowledged ? 0 : await processExit.Task;
                 }
             };
         });
@@ -855,10 +863,25 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
-        var exitCode = await command.Parse("do --list-steps --format json").InvokeAsync().DefaultTimeout();
+        var invocation = command.Parse("do --list-steps --format json")
+            .InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
-        Assert.True(requestStopCalled.Task.IsCompleted);
+        try
+        {
+            if (!stopAcknowledged)
+            {
+                await clock.TimerCreated.Task.DefaultTimeout();
+                clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+            }
+
+            Assert.Equal(CliExitCodes.AppHostIncompatible, await invocation.DefaultTimeout());
+            Assert.Contains("The AppHost does not support --list-steps. Update the AppHost to a newer version of Aspire.", interaction.DisplayedErrors);
+            Assert.True(requestStopCalled.Task.IsCompleted);
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
     }
 
     [Fact]
