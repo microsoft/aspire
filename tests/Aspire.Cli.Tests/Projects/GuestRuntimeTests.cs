@@ -500,35 +500,6 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task PublishAsync_PassesAppHostLaunchOptionsOnlyToAppHostCommand()
-    {
-        var spec = CreateTestSpec(
-            execute: new CommandSpec { Command = "run-cmd", Args = ["{appHostFile}"] },
-            publishExecute: new CommandSpec { Command = "publish-cmd", Args = ["{appHostFile}", "{args}"] },
-            preExecute:
-            [
-                new CommandSpec { Command = "typecheck-cmd", Args = ["--project", "{appHostDir}"] }
-            ]);
-        var runtime = CreateRuntime(spec);
-        var launcher = new RecordingLauncher();
-        var launchOptions = new GuestLaunchOptions { RootExitStarted = _ => { } };
-
-        await runtime.PublishAsync(
-            new FileInfo("/tmp/apphost.ts"),
-            new DirectoryInfo("/tmp"),
-            new Dictionary<string, string>(),
-            ["--output", "/out"],
-            launcher,
-            appHostLaunchOptions: launchOptions,
-            cancellationToken: CancellationToken.None);
-
-        Assert.Collection(
-            launcher.Options,
-            Assert.Null,
-            options => Assert.Same(launchOptions, options));
-    }
-
-    [Fact]
     public async Task PublishAsync_NoBuildSkipsTypeScriptTscAndRunsAppHost()
     {
         var spec = CreateTypeScriptRuntimeSpec();
@@ -2391,7 +2362,6 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
     private sealed class RecordingLauncher : IGuestProcessLauncher
     {
         public List<(string Command, string[] Args)> Calls { get; } = [];
-        public List<GuestLaunchOptions?> Options { get; } = [];
         public Queue<int> ExitCodes { get; } = [];
         public string LastCommand { get; private set; } = string.Empty;
         public string[] LastArgs { get; private set; } = [];
@@ -2410,7 +2380,6 @@ public class GuestRuntimeTests(ITestOutputHelper outputHelper)
             CancellationToken cancellationToken)
         {
             Calls.Add((command, args));
-            Options.Add(options);
             LastCommand = command;
             LastArgs = args;
             LastWorkingDirectory = workingDirectory;

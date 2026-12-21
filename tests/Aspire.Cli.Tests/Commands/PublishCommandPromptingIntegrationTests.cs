@@ -1067,8 +1067,6 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
 // Test implementation of IAppHostCliBackchannel that simulates prompt interactions
 internal sealed class TestPromptBackchannel : IAppHostCliBackchannel
 {
-    public bool RunCompletesOnDisconnect { get; set; }
-
     private readonly List<PromptData> _promptsToSend = [];
     private readonly TaskCompletionSource _completionSource = new();
     private readonly Dictionary<string, TaskCompletionSource> _promptCompletionSources = new();

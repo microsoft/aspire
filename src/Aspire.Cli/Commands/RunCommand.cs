@@ -266,7 +266,7 @@ internal sealed class RunCommand : BaseCommand
         CancellationTokenSource? runCts = null;
         CancellationTokenRegistration runCancellationRegistration = default;
         var cancellationRequested = false;
-        var stopUnconfirmed = false;
+        var profileStopRequested = false;
         TimeSpan? completedCancellationCleanupTimeout = null;
 
         async Task DrainCancelledRunAsync()
@@ -531,6 +531,7 @@ internal sealed class RunCommand : BaseCommand
                 bool? profileStopAcknowledged = null;
                 if (captureProfile)
                 {
+                    profileStopRequested = true;
                     profileStopAcknowledged = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!isRemoteEnvironment)
@@ -655,10 +656,10 @@ internal sealed class RunCommand : BaseCommand
                 {
                     runActivity?.Stop();
 
-                    int? profileStopExitCode = profileStopAcknowledged is { } acknowledged
-                        ? await backchannel.WaitForExitAfterStopAsync(runTask, acknowledged, _timeProvider, cancellationToken,
-                            () => BackchannelDisconnectHelpers.CancelAndDrainAfterStopDeadlineAsync(runCts, runTask, _timeProvider, _logger), _logger).ConfigureAwait(false)
-                        : null;
+                    // Without a stop reply, the AppHost might still be running, so bound the wait for its exit.
+                    var exitTask = profileStopAcknowledged is false
+                        ? BackchannelDisconnectHelpers.WaitForExitAfterStopAsync(runTask, acknowledged: false, _timeProvider, cancellationToken)
+                        : runTask;
 
                     try
                     {
@@ -674,7 +675,7 @@ internal sealed class RunCommand : BaseCommand
                         pendingLogCapture = Task.CompletedTask;
                     }
 
-                    var exitCode = profileStopExitCode ?? await runTask;
+                    var exitCode = await exitTask;
                     lifetimeActivity.SetProcessExitCode(exitCode);
 
                     // Capture mode intentionally turns a long-running AppHost startup into a finite command.
@@ -685,7 +686,7 @@ internal sealed class RunCommand : BaseCommand
                     // signal-based literals here instead of CLI exit-code constants. Treat the known teardown
                     // codes as a successful capture, but propagate any other non-zero exit code so a
                     // genuine AppHost crash during shutdown is not masked.
-                    if (profileStopExitCode.HasValue)
+                    if (profileStopAcknowledged.HasValue)
                     {
                         return exitCode is 0 or 130 or 137 or 143
                             ? CommandResult.Success()
@@ -757,12 +758,6 @@ internal sealed class RunCommand : BaseCommand
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ErrorConnectingToAppHost, ex.Message);
             return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, errorMessage);
         }
-        catch (AppHostStopUnconfirmedException ex)
-        {
-            stopUnconfirmed = true;
-            Telemetry.RecordError(ex.Message, ex);
-            return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts, ex.Message);
-        }
         catch (ConnectionLostException) when (isExtensionHost)
         {
             // When the extension manages the AppHost lifecycle (e.g., VS Code debug session),
@@ -800,10 +795,11 @@ internal sealed class RunCommand : BaseCommand
                     // The fenced call below handles cancellation arriving during later teardown.
                     await DrainCancelledRunAsync().ConfigureAwait(false);
 
-                    // An unconfirmed stop already handled cleanup for CLI-owned launches only.
-                    if (!stopUnconfirmed && IsDetachedStartChild() && runTask is { IsCompleted: false } detachedAppHostRun)
+                    // Detached children end the command while the AppHost may still be running, and a profile
+                    // capture's stop might not have been confirmed, so a still-running AppHost here is an
+                    // abnormal exit.
+                    if ((IsDetachedStartChild() || profileStopRequested) && runTask is { IsCompleted: false } detachedAppHostRun)
                     {
-                        // If the runTask is still running here, that is an abnormal exit.
                         // Cancel the run and wait for teardown so we don't leak child processes.
                         try
                         {

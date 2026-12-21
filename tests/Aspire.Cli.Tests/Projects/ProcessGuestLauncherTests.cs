@@ -50,53 +50,6 @@ public class ProcessGuestLauncherTests(ITestOutputHelper outputHelper) : IDispos
     }
 
     [Fact]
-    public async Task LaunchAsync_PublishesRootExitBeforeAfterLaunchAndBeforeOutputDrain()
-    {
-        var rootExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var outputDrained = new TaskCompletionSource<(int ExitCode, string? Stdout)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var childProcessFactory = new TestChildProcessFactory
-        {
-            CreateExecutionFromStartInfoCallback = (startInfo, options) => new TestChildProcess(
-                startInfo.FileName,
-                [.. startInfo.ArgumentList],
-                env: null,
-                options,
-                (_, _, _) => outputDrained.Task,
-                () => 1)
-            {
-                WaitForRootExitAsyncCallback = _ => rootExit.Task
-            }
-        };
-        var launcher = CreateLauncher(childProcessFactory);
-        var publishedRootExit = new TaskCompletionSource<Task<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var publishedBeforeAfterLaunch = false;
-
-        var launchTask = launcher.LaunchAsync(
-            "dotnet",
-            ["--version"],
-            new DirectoryInfo(Directory.GetCurrentDirectory()),
-            new Dictionary<string, string>(),
-            afterLaunchAsync: () =>
-            {
-                publishedBeforeAfterLaunch = publishedRootExit.Task.IsCompleted;
-                return Task.CompletedTask;
-            },
-            options: new GuestLaunchOptions { RootExitStarted = task => publishedRootExit.TrySetResult(task) },
-            CancellationToken.None);
-
-        var rootExitTask = await publishedRootExit.Task.DefaultTimeout();
-        rootExit.SetResult(42);
-
-        Assert.Equal(42, await rootExitTask.DefaultTimeout());
-        Assert.True(publishedBeforeAfterLaunch);
-        Assert.False(launchTask.IsCompleted);
-
-        outputDrained.SetResult((42, null));
-        var (exitCode, _) = await launchTask.DefaultTimeout();
-        Assert.Equal(42, exitCode);
-    }
-
-    [Fact]
     public async Task LaunchAsync_NoOptions_OnCancellation_ForceKillsProcessTreeAndReturns()
     {
         // Baseline: when no GuestLaunchOptions are passed (publish path, scaffolding, any caller

@@ -148,19 +148,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
             _logger.LogDebug("{Language} guest process {ProcessId} started: {Command}", _language, execution.ProcessId, resolvedCommand);
             activity?.SetTag(TelemetryConstants.Tags.ProcessPid, execution.ProcessId);
             AddEvent(activity, ProfilingTelemetry.Events.GuestProcessStarted, TelemetryConstants.Tags.ProcessPid, execution.ProcessId);
-            if (options?.RootExitStarted is { } rootExitStarted)
-            {
-                // Publish before afterLaunchAsync starts the backchannel so an unacknowledged stop can
-                // observe the guest's exit even while its redirected output is still draining.
-                var rootExit = execution.WaitForRootExitAsync(CancellationToken.None);
-                _ = rootExit.ContinueWith(
-                    static task => _ = task.Exception,
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-                rootExitStarted(rootExit);
-            }
-
             if (afterLaunchAsync is not null)
             {
                 await afterLaunchAsync().ConfigureAwait(false);

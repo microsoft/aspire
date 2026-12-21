@@ -14,9 +14,6 @@ namespace Aspire.Cli.Backchannel;
 
 internal interface IAppHostCliBackchannel
 {
-    // An extension-launched .NET run completes when its backchannel closes, even if the process is still running.
-    bool RunCompletesOnDisconnect { get; set; }
-
     /// <returns>True if the AppHost acknowledged the request, or false if the connection closed before it replied.</returns>
     Task<bool> RequestStopAsync(CancellationToken cancellationToken);
     Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken);
@@ -36,20 +33,12 @@ internal interface IAppHostCliBackchannel
     Task<UploadFileResponse> UploadFileAsync(string filePath, string fileName, int interactionId, string inputName, CancellationToken cancellationToken);
 }
 
-internal interface IAppHostRootExitBackchannel
-{
-    Task<int>? RootExitTask { get; set; }
-}
-
 internal sealed class AppHostCliBackchannel(
     ILogger<AppHostCliBackchannel> logger,
     IEnvironment environment,
     AspireCliTelemetry telemetry,
-    ProfilingTelemetry profilingTelemetry) : IAppHostCliBackchannel, IAppHostRootExitBackchannel
+    ProfilingTelemetry profilingTelemetry) : IAppHostCliBackchannel
 {
-    public bool RunCompletesOnDisconnect { get; set; }
-    public Task<int>? RootExitTask { get; set; }
-
     private const string BaselineCapability = "baseline.v2";
     private TaskCompletionSource<JsonRpc> _rpcTaskCompletionSource = new();
     private TaskCompletionSource _disconnectTaskCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);

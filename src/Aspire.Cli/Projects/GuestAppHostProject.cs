@@ -964,12 +964,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 var guestLaunchOptions = new GuestLaunchOptions(
                     IsolateConsoleForGracefulShutdown: true,
                     GracefulShutdownSignaler: _gracefulShutdownSignaler,
-                    ShutdownService: _shutdownService)
-                {
-                    // In watch mode the root is the watcher rather than the AppHost, so its exit
-                    // does not confirm the AppHost stopped. Keep waiting for the full run there.
-                    RootExitStarted = enableHotReload ? null : SetBackchannelRootExit
-                };
+                    ShutdownService: _shutdownService);
                 (guestExitCode, guestOutput) = await ExecuteGuestAppHostAsync(
                     appHostFile, directory, environmentVariables, enableHotReload, context.NoBuild, rpcClient, launcher, StartBackchannelConnectionAfterGuestAppHostLaunchesAsync, guestLaunchOptions, appHostSystemToken);
             }
@@ -1748,7 +1743,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                         guestAppHostLaunched = true;
                         return StartBackchannelConnectionAfterGuestAppHostLaunchesAsync();
                     },
-                    new GuestLaunchOptions { RootExitStarted = SetBackchannelRootExit },
                     cancellationToken);
             }
 
@@ -2824,7 +2818,6 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         IAppHostRpcClient rpcClient,
         Action<OutputCollector> outputCollectorCreated,
         Func<Task>? afterAppHostLaunchedAsync,
-        GuestLaunchOptions appHostLaunchOptions,
         CancellationToken cancellationToken)
     {
         await EnsureRuntimeCreatedAsync(directory, rpcClient, cancellationToken);
@@ -2843,20 +2836,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             _guestRuntime.CreateDefaultLauncher(outputCollectorCreated),
             noBuild: noBuild,
             afterAppHostLaunchedAsync: afterAppHostLaunchedAsync,
-            appHostLaunchOptions: appHostLaunchOptions,
             cancellationToken: cancellationToken);
-    }
-
-    /// <summary>
-    /// Lets an unacknowledged stop observe the guest AppHost's exit without also waiting for
-    /// output draining and AppHost server teardown, which the run task includes.
-    /// </summary>
-    private void SetBackchannelRootExit(Task<int> rootExit)
-    {
-        if (_backchannel is IAppHostRootExitBackchannel rootExitBackchannel)
-        {
-            rootExitBackchannel.RootExitTask = rootExit;
-        }
     }
 
     /// <summary>

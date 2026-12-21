@@ -251,7 +251,7 @@ internal sealed class DotNetCliRunner(
                     await options.ExtensionAppHostLaunchCompletedAsync().ConfigureAwait(false);
                 }
 
-                await StartBackchannelAsync(null, null, socketPath!, backchannelCompletionSource, backchannelParentContext, cancellationToken, cancellationToken).ConfigureAwait(false);
+                await StartBackchannelAsync(null, socketPath!, backchannelCompletionSource, backchannelParentContext, cancellationToken, cancellationToken).ConfigureAwait(false);
                 var backchannel = await backchannelCompletionSource.Task.ConfigureAwait(false);
 
                 // The extension launched the AppHost process, so there is no local Process to await.
@@ -276,53 +276,34 @@ internal sealed class DotNetCliRunner(
                 ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
                 : null;
             hasLocalBackchannel = connectCancellation is not null;
-            var rootExitTask = connectCancellation is not null
-                ? execution.WaitForRootExitAsync(connectCancellation.Token)
-                : null;
             var connectTask = connectCancellation is not null
-                ? StartBackchannelAsync(execution, rootExitTask, socketPath!, backchannelCompletionSource!, backchannelParentContext, cancellationToken, connectCancellation.Token)
+                ? StartBackchannelAsync(execution, socketPath!, backchannelCompletionSource!, backchannelParentContext, cancellationToken, connectCancellation.Token)
                 : null;
             int exitCode;
             try
             {
                 exitCode = await execution.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-                if (rootExitTask is not null)
-                {
-                    // A successful full wait means the root exited. Let the observer read its code before canceling it.
-                    await ObserveRootExitAsync(rootExitTask, connectCancellation!.Token).ConfigureAwait(false);
-                    rootExitTask = null;
-                }
             }
             finally
             {
                 if (connectTask is not null)
                 {
+                    // The connection task can still read process state when its handshake is canceled.
+                    await connectCancellation!.CancelAsync().ConfigureAwait(false);
                     try
                     {
-                        await connectCancellation!.CancelAsync().ConfigureAwait(false);
+                        await connectTask.ConfigureAwait(false);
                     }
-                    finally
+                    catch (OperationCanceledException) when (connectCancellation.IsCancellationRequested)
                     {
-                        // Both tasks can still read process state after cancellation.
-                        if (rootExitTask is not null)
+                        if (!cancellationToken.IsCancellationRequested && execution.HasExited)
                         {
-                            await ObserveRootExitAsync(rootExitTask, connectCancellation!.Token).ConfigureAwait(false);
+                            ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath!, backchannelCompletionSource!, new OperationCanceledException(connectCancellation.Token));
                         }
-                        try
-                        {
-                            await connectTask.ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException) when (connectCancellation!.IsCancellationRequested)
-                        {
-                            if (!cancellationToken.IsCancellationRequested && execution.HasExited)
-                            {
-                                ReportAppHostExitBeforeBackchannel(execution.ExitCode, socketPath!, backchannelCompletionSource!, new OperationCanceledException(connectCancellation.Token));
-                            }
-                        }
-                        catch (Exception ex) when (backchannelCompletionSource!.Task.IsFaulted)
-                        {
-                            logger.LogDebug(ex, "The AppHost backchannel connection failed before process disposal.");
-                        }
+                    }
+                    catch (Exception ex) when (backchannelCompletionSource!.Task.IsFaulted)
+                    {
+                        logger.LogDebug(ex, "The AppHost backchannel connection failed before process disposal.");
                     }
                 }
             }
@@ -332,21 +313,6 @@ internal sealed class DotNetCliRunner(
                 outputCounters.StderrCountsLines ? outputCounters.StderrLineCount : null);
 
             return exitCode;
-        }
-    }
-
-    private async Task ObserveRootExitAsync(Task<int> rootExitTask, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await rootExitTask.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "Failed to observe the AppHost root process exit.");
         }
     }
 
@@ -550,7 +516,6 @@ internal sealed class DotNetCliRunner(
 
     private async Task StartBackchannelAsync(
         IChildProcess? execution,
-        Task<int>? rootExitTask,
         string socketPath,
         TaskCompletionSource<IAppHostCliBackchannel> backchannelCompletionSource,
         ActivityContext parentContext,
@@ -562,11 +527,6 @@ internal sealed class DotNetCliRunner(
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
 
         var backchannel = serviceProvider.GetRequiredService<IAppHostCliBackchannel>();
-        backchannel.RunCompletesOnDisconnect = execution is null;
-        if (backchannel is IAppHostRootExitBackchannel rootExitBackchannel)
-        {
-            rootExitBackchannel.RootExitTask = rootExitTask;
-        }
         var connectionAttempts = 0;
 
         logger.LogDebug("Starting backchannel connection to AppHost at {SocketPath}", socketPath);

@@ -6,11 +6,8 @@ using Aspire.Cli.Backchannel;
 
 namespace Aspire.Cli.Tests.TestServices;
 
-internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel, IAppHostRootExitBackchannel
+internal sealed class TestAppHostBackchannel : IAppHostCliBackchannel
 {
-    public bool RunCompletesOnDisconnect { get; set; }
-    public Task<int>? RootExitTask { get; set; }
-
     public TaskCompletionSource? RequestStopAsyncCalled { get; set; }
     public bool StopAcknowledged { get; set; } = true;
     public Func<Task>? RequestStopAsyncCallback { get; set; }

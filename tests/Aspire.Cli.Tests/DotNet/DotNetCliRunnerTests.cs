@@ -1656,64 +1656,6 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task UnacknowledgedStopUsesRootExitCodeWhileOutputIsStillDraining()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var projectFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
-        var rootExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var outputDrained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
-        var backchannel = new TestAppHostBackchannel { StopAcknowledged = false };
-        var execution = new TestChildProcess("dotnet", [], null, new DotNetCliOptions(),
-            (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
-        {
-            WaitForRootExitAsyncCallback = _ => rootExit.Task,
-            WaitForExitAsyncCallback = async (_, token) =>
-            {
-                var code = await rootExit.Task.WaitAsync(token);
-                await outputDrained.Task.WaitAsync(token);
-                return code;
-            }
-        };
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
-        {
-            options.AppHostBackchannelFactory = _ => backchannel;
-            options.DotNetCliExecutionFactoryFactory = _ => new TestChildProcessFactory
-            {
-                CreateExecutionFromStartInfoCallback = (_, _) => execution
-            };
-        });
-        using var provider = services.BuildServiceProvider();
-        var runner = provider.GetRequiredService<IDotNetCliRunner>();
-        var completion = new TaskCompletionSource<IAppHostCliBackchannel>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var token = TestContext.Current.CancellationToken;
-        var run = runner.RunAsync(projectFile, watch: false, noBuild: false, noRestore: false, args: [],
-            env: new Dictionary<string, string> { [KnownConfigNames.UnixSocketPath] = "cli.sock" },
-            completion, new DotNetCliOptions(), token);
-
-        try
-        {
-            var connected = await completion.Task.DefaultTimeout();
-            var stop = connected.StopAndWaitForExitAsync(run, clock, token, token);
-            await clock.TimerCreated.Task.DefaultTimeout();
-            rootExit.SetResult(42);
-            clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
-
-            Assert.Equal(42, await stop.DefaultTimeout());
-            Assert.False(run.IsCompleted);
-            Assert.Equal(0, execution.DisposeCount);
-        }
-        finally
-        {
-            rootExit.TrySetResult(42);
-            outputDrained.TrySetResult();
-            Assert.Equal(42, await run.DefaultTimeout());
-        }
-
-        Assert.Equal(1, execution.DisposeCount);
-    }
-
-    [Fact]
     public async Task RunAsyncParentsBackchannelConnectToRunOperationInsteadOfDotnetProcess()
     {
         const string sessionId = "backchannel-parent-session";
@@ -1953,7 +1895,6 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
         var extensionLaunchCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var backchannel = new TestAppHostBackchannel
         {
-            StopAcknowledged = false,
             ConnectAsyncCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
         };
         TestExtensionInteractionService? testExtensionInteractionService = null;
@@ -2021,8 +1962,6 @@ public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 
         backchannel.DisconnectCompletionSource.SetResult();
         Assert.Equal(CliExitCodes.Success, await runTask.DefaultTimeout());
-        var token = TestContext.Current.CancellationToken;
-        await Assert.ThrowsAsync<AppHostStopUnconfirmedException>(() => backchannel.StopAndWaitForExitAsync(runTask, TimeProvider.System, token, token));
     }
 
     [Theory]

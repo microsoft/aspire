@@ -8,7 +8,6 @@ namespace Aspire.Cli.Tests.TestServices;
 internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime, TimeSpan? secondaryDueTime = null) : FakeTimeProvider
 {
     public TaskCompletionSource TimerCreated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource TimerDisposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource SecondaryTimerCreated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Action? TimerCreatedCallback { get; set; }
 
@@ -19,7 +18,6 @@ internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime, TimeSp
         {
             TimerCreatedCallback?.Invoke();
             TimerCreated.TrySetResult();
-            timer = new DisposalSignalingTimer(timer, TimerDisposed);
         }
         if (dueTime == secondaryDueTime)
         {
@@ -27,22 +25,5 @@ internal sealed class SignalingFakeTimeProvider(TimeSpan signaledDueTime, TimeSp
         }
 
         return timer;
-    }
-
-    private sealed class DisposalSignalingTimer(ITimer timer, TaskCompletionSource disposed) : ITimer
-    {
-        public bool Change(TimeSpan dueTime, TimeSpan period) => timer.Change(dueTime, period);
-
-        public void Dispose()
-        {
-            timer.Dispose();
-            disposed.TrySetResult();
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await timer.DisposeAsync();
-            disposed.TrySetResult();
-        }
     }
 }

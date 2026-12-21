@@ -3285,20 +3285,17 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, 137, CliExitCodes.Success, false, false)]
-    [InlineData(false, 137, CliExitCodes.Success, false, false)]
-    [InlineData(false, 42, 42, false, false)]
-    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, false, false)]
-    [InlineData(true, 0, CliExitCodes.Success, true, false)]
-    [InlineData(false, null, CliExitCodes.FailedToBuildArtifacts, true, false)]
-    [InlineData(false, null, CliExitCodes.Success, false, true)]
-    public async Task RunCommand_WithCaptureProfile_ObservesAppHostExitAfterStop(bool acknowledged, int? processExitCode, int expectedExitCode, bool extensionLaunch, bool cancel)
+    [InlineData(true, 137, CliExitCodes.Success, false)]
+    [InlineData(false, 137, CliExitCodes.Success, false)]
+    [InlineData(false, 42, 42, false)]
+    [InlineData(false, null, CliExitCodes.FailedToDotnetRunAppHost, false)]
+    [InlineData(false, null, CliExitCodes.Success, true)]
+    public async Task RunCommand_WithCaptureProfile_ObservesAppHostExitAfterStop(bool acknowledged, int? processExitCode, int expectedExitCode, bool cancel)
     {
         var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var disconnected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var requestStopCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod, BackchannelDisconnectHelpers.s_unconfirmedStopCleanupBudget);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
         var interaction = new TestInteractionService();
 
         var runnerFactory = (IServiceProvider sp) =>
@@ -3308,11 +3305,18 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             runner.GetAppHostInformationAsyncCallback = (projectFile, options, ct) => (0, true, VersionHelper.GetDefaultTemplateVersion());
             runner.RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, ct) =>
             {
-                using var registration = ct.Register(() => launchCancelled.TrySetResult());
                 var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
                 backchannelCompletionSource!.SetResult(backchannel);
 
-                return await (extensionLaunch ? disconnected.Task : appHostExitCode.Task);
+                try
+                {
+                    return await appHostExitCode.Task.WaitAsync(ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    launchCancelled.TrySetResult();
+                    throw;
+                }
             };
 
             return runner;
@@ -3328,16 +3332,6 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             {
                 RequestStopAsyncCalled = requestStopCalled,
                 StopAcknowledged = acknowledged,
-                RequestStopAsyncCallback = () =>
-                {
-                    if (acknowledged && extensionLaunch)
-                    {
-                        disconnected.SetResult(0);
-                    }
-                    return Task.CompletedTask;
-                },
-                RunCompletesOnDisconnect = extensionLaunch,
-                RootExitTask = appHostExitCode.Task,
                 GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync
             };
             options.DotNetCliRunnerFactory = runnerFactory;
@@ -3352,34 +3346,29 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         try
         {
             await requestStopCalled.Task.DefaultTimeout();
-            if (!acknowledged && !extensionLaunch)
+            if (!acknowledged)
             {
                 await clock.TimerCreated.Task.DefaultTimeout();
             }
 
             if (cancel)
             {
-                // Keep the process pending until the command starts its cancellation drain.
-                clock.TimerCreatedCallback = () => appHostExitCode.TrySetResult(0);
                 await caller.CancelAsync();
             }
             else if (processExitCode is { } code)
             {
                 appHostExitCode.SetResult(code);
             }
-            else if (!extensionLaunch)
+            else
             {
-                clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
-                Assert.Same(launchCancelled.Task, await Task.WhenAny(invocation, launchCancelled.Task).DefaultTimeout());
-                await clock.SecondaryTimerCreated.Task.DefaultTimeout();
-                Assert.False(invocation.IsCompleted);
-                appHostExitCode.SetResult(0);
+                clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
             }
 
             Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
-            if (extensionLaunch)
+            if (processExitCode is null)
             {
-                Assert.False(launchCancelled.Task.IsCompleted);
+                // The AppHost never exited on its own, so the command must stop it rather than leak it.
+                Assert.True(launchCancelled.Task.IsCompleted);
             }
             if (cancel)
             {
@@ -3387,16 +3376,16 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
             }
             else if (processExitCode is null)
             {
-                Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, interaction.DisplayedErrors);
+                Assert.Equal(
+                    [string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, new ConnectionLostException().Message)],
+                    interaction.DisplayedErrors);
             }
         }
         finally
         {
-            disconnected.TrySetResult(0);
             appHostExitCode.TrySetResult(0);
         }
     }
-
     [Fact]
     public async Task RunCommand_WithCaptureProfile_PreservesExitCodeWhenRunCompletesBeforeStop()
     {

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Interaction;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -430,32 +432,78 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData("do deploy", null, false, false)]
-    [InlineData("do deploy --debug", null, false, false)]
-    [InlineData("do --list-steps --format json", null, false, false)]
-    [InlineData("do --list-steps --format json --debug", null, false, false)]
-    [InlineData("do deploy", 42, false, false)]
-    [InlineData("do --list-steps --format json", 0, false, false)]
-    [InlineData("do deploy --debug", null, true, false)]
-    [InlineData("do --list-steps --format json", null, true, false)]
-    [InlineData("do deploy", 0, false, true)]
-    [InlineData("do --list-steps --format json", 0, false, true)]
-    public async Task DisconnectedStopRequiresAppHostExit(string arguments, int? processExitCode, bool extensionLaunch, bool cancelDuringDrain)
+    [InlineData("do deploy", 42)]
+    [InlineData("do --list-steps --format json", 0)]
+    [InlineData("do --list-steps --format json", 42)]
+    public async Task UnacknowledgedStopReturnsAppHostExitCode(string arguments, int processExitCode)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var drainReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+        var services = CreateUnacknowledgedStopServices(workspace, clock, new TestInteractionService(), processExit.Task, launchCancelled: null);
+
+        using var provider = services.BuildServiceProvider();
+        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        try
+        {
+            await clock.TimerCreated.Task.DefaultTimeout();
+            Assert.False(invocation.IsCompleted);
+            processExit.SetResult(processExitCode);
+
+            Assert.Equal(processExitCode, await invocation.DefaultTimeout());
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
+    }
+
+    [Theory]
+    [InlineData("do deploy")]
+    [InlineData("do --list-steps --format json")]
+    public async Task UnacknowledgedStopReportsConnectionLostAndStopsAppHostWhenItKeepsRunning(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod, BackchannelDisconnectHelpers.s_unconfirmedStopCleanupBudget);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout, PipelineCommandBase.s_connectionLostAppHostExitTimeout);
+        var interaction = new TestInteractionService();
+        var services = CreateUnacknowledgedStopServices(workspace, clock, interaction, processExit.Task, launchCancelled);
+
+        using var provider = services.BuildServiceProvider();
+        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        try
+        {
+            await clock.TimerCreated.Task.DefaultTimeout();
+            clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+
+            await clock.SecondaryTimerCreated.Task.DefaultTimeout();
+            Assert.False(launchCancelled.Task.IsCompleted);
+            clock.Advance(PipelineCommandBase.s_connectionLostAppHostExitTimeout);
+
+            Assert.Equal(CliExitCodes.FailedToBuildArtifacts, await invocation.DefaultTimeout());
+            Assert.True(launchCancelled.Task.IsCompleted);
+            Assert.Equal(
+                [string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.AppHostConnectionLost, new ConnectionLostException().Message)],
+                interaction.DisplayedErrors);
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
+    }
+
+    private IServiceCollection CreateUnacknowledgedStopServices(TemporaryWorkspace workspace, TimeProvider clock, TestInteractionService interaction, Task<int> processExit, TaskCompletionSource? launchCancelled)
+    {
         var backchannel = new TestAppHostBackchannel
         {
             StopAcknowledged = false,
-            RunCompletesOnDisconnect = extensionLaunch,
-            RootExitTask = processExit.Task,
             GetPipelineStepsAsyncCallback = (_, _) => Task.FromResult(new GetPipelineStepsResponse { Steps = [] })
         };
-        var interaction = new TestInteractionService();
-        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+
+        return CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.TimeProvider = clock;
             options.InteractionServiceFactory = _ => interaction;
@@ -466,67 +514,19 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
                 RunAsyncCallback = async (_, _, _, _, _, _, connected, _, launchToken) =>
                 {
-                    using var registration = launchToken.Register(() => launchCancelled.TrySetResult());
                     connected!.SetResult(backchannel);
-                    var code = await processExit.Task;
-                    if (cancelDuringDrain)
+                    try
                     {
-                        await drainReleased.Task;
+                        return await processExit.WaitAsync(launchToken);
                     }
-                    return code;
+                    catch (OperationCanceledException)
+                    {
+                        launchCancelled?.TrySetResult();
+                        throw;
+                    }
                 }
             };
         });
-
-        using var provider = services.BuildServiceProvider();
-        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: caller.Token);
-
-        try
-        {
-            if (!extensionLaunch)
-            {
-                await clock.TimerCreated.Task.DefaultTimeout();
-            }
-            if (processExitCode is { } code)
-            {
-                processExit.SetResult(code);
-            }
-            else if (!extensionLaunch)
-            {
-                clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
-                Assert.Same(launchCancelled.Task, await Task.WhenAny(invocation, launchCancelled.Task).DefaultTimeout());
-                await clock.SecondaryTimerCreated.Task.DefaultTimeout();
-                Assert.False(invocation.IsCompleted);
-                processExit.SetResult(0);
-            }
-
-            if (cancelDuringDrain)
-            {
-                // The stop deadline is disposed after the root exit is observed, while the run task is still draining.
-                await clock.TimerDisposed.Task.DefaultTimeout();
-                await caller.CancelAsync();
-                Assert.False(invocation.IsCompleted);
-                drainReleased.SetResult();
-            }
-
-            var expectedExitCode = cancelDuringDrain ? CliExitCodes.FailedToBuildArtifacts : processExitCode ?? CliExitCodes.FailedToBuildArtifacts;
-            Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
-            if (extensionLaunch)
-            {
-                Assert.False(launchCancelled.Task.IsCompleted);
-                Assert.False(processExit.Task.IsCompleted);
-            }
-            if (processExitCode is null)
-            {
-                Assert.Contains(InteractionServiceStrings.AppHostConnectionLostGeneric, interaction.DisplayedErrors);
-            }
-        }
-        finally
-        {
-            processExit.TrySetResult(0);
-            drainReleased.TrySetResult();
-        }
     }
 
     [Fact]
@@ -857,7 +857,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var requestStopCalled = new TaskCompletionSource();
         var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
         var interaction = new TestInteractionService();
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
@@ -895,7 +895,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
             if (!stopAcknowledged)
             {
                 await clock.TimerCreated.Task.DefaultTimeout();
-                clock.Advance(BackchannelDisconnectHelpers.s_stopDisconnectGracePeriod);
+                clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
             }
 
             Assert.Equal(CliExitCodes.AppHostIncompatible, await invocation.DefaultTimeout());
