@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "aspire update now shows download byte progress (with a progress bar on capable terminals) and reports channel resolution, checksum verification, extraction, installation, and per-project update steps.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "📥",
+  "firstMergedAt": "2026-12-21T15:21:11Z",
+  "lastMergedAt": "2026-12-21T15:21:11Z",
+  "name": "Progress display during aspire update",
+  "owner": "JamesNK",
+  "prs": [
+    23017
+  ]
+}
