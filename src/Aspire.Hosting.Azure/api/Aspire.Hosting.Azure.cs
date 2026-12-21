@@ -22,7 +22,7 @@ namespace Aspire.Hosting
         [System.Obsolete("GetSecretOutput is obsolete. Use IAzureKeyVaultResource.GetSecret instead.")]
         public static Azure.BicepSecretOutputReference GetSecretOutput(this ApplicationModel.IResourceBuilder<Azure.AzureBicepResource> builder, string name) { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withEnvironment dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, Azure.BicepOutputReference bicepOutputReference)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
@@ -30,19 +30,19 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, Azure.BicepSecretOutputReference bicepOutputReference)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withEnvironment dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withEnvironment dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithEnvironment<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, Azure.IAzureKeyVaultSecretReference secretReference)
             where T : ApplicationModel.IResourceWithEnvironment { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.EndpointReference value)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithConnectionString> value)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> value)
             where T : Azure.AzureBicepResource { throw null; }
 
@@ -50,15 +50,15 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.ParameterResource value)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, ApplicationModel.ReferenceExpression value)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, Azure.BicepOutputReference value)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, System.Collections.Generic.IEnumerable<string> value)
             where T : Azure.AzureBicepResource { throw null; }
 
@@ -66,7 +66,7 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, System.Func<object?> valueCallback)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string value)
             where T : Azure.AzureBicepResource { throw null; }
 
@@ -74,7 +74,7 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, System.Text.Json.Nodes.JsonNode value)
             where T : Azure.AzureBicepResource { throw null; }
 
-        [AspireExportIgnore(Reason = "Polyglot app hosts use the internal withParameter dispatcher export.")]
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal withParameter dispatcher export.")]
         public static ApplicationModel.IResourceBuilder<T> WithParameter<T>(this ApplicationModel.IResourceBuilder<T> builder, string name)
             where T : Azure.AzureBicepResource { throw null; }
     }
@@ -125,6 +125,7 @@ namespace Aspire.Hosting
         [AspireExport]
         public static string GetBicepIdentifier(this ApplicationModel.IAzureResource resource) { throw null; }
 
+        [System.Obsolete("PublishAsConnectionString only works with the manifest publisher and is obsolete. Use AddConnectionString in publish-mode app model code instead.")]
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<T> PublishAsConnectionString<T>(this ApplicationModel.IResourceBuilder<T> builder)
             where T : ApplicationModel.IAzureResource, ApplicationModel.IResourceWithConnectionString { throw null; }
@@ -134,6 +135,30 @@ namespace Aspire.Hosting
     {
         [AspireExportIgnore(Reason = "Use the polyglot asExisting overload that accepts string or ParameterResource values instead.")]
         public static ApplicationModel.IResourceBuilder<T> AsExisting<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource>? resourceGroupParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot asExistingInResourceGroup overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> AsExistingInResourceGroup<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> resourceGroupParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> subscriptionParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot asExistingInResourceGroup overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> AsExistingInResourceGroup<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string resourceGroup, string subscription)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot asExistingInSubscription overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> AsExistingInSubscription<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> subscriptionParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot asExistingInSubscription overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> AsExistingInSubscription<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string subscription)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot asExistingInTenant overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> AsExistingInTenant<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot asExistingInTenant overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> AsExistingInTenant<T>(this ApplicationModel.IResourceBuilder<T> builder, string name)
             where T : ApplicationModel.IAzureResource { throw null; }
 
         [AspireExportIgnore(Reason = "Use the Azure resource-specific polyglot export instead.")]
@@ -147,12 +172,60 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<T> PublishAsExisting<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string? resourceGroup)
             where T : ApplicationModel.IAzureResource { throw null; }
 
+        [AspireExportIgnore(Reason = "Use the polyglot publishAsExistingInResourceGroup overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> PublishAsExistingInResourceGroup<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> resourceGroupParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> subscriptionParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot publishAsExistingInResourceGroup overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> PublishAsExistingInResourceGroup<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string resourceGroup, string subscription)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot publishAsExistingInSubscription overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> PublishAsExistingInSubscription<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> subscriptionParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot publishAsExistingInSubscription overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> PublishAsExistingInSubscription<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string subscription)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot publishAsExistingInTenant overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> PublishAsExistingInTenant<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot publishAsExistingInTenant overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> PublishAsExistingInTenant<T>(this ApplicationModel.IResourceBuilder<T> builder, string name)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
         [AspireExportIgnore(Reason = "Use the polyglot runAsExisting overload that accepts string or ParameterResource values instead.")]
         public static ApplicationModel.IResourceBuilder<T> RunAsExisting<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource>? resourceGroupParameter)
             where T : ApplicationModel.IAzureResource { throw null; }
 
         [AspireExportIgnore(Reason = "Use the polyglot runAsExisting overload that accepts string or ParameterResource values instead.")]
         public static ApplicationModel.IResourceBuilder<T> RunAsExisting<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string? resourceGroup)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot runAsExistingInResourceGroup overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> RunAsExistingInResourceGroup<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> resourceGroupParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> subscriptionParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot runAsExistingInResourceGroup overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> RunAsExistingInResourceGroup<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string resourceGroup, string subscription)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot runAsExistingInSubscription overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> RunAsExistingInSubscription<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> subscriptionParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot runAsExistingInSubscription overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> RunAsExistingInSubscription<T>(this ApplicationModel.IResourceBuilder<T> builder, string name, string subscription)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot runAsExistingInTenant overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> RunAsExistingInTenant<T>(this ApplicationModel.IResourceBuilder<T> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> nameParameter)
+            where T : ApplicationModel.IAzureResource { throw null; }
+
+        [AspireExportIgnore(Reason = "Use the polyglot runAsExistingInTenant overload that accepts string or ParameterResource values instead.")]
+        public static ApplicationModel.IResourceBuilder<T> RunAsExistingInTenant<T>(this ApplicationModel.IResourceBuilder<T> builder, string name)
             where T : ApplicationModel.IAzureResource { throw null; }
     }
 }
@@ -214,6 +287,7 @@ namespace Aspire.Hosting.Azure
             public static readonly string PrincipalId;
             public static readonly string PrincipalName;
             public static readonly string PrincipalType;
+            public static readonly string TenantResourceSuffix;
             public static readonly string UserPrincipalId;
         }
     }
@@ -231,12 +305,19 @@ namespace Aspire.Hosting.Azure
 
         public AzureBicepResourceScope(object resourceGroup) { }
 
+        public bool HasResourceGroup { get { throw null; } }
+
+        public bool IsTenantScope { get { throw null; } }
+
         public object ResourceGroup { get { throw null; } }
 
         public object? Subscription { get { throw null; } }
+
+        public static AzureBicepResourceScope CreateForSubscription(object subscription) { throw null; }
+
+        public static AzureBicepResourceScope CreateForTenant() { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE001", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
     public sealed partial class AzureEnvironmentResource : ApplicationModel.Resource
     {
         public const string PrepareResourcesStepName = "azure-prepare-resources";
@@ -253,15 +334,12 @@ namespace Aspire.Hosting.Azure
     public static partial class AzureEnvironmentResourceExtensions
     {
         [AspireExport]
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public static ApplicationModel.IResourceBuilder<AzureEnvironmentResource> AddAzureEnvironment(this IDistributedApplicationBuilder builder) { throw null; }
 
         [AspireExport]
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public static ApplicationModel.IResourceBuilder<AzureEnvironmentResource> WithLocation(this ApplicationModel.IResourceBuilder<AzureEnvironmentResource> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> location) { throw null; }
 
         [AspireExport]
-        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public static ApplicationModel.IResourceBuilder<AzureEnvironmentResource> WithResourceGroup(this ApplicationModel.IResourceBuilder<AzureEnvironmentResource> builder, ApplicationModel.IResourceBuilder<ApplicationModel.ParameterResource> resourceGroup) { throw null; }
     }
 
@@ -298,10 +376,11 @@ namespace Aspire.Hosting.Azure
         public static bool TryApplyExistingResourceAnnotation(ApplicationModel.IAzureResource aspireResource, AzureResourceInfrastructure infra, global::Azure.Provisioning.Primitives.ProvisionableResource provisionableResource) { throw null; }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class AzurePublishingContext
     {
         public AzurePublishingContext(string outputPath, AzureProvisioningOptions provisioningOptions, System.IServiceProvider serviceProvider, Microsoft.Extensions.Logging.ILogger logger, Pipelines.IReportingStep reportingStep) { }
+
+        public bool ExcludeMainBicepFile { get { throw null; } set { } }
 
         public global::Azure.Provisioning.Infrastructure MainInfrastructure { get { throw null; } }
 
@@ -318,9 +397,12 @@ namespace Aspire.Hosting.Azure
         internal AzureResourceInfrastructure() : base(default!) { }
 
         public AzureProvisioningResource AspireResource { get { throw null; } }
+
+        [AspireExportIgnore(Reason = "Bicep extension declarations are configured through C# infrastructure callbacks.")]
+        [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE004", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+        public System.Collections.Generic.Dictionary<string, string> BicepExtensions { get { throw null; } }
     }
 
-    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
     public sealed partial class AzureRoleAssignmentResource : AzureProvisioningResource
     {
         public AzureRoleAssignmentResource(string name, AzureProvisioningResource targetAzureResource, ApplicationModel.IResource? ownerResource, AzureUserAssignedIdentityResource? identityResource, System.Action<AzureResourceInfrastructure> configureInfrastructure) : base(default!, default!) { }
@@ -334,9 +416,13 @@ namespace Aspire.Hosting.Azure
 
     public static partial class AzureSubnetServiceDelegations
     {
+        [AspireValue("AzureSubnetServiceDelegations")]
         public const string ApplicationGatewayForContainers = "Microsoft.ServiceNetworking/trafficControllers";
+        [AspireValue("AzureSubnetServiceDelegations")]
         public const string AppServiceEnvironments = "Microsoft.Web/serverFarms";
+        [AspireValue("AzureSubnetServiceDelegations")]
         public const string ContainerAppEnvironments = "Microsoft.App/environments";
+        [AspireValue("AzureSubnetServiceDelegations")]
         public const string ContainerInstances = "Microsoft.ContainerInstance/containerGroups";
     }
 
@@ -442,11 +528,17 @@ namespace Aspire.Hosting.Azure
 
     public sealed partial class ExistingAzureResourceAnnotation : ApplicationModel.IResourceAnnotation
     {
+        public ExistingAzureResourceAnnotation(object name, object? resourceGroup, object subscription) { }
+
         public ExistingAzureResourceAnnotation(object name, object? resourceGroup = null) { }
+
+        public bool IsTenantScope { get { throw null; } }
 
         public object Name { get { throw null; } }
 
         public object? ResourceGroup { get { throw null; } }
+
+        public object? Subscription { get { throw null; } }
     }
 
     public partial interface IAddRoleAssignmentsContext
@@ -475,6 +567,15 @@ namespace Aspire.Hosting.Azure
         BicepOutputReference PrincipalName { get; }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    public partial interface IAzureCdnPrivateLinkTarget : ApplicationModel.IComputeEnvironmentResource, ApplicationModel.IResource
+    {
+        string PrivateLinkGroupId { get; }
+
+        BicepOutputReference GetPrivateLinkLocation(ApplicationModel.IResource origin);
+        BicepOutputReference GetPrivateLinkResourceId(ApplicationModel.IResource origin);
+    }
+
     public partial interface IAzureComputeEnvironmentResource : ApplicationModel.IComputeEnvironmentResource, ApplicationModel.IResource
     {
         IAzureContainerRegistryResource? ContainerRegistry { get; }
@@ -494,6 +595,14 @@ namespace Aspire.Hosting.Azure
     public partial interface IAzureDelegatedSubnetResource : ApplicationModel.IResource
     {
         string DelegatedSubnetServiceName { get; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    public partial interface IAzureInternalIngressResource : IAzureDelegatedSubnetResource, ApplicationModel.IResource
+    {
+        ApplicationModel.ReferenceExpression DefaultDomain { get; }
+
+        ApplicationModel.ReferenceExpression StaticIp { get; }
     }
 
     [AspireExport]
@@ -535,6 +644,20 @@ namespace Aspire.Hosting.Azure
         System.Collections.Generic.IEnumerable<string> GetPrivateLinkGroupIds();
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE005", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public partial interface IBicepOutputReferenceProvider
+    {
+        BicepOutputReference? GetOutputReference();
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
+    public sealed partial class InternalLoadBalancerAnnotation : ApplicationModel.IResourceAnnotation
+    {
+        public InternalLoadBalancerAnnotation(ApplicationModel.IAzureResource virtualNetwork) { }
+
+        public ApplicationModel.IAzureResource VirtualNetwork { get { throw null; } }
+    }
+
     public partial interface IResourceWithAzureFunctionsConfig : ApplicationModel.IResource
     {
         void ApplyAzureFunctionsConfiguration(System.Collections.Generic.IDictionary<string, object> target, string connectionName);
@@ -543,6 +666,11 @@ namespace Aspire.Hosting.Azure
     public partial interface ITokenCredentialProvider
     {
         global::Azure.Core.TokenCredential TokenCredential { get; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE006", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class ManagedIdentityRequiredAnnotation : ApplicationModel.IResourceAnnotation
+    {
     }
 
     [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE003", UrlFormat = "https://aka.ms/aspire/diagnostics#{0}")]
@@ -602,5 +730,13 @@ namespace Aspire.Hosting.Azure
 
         [System.Runtime.CompilerServices.CompilerGenerated]
         public override readonly string ToString() { throw null; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZURE007", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    public sealed partial class TenantScopedResourceAnnotation : ApplicationModel.IResourceAnnotation
+    {
+        public TenantScopedResourceAnnotation(System.Collections.Generic.IReadOnlyDictionary<string, string> resourceIdOutputs) { }
+
+        public System.Collections.Generic.IReadOnlyDictionary<string, string> ResourceIdOutputs { get { throw null; } }
     }
 }

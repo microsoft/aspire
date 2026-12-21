@@ -1,8 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREAZURE001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPIPELINES002 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREAZURE007 // Tenant-scoped resource annotations are experimental.
 
 using System.Collections.Immutable;
 using System.Globalization;
@@ -168,7 +167,7 @@ internal sealed class AzureProvisioningController(
             IconVariant.Regular,
             IsHighlighted: true,
             ExecuteCommand: static (controller, context) => controller.ExecuteChangeAzureContextCommandAsync(context),
-            Arguments: CreateAzureContextCommandArguments(),
+            Arguments: CreateAzureContextCommandArguments(includeTenantResourceSuffix: false),
             ValidateArguments: ValidateAzureContextCommandArguments),
         new(
             AzureEnvironmentCommand.ReprovisionAll,
@@ -268,7 +267,7 @@ internal sealed class AzureProvisioningController(
     // startup loads, configuration, or the current Azure context. Any downstream input
     // that must be usable immediately for an already-known upstream value must also opt
     // into AlwaysLoadOnStart.
-    private static IReadOnlyList<InteractionInput> CreateAzureContextCommandArguments() =>
+    internal static IReadOnlyList<InteractionInput> CreateAzureContextCommandArguments(bool includeTenantResourceSuffix) =>
     [
         new()
         {
@@ -347,7 +346,30 @@ internal sealed class AzureProvisioningController(
                 LoadCallback = context => LoadLocationArgumentOptionsAsync(context),
                 DependsOnInputs = [SubscriptionIdArgumentName, ResourceGroupArgumentName]
             }
-        }
+        },
+        .. (includeTenantResourceSuffix ? new[]
+        {
+            new InteractionInput
+            {
+                Name = AzureBicepResource.KnownParameters.TenantResourceSuffix,
+                Label = AzureProvisioningStrings.TenantResourceSuffixLabel,
+                Description = AzureProvisioningStrings.TenantResourceSuffixDescription,
+                InputType = InputType.Text,
+                Disabled = true,
+                DynamicLoading = new InputLoadOptions
+                {
+                    AlwaysLoadOnStart = true,
+                    LoadCallback = async context =>
+                    {
+                        var optionsManager = context.Services.GetRequiredService<IAzureProvisioningOptionsManager>();
+                        await optionsManager.EnsureProvisioningOptionsAsync(forcePrompt: false, context.CancellationToken).ConfigureAwait(false);
+                        var options = await optionsManager.GetProvisioningOptionsAsync(context.CancellationToken).ConfigureAwait(false);
+                        context.Input.Value = options.TenantResourceSuffix ?? string.Empty;
+                        context.Input.Disabled = false;
+                    }
+                }
+            }
+        } : [])
     ];
 
     internal static IReadOnlyList<InteractionInput> CreateChangeLocationCommandArguments(string? deploymentStateResourceName) =>
@@ -656,6 +678,7 @@ internal sealed class AzureProvisioningController(
         ArgumentNullException.ThrowIfNull(model);
         ArgumentException.ThrowIfNullOrEmpty(resourceName);
 
+        ThrowIfNonArmTarget(GetTargetAzureResources(model, resourceName, includeAnnotationParentRelationships: false));
         ThrowIfKeyVaultLocationChangeTarget(model, resourceName);
 
         var interactionService = serviceProvider.GetRequiredService<IInteractionService>();
@@ -774,9 +797,13 @@ internal sealed class AzureProvisioningController(
         var model = context.Services.GetRequiredService<DistributedApplicationModel>();
 
         return ExecuteCommandAsync(
-            () => DeleteAzureResourcesAsync(model, context.CancellationToken),
-            AzureProvisioningStrings.DeleteAzureResourcesCommandSuccess,
-            () => CreateEnvironmentCommandResultDataAsync(DeleteAzureResourcesCommandName, model, context.CancellationToken));
+            () => RunOperationAsync<DeleteAzureResourcesResult>(model, new DeleteAzureResourcesIntent(), context.CancellationToken),
+            result => result.RemainingResources.Count == 0
+                ? AzureProvisioningStrings.DeleteAzureResourcesCommandSuccess
+                : string.Format(CultureInfo.CurrentCulture, AzureProvisioningStrings.DeleteAzureResourcesRemainingResourcesFormat,
+                    string.Join(", ", result.RemainingResources.Select(resource =>
+                        $"{resource.ResourceName}: {resource.ResourceType} ({resource.ObjectId ?? "?"})"))),
+            result => CreateDeleteAzureResourcesCommandResultDataAsync(model, result, context.CancellationToken));
     }
 
     private Task<ExecuteCommandResult> ExecuteChangeResourceLocationCommandAsync(string resourceName, ExecuteCommandContext context)
@@ -828,7 +855,7 @@ internal sealed class AzureProvisioningController(
 
         return ExecuteCommandAsync(
             () => RunOperationAsync<DeleteAzureResourceResult>(model, new DeleteAzureResourceIntent(resourceName), context.CancellationToken),
-            AzureProvisioningStrings.DeleteAzureResourceCommandSuccess,
+            _ => AzureProvisioningStrings.DeleteAzureResourceCommandSuccess,
             result => CreateDeleteAzureResourceCommandResultDataAsync(model, resourceName, result, context.CancellationToken));
     }
 
@@ -884,7 +911,9 @@ internal sealed class AzureProvisioningController(
             SubscriptionId: arguments.GetString(SubscriptionIdArgumentName),
             ResourceGroup: arguments.GetString(ResourceGroupArgumentName),
             Location: location,
-            TenantId: arguments.TryGetByName(TenantIdArgumentName, out var tenantInput) ? tenantInput.Value : null);
+            TenantId: arguments.TryGetByName(TenantIdArgumentName, out var tenantInput) ? tenantInput.Value : null,
+            TenantResourceSuffix: arguments.TryGetByName(AzureBicepResource.KnownParameters.TenantResourceSuffix, out var suffixInput)
+                ? suffixInput.Value ?? string.Empty : null);
 
         return await ChangeAzureContextAsync(model, options, cancellationToken).ConfigureAwait(false);
     }
@@ -929,10 +958,26 @@ internal sealed class AzureProvisioningController(
         }
     }
 
+    private static void ThrowIfNonArmTarget(IReadOnlyList<(IResource Resource, IAzureResource AzureResource)> resources)
+    {
+        if (resources.Any(resource => resource.AzureResource.HasAnnotationOfType<TenantScopedResourceAnnotation>()))
+        {
+            throw new InvalidOperationException(
+                "This operation cannot manage non-ARM extension resources. Manage those resources through their provider.");
+        }
+    }
+
     internal ResourceCommandState GetResourceCommandState(string resourceName, AzureResourceCommand command, UpdateCommandStateContext context)
     {
         ArgumentException.ThrowIfNullOrEmpty(resourceName);
         ArgumentNullException.ThrowIfNull(context);
+
+        if (command is AzureResourceCommand.ChangeLocation or AzureResourceCommand.GetAzureResource or AzureResourceCommand.DeleteAzureResource &&
+            GetTargetAzureResources(context.Services.GetRequiredService<DistributedApplicationModel>(), resourceName, includeAnnotationParentRelationships: true)
+                .Any(resource => resource.AzureResource.HasAnnotationOfType<TenantScopedResourceAnnotation>()))
+        {
+            return ResourceCommandState.Hidden;
+        }
 
         if (command == AzureResourceCommand.ChangeLocation &&
             IsKeyVaultTarget(context.Services.GetRequiredService<DistributedApplicationModel>(), resourceName))
@@ -1033,10 +1078,30 @@ internal sealed class AzureProvisioningController(
 
         await PublishAzureEnvironmentStateAsync(
             model,
-            new ResourceStateSnapshot(StartingState, KnownResourceStateStyles.Info),
+            new ResourceStateSnapshot(StartingState, KnownResourceStateStyles.Info) { IsInProgress = true },
             cancellationToken).ConfigureAwait(false);
 
+        try
+        {
+            return await ProvisionResourcesCoreAsync(model, azureResources, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await PublishAzureEnvironmentStateAsync(
+                model,
+                new ResourceStateSnapshot(AzureProvisioningStrings.ResourceStateCanceled, KnownResourceStateStyles.Info),
+                CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<bool> ProvisionResourcesCoreAsync(
+        DistributedApplicationModel model,
+        IReadOnlyList<(IResource Resource, IAzureResource AzureResource)> azureResources,
+        CancellationToken cancellationToken)
+    {
         var parentChildLookup = model.Resources.OfType<IResourceWithParent>().ToLookup(r => r.Parent);
+        var independentlyProvisionedResources = azureResources.Select(static resource => resource.Resource).ToHashSet();
         var afterProvisionTasks = new List<Task>(azureResources.Count);
 
         foreach (var resource in azureResources)
@@ -1057,9 +1122,9 @@ internal sealed class AzureProvisioningController(
             {
                 State = new(StartingState, KnownResourceStateStyles.Info),
                 Properties = state.Properties.WithoutAzureProvisioningFailureProperties()
-            }).ConfigureAwait(false);
+            }, independentlyProvisionedResources).ConfigureAwait(false);
 
-            afterProvisionTasks.Add(AfterProvisionAsync(resource, parentChildLookup));
+            afterProvisionTasks.Add(AfterProvisionAsync(resource, parentChildLookup, independentlyProvisionedResources));
         }
 
         await ProvisionAzureResourcesAsync(azureResources, parentChildLookup, cancellationToken).ConfigureAwait(false);
@@ -1811,23 +1876,36 @@ internal sealed class AzureProvisioningController(
         return await EnsureProvisionedOrThrowAsync(model, GetProvisionableAzureResources(model), cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<object?> ExecuteDeleteAzureResourcesAsync(DistributedApplicationModel model, CancellationToken cancellationToken)
+    private async Task<DeleteAzureResourcesResult> ExecuteDeleteAzureResourcesAsync(DistributedApplicationModel model, CancellationToken cancellationToken)
     {
+        var azureResources = GetProvisionableAzureResources(model);
+        var remainingResources = await GetRemainingNonArmResourcesAsync(azureResources, cancellationToken).ConfigureAwait(false);
         UpdateCurrentActiveOperationPhase(AzureProvisioningStrings.OperationPhaseDeletingAzureResources);
         // Delete-all operates at the resource-group boundary because run-mode provisioning creates a
         // single environment resource group. Per-resource deletion uses cached deployment outputs
         // instead, since individual Azure resources may not map one-to-one to a resource group.
         await PublishAzureEnvironmentStateAsync(
             model,
-            new ResourceStateSnapshot(DeletingState, KnownResourceStateStyles.Info),
+            new ResourceStateSnapshot(DeletingState, KnownResourceStateStyles.Info) { IsInProgress = true },
             cancellationToken).ConfigureAwait(false);
+
+        foreach (var resource in remainingResources)
+        {
+            loggerService.GetLogger(model.Resources.Single(item => item.Name == resource.ResourceName))
+                .LogWarning("Resource-group deletion will not delete {ResourceType} for {ResourceName}. Object ID: {ObjectId}; tenant ID: {TenantId}. Use the resource provider for cleanup.",
+                    resource.ResourceType, resource.ResourceName, resource.ObjectId ?? "?", resource.TenantId ?? "?");
+        }
 
         string? resourceGroupName;
         try
         {
             resourceGroupName = await DeleteCurrentResourceGroupIfExistsAsync(cancellationToken).ConfigureAwait(false);
 
-            await ResetResourcesAsync(model, GetProvisionableAzureResources(model), preserveOverrides: true, cancellationToken).ConfigureAwait(false);
+            // Directory/extension objects outlive the resource group. Keep their outputs, state, and links
+            // so the user can locate them after the ARM deployment record has been deleted.
+            await ResetResourcesAsync(model,
+                azureResources.Where(resource => !resource.AzureResource.HasAnnotationOfType<TenantScopedResourceAnnotation>()).ToArray(),
+                preserveOverrides: true, cancellationToken).ConfigureAwait(false);
             await PublishAzureEnvironmentStateAsync(model, KnownResourceStates.NotStarted, cancellationToken).ConfigureAwait(false);
         }
         catch (RequestFailedException)
@@ -1836,6 +1914,14 @@ internal sealed class AzureProvisioningController(
                 model,
                 new ResourceStateSnapshot(AzureProvisioningStrings.ResourceStateFailedToDelete, KnownResourceStateStyles.Error),
                 cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await PublishAzureEnvironmentStateAsync(
+                model,
+                new ResourceStateSnapshot(AzureProvisioningStrings.ResourceStateCanceled, KnownResourceStateStyles.Info),
+                CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 
@@ -1848,7 +1934,43 @@ internal sealed class AzureProvisioningController(
             _logger.LogInformation("Azure resource group {ResourceGroup} was deleted or was already absent.", resourceGroupName);
         }
 
-        return null;
+        return new DeleteAzureResourcesResult(remainingResources);
+    }
+
+    private async Task<IReadOnlyList<RemainingNonArmResource>> GetRemainingNonArmResourcesAsync(
+        IReadOnlyList<(IResource Resource, IAzureResource AzureResource)> resources, CancellationToken cancellationToken)
+    {
+        var remainingResources = new List<RemainingNonArmResource>();
+        var azureContext = await GetCurrentAzureContextAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var (resource, azureResource) in resources)
+        {
+            if (azureResource is not AzureBicepResource bicepResource ||
+                !bicepResource.TryGetLastAnnotation<TenantScopedResourceAnnotation>(out var annotation))
+            {
+                continue;
+            }
+
+            var section = await deploymentStateManager.AcquireSectionAsync($"Azure:Deployments:{bicepResource.Name}", cancellationToken).ConfigureAwait(false);
+            // Outputs are persisted as an ARM-shaped JSON string:
+            // {"objectId":{"type":"String","value":"<guid>"},"servicePrincipalId":{"value":"<guid>"}}
+            // Only identification outputs named by the annotation are reported, not arbitrary/secret outputs.
+            var outputs = ParseDeploymentStateJson(resource.Name, "Outputs", section.Data["Outputs"]?.GetValue<string>());
+            string? GetOutput(string name) => bicepResource.Outputs.TryGetValue(name, out var value) && value is not null
+                ? value.ToString()
+                : outputs?[name]?["value"]?.GetValue<string>();
+
+            var tenantId = GetOutput("tenantId") ?? azureContext.TenantId;
+            foreach (var (resourceType, outputName) in annotation.ResourceIdOutputs)
+            {
+                remainingResources.Add(new RemainingNonArmResource(resource.Name, resourceType, GetOutput(outputName), tenantId));
+            }
+            if (annotation.ResourceIdOutputs.Count == 0)
+            {
+                remainingResources.Add(new RemainingNonArmResource(resource.Name, resource.GetType().Name, null, tenantId));
+            }
+        }
+
+        return remainingResources;
     }
 
     private async Task<string?> DeleteCurrentResourceGroupIfExistsAsync(CancellationToken cancellationToken)
@@ -1885,6 +2007,7 @@ internal sealed class AzureProvisioningController(
     private async Task<bool> ExecuteChangeResourceLocationAsync(DistributedApplicationModel model, ChangeResourceLocationIntent intent, CancellationToken cancellationToken)
     {
         var targetResources = GetTargetAzureResources(model, intent.ResourceName, includeAnnotationParentRelationships: false);
+        ThrowIfNonArmTarget(targetResources);
         ThrowIfKeyVaultLocationChangeTarget(targetResources);
 
         var targetBicepResource = targetResources[0].AzureResource as AzureBicepResource;
@@ -1909,28 +2032,56 @@ internal sealed class AzureProvisioningController(
         {
             await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
             {
-                State = new(ChangingLocationState, KnownResourceStateStyles.Info)
+                State = new(ChangingLocationState, KnownResourceStateStyles.Info) { IsInProgress = true }
             }).ConfigureAwait(false);
         }
 
-        if (targetBicepResource is not null)
+        try
         {
-            // ARM rejects redeploying many resource types to a different location while the old
-            // resource still exists. Delete the cached live resource first, then save the override
-            // that the next provisioning pass will apply.
+            if (targetBicepResource is not null)
+            {
+                // ARM rejects redeploying many resource types to a different location while the old
+                // resource still exists. Delete the cached live resource first, then save the override
+                // that the next provisioning pass will apply.
+                UpdateActiveOperationPhase(
+                    intent,
+                    AzureProvisioningStrings.OperationPhaseDeletingAzureResource,
+                    FormatUserString(AzureProvisioningStrings.OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat, intent.Location));
+                await DeleteCachedResourceForLocationChangeAsync(targetBicepResource, intent.Location, resourceDeletion, cancellationToken).ConfigureAwait(false);
+                await SetResourceLocationOverrideAsync(targetBicepResource.Name, intent.Location, cancellationToken).ConfigureAwait(false);
+            }
+
             UpdateActiveOperationPhase(
                 intent,
-                AzureProvisioningStrings.OperationPhaseDeletingAzureResource,
-                FormatUserString(AzureProvisioningStrings.OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat, intent.Location));
-            await DeleteCachedResourceForLocationChangeAsync(targetBicepResource, intent.Location, resourceDeletion, cancellationToken).ConfigureAwait(false);
-            await SetResourceLocationOverrideAsync(targetBicepResource.Name, intent.Location, cancellationToken).ConfigureAwait(false);
+                AzureProvisioningStrings.OperationPhaseReprovisioning,
+                FormatUserString(AzureProvisioningStrings.OperationPhaseReprovisioningInLocationFormat, intent.Location));
+            await ResetResourcesAsync(model, targetResources, preserveOverrides: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            foreach (var resource in targetResources)
+            {
+                await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
+                {
+                    State = new(AzureProvisioningStrings.ResourceStateCanceled, KnownResourceStateStyles.Info)
+                }).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+        catch (Exception)
+        {
+            foreach (var resource in targetResources)
+            {
+                await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
+                {
+                    State = new(AzureProvisioningStrings.ResourceStateFailedToProvision, KnownResourceStateStyles.Error)
+                }).ConfigureAwait(false);
+            }
+
+            throw;
         }
 
-        UpdateActiveOperationPhase(
-            intent,
-            AzureProvisioningStrings.OperationPhaseReprovisioning,
-            FormatUserString(AzureProvisioningStrings.OperationPhaseReprovisioningInLocationFormat, intent.Location));
-        await ResetResourcesAsync(model, targetResources, preserveOverrides: true, cancellationToken).ConfigureAwait(false);
         return await EnsureProvisionedOrThrowAsync(model, targetResources, cancellationToken).ConfigureAwait(false);
     }
 
@@ -2054,10 +2205,13 @@ internal sealed class AzureProvisioningController(
         {
             foreach (var resource in inFlightResourcesToCancel)
             {
-                await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
-                {
-                    State = new(CancelingState, KnownResourceStateStyles.Info)
-                }).ConfigureAwait(false);
+                await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state =>
+                    state.State?.Style == KnownResourceStateStyles.Error ||
+                    state.State?.Style == KnownResourceStateStyles.Success ||
+                    string.Equals(state.State?.Text, AzureProvisioningStrings.ResourceStateCanceled, StringComparison.Ordinal) ||
+                    string.Equals(state.State?.Text, AzureProvisioningStrings.ResourceStateAzureDeploymentCanceled, StringComparison.Ordinal)
+                        ? state
+                        : state with { State = new(CancelingState, KnownResourceStateStyles.Info) { IsInProgress = true } }).ConfigureAwait(false);
             }
         }
 
@@ -2089,6 +2243,7 @@ internal sealed class AzureProvisioningController(
     {
         UpdateActiveOperationPhase(intent, AzureProvisioningStrings.OperationPhaseDeletingAzureResource);
         var targetResources = GetTargetAzureResources(model, intent.ResourceName, includeAnnotationParentRelationships: true);
+        ThrowIfNonArmTarget(targetResources);
         var parentChildLookup = model.Resources.OfType<IResourceWithParent>().ToLookup(r => r.Parent);
 
         foreach (var resource in targetResources)
@@ -2097,7 +2252,7 @@ internal sealed class AzureProvisioningController(
             // dashboard reflects that child resources/role assignments are part of the operation.
             await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
             {
-                State = new(DeletingState, KnownResourceStateStyles.Info)
+                State = new(DeletingState, KnownResourceStateStyles.Info) { IsInProgress = true }
             }).ConfigureAwait(false);
         }
 
@@ -2179,7 +2334,8 @@ internal sealed class AzureProvisioningController(
 
         foreach (var resource in GetProvisionableAzureResources(model))
         {
-            if (!ShouldCheckForDrift(resource.Resource) ||
+            if (resource.AzureResource.HasAnnotationOfType<TenantScopedResourceAnnotation>() ||
+                !ShouldCheckForDrift(resource.Resource) ||
                 await TryGetResourceIdFromDeploymentStateAsync((AzureBicepResource)resource.AzureResource, cancellationToken).ConfigureAwait(false) is not { } resourceId)
             {
                 // Resources without cached IDs are either not provisioned yet or already reset. They
@@ -2390,12 +2546,12 @@ internal sealed class AzureProvisioningController(
         }
     }
 
-    private static async Task<ExecuteCommandResult> ExecuteCommandAsync<T>(Func<Task<T>> action, string successMessage, Func<T, Task<CommandResultData>> createResultData, string? failureOperation = null)
+    private static async Task<ExecuteCommandResult> ExecuteCommandAsync<T>(Func<Task<T>> action, Func<T, string> successMessage, Func<T, Task<CommandResultData>> createResultData, string? failureOperation = null)
     {
         try
         {
             var result = await action().ConfigureAwait(false);
-            return CommandResults.Success(successMessage, await createResultData(result).ConfigureAwait(false));
+            return CommandResults.Success(successMessage(result), await createResultData(result).ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
@@ -2445,6 +2601,26 @@ internal sealed class AzureProvisioningController(
     private async Task<CommandResultData> CreateResourceCommandResultDataAsync(string commandName, DistributedApplicationModel model, string resourceName, CancellationToken cancellationToken)
         => CreateJsonResultData(await CreateResourceCommandResultJsonAsync(commandName, model, resourceName, cancellationToken).ConfigureAwait(false));
 
+    private async Task<CommandResultData> CreateDeleteAzureResourcesCommandResultDataAsync(
+        DistributedApplicationModel model, DeleteAzureResourcesResult result, CancellationToken cancellationToken)
+    {
+        var json = await CreateCommandResultJsonAsync(DeleteAzureResourcesCommandName, resourceName: null, cancellationToken).ConfigureAwait(false);
+        json["resourceCount"] = GetProvisionableAzureResources(model).Count;
+        if (result.RemainingResources.Count > 0)
+        {
+            json["remainingResources"] = new JsonArray([.. result.RemainingResources.Select(resource => (JsonNode)new JsonObject
+            {
+                ["resourceName"] = resource.ResourceName,
+                ["resourceType"] = resource.ResourceType,
+                ["objectId"] = resource.ObjectId,
+                ["tenantId"] = resource.TenantId
+            })]);
+            json["warning"] = AzureProvisioningStrings.DeleteAzureResourcesRemainingResourcesWarning;
+        }
+
+        return CreateJsonResultData(json, displayImmediately: result.RemainingResources.Count > 0);
+    }
+
     private async Task<CommandResultData> CreateDeleteAzureResourceCommandResultDataAsync(DistributedApplicationModel model, string resourceName, DeleteAzureResourceResult result, CancellationToken cancellationToken)
     {
         var json = await CreateResourceCommandResultJsonAsync(DeleteAzureResourceCommandName, model, resourceName, cancellationToken).ConfigureAwait(false);
@@ -2476,6 +2652,7 @@ internal sealed class AzureProvisioningController(
     private async Task<CommandResultData> CreateAzureResourceInfoCommandResultDataAsync(DistributedApplicationModel model, string resourceName, CancellationToken cancellationToken)
     {
         var targetResources = GetTargetAzureResources(model, resourceName, includeAnnotationParentRelationships: true);
+        ThrowIfNonArmTarget(targetResources);
 
         // Targeting a parent Azure resource can include children and role assignments that must
         // be reprovisioned together. The info command, however, reports the resource the user
@@ -2689,6 +2866,14 @@ internal sealed class AzureProvisioningController(
                 ["location"] = context.Location
             }
         };
+
+        if (AzureResourcePreparer.RequiresTenantResourceSuffix(serviceProvider.GetRequiredService<DistributedApplicationModel>()))
+        {
+            var options = await provisioningOptionsManager.GetProvisioningOptionsAsync(cancellationToken).ConfigureAwait(false);
+            var suffix = options.TenantResourceSuffix ?? string.Empty;
+            json["tenantResourceSuffix"] = suffix;
+            json["azureContext"]!.AsObject()["tenantResourceSuffix"] = suffix;
+        }
 
         if (!string.IsNullOrEmpty(resourceName))
         {
@@ -3534,6 +3719,11 @@ internal sealed class AzureProvisioningController(
 
     private async Task<bool> IsMissingCachedResourceAsync(AzureBicepResource resource, CancellationToken cancellationToken)
     {
+        if (resource.HasAnnotationOfType<TenantScopedResourceAnnotation>())
+        {
+            return false;
+        }
+
         if (await TryGetResourceIdFromDeploymentStateAsync(resource, cancellationToken).ConfigureAwait(false) is not { } resourceId)
         {
             // No cached ID means there is no prior live resource to verify.
@@ -3673,7 +3863,8 @@ internal sealed class AzureProvisioningController(
     private async Task PublishUpdateToResourceTreeAsync(
         (IResource Resource, IAzureResource AzureResource) resource,
         ILookup<IResource, IResourceWithParent> parentChildLookup,
-        Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory)
+        Func<CustomResourceSnapshot, CustomResourceSnapshot> stateFactory,
+        IReadOnlySet<IResource>? independentlyProvisionedResources = null)
     {
         async Task PublishAsync(IResource targetResource)
         {
@@ -3690,7 +3881,9 @@ internal sealed class AzureProvisioningController(
             await PublishAsync(resource.Resource).ConfigureAwait(false);
         }
 
-        var childResources = parentChildLookup[resource.Resource].ToList();
+        var childResources = parentChildLookup[resource.Resource]
+            .Where(child => independentlyProvisionedResources?.Contains(child) is not true)
+            .ToList();
 
         for (var i = 0; i < childResources.Count; i++)
         {
@@ -3698,7 +3891,7 @@ internal sealed class AzureProvisioningController(
 
             foreach (var grandChild in parentChildLookup[child])
             {
-                if (!childResources.Contains(grandChild))
+                if (independentlyProvisionedResources?.Contains(grandChild) is not true && !childResources.Contains(grandChild))
                 {
                     // Walk descendants without recursion so deeply nested resource graphs do not
                     // risk stack growth while publishing a broad parent update.
@@ -3712,7 +3905,8 @@ internal sealed class AzureProvisioningController(
 
     private async Task AfterProvisionAsync(
         (IResource Resource, IAzureResource AzureResource) resource,
-        ILookup<IResource, IResourceWithParent> parentChildLookup)
+        ILookup<IResource, IResourceWithParent> parentChildLookup,
+        IReadOnlySet<IResource> independentlyProvisionedResources)
     {
         try
         {
@@ -3721,13 +3915,13 @@ internal sealed class AzureProvisioningController(
             // ARM deployment completion only means the resources exist. Role assignment
             // propagation can lag, so do not mark the resource Running until the assigned
             // principals can actually use the provisioned resource.
-            var rolesFailed = await WaitForRoleAssignmentsAsync(resource, parentChildLookup).ConfigureAwait(false);
+            var rolesFailed = await WaitForRoleAssignmentsAsync(resource, parentChildLookup, independentlyProvisionedResources).ConfigureAwait(false);
             if (!rolesFailed)
             {
                 await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
                 {
                     State = new(KnownResourceStates.Running, KnownResourceStateStyles.Success)
-                }).ConfigureAwait(false);
+                }, independentlyProvisionedResources).ConfigureAwait(false);
             }
         }
         catch (MissingConfigurationException)
@@ -3735,18 +3929,18 @@ internal sealed class AzureProvisioningController(
             await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
             {
                 State = new(AzureProvisioningStrings.ResourceStateMissingSubscriptionConfiguration, KnownResourceStateStyles.Error)
-            }).ConfigureAwait(false);
+            }, independentlyProvisionedResources).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
             {
                 State = new(AzureProvisioningStrings.ResourceStateCanceled, KnownResourceStateStyles.Info)
-            }).ConfigureAwait(false);
+            }, independentlyProvisionedResources).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            if (await TryPublishTerminalDeploymentStateAsync(resource, parentChildLookup).ConfigureAwait(false))
+            if (await TryPublishTerminalDeploymentStateAsync(resource, parentChildLookup, independentlyProvisionedResources).ConfigureAwait(false))
             {
                 return;
             }
@@ -3758,7 +3952,7 @@ internal sealed class AzureProvisioningController(
                 Properties = failureDetails is null
                     ? state.Properties
                     : failureDetails.SetResourceProperties(state.Properties, AzureProvisioningFailureDetails.ProvisionOperation)
-            }).ConfigureAwait(false);
+            }, independentlyProvisionedResources).ConfigureAwait(false);
         }
     }
 
@@ -3783,7 +3977,8 @@ internal sealed class AzureProvisioningController(
 
     private async Task<bool> TryPublishTerminalDeploymentStateAsync(
         (IResource Resource, IAzureResource AzureResource) resource,
-        ILookup<IResource, IResourceWithParent> parentChildLookup)
+        ILookup<IResource, IResourceWithParent> parentChildLookup,
+        IReadOnlySet<IResource> independentlyProvisionedResources)
     {
         if (resource.AzureResource is not AzureBicepResource bicepResource)
         {
@@ -3799,7 +3994,7 @@ internal sealed class AzureProvisioningController(
             await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
             {
                 State = publishedTerminalState
-            }).ConfigureAwait(false);
+            }, independentlyProvisionedResources).ConfigureAwait(false);
 
             return true;
         }
@@ -3824,7 +4019,7 @@ internal sealed class AzureProvisioningController(
         await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
         {
             State = new(AzureProvisioningStrings.ResourceStateCanceled, KnownResourceStateStyles.Info)
-        }).ConfigureAwait(false);
+        }, independentlyProvisionedResources).ConfigureAwait(false);
 
         return true;
     }
@@ -3852,7 +4047,8 @@ internal sealed class AzureProvisioningController(
 
     private async Task<bool> WaitForRoleAssignmentsAsync(
         (IResource Resource, IAzureResource AzureResource) resource,
-        ILookup<IResource, IResourceWithParent> parentChildLookup)
+        ILookup<IResource, IResourceWithParent> parentChildLookup,
+        IReadOnlySet<IResource> independentlyProvisionedResources)
     {
         var rolesFailed = false;
         if (resource.AzureResource.TryGetAnnotationsOfType<RoleAssignmentResourceAnnotation>(out var roleAssignments))
@@ -3873,7 +4069,7 @@ internal sealed class AzureProvisioningController(
                 await PublishUpdateToResourceTreeAsync(resource, parentChildLookup, state => state with
                 {
                     State = new("Failed to Provision Roles", KnownResourceStateStyles.Error)
-                }).ConfigureAwait(false);
+                }, independentlyProvisionedResources).ConfigureAwait(false);
             }
         }
 
@@ -3892,10 +4088,11 @@ internal sealed class AzureProvisioningController(
         // without forcing Azure authentication.
         var provisioningContextLazy = new Lazy<Task<ProvisioningContext>>(() => provisioningContextProvider.CreateProvisioningContextAsync(cancellationToken));
         var tasks = new List<Task>(azureResources.Count);
+        var independentlyProvisionedResources = azureResources.Select(static resource => resource.Resource).ToHashSet();
 
         foreach (var resource in azureResources)
         {
-            tasks.Add(ProcessResourceAsync(provisioningContextLazy, resource, parentChildLookup, cancellationToken));
+            tasks.Add(ProcessResourceAsync(provisioningContextLazy, resource, parentChildLookup, independentlyProvisionedResources, cancellationToken));
         }
 
         var task = Task.WhenAll(tasks);
@@ -3906,6 +4103,7 @@ internal sealed class AzureProvisioningController(
         Lazy<Task<ProvisioningContext>> provisioningContextLazy,
         (IResource Resource, IAzureResource AzureResource) resource,
         ILookup<IResource, IResourceWithParent> parentChildLookup,
+        IReadOnlySet<IResource> independentlyProvisionedResources,
         CancellationToken cancellationToken)
     {
         // This method owns the lifecycle for a single Azure resource within a batch. It is also responsible for
@@ -3938,6 +4136,7 @@ internal sealed class AzureProvisioningController(
             {
                 var executionContext = serviceProvider.GetRequiredService<DistributedApplicationExecutionContext>();
                 await WaitForProvisioningDependenciesAsync(bicepResource, executionContext, cancellationToken).ConfigureAwait(false);
+                await MarkActiveProvisioningAsync(resource.Resource, parentChildLookup, independentlyProvisionedResources).ConfigureAwait(false);
 
                 if (await IsMissingCachedResourceAsync(bicepResource, cancellationToken).ConfigureAwait(false))
                 {
@@ -4010,6 +4209,31 @@ internal sealed class AzureProvisioningController(
         {
             resourceLogger.LogError(ex, "Error provisioning {ResourceName}.", resource.AzureResource.Name);
             FailProvisioning(resource.AzureResource, new InvalidOperationException($"Unable to provision {resource.AzureResource.Name}.", ex));
+        }
+    }
+
+    private async Task MarkActiveProvisioningAsync(
+        IResource resource,
+        ILookup<IResource, IResourceWithParent> parentChildLookup,
+        IReadOnlySet<IResource> independentlyProvisionedResources)
+    {
+        var resources = new List<IResource> { resource };
+        for (var i = 0; i < resources.Count; i++)
+        {
+            var current = resources[i];
+            await notificationService.PublishUpdateAsync(current, state =>
+                state.State is { Text: var text } startingState && text == StartingState
+                    ? state with { State = startingState with { IsInProgress = true } }
+                    : state).ConfigureAwait(false);
+
+            foreach (var child in parentChildLookup[current])
+            {
+                // A separately provisioned child may still be waiting for its own dependencies.
+                if (!independentlyProvisionedResources.Contains(child) && !resources.Contains(child))
+                {
+                    resources.Add(child);
+                }
+            }
         }
     }
 
@@ -4316,6 +4540,10 @@ internal sealed class AzureProvisioningController(
     private sealed record AzureControllerStatus(AzureIntent? CurrentIntent, ActiveAzureOperation? ActiveOperation);
 
     private sealed record DeleteAzureResourceResult(IReadOnlyList<string> ResourceIds);
+
+    private sealed record RemainingNonArmResource(string ResourceName, string ResourceType, string? ObjectId, string? TenantId);
+
+    private sealed record DeleteAzureResourcesResult(IReadOnlyList<RemainingNonArmResource> RemainingResources);
 
     internal enum AzureEnvironmentCommand
     {

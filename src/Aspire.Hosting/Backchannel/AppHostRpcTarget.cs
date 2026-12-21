@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,7 @@ internal class AppHostRpcTarget(
     PipelineActivityReporter activityReporter,
     IHostApplicationLifetime lifetime,
     DistributedApplicationOptions options,
+    DistributedApplicationExecutionContext executionContext,
     AppHostStartupState startupState,
     IInteractionFileUploadStore fileUploadStore,
     IConfiguration configuration)
@@ -166,6 +168,32 @@ internal class AppHostRpcTarget(
         return Task.CompletedTask;
     }
 
+    public async Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken)
+    {
+        if (!executionContext.IsRunMode)
+        {
+            throw new DistributedApplicationException("Test resources can only be executed in run mode.");
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.ApplicationStopping, _shutdownCts.Token);
+
+        return await serviceProvider.GetRequiredService<Cli.TestRunCoordinator>().WaitForCompletionAsync(linked.Token).ConfigureAwait(false);
+    }
+
+    public async IAsyncEnumerable<TestRunEvent> WatchTestRunAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (!executionContext.IsRunMode)
+        {
+            throw new DistributedApplicationException("Test resources can only be executed in run mode.");
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.ApplicationStopping, _shutdownCts.Token);
+        await foreach (var item in serviceProvider.GetRequiredService<Cli.TestRunCoordinator>().WatchAsync(linked.Token).ConfigureAwait(false))
+        {
+            yield return item;
+        }
+    }
+
     /// <summary>
     /// Cancels inflight streaming RPC calls to allow graceful shutdown.
     /// This should be called before stopping the application to prevent JSON-RPC errors on clients.
@@ -178,6 +206,13 @@ internal class AppHostRpcTarget(
     public async Task<DashboardUrlsState> GetDashboardUrlsAsync(CancellationToken cancellationToken)
     {
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetDashboardUrlsAsync), streaming: false);
+        // The run command requests dashboard readiness, but publish mode never starts the
+        // dashboard and relies on the publishing CLI to consume progress and stop the AppHost.
+        if (executionContext.IsPublishMode)
+        {
+            throw new DistributedApplicationException(MessageStrings.PublishModeNotSupportedByRunCommand);
+        }
+
         if (!options.DashboardEnabled)
         {
             logger.LogDebug("Dashboard URL requested but dashboard is disabled.");
@@ -229,7 +264,10 @@ internal class AppHostRpcTarget(
         _ = cancellationToken;
         return Task.FromResult(new string[] {
             "baseline.v2",
-            "pipeline-steps.v1"
+            "pipeline-steps.v1",
+            "pipeline-steps.v2",
+            "test-lifetime.v1",
+            "test-reporting.v1"
             });
     }
 #pragma warning restore CA1822
@@ -292,7 +330,6 @@ internal class AppHostRpcTarget(
         using var activity = profilingTelemetry.StartJsonRpcServerCall(nameof(GetPipelineStepsAsync), streaming: false, request?.TraceContext);
         logger.LogDebug("Resolving pipeline steps for list-steps request.");
 
-#pragma warning disable ASPIREPIPELINES001
         var pipeline = serviceProvider.GetRequiredService<IDistributedApplicationPipeline>() as DistributedApplicationPipeline
             ?? throw new InvalidOperationException("Pipeline is not a DistributedApplicationPipeline.");
 
@@ -320,7 +357,6 @@ internal class AppHostRpcTarget(
         }
 
         var orderedSteps = DistributedApplicationPipeline.GetTopologicalOrder(resolvedSteps);
-#pragma warning restore ASPIREPIPELINES001
 
         return new GetPipelineStepsResponse
         {

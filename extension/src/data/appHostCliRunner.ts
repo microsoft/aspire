@@ -8,6 +8,7 @@ import { isNoLogoUnsupportedOutput, noLogoOption, removeRootNoLogoOption } from 
 import { AspireCliFailedError, AspireCliNotInstalledError } from './appHostCliContracts';
 import { normalizeResourceCommandStatusLine } from './resourceCommandStatusOutput';
 import { CliPathResolutionTarget, windowCliPathTarget } from '../utils/cliPathVariables';
+import { reportCliResolvedForOperation } from '../utils/cliOperationResolution';
 
 export const oneShotOutputBufferLimit = 64 * 1024;
 
@@ -17,6 +18,7 @@ export interface RunCliCommandOptions {
     cancellationToken?: vscode.CancellationToken;
     env?: { name: string; value: string }[];
     target?: CliPathResolutionTarget;
+    cliPath?: string;
 }
 
 export class AppHostCliRunner implements vscode.Disposable {
@@ -77,13 +79,16 @@ export class AppHostCliRunner implements vscode.Disposable {
     }
 
     async runCliCommand(command: string, args: string[], options: RunCliCommandOptions = {}): Promise<{ stdout: string; stderr: string }> {
-        const cliPath = await this._terminalProvider.getAspireCliExecutablePath(options.target ?? windowCliPathTarget).catch(error => {
-            throw new AspireCliNotInstalledError(String(error));
-        });
+        const target = options.target ?? windowCliPathTarget;
+        const cliPath = options.cliPath
+            ?? await this._terminalProvider.getAspireCliExecutablePath(target).catch(error => {
+                throw new AspireCliNotInstalledError(String(error));
+            });
 
         if (options.cancellationToken?.isCancellationRequested) {
             throw new vscode.CancellationError();
         }
+        reportCliResolvedForOperation(target, cliPath);
         const invocationArgs = this.normalizeNoLogoArgs(cliPath, args);
 
         return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
@@ -137,28 +142,33 @@ export class AppHostCliRunner implements vscode.Disposable {
                 settle(() => reject(new vscode.CancellationError()));
             });
 
+            const completionCallback = (code: number | null) => {
+                if (code !== 0) {
+                    const retryArgs = this.tryGetNoLogoRetryArgs(cliPath, invocationArgs, stdout.value, stderr.value, command);
+                    if (retryArgs) {
+                        settle(() => {
+                            this.runCliCommand(command, retryArgs, options).then(resolve, reject);
+                        });
+                        return;
+                    }
+
+                    settle(() => reject(new AspireCliFailedError(command, code, stdout.value, stderr.value)));
+                    return;
+                }
+
+                settle(() => resolve({ stdout: stdout.value, stderr: stderr.value }));
+            };
+
             cliProcess = spawnCliProcess(this._terminalProvider, cliPath, invocationArgs, {
                 createProcessGroup: true,
                 noExtensionVariables: true,
                 env: options.env,
                 stdoutCallback: (data) => { stdout.append(data); },
                 stderrCallback: (data) => { stderr.append(data); },
-                exitCallback: (code) => {
-                    if (code !== 0) {
-                        const retryArgs = this.tryGetNoLogoRetryArgs(cliPath, invocationArgs, stdout.value, stderr.value, command);
-                        if (retryArgs) {
-                            settle(() => {
-                                this.runCliCommand(command, retryArgs, options).then(resolve, reject);
-                            });
-                            return;
-                        }
-
-                        settle(() => reject(new AspireCliFailedError(command, code, stdout.value, stderr.value)));
-                        return;
-                    }
-
-                    settle(() => resolve({ stdout: stdout.value, stderr: stderr.value }));
-                },
+                // Process exit can precede the final stdout/stderr chunks, especially on Windows.
+                // Only close guarantees complete output for JSON parsing and compatibility retries.
+                // https://nodejs.org/api/child_process.html#event-close
+                exitCallback: completionCallback,
                 errorCallback: (error) => {
                     settle(() => reject(new AspireCliNotInstalledError(error.message)));
                 },
@@ -264,15 +274,14 @@ export function parseCliJsonOutput<T>(stdout: string): T {
         // Some CLI invocations can emit startup diagnostics before the final JSON payload:
         //   Starting AppHost...
         //   {"resources":[{"name":"api", ...}]}
-        // Parse the whole output first for the normal deterministic path, then fall back to
-        // the last JSON-looking line so older or chatty CLIs do not poison the snapshot.
-        for (const line of stdout.split(/\r?\n/).reverse()) {
-            const trimmed = line.trim();
-            if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        // Parse the whole output first for the normal deterministic path, then try each trailing
+        // JSON-looking document start so pretty-printed payloads remain intact.
+        for (let index = stdout.length - 1; index >= 0; index--) {
+            if (stdout[index] === '{' || stdout[index] === '[') {
                 try {
-                    return JSON.parse(trimmed);
+                    return JSON.parse(stdout.slice(index).trim());
                 } catch {
-                    // Keep scanning in case the CLI wrote a JSON-looking diagnostic after the payload.
+                    // Keep scanning toward the root of a nested or multiline JSON document.
                 }
             }
         }

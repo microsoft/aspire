@@ -4,11 +4,13 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Aspire.Cli.Git;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
+using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -18,9 +20,19 @@ namespace Aspire.Cli.Backchannel;
 /// <summary>
 /// Result of resolving an AppHost connection.
 /// </summary>
-internal sealed class AppHostConnectionResult
+/// <remarks>
+/// Dispose the result when the command is done with the connection. Disposal releases connections the
+/// resolver created for the caller and leaves connections borrowed from the backchannel monitor open,
+/// because the monitor owns their lifetime.
+/// </remarks>
+internal sealed class AppHostConnectionResult : IDisposable, IAsyncDisposable
 {
     public IAppHostAuxiliaryBackchannel? Connection { get; init; }
+
+    /// <summary>
+    /// Gets whether disposing this result disposes <see cref="Connection"/>.
+    /// </summary>
+    public bool OwnsConnection { get; init; }
 
     [MemberNotNullWhen(true, nameof(Connection))]
     [MemberNotNullWhen(false, nameof(ErrorMessage))]
@@ -31,7 +43,34 @@ internal sealed class AppHostConnectionResult
     public int? ExitCode { get; init; }
 
     [MemberNotNullWhen(true, nameof(ExitCode))]
-    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled;
+    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled or CliExitCodes.MissingRequiredArgument;
+
+    public void Dispose()
+    {
+        if (OwnsConnection)
+        {
+            Connection?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Closes an owned connection gracefully so the AppHost sees a clean disconnect.
+    /// </summary>
+    public ValueTask DisposeAsync()
+    {
+        if (!OwnsConnection)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (Connection is IAsyncDisposable asyncDisposable)
+        {
+            return asyncDisposable.DisposeAsync();
+        }
+
+        Connection?.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -47,24 +86,31 @@ internal sealed class AppHostConnectionResolver(
     CliExecutionContext executionContext,
     ICliHostEnvironment hostEnvironment,
     ILogger<AppHostConnectionResolver> logger,
-    ProfilingTelemetry profilingTelemetry)
+    ProfilingTelemetry profilingTelemetry,
+    ConfigSourceService configSources,
+    Func<string, string, int, ILogger, IReadOnlyList<IAppHostSocket>>? findSockets = null)
 {
+    private readonly Func<string, string, int, ILogger, IReadOnlyList<IAppHostSocket>> _findSockets =
+        findSockets ?? AppHostSocketManager.FindSockets;
+
     /// <summary>
     /// Resolves all running AppHost connections using socket-first discovery.
-    /// Used when stopping all running AppHosts (e.g., via --all flag).
+    /// Supports global discovery without project selection.
     /// </summary>
     /// <param name="scanningMessage">Message to display while scanning for AppHosts.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="pruneOrphanedSockets">Whether to delete unrelated orphaned sockets during discovery.</param>
     /// <returns>All resolved connections, or an empty array if none found.</returns>
     public async Task<AppHostConnectionResult[]> ResolveAllConnectionsAsync(
         string scanningMessage,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool pruneOrphanedSockets = true)
     {
         var connections = await interactionService.ShowStatusAsync(
             scanningMessage,
             async () =>
             {
-                await backchannelMonitor.ScanAsync(cancellationToken).ConfigureAwait(false);
+                await backchannelMonitor.ScanAsync(cancellationToken, pruneOrphanedSockets).ConfigureAwait(false);
                 return backchannelMonitor.Connections.ToList();
             });
 
@@ -88,6 +134,9 @@ internal sealed class AppHostConnectionResolver(
     /// Whether AppHosts running in a different git worktree are hidden from interactive selection.
     /// AppHosts elsewhere in the same worktree remain selectable.
     /// </param>
+    /// <param name="appHostPid">
+    /// Optional process ID that restricts an explicit project lookup to one AppHost instance.
+    /// </param>
     /// <returns>The resolved connection, or null with an error message.</returns>
     public async Task<AppHostConnectionResult> ResolveConnectionAsync(
         FileInfo? projectFile,
@@ -95,7 +144,8 @@ internal sealed class AppHostConnectionResolver(
         string selectPrompt,
         string notFoundMessage,
         CancellationToken cancellationToken,
-        bool restrictToCurrentWorktree = false)
+        bool restrictToCurrentWorktree = false,
+        int? appHostPid = null)
     {
         // Fast path: If --apphost was specified, check directly for its socket
         if (projectFile is not null)
@@ -142,29 +192,40 @@ internal sealed class AppHostConnectionResolver(
                 };
             }
 
-            var matchingSockets = AppHostHelper.FindMatchingNonOrphanedSockets(
+            // Resolving a project for dynamic resource help may also check its configuration
+            // source. This is intentional: the check is advisory and does not apply settings.
+            configSources.CheckForConfigSourceUpdates(projectFile.Directory!, cancellationToken);
+            var matchingSockets = _findSockets(
                 projectFile.FullName,
                 executionContext.HomeDirectory.FullName,
                 Environment.ProcessId,
                 logger);
 
             // Try each matching socket until we get a connection
-            foreach (var socketPath in matchingSockets)
+            foreach (var appHostSocket in matchingSockets)
             {
                 try
                 {
                     var connection = await AppHostAuxiliaryBackchannel.ConnectAsync(
-                        socketPath, logger, profilingTelemetry, cancellationToken).ConfigureAwait(false);
+                        appHostSocket, logger, profilingTelemetry, cancellationToken).ConfigureAwait(false);
                     if (connection is not null)
                     {
-                        var result = new AppHostConnectionResult { Connection = connection };
+                        if (appHostPid is not null && connection.AppHostInfo?.ProcessId != appHostPid)
+                        {
+                            connection.Dispose();
+                            continue;
+                        }
+
+                        // This connection is not registered with the backchannel monitor, so the caller
+                        // must close it. Leaving it open until process exit resets the AppHost's side.
+                        var result = new AppHostConnectionResult { Connection = connection, OwnsConnection = true };
                         StoreAppHostCliLogFilePath(result);
                         return result;
                     }
                 }
                 catch (Exception ex)
                 {
-                    logger.LogDebug(ex, "Failed to connect to socket at {SocketPath}", socketPath);
+                    logger.LogDebug(ex, "Failed to connect to socket at {SocketPath}", appHostSocket.SocketPath);
                 }
             }
 
@@ -199,6 +260,26 @@ internal sealed class AppHostConnectionResolver(
         var inScopeConnections = connections.Where(c => c.IsInScope).ToList();
         var outOfScopeConnections = connections.Where(c => !c.IsInScope).ToList();
 
+        // `aspire start`/`run` from this directory resolves the AppHost configured in aspire.config.json
+        // even when it is not under the working directory (for example, when run from a sibling directory).
+        // Treat that AppHost as in scope so follow-up commands target the same AppHost.
+        if (outOfScopeConnections.Count > 0 &&
+            await projectLocator.GetAppHostFromSettingsAsync(cancellationToken).ConfigureAwait(false) is { } configuredAppHost)
+        {
+            var configuredConnections = outOfScopeConnections
+                .Where(c => c.AppHostInfo?.AppHostPath is { Length: > 0 } appHostPath &&
+                    AppHostPathComparer.PathsEqual(appHostPath, configuredAppHost.FullName) &&
+                    IsInWorktreeOfWorkingDirectory(c, workingDirectory))
+                .ToList();
+
+            if (configuredConnections.Count > 0)
+            {
+                logger.LogDebug("Treating running AppHost {AppHostPath} as in scope because it is configured in settings.", configuredAppHost.FullName);
+                inScopeConnections.AddRange(configuredConnections);
+                outOfScopeConnections.RemoveAll(configuredConnections.Contains);
+            }
+        }
+
         IAppHostAuxiliaryBackchannel? selectedConnection = null;
 
         if (inScopeConnections.Count == 1)
@@ -208,14 +289,14 @@ internal sealed class AppHostConnectionResolver(
         }
         else if (inScopeConnections.Count > 1)
         {
-            if (!hostEnvironment.SupportsInteractiveInput)
+            if (!hostEnvironment.SupportsInteractiveInput || !interactionService.SupportsSelectionPrompts)
             {
-                // Can't prompt the user to pick an AppHost in non-interactive mode;
-                // fail with an actionable message instead of letting the prompt throw.
                 return new AppHostConnectionResult
                 {
-                    ErrorMessage = SharedCommandStrings.MultipleAppHostsNonInteractive,
-                    ExitCode = CliExitCodes.FailedToFindProject,
+                    ErrorMessage = hostEnvironment.SupportsInteractiveInput
+                        ? SharedCommandStrings.RunningAppHostSelectionUnavailable
+                        : SharedCommandStrings.MultipleAppHostsNonInteractive,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -251,12 +332,21 @@ internal sealed class AppHostConnectionResolver(
 
             if (!hostEnvironment.SupportsInteractiveInput)
             {
-                // Treat out-of-scope AppHosts as not found when the caller cannot prompt.
+                // In non-interactive mode, do not offer AppHosts outside the working directory.
                 // Explicit --apphost and --all flows bypass this path.
                 return new AppHostConnectionResult
                 {
                     ErrorMessage = notFoundMessage,
                     ExitCode = CliExitCodes.FailedToFindProject,
+                };
+            }
+
+            if (!interactionService.SupportsSelectionPrompts)
+            {
+                return new AppHostConnectionResult
+                {
+                    ErrorMessage = SharedCommandStrings.RunningAppHostSelectionUnavailable,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -274,6 +364,10 @@ internal sealed class AppHostConnectionResolver(
         }
 
         var selectedResult = new AppHostConnectionResult { Connection = selectedConnection };
+        if (selectedConnection.AppHostInfo?.AppHostPath is { Length: > 0 } selectedPath)
+        {
+            configSources.CheckForConfigSourceUpdates(new FileInfo(selectedPath).Directory!, cancellationToken);
+        }
         StoreAppHostCliLogFilePath(selectedResult);
         return selectedResult;
     }

@@ -3,10 +3,12 @@
 
 using System.Diagnostics;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
+using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
+
+using Aspire.Shared;
 
 namespace Aspire.Cli.Projects;
 
@@ -18,26 +20,21 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
     private readonly string _language;
     private readonly ILogger _logger;
     private readonly FileLoggerProvider? _fileLoggerProvider;
-    private readonly Func<string, string?> _commandResolver;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
+    private readonly Action<OutputCollector>? _outputCollectorCreated;
 
     public ProcessGuestLauncher(
         string language,
         ILogger logger,
         FileLoggerProvider? fileLoggerProvider,
-        Func<string, string?> commandResolver,
-        IProcessExecutionFactory processExecutionFactory)
+        IChildProcessFactory childProcessFactory,
+        Action<OutputCollector>? outputCollectorCreated)
     {
-        ArgumentNullException.ThrowIfNull(commandResolver);
-
         _language = language;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
-        _commandResolver = commandResolver;
-        // The guest launcher does its own per-line trace logging via the per-line callbacks below,
-        // so callers pass a factory whose execution logger is suppressed (NullLogger) to avoid
-        // double-logging each stdout/stderr line.
-        _processExecutionFactory = processExecutionFactory;
+        _outputCollectorCreated = outputCollectorCreated;
+        _childProcessFactory = childProcessFactory;
     }
 
     public async Task<(int ExitCode, OutputCollector? Output)> LaunchAsync(
@@ -52,8 +49,12 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         var activity = GetCurrentProfilingActivity();
         AddEvent(activity, ProfilingTelemetry.Events.GuestProcessResolveStart);
 
-        if (!CommandPathResolver.TryResolveCommand(command, _commandResolver, out var resolvedCommand, out var errorMessage))
+        var effectiveEnvironmentVariables = environmentVariables.ToDictionary();
+        ProfilingTelemetry.AddActivityContextToEnvironment(activity, effectiveEnvironmentVariables);
+
+        if (!PathLookupHelper.TryResolveExecutablePath(command, out var resolvedCommand, effectiveEnvironmentVariables))
         {
+            var errorMessage = CommandPathResolver.GetMissingCommandMessage(command);
             AddEvent(activity, ProfilingTelemetry.Events.GuestProcessResolveFailed);
             activity?.SetStatus(ActivityStatusCode.Error, errorMessage);
             _logger.LogError("Command '{Command}' not found in PATH", command);
@@ -62,23 +63,20 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
             return (-1, errorOutput);
         }
 
-        var resolvedCommandPath = resolvedCommand ?? throw new InvalidOperationException("Command resolution succeeded without a resolved command path.");
-        ProfilingTelemetry.SetProcessInvocation(activity, resolvedCommandPath, args);
-        AddEvent(activity, ProfilingTelemetry.Events.GuestProcessResolved, TelemetryConstants.Tags.ProcessExecutablePath, resolvedCommandPath);
-        _logger.LogDebug("{ExecutingCommandPrefix}{Command} {Args}", CliLogFormat.MessagePrefixes.Executing, resolvedCommandPath, string.Join(" ", args));
-
-        var effectiveEnvironmentVariables = environmentVariables.ToDictionary();
-        ProfilingTelemetry.AddActivityContextToEnvironment(activity, effectiveEnvironmentVariables);
+        ProfilingTelemetry.SetProcessInvocation(activity, resolvedCommand, args);
+        AddEvent(activity, ProfilingTelemetry.Events.GuestProcessResolved, TelemetryConstants.Tags.ProcessExecutablePath, resolvedCommand);
+        _logger.LogDebug("{ExecutingCommandPrefix}{Command} {Args}", CliLogFormat.MessagePrefixes.Executing, resolvedCommand, string.Join(" ", args));
 
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.AppHost);
+        _outputCollectorCreated?.Invoke(outputCollector);
         var firstStdoutSeen = 0;
         var firstStderrSeen = 0;
 
-        // The execution local is forward-referenced by the per-line callbacks so they can read the
-        // child's pid per line. ProcessInvocationOptions.StandardOutputCallback is Action<string>
-        // (line only), but the guest wants the pid in each trace line. ProcessExecution publishes the
-        // child pid before it starts stdout/stderr pumps so immediate output can read ProcessId.
-        IProcessExecution execution = null!;
+        // The execution local is forward-referenced by the per-line callbacks so first-output events
+        // can carry the child's pid; ChildProcessOptions.StandardOutputCallback receives only the line.
+        // ChildProcess publishes the pid before it starts the stdout/stderr pumps, and it already
+        // traces each line, so the callbacks don't log them again.
+        IChildProcess execution = null!;
 
         void HandleStdoutLine(string line)
         {
@@ -88,7 +86,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
                 AddEvent(activity, ProfilingTelemetry.Events.GuestFirstStdout, TelemetryConstants.Tags.ProcessPid, pid);
             }
 
-            _logger.LogTrace("{Language}({ProcessId}) stdout: {Line}", _language, pid, line);
             outputCollector.AppendOutput(line);
         }
 
@@ -100,7 +97,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
                 AddEvent(activity, ProfilingTelemetry.Events.GuestFirstStderr, TelemetryConstants.Tags.ProcessPid, pid);
             }
 
-            _logger.LogTrace("{Language}({ProcessId}) stderr: {Line}", _language, pid, line);
             outputCollector.AppendError(line);
         }
 
@@ -110,7 +106,7 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         // onto the inherited parent block, matching the previous inherited-console behavior.
         var startInfo = new ProcessStartInfo
         {
-            FileName = resolvedCommandPath,
+            FileName = resolvedCommand,
             WorkingDirectory = workingDirectory.FullName,
         };
 
@@ -125,7 +121,7 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         }
 
         var isolateConsoleForGracefulShutdown = options?.IsolateConsoleForGracefulShutdown == true;
-        var invocationOptions = new ProcessInvocationOptions
+        var invocationOptions = new ChildProcessOptions
         {
             StandardOutputCallback = HandleStdoutLine,
             StandardErrorCallback = HandleStderrLine,
@@ -134,23 +130,22 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
             // matching hard-kill safety net if the launching CLI is terminated before graceful cleanup.
             IsolateConsole = isolateConsoleForGracefulShutdown,
             KillOnParentExit = isolateConsoleForGracefulShutdown,
-            GracefulShutdownSignaler = options?.GracefulShutdownSignaler,
-            ShutdownService = options?.ShutdownService,
+            Lifetime = ChildProcessLifetime.OwnedTree,
             // The guest is the AppHost's primary process; always tree-kill on escalation so no
             // descendants (tsx/node) are orphaned. This fallback only governs the no-graceful path
             // (non-Run callers); the graceful ladder always tree-kills regardless.
             KillEntireProcessTreeOnCancel = true,
-        };
+        }.WithGracefulShutdown(options?.GracefulShutdownSignaler, options?.ShutdownService);
 
         AddEvent(activity, ProfilingTelemetry.Events.GuestProcessStart);
 
-        execution = _processExecutionFactory.CreateExecution(startInfo, invocationOptions);
+        execution = _childProcessFactory.Create(startInfo, invocationOptions);
 
         try
         {
             await execution.StartAsync(cancellationToken).ConfigureAwait(false);
 
-            _logger.LogDebug("{Language} guest process {ProcessId} started: {Command}", _language, execution.ProcessId, resolvedCommandPath);
+            _logger.LogDebug("{Language} guest process {ProcessId} started: {Command}", _language, execution.ProcessId, resolvedCommand);
             activity?.SetTag(TelemetryConstants.Tags.ProcessPid, execution.ProcessId);
             AddEvent(activity, ProfilingTelemetry.Events.GuestProcessStarted, TelemetryConstants.Tags.ProcessPid, execution.ProcessId);
             if (afterLaunchAsync is not null)

@@ -1,0 +1,31 @@
+﻿{
+  "extraKnownMarketplaces": {
+    "aspire-skills": {
+      "source": {
+        "source": "github",
+        "repo": "microsoft/aspire-skills"
+      },
+      "autoUpdate": true
+    },
+    "shared": {
+      "source": {
+        "source": "github",
+        "repo": "example/shared"
+      },
+      "autoUpdate": true
+    },
+    "team": {
+      "source": {
+        "source": "github",
+        "repo": "example/team",
+        "ref": "main"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "aspire@aspire-skills": true,
+    "aspire@shared": true,
+    "team@team": true
+  }
+}

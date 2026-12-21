@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import os
 import base64
+import collections.abc
 import sys
 import json
+import copy
 import logging
 import secrets
 import signal
@@ -21,10 +23,14 @@ import abc
 import datetime
 import types
 import typing
+from functools import cache as _cache
 from functools import cached_property as _cached_property
 from contextlib import AbstractContextManager
 
 _logger = logging.getLogger(__name__)
+
+# Optional parameters with non-null defaults use this sentinel so omission remains distinct from explicit None.
+_ASPIRE_UNSET = object()
 
 # Maximum allowed message size (64 MB) to prevent memory exhaustion from malicious Content-Length
 _MAX_MESSAGE_SIZE = 64 * 1024 * 1024
@@ -352,10 +358,17 @@ def _register_handle_wrapper(type_id: str, factory: _HandleWrapperFactory) -> No
     _handle_wrapper_registry[type_id] = factory
 
 
-def _wrap_if_handle(value: typing.Any, client: AspireClient | None = None, kwargs: typing.Mapping[str, typing.Any] | None = None) -> typing.Any:
+def _wrap_if_handle(
+    value: typing.Any,
+    client: AspireClient | None = None,
+    kwargs: typing.Mapping[str, typing.Any] | None = None,
+    fallback_type_id: str | None = None
+) -> typing.Any:
     '''
     Checks if a value is a marshalled handle and wraps it appropriately.
-    Uses the wrapper registry to create typed wrapper instances when available.
+    Uses the wrapper registry to create typed wrapper instances when available. The fallback
+    type ID lets callbacks use their generated parameter type when .NET marshals a handle
+    using its declared generic builder type.
     '''
     if isinstance(value, dict) and _is_marshalled_handle(value):
         handle = Handle(value)
@@ -364,6 +377,8 @@ def _wrap_if_handle(value: typing.Any, client: AspireClient | None = None, kwarg
         # Try to find a registered wrapper factory for this type
         if type_id and client:
             factory = _handle_wrapper_registry.get(type_id)
+            if factory is None and fallback_type_id:
+                factory = _handle_wrapper_registry.get(fallback_type_id)
             if factory:
                 if kwargs:
                     return factory(handle, client, **kwargs)
@@ -519,6 +534,49 @@ class _AspireJSONEncoder(json.JSONEncoder):
         except AttributeError:
             pass
         return super().default(o)
+
+
+class _CallbackDto(dict[str, typing.Any]):
+    def __init__(self, value: dict[str, typing.Any]) -> None:
+        super().__init__(value)
+        self._original = copy.deepcopy(value)
+        self._assigned: set[str] = set()
+
+    def __setitem__(self, key: str, value: typing.Any) -> None:
+        super().__setitem__(key, value)
+        self._assigned.add(key)
+
+    def update(self, *args, **kwargs) -> None:
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+    def setdefault(self, key: str, default: typing.Any = None) -> typing.Any:
+        if key not in self:
+            self[key] = default
+        return self[key]
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+    def changes(self) -> dict[str, typing.Any]:
+        # Preserve nested dictionary/list mutations as well as explicit top-level
+        # assignments. Equality alone loses assignments equal to the original value.
+        return {
+            key: value for key, value in self.items()
+            if key in self._assigned or key not in self._original or value != self._original[key]
+        }
+
+
+class _TransportArgument(typing.NamedTuple):
+    value: typing.Any
+    sequence: bool | None = None
+    copy_collections: bool = False
+    dto_type: type | None = None
+    item_type: typing.Any = None
+
+
+_get_dto_field_types = _cache(typing.get_type_hints)
 
 
 class AspireClient:
@@ -905,13 +963,58 @@ class AspireClient:
         # Wrap handles automatically
         return _wrap_if_handle(result, self, kwargs)
 
-    def _marshal_transport_value(self, value: typing.Any) -> typing.Any:
-        if callable(value):
+    def _marshal_transport_value(self, value: typing.Any, *, copy_collections: bool = False) -> typing.Any:
+        sequence = None
+        dto_type = None
+        item_type = None
+        if isinstance(value, _TransportArgument):
+            sequence = value.sequence
+            copy_collections = copy_collections or value.copy_collections
+            dto_type = value.dto_type
+            item_type = value.item_type
+            value = value.value
+            if dto_type is not None and isinstance(value, collections.abc.Mapping):
+                sequence = False
+        if sequence is None and callable(value):
             return self.register_callback(value)
-        if isinstance(value, dict):
-            return {key: self._marshal_transport_value(nested_value) for key, nested_value in value.items()}
-        if isinstance(value, (list, tuple)):
-            return [self._marshal_transport_value(item) for item in value]
+
+        if isinstance(value, (AspireDict, AspireList)):
+            if not copy_collections:
+                return value._handle
+            # The host's DTO deserializer expects collection values, not handle objects.
+            client = value._client
+            if isinstance(value, AspireList):
+                return [client._marshal_collection_item(item) for item in value._to_array()]
+            # __getitem__ treats null as missing, but these keys are present.
+            return {key: client._marshal_collection_item(value._get_value(key)) for key in value}
+
+        if sequence is False or (sequence is None and isinstance(value, collections.abc.Mapping)):
+            field_types = _get_dto_field_types(dto_type) if dto_type is not None else {}
+            return {
+                key: self._marshal_transport_value(
+                    _as_dto_field_argument(nested_value, field_types.get(key, item_type)),
+                    copy_collections=copy_collections,
+                )
+                for key, nested_value in value.items()
+            }
+        if sequence is True or _is_sequence(value):
+            return [
+                self._marshal_transport_value(_as_dto_field_argument(item, item_type), copy_collections=copy_collections)
+                for item in value
+            ]
+        return value
+
+    def _marshal_collection_item(self, value: typing.Any) -> typing.Any:
+        # List.toArray can return [{"$handle": "...", "$type": "Aspire.Hosting/Dict<String,Object>"}].
+        # Only interpret these as collection handles in host results, not in caller-supplied dictionaries.
+        if isinstance(value, list):
+            return [self._marshal_collection_item(item) for item in value]
+        handle = Handle(value) if _is_marshalled_handle(value) else value
+        if isinstance(handle, Handle) and isinstance(handle.type_id, str):
+            if handle.type_id.startswith("Aspire.Hosting/List<"):
+                return self._marshal_transport_value(AspireList(handle, self), copy_collections=True)
+            if handle.type_id.startswith("Aspire.Hosting/Dict<"):
+                return self._marshal_transport_value(AspireDict(handle, self), copy_collections=True)
         return value
 
     def _send_request(self, method: str, *params: typing.Any) -> typing.Any:
@@ -1004,13 +1107,21 @@ class AspireClient:
             if thread.is_alive():
                 thread.join(timeout=1.0)
 
-    def register_callback(self, callback: typing.Callable[..., typing.Any] | None) -> str | None:
+    def register_callback(
+        self,
+        callback: typing.Callable[..., typing.Any] | None,
+        parameter_type_ids: typing.Sequence[str | None] | None = None,
+        *,
+        dto_writeback: bool = False
+    ) -> str | None:
         '''
         Register a callback function that can be invoked from the .NET side.
         Returns a callback ID that should be passed to methods accepting callbacks.
 
         .NET passes arguments as an object with positional keys: { p0: value0, p1: value1, ... }
-        This function automatically extracts positional parameters and wraps handles.
+        This function automatically extracts positional parameters and wraps handles. Generated
+        callback parameter type IDs provide a fallback when the marshalled handle uses a declared
+        generic type ID instead of the concrete type registered by the Python SDK.
         '''
         if callback is None:
             return None
@@ -1027,13 +1138,31 @@ class AspireClient:
                 while True:
                     key = f"p{i}"
                     if key in args:
-                        arg_array.append(_wrap_if_handle(args[key], client))
+                        fallback_type_id = (
+                            parameter_type_ids[i]
+                            if parameter_type_ids is not None and i < len(parameter_type_ids)
+                            else None
+                        )
+                        value = _wrap_if_handle(args[key], client, fallback_type_id=fallback_type_id)
+                        if dto_writeback and isinstance(value, dict):
+                            value = _CallbackDto(value)
+                        arg_array.append(value)
                         i += 1
                     else:
                         break
 
                 if arg_array:
-                    return callback(*arg_array)
+                    result = callback(*arg_array)
+                    # A no-op returns {"p0": {}}, while assigning even a default
+                    # value returns {"p0": {"columns": 132}}. Unchanged setters
+                    # must not run on the host just because the DTO was round-tripped.
+                    # Opt in only for these callbacks so nullable callback results stay null.
+                    if dto_writeback:
+                        return {
+                            f"p{index}": value.changes() if isinstance(value, _CallbackDto) else args[f"p{index}"]
+                            for index, value in enumerate(arg_array)
+                        }
+                    return result
 
             # No args or null
             if args is None:
@@ -1340,6 +1469,9 @@ class AspireList(typing.MutableSequence[TItem]):
             {"list": self._handle, "index": index, "item": value}
         )
 
+    def _to_array(self) -> list[TItem]:
+        return self._client.invoke_capability("Aspire.Hosting/List.toArray", {"list": self._handle})
+
     def __repr__(self) -> str:
         '''Returns a string representation of the list.'''
         return f"AspireList(handle={self._handle.handle_id})"
@@ -1385,13 +1517,13 @@ class AspireDict(typing.MutableMapping[TKey, TValue]):
 
     def __getitem__(self, key: TKey) -> TValue:
         '''Gets the value associated with the specified key.'''
-        result = self._client.invoke_capability(
-            "Aspire.Hosting/Dict.get",
-            {"dict": self._handle, "key": key}
-        )
+        result = self._get_value(key)
         if result is None:
             raise KeyError(key)
         return result
+
+    def _get_value(self, key: TKey) -> TValue | None:
+        return self._client.invoke_capability("Aspire.Hosting/Dict.get", {"dict": self._handle, "key": key})
 
     def __setitem__(self, key: TKey, value: TValue) -> None:
         '''Sets the value for the specified key.'''
@@ -1435,30 +1567,65 @@ class AspireDict(typing.MutableMapping[TKey, TValue]):
         )
 
 
+def _is_sequence(value: typing.Any) -> bool:
+    # The JSON encoder writes strings and binary values as scalars, not arrays.
+    return isinstance(value, collections.abc.Sequence) and not isinstance(value, (str, bytes, bytearray))
+
+
+def _as_collection_argument(value: typing.Any, *, sequence: bool, copy_list: bool = False, item_type: typing.Any = None) -> typing.Any:
+    if copy_list and isinstance(value, AspireList):
+        value = value._to_array()
+    # A value can be callable or implement both collection interfaces.
+    is_collection = _is_sequence(value) if sequence else isinstance(value, collections.abc.Mapping)
+    if is_collection:
+        return _TransportArgument(value, sequence, item_type=item_type)
+    return value
+
+
+def _as_dto_field_argument(value: typing.Any, field_type: typing.Any) -> typing.Any:
+    origin = typing.get_origin(field_type)
+    if origin is collections.abc.Sequence and _is_sequence(value):
+        return _TransportArgument(value, sequence=True, item_type=typing.get_args(field_type)[0])
+    if origin is collections.abc.Mapping and isinstance(value, collections.abc.Mapping):
+        return _TransportArgument(value, sequence=False, item_type=typing.get_args(field_type)[1])
+    if typing.is_typeddict(field_type):
+        return _TransportArgument(value, copy_collections=True, dto_type=field_type)
+    return value
+
+
 def _validate_type(arg: typing.Any, expected_type: typing.Any) -> bool:
-    if typing.get_origin(expected_type) is typing.Iterable:
-        if isinstance(arg, str):
+    if expected_type is typing.Any:
+        return True
+    if typing.is_typeddict(expected_type):
+        return _validate_dict_types(arg, expected_type)
+
+    origin = typing.get_origin(expected_type)
+    if origin is collections.abc.Sequence:
+        if isinstance(arg, AspireList):
+            # Validate the shape without fetching items from the server.
+            return True
+        if not _is_sequence(arg):
             return False
         item_type = typing.get_args(expected_type)[0]
-        if not isinstance(arg, typing.Iterable):
-            return False
         for item in arg:
             if not _validate_type(item, item_type):
                 return False
-    elif typing.get_origin(expected_type) is typing.Mapping:
-        key_type, value_type = typing.get_args(expected_type)
-        if not isinstance(arg, typing.Mapping):
+    elif origin is collections.abc.Mapping:
+        if isinstance(arg, AspireDict):
+            return True
+        if not isinstance(arg, collections.abc.Mapping):
             return False
+        key_type, value_type = typing.get_args(expected_type)
         for key, value in arg.items():
             if not _validate_type(key, key_type):
                 return False
             if not _validate_type(value, value_type):
                 return False
-    elif typing.get_origin(expected_type) is typing.Callable:
+    elif origin is typing.get_origin(typing.Callable):
         return callable(arg)
     elif isinstance(arg, (tuple, typing.Mapping)):
         return False
-    elif typing.get_origin(expected_type) is typing.Literal:
+    elif origin is typing.Literal:
         if arg not in typing.get_args(expected_type):
             return False
     elif expected_type is None:
@@ -1529,7 +1696,7 @@ class MergeLoggingParameters(typing.TypedDict, total=False):
     log_level: typing.Required[str]
     log_path: str
     enable_console: bool
-    max_files: int
+    max_files: int | None
 
 
 class MergeRouteParameters(typing.TypedDict, total=False):
@@ -1549,20 +1716,20 @@ class DataVolumeParameters(typing.TypedDict, total=False):
 # ============================================================================
 
 class TestConfigDto(typing.TypedDict, total=False):
-    Name: str
-    Port: int
-    Enabled: bool
-    OptionalField: str | None
+    name: str
+    port: int
+    enabled: bool
+    optionalField: str | None
 
 class TestDeeplyNestedDto(typing.TypedDict, total=False):
-    NestedData: typing.Mapping[str, typing.Iterable[TestConfigDto]]
-    MetadataArray: typing.Iterable[typing.Mapping[str, str]]
+    nestedData: typing.Mapping[str, typing.Sequence[TestConfigDto]]
+    metadataArray: typing.Sequence[typing.Mapping[str, str]]
 
 class TestNestedDto(typing.TypedDict, total=False):
-    Id: str
-    Config: TestConfigDto
-    Tags: typing.Iterable[str]
-    Counts: typing.Mapping[str, int]
+    id: str
+    config: TestConfigDto
+    tags: typing.Sequence[str]
+    counts: typing.Mapping[str, int]
 
 
 # ============================================================================
@@ -1570,10 +1737,10 @@ class TestNestedDto(typing.TypedDict, total=False):
 # ============================================================================
 
 TestConfigs = types.SimpleNamespace()
-TestConfigs.Default = typing.cast(TestConfigDto, { "Name": "default", "Port": 6379, "Enabled": True, "OptionalField": "cache" })
+TestConfigs.Default = typing.cast(TestConfigDto, { "name": "default", "port": 6379, "enabled": True, "optionalField": "cache" })
 TestConfigs.Profiles = types.SimpleNamespace()
-TestConfigs.Profiles.Development = typing.cast(TestConfigDto, { "Name": "development", "Port": 5001, "Enabled": False, "OptionalField": None })
-TestConfigs.Secure = typing.cast(TestConfigDto, { "Name": "secure", "Port": 6380, "Enabled": True, "OptionalField": None })
+TestConfigs.Profiles.Development = typing.cast(TestConfigDto, { "name": "development", "port": 5001, "enabled": False, "optionalField": None })
+TestConfigs.Secure = typing.cast(TestConfigDto, { "name": "secure", "port": 6380, "enabled": True, "optionalField": None })
 TestConfigs.UnicodeGreeting = "你好こんにちは"
 
 
@@ -1597,9 +1764,14 @@ class DistributedApplicationBuilder:
         return self._handle
 
     def __enter__(self) -> DistributedApplicationBuilder:
+        # The builder wrapper can be generated without the hosting DTO exports.
+        dto_type = globals().get("CreateBuilderOptions")
+        options: typing.Mapping[str, typing.Any] = self._options
+        if dto_type is None and "args" in options:
+            options = {**options, "args": _as_collection_argument(options["args"], sequence=True)}
         self._handle = self._client.invoke_capability(
             'Aspire.Hosting/createBuilder',
-            {'argsOrOptions': self._options}
+            {'argsOrOptions': _TransportArgument(options, sequence=False, copy_collections=True, dto_type=dto_type)}
         )
         return self
 
@@ -1624,16 +1796,15 @@ class DistributedApplicationBuilder:
         )
         return typing.cast(TestRedisResource, result)
 
-    def add_test_vault(self, name: str, **kwargs: typing.Unpack["TestVaultResourceKwargs"]) -> TestVaultResource:  # type: ignore
+    def add_test_vault(self, name: str) -> AbstractTestVaultResource:
         """Adds a test vault resource"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         rpc_args['name'] = name
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/addTestVault',
             rpc_args,
-            kwargs,
         )
-        return typing.cast(TestVaultResource, result)
+        return typing.cast(AbstractTestVaultResource, result)
 
 
 class AbstractValueProvider(abc.ABC):
@@ -1836,7 +2007,7 @@ class TestMutableCollectionContext:
         """Sets the Tags property"""
         self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.setTags',
-            {'context': self._handle, 'value': value}
+            {'context': self._handle, 'value': _as_collection_argument(value, sequence=True)}
         )
 
     @_uncached_property
@@ -1853,7 +2024,7 @@ class TestMutableCollectionContext:
         """Sets the Counts property"""
         self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext.setCounts',
-            {'context': self._handle, 'value': value}
+            {'context': self._handle, 'value': _as_collection_argument(value, sequence=False)}
         )
 
 
@@ -1934,6 +2105,130 @@ class TestResourceContext:
         return result
 
 
+class TestReturnValueContext:
+    """Type class for TestReturnValueContext."""
+
+    def __init__(self, handle: Handle, client: AspireClient) -> None:
+        self._handle = handle
+        self._client = client
+
+    def __repr__(self) -> str:
+        return f"TestReturnValueContext(handle={self._handle.handle_id})"
+
+    @_uncached_property
+    def handle(self) -> Handle:
+        """The underlying object reference handle."""
+        return self._handle
+
+    def get_nullable_string(self) -> str | None:
+        """Invokes the GetNullableString method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableString',
+            rpc_args,
+        )
+        return result
+
+    def get_nullable_string_task(self) -> str | None:
+        """Invokes the GetNullableStringTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_nullable_string_value_task(self) -> str | None:
+        """Invokes the GetNullableStringValueTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableStringValueTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_string(self) -> str:
+        """Invokes the GetString method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getString',
+            rpc_args,
+        )
+        return result
+
+    def get_string_task(self) -> str:
+        """Invokes the GetStringTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_string_value_task(self) -> str:
+        """Invokes the GetStringValueTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getStringValueTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_nullable_int(self) -> int | None:
+        """Invokes the GetNullableInt method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableInt',
+            rpc_args,
+        )
+        return result
+
+    def get_nullable_int_task(self) -> int | None:
+        """Invokes the GetNullableIntTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_nullable_int_value_task(self) -> int | None:
+        """Invokes the GetNullableIntValueTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getNullableIntValueTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_int(self) -> int:
+        """Invokes the GetInt method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getInt',
+            rpc_args,
+        )
+        return result
+
+    def get_int_task(self) -> int:
+        """Invokes the GetIntTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntTaskAsync',
+            rpc_args,
+        )
+        return result
+
+    def get_int_value_task(self) -> int:
+        """Invokes the GetIntValueTaskAsync method"""
+        rpc_args: dict[str, typing.Any] = {'context': self._handle}
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestReturnValueContext.getIntValueTaskAsync',
+            rpc_args,
+        )
+        return result
+
+
 # ============================================================================
 # Interface Classes
 # ============================================================================
@@ -1990,7 +2285,7 @@ class AbstractResource(abc.ABC):
         """Adds a dependency from a string or another resource"""
 
     @abc.abstractmethod
-    def with_endpoints(self, endpoints: typing.Iterable[str]) -> typing.Self:
+    def with_endpoints(self, endpoints: typing.Sequence[str]) -> typing.Self:
         """Sets the endpoints"""
 
     @abc.abstractmethod
@@ -2058,6 +2353,30 @@ class AbstractResourceWithWaitSupport(AbstractResource):
     """Abstract base class for AbstractResourceWithWaitSupport interface."""
 
 
+class AbstractTestMutablePromiseCollisionResource(AbstractResource):
+    """Abstract base class for AbstractTestMutablePromiseCollisionResource interface."""
+
+    @_uncached_property
+    def value(self) -> str:
+        """Gets or sets the test value."""
+
+    @value.setter
+    def value(self, value: str) -> None:
+        """Sets the Value property"""
+
+
+class AbstractTestMutablePromiseCollisionResourcePromise(AbstractResource):
+    """Abstract base class for AbstractTestMutablePromiseCollisionResourcePromise interface."""
+
+
+class AbstractTestPromiseCollisionResource(AbstractResource):
+    """Abstract base class for AbstractTestPromiseCollisionResource interface."""
+
+
+class AbstractTestPromiseCollisionResourcePromise(AbstractResource):
+    """Abstract base class for AbstractTestPromiseCollisionResourcePromise interface."""
+
+
 class AbstractTestVaultResource(AbstractResource):
     """Abstract base class for AbstractTestVaultResource interface."""
 
@@ -2085,7 +2404,7 @@ class _BaseResourceKwargs(typing.TypedDict, total=False):
     test_wait_for: AbstractResource
     dependency: AbstractResourceWithConnectionString
     union_dependency: str | AbstractResourceWithConnectionString
-    endpoints: typing.Iterable[str]
+    endpoints: typing.Sequence[str]
     cancellable_operation: typing.Callable[[CancellationToken], None]
     merge_label: str | tuple[str, str]
     merge_endpoint: tuple[str, int] | MergeEndpointParameters
@@ -2122,7 +2441,7 @@ class _BaseResource(AbstractResource):
     def with_config(self, config: TestConfigDto) -> typing.Self:
         """Configures the resource with a DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _TransportArgument(config, copy_collections=True, dto_type=TestConfigDto)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withConfig',
             rpc_args,
@@ -2167,7 +2486,7 @@ class _BaseResource(AbstractResource):
         """Configures with optional callback"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         if callback is not None:
-            rpc_args['callback'] = self._client.register_callback(callback)
+            rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext",))
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withOptionalCallback',
             rpc_args,
@@ -2189,7 +2508,7 @@ class _BaseResource(AbstractResource):
     def with_nested_config(self, config: TestNestedDto) -> typing.Self:
         """Configures with nested DTO"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['config'] = config
+        rpc_args['config'] = _TransportArgument(config, copy_collections=True, dto_type=TestNestedDto)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig',
             rpc_args,
@@ -2200,7 +2519,7 @@ class _BaseResource(AbstractResource):
     def with_validator(self, validator: typing.Callable[[TestResourceContext], bool]) -> typing.Self:
         """Adds validation callback"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['validator'] = self._client.register_callback(validator)
+        rpc_args['validator'] = self._client.register_callback(validator, ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext",))
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withValidator',
             rpc_args,
@@ -2241,10 +2560,10 @@ class _BaseResource(AbstractResource):
         self._handle = self._wrap_builder(result)
         return self
 
-    def with_endpoints(self, endpoints: typing.Iterable[str]) -> typing.Self:
+    def with_endpoints(self, endpoints: typing.Sequence[str]) -> typing.Self:
         """Sets the endpoints"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['endpoints'] = endpoints
+        rpc_args['endpoints'] = _as_collection_argument(endpoints, sequence=True)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints',
             rpc_args,
@@ -2328,7 +2647,7 @@ class _BaseResource(AbstractResource):
         return self
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[_BaseResourceKwargs]) -> None:
-        if _optional_string := kwargs.pop("optional_string", None):
+        if (_optional_string := kwargs.pop("optional_string", None)) is not None and _optional_string is not False:
             if _validate_dict_types(_optional_string, OptionalStringParameters):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["value"] = typing.cast(OptionalStringParameters, _optional_string).get("value")
@@ -2339,101 +2658,101 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withOptionalString', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'optional_string'. Expected: OptionalStringParameters or Literal[True]")
-        if _config := kwargs.pop("config", None):
+        if (_config := kwargs.pop("config", None)) is not None:
             if _validate_type(_config, TestConfigDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestConfigDto, _config)
+                rpc_args["config"] = _TransportArgument(typing.cast(TestConfigDto, _config), copy_collections=True, dto_type=TestConfigDto)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'config'. Expected: TestConfigDto")
-        if _created_at := kwargs.pop("created_at", None):
+        if (_created_at := kwargs.pop("created_at", None)) is not None:
             if _validate_type(_created_at, datetime.datetime):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["createdAt"] = typing.cast(datetime.datetime, _created_at)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withCreatedAt', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'created_at'. Expected: datetime.datetime")
-        if _modified_at := kwargs.pop("modified_at", None):
+        if (_modified_at := kwargs.pop("modified_at", None)) is not None:
             if _validate_type(_modified_at, datetime.datetime):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["modifiedAt"] = typing.cast(datetime.datetime, _modified_at)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withModifiedAt', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'modified_at'. Expected: datetime.datetime")
-        if _correlation_id := kwargs.pop("correlation_id", None):
+        if (_correlation_id := kwargs.pop("correlation_id", None)) is not None:
             if _validate_type(_correlation_id, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["correlationId"] = typing.cast(str, _correlation_id)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withCorrelationId', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'correlation_id'. Expected: str")
-        if _optional_callback := kwargs.pop("optional_callback", None):
+        if (_optional_callback := kwargs.pop("optional_callback", None)) is not None and _optional_callback is not False:
             if _validate_type(_optional_callback, typing.Callable[[TestCallbackContext], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestCallbackContext], None], _optional_callback))
+                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestCallbackContext], None], _optional_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext",))
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withOptionalCallback', rpc_args))
             elif _optional_callback is True:
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withOptionalCallback', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'optional_callback'. Expected: Callable[[TestCallbackContext], None] or Literal[True]")
-        if _status := kwargs.pop("status", None):
+        if (_status := kwargs.pop("status", None)) is not None:
             if _validate_type(_status, TestResourceStatus):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["status"] = typing.cast(TestResourceStatus, _status)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withStatus', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'status'. Expected: TestResourceStatus")
-        if _nested_config := kwargs.pop("nested_config", None):
+        if (_nested_config := kwargs.pop("nested_config", None)) is not None:
             if _validate_type(_nested_config, TestNestedDto):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["config"] = typing.cast(TestNestedDto, _nested_config)
+                rpc_args["config"] = _TransportArgument(typing.cast(TestNestedDto, _nested_config), copy_collections=True, dto_type=TestNestedDto)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'nested_config'. Expected: TestNestedDto")
-        if _validator := kwargs.pop("validator", None):
+        if (_validator := kwargs.pop("validator", None)) is not None:
             if _validate_type(_validator, typing.Callable[[TestResourceContext], bool]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["validator"] = client.register_callback(typing.cast(typing.Callable[[TestResourceContext], bool], _validator))
+                rpc_args["validator"] = client.register_callback(typing.cast(typing.Callable[[TestResourceContext], bool], _validator), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext",))
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withValidator', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'validator'. Expected: Callable[[TestResourceContext], bool]")
-        if _test_wait_for := kwargs.pop("test_wait_for", None):
+        if (_test_wait_for := kwargs.pop("test_wait_for", None)) is not None:
             if _validate_type(_test_wait_for, AbstractResource):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["dependency"] = typing.cast(AbstractResource, _test_wait_for)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/testWaitFor', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'test_wait_for'. Expected: AbstractResource")
-        if _dependency := kwargs.pop("dependency", None):
+        if (_dependency := kwargs.pop("dependency", None)) is not None:
             if _validate_type(_dependency, AbstractResourceWithConnectionString):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["dependency"] = typing.cast(AbstractResourceWithConnectionString, _dependency)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withDependency', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'dependency'. Expected: AbstractResourceWithConnectionString")
-        if _union_dependency := kwargs.pop("union_dependency", None):
+        if (_union_dependency := kwargs.pop("union_dependency", None)) is not None:
             if _validate_type(_union_dependency, str | AbstractResourceWithConnectionString):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["dependency"] = typing.cast(str | AbstractResourceWithConnectionString, _union_dependency)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withUnionDependency', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'union_dependency'. Expected: str | AbstractResourceWithConnectionString")
-        if _endpoints := kwargs.pop("endpoints", None):
-            if _validate_type(_endpoints, typing.Iterable[str]):
+        if (_endpoints := kwargs.pop("endpoints", None)) is not None:
+            if _validate_type(_endpoints, typing.Sequence[str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["endpoints"] = typing.cast(typing.Iterable[str], _endpoints)
+                rpc_args["endpoints"] = _as_collection_argument(typing.cast(typing.Sequence[str], _endpoints), sequence=True)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEndpoints', rpc_args))
             else:
-                raise TypeError("Invalid type for option 'endpoints'. Expected: Iterable[str]")
-        if _cancellable_operation := kwargs.pop("cancellable_operation", None):
+                raise TypeError("Invalid type for option 'endpoints'. Expected: Sequence[str]")
+        if (_cancellable_operation := kwargs.pop("cancellable_operation", None)) is not None:
             if _validate_type(_cancellable_operation, typing.Callable[[CancellationToken], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["operation"] = client.register_callback(typing.cast(typing.Callable[[CancellationToken], None], _cancellable_operation))
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withCancellableOperation', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'cancellable_operation'. Expected: Callable[[CancellationToken], None]")
-        if _merge_label := kwargs.pop("merge_label", None):
+        if (_merge_label := kwargs.pop("merge_label", None)) is not None:
             if _validate_type(_merge_label, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["label"] = typing.cast(str, _merge_label)
@@ -2445,7 +2764,7 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withMergeLabelCategorized', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'merge_label'. Expected: str or (str, str)")
-        if _merge_endpoint := kwargs.pop("merge_endpoint", None):
+        if (_merge_endpoint := kwargs.pop("merge_endpoint", None)) is not None:
             if _validate_tuple_types(_merge_endpoint, (str, int)):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["endpointName"] = typing.cast(tuple[str, int], _merge_endpoint)[0]
@@ -2460,7 +2779,7 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability(capability_id, rpc_args))
             else:
                 raise TypeError("Invalid type for option 'merge_endpoint'. Expected: (str, int) or MergeEndpointParameters")
-        if _merge_logging := kwargs.pop("merge_logging", None):
+        if (_merge_logging := kwargs.pop("merge_logging", None)) is not None:
             if _validate_type(_merge_logging, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["logLevel"] = typing.cast(str, _merge_logging)
@@ -2475,7 +2794,7 @@ class _BaseResource(AbstractResource):
                 handle = self._wrap_builder(client.invoke_capability(capability_id, rpc_args))
             else:
                 raise TypeError("Invalid type for option 'merge_logging'. Expected: str or MergeLoggingParameters")
-        if _merge_route := kwargs.pop("merge_route", None):
+        if (_merge_route := kwargs.pop("merge_route", None)) is not None:
             if _validate_dict_types(_merge_route, MergeRouteParameters):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["path"] = typing.cast(MergeRouteParameters, _merge_route)["path"]
@@ -2508,7 +2827,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
     def test_with_env_callback(self, callback: typing.Callable[[TestEnvironmentContext], None]) -> typing.Self:
         """Configures environment with callback (test version)"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['callback'] = self._client.register_callback(callback)
+        rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext",))
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/testWithEnvironmentCallback',
             rpc_args,
@@ -2519,7 +2838,7 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
     def with_env_vars(self, vars: typing.Mapping[str, str]) -> typing.Self:
         """Sets environment variables"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['variables'] = vars
+        rpc_args['variables'] = _as_collection_argument(vars, sequence=False)
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables',
             rpc_args,
@@ -2528,17 +2847,17 @@ class ContainerResource(_BaseResource, AbstractResourceWithEnvironment, Abstract
         return self
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[ContainerResourceKwargs]) -> None:
-        if _test_with_env_callback := kwargs.pop("test_with_env_callback", None):
+        if (_test_with_env_callback := kwargs.pop("test_with_env_callback", None)) is not None:
             if _validate_type(_test_with_env_callback, typing.Callable[[TestEnvironmentContext], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestEnvironmentContext], None], _test_with_env_callback))
+                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestEnvironmentContext], None], _test_with_env_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext",))
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/testWithEnvironmentCallback', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'test_with_env_callback'. Expected: Callable[[TestEnvironmentContext], None]")
-        if _env_vars := kwargs.pop("env_vars", None):
+        if (_env_vars := kwargs.pop("env_vars", None)) is not None:
             if _validate_type(_env_vars, typing.Mapping[str, str]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["variables"] = typing.cast(typing.Mapping[str, str], _env_vars)
+                rpc_args["variables"] = _as_collection_argument(typing.cast(typing.Mapping[str, str], _env_vars), sequence=False)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'env_vars'. Expected: Mapping[str, str]")
@@ -2569,7 +2888,7 @@ class TestDatabaseResource(ContainerResource):
         return self
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[TestDatabaseResourceKwargs]) -> None:
-        if _data_volume := kwargs.pop("data_volume", None):
+        if (_data_volume := kwargs.pop("data_volume", None)) is not None and _data_volume is not False:
             if _validate_type(_data_volume, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["name"] = typing.cast(str, _data_volume)
@@ -2585,18 +2904,46 @@ class TestDatabaseResource(ContainerResource):
 class TestRedisResourceKwargs(ContainerResourceKwargs, total=False):
     """TestRedisResource options."""
 
+    promise_collision_resources: tuple[AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise]
+    mutable_promise_collision_resources: tuple[AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise]
     persistence: TestPersistenceMode | typing.Literal[True]
     connection_string: ReferenceExpression
     connection_string_direct: str
     redis_specific: str
     multi_param_handle_callback: typing.Callable[[TestCallbackContext, TestEnvironmentContext], None]
     data_volume: DataVolumeParameters | typing.Literal[True]
+    concrete_vault_resource: TestVaultResource
+    python_builder_callback: typing.Callable[[TestRedisResource], None]
 
 class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString):
     """TestRedisResource resource."""
 
     def __repr__(self) -> str:
         return "TestRedisResource(handle={self._handle.handle_id})"
+
+    def with_promise_collision_resources(self, resource: AbstractTestPromiseCollisionResource, resource_promise: AbstractTestPromiseCollisionResourcePromise) -> typing.Self:
+        """Configures a Redis resource with parameter-only resources whose generated names collide."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['resource'] = resource
+        rpc_args['resourcePromise'] = resource_promise
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.Python.Tests/withPromiseCollisionResources',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_mutable_promise_collision_resources(self, resource: AbstractTestMutablePromiseCollisionResource, resource_promise: AbstractTestMutablePromiseCollisionResourcePromise) -> typing.Self:
+        """Configures a Redis resource with mutable-property and parameter-only resources whose generated names collide."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['resource'] = resource
+        rpc_args['resourcePromise'] = resource_promise
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.Python.Tests/withMutablePromiseCollisionResources',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
 
     def add_test_child_database(self, name: str, *, database_name: str | None = None, **kwargs: typing.Unpack[TestDatabaseResourceKwargs]) -> TestDatabaseResource:  # type: ignore
         """Adds a child database to a test Redis resource"""
@@ -2652,14 +2999,14 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
         self._handle = self._wrap_builder(result)
         return self
 
-    def get_endpoints(self) -> typing.Iterable[str]:
+    def get_endpoints(self) -> typing.Sequence[str]:
         """Gets the endpoints"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/getEndpoints',
             rpc_args,
         )
-        return typing.cast(typing.Iterable[str], result)
+        return typing.cast(typing.Sequence[str], result)
 
     def with_connection_string_direct(self, connection_string: str) -> typing.Self:
         """Sets connection string using direct interface target"""
@@ -2707,7 +3054,7 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
     def with_multi_param_handle_callback(self, callback: typing.Callable[[TestCallbackContext, TestEnvironmentContext], None]) -> typing.Self:
         """Tests multi-param callback destructuring"""
         rpc_args: dict[str, typing.Any] = {'builder': self._handle}
-        rpc_args['callback'] = self._client.register_callback(callback)
+        rpc_args['callback'] = self._client.register_callback(callback, ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext", "Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext"))
         result = self._client.invoke_capability(
             'Aspire.Hosting.CodeGeneration.Python.Tests/withMultiParamHandleCallback',
             rpc_args,
@@ -2729,8 +3076,46 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
         self._handle = self._wrap_builder(result)
         return self
 
+    def with_concrete_vault_resource(self, resource: TestVaultResource) -> typing.Self:
+        """Configures a Redis resource with the concrete vault resource as a parameter."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['resource'] = resource
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.Python.Tests/withConcreteVaultResource',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
+    def with_python_builder_callback(self, configure: typing.Callable[[TestRedisResource], None]) -> typing.Self:
+        """Configures a test resource through a resource builder callback."""
+        rpc_args: dict[str, typing.Any] = {'builder': self._handle}
+        rpc_args['configure'] = self._client.register_callback(configure, ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource",))
+        result = self._client.invoke_capability(
+            'Aspire.Hosting.CodeGeneration.Python.Tests/withPythonBuilderCallback',
+            rpc_args,
+        )
+        self._handle = self._wrap_builder(result)
+        return self
+
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[TestRedisResourceKwargs]) -> None:
-        if _persistence := kwargs.pop("persistence", None):
+        if (_promise_collision_resources := kwargs.pop("promise_collision_resources", None)) is not None:
+            if _validate_tuple_types(_promise_collision_resources, (AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise)):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["resource"] = typing.cast(tuple[AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise], _promise_collision_resources)[0]
+                rpc_args["resourcePromise"] = typing.cast(tuple[AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise], _promise_collision_resources)[1]
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withPromiseCollisionResources', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'promise_collision_resources'. Expected: (AbstractTestPromiseCollisionResource, AbstractTestPromiseCollisionResourcePromise)")
+        if (_mutable_promise_collision_resources := kwargs.pop("mutable_promise_collision_resources", None)) is not None:
+            if _validate_tuple_types(_mutable_promise_collision_resources, (AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise)):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["resource"] = typing.cast(tuple[AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise], _mutable_promise_collision_resources)[0]
+                rpc_args["resourcePromise"] = typing.cast(tuple[AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise], _mutable_promise_collision_resources)[1]
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withMutablePromiseCollisionResources', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'mutable_promise_collision_resources'. Expected: (AbstractTestMutablePromiseCollisionResource, AbstractTestMutablePromiseCollisionResourcePromise)")
+        if (_persistence := kwargs.pop("persistence", None)) is not None and _persistence is not False:
             if _validate_type(_persistence, TestPersistenceMode):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["mode"] = typing.cast(TestPersistenceMode, _persistence)
@@ -2740,35 +3125,35 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withPersistence', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'persistence'. Expected: TestPersistenceMode or Literal[True]")
-        if _connection_string := kwargs.pop("connection_string", None):
+        if (_connection_string := kwargs.pop("connection_string", None)) is not None:
             if _validate_type(_connection_string, ReferenceExpression):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["connectionString"] = typing.cast(ReferenceExpression, _connection_string)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConnectionString', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'connection_string'. Expected: ReferenceExpression")
-        if _connection_string_direct := kwargs.pop("connection_string_direct", None):
+        if (_connection_string_direct := kwargs.pop("connection_string_direct", None)) is not None:
             if _validate_type(_connection_string_direct, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["connectionString"] = typing.cast(str, _connection_string_direct)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConnectionStringDirect', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'connection_string_direct'. Expected: str")
-        if _redis_specific := kwargs.pop("redis_specific", None):
+        if (_redis_specific := kwargs.pop("redis_specific", None)) is not None:
             if _validate_type(_redis_specific, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["option"] = typing.cast(str, _redis_specific)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withRedisSpecific', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'redis_specific'. Expected: str")
-        if _multi_param_handle_callback := kwargs.pop("multi_param_handle_callback", None):
+        if (_multi_param_handle_callback := kwargs.pop("multi_param_handle_callback", None)) is not None:
             if _validate_type(_multi_param_handle_callback, typing.Callable[[TestCallbackContext, TestEnvironmentContext], None]):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
-                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestCallbackContext, TestEnvironmentContext], None], _multi_param_handle_callback))
+                rpc_args["callback"] = client.register_callback(typing.cast(typing.Callable[[TestCallbackContext, TestEnvironmentContext], None], _multi_param_handle_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext", "Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext"))
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withMultiParamHandleCallback', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'multi_param_handle_callback'. Expected: Callable[[TestCallbackContext, TestEnvironmentContext], None]")
-        if _data_volume := kwargs.pop("data_volume", None):
+        if (_data_volume := kwargs.pop("data_volume", None)) is not None and _data_volume is not False:
             if _validate_dict_types(_data_volume, DataVolumeParameters):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["name"] = typing.cast(DataVolumeParameters, _data_volume).get("name")
@@ -2779,6 +3164,20 @@ class TestRedisResource(ContainerResource, AbstractResourceWithConnectionString)
                 handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withDataVolume', rpc_args))
             else:
                 raise TypeError("Invalid type for option 'data_volume'. Expected: DataVolumeParameters or Literal[True]")
+        if (_concrete_vault_resource := kwargs.pop("concrete_vault_resource", None)) is not None:
+            if _validate_type(_concrete_vault_resource, TestVaultResource):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["resource"] = typing.cast(TestVaultResource, _concrete_vault_resource)
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withConcreteVaultResource', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'concrete_vault_resource'. Expected: TestVaultResource")
+        if (_python_builder_callback := kwargs.pop("python_builder_callback", None)) is not None:
+            if _validate_type(_python_builder_callback, typing.Callable[[TestRedisResource], None]):
+                rpc_args: dict[str, typing.Any] = {"builder": handle}
+                rpc_args["configure"] = client.register_callback(typing.cast(typing.Callable[[TestRedisResource], None], _python_builder_callback), ("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource",))
+                handle = self._wrap_builder(client.invoke_capability('Aspire.Hosting.CodeGeneration.Python.Tests/withPythonBuilderCallback', rpc_args))
+            else:
+                raise TypeError("Invalid type for option 'python_builder_callback'. Expected: Callable[[TestRedisResource], None]")
         super().__init__(handle, client, **kwargs)
 
 
@@ -2805,7 +3204,7 @@ class TestVaultResource(ContainerResource, AbstractTestVaultResource):
         return self
 
     def __init__(self, handle: Handle, client: AspireClient, **kwargs: typing.Unpack[TestVaultResourceKwargs]) -> None:
-        if _vault_direct := kwargs.pop("vault_direct", None):
+        if (_vault_direct := kwargs.pop("vault_direct", None)) is not None:
             if _validate_type(_vault_direct, str):
                 rpc_args: dict[str, typing.Any] = {"builder": handle}
                 rpc_args["option"] = typing.cast(str, _vault_direct)
@@ -2813,6 +3212,19 @@ class TestVaultResource(ContainerResource, AbstractTestVaultResource):
             else:
                 raise TypeError("Invalid type for option 'vault_direct'. Expected: str")
         super().__init__(handle, client, **kwargs)
+
+
+# ============================================================================
+# Entry Point Functions
+# ============================================================================
+
+def get_static_nullable_string(client: AspireClient) -> str | None:
+    rpc_args: dict[str, typing.Any] = {}
+    result = client.invoke_capability(
+        'Aspire.Hosting.CodeGeneration.Python.Tests/getStaticNullableStringAsync',
+        rpc_args
+    )
+    return result
 
 
 # ============================================================================
@@ -2845,7 +3257,7 @@ def _get_client(*, debug: bool, heartbeat_interval: int | None) -> AspireClient:
 
 def create_builder(
     *,
-    args: typing.Iterable[str] | None = None,
+    args: typing.Sequence[str] | None = None,
     project_directory: str | None = None,
     app_host_file_path: str | None = None,
     container_registry_override: str | None = None,
@@ -2862,7 +3274,7 @@ def create_builder(
     This is the entry point for building Aspire applications.
 
     Args:
-        args (Iterable[str]): Command-line arguments to pass to the AppHost. By default, this will be set to any additional arguments
+        args (Sequence[str]): Command-line arguments to pass to the AppHost. By default, this will be set to any additional arguments
             passed to the Aspire command line (arguments specified after '--'). Specifying them here will override that default.
         project_directory (str): The directory containing the AppHost project file. By default, this will  use the ASPIRE_PROJECT_DIRECTORY
             environment variable if set, otherwise it will use the current working directory.
@@ -2888,31 +3300,31 @@ def create_builder(
     client = _get_client(debug=is_debug, heartbeat_interval=heartbeat_interval)
 
     # Default args and project_directory if not provided
-    effective_options = options or CreateBuilderOptions()
+    effective_options: CreateBuilderOptions = options or {}
     if args is not None:
-        effective_options['Args'] = args
-    elif not effective_options.get('Args'):
-        effective_options['Args'] = sys.argv[1:]
+        effective_options['args'] = args
+    elif not effective_options.get('args'):
+        effective_options['args'] = sys.argv[1:]
     if project_directory is not None:
-        effective_options['ProjectDirectory'] = project_directory
-    elif not effective_options.get('ProjectDirectory'):
-        effective_options['ProjectDirectory'] = os.environ.get('ASPIRE_PROJECT_DIRECTORY', os.getcwd())
+        effective_options['projectDirectory'] = project_directory
+    elif not effective_options.get('projectDirectory'):
+        effective_options['projectDirectory'] = os.environ.get('ASPIRE_PROJECT_DIRECTORY', os.getcwd())
     if app_host_file_path is not None:
-        effective_options['AppHostFilePath'] = app_host_file_path
-    elif not effective_options.get('AppHostFilePath'):
+        effective_options['appHostFilePath'] = app_host_file_path
+    elif not effective_options.get('appHostFilePath'):
         app_host_file_path = os.environ.get('ASPIRE_APPHOST_FILEPATH')
         if app_host_file_path:
-            effective_options['AppHostFilePath'] = app_host_file_path
+            effective_options['appHostFilePath'] = app_host_file_path
     if container_registry_override is not None:
-        effective_options['ContainerRegistryOverride'] = container_registry_override
+        effective_options['containerRegistryOverride'] = container_registry_override
     if disable_dashboard is not None:
-        effective_options['DisableDashboard'] = disable_dashboard
+        effective_options['disableDashboard'] = disable_dashboard
     if dashboard_application_name is not None:
-        effective_options['DashboardApplicationName'] = dashboard_application_name
+        effective_options['dashboardApplicationName'] = dashboard_application_name
     if allow_unsecured_transport is not None:
-        effective_options['AllowUnsecuredTransport'] = allow_unsecured_transport
+        effective_options['allowUnsecuredTransport'] = allow_unsecured_transport
     if enable_resource_logging is not None:
-        effective_options['EnableResourceLogging'] = enable_resource_logging
+        effective_options['enableResourceLogging'] = enable_resource_logging
 
     return DistributedApplicationBuilder(client, effective_options)
 
@@ -2931,6 +3343,7 @@ _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Host
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext", TestEnvironmentContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext", TestMutableCollectionContext)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext", TestResourceContext)
+_register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext", TestReturnValueContext)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.Resource", _BaseResource)
 _register_handle_wrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource", ContainerResource)
 _register_handle_wrapper("Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestDatabaseResource", TestDatabaseResource)

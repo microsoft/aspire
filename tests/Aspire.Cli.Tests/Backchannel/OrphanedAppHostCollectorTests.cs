@@ -3,12 +3,13 @@
 
 using System.Diagnostics;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Tests.TestServices;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Cli.Tests.Backchannel;
 
-public class OrphanedAppHostCollectorTests
+public class OrphanedAppHostCollectorTests(ITestOutputHelper outputHelper)
 {
     [Fact]
     public void IsOrphaned_NoAppHostInfo_ReturnsFalse()
@@ -203,10 +204,10 @@ public class OrphanedAppHostCollectorTests
 
             var orphanSocket = CreateSocketFile(tempDir, "orphan.sock");
             var liveSocket = CreateSocketFile(tempDir, "live.sock");
-            monitor.AddConnection("orphan-hash", orphanSocket, CreateConnection(orphanSocket, appHostPid: 4242, orphaned: true));
-            monitor.AddConnection("live-hash", liveSocket, CreateConnection(liveSocket, appHostPid: 4343, orphaned: false));
+            monitor.AddConnection(orphanSocket, CreateConnection(orphanSocket, appHostPid: 4242, orphaned: true));
+            monitor.AddConnection(liveSocket, CreateConnection(liveSocket, appHostPid: 4343, orphaned: false));
 
-            var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+            var collector = CreateCollector(monitor, stopper);
 
             var collected = await collector.CollectAsync(CancellationToken.None);
 
@@ -233,9 +234,9 @@ public class OrphanedAppHostCollectorTests
             var stopper = new TestAppHostStopper { DefaultResult = true };
 
             var socketPath = CreateSocketFile(tempDir, "orphan.sock");
-            monitor.AddConnection("orphan-hash", socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
+            monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
 
-            var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+            var collector = CreateCollector(monitor, stopper);
 
             var collected = await collector.CollectAsync(CancellationToken.None);
 
@@ -249,6 +250,27 @@ public class OrphanedAppHostCollectorTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CollectAsync_RetainsLogFileOnlyWhenOrphanIsStopped(bool stopped)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        var stopper = new TestAppHostStopper { DefaultResult = stopped };
+        var socketPath = CreateSocketFile(workspace.WorkspaceRoot, "orphan.sock");
+        monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
+        using var fileLoggerProvider = new FileLoggerProvider(
+            Path.Combine(workspace.Path, "cli.log"), logsDirectory: null, new TestStartupErrorWriter(), isAutomaticLog: true);
+        fileLoggerProvider.MayDiscardLogOnSuccess = true;
+        var collector = new OrphanedAppHostCollector(monitor, stopper, fileLoggerProvider, NullLogger<OrphanedAppHostCollector>.Instance);
+
+        await collector.CollectAsync(CancellationToken.None);
+
+        Program.FinalizeCliLog(fileLoggerProvider, discardRequested: true, CancellationToken.None);
+        Assert.Equal(stopped, File.Exists(fileLoggerProvider.LogFilePath));
+    }
+
     [Fact]
     public async Task CollectAsync_FailedStop_DoesNotDeleteSocketOrCount()
     {
@@ -259,9 +281,9 @@ public class OrphanedAppHostCollectorTests
             var stopper = new TestAppHostStopper { DefaultResult = false };
 
             var socketPath = CreateSocketFile(tempDir, "orphan.sock");
-            monitor.AddConnection("orphan-hash", socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
+            monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
 
-            var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+            var collector = CreateCollector(monitor, stopper);
 
             var collected = await collector.CollectAsync(CancellationToken.None);
 
@@ -285,15 +307,15 @@ public class OrphanedAppHostCollectorTests
 
             var throwingSocket = CreateSocketFile(tempDir, "throwing.sock");
             var okSocket = CreateSocketFile(tempDir, "ok.sock");
-            monitor.AddConnection("throwing-hash", throwingSocket, CreateConnection(throwingSocket, appHostPid: 1, orphaned: true));
-            monitor.AddConnection("ok-hash", okSocket, CreateConnection(okSocket, appHostPid: 2, orphaned: true));
+            monitor.AddConnection(throwingSocket, CreateConnection(throwingSocket, appHostPid: 1, orphaned: true));
+            monitor.AddConnection(okSocket, CreateConnection(okSocket, appHostPid: 2, orphaned: true));
 
             var stopper = new TestAppHostStopper
             {
                 ThrowSelector = info => info?.ProcessId == 1 ? new InvalidOperationException("boom") : null,
             };
 
-            var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+            var collector = CreateCollector(monitor, stopper);
 
             var collected = await collector.CollectAsync(CancellationToken.None);
 
@@ -315,9 +337,9 @@ public class OrphanedAppHostCollectorTests
         var stopper = new TestAppHostStopper();
 
         const string socketPath = "/tmp/aspire-orphan-tests-live.sock";
-        monitor.AddConnection("live-hash", socketPath, CreateConnection(socketPath, appHostPid: 4343, orphaned: false));
+        monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4343, orphaned: false));
 
-        var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+        var collector = CreateCollector(monitor, stopper);
 
         var collected = await collector.CollectAsync(CancellationToken.None);
 
@@ -338,9 +360,9 @@ public class OrphanedAppHostCollectorTests
         var stopper = new TestAppHostStopper();
 
         const string socketPath = "/tmp/aspire-orphan-tests-scan-throw.sock";
-        monitor.AddConnection("orphan-hash", socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
+        monitor.AddConnection(socketPath, CreateConnection(socketPath, appHostPid: 4242, orphaned: true));
 
-        var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+        var collector = CreateCollector(monitor, stopper);
 
         var collected = await collector.CollectAsync(CancellationToken.None);
 
@@ -358,11 +380,14 @@ public class OrphanedAppHostCollectorTests
         };
         var stopper = new TestAppHostStopper();
 
-        var collector = new OrphanedAppHostCollector(monitor, stopper, NullLogger<OrphanedAppHostCollector>.Instance);
+        var collector = CreateCollector(monitor, stopper);
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => collector.CollectAsync(CancellationToken.None));
         Assert.Empty(stopper.StopRequests);
     }
+
+    private static OrphanedAppHostCollector CreateCollector(TestAuxiliaryBackchannelMonitor monitor, TestAppHostStopper stopper)
+        => new(monitor, stopper, FileLoggerProvider.CreateDisabled("unused.log"), NullLogger<OrphanedAppHostCollector>.Instance);
 
     private static string CreateSocketFile(DirectoryInfo directory, string name)
     {

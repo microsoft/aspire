@@ -1,0 +1,14 @@
+﻿{
+  "extraKnownMarketplaces": {
+    "team": {
+      "source": {
+        "source": "github",
+        "repo": "example/selected"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "deployment@team": true
+  }
+}

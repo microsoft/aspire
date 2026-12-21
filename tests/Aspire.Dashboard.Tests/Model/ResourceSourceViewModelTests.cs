@@ -74,6 +74,43 @@ public sealed class ResourceSourceViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData("user-secrets", "User secrets")]
+    [InlineData("configuration-file", "Configuration file")]
+    [InlineData("other-configuration-provider", "Other configuration provider")]
+    [InlineData("appsettings.json", "appsettings.json")]
+    [InlineData(null, null)]
+    public void ResourceSourceViewModel_Parameter_UsesValueSourceInsteadOfConfigurationKey(string? valueSource, string? expectedValue)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.Source] = new ResourcePropertyViewModel(KnownProperties.Resource.Source, Value.ForString("Parameters:api-key"), false, null, 0, displayName: null, isHighlighted: false)
+        };
+        if (valueSource is not null)
+        {
+            properties[KnownProperties.Parameter.ValueSource] = new ResourcePropertyViewModel(KnownProperties.Parameter.ValueSource, Value.ForString(valueSource), false, null, 0, displayName: null, isHighlighted: true);
+        }
+
+        var resource = ModelTestHelpers.CreateResource(
+            resourceType: KnownResourceTypes.Parameter,
+            properties: properties);
+
+        var actual = ResourceSourceViewModel.GetSourceViewModel(resource);
+
+        if (expectedValue is null)
+        {
+            Assert.Null(actual);
+        }
+        else
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(expectedValue, actual.Value);
+            Assert.Equal(expectedValue, actual.Tooltip);
+            Assert.Equal(KnownProperties.Parameter.ValueSource, actual.Property.Name);
+            Assert.Null(actual.ContentAfterValue);
+        }
+    }
+
     public static TheoryData<TestData, ExpectedData?> ResourceSourceViewModel_ReturnsCorrectValue_TestData()
     {
         var data = new TheoryData<TestData, ExpectedData?>();
@@ -174,6 +211,18 @@ public sealed class ResourceSourceViewModelTests
                 ContentAfterValue: null,
                 ValueToVisualize: "source-value",
                 Tooltip: "source-value"));
+
+        // Explicitly empty source suppresses inferred source metadata.
+        data.Add(new TestData(
+                ResourceType: "Project",
+                ExecutablePath: "path/to/executable",
+                ExecutableArguments: ["arg1"],
+                AppArgs: ["arg1"],
+                AppArgsSensitivity: [false],
+                ProjectPath: "path/to/project",
+                ContainerImage: null,
+                SourceProperty: string.Empty),
+            null);
 
         // Executable path without arguments
         data.Add(new TestData(

@@ -11,6 +11,41 @@ namespace Aspire.Cli.Tests.Projects;
 
 public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData("", "Aspire.Hosting.AppHost", false, true)]
+    [InlineData("", "aspire.hosting.apphost", true, true)]
+    [InlineData("false", "Aspire.Hosting.AppHost", false, false)]
+    [InlineData("false", "Aspire.Hosting.AppHost", true, false)]
+    [InlineData("", "Aspire.Hosting", false, false)]
+    [InlineData("true", "Aspire.Hosting.AppHost", false, true)]
+    public async Task GetAppHostInfoAsync_RecognizesUnrestoredPackageAppHosts(string hostProperty, string packageId, bool centralVersion, bool expectedHost)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = CreateProjectFile(workspace);
+        var runner = new TestDotNetCliRunner
+        {
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (0, JsonDocument.Parse($$"""
+                {
+                  "Properties": { "IsAspireHost": "{{hostProperty}}" },
+                  "Items": {
+                    "PackageReference": [
+                      { "Identity": "{{packageId}}", "Version": {{(centralVersion ? "null" : "\"17.0.0-preview.1\"")}} }
+                    ],
+                    "PackageVersion": [
+                      { "Identity": "{{packageId}}", "Version": "17.0.0-preview.1" }
+                    ]
+                  }
+                }
+                """)),
+        };
+        var resolver = new AppHostInfoResolver(runner, new NullAppHostInfoDiskCache());
+
+        var info = await resolver.GetAppHostInfoAsync(projectFile, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(expectedHost, info.IsAspireHost);
+        Assert.Equal(expectedHost ? "17.0.0-preview.1" : null, info.AspireHostingVersion);
+    }
+
     [Fact]
     public async Task GetAppHostInfoAsync_UsesDiskCacheWhenPresent()
     {
@@ -81,15 +116,19 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var projectFile = CreateProjectFile(workspace);
+        var sdkDiagnostic = "A compatible .NET SDK was not found.\nRequested SDK version: 99.0.100\n" + new string('x', 3000);
         var msbuildCalls = 0;
         var runner = new TestDotNetCliRunner
         {
+            ProjectEvaluationFailureStandardError = sdkDiagnostic,
             GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) =>
             {
                 msbuildCalls++;
-                return msbuildCalls == 1
-                    ? (1, null)
-                    : (0, CreateAppHostInfoJson());
+                if (msbuildCalls == 1)
+                {
+                    return (1, null);
+                }
+                return (0, CreateAppHostInfoJson());
             },
         };
         var resolver = new AppHostInfoResolver(runner, new NullAppHostInfoDiskCache());
@@ -98,8 +137,32 @@ public sealed class AppHostInfoResolverTests(ITestOutputHelper outputHelper)
         var succeeded = await resolver.GetAppHostInfoAsync(projectFile, CancellationToken.None).DefaultTimeout();
 
         Assert.Equal(1, failed.ExitCode);
+        Assert.Equal(sdkDiagnostic[..2048] + "…", failed.EvaluationDiagnostic);
         Assert.True(succeeded.IsAspireHost);
+        Assert.Null(succeeded.EvaluationDiagnostic);
         Assert.Equal(2, msbuildCalls);
+    }
+
+    [Fact]
+    public async Task GetAppHostInfoAsync_IncludesAllMsBuildErrorsAndSkipsWarnings()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var projectFile = CreateProjectFile(workspace);
+        const string warning = "AppHost.csproj(1,1): warning CS8618: Property 'Name': error state may be null";
+        const string firstError = "AppHost.csproj : error MSB4019: The imported project was not found.";
+        const string secondError = "AppHost.csproj : error : SDK resolver returned null.";
+        const string standardError = $"{warning}\n{firstError}\n{secondError}\nBuild failed.";
+        var runner = new TestDotNetCliRunner
+        {
+            ProjectEvaluationFailureStandardError = standardError,
+            GetProjectItemsAndPropertiesAsyncCallback = (_, _, _, _, _) => (1, null),
+        };
+        var resolver = new AppHostInfoResolver(runner, new NullAppHostInfoDiskCache());
+
+        var info = await resolver.GetAppHostInfoAsync(projectFile, CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(1, info.ExitCode);
+        Assert.Equal($"{firstError}{Environment.NewLine}{secondError}", info.EvaluationDiagnostic);
     }
 
     [Fact]

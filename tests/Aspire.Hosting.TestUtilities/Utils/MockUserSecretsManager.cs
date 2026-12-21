@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREUSERSECRETS001
-
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 
@@ -20,6 +18,8 @@ internal sealed class MockUserSecretsManager : IUserSecretsManager
     }
 
     public Dictionary<string, string> Secrets { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Exception? SaveStateException { get; set; }
 
     public bool IsAvailable => _isAvailable;
 
@@ -50,6 +50,6 @@ internal sealed class MockUserSecretsManager : IUserSecretsManager
 
     public Task SaveStateAsync(JsonObject state, CancellationToken cancellationToken = default)
     {
-        return Task.CompletedTask;
+        return SaveStateException is null ? Task.CompletedTask : Task.FromException(SaveStateException);
     }
 }

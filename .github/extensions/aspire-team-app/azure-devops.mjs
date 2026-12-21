@@ -4,14 +4,13 @@
 // owned by Azure CLI (`az login`) or AZURE_DEVOPS_EXT_PAT and is never persisted here.
 
 import { Buffer } from "node:buffer";
-import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import { win32 } from "node:path";
-import { promisify } from "node:util";
 
 import { dayMs } from "./constants.mjs";
+import { createCliRunner } from "./cli.mjs";
 
-const execFileAsync = promisify(execFile);
+const runAzExecutable = createCliRunner("az", "Azure CLI");
 const DEFAULT_BRANCH = "refs/heads/main";
 const RECENT_BUILD_LIMIT = 50;
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -659,10 +658,11 @@ async function executeAzureCli(args, suffixArgs) {
   try {
     const command = await resolveAzureCliCommand();
     const commandArgs = [...command.prefixArgs, ...args, ...suffixArgs];
-    const { stdout } = await execFileAsync(
+    const { stdout } = await runAzExecutable(
       command.path,
       commandArgs,
       {
+        env: azureCliEnvironment(),
         timeout: COMMAND_TIMEOUT_MS,
         maxBuffer: COMMAND_MAX_BUFFER,
         windowsHide: true,
@@ -673,6 +673,19 @@ async function executeAzureCli(args, suffixArgs) {
   } catch (error) {
     throw classifyCommandError(error);
   }
+}
+
+export function azureCliEnvironment(environment = process.env) {
+  const env = { ...environment };
+  // Copilot sets this for agent correlation, but MSAL Runtime forwards it as AAD's
+  // client_session parameter and rejects otherwise valid Azure CLI token requests.
+  // https://github.com/ianphil/chamber/issues/419
+  delete env.COPILOT_AGENT_SESSION_ID;
+  // Use only installed extensions: dynamic installation can block a read-only refresh
+  // while Azure CLI tries to download packages or prompt for confirmation.
+  // https://learn.microsoft.com/cli/azure/azure-cli-extensions-overview#install-extensions-automatically
+  env.AZURE_EXTENSION_USE_DYNAMIC_INSTALL = "no";
+  return env;
 }
 
 export async function resolveAzureCliCommand({
@@ -738,17 +751,25 @@ async function invokeAz(runAz, args) {
   }
 }
 
-function classifyCommandError(error) {
+export function classifyCommandError(error) {
+  if (error?.code === "az_cli_missing" || error?.code === "az_cli_lookup_failed") {
+    return new AzureDevOpsError(error.code, error.message);
+  }
   if (error?.code === "ENOENT") {
     return new AzureDevOpsError("az_cli_missing", "Azure CLI is not installed or is not available on PATH.");
   }
   if (error?.code === "AZ_CLI_BATCH_ONLY") {
     return new AzureDevOpsError("az_cli_unsupported", "This Azure CLI installation does not expose a safe executable entry point.");
   }
+  // Node's execFile reports a timeout as a killed process with no error code;
+  // its message only says "Command failed" and otherwise hides the actual cause.
+  if (error?.killed && error?.signal === "SIGTERM" && error?.code == null) {
+    return new AzureDevOpsError("azdo_timeout", "The Azure DevOps query timed out.");
+  }
 
   const detail = compactDetail([error?.stderr, error?.stdout, error?.message].filter(Boolean).join("\n"));
-  if (/azure-devops extension|az extension add --name azure-devops|pipelines.*misspelled/i.test(detail)) {
-    return new AzureDevOpsError("azdo_extension_missing", "The Azure CLI azure-devops extension is not installed.");
+  if (/azure-devops extension|az extension add --name azure-devops|(?:devops|pipelines|repos).*misspelled/i.test(detail)) {
+    return new AzureDevOpsError("azdo_extension_missing", "The Azure CLI azure-devops extension is not installed. Run az extension add --name azure-devops.");
   }
   if (/az login|not logged|authentication|TF400813|401\b/i.test(detail)) {
     return new AzureDevOpsError("azdo_auth_required", "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT.");

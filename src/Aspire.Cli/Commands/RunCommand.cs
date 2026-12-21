@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Certificates;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
@@ -16,6 +17,7 @@ using Aspire.Cli.Processes;
 using Aspire.Cli.Profiling;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Secrets;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
@@ -74,8 +76,12 @@ internal sealed class RunCommand : BaseCommand
     private readonly ProfilingTelemetry _profilingTelemetry;
     private readonly ProfileCaptureState _profileCaptureState;
     private readonly TimeProvider _timeProvider;
+    private readonly AspireSecretsStoreResolver _aspireSecretsStoreResolver;
+    private readonly ConsoleCancellationManager _cancellationManager;
     private bool _isDetachMode;
     private const int MaxDisplayedAppHostStartupOutputLines = 80;
+    // Match BackchannelLoggerProvider's 1,000-entry replay buffer.
+    private const int MaxRememberedAppHostLogSequenceNumbers = 1000;
 
     private static readonly TimeSpan s_appHostStartupCancellationTimeout = TimeSpan.FromSeconds(5);
 
@@ -100,9 +106,14 @@ internal sealed class RunCommand : BaseCommand
     // error. Keep guest AppHost startup waits alive briefly so those failures are reported instead of hidden.
     private static readonly TimeSpan s_startupFailureObservationWindow = TimeSpan.FromSeconds(2);
 
+    // A wedged extension must degrade to legacy output instead of stalling AppHost log capture.
+    private static readonly TimeSpan s_structuredLogSupportProbeTimeout = TimeSpan.FromSeconds(2);
+
     protected override bool UpdateNotificationsEnabled => !_isDetachMode;
 
     protected override TimeSpan GracefulShutdownBudget => s_gracefulShutdownBudget;
+
+    protected override string CancellationMessage => InteractionServiceStrings.StoppingAspire;
 
     internal override void PrepareForExecution(ParseResult parseResult)
     {
@@ -134,6 +145,7 @@ internal sealed class RunCommand : BaseCommand
         ProfilingTelemetry profilingTelemetry,
         ProfileCaptureState profileCaptureState,
         TimeProvider timeProvider,
+        AspireSecretsStoreResolver aspireSecretsStoreResolver,
         CommonCommandServices services)
         : base("run", RunCommandStrings.Description, services)
     {
@@ -151,6 +163,8 @@ internal sealed class RunCommand : BaseCommand
         _profilingTelemetry = profilingTelemetry;
         _profileCaptureState = profileCaptureState;
         _timeProvider = timeProvider;
+        _aspireSecretsStoreResolver = aspireSecretsStoreResolver;
+        _cancellationManager = services.CancellationManager;
 
         Options.Add(s_detachOption);
         Options.Add(s_noBuildOption);
@@ -165,6 +179,7 @@ internal sealed class RunCommand : BaseCommand
         var detach = parseResult.GetValue(s_detachOption);
         var noBuild = parseResult.GetValue(s_noBuildOption);
         var format = parseResult.GetValue(AppHostLauncher.s_formatOption);
+        var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
         var isExtensionHost = ExtensionHelper.IsExtensionHost(InteractionService, out _, out _);
         var captureProfile = parseResult.GetValue(RootCommand.CaptureProfileOption);
         var captureProfileDelay = TimeSpan.FromSeconds(parseResult.GetValue(RootCommand.CaptureProfileDelayOption));
@@ -180,7 +195,6 @@ internal sealed class RunCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.FormatRequiresDetach);
         }
 
-        // Validate that --no-build is not used when watch mode would be enabled.
         // The extension terminal path enables watch mode by delegating to VS Code
         // before an Aspire debug session exists. Once VS Code starts the session,
         // the child CLI has ASPIRE_EXTENSION_DEBUG_SESSION_ID and can honor
@@ -188,10 +202,16 @@ internal sealed class RunCommand : BaseCommand
         var extensionTerminalRunWithoutDebugSession = isExtensionHost
             && !startDebugSession
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId]);
-        var watchModeEnabled = _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false) || extensionTerminalRunWithoutDebugSession;
-        if (noBuild && watchModeEnabled)
+        if (noBuild && extensionTerminalRunWithoutDebugSession)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedWithWatchMode);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, RunCommandStrings.NoBuildNotSupportedInExtensionTerminal);
+        }
+
+        // --no-build means the AppHost was already built (for example by the dotnet run hook), and
+        // dotnet watch would rebuild it, so --no-build takes precedence over the watch default.
+        if (noBuild && _features.IsFeatureEnabled(KnownFeatures.DefaultWatchEnabled, defaultValue: false))
+        {
+            _logger.LogInformation("Watch mode is disabled because --no-build was specified.");
         }
 
         if (!AppHostStartupTimeout.TryGetTimeoutSeconds(_configuration, InteractionService, out var timeoutSeconds))
@@ -230,10 +250,12 @@ internal sealed class RunCommand : BaseCommand
                 new DebugSessionOptions
                 {
                     Command = "run",
-                    Args = [.. debugSessionArguments.Tokens]
+                    Args = [.. debugSessionArguments.Tokens],
+                    AppHostSelectionOrigin = passedAppHostProjectFile is not null
+                        ? DebugSessionOptions.ExplicitCliAppHostSelectionOrigin
+                        : DebugSessionOptions.DefaultDiscoveryAppHostSelectionOrigin
                 });
             _profileCaptureState.MarkTransferred();
-
             return CommandResult.Success();
         }
 
@@ -242,13 +264,40 @@ internal sealed class RunCommand : BaseCommand
         LauncherLivenessMonitor? launcherMonitor = null;
         Task<int>? runTask = null;
         CancellationTokenSource? runCts = null;
+        CancellationTokenRegistration runCancellationRegistration = default;
+        var cancellationRequested = false;
+        var profileStopRequested = false;
+        TimeSpan? completedCancellationCleanupTimeout = null;
+
+        async Task DrainCancelledRunAsync()
+        {
+            if ((cancellationRequested || cancellationToken.IsCancellationRequested) &&
+                runCts is not null &&
+                runTask is { IsCompleted: false })
+            {
+                // BaseCommand owns the manager's process-wide shutdown deadline.
+                // Direct callers with an unrelated token still need a local bound.
+                var cleanupTimeout = _cancellationManager.IsCancellationRequested
+                    ? Timeout.InfiniteTimeSpan
+                    : s_appHostStartupCancellationTimeout;
+                // Do not repeat a completed bounded wait, but allow a later manager stop
+                // to upgrade it to the manager-owned drain.
+                if (completedCancellationCleanupTimeout == cleanupTimeout)
+                {
+                    return;
+                }
+
+                await CancelAppHostRunAsync(runCts, runTask, cleanupTimeout, CancellationToken.None).ConfigureAwait(false);
+                completedCancellationCleanupTimeout = cleanupTimeout;
+            }
+        }
 
         try
         {
             // Start a reported telemetry activity for the app host run early so that
             // all failure paths (project not found, incompatible version, etc.) are captured.
             runActivity = Telemetry.StartReportedActivity(name: TelemetryConstants.Activities.RunAppHost);
-            runActivity?.SetTag(TelemetryConstants.Tags.AppHostDetached, _configuration.GetBool(KnownConfigNames.CliRunDetached) is true);
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.AppHostDetached, _configuration.GetBool(KnownConfigNames.CliRunDetached) is true);
 
             using var activity = _profilingTelemetry.StartRunCommand();
 
@@ -269,22 +318,32 @@ internal sealed class RunCommand : BaseCommand
 
             if (effectiveAppHostFile is null)
             {
-                runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "project_not_found");
+                Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "project_not_found");
                 return CommandResult.Failure(CliExitCodes.FailedToFindProject);
             }
 
-            var isolated = AppHostLauncher.ResolveIsolated(parseResult);
-            runActivity?.SetTag(TelemetryConstants.Tags.AppHostIsolated, isolated);
+            var isolated = AppHostLauncher.ResolveIsolated(
+                parseResult,
+                effectiveAppHostFile,
+                _features);
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.AppHostIsolated, isolated);
 
             // Resolve the language for this file and get the appropriate handler
             var project = _projectFactory.TryGetProject(effectiveAppHostFile);
             if (project is null)
             {
-                runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "project_not_found");
+                Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "project_not_found");
                 return CommandResult.Failure(CliExitCodes.FailedToFindProject, "Unrecognized app host type.");
             }
 
-            runActivity?.SetTag(TelemetryConstants.Tags.AppHostLanguage, project.LanguageId);
+            if (AppHostLauncher.GetLaunchProfileValidationError(project, launchProfile) is { } launchProfileError)
+            {
+                return CommandResult.Failure(
+                    CliExitCodes.InvalidCommand,
+                    launchProfileError);
+            }
+
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.AppHostLanguage, project.LanguageId);
 
             // Check for running instance — even if we fail to stop we won't
             // block the apphost starting to make sure we don't ever break flow.
@@ -299,7 +358,7 @@ internal sealed class RunCommand : BaseCommand
             // If in isolated mode and a running instance was stopped, warn the user
             if (isolated && runningInstanceResult == RunningInstanceResult.InstanceStopped)
             {
-                InteractionService.DisplayMessage(KnownEmojis.Warning, RunCommandStrings.IsolatedModeRunningInstanceWarning);
+                InteractionService.DisplayWarning(RunCommandStrings.IsolatedModeRunningInstanceWarning);
             }
 
             // The completion sources are the contract between RunCommand and IAppHostProject
@@ -317,6 +376,7 @@ internal sealed class RunCommand : BaseCommand
                 WaitForDebugger = waitForDebugger,
                 Isolated = isolated,
                 StartDebugSession = startDebugSession,
+                LaunchProfile = launchProfile,
                 EnvironmentVariables = new Dictionary<string, string>(),
                 UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
@@ -328,11 +388,15 @@ internal sealed class RunCommand : BaseCommand
             {
                 ProfileCaptureEnvironment.AddCurrentToEnvironment(context.EnvironmentVariables);
             }
+            // Launch profiles can still change the environment in RunAsync. Pass the identity, not an
+            // environment-specific file, so Hosting selects secrets after the final environment is known.
+            context.EnvironmentVariables[KnownConfigNames.AspireUserSecretsId] =
+                await _aspireSecretsStoreResolver.ResolveAppHostIdAsync(effectiveAppHostFile, project, cancellationToken);
 
             // Start the project run as a pending task - we'll handle UX while it runs
             var startupTimeout = TimeSpan.FromSeconds(timeoutSeconds);
-            var startupStartTimestamp = _timeProvider.GetTimestamp();
-            runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            runCts = new CancellationTokenSource();
+            runCancellationRegistration = cancellationToken.Register(runCts.Cancel);
 
             // When this is a detached child, watch the foreground launcher during startup. If the launcher
             // is killed before the app is ready, cancel the run so the AppHost tree is torn down instead of leaking.
@@ -361,29 +425,39 @@ internal sealed class RunCommand : BaseCommand
             bool buildSuccess;
             using (var waitForBuildActivity = _profilingTelemetry.StartRunAppHostWaitForBuild())
             {
-                try
+                // Restore and build happen before the AppHost can begin startup, so they must not
+                // consume ASPIRE_CLI_START_TIMEOUT. User cancellation still stops an unexpectedly long build.
+                var completedTask = await Task.WhenAny(buildCompletionSource.Task, runTask).WaitAsync(cancellationToken).ConfigureAwait(false);
+                if (completedTask == runTask)
                 {
-                    buildSuccess = await buildCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken);
-                }
-                catch (TimeoutException)
-                {
-                    runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "startup_timeout");
-                    await CancelAppHostStartupAsync(runCts, runTask, cancellationToken).ConfigureAwait(false);
-                    return CreateStartupTimeoutResult(timeoutSeconds);
+                    // A project that faults or exits before signaling build completion must not leave
+                    // this unbounded wait pending. The existing build-failure path observes runTask.
+                    buildCompletionSource.TrySetResult(false);
                 }
 
+                buildSuccess = await buildCompletionSource.Task.WaitAsync(cancellationToken);
                 waitForBuildActivity.SetAppHostBuildSuccess(buildSuccess);
             }
             if (!buildSuccess)
             {
-                runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "build_failed");
+                var runExitCode = await runTask;
+                if (cancellationToken.IsCancellationRequested && runExitCode == CliExitCodes.Cancelled)
+                {
+                    Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "canceled");
+                    return CommandResult.Cancelled(CliExitCodes.Success);
+                }
+
+                Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "build_failed");
                 // Build failed - display captured output and return exit code
                 if (context.OutputCollector is { } outputCollector)
                 {
                     InteractionService.DisplayLines(outputCollector.GetLines());
                 }
-                return CommandResult.Failure(await runTask, InteractionServiceStrings.ProjectCouldNotBeBuilt);
+                return CommandResult.Failure(
+                    runExitCode == CliExitCodes.Success ? CliExitCodes.FailedToDotnetRunAppHost : runExitCode,
+                    InteractionServiceStrings.ProjectCouldNotBeBuilt);
             }
+            var startupStartTimestamp = _timeProvider.GetTimestamp();
             var appHostStartupOutputStartIndex = context.OutputCollector?.GetLines().Count() ?? 0;
 
             // If --wait-for-debugger, display a message so the user knows the AppHost is paused.
@@ -413,8 +487,8 @@ internal sealed class RunCommand : BaseCommand
                 }
                 catch (TimeoutException)
                 {
-                    runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "startup_timeout");
-                    await CancelAppHostStartupAsync(runCts, runTask, cancellationToken).ConfigureAwait(false);
+                    Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "startup_timeout");
+                    await CancelAppHostRunAsync(runCts, runTask, s_appHostStartupCancellationTimeout, cancellationToken).ConfigureAwait(false);
                     return CreateStartupTimeoutResult(timeoutSeconds);
                 }
 
@@ -424,7 +498,7 @@ internal sealed class RunCommand : BaseCommand
 
                 if (dashboardUrls.DashboardHealthy is false)
                 {
-                    InteractionService.DisplayMessage(KnownEmojis.Warning, RunCommandStrings.DashboardFailedToStart);
+                    InteractionService.DisplayWarning(RunCommandStrings.DashboardFailedToStart);
                 }
 
                 // Display the UX
@@ -454,10 +528,11 @@ internal sealed class RunCommand : BaseCommand
                                   && _configuration["SSH_CONNECTION"] is not null;
                 var isRemoteEnvironment = isCodespaces || isRemoteContainers || isSshRemote;
 
-                var profileStopRequested = false;
+                bool? profileStopAcknowledged = null;
                 if (captureProfile)
                 {
-                    profileStopRequested = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
+                    profileStopRequested = true;
+                    profileStopAcknowledged = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!isRemoteEnvironment)
                 {
@@ -465,12 +540,17 @@ internal sealed class RunCommand : BaseCommand
                 }
                 else
                 {
-                    // We want to display resource information in remote environments.
-                    // Resources update over time so we'll use a live display.
-                    // It is used to show discovered endpoints as they come in over the backchannel.
+                    // Remote environments surface endpoints discovered over the backchannel. Interactive
+                    // terminals replace a cumulative snapshot in place, while redirected output appends
+                    // each endpoint transition once without cursor manipulation.
                     var discoveredEndpoints = new List<(string Resource, string Endpoint)>();
                     var endpointsLocalizedString = RunCommandStrings.Endpoints;
                     var showCtrlC = !ExtensionHelper.IsExtensionHost(InteractionService, out _, out _);
+
+                    Markup BuildEndpointMarkup(string resource, string endpoint)
+                    {
+                        return new Markup($"[bold]{resource.EscapeMarkup()}[/] [grey]has endpoint[/] {MarkupHelpers.SafeLink(InteractionService, endpoint)}");
+                    }
 
                     IRenderable BuildLiveRenderable()
                     {
@@ -491,7 +571,7 @@ internal sealed class RunCommand : BaseCommand
                                     i == 0
                                         ? new Align(new Markup($"[bold green]{endpointsLocalizedString}[/]:"), HorizontalAlignment.Right)
                                         : Text.Empty,
-                                    new Markup($"[bold]{resource.EscapeMarkup()}[/] [grey]has endpoint[/] {MarkupHelpers.SafeLink(InteractionService, endpoint)}")
+                                    BuildEndpointMarkup(resource, endpoint)
                                 );
                             }
 
@@ -506,30 +586,80 @@ internal sealed class RunCommand : BaseCommand
                         return rows.Count > 0 ? new Rows(rows) : Text.Empty;
                     }
 
-                    try
+                    IRenderable BuildStaticEndpointRenderable(string resource, string endpoint, bool isFirstEndpoint)
                     {
-                        await InteractionService.DisplayLiveAsync(BuildLiveRenderable(), async updateTarget =>
+                        var endpointsGrid = new Grid();
+                        endpointsGrid.AddColumn();
+                        endpointsGrid.AddColumn();
+                        endpointsGrid.Columns[0].Width = longestLocalizedLengthWithColon;
+
+                        if (isFirstEndpoint)
+                        {
+                            endpointsGrid.AddRow(Text.Empty, Text.Empty);
+                        }
+
+                        endpointsGrid.AddRow(
+                            isFirstEndpoint
+                                ? new Align(new Markup($"[bold green]{endpointsLocalizedString}[/]:"), HorizontalAlignment.Right)
+                                : Text.Empty,
+                            BuildEndpointMarkup(resource, endpoint)
+                        );
+
+                        return new Padder(endpointsGrid, new Padding(3, 0));
+                    }
+
+                    async Task ProcessResourceStatesAsync(Action<string, string> endpointWriter)
+                    {
+                        try
                         {
                             var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
                             await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
                             {
-                                ProcessResourceState(resourceState, (resource, endpoint) =>
-                                {
-                                    discoveredEndpoints.Add((resource, endpoint));
-                                    updateTarget(BuildLiveRenderable());
-                                });
+                                ProcessResourceState(resourceState, endpointWriter);
                             }
-                        });
+                        }
+                        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+                        {
+                            // The AppHost closed the backchannel. Either the user cancelled, or the AppHost stopped
+                            // without the CLI asking it to: on Unix `aspire stop` signals the AppHost process
+                            // directly, and the AppHost can also exit on its own. Neither is a CLI failure, so
+                            // handle it like the non-remote path and let the lifetime block below report the
+                            // AppHost's exit code instead of an unexpected error.
+                            _logger.LogDebug(ex, "AppHost backchannel closed while watching resource states.");
+                        }
                     }
-                    catch (ConnectionLostException) when (cancellationToken.IsCancellationRequested)
+
+                    if (_hostEnvironment.SupportsInteractiveOutput)
                     {
-                        // Orderly shutdown
+                        await InteractionService.DisplayLiveAsync(
+                            BuildLiveRenderable(),
+                            updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
+                            {
+                                discoveredEndpoints.Add((resource, endpoint));
+                                updateTarget(BuildLiveRenderable());
+                            }));
+                    }
+                    else
+                    {
+                        AppendCtrlCMessage(longestLocalizedLengthWithColon);
+
+                        var isFirstEndpoint = true;
+                        await ProcessResourceStatesAsync((resource, endpoint) =>
+                        {
+                            InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
+                            isFirstEndpoint = false;
+                        });
                     }
                 }
 
                 using (var lifetimeActivity = _profilingTelemetry.StartRunAppHostLifetime())
                 {
                     runActivity?.Stop();
+
+                    // Without a stop reply, the AppHost might still be running, so bound the wait for its exit.
+                    var exitTask = profileStopAcknowledged is false
+                        ? BackchannelDisconnectHelpers.WaitForExitAfterStopAsync(runTask, acknowledged: false, _timeProvider, cancellationToken)
+                        : runTask;
 
                     try
                     {
@@ -538,14 +668,14 @@ internal sealed class RunCommand : BaseCommand
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Failed to capture logs from AppHost");
-                        InteractionService.DisplayMessage(KnownEmojis.Warning, "No longer receiving logs from AppHost.");
+                        InteractionService.DisplayWarning("No longer receiving logs from AppHost.");
                     }
                     finally
                     {
                         pendingLogCapture = Task.CompletedTask;
                     }
 
-                    var exitCode = await runTask;
+                    var exitCode = await exitTask;
                     lifetimeActivity.SetProcessExitCode(exitCode);
 
                     // Capture mode intentionally turns a long-running AppHost startup into a finite command.
@@ -556,7 +686,7 @@ internal sealed class RunCommand : BaseCommand
                     // signal-based literals here instead of CLI exit-code constants. Treat the known teardown
                     // codes as a successful capture, but propagate any other non-zero exit code so a
                     // genuine AppHost crash during shutdown is not masked.
-                    if (profileStopRequested)
+                    if (profileStopAcknowledged.HasValue)
                     {
                         return exitCode is 0 or 130 or 137 or 143
                             ? CommandResult.Success()
@@ -568,16 +698,6 @@ internal sealed class RunCommand : BaseCommand
                         ? CommandResult.Cancelled(CliExitCodes.Success)
                         : CommandResult.FromExitCode(exitCode);
                 }
-            }
-            catch (OperationCanceledException ex) when (ex.CancellationToken == runCts.Token && cancellationToken.IsCancellationRequested)
-            {
-                runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "canceled");
-
-                // User Ctrl+C is the normal exit path for `aspire run`; surface as success.
-                // Internal failures `return X` directly from GuestAppHostProject.RunAsync rather
-                // than flowing through this catch, so we don't need to distinguish failure codes
-                // here.
-                return CommandResult.Cancelled(CliExitCodes.Success);
             }
             finally
             {
@@ -595,32 +715,37 @@ internal sealed class RunCommand : BaseCommand
                 }
             }
         }
-        catch (OperationCanceledException ex) when (ex.CancellationToken == cancellationToken || ex is ExtensionOperationCanceledException)
+        catch (OperationCanceledException ex) when (
+            ex.CancellationToken == cancellationToken ||
+            ex is ExtensionOperationCanceledException ||
+            (runCts is not null && ex.CancellationToken == runCts.Token && cancellationToken.IsCancellationRequested))
         {
-            runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "canceled");
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "canceled");
+            cancellationRequested = true;
 
             // User Ctrl+C is the normal exit path for `aspire run`; surface as success.
             // Internal failures `return X` directly from GuestAppHostProject.RunAsync rather
             // than flowing through this catch.
             return CommandResult.Cancelled(CliExitCodes.Success);
         }
+        catch (OperationCanceledException ex) when (
+            launcherMonitor is { LauncherExited: true } &&
+            runCts is { IsCancellationRequested: true } && ex.CancellationToken == runCts.Token)
+        {
+            // The foreground launcher disappeared before readiness. Startup still failed, but
+            // the monitor deliberately canceled the AppHost wait and already logged why.
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "canceled");
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost);
+        }
         catch (ProjectLocatorException ex)
         {
-            runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "project_not_found");
-            return HandleProjectLocatorException(ex, InteractionService, Telemetry);
+            return HandleProjectLocatorException(ex, runActivity);
         }
         catch (AppHostIncompatibleException ex)
         {
-            runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "incompatible_version");
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "incompatible_version");
             Telemetry.RecordError(ex.Message, ex);
             return CommandResult.FromExitCode(InteractionService.DisplayIncompatibleVersionError(ex, ex.AspireHostingVersion ?? ex.RequiredCapability));
-        }
-        catch (CertificateServiceException ex)
-        {
-            runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "certificate_trust_failed");
-            var errorMessage = string.Format(CultureInfo.CurrentCulture, TemplatingStrings.CertificateTrustError, ex.Message);
-            Telemetry.RecordError(errorMessage, ex);
-            return CommandResult.Failure(CliExitCodes.FailedToTrustCertificates, errorMessage);
         }
         catch (FailedToConnectBackchannelConnection ex)
         {
@@ -628,7 +753,7 @@ internal sealed class RunCommand : BaseCommand
             // AppHost startup failure (e.g. the user's code crashed), not a CLI infrastructure
             // error. WaitForAppHostStartupAsync normally wraps this in AppHostExitedDuringStartupException
             // with the real exit code; this catch is a defensive fallback for edge-case races.
-            runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, "backchannel_connection_failed");
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, "backchannel_connection_failed");
             _logger.LogDebug(ex, "AppHost exited before backchannel connected.");
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ErrorConnectingToAppHost, ex.Message);
             return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, errorMessage);
@@ -643,38 +768,77 @@ internal sealed class RunCommand : BaseCommand
         {
             return CreateRunExitResult(ex.ExitCode, ex.FailureMessage);
         }
+        catch (NonInteractiveException)
+        {
+            return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
+        }
+        catch (BundleExtractionException ex)
+        {
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);
+            Telemetry.RecordError(ex.Message, ex);
+            return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, ex.Message);
+        }
         catch (Exception ex)
         {
-            runActivity?.SetTag(TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);
+            Telemetry.SetActivityProperty(runActivity, TelemetryConstants.Tags.ErrorType, ex.GetType().FullName);
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
             Telemetry.RecordError(errorMessage, ex);
             return CommandResult.Failure(CliExitCodes.FailedToDotnetRunAppHost, errorMessage);
         }
         finally
         {
-            if (IsDetachedStartChild() && runTask is { IsCompleted: false } detachedAppHostRun)
+            try
             {
-                // If the runTask is still running here, that is an abnormal exit. 
-                // Cancel the run and wait for the AppHost to teardown so we don't leak child processes.
                 try
                 {
-                    runCts?.Cancel();
-                    // CancellationToken.None is deliberate: root token is already cancelled.
-                    await detachedAppHostRun.WaitAsync(s_detachedAppHostTeardownTimeout, _timeProvider, CancellationToken.None).ConfigureAwait(false);
+                    // Keep the existing cancellation-first ordering and timeout budgets.
+                    // The fenced call below handles cancellation arriving during later teardown.
+                    await DrainCancelledRunAsync().ConfigureAwait(false);
+
+                    // Detached children end the command while the AppHost may still be running, and a profile
+                    // capture's stop might not have been confirmed, so a still-running AppHost here is an
+                    // abnormal exit.
+                    if ((IsDetachedStartChild() || profileStopRequested) && runTask is { IsCompleted: false } detachedAppHostRun)
+                    {
+                        // Cancel the run and wait for teardown so we don't leak child processes.
+                        try
+                        {
+                            runCts?.Cancel();
+                            // Root cancellation must not interrupt this bounded detached-child drain.
+                            await detachedAppHostRun.WaitAsync(s_detachedAppHostTeardownTimeout, _timeProvider, CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogDebug(ex, "Detached child timed out or failed while awaiting AppHost teardown during early exit.");
+                        }
+                    }
                 }
-                catch (Exception ex)
+                finally
                 {
-                    _logger.LogDebug(ex, "Detached child timed out or failed while awaiting AppHost teardown during early exit.");
+                    if (launcherMonitor is not null)
+                    {
+                        await launcherMonitor.DisposeAsync().ConfigureAwait(false);
+                    }
                 }
             }
-
-            if (launcherMonitor is not null)
+            finally
             {
-                await launcherMonitor.DisposeAsync().ConfigureAwait(false);
+                // Close cancellation forwarding before deciding whether a drain is needed.
+                // DisposeAsync waits for an in-flight callback; cancellation after this fence
+                // cannot reach runCts and start child cleanup after we have decided to skip it.
+                await runCancellationRegistration.DisposeAsync().ConfigureAwait(false);
+                try
+                {
+                    // Preserve the selected error result, including failures in final teardown,
+                    // while retaining ownership of any cancellation cleanup already requested.
+                    await DrainCancelledRunAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    runCts?.Dispose();
+                    runActivity?.Dispose();
+                }
             }
-
-            runCts?.Dispose();
-            runActivity?.Dispose();
         }
     }
 
@@ -738,6 +902,11 @@ internal sealed class RunCommand : BaseCommand
             // Honor user-initiated cancellation by propagating; callers expect to see it.
             throw;
         }
+        catch (BundleExtractionException)
+        {
+            // Let ExecuteAsync report the recovery advice and record the bundle failure.
+            throw;
+        }
         catch (Exception ex)
         {
             // appHostFailureTask faulted instead of returning a clean exit code (e.g. an unexpected
@@ -765,6 +934,11 @@ internal sealed class RunCommand : BaseCommand
         try
         {
             return await pendingRun.ConfigureAwait(false);
+        }
+        catch (BundleExtractionException)
+        {
+            // Preserve the bundle failure for ExecuteAsync instead of wrapping it as an AppHost exit.
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -796,8 +970,8 @@ internal sealed class RunCommand : BaseCommand
             await startupCts.CancelAsync().ConfigureAwait(false);
             // pendingRun is already complete (it won the race), so there is nothing for a
             // cancellation token to interrupt - pass CancellationToken.None explicitly.
-            var resolution = await ResolveAppHostExitCodeAsync(pendingRun, CancellationToken.None).ConfigureAwait(false);
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            var resolution = await ResolveAppHostExitCodeAsync(pendingRun, CancellationToken.None).ConfigureAwait(false);
             // If the AppHost faulted (e.g. an unexpected exception bubbled out of RunAsync
             // before it could return an exit code), wrap the fault reason with the localized
             // UnexpectedErrorOccurred template so the user sees a consistent
@@ -820,12 +994,14 @@ internal sealed class RunCommand : BaseCommand
         }
         catch (AppHostExitedDuringStartupException)
         {
-            // Intentional detached-startup signal from RunStartupHappyPathAsync: the AppHost
-            // exited cleanly during the detached-start early-exit observation window. The
-            // exit code and captured AppHost output already describe the outcome, so let it
-            // propagate as-is and avoid wrapping it with the generic "unexpected error"
-            // template (the AppHost exit isn't really unexpected at this point).
+            // The detached AppHost exit already has an exit code and does not need a generic wrapper.
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            throw;
+        }
+        catch (BundleExtractionException)
+        {
+            DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
+            // Let ExecuteAsync display the recovery advice without the generic startup error prefix.
             throw;
         }
         catch (TimeoutException)
@@ -840,7 +1016,7 @@ internal sealed class RunCommand : BaseCommand
             var failureMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
             DisplayRecentAppHostStartupOutput(InteractionService, outputCollector, appHostStartupOutputStartIndex);
 
-            if (AppHostFollowDisconnectHelpers.IsExpectedDisconnect(ex))
+            if (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
             {
                 // The backchannel connection itself died, so the AppHost is dying too. Wait for it
                 // to exit so we can surface its real exit code/captured output rather than a
@@ -875,7 +1051,8 @@ internal sealed class RunCommand : BaseCommand
         {
             backchannel = await InteractionService.ShowStatusAsync(
                 RunCommandStrings.ConnectingToAppHost,
-                async () => await backchannelCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken).ConfigureAwait(false));
+                async () => await backchannelCompletionSource.Task.WaitAsync(GetRemainingStartupTimeout(startupStartTimestamp, startupTimeout), _timeProvider, cancellationToken).ConfigureAwait(false),
+                showElapsedTime: true);
             waitForBackchannelActivity.SetAppHostBackchannelConnected(true);
         }
 
@@ -901,7 +1078,8 @@ internal sealed class RunCommand : BaseCommand
         {
             dashboardUrls = await InteractionService.ShowStatusAsync(
                 RunCommandStrings.StartingDashboard,
-                async () => await backchannel.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false));
+                async () => await backchannel.GetDashboardUrlsAsync(cancellationToken).ConfigureAwait(false),
+                showElapsedTime: true);
             getDashboardUrlsActivity.SetAppHostDashboardHealthy(dashboardUrls.DashboardHealthy);
         }
 
@@ -959,7 +1137,7 @@ internal sealed class RunCommand : BaseCommand
         InteractionService.DisplayRenderable(BuildCtrlCRenderable(longestLocalizedLengthWithColon));
     }
 
-    private static async Task<bool> RequestAppHostStopForProfileAsync(
+    private static async Task<bool?> RequestAppHostStopForProfileAsync(
         IAppHostCliBackchannel backchannel,
         Task<int> pendingRun,
         TimeSpan delay,
@@ -977,7 +1155,7 @@ internal sealed class RunCommand : BaseCommand
                 var completedTask = await Task.WhenAny(delayTask, pendingRun).ConfigureAwait(false);
                 if (completedTask == pendingRun)
                 {
-                    return false;
+                    return null;
                 }
 
                 await delayTask.ConfigureAwait(false);
@@ -986,11 +1164,10 @@ internal sealed class RunCommand : BaseCommand
 
         if (!pendingRun.IsCompleted)
         {
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            return await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>
@@ -1037,10 +1214,7 @@ internal sealed class RunCommand : BaseCommand
 
         grid.Columns[0].Width = longestLabelLength;
 
-        // In the extension's debug console, right-aligned labels and the surrounding padding
-        // render as visible left indentation, and the empty separator rows show up as blank
-        // lines that just push real content further down. Use a flush, single-spaced layout
-        // for the extension and keep the spaced-out look only for direct terminal output.
+        // The extension's debug console displays indentation literally, so keep its labels flush.
         IRenderable LabelMarkup(string label)
         {
             var markup = new Markup($"[bold green]{label}[/]:");
@@ -1049,10 +1223,6 @@ internal sealed class RunCommand : BaseCommand
 
         // AppHost row
         grid.AddRow(LabelMarkup(appHostLabel), new Text(appHostRelativePath));
-        if (!isExtensionHost)
-        {
-            grid.AddRow(Text.Empty, Text.Empty);
-        }
 
         if (!isExtensionHost)
         {
@@ -1075,7 +1245,6 @@ internal sealed class RunCommand : BaseCommand
                     LabelMarkup(dashboardLabel),
                     new Markup("[dim]N/A[/]"));
             }
-            grid.AddRow(Text.Empty, Text.Empty);
         }
 
         // Logs row
@@ -1084,10 +1253,6 @@ internal sealed class RunCommand : BaseCommand
         // PID row (if provided)
         if (pid.HasValue)
         {
-            if (!isExtensionHost)
-            {
-                grid.AddRow(Text.Empty, Text.Empty);
-            }
             grid.AddRow(LabelMarkup(pidLabel), new Text(pid.Value.ToString(CultureInfo.InvariantCulture)));
         }
 
@@ -1103,22 +1268,135 @@ internal sealed class RunCommand : BaseCommand
         {
             await Task.Yield();
 
-            var logEntries = backchannel.GetAppHostLogEntriesAsync(cancellationToken);
+            // Start the probe without awaiting it so extension responsiveness never delays
+            // subscription to the AppHost stream or writes to the diagnostic log file.
+            var structuredLogSupportProbe = ExtensionHelper.IsExtensionHost(interactionService, out var extensionInteractionService, out var extensionBackchannel)
+                ? SupportsStructuredAppHostLogsAsync(fileLoggerProvider, extensionBackchannel, cancellationToken)
+                : Task.FromResult(false);
 
-            await foreach (var entry in logEntries.WithCancellation(cancellationToken))
+            var logEntries = backchannel.GetAppHostLogEntriesAsync(cancellationToken);
+            bool? extensionSupportsStructuredLogs = null;
+            var pendingExtensionEntries = new List<BackchannelLogEntry>();
+            var recentSequenceIdentities = new HashSet<(Guid GenerationId, long SequenceNumber)>(MaxRememberedAppHostLogSequenceNumbers);
+            var sequenceIdentityOrder = new Queue<(Guid GenerationId, long SequenceNumber)>(MaxRememberedAppHostLogSequenceNumbers);
+
+            try
             {
-                if (ExtensionHelper.IsExtensionHost(interactionService, out var extensionInteractionService, out _))
+                using var enumerationCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                await using var enumerator = logEntries.GetAsyncEnumerator(enumerationCancellationSource.Token);
+                Task<bool>? moveNextTask = null;
+
+                try
                 {
-                    if (entry.LogLevel is not LogLevel.Trace and not LogLevel.Debug)
+                    while (true)
                     {
-                        // Send only information+ level logs to the extension host.
-                        extensionInteractionService.WriteDebugSessionMessage(entry.Message, entry.LogLevel is not LogLevel.Error and not LogLevel.Critical, "\x1b[2m");
+                        moveNextTask ??= enumerator.MoveNextAsync().AsTask();
+
+                        // Once an entry is buffered, keep one MoveNextAsync in flight and observe the
+                        // capability probe alongside it. This preserves file capture throughput while
+                        // allowing an idle stream to flush as soon as the extension answers.
+                        if (extensionSupportsStructuredLogs is null && pendingExtensionEntries.Count > 0)
+                        {
+                            var probeCompletedFirst = structuredLogSupportProbe.IsCompleted ||
+                                await Task.WhenAny(moveNextTask, structuredLogSupportProbe).ConfigureAwait(false) == structuredLogSupportProbe;
+                            if (probeCompletedFirst)
+                            {
+                                extensionSupportsStructuredLogs = await structuredLogSupportProbe.ConfigureAwait(false);
+                                ForwardPendingAppHostLogEntriesToExtension(
+                                    extensionInteractionService!,
+                                    extensionSupportsStructuredLogs.Value,
+                                    pendingExtensionEntries);
+                                continue;
+                            }
+                        }
+
+                        var hasEntry = await moveNextTask.ConfigureAwait(false);
+                        moveNextTask = null;
+                        if (!hasEntry)
+                        {
+                            break;
+                        }
+
+                        var entry = enumerator.Current;
+
+                        // A reconnect replays the AppHost's 1,000-entry buffer. Remember exact
+                        // generation/sequence pairs to preserve delayed delivery and distinguish a
+                        // replacement AppHost. Sequence zero comes from older AppHosts and has no
+                        // stable identity.
+                        if (entry.SequenceNumber > 0)
+                        {
+                            var sequenceIdentity = (entry.GenerationId, entry.SequenceNumber);
+                            if (!recentSequenceIdentities.Add(sequenceIdentity))
+                            {
+                                continue;
+                            }
+
+                            sequenceIdentityOrder.Enqueue(sequenceIdentity);
+                            if (sequenceIdentityOrder.Count > MaxRememberedAppHostLogSequenceNumbers)
+                            {
+                                recentSequenceIdentities.Remove(sequenceIdentityOrder.Dequeue());
+                            }
+                        }
+
+                        var shortCategory = FileLoggerProvider.GetShortCategoryName(entry.CategoryName);
+                        var message = string.IsNullOrEmpty(entry.Exception)
+                            ? entry.Message
+                            : $"{entry.Message}{Environment.NewLine}{entry.Exception}";
+                        fileLoggerProvider.WriteLog(entry.Timestamp, entry.LogLevel, $"AppHost/{shortCategory}", message);
+
+                        // AppHost logs only go to the log file in a terminal, so surface events the user must know about.
+                        if (extensionInteractionService is null &&
+                            string.Equals(entry.EventName, BackchannelLogEventNames.DashboardStoppedUnexpectedly, StringComparison.Ordinal))
+                        {
+                            interactionService.DisplayWarning(entry.Message);
+                        }
+
+                        // Preserve the previous RPC volume. Trace and Debug still arrive through the
+                        // AppHost console provider and are styled by the extension.
+                        if (extensionInteractionService is null || entry.LogLevel is LogLevel.Trace or LogLevel.Debug)
+                        {
+                            continue;
+                        }
+
+                        if (extensionSupportsStructuredLogs is null)
+                        {
+                            pendingExtensionEntries.Add(entry);
+                            continue;
+                        }
+
+                        ForwardAppHostLogEntryToExtension(extensionInteractionService, extensionSupportsStructuredLogs.Value, entry);
                     }
                 }
+                finally
+                {
+                    if (moveNextTask is not null)
+                    {
+                        // Forwarding can fail while the stream read is still pending. Cancel and
+                        // settle that read before DisposeAsync touches the enumerator.
+                        await enumerationCancellationSource.CancelAsync().ConfigureAwait(false);
+                        try
+                        {
+                            await moveNextTask.ConfigureAwait(false);
+                        }
+                        catch (Exception) when (enumerationCancellationSource.IsCancellationRequested)
+                        {
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+            {
+                // The AppHost process exited and the backchannel connection was lost. This is
+                // expected during orderly shutdown, but buffered records still need to be flushed.
+            }
 
-                // Write to the unified log file via FileLoggerProvider
-                var shortCategory = FileLoggerProvider.GetShortCategoryName(entry.CategoryName);
-                fileLoggerProvider.WriteLog(entry.Timestamp, entry.LogLevel, $"AppHost/{shortCategory}", entry.Message);
+            if (!cancellationToken.IsCancellationRequested && extensionInteractionService is not null && pendingExtensionEntries.Count > 0)
+            {
+                extensionSupportsStructuredLogs ??= await structuredLogSupportProbe.ConfigureAwait(false);
+                ForwardPendingAppHostLogEntriesToExtension(
+                    extensionInteractionService,
+                    extensionSupportsStructuredLogs.Value,
+                    pendingExtensionEntries);
             }
         }
         catch (OperationCanceledException)
@@ -1126,13 +1404,79 @@ internal sealed class RunCommand : BaseCommand
             // Swallow the exception if the operation was cancelled.
             return;
         }
-        catch (Exception ex) when (AppHostFollowDisconnectHelpers.IsExpectedDisconnect(ex))
+        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
             // The AppHost process exited and the backchannel connection was lost. This is
             // expected during orderly shutdown — the connection drops before the cancellation
             // token fires because logCaptureCancellationSource.Cancel() runs in the finally
             // block after the AppHost process has already exited.
             return;
+        }
+    }
+
+    private static void ForwardPendingAppHostLogEntriesToExtension(
+        IExtensionInteractionService extensionInteractionService,
+        bool extensionSupportsStructuredLogs,
+        List<BackchannelLogEntry> pendingExtensionEntries)
+    {
+        foreach (var pendingEntry in pendingExtensionEntries)
+        {
+            ForwardAppHostLogEntryToExtension(extensionInteractionService, extensionSupportsStructuredLogs, pendingEntry);
+        }
+
+        pendingExtensionEntries.Clear();
+    }
+
+    private static void ForwardAppHostLogEntryToExtension(
+        IExtensionInteractionService extensionInteractionService,
+        bool extensionSupportsStructuredLogs,
+        BackchannelLogEntry entry)
+    {
+        // Older AppHosts deserialize the added sequence as 0. Only numbered records have
+        // the identity needed to suppress reconnect replays safely.
+        if (extensionSupportsStructuredLogs && entry.SequenceNumber > 0)
+        {
+            extensionInteractionService.WriteAppHostLogEntry(new ExtensionAppHostLogEntry
+            {
+                GenerationId = entry.GenerationId,
+                SequenceNumber = entry.SequenceNumber,
+                LogLevel = entry.LogLevel.ToString(),
+                Message = entry.Message,
+                CategoryName = entry.CategoryName,
+                EventId = entry.EventId.Id,
+                Exception = entry.Exception,
+            });
+        }
+        else
+        {
+            // Older extensions only accept plain debug-session messages.
+            extensionInteractionService.WriteDebugSessionMessage(entry.Message, entry.LogLevel is not LogLevel.Error and not LogLevel.Critical, "\x1b[2m");
+        }
+    }
+
+    private static async Task<bool> SupportsStructuredAppHostLogsAsync(
+        FileLoggerProvider fileLoggerProvider,
+        IExtensionBackchannel extensionBackchannel,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await extensionBackchannel.HasCapabilityAsync(KnownCapabilities.AppHostLogOutput, cancellationToken)
+                .WaitAsync(s_structuredLogSupportProbeTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            fileLoggerProvider.WriteLog(
+                DateTimeOffset.UtcNow,
+                LogLevel.Debug,
+                "Aspire.Cli",
+                "Structured AppHost log capability probe failed; using legacy debug console output.",
+                ex);
+            return false;
         }
     }
 
@@ -1193,6 +1537,7 @@ internal sealed class RunCommand : BaseCommand
         var format = parseResult.GetValue(AppHostLauncher.s_formatOption);
         var isolated = AppHostLauncher.GetExplicitIsolated(parseResult);
         var noBuild = parseResult.GetValue(s_noBuildOption);
+        var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
         var waitForDebugger = parseResult.GetValue(RootCommand.WaitForDebuggerOption);
         var globalArgs = RootCommand.GetChildProcessArgs(parseResult);
         var appHostArgs = parseResult.UnmatchedTokens;
@@ -1207,6 +1552,11 @@ internal sealed class RunCommand : BaseCommand
             additionalArgs.Add("--no-build");
         }
 
+        if (!string.IsNullOrEmpty(launchProfile))
+        {
+            additionalArgs.Add($"{AppHostLauncher.s_launchProfileOption.Name}={launchProfile}");
+        }
+
         if (appHostArgs.Count > 0)
         {
             additionalArgs.Add("--");
@@ -1217,6 +1567,7 @@ internal sealed class RunCommand : BaseCommand
             passedAppHostProjectFile,
             format,
             isolated,
+            launchProfile,
             isExtensionHost,
             waitForDebugger,
             timeoutSeconds,
@@ -1232,40 +1583,50 @@ internal sealed class RunCommand : BaseCommand
         return elapsed >= startupTimeout ? TimeSpan.Zero : startupTimeout - elapsed;
     }
 
-    private async Task CancelAppHostStartupAsync(CancellationTokenSource runCancellationTokenSource, Task<int> pendingRun, CancellationToken cancellationToken)
+    private async Task CancelAppHostRunAsync(
+        CancellationTokenSource runCancellationTokenSource,
+        Task<int> pendingRun,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
         runCancellationTokenSource.Cancel();
 
         try
         {
-            // The timeout is a safety net for the startup-timeout path (no Ctrl+C). When the user
-            // presses Ctrl+C, cancellationToken fires and WaitAsync exits immediately via the token
-            // rather than waiting for the full timeout duration.
-            await pendingRun.WaitAsync(s_appHostStartupCancellationTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+            await pendingRun.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (runCancellationTokenSource.IsCancellationRequested || cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            // Cancellation of the wait must reach the command's owning cancellation handler.
+            // Only cancellation of the run task itself is safe to absorb here.
+            cancellationToken.ThrowIfCancellationRequested();
         }
-        catch (TimeoutException ex)
+        catch (TimeoutException ex) when (timeout != Timeout.InfiniteTimeSpan)
         {
             _logger.LogDebug(ex, "Timed out waiting for AppHost startup cancellation to complete.");
-            _ = ObserveAppHostRunFailureAsync(pendingRun);
+            _ = DrainAppHostRunAfterCancellationAsync(pendingRun);
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "AppHost run failed after startup cancellation.");
         }
+
+        // Cancellation can race the timeout or a run failure and lose the WaitAsync race.
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
-    private async Task ObserveAppHostRunFailureAsync(Task<int> pendingRun)
+    private async Task DrainAppHostRunAfterCancellationAsync(Task<int> pendingRun)
     {
         try
         {
             await pendingRun.ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "AppHost run failed after startup cancellation timeout.");
+            _logger.LogDebug(ex, "AppHost run failed while startup cancellation was being drained.");
         }
     }
 

@@ -1,64 +1,53 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Concurrent;
-using Aspire.Dashboard.Model.GenAI;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Utils;
 
 namespace Aspire.Dashboard.Model;
 
 public class StructuredLogsViewModel
 {
-    private readonly TelemetryRepository _telemetryRepository;
+    private readonly DashboardDataSource _dataSource;
     private readonly List<FieldTelemetryFilter> _filters = new();
-    // Cache span lookups for GenAI attributes to avoid repeated lookups.
-    private readonly ConcurrentDictionary<SpanKey, bool> _spanGenAICache = new();
 
-    private PagedResult<OtlpLogEntry>? _logs;
+    private PagedResult<LogSummary>? _logs;
     private ResourceKey? _resourceKey;
+    private IReadOnlyList<ResourceKey>? _resourceKeys;
     private string _filterText = string.Empty;
     private int _logsStartIndex;
     private int _logsCount;
     private LogLevel? _logLevel;
-    private bool _currentDataHasErrors;
 
-    public StructuredLogsViewModel(TelemetryRepository telemetryRepository)
+    public StructuredLogsViewModel(DashboardDataSource dataSource)
     {
-        _telemetryRepository = telemetryRepository;
+        _dataSource = dataSource;
     }
 
     public ResourceKey? ResourceKey { get => _resourceKey; set => SetValue(ref _resourceKey, value); }
+
+    /// <summary>
+    /// Gets or sets the resources to include when several resources are selected. When set, it's used instead of
+    /// <see cref="ResourceKey"/>, and an empty list matches no data because none of the selected resources have telemetry.
+    /// </summary>
+    public IReadOnlyList<ResourceKey>? ResourceKeys
+    {
+        get => _resourceKeys;
+        set
+        {
+            if (_resourceKeys is null ? value is null : value is not null && _resourceKeys.SequenceEqual(value))
+            {
+                return;
+            }
+
+            _resourceKeys = value;
+            _logs = null;
+        }
+    }
     public string FilterText { get => _filterText; set => SetValue(ref _filterText, value); }
     public IReadOnlyList<FieldTelemetryFilter> Filters => _filters;
-
-    public bool HasGenAISpan(string traceId, string spanId)
-    {
-        // Get a flag indicating whether the span has GenAI telemetry on it.
-        // This is cached to avoid repeated lookups. The cache is cleared when logs change.
-        // It's ok that this isn't completely thread safe, i.e. get and a clear happen at the same time.
-
-        var spanKey = new SpanKey(traceId, spanId);
-
-        if (_spanGenAICache.TryGetValue(spanKey, out var value))
-        {
-            return value;
-        }
-
-        var span = _telemetryRepository.GetSpan(spanKey.TraceId, spanKey.SpanId);
-        var hasGenAISpan = false;
-
-        if (span != null)
-        {
-            // Only cache a value if a span is present.
-            // We don't want to cache false if there is no span because the span may be added later.
-            hasGenAISpan = GenAIHelpers.HasGenAIAttribute(span.Attributes);
-            _spanGenAICache.TryAdd(spanKey, hasGenAISpan);
-        }
-
-        return hasGenAISpan;
-    }
 
     public void ClearFilters()
     {
@@ -71,7 +60,9 @@ public class StructuredLogsViewModel
         // Don't add duplicate filters.
         foreach (var existingFilter in _filters)
         {
-            if (existingFilter.Equals(filter))
+            // A header selection can require an exclusion that the user already saved as disabled.
+            if (existingFilter.Equals(filter) &&
+                (filter.Field != KnownStructuredLogFields.LevelField || filter.Enabled == existingFilter.Enabled))
             {
                 return;
             }
@@ -91,6 +82,16 @@ public class StructuredLogsViewModel
         return false;
     }
 
+    public void ReplaceActiveLogLevelFilters(IEnumerable<FieldTelemetryFilter> replacements)
+    {
+        _filters.RemoveAll(IsActiveLogLevelFilter);
+        foreach (var filter in replacements)
+        {
+            AddFilter(filter);
+        }
+        ClearData();
+    }
+
     public int StartIndex { get => _logsStartIndex; set => SetValue(ref _logsStartIndex, value); }
     public int Count { get => _logsCount; set => SetValue(ref _logsCount, value); }
     public LogLevel? LogLevel { get => _logLevel; set => SetValue(ref _logLevel, value); }
@@ -106,28 +107,55 @@ public class StructuredLogsViewModel
         ClearData();
     }
 
-    public PagedResult<OtlpLogEntry> GetLogs()
+    public async Task<PagedResult<LogSummary>> GetLogsAsync(CancellationToken cancellationToken)
     {
+        if (ResourceKeys is { Count: 0 })
+        {
+            return PagedResult<LogSummary>.Empty;
+        }
+
         var logs = _logs;
         if (logs == null)
         {
             var filters = GetFilters();
 
-            logs = _telemetryRepository.GetLogs(new GetLogsContext
+            logs = await _dataSource.TelemetryRepository.GetLogSummariesAsync(new GetLogsContext
             {
-                ResourceKeys = ResourceKey is { } key ? [key] : [],
+                ResourceKeys = ResourceKeys ?? (ResourceKey is { } key ? [key] : []),
                 StartIndex = StartIndex,
                 Count = Count,
-                Filters = filters
-            });
-
-            _currentDataHasErrors = logs.Items.Any(i => i.Severity >= Microsoft.Extensions.Logging.LogLevel.Error);
+                Filters = filters,
+                LatestItemCount = DashboardUIHelpers.MaxVirtualizedItemCount
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         return logs;
     }
 
     public List<TelemetryFilter> GetFilters() => BuildFilters(Filters, FilterText, _logLevel);
+
+    /// <summary>
+    /// Gets how many logs each log level has, with every filter except the log level filters applied.
+    /// </summary>
+    /// <remarks>
+    /// Like the resource filter's counts, a level's count doesn't change when the level is unselected, so it says how
+    /// many logs selecting it shows.
+    /// </remarks>
+    public Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(CancellationToken cancellationToken)
+    {
+        if (ResourceKeys is { Count: 0 })
+        {
+            return Task.FromResult(new Dictionary<LogLevel, int>());
+        }
+
+        return _dataSource.TelemetryRepository.GetLogLevelCountsAsync(new GetLogsContext
+        {
+            ResourceKeys = ResourceKeys ?? (ResourceKey is { } key ? [key] : []),
+            StartIndex = 0,
+            Count = 0,
+            Filters = BuildFilters([.. Filters.Where(filter => filter.Field != KnownStructuredLogFields.LevelField)], FilterText, logLevel: null)
+        }, cancellationToken);
+    }
 
     /// <summary>
     /// Builds the complete filter list from field filters, text filter, and log level.
@@ -149,31 +177,85 @@ public class StructuredLogsViewModel
         return filters;
     }
 
-    // First check if there were any errors in already available data. Avoid fetching data again.
-    public bool HasErrors() => _currentDataHasErrors || GetErrorLogs(count: 0).TotalItemCount > 0;
+    /// <summary>
+    /// The log levels a user can select, in ascending order of severity.
+    /// </summary>
+    public static IReadOnlyList<LogLevel> SelectableLogLevels { get; } =
+    [
+        Microsoft.Extensions.Logging.LogLevel.Trace,
+        Microsoft.Extensions.Logging.LogLevel.Debug,
+        Microsoft.Extensions.Logging.LogLevel.Information,
+        Microsoft.Extensions.Logging.LogLevel.Warning,
+        Microsoft.Extensions.Logging.LogLevel.Error,
+        Microsoft.Extensions.Logging.LogLevel.Critical
+    ];
 
-    public PagedResult<OtlpLogEntry> GetErrorLogs(int count)
+    /// <summary>
+    /// Gets the log levels shown by a minimum log level and the enabled log level filters in <paramref name="filters"/>.
+    /// </summary>
+    public static HashSet<LogLevel> GetSelectedLogLevels(LogLevel? minimumLogLevel, IEnumerable<FieldTelemetryFilter> filters)
     {
-        var filters = GetFilters();
-        filters.RemoveAll(f => f is FieldTelemetryFilter fieldFilter && fieldFilter.Field == nameof(OtlpLogEntry.Severity));
-        filters.Add(new FieldTelemetryFilter { Field = nameof(OtlpLogEntry.Severity), Condition = FilterCondition.GreaterThanOrEqual, Value = Microsoft.Extensions.Logging.LogLevel.Error.ToString() });
+        var levelFilters = filters.Where(IsActiveLogLevelFilter).ToList();
 
-        var errorLogs = _telemetryRepository.GetLogs(new GetLogsContext
-        {
-            ResourceKeys = ResourceKey is { } key ? [key] : [],
-            StartIndex = 0,
-            Count = count,
-            Filters = filters
-        });
-
-        return errorLogs;
+        return SelectableLogLevels
+            .Where(level => level >= minimumLogLevel.GetValueOrDefault() &&
+                levelFilters.All(filter => MatchesLogLevelFilter(level.ToString(), filter)))
+            .ToHashSet();
     }
+
+    /// <summary>
+    /// Expresses a set of log levels with the existing filters: a minimum log level plus a <c>log.level</c> not-equal
+    /// exclusion for each unselected level above it. For example, Warning and Critical is a minimum of Warning that
+    /// excludes Error.
+    /// </summary>
+    /// <remarks>
+    /// Reusing the minimum log level keeps the toolbar's level select in sync, and keeps the common case of a contiguous
+    /// range, such as Error and Critical, free of extra filters. With no level selected, the minimum is Critical and
+    /// Critical is excluded, so no logs match. Exclusions use the textual <c>log.level</c> field because the Filters
+    /// dialog edits it as text, and every text condition it offers is supported for that field.
+    /// </remarks>
+    public static (LogLevel? MinimumLogLevel, List<FieldTelemetryFilter> Exclusions) CreateLogLevelFilters(IReadOnlySet<LogLevel> selectedLogLevels)
+    {
+        var minimumLogLevel = SelectableLogLevels.FirstOrDefault(selectedLogLevels.Contains, Microsoft.Extensions.Logging.LogLevel.Critical);
+        var excludedLogLevels = SelectableLogLevels
+            .Where(level => level >= minimumLogLevel && !selectedLogLevels.Contains(level))
+            .ToList();
+
+        if (minimumLogLevel != Microsoft.Extensions.Logging.LogLevel.Trace)
+        {
+            return (minimumLogLevel, excludedLogLevels.ConvertAll(CreateLogLevelExclusion));
+        }
+
+        // Trace is the lowest level, so as a minimum it's the same as no minimum. Without a minimum, logs with an
+        // unspecified severity (None) would still match a partial selection, so exclude them too.
+        if (excludedLogLevels.Count > 0)
+        {
+            excludedLogLevels.Add(Microsoft.Extensions.Logging.LogLevel.None);
+        }
+
+        return (null, excludedLogLevels.ConvertAll(CreateLogLevelExclusion));
+    }
+
+    private static FieldTelemetryFilter CreateLogLevelExclusion(LogLevel level) =>
+        new() { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = level.ToString() };
+
+    public static bool IsActiveLogLevelFilter(FieldTelemetryFilter filter) =>
+        filter is { Field: KnownStructuredLogFields.LevelField, Enabled: true };
+
+    // Match the repository's case-insensitive string predicates, where LIKE metacharacters are escaped.
+    private static bool MatchesLogLevelFilter(string name, FieldTelemetryFilter filter) =>
+        filter.Condition switch
+        {
+            FilterCondition.Equals => name.Equals(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.NotEqual => !name.Equals(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.Contains => name.Contains(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.NotContains => !name.Contains(filter.Value, StringComparison.OrdinalIgnoreCase),
+            FilterCondition.GreaterThan or FilterCondition.LessThan or FilterCondition.GreaterThanOrEqual or FilterCondition.LessThanOrEqual => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter.Condition, null)
+        };
 
     public void ClearData()
     {
         _logs = null;
-
-        // Clear cache whenever log data changes to prevent it growing forever.
-        _spanGenAICache.Clear();
     }
 }

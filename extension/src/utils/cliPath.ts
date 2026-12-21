@@ -18,6 +18,14 @@ const execFileAsync = promisify(execFile);
 const fsAccessAsync = promisify(fs.access);
 
 /**
+ * Budget for an `aspire --version` probe. A cold or contended start of a valid CLI (for
+ * example a CI runner stall or first-run extraction) can take several seconds before the
+ * first write, so a tight bound rejects a working CLI as invalid. 30s matches the budget
+ * the version capability check already uses for the same command.
+ */
+export const cliVersionProbeTimeoutMs = 30_000;
+
+/**
  * Gets the default installation paths for the Aspire CLI, in priority order.
  *
  * The CLI can be installed through the bundle installer or as a .NET global
@@ -147,10 +155,10 @@ export async function tryExecuteCli(cliPath: string, execute: CliProbeExecutor =
             // quote, so a shim under a directory such as `C:\Users\a&b\.dotnet\tools` reaches
             // cmd.exe unquoted and gets split at the `&`, rejecting a working CLI.
             const { command, args, windowsVerbatimArguments } = getCmdShimSpawnCommand(cliPath, ['--version']);
-            await execute(command, args, { timeout: 5000, windowsVerbatimArguments });
+            await execute(command, args, { timeout: cliVersionProbeTimeoutMs, windowsVerbatimArguments });
         }
         else {
-            await execute(cliPath, ['--version'], { timeout: 5000 });
+            await execute(cliPath, ['--version'], { timeout: cliVersionProbeTimeoutMs });
         }
 
         return true;
@@ -431,7 +439,7 @@ export class CliPathResolver implements vscode.Disposable {
         const state = scopeState;
 
         const configuredPathSnapshot = this.getConfiguredCliPathSnapshot(deps, target);
-        const e2eCliPath = process.env.ASPIRE_EXTENSION_E2E_CLI_PATH?.trim();
+        const e2eCliPath = getE2eCliPath(target);
 
         // Different test-provided `deps` objects targeting the same scope must never
         // coalesce with each other's in-flight probe, even when their snapshots match.
@@ -465,7 +473,7 @@ export class CliPathResolver implements vscode.Disposable {
                 if (generation !== state.generation
                     || (!this.areConfiguredCliPathSnapshotsEqual(currentConfiguredPathSnapshot, configuredPathSnapshot)
                     && !this.areConfiguredCliPathSnapshotsEqual(currentConfiguredPathSnapshot, writtenConfiguredPathSnapshot))
-                    || process.env.ASPIRE_EXTENSION_E2E_CLI_PATH?.trim() !== e2eCliPath) {
+                    || getE2eCliPath(target) !== e2eCliPath) {
                     return this.resolve(target, depsOverrideForTests);
                 }
 
@@ -788,6 +796,27 @@ export function resolveCliPath(
     }
 
     return cliPathResolver.resolve(windowCliPathTarget, targetOrDeps);
+}
+
+function getE2eCliPath(target: CliPathResolutionTarget): string | undefined {
+    // Keep multi-root E2E CLI identities isolated without changing persisted workspace settings.
+    const scopedPaths = process.env.ASPIRE_EXTENSION_E2E_CLI_PATHS;
+    if (scopedPaths) {
+        try {
+            const parsed = JSON.parse(scopedPaths) as unknown;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                const scopedPath = (parsed as Record<string, unknown>)[getCliPathTargetKey(target)];
+                if (typeof scopedPath === 'string' && scopedPath.trim().length > 0) {
+                    return scopedPath.trim();
+                }
+            }
+        }
+        catch {
+            // Ignore malformed test-only state and retain the established global E2E fallback.
+        }
+    }
+
+    return process.env.ASPIRE_EXTENSION_E2E_CLI_PATH?.trim();
 }
 
 /**

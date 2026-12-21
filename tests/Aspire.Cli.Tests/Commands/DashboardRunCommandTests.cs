@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
@@ -65,6 +66,9 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
     [InlineData("--otlp-grpc-url http://localhost:4317")]
     [InlineData("--otlp-http-url http://localhost:4318")]
     [InlineData("--allow-anonymous")]
+    [InlineData("--application-name TestApp")]
+    [InlineData("--persistence Run")]
+    [InlineData("--persistence Resume")]
     [InlineData("--config-file-path /path/to/config.json")]
     public void DashboardRunCommand_ParsesOptionsWithoutErrors(string args)
     {
@@ -133,8 +137,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -145,6 +149,65 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
         Assert.DoesNotContain(capturedArgs, arg => arg.Contains("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"));
+    }
+
+    [Fact]
+    public async Task DashboardRunCommand_LaunchesDashboardExecutable()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        string[]? capturedArgs = null;
+        var (services, dashboardPath, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedArgs);
+        Assert.Equal(dashboardPath, childProcessFactory.LastFileName);
+        Assert.Collection(capturedArgs,
+            arg => Assert.Equal("--ASPNETCORE_URLS=http://localhost:18888", arg),
+            arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:4317", arg),
+            arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL=http://localhost:4318", arg),
+            arg => Assert.Equal("--ASPIRE_DASHBOARD_API_ENABLED=true", arg));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task DashboardRunCommand_DashboardExecutableMissing_DoesNotLaunchLegacyExecutable(bool dashboardDirectoryExists, bool legacyDashboardExists)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var testInteractionService = new TestInteractionService();
+        var (services, dashboardPath, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        File.Delete(dashboardPath);
+        if (!dashboardDirectoryExists)
+        {
+            Directory.Delete(Path.GetDirectoryName(dashboardPath)!);
+        }
+
+        if (legacyDashboardExists)
+        {
+            var managedDir = Path.Combine(workspace.WorkspaceRoot.FullName, "layout", BundleDiscovery.ManagedDirectoryName);
+            File.WriteAllText(Path.Combine(managedDir, Path.GetFileName(dashboardPath)), "fake legacy dashboard");
+        }
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
+        Assert.Equal(DashboardCommandStrings.ManagedBinaryNotFound, Assert.Single(testInteractionService.DisplayedErrors));
+        Assert.Empty(childProcessFactory.CreatedExecutions);
     }
 
     [Fact]
@@ -209,8 +272,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -221,7 +284,6 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
         Assert.Collection(capturedArgs,
-            arg => Assert.Equal("dashboard", arg),
             arg => Assert.Equal("--ASPNETCORE_URLS=http://localhost:18888", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:4317", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL=http://localhost:4318", arg),
@@ -233,14 +295,17 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
     [InlineData("--otlp-grpc-url http://localhost:9317", "--ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:9317")]
     [InlineData("--otlp-http-url http://localhost:9318", "--ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL=http://localhost:9318")]
     [InlineData("--allow-anonymous", "--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true")]
+    [InlineData("--application-name TestApp", "--ASPIRE_DASHBOARD_APPLICATION_NAME=TestApp")]
+    [InlineData("--persistence Run", "--ASPIRE_DASHBOARD_PERSISTENCE_MODE=Run")]
+    [InlineData("--persistence Resume", "--ASPIRE_DASHBOARD_PERSISTENCE_MODE=Resume")]
     [InlineData("--config-file-path /path/to/config.json", "--ASPIRE_DASHBOARD_CONFIG_FILE_PATH=/path/to/config.json")]
     public async Task DashboardRunCommand_IndividualOption_PassesCorrectArgToProcess(string cliArgs, string expectedArg)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -259,8 +324,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         IDictionary<string, string>? capturedEnv = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -278,13 +343,34 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DashboardRunCommand_ConfiguresDashboardDebugLogging()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        IDictionary<string, string>? capturedEnv = null;
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (_, env, _, _) => { capturedEnv = env; };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedEnv);
+        Assert.Equal("Debug", capturedEnv["Logging__LogLevel__Default"]);
+        Assert.Equal(KnownDashboardLaunchContexts.Cli, capturedEnv[DashboardConfigNames.DashboardLaunchContextName.EnvVarName]);
+    }
+
+    [Fact]
     public async Task DashboardRunCommand_UnmatchedTokens_ForwardedToProcess()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -295,7 +381,6 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
         Assert.Collection(capturedArgs,
-            arg => Assert.Equal("dashboard", arg),
             arg => Assert.Equal("--ASPNETCORE_URLS=http://localhost:18888", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:4317", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL=http://localhost:4318", arg),
@@ -309,23 +394,24 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         string[]? capturedArgs = null;
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace);
-        executionFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace);
+        childProcessFactory.AssertionCallback = (args, _, _, _) => { capturedArgs = args; };
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("dashboard run --frontend-url http://localhost:5000 --otlp-grpc-url http://localhost:9317 --otlp-http-url http://localhost:9318 --allow-anonymous --config-file-path /my/config.json");
+        var result = command.Parse("dashboard run --frontend-url http://localhost:5000 --otlp-grpc-url http://localhost:9317 --otlp-http-url http://localhost:9318 --allow-anonymous --application-name TestApp --persistence Run --config-file-path /my/config.json");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.NotNull(capturedArgs);
         Assert.Collection(capturedArgs,
-            arg => Assert.Equal("dashboard", arg),
             arg => Assert.Equal("--ASPNETCORE_URLS=http://localhost:5000", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL=http://localhost:9317", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL=http://localhost:9318", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true", arg),
+            arg => Assert.Equal("--ASPIRE_DASHBOARD_APPLICATION_NAME=TestApp", arg),
+            arg => Assert.Equal("--ASPIRE_DASHBOARD_PERSISTENCE_MODE=Run", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_API_ENABLED=true", arg),
             arg => Assert.Equal("--ASPIRE_DASHBOARD_CONFIG_FILE_PATH=/my/config.json", arg));
     }
@@ -336,8 +422,8 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var testInteractionService = new TestInteractionService();
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
-        executionFactory.AttemptCallback = (_, _) => (1, null);
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        childProcessFactory.AttemptCallback = (_, _) => (1, null);
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -354,16 +440,16 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
         var testInteractionService = new TestInteractionService();
-        var (services, managedPath, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        var (services, dashboardPath, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
 
         // Make CreateExecution return an execution whose StartAsync() returns false,
         // which causes LayoutProcessRunner.StartAsync to throw InvalidOperationException.
-        executionFactory.CreateExecutionCallback = (_, _, _, _) =>
-            new TestProcessExecution(
+        childProcessFactory.CreateExecutionCallback = (_, _, _, _) =>
+            new TestChildProcess(
                 "fake",
                 [],
                 null,
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 (_, _, _) => Task.FromResult((0, (string?)null)),
                 () => 0)
             {
@@ -378,7 +464,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
         var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
-        var expectedMessage = string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.DashboardFailedToStart, $"Failed to start process: {managedPath}");
+        var expectedMessage = string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.DashboardFailedToStart, $"Failed to start process: {dashboardPath}");
         Assert.Equal(expectedMessage, errorMessage);
     }
 
@@ -401,9 +487,9 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
                 stoppingMessageDisplayedTcs.TrySetResult();
             }
         };
-        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
-        executionFactory.CreateExecutionCallback = (_, _, _, options) =>
-            new TestProcessExecution("fake", [], null, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 0)
+        var (services, _, childProcessFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        childProcessFactory.CreateExecutionCallback = (_, _, _, options) =>
+            new TestChildProcess("fake", [], null, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 0)
             {
                 WaitForExitAsyncCallback = async (processOptions, cancellationToken) =>
                 {
@@ -457,6 +543,47 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         var stoppingMessage = Assert.Single(testInteractionService.DisplayedCancellations);
         Assert.Equal(expectedMessage, stoppingMessage.Message);
         Assert.Null(stoppingMessage.ConsoleOverride);
+    }
+
+    [Fact]
+    public async Task DashboardRunCommand_WhenCancellationNoticeWriteFails_PreservesCancellationResult()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var testInteractionService = new TestInteractionService
+        {
+            DisplayCancellationMessageCallback = (_, _) => throw new IOException("The pipe is broken.")
+        };
+        var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (services, _, executionFactory) = CreateServicesWithLayout(workspace, interactionService: testInteractionService);
+        executionFactory.CreateExecutionCallback = (_, _, _, options) =>
+            new TestChildProcess("fake", [], null, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 0)
+            {
+                WaitForExitAsyncCallback = async (_, cancellationToken) =>
+                {
+                    options.StandardOutputCallback?.Invoke("Now listening on: http://localhost:18888");
+                    readyTcs.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                    return 0;
+                }
+            };
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse("dashboard run");
+
+        using var cts = new CancellationTokenSource();
+        var pendingRun = result.InvokeAsync(cancellationToken: cts.Token);
+
+        await readyTcs.Task.DefaultTimeout();
+        await cts.CancelAsync();
+
+        var exitCode = await pendingRun.DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        var stoppingMessage = Assert.Single(testInteractionService.DisplayedCancellations);
+        Assert.Equal(DashboardCommandStrings.StoppingDashboard, stoppingMessage.Message);
+        Assert.Empty(testInteractionService.DisplayedErrors);
     }
 
     [Theory]
@@ -573,12 +700,14 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         var executionContext = workspace.CreateExecutionContext(logFilePath: logFilePath);
 
         var interactionService = new ConsoleInteractionService(
-            new ConsoleEnvironment(console, console),
+            new ConsoleEnvironment(console, console, TextReader.Null),
             executionContext,
             TestHelpers.CreateInteractiveHostEnvironment(),
             new EnvironmentProcessPathProvider(),
             NullLoggerFactory.Instance,
-            new ConsoleLogBufferContext());
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
 
         var dashboardInfo = new DashboardRunCommand.DashboardInfo(
             DashboardUrl: "http://localhost:18888",
@@ -594,7 +723,7 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         TerminalLinkAssert.ContainsLink(outputString, fileUri, logFilePath);
     }
 
-    private (IServiceCollection Services, string ManagedPath, TestProcessExecutionFactory ExecutionFactory) CreateServicesWithLayout(
+    private (IServiceCollection Services, string ExecutablePath, TestChildProcessFactory ExecutionFactory) CreateServicesWithLayout(
         TemporaryWorkspace workspace,
         TestInteractionService? interactionService = null,
         TestBundleService? bundleService = null)
@@ -604,16 +733,24 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         Directory.CreateDirectory(managedDir);
         var managedPath = Path.Combine(managedDir, BundleDiscovery.GetExecutableFileName("aspire-managed"));
         File.WriteAllText(managedPath, "fake");
+        var dashboardDir = Path.Combine(layoutDir, BundleDiscovery.DashboardDirectoryName);
+        var dashboardPath = Path.Combine(dashboardDir, BundleDiscovery.GetExecutableFileName(BundleDiscovery.DashboardExecutableName));
+        Directory.CreateDirectory(dashboardDir);
+        File.WriteAllText(dashboardPath, "fake native dashboard");
 
         var layout = new LayoutConfiguration
         {
             LayoutPath = layoutDir,
-            Components = new LayoutComponents { Managed = "managed" }
+            Components = new LayoutComponents
+            {
+                Dashboard = BundleDiscovery.DashboardDirectoryName,
+                Managed = BundleDiscovery.ManagedDirectoryName
+            }
         };
         bundleService ??= new TestBundleService(isBundle: true);
         bundleService.Layout = layout;
 
-        var executionFactory = new TestProcessExecutionFactory
+        var childProcessFactory = new TestChildProcessFactory
         {
             AttemptCallback = (_, _) => (0, "Now listening on: http://localhost:18888")
         };
@@ -622,14 +759,14 @@ public class DashboardRunCommandTests(ITestOutputHelper outputHelper)
         {
             options.LayoutDiscoveryFactory = _ => new FakeLayoutDiscovery(layout);
             options.BundleServiceFactory = _ => bundleService;
-            options.DotNetCliExecutionFactoryFactory = _ => executionFactory;
+            options.DotNetCliExecutionFactoryFactory = _ => childProcessFactory;
             if (interactionService is not null)
             {
                 options.InteractionServiceFactory = _ => interactionService;
             }
         });
 
-        return (services, managedPath, executionFactory);
+        return (services, dashboardPath, childProcessFactory);
     }
 
     private static IEnvironment CreateEnvironment(Dictionary<string, string?> envVars)

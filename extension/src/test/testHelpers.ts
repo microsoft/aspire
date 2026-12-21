@@ -1,6 +1,26 @@
 import * as fs from 'node:fs';
 import * as vscode from 'vscode';
 
+export function createDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+    let resolve: (value: T) => void = () => { };
+    const promise = new Promise<T>(promiseResolve => {
+        resolve = promiseResolve;
+    });
+    return { promise, resolve };
+}
+
+export function isProcessAlive(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        if (error && typeof error === 'object' && 'code' in error && error.code === 'ESRCH') {
+            return false;
+        }
+        throw error;
+    }
+}
+
 export function languageIdForPath(filePath: string): string {
     if (filePath.endsWith('.cs')) { return 'csharp'; }
     if (filePath.endsWith('.ts')) { return 'typescript'; }
@@ -100,6 +120,19 @@ export function createWorkspaceFolder(name: string, fsPath: string, index: numbe
     };
 }
 
+export function createMockExtension<T>(id: string, extensionPath: string, api: T): vscode.Extension<T> {
+    return {
+        id,
+        extensionPath,
+        extensionUri: vscode.Uri.file(extensionPath),
+        isActive: false,
+        packageJSON: {},
+        extensionKind: vscode.ExtensionKind.Workspace,
+        exports: api,
+        activate: async () => api,
+    };
+}
+
 /**
  * Removes a directory created by a test, tolerating the handle-release races that make plain
  * `rmSync` flaky on Windows CI.
@@ -123,4 +156,11 @@ export function removeDirectorySafely(directory: string): void {
     catch (error) {
         console.warn(`Failed to remove test directory '${directory}': ${error instanceof Error ? error.message : String(error)}`);
     }
+}
+
+// Entries in package.nls.json are either the English text or { message, comment } when they carry a
+// translator note. Tests that compare manifest wording only care about the English text.
+export function readPackageNlsMessages(extensionRoot: string): Record<string, string> {
+    const entries = JSON.parse(fs.readFileSync(`${extensionRoot}/package.nls.json`, 'utf8')) as Record<string, string | { message: string }>;
+    return Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, typeof value === 'string' ? value : value.message]));
 }

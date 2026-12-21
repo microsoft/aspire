@@ -20,6 +20,13 @@ For every `PublishAot=true` build, ILC emits the symbol artifact next to the bin
 
 These paths are governed by `Microsoft.NETCore.Native.targets` in the `Microsoft.DotNet.ILCompiler` package (`NativeOutputPath`, `NativeSymbolExt`). If they move, the staging paths in `eng/clipack/Common.projitems` go stale.
 
+On Windows CI, Arcade also converts the managed CLI assembly's embedded PDB
+before NativeAOT linking. The managed build and the Windows RID-specific publish
+can run in parallel, so the latter writes its converted PDB under
+`artifacts/SymStore/<config>/<rid>/Aspire.Cli/<tfm>/` rather than the RID-less
+directory used by the managed build. This does not change the native linker
+PDB or its staging path.
+
 ### macOS: only the inner DWARF is shipped, not the `.dSYM` bundle
 
 ILC produces a `.dSYM` directory bundle whose payload is a Mach-O file with DWARF debug sections at `<binary>.dSYM/Contents/Resources/DWARF/<binary>`. The pipeline extracts just that inner file and ships it as `<binary>.dwarf`, mirroring dotnet/runtime's `dsymutil --flat` output (the form `SymbolUploadHelper`'s extension allowlist accepts).

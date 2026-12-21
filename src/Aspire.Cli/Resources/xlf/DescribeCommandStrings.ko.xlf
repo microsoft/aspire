@@ -1,15 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
   <file datatype="xml" source-language="en" target-language="ko" original="../DescribeCommandStrings.resx">
     <body>
       <trans-unit id="Description">
         <source>Describe resources in a running AppHost</source>
-        <target state="needs-review-translation">실행 중인 Aspire AppHost의 리소스 스냅샷을 표시합니다.</target>
+        <target state="translated">실행 중인 AppHost의 리소스 설명</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Continuously stream resource state changes</source>
-        <target state="new">Continuously stream resource state changes</target>
+        <target state="translated">리소스 상태 변경 내용을 지속적으로 스트리밍</target>
         <note />
       </trans-unit>
       <trans-unit id="HeaderHealth">
@@ -34,27 +34,42 @@
       </trans-unit>
       <trans-unit id="HeaderURLs">
         <source>URLs</source>
-        <target state="new">URLs</target>
+        <target state="translated">URL</target>
         <note />
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="new">Include hidden resources in the output</target>
+        <target state="translated">출력에 숨겨진 리소스 포함</target>
         <note />
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
-        <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">컴퓨터 사용량에 대한 JSON형식의 출력입니다.</target>
+        <source>Output format (Table, Json, or Mermaid)</source>
+        <target state="translated">출력 형식(테이블, JSON 또는 Mermaid)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="MermaidFollowNotSupported">
+        <source>The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot.</source>
+        <target state="translated">Mermaid 출력 형식은 --follow를 지원하지 않습니다. 리소스 그래프 스냅샷을 내보내려면 --follow를 생략하세요.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoAppHostFound">
         <source>No AppHost project found.</source>
-        <target state="needs-review-translation">AppHost 프로젝트를 찾을 수 없습니다.</target>
+        <target state="translated">AppHost 프로젝트를 찾을 수 없습니다.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceived">
+        <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
+        <target state="translated">OpenTelemetry 내보내기가 구성되었지만 원격 분석 데이터를 받지 못한 리소스: {0}</target>
+        <note>{0} is a comma-separated list of resource names.</note>
+      </trans-unit>
+      <trans-unit id="NoTelemetryReceivedHint">
+        <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
+        <target state="translated">OTEL_* 설정은 앱이 OpenTelemetry SDK를 등록할 때만 적용됩니다. Node.js 앱의 경우 @opentelemetry/auto-instrumentations-node를 설치하고 --require @opentelemetry/auto-instrumentations-node/register를 사용하여 앱을 시작합니다. 유휴 앱에는 아직 보고할 내용이 없을 수도 있습니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to display. If not specified, all resources are shown.</source>
-        <target state="needs-review-translation">표시할 리소스의 이름입니다. 지정하지 않으면 모든 리소스가 표시됩니다.</target>
+        <target state="translated">표시할 리소스의 이름입니다. 지정하지 않으면 모든 리소스가 표시됩니다.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceNotFound">
@@ -66,6 +81,11 @@
         <source>describe</source>
         <target state="translated">설명</target>
         <note />
+      </trans-unit>
+      <trans-unit id="StateWithExitCode">
+        <source>{0} (exit code: {1})</source>
+        <target state="translated">{0}(종료 코드: {1})</target>
+        <note>{0} is the resource state; {1} is the process exit code.</note>
       </trans-unit>
     </body>
   </file>

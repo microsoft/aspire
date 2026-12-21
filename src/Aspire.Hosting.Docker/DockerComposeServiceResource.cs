@@ -1,8 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
 #pragma warning disable ASPIRECONTAINERRUNTIME001
+#pragma warning disable ASPIREPROJECTS001
 
 using System.Globalization;
 using System.Text;
@@ -12,6 +12,7 @@ using Aspire.Hosting.Docker.Resources.ServiceNodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Docker;
@@ -22,6 +23,9 @@ namespace Aspire.Hosting.Docker;
 [AspireExport(ExposeProperties = true)]
 public class DockerComposeServiceResource : Resource, IResourceWithParent<DockerComposeEnvironmentResource>
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Docker Compose Service";
+
     private readonly IResource _targetResource;
     private readonly DockerComposeEnvironmentResource _composeEnvironmentResource;
 
@@ -109,7 +113,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
     /// <inheritdoc/>
     public DockerComposeEnvironmentResource Parent => _composeEnvironmentResource;
 
-    internal async Task<Service> BuildComposeServiceAsync()
+    internal async Task<Service> BuildComposeServiceAsync(IConfiguration configuration)
     {
         var composeService = new Service
         {
@@ -124,7 +128,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         SetContainerName(composeService);
         SetEntryPoint(composeService);
         SetPullPolicy(composeService);
-        await AddEnvironmentVariablesAndCommandLineArgsAsync(composeService).ConfigureAwait(false);
+        await AddEnvironmentVariablesAndCommandLineArgsAsync(composeService, configuration).ConfigureAwait(false);
         AddPorts(composeService);
         AddVolumes(composeService);
         SetDependsOn(composeService);
@@ -135,7 +139,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
     {
         // If the resource has a Dockerfile build annotation, we don't have the image name
         // it will come as a parameter
-        if (resourceInstance.TryGetLastAnnotation<DockerfileBuildAnnotation>(out _) || resourceInstance is ProjectResource)
+        if (resourceInstance.RequiresImageBuild())
         {
             containerImageName = this.AsContainerImagePlaceholder();
             return true;
@@ -187,7 +191,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             foreach (var waitAnnotation in waitAnnotations)
             {
                 // We can only wait on other compose services
-                if (waitAnnotation.Resource is ProjectResource || waitAnnotation.Resource.IsContainer())
+                if (waitAnnotation.Resource.SupportsDotnetProgramPublishing() || waitAnnotation.Resource.IsContainer())
                 {
                     // https://docs.docker.com/compose/how-tos/startup-order/#control-startup
                     composeService.DependsOn[waitAnnotation.Resource.Name.ToLowerInvariant()] = new()
@@ -214,13 +218,13 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         }
     }
 
-    private async Task AddEnvironmentVariablesAndCommandLineArgsAsync(Service composeService)
+    private async Task AddEnvironmentVariablesAndCommandLineArgsAsync(Service composeService, IConfiguration configuration)
     {
         var env = new Dictionary<string, string>();
 
         foreach (var kv in EnvironmentVariables)
         {
-            var value = await this.ProcessValueAsync(kv.Value).ConfigureAwait(false);
+            var value = await this.ProcessValueAsync(kv.Value, configuration).ConfigureAwait(false);
 
             env[kv.Key] = value?.ToString() ?? string.Empty;
         }
@@ -237,7 +241,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
         foreach (var arg in Args)
         {
-            var value = await this.ProcessValueAsync(arg).ConfigureAwait(false);
+            var value = await this.ProcessValueAsync(arg, configuration).ConfigureAwait(false);
 
             if (value is not string str)
             {
@@ -324,8 +328,10 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
     private async Task PrintEndpointsAsync(PipelineStepContext context, DockerComposeEnvironmentResource environment)
     {
-        // No external endpoints configured - this is valid for internal-only services
-        var externalEndpointMappings = EndpointMappings.Values.Where(m => m.IsExternal).ToList();
+        // Compose customizations can publish the dashboard browser port even when its AppHost endpoint is internal.
+        var externalEndpointMappings = EndpointMappings.Values
+            .Where(m => m.IsExternal || TargetResource is DockerComposeAspireDashboardResource)
+            .ToList();
         if (externalEndpointMappings.Count == 0)
         {
             context.ReportingStep.Log(LogLevel.Information,
@@ -340,7 +346,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         var services = await runtime.ComposeListServicesAsync(composeContext, context.CancellationToken).ConfigureAwait(false);
 
         var endpoints = services is not null
-            ? ParseServiceEndpoints(services, externalEndpointMappings, context.Logger)
+            ? ParseServiceEndpoints(services, externalEndpointMappings, endpointName: null)
             : [];
 
         if (endpoints.Count > 0)
@@ -348,15 +354,178 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
             var endpointList = string.Join(", ", endpoints.Select(e => $"[{e}]({e})"));
             context.ReportingStep.Log(LogLevel.Information, new MarkdownString($"Successfully deployed **{TargetResource.Name}** to {endpointList}."));
             context.Summary.Add(TargetResource.Name, string.Join(", ", endpoints));
+
+            // OTLP endpoints also use HTTP, but only the primary endpoint serves the login page.
+            var dashboardEndpoint = TargetResource is DockerComposeAspireDashboardResource && services is not null
+                ? ParseServiceEndpoints(services, externalEndpointMappings, endpointName: "http").FirstOrDefault()
+                : null;
+            if (dashboardEndpoint is not null)
+            {
+                // Include the output directory and existing env file because Podman's Compose provider
+                // can require the project files even when reading logs from an existing deployment.
+                var envFileArgument = File.Exists(composeContext.EnvFilePath)
+                    ? $" --env-file \"{Path.GetFileName(composeContext.EnvFilePath)}\""
+                    : string.Empty;
+                var command = $"{runtime.Name.ToLowerInvariant()} compose --file docker-compose.yaml{envFileArgument} --project-name {composeContext.ProjectName} logs --follow {TargetResource.Name.ToLowerInvariant()}";
+                var dashboardLink = $"[{dashboardEndpoint}]({dashboardEndpoint})";
+                var settings = environment.PublishedDashboardLoginSettings ?? new(DashboardLoginMode.Unknown, false);
+                var instructions = new MarkdownString(settings.Mode switch
+                {
+                    DashboardLoginMode.BrowserToken when settings.TokenAvailableInLogs is false => $"The dashboard uses browser-token authentication, but its login token is unavailable from the container logs because token output or container logging is disabled. Configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token, redeploy, and enter that token at {dashboardLink}.",
+                    DashboardLoginMode.BrowserToken when settings.TokenAvailableInLogs is null => $"The dashboard uses browser-token authentication. If token output and container logging are enabled at runtime, run `{command}` from `{composeContext.WorkingDirectory}` and wait for its login URL. Copy the token (the `t` query value) into the login page at {dashboardLink}; the URL in the container logs uses the container port. Press Ctrl+C to stop following logs.",
+                    DashboardLoginMode.BrowserToken => $"The dashboard uses browser-token authentication. Run `{command}` from `{composeContext.WorkingDirectory}`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at {dashboardLink}. The URL in the logs uses the container port. Press Ctrl+C to stop following logs.",
+                    DashboardLoginMode.OpenIdConnect => $"The dashboard uses OpenID Connect authentication. Open {dashboardLink} and sign in with your identity provider.",
+                    DashboardLoginMode.Anonymous => $"The dashboard allows anonymous access. Open {dashboardLink}; no login token is needed.",
+                    _ => $"Open {dashboardLink} and sign in using the configured authentication method. If browser-token authentication is enabled and token output and container logging are available, run `{command}` from `{composeContext.WorkingDirectory}` and wait for its login URL. Copy the token (the `t` query value) into the published login page; the URL in the container logs uses the container port. Press Ctrl+C to stop following logs."
+                });
+                context.ReportingStep.Log(LogLevel.Information, instructions);
+                context.Summary.Add($"{TargetResource.Name} login", instructions);
+            }
         }
         else
         {
             // No published ports found in compose output.
+            var noEndpoints = EndpointMappings.Values.Any(m => m.IsExternal) ? string.Empty : " No public endpoints were configured.";
             context.ReportingStep.Log(LogLevel.Information,
-                new MarkdownString($"Successfully deployed **{TargetResource.Name}** to Docker Compose environment **{environment.Name}**."));
+                new MarkdownString($"Successfully deployed **{TargetResource.Name}** to Docker Compose environment **{environment.Name}**.{noEndpoints}"));
             context.Summary.Add(TargetResource.Name, "No public endpoints");
         }
     }
+
+    /// <summary>
+    /// Determines the dashboard frontend authentication mode from the generated Compose service, which
+    /// includes <c>PublishAsDockerComposeService</c> and <c>ConfigureComposeFile</c> customizations.
+    /// </summary>
+    /// <remarks>
+    /// Mirrors the dashboard's own resolution: allowing anonymous access wins over
+    /// <c>DASHBOARD__FRONTEND__AUTHMODE</c>, and the mode defaults to browser-token authentication.
+    /// Any setting the AppHost cannot see (Compose interpolation such as <c>${AUTH_MODE}</c>, env files,
+    /// command overrides, or dashboard config files) makes the mode unknown.
+    /// </remarks>
+    internal static DashboardLoginSettings GetDashboardLoginSettings(Service? service)
+    {
+        // Mounts can supply appsettings.json or environment-specific configuration without an
+        // explicit dashboard config-path setting. Their contents are opaque at publish time.
+        if (service is null ||
+            service.EnvFile.Count > 0 || service.Entrypoint.Count > 0 || service.Command.Count > 0 ||
+            service.Volumes.Count > 0 || service.Configs.Count > 0 || service.Secrets.Count > 0)
+        {
+            return new(DashboardLoginMode.Unknown, null);
+        }
+
+        string[] externalConfigNames =
+        [
+            KnownConfigNames.DashboardConfigFilePath,
+            KnownConfigNames.Legacy.DashboardConfigFilePath,
+            KnownConfigNames.DashboardFileConfigDirectory,
+            KnownConfigNames.Legacy.DashboardFileConfigDirectory
+        ];
+        if (externalConfigNames.Any(name => TryGetSetting(service, name, out var value) && value is not ""))
+        {
+            return new(DashboardLoginMode.Unknown, false);
+        }
+
+        // Without a driver, the service inherits the runtime's default. Remote drivers can
+        // also depend on runtime settings, such as whether the dual-logging cache is enabled.
+        // https://docs.docker.com/engine/logging/configure/
+        // https://docs.docker.com/engine/logging/dual-logging/
+        bool? loggingAvailable = service.Logging?.Driver switch
+        {
+            "none" => false,
+            "json-file" or "local" or "journald" => true,
+            _ => null
+        };
+        bool? suppressToken = TryGetSetting(service, KnownConfigNames.DashboardSuppressBrowserTokenInOutput, out var suppress)
+            ? suppress is null ? null : ParseBool(suppress) ?? false
+            : false;
+        // Literal invalid values default to false in the dashboard. Compose interpolation such as
+        // "${SUPPRESS_TOKEN}" is different: its value is unknown until deployment.
+        bool? tokenAvailableInLogs = loggingAvailable is false || suppressToken is true
+            ? false
+            : loggingAvailable is null || suppressToken is null ? null : true;
+        // The login URL is an Information message. Filters such as
+        // "Logging__Console__LogLevel__Default=None" can hide it independently of token suppression.
+        // https://learn.microsoft.com/aspnet/core/fundamentals/logging/#how-filtering-rules-are-applied
+        if (tokenAvailableInLogs is true && service.Environment.Keys
+            .Select(NormalizeKey)
+            .Any(key => (key.StartsWith("Logging:", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("DOTNET_Logging:", StringComparison.OrdinalIgnoreCase) ||
+                key.StartsWith("ASPNETCORE_Logging:", StringComparison.OrdinalIgnoreCase)) &&
+                key.Contains(":LogLevel:", StringComparison.OrdinalIgnoreCase)))
+        {
+            tokenAvailableInLogs = null;
+        }
+
+        // GetBool falls back to the legacy key for invalid literals, but interpolated or duplicate
+        // settings (for example "${ALLOW_ANONYMOUS}") cannot be resolved until Compose starts.
+        bool? anonymous = null;
+        foreach (var name in new[] { KnownConfigNames.DashboardUnsecuredAllowAnonymous, KnownConfigNames.Legacy.DashboardUnsecuredAllowAnonymous })
+        {
+            if (TryGetSetting(service, name, out var allowAnonymous))
+            {
+                if (allowAnonymous is null)
+                {
+                    return new(DashboardLoginMode.Unknown, tokenAvailableInLogs);
+                }
+
+                anonymous = ParseBool(allowAnonymous);
+                if (anonymous.HasValue)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (anonymous is true)
+        {
+            return new(DashboardLoginMode.Anonymous, tokenAvailableInLogs);
+        }
+
+        var mode = !TryGetSetting(service, DashboardConfigNames.DashboardFrontendAuthModeName.EnvVarName, out var authMode)
+            ? DashboardLoginMode.BrowserToken
+            : authMode?.ToLowerInvariant() switch
+        {
+            "browsertoken" => DashboardLoginMode.BrowserToken,
+            "openidconnect" => DashboardLoginMode.OpenIdConnect,
+            "unsecured" => DashboardLoginMode.Anonymous,
+            _ => DashboardLoginMode.Unknown
+        };
+
+        return new(mode, tokenAvailableInLogs);
+    }
+
+    private static bool TryGetSetting(Service service, string name, out string? value)
+    {
+        // WebApplication host configuration is the fallback to application environment variables.
+        // https://learn.microsoft.com/aspnet/core/breaking-changes/7/environment-variable-precedence
+        return TryGetExactSetting(name, out value) ||
+            TryGetExactSetting($"DOTNET_{name}", out value) ||
+            TryGetExactSetting($"ASPNETCORE_{name}", out value);
+
+        bool TryGetExactSetting(string key, out string? setting)
+        {
+            // .NET environment configuration treats "__" and ":" as the same key separator, so
+            // "DASHBOARD__FRONTEND__AUTHMODE" and "Dashboard:Frontend:AuthMode" set the same setting.
+            // https://learn.microsoft.com/aspnet/core/fundamentals/configuration/#naming-of-environment-variables
+            var normalizedName = NormalizeKey(key);
+            var matches = service.Environment.Where(e => string.Equals(NormalizeKey(e.Key), normalizedName, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Duplicate spellings or values Compose interpolates at startup (for example
+            // "${AUTH_MODE}") cannot be resolved here, so report them as present with no known value.
+            setting = matches is [var match] && !match.Value.Contains('$') ? match.Value : null;
+            return matches.Count > 0;
+        }
+    }
+
+    private static string NormalizeKey(string key) => key.Replace("__", ":", StringComparison.Ordinal);
+
+    // Accepts the same values as the dashboard's configuration GetBool: "true"/"false" or an integer.
+    private static bool? ParseBool(string? value) => value switch
+    {
+        null => null,
+        _ when bool.TryParse(value, out var result) => result,
+        _ when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) => number != 0,
+        _ => null
+    };
 
     /// <summary>
     /// Extracts endpoint URLs from compose service info, matching against configured external endpoint mappings.
@@ -364,7 +533,7 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
     private HashSet<string> ParseServiceEndpoints(
         IReadOnlyList<ComposeServiceInfo> services,
         List<EndpointMapping> externalEndpointMappings,
-        ILogger _)
+        string? endpointName)
     {
         var endpoints = new HashSet<string>(StringComparers.EndpointAnnotationName);
         var serviceName = TargetResource.Name.ToLowerInvariant();
@@ -394,14 +563,37 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
 
                 // Try to find a matching external endpoint to get the scheme
                 var targetPortStr = publisher.TargetPort?.ToString(CultureInfo.InvariantCulture);
-                var endpointMapping = externalEndpointMappings
-                    .FirstOrDefault(m => m.InternalPort == targetPortStr || m.ExposedPort == publisher.TargetPort);
+                // A host port can equal another endpoint's container port, so match the container port first.
+                var endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.InternalPort == targetPortStr);
+                if (endpointMapping.EndpointName is null && endpointName is null)
+                {
+                    endpointMapping = externalEndpointMappings.FirstOrDefault(m => m.ExposedPort == publisher.TargetPort);
+                }
+
+                if (endpointName is not null && !StringComparers.EndpointAnnotationName.Equals(endpointMapping.EndpointName, endpointName))
+                {
+                    continue;
+                }
 
                 var scheme = endpointMapping.Scheme ?? "http";
+                // A port number match alone does not make a UDP publisher a dashboard HTTP(S) endpoint.
+                if (TargetResource is DockerComposeAspireDashboardResource && scheme is ("http" or "https") &&
+                    !string.IsNullOrEmpty(publisher.Protocol) && !string.Equals(publisher.Protocol, "tcp", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
                 if (endpointMapping.IsExternal || scheme is "http" or "https")
                 {
-                    var endpoint = $"{scheme}://localhost:{publisher.PublishedPort}";
+                    var host = publisher.HostAddress is null or "" or "0.0.0.0" or "::" or "[::]"
+                        ? "localhost"
+                        : publisher.HostAddress;
+                    if (host.Contains(':') && !host.StartsWith('['))
+                    {
+                        host = $"[{host}]";
+                    }
+
+                    var endpoint = $"{scheme}://{host}:{publisher.PublishedPort}";
                     endpoints.Add(endpoint);
                 }
             }
@@ -410,4 +602,13 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         return endpoints;
     }
 
+    internal readonly record struct DashboardLoginSettings(DashboardLoginMode Mode, bool? TokenAvailableInLogs);
+
+    internal enum DashboardLoginMode
+    {
+        Unknown,
+        BrowserToken,
+        OpenIdConnect,
+        Anonymous
+    }
 }

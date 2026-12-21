@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREUSERSECRETS001
-
 using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
@@ -33,30 +31,51 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ParameterResource(
                     name,
-                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault),
-                    secret)
-                );
+                    secret,
+                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault)));
     }
 
     /// <summary>
-    /// Adds a parameter resource
+    /// Adds a parameter resource from configuration or with an explicitly supplied value.
     /// </summary>
+    /// <param name="builder">The distributed application builder.</param>
+    /// <param name="name">The parameter name.</param>
+    /// <param name="value">The supplied value. If omitted, the parameter is resolved from configuration.</param>
+    /// <param name="publishValueAsDefault">Whether to publish the supplied value as a manifest default. Not for use with secrets.</param>
+    /// <param name="secret">Whether the parameter value is sensitive.</param>
+    /// <param name="source">The supplied value's source identifier, such as a member of <see cref="KnownParameterValueSources"/>. Defaults to Code for a supplied value.</param>
+    /// <param name="sourcePath">An optional source file path for display in the dashboard. Requires an explicit source.</param>
+    /// <returns>The parameter resource builder.</returns>
+    /// <remarks>Source identifiers and paths are dashboard metadata, even for secret parameters. Do not put secrets in either field.</remarks>
     [AspireExport("addParameter")]
     internal static IResourceBuilder<ParameterResource> AddParameterForPolyglot(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
         string? value = null,
         bool publishValueAsDefault = false,
-        bool secret = false)
+        bool secret = false,
+        string? source = null,
+        string? sourcePath = null)
     {
-        if (value is null && publishValueAsDefault)
+        if (value is null)
         {
-            throw new ArgumentException("A parameter value is required when publishValueAsDefault is true.", nameof(publishValueAsDefault));
+            if (publishValueAsDefault)
+            {
+                throw new ArgumentException("A parameter value is required when publishValueAsDefault is true.", nameof(publishValueAsDefault));
+            }
+
+            if (source is not null || sourcePath is not null)
+            {
+                throw new ArgumentException("A parameter value is required when a source or source path is specified.",
+                    source is not null ? nameof(source) : nameof(sourcePath));
+            }
+
+            return builder.AddParameter(name, secret);
         }
 
-        return value is null
-            ? builder.AddParameter(name, secret)
-            : builder.AddParameter(name, value, publishValueAsDefault, secret);
+        var result = new ParameterValue(value, source, sourcePath);
+        return AddParameterWithExplicitValue(builder, name, () => value, publishValueAsDefault, secret,
+            result.SourceInfo ?? new(KnownParameterValueSources.Code));
     }
 
     /// <summary>
@@ -97,7 +116,12 @@ public static class ParameterResourceBuilderExtensions
     [System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
                                                      Justification = "third parameters are mutually exclusive.")]
     [AspireExportIgnore(Reason = "Raw Func<string> delegate — not ATS-compatible.")]
-    public static IResourceBuilder<ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, string name, Func<string> valueGetter, bool publishValueAsDefault = false, bool secret = false)
+    public static IResourceBuilder<ParameterResource> AddParameter(this IDistributedApplicationBuilder builder, string name, Func<string> valueGetter, bool publishValueAsDefault = false, bool secret = false) =>
+        AddParameterWithExplicitValue(builder, name, valueGetter, publishValueAsDefault, secret, new(KnownParameterValueSources.Code));
+
+    private static IResourceBuilder<ParameterResource> AddParameterWithExplicitValue(
+        IDistributedApplicationBuilder builder, string name, Func<string> valueGetter,
+        bool publishValueAsDefault, bool secret, ParameterValueSourceInfo source)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(name);
@@ -112,13 +136,18 @@ public static class ParameterResourceBuilderExtensions
         // If publishValueAsDefault is set, we wrap the valueGetter in a ConstantParameterDefault, which gives
         // us both the runtime value and the value to publish to the manifest.
         // Otherwise, we just use the valueGetter directly, which only gives us the runtime value.
+        var publishDefault = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null;
         return builder.AddParameter(
                 new ParameterResource(
                     name,
-                    parameterDefault => parameterDefault is not null ? parameterDefault.GetDefaultValue() : valueGetter(),
-                    secret)
+                    secret,
+                    parameterDefault => parameterDefault is null
+                        ? new(valueGetter(), null, source)
+                        : new(parameterDefault.GetDefaultValue(), null,
+                            ReferenceEquals(parameterDefault, publishDefault) ? source : GetDefaultValueSource(parameterDefault)))
                 {
-                    Default = publishValueAsDefault ? new ConstantParameterDefault(valueGetter) : null
+                    Default = publishDefault,
+                    HasExplicitValue = true
                 });
     }
 
@@ -140,8 +169,8 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ParameterResource(
                     name,
-                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault, configurationKey),
-                    secret)
+                    secret,
+                    parameterDefault => GetParameterValue(builder.Configuration, name, parameterDefault, configurationKey))
                 {
                     ConfigurationKey = configurationKey
                 });
@@ -176,7 +205,7 @@ public static class ParameterResourceBuilderExtensions
         }
 
         return builder.AddParameter(
-            new ParameterResource(name, p => GetParameterValue(builder.Configuration, name, value), secret)
+            new ParameterResource(name, secret, _ => GetParameterValue(builder.Configuration, name, value))
             {
                 Default = value
             });
@@ -213,6 +242,44 @@ public static class ParameterResourceBuilderExtensions
 
         builder.Resource.Description = description;
         builder.Resource.EnableDescriptionMarkdown = enableMarkdown;
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Marks the parameter resource as optional.
+    /// </summary>
+    /// <param name="builder">Resource builder for the parameter.</param>
+    /// <returns>The configured resource builder.</returns>
+    /// <remarks>
+    /// Optional parameters that do not have values are not prompted for during run or publish operations.
+    /// When referenced as environment variables or other value providers, unset optional parameters resolve to <see langword="null"/>.
+    /// The manifest publisher does not currently support optional parameters and throws a <see cref="DistributedApplicationException"/>.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<ParameterResource> AsOptional(this IResourceBuilder<ParameterResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Resource.Required = false;
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Marks the parameter resource as required.
+    /// </summary>
+    /// <param name="builder">Resource builder for the parameter.</param>
+    /// <returns>The configured resource builder.</returns>
+    /// <remarks>
+    /// Parameters are required by default. Use this method to make a parameter required again after it was marked with <see cref="AsOptional(IResourceBuilder{ParameterResource})"/>.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<ParameterResource> AsRequired(this IResourceBuilder<ParameterResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Resource.Required = true;
 
         return builder;
     }
@@ -283,16 +350,28 @@ public static class ParameterResourceBuilderExtensions
 
     // Internal to allow ParameterProcessor to check for configured values
     // without triggering default value generation
-    internal static string GetParameterValue(IConfiguration configuration, string name, ParameterDefault? parameterDefault, string? configurationKey = null)
+    internal static ParameterValueResult GetParameterValue(IConfiguration configuration, string name, ParameterDefault? parameterDefault, string? configurationKey = null)
     {
         configurationKey ??= $"Parameters:{name}";
-        
-        // Use the shared helper to get the value with normalization support
-        var value = configuration.GetValueWithNormalizedKey(configurationKey);
-        
-        return value
-            ?? parameterDefault?.GetDefaultValue()
-            ?? throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
+
+        var (value, provider) = ParameterValueSourceResolver.GetConfigurationValue(configuration, configurationKey, normalizeKey: true);
+        if (value is not null)
+        {
+            return new(value, provider, null);
+        }
+
+        if (parameterDefault is null || parameterDefault.GetDefaultValue() is not { } defaultValue)
+        {
+            throw new MissingParameterValueException($"Parameter resource could not be used because configuration key '{configurationKey}' is missing and the Parameter has no default value.");
+        }
+
+        return new(defaultValue, null, GetDefaultValueSource(parameterDefault));
+    }
+
+    private static ParameterValueSourceInfo GetDefaultValueSource(ParameterDefault parameterDefault)
+    {
+        var innerDefault = parameterDefault is UserSecretsParameterDefault userSecretsDefault ? userSecretsDefault.InnerDefault : parameterDefault;
+        return new(innerDefault is GenerateParameterDefault ? KnownParameterValueSources.Generated : KnownParameterValueSources.DefaultValue);
     }
 
     internal static IResourceBuilder<T> AddParameter<T>(this IDistributedApplicationBuilder builder, T resource)
@@ -301,9 +380,15 @@ public static class ParameterResourceBuilderExtensions
         var state = new CustomResourceSnapshot
         {
             ResourceType = KnownResourceTypes.Parameter,
-            Properties = [
-                new(CustomResourceKnownProperties.Source, resource.ConfigurationKey)
-            ],
+            // Explicit values do not use the parameter's configuration key.
+            Properties = resource.HasExplicitValue
+                ? []
+                : [
+                    new(CustomResourceKnownProperties.Source, resource.ConfigurationKey)
+                    {
+                        DisplayName = MessageStrings.ResourcePropertyParameterConfigurationKeyDisplayName
+                    }
+                ],
             State = KnownResourceStates.Waiting
         };
 
@@ -318,6 +403,10 @@ public static class ParameterResourceBuilderExtensions
     /// <param name="environmentVariableName">Environment variable name to set when WithReference is used.</param>
     /// <returns>Resource builder for the parameter.</returns>
     /// <exception cref="DistributedApplicationException"></exception>
+    /// <remarks>
+    /// An explicitly configured empty string initializes the parameter and can be consumed with <c>WithReference(..., optional: true)</c>.
+    /// An absent configuration value still leaves the source parameter unresolved, regardless of the reference's optionality.
+    /// </remarks>
     [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addConnectionString dispatcher export.")]
     public static IResourceBuilder<IResourceWithConnectionString> AddConnectionString(this IDistributedApplicationBuilder builder, [ResourceName] string name, string? environmentVariableName = null)
     {
@@ -327,10 +416,15 @@ public static class ParameterResourceBuilderExtensions
         return builder.AddParameter(
                 new ConnectionStringParameterResource(
                     name,
-                    _ => builder.Configuration.GetConnectionString(name) ??
-                        throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
-                    environmentVariableName)
-                );
+                    environmentVariableName,
+                    _ =>
+                    {
+                        var (value, provider) = ParameterValueSourceResolver.GetConfigurationValue(builder.Configuration, $"ConnectionStrings:{name}", normalizeKey: false);
+                        return new(
+                            value ?? throw new MissingParameterValueException($"Connection string parameter resource could not be used because connection string '{name}' is missing."),
+                            provider,
+                            null);
+                    }));
     }
 
     /// <summary>
@@ -449,7 +543,7 @@ public static class ParameterResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(name);
 
-        var parameterResource = new ParameterResource(name, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue), secret)
+        var parameterResource = new ParameterResource(name, secret, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue))
         {
             Default = parameterDefault
         };
@@ -477,8 +571,37 @@ public static class ParameterResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(name);
 
-        var parameterResource = new ParameterResource(name, defaultValue => GetParameterValue(builder.Configuration, name, defaultValue), secret);
+        return CreateParameter(builder.Configuration, name, secret);
+    }
 
-        return parameterResource;
+    /// <summary>
+    /// Creates a parameter whose value is read from the supplied configuration.
+    /// </summary>
+    /// <param name="configuration">The configuration containing the parameter value.</param>
+    /// <param name="name">The parameter resource name. Values are read from <c>Parameters:{name}</c>.</param>
+    /// <param name="secret">Whether the parameter contains a secret.</param>
+    /// <returns>A parameter resource that can be referenced without adding it to the application model.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ParameterResource CreateParameter(IConfiguration configuration, string name, bool secret)
+        => CreateParameter(configuration, name, secret, defaultValue: null);
+
+    /// <summary>
+    /// Creates a configurable parameter with a literal default when no value is supplied.
+    /// </summary>
+    /// <param name="configuration">The configuration containing the parameter value.</param>
+    /// <param name="name">The parameter resource name.</param>
+    /// <param name="secret">Whether the parameter contains a secret.</param>
+    /// <param name="defaultValue">The published default, or <see langword="null"/> to require an input.</param>
+    /// <returns>A parameter resource using the standard parameter configuration lookup.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static ParameterResource CreateParameter(IConfiguration configuration, string name, bool secret, string? defaultValue)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return new ParameterResource(name, secret, parameterDefault => GetParameterValue(configuration, name, parameterDefault))
+        {
+            Default = defaultValue is null ? null : new ConstantParameterDefault(() => defaultValue)
+        };
     }
 }

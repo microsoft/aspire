@@ -7,9 +7,6 @@ using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
-using Aspire.Hosting.Backchannel;
-using Aspire.Hosting.Utils;
-using Microsoft.Extensions.Logging;
 using Semver;
 
 namespace Aspire.Cli.Utils;
@@ -80,190 +77,115 @@ internal static class AppHostHelper
             $"{InteractionServiceStrings.CheckingProjectType}: {relativePath}",
             () => runner.GetAppHostInformationAsync(
                 projectFile,
-                new ProcessInvocationOptions(),
+                new DotNetCliOptions(),
                 cancellationToken),
             emoji: KnownEmojis.Microscope);
 
         return appHostInformationResult;
     }
 
-    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, ProcessInvocationOptions options, DirectoryInfo workingDirectory, CancellationToken cancellationToken)
+    // restoreProgressTargetsPath is the file from RestoreProgressTargets.CreateTargetsFile that reports
+    // when restore starts and finishes, or null to show a single status for the whole build.
+    internal static async Task<int> BuildAppHostAsync(IDotNetCliRunner runner, IInteractionService interactionService, FileInfo projectFile, bool noRestore, IDictionary<string, string>? env, string? restoreProgressTargetsPath, DotNetCliOptions options, bool showElapsedTime, CancellationToken cancellationToken)
     {
-        var relativePath = Path.GetRelativePath(workingDirectory.FullName, projectFile.FullName);
-        return await interactionService.ShowStatusAsync(
-            $"{InteractionServiceStrings.BuildingAppHost} {relativePath}",
-            () => runner.BuildAsync(
-                projectFile,
-                noRestore,
-                options,
-                cancellationToken),
-            emoji: KnownEmojis.HammerAndWrench);
-    }
-
-    /// <summary>
-    /// Computes the auxiliary backchannel socket path prefix for a given AppHost project file.
-    /// </summary>
-    /// <remarks>
-    /// Since socket names now include a randomized instance ID and the AppHost's PID
-    /// (e.g., <c>{appHostId}{instanceId}.{pid}</c>),
-    /// the CLI cannot compute the exact socket path. Use this prefix with a glob pattern
-    /// to find matching sockets, or use <see cref="FindMatchingNonOrphanedSockets"/> instead.
-    /// </remarks>
-    /// <param name="appHostPath">The full path to the AppHost project file or assembly.</param>
-    /// <param name="homeDirectory">The user's home directory.</param>
-    /// <returns>The computed socket path prefix (without PID suffix).</returns>
-    internal static string ComputeAuxiliarySocketPrefix(string appHostPath, string homeDirectory)
-        => BackchannelConstants.ComputeSocketPrefix(appHostPath, homeDirectory);
-
-    /// <summary>
-    /// Computes the legacy (pre-normalization) hash for backward compatibility with older AppHosts.
-    /// </summary>
-    /// <param name="appHostPath">The full path to the AppHost project file or assembly.</param>
-    /// <returns>The legacy hash, or <c>null</c> if it is identical to the current hash.</returns>
-    internal static string? ComputeLegacyHash(string appHostPath)
-        => BackchannelConstants.ComputeLegacyHash(appHostPath);
-
-    /// <summary>
-    /// Computes all legacy hashes for backward compatibility with older AppHosts.
-    /// </summary>
-    /// <param name="appHostPath">The full path to the AppHost project file or assembly.</param>
-    /// <returns>The legacy hashes to search.</returns>
-    internal static string[] ComputeLegacyHashes(string appHostPath)
-        => BackchannelConstants.ComputeLegacyHashes(appHostPath);
-
-    /// <summary>
-    /// Finds matching socket files and deletes PID-qualified sockets whose owning process has exited.
-    /// </summary>
-    internal static string[] FindMatchingNonOrphanedSockets(
-        string appHostPath,
-        string homeDirectory,
-        int currentPid,
-        ILogger logger)
-    {
-        // Resolve symlinks so callers that provide "/tmp/..." can still match sockets keyed
-        // off the physical path (for example "/private/tmp/..." on macOS).
-        var resolvedPath = PathNormalizer.ResolveSymlinks(appHostPath);
-        var matchingSockets = BackchannelConstants.FindMatchingSockets(resolvedPath, homeDirectory);
-        var remainingSockets = PruneOrphanedSockets(matchingSockets, currentPid, logger, out var deletedCount);
-        if (deletedCount > 0)
+        // The status omits the AppHost path: it can be long enough to wrap the spinner, and the
+        // run summary already shows which AppHost started.
+        if (noRestore)
         {
-            logger.LogDebug("Cleaned up {Count} orphaned AppHost socket(s).", deletedCount);
+            return await interactionService.ShowStatusAsync(
+                InteractionServiceStrings.BuildingAppHost,
+                () => runner.BuildAsync(projectFile, noRestore, env, options, cancellationToken),
+                emoji: KnownEmojis.HammerAndWrench,
+                showElapsedTime: showElapsedTime);
         }
 
-        return remainingSockets;
-    }
-
-    /// <summary>
-    /// Best-effort deletion of an auxiliary backchannel socket file whose owning AppHost instance is no longer running.
-    /// </summary>
-    /// <remarks>
-    /// This is the single CLI-side socket-cleanup path. It is used both at stop time (<c>aspire stop</c> and
-    /// <see cref="Projects.RunningInstanceManager"/>, once the process is confirmed terminated) and by the orphan-pruning
-    /// backstop in <see cref="PruneOrphanedSockets"/> (once the owning PID is observed to be dead). Leaving the socket
-    /// behind causes a later command (for example <c>aspire add</c> or <c>aspire stop</c>) to rediscover it via
-    /// <see cref="FindMatchingNonOrphanedSockets"/> and attempt to connect to a now-dead process. This is most visible on
-    /// Windows, where the dead AppHost's PID can be reused so the orphan-pruning heuristic still believes the process is
-    /// alive. Deleting by exact path at stop time sidesteps that PID heuristic entirely. The caller must only invoke this
-    /// once it knows the owning process has terminated. The AppHost-side socket cleanup in <c>Aspire.Hosting</c>
-    /// (<c>BackchannelService</c>/<c>AuxiliaryBackchannelService</c>) deliberately does not share this method: it lives in a
-    /// different assembly and deletes a socket the AppHost itself owns, so it is not exposed to the PID-reuse problem. See
-    /// https://github.com/microsoft/aspire/issues/17587.
-    /// </remarks>
-    /// <param name="socketPath">The path to the auxiliary backchannel socket file.</param>
-    /// <param name="logger">Logger used for diagnostic output.</param>
-    /// <returns><see langword="true"/> if the socket file was deleted; otherwise <see langword="false"/>.</returns>
-    internal static bool TryDeleteSocketFile(string socketPath, ILogger logger)
-    {
-        try
+        // Restoring NuGet packages and compiling can each take several seconds on a first run, so the
+        // injected targets file reports when restore starts and finishes. The combined status is shown
+        // until the first marker, and for the whole build when the markers never appear.
+        if (restoreProgressTargetsPath is not null)
         {
-            if (File.Exists(socketPath))
+            // MSBuild sees this environment value before evaluating project files. A repository that
+            // sets this hook only when it is empty will skip its own targets. Users can opt out with
+            // ASPIRE_CLI_DISABLE_RESTORE_PROGRESS=true to leave the hook unset.
+            env = new Dictionary<string, string>(env ?? new Dictionary<string, string>())
             {
-                File.Delete(socketPath);
-                logger.LogDebug("Cleaned up backchannel socket file: {SocketPath}", socketPath);
-                return true;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A failed delete is non-fatal: the next command's orphan-pruning pass will attempt cleanup again. We swallow
-            // the same exception types as the other socket-cleanup sites for consistency.
-            logger.LogDebug(ex, "Failed to clean up backchannel socket file (this may be safe to ignore): {SocketPath}", socketPath);
+                [RestoreProgressTargets.CustomBeforeMicrosoftCommonTargetsName] = restoreProgressTargetsPath
+            };
         }
 
-        return false;
-    }
-
-    /// <summary>
-    /// Deletes PID-qualified socket files whose owning process has exited and returns sockets that should still be probed.
-    /// </summary>
-    private static string[] PruneOrphanedSockets(string[] socketPaths, int currentPid, ILogger logger, out int deletedCount)
-    {
-        deletedCount = 0;
-        var remainingSockets = new List<string>(socketPaths.Length);
-
-        foreach (var socketPath in socketPaths)
-        {
-            var pid = BackchannelConstants.ExtractPid(socketPath);
-            if (pid is { } pidValue && pidValue != currentPid && !BackchannelConstants.ProcessExists(pidValue))
+        return await interactionService.ShowDynamicStatusAsync(
+            InteractionServiceStrings.RestoringAndBuildingAppHost,
+            async (updateStatus, _) =>
             {
-                if (!BackchannelConstants.ProcessExists(pidValue))
+                var phase = BuildOutputPhase.Unknown;
+                var existingStandardOutputCallback = options.StandardOutputCallback;
+                var buildOptions = options with
                 {
-                    // Socket names include the owning PID in the compact/current legacy formats:
-                    //   {appHostId}{instanceId}.{pid}
-                    //   auxi.sock.{hash}.{instanceHash}.{pid}
-                    // After a crash or reboot these files can remain, and connecting to them
-                    // reports "connection refused" even though there is no AppHost to stop.
-                    if (TryDeleteSocketFile(socketPath, logger))
+                    StandardOutputCallback = line =>
                     {
-                        deletedCount++;
+                        // Keep the internal progress markers out of the captured output shown when a build fails.
+                        var linePhase = GetMarkerPhase(line.AsSpan().Trim());
+                        if (linePhase is BuildOutputPhase.Unknown)
+                        {
+                            existingStandardOutputCallback?.Invoke(line);
+                            return;
+                        }
+
+                        // Phases only move forward. Repeating a status would restart its elapsed time.
+                        if (linePhase > phase)
+                        {
+                            phase = linePhase;
+                            updateStatus(linePhase is BuildOutputPhase.Restoring
+                                ? InteractionServiceStrings.RestoringAppHostPackages
+                                : InteractionServiceStrings.BuildingAppHost);
+                        }
                     }
+                };
 
-                    continue;
-                }
-            }
-
-            remainingSockets.Add(socketPath);
-        }
-
-        return [.. remainingSockets];
+                return await runner.BuildAsync(projectFile, noRestore, env, buildOptions, cancellationToken);
+            },
+            emoji: KnownEmojis.HammerAndWrench,
+            showElapsedTime: showElapsedTime);
     }
 
-    /// <summary>
-    /// Extracts the hash portion from an auxiliary socket path.
-    /// </summary>
-    /// <remarks>
-    /// Works with compact format (<c>{appHostId}{instanceId}.{pid}</c>), old format (<c>auxi.sock.{hash}</c>),
-    /// previous format (<c>auxi.sock.{hash}.{pid}</c>), and legacy current format
-    /// (<c>auxi.sock.{hash}.{instanceHash}.{pid}</c>).
-    /// </remarks>
-    /// <param name="socketPath">The full socket path (e.g., "/path/to/auxi.sock.b67075ff12d56865.a1b2c3d4e5f6.12345").</param>
-    /// <returns>The hash portion (e.g., "b67075ff12d56865"), or null if the format is unrecognized.</returns>
-    internal static string? ExtractHashFromSocketPath(string socketPath)
-        => BackchannelConstants.ExtractHash(socketPath);
+    // The CLI runs dotnet build with MSBUILDTERMINALLOGGER=false, so the console logger prints restore
+    // output before any compile output. For an AppHost that references another project:
+    //
+    //     ASPIRE_CLI_RESTORE_STARTING
+    //     Determining projects to restore...
+    //     Restored C:\src\MyApp.ApiService\MyApp.ApiService.csproj (in 5.59 sec).
+    //     Restored C:\src\MyApp.AppHost\MyApp.AppHost.csproj (in 18.71 sec).
+    //     ASPIRE_CLI_RESTORE_COMPLETED
+    //     MyApp.ApiService -> C:\src\MyApp.ApiService\bin\Debug\net10.0\MyApp.ApiService.dll
+    //     MyApp.AppHost -> C:\src\MyApp.AppHost\bin\Debug\net10.0\MyApp.AppHost.dll
+    //
+    // The ASPIRE_CLI_* markers come from RestoreProgressTargets. They don't depend on the output
+    // language, and the completed marker is written once after every project is restored. NuGet's own
+    // output can't mark the end of restore: it restores projects in parallel and prints a "Restored"
+    // line as each one finishes.
+    //
+    // The markers are missing when the targets file isn't injected or a project overrides
+    // CustomBeforeMicrosoftCommonTargets. The combined restore and build status then stays up for the
+    // whole build.
+    private static BuildOutputPhase GetMarkerPhase(ReadOnlySpan<char> trimmed)
+    {
+        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreStartingMarker))
+        {
+            return BuildOutputPhase.Restoring;
+        }
 
-    /// <summary>
-    /// Extracts the PID from an auxiliary socket path when one is present.
-    /// </summary>
-    /// <param name="socketPath">The full socket path.</param>
-    /// <returns>The PID if present and valid, or null for old format sockets.</returns>
-    internal static int? ExtractPidFromSocketPath(string socketPath)
-        => BackchannelConstants.ExtractPid(socketPath);
+        if (trimmed.SequenceEqual(RestoreProgressTargets.RestoreCompletedMarker))
+        {
+            return BuildOutputPhase.Building;
+        }
 
-    /// <summary>
-    /// Checks if a process with the given PID exists and is running.
-    /// </summary>
-    /// <param name="pid">The process ID to check.</param>
-    /// <returns>True if the process exists and is running; otherwise, false.</returns>
-    internal static bool ProcessExists(int pid)
-        => BackchannelConstants.ProcessExists(pid);
+        return BuildOutputPhase.Unknown;
+    }
 
-    /// <summary>
-    /// Cleans up orphaned socket files for a specific AppHost hash.
-    /// </summary>
-    /// <param name="backchannelsDirectory">The backchannels directory path.</param>
-    /// <param name="hash">The AppHost hash to match.</param>
-    /// <param name="currentPid">The current process ID (to avoid deleting own socket).</param>
-    /// <returns>The number of orphaned sockets deleted.</returns>
-    internal static int CleanupOrphanedSockets(string backchannelsDirectory, string hash, int currentPid)
-        => BackchannelConstants.CleanupOrphanedSockets(backchannelsDirectory, hash, currentPid);
+    private enum BuildOutputPhase
+    {
+        Unknown,
+        Restoring,
+        Building
+    }
 }

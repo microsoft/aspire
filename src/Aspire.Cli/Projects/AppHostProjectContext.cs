@@ -23,6 +23,11 @@ internal sealed class AppHostProjectContext
     public bool Watch { get; init; }
 
     /// <summary>
+    /// Gets whether the CLI owns a finite test run, without hot reload or extension-managed launch.
+    /// </summary>
+    public bool IsTestRun { get; init; }
+
+    /// <summary>
     /// Gets whether to run in debug mode.
     /// </summary>
     public bool Debug { get; init; }
@@ -52,6 +57,11 @@ internal sealed class AppHostProjectContext
     /// Gets whether to start a debug session (for extension hosts).
     /// </summary>
     public bool StartDebugSession { get; init; }
+
+    /// <summary>
+    /// Gets the explicitly selected launch profile, or <see langword="null"/> to use the default profile.
+    /// </summary>
+    public string? LaunchProfile { get; init; }
 
     /// <summary>
     /// Gets additional environment variables to pass to the AppHost.

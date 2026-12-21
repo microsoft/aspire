@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Reflection;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.Dcp;
@@ -32,7 +33,7 @@ internal sealed class DcpOptions
     /// Optional path to a folder containing the Aspire Dashboard binaries.
     /// </summary>
     /// <example>
-    /// When running the playground applications in this repo: <c>..\..\..\artifacts\bin\Aspire.Dashboard\Debug\net8.0\Aspire.Dashboard.dll</c>
+    /// When running the playground applications in this repo: <c>..\..\..\artifacts\bin\Aspire.Dashboard\Debug\net11.0\Aspire.Dashboard.dll</c>
     /// </example>
     public string? DashboardPath { get; set; }
 
@@ -43,9 +44,8 @@ internal sealed class DcpOptions
 
     /// <summary>
     /// Optional invocation args that must be prepended when launching <see cref="TerminalHostPath"/>.
-    /// In the CLI bundle case the path is the multi-mode <c>aspire-managed</c> exe and this is set
-    /// to <c>"terminalhost"</c> so the dispatcher routes to <c>TerminalHostApp.RunAsync</c>.
-    /// Empty for the standalone per-RID NuGet package and inner-loop cases.
+    /// Set to <c>"terminalhost"</c> when using the managed compatibility forwarder.
+    /// Empty for the standalone Native AOT bundle executable and managed inner-loop builds.
     /// </summary>
     public string? TerminalHostInvocationArgs { get; set; }
 
@@ -74,12 +74,19 @@ internal sealed class DcpOptions
     public bool RandomizePorts { get; set; }
 
     /// <summary>
-    /// The first port in the range used to allocate unspecified public ports for proxyless endpoints.
+    /// Whether randomized isolated-mode ports should use the persistent allocation store.
+    /// </summary>
+    public bool PersistPortsInIsolatedMode { get; set; }
+
+    /// <summary>
+    /// The first port in the range used to allocate unspecified public ports for proxyless endpoints
+    /// and target ports for proxied executable endpoints.
     /// </summary>
     public int ProxylessEndpointPortRangeStart { get; set; } = 10000;
 
     /// <summary>
-    /// The last port in the range used to allocate unspecified public ports for proxyless endpoints.
+    /// The last port in the range used to allocate unspecified public ports for proxyless endpoints
+    /// and target ports for proxied executable endpoints.
     /// </summary>
     /// <remarks>
     /// The default leaves room for Aspire to persist stable allocated ports in the future while staying
@@ -91,6 +98,29 @@ internal sealed class DcpOptions
     public int KubernetesConfigReadRetryCount { get; set; } = 300;
 
     public int KubernetesConfigReadRetryIntervalMilliseconds { get; set; } = 100;
+
+    /// <summary>
+    /// Additional time added to <see cref="KubernetesApiTimeout"/> before the first successful API operation.
+    /// The combined budget covers client setup and the API operation.
+    /// Defaults to 20 seconds and is configured through <c>DcpPublisher:KubernetesInitializationAdditionalTimeout</c>.
+    /// Must be non-negative, and the combined budget must not exceed ten minutes.
+    /// </summary>
+    public TimeSpan KubernetesInitializationAdditionalTimeout { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// The base API operation budget, extended by <see cref="KubernetesInitializationAdditionalTimeout"/> until the first successful API operation.
+    /// Applies to connection establishment rather than stream lifetime for watches and logs.
+    /// Defaults to 40 seconds and is configured through <c>DcpPublisher:KubernetesApiTimeout</c>.
+    /// Valid values range from one second to ten minutes.
+    /// </summary>
+    public TimeSpan KubernetesApiTimeout { get; set; } = TimeSpan.FromSeconds(40);
+
+    /// <summary>
+    /// The total budget for creating a DCP object, including client setup, retries, and reconciliation after ambiguous failures.
+    /// Defaults to two minutes and is configured through <c>DcpPublisher:KubernetesCreateRecoveryTimeout</c>.
+    /// Valid values range from one second to ten minutes.
+    /// </summary>
+    public TimeSpan KubernetesCreateRecoveryTimeout { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// The duration to wait for the container runtime to become healthy before aborting startup.
@@ -140,6 +170,11 @@ internal sealed class DcpOptions
     /// Enables Aspire container tunnel for container-to-host connectivity across all container orchestrators.
     /// </summary>
     public bool EnableAspireContainerTunnel { get; set; } = true;
+
+    /// <summary>
+    /// The base container image used to build the Aspire container tunnel client proxy image.
+    /// </summary>
+    public string? ContainerTunnelBaseImage { get; set; }
 }
 
 internal class ValidateDcpOptions(DistributedApplicationExecutionContext executionContext) : IValidateOptions<DcpOptions>
@@ -173,26 +208,68 @@ internal class ValidateDcpOptions(DistributedApplicationExecutionContext executi
             builder.AddError("The proxyless endpoint port range start must be less than or equal to the range end.", nameof(options.ProxylessEndpointPortRangeStart));
         }
 
+        var apiTimeoutValid = ValidateKubernetesTimeout(builder, options.KubernetesApiTimeout, nameof(options.KubernetesApiTimeout), "API");
+        ValidateKubernetesTimeout(builder, options.KubernetesCreateRecoveryTimeout, nameof(options.KubernetesCreateRecoveryTimeout), "create recovery");
+
+        if (options.KubernetesInitializationAdditionalTimeout < TimeSpan.Zero)
+        {
+            builder.AddError("The Kubernetes additional initialization timeout must be non-negative.", nameof(options.KubernetesInitializationAdditionalTimeout));
+        }
+        // Compare the remaining headroom rather than adding potentially overflowing configuration values.
+        else if (apiTimeoutValid &&
+            options.KubernetesInitializationAdditionalTimeout > TimeSpan.FromMinutes(10) - options.KubernetesApiTimeout)
+        {
+            builder.AddError("The combined Kubernetes API and additional initialization timeouts must not exceed ten minutes.", nameof(options.KubernetesInitializationAdditionalTimeout));
+        }
+
         return builder.Build();
+    }
+
+    private static bool ValidateKubernetesTimeout(ValidateOptionsResultBuilder builder, TimeSpan timeout, string propertyName, string description)
+    {
+        if (timeout < TimeSpan.FromSeconds(1) || timeout > TimeSpan.FromMinutes(10))
+        {
+            builder.AddError($"The Kubernetes {description} timeout must be between one second and ten minutes.", propertyName);
+            return false;
+        }
+
+        return true;
     }
 }
 
 internal class ConfigureDefaultDcpOptions(
     DistributedApplicationOptions appOptions,
-    IConfiguration configuration) : IConfigureOptions<DcpOptions>
+    IConfiguration configuration,
+    DistributedApplicationExecutionContext executionContext,
+    ILogger<ConfigureDefaultDcpOptions> logger) : IConfigureOptions<DcpOptions>
 {
     private const string DcpCliPathMetadataKey = "DcpCliPath";
     private const string DcpExtensionsPathMetadataKey = "DcpExtensionsPath";
     private const string DashboardPathMetadataKey = "aspiredashboardpath";
     private const string TerminalHostPathMetadataKey = "aspireterminalhostpath";
     private const string TerminalHostInvocationArgsMetadataKey = "aspireterminalhostinvocationargs";
+    private const string CliInvocationModeMetadataKey = "aspirecliinvocationmode";
+    private const string CliPathMetadataKey = "aspireclipath";
+    private const string CliBundlePathMetadataKey = "aspireclibundlepath";
+    private const string CliPinnedVersionMetadataKey = "aspireclipinnedversion";
 
     public static string DcpPublisher = nameof(DcpPublisher);
+
+    /// <summary>
+    /// Reads environment variables for the bundle fallback. Tests replace it so the fallback cannot probe
+    /// the machine's real PATH or Aspire home.
+    /// </summary>
+    internal Func<string, string?> GetEnvironmentVariable { get; init; } = Environment.GetEnvironmentVariable;
+
+    /// <summary>
+    /// Reads the AppHost assembly's metadata. Tests replace it to simulate the attributes the AppHost build embeds.
+    /// </summary>
+    internal Func<IEnumerable<AssemblyMetadataAttribute>?> GetAssemblyMetadata { get; init; } = () => appOptions.Assembly?.GetCustomAttributes<AssemblyMetadataAttribute>();
 
     public void Configure(DcpOptions options)
     {
         var dcpPublisherConfiguration = configuration.GetSection(DcpPublisher);
-        var assemblyMetadata = appOptions.Assembly?.GetCustomAttributes<AssemblyMetadataAttribute>();
+        var assemblyMetadata = GetAssemblyMetadata()?.ToList();
 
         // Priority 1: Check explicit DcpPublisher configuration first (env vars are automatically bound via IConfiguration)
         // Priority 2: BundleDiscovery env vars: ASPIRE_DCP_PATH, ASPIRE_DASHBOARD_PATH
@@ -252,19 +329,25 @@ internal class ConfigureDefaultDcpOptions(
             options.TerminalHostPath = GetMetadataValue(assemblyMetadata, TerminalHostPathMetadataKey);
         }
 
-        // Terminal Host invocation args (used when the binary is the multi-mode aspire-managed exe in the bundle).
+        // An explicitly empty override clears dispatcher arguments baked in by an older SDK.
         var configTerminalHostInvocationArgs = configuration[BundleDiscovery.TerminalHostInvocationArgsEnvVar];
-        if (!string.IsNullOrEmpty(configTerminalHostInvocationArgs))
+        if (configTerminalHostInvocationArgs is not null)
         {
             options.TerminalHostInvocationArgs = configTerminalHostInvocationArgs;
         }
-        else if (!string.IsNullOrEmpty(dcpPublisherConfiguration[nameof(options.TerminalHostInvocationArgs)]))
+        else if (dcpPublisherConfiguration[nameof(options.TerminalHostInvocationArgs)] is { } configuredInvocationArgs)
         {
-            options.TerminalHostInvocationArgs = dcpPublisherConfiguration[nameof(options.TerminalHostInvocationArgs)];
+            options.TerminalHostInvocationArgs = configuredInvocationArgs;
         }
         else
         {
             options.TerminalHostInvocationArgs = GetMetadataValue(assemblyMetadata, TerminalHostInvocationArgsMetadataKey);
+        }
+
+        if (executionContext.IsRunMode &&
+            (string.IsNullOrWhiteSpace(options.CliPath) || string.IsNullOrWhiteSpace(options.DashboardPath)))
+        {
+            ApplyBundleLayoutFallback(options, assemblyMetadata);
         }
 
         // Discovery order for the terminal host binary:
@@ -278,14 +361,16 @@ internal class ConfigureDefaultDcpOptions(
         //    MSBuild target). This is the **primary** path in the normal `dotnet build`
         //    → `dotnet run` case — by the time the AppHost runs, the metadata already
         //    points at the bundled aspire-managed binary.
-        // 4. Runtime inference from DashboardPath (below): only fires when none of the
+        // 4. The Aspire CLI bundle discovered at runtime by ApplyBundleLayoutFallback
+        //    (above). It only runs in run mode when the DCP or dashboard path is still
+        //    missing, which means the AppHost assembly lacks its bundle metadata.
+        // 5. Runtime inference from DashboardPath (below): only fires when none of the
         //    above produced a value, which happens when the AppHost was built on a
         //    machine where ResolveAspireCliBundle could not locate the bundle, but at
-        //    runtime the launching CLI did set ASPIRE_DASHBOARD_PATH. Since 13.4 the
-        //    bundle ships a single multi-mode aspire-managed exe that dispatches to
-        //    dashboard / terminalhost via a leading subcommand arg, so reusing
-        //    DashboardPath as the terminal host (with "terminalhost" as the dispatch
-        //    arg) is correct.
+        //    runtime the launching CLI did set ASPIRE_DASHBOARD_PATH. This fallback
+        //    applies to legacy bundles where that path points to the multi-mode
+        //    aspire-managed executable. New bundles ship a separate Native AOT
+        //    Dashboard and provide terminal-host metadata directly.
         //
         // Note: if both the dashboard and terminal host paths end up empty, .WithTerminal()
         // resources will fail at start time; see TerminalHostFailureDiagnosticService for
@@ -329,6 +414,9 @@ internal class ConfigureDefaultDcpOptions(
 
         options.KubernetesConfigReadRetryCount = dcpPublisherConfiguration.GetValue(nameof(options.KubernetesConfigReadRetryCount), options.KubernetesConfigReadRetryCount);
         options.KubernetesConfigReadRetryIntervalMilliseconds = dcpPublisherConfiguration.GetValue(nameof(options.KubernetesConfigReadRetryIntervalMilliseconds), options.KubernetesConfigReadRetryIntervalMilliseconds);
+        options.KubernetesInitializationAdditionalTimeout = dcpPublisherConfiguration.GetValue(nameof(options.KubernetesInitializationAdditionalTimeout), options.KubernetesInitializationAdditionalTimeout);
+        options.KubernetesApiTimeout = dcpPublisherConfiguration.GetValue(nameof(options.KubernetesApiTimeout), options.KubernetesApiTimeout);
+        options.KubernetesCreateRecoveryTimeout = dcpPublisherConfiguration.GetValue(nameof(options.KubernetesCreateRecoveryTimeout), options.KubernetesCreateRecoveryTimeout);
 
         if (!string.IsNullOrEmpty(dcpPublisherConfiguration[nameof(options.ResourceNameSuffix)]))
         {
@@ -336,6 +424,7 @@ internal class ConfigureDefaultDcpOptions(
         }
 
         options.RandomizePorts = dcpPublisherConfiguration.GetValue(nameof(options.RandomizePorts), options.RandomizePorts);
+        options.PersistPortsInIsolatedMode = configuration.GetValue(KnownConfigNames.PersistPortsInIsolatedMode, options.PersistPortsInIsolatedMode);
         options.ProxylessEndpointPortRangeStart = dcpPublisherConfiguration.GetValue(nameof(options.ProxylessEndpointPortRangeStart), options.ProxylessEndpointPortRangeStart);
         options.ProxylessEndpointPortRangeEnd = dcpPublisherConfiguration.GetValue(nameof(options.ProxylessEndpointPortRangeEnd), options.ProxylessEndpointPortRangeEnd);
         ApplyProxylessEndpointPortRangeOverride(options, configuration);
@@ -347,6 +436,112 @@ internal class ConfigureDefaultDcpOptions(
         options.DiagnosticsLogLevel = dcpPublisherConfiguration[nameof(options.DiagnosticsLogLevel)];
         options.PreserveExecutableLogs = dcpPublisherConfiguration.GetValue<bool?>(nameof(options.PreserveExecutableLogs), options.PreserveExecutableLogs);
         options.EnableAspireContainerTunnel = configuration.GetValue(KnownConfigNames.EnableContainerTunnel, options.EnableAspireContainerTunnel);
+
+        if (!string.IsNullOrEmpty(dcpPublisherConfiguration[nameof(options.ContainerTunnelBaseImage)]))
+        {
+            options.ContainerTunnelBaseImage = dcpPublisherConfiguration[nameof(options.ContainerTunnelBaseImage)];
+        }
+        else if (!string.IsNullOrEmpty(configuration[KnownConfigNames.ContainerTunnelBaseImage]))
+        {
+            options.ContainerTunnelBaseImage = configuration[KnownConfigNames.ContainerTunnelBaseImage];
+        }
+    }
+
+    /// <summary>
+    /// Fills paths the AppHost build should have embedded by resolving an Aspire CLI bundle at runtime.
+    /// </summary>
+    /// <remarks>
+    /// The Aspire.Hosting.AppHost build targets embed the bundle paths as assembly metadata, but an AppHost can still
+    /// be compiled without them, for example when the package targets were not imported or a stale generated
+    /// AssemblyInfo file was compiled. IDE fast up-to-date checks can then keep relaunching that assembly until it is
+    /// rebuilt. Launches through the Aspire CLI are unaffected because the CLI supplies the paths through environment
+    /// variables.
+    /// <para>
+    /// The build also embeds the project's bundle selection settings (EmbedAspireCliBundleSelection), which survive in
+    /// a stale AssemblyInfo file because they don't depend on build-time resolution. They're replayed here through the
+    /// same <see cref="AspireCliBundleLayoutResolver.TryResolve"/> policy the build uses, so explicit CLI or bundle paths
+    /// and DnxPinned layouts stay authoritative. This discovery is read-only; it never extracts a bundle.
+    /// </para>
+    /// </remarks>
+    private void ApplyBundleLayoutFallback(DcpOptions options, IEnumerable<AssemblyMetadataAttribute>? assemblyMetadata)
+    {
+        var aspireHomeDirectory = AspireCliBundleLayoutResolver.GetAspireHomeDirectory(
+            GetEnvironmentVariable(AspireCliBundleLayoutResolver.AspireHomeEnvironmentVariable));
+        var selection = GetBundleSelection(assemblyMetadata);
+
+        if (!AspireCliBundleLayoutResolver.TryResolve(selection, aspireHomeDirectory, static () => [], out var layout))
+        {
+            return;
+        }
+
+        var resolvedComponents = new List<string>();
+        if (string.IsNullOrWhiteSpace(options.CliPath))
+        {
+            options.CliPath = BundleDiscovery.GetDcpExecutablePath(layout.DcpDir);
+            options.ExtensionsPath = Path.Combine(layout.DcpDir, "ext");
+            resolvedComponents.Add("DCP");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.DashboardPath))
+        {
+            options.DashboardPath = layout.DashboardPath;
+            resolvedComponents.Add("dashboard");
+        }
+
+        // The terminal host path and its dispatcher arguments describe one binary, so take the arguments from this
+        // layout as well unless they were explicitly configured (an explicitly empty value is still an override).
+        if (string.IsNullOrEmpty(options.TerminalHostPath))
+        {
+            options.TerminalHostPath = layout.TerminalHostPath;
+
+            var invocationArgsConfigured = configuration[BundleDiscovery.TerminalHostInvocationArgsEnvVar] is not null ||
+                configuration.GetSection(DcpPublisher)[nameof(options.TerminalHostInvocationArgs)] is not null;
+            if (!invocationArgsConfigured)
+            {
+                options.TerminalHostInvocationArgs = layout.TerminalHostInvocationArgs;
+            }
+        }
+
+        var bundleDirectory = Path.GetDirectoryName(layout.DcpDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        logger.LogWarning(
+            "The AppHost assembly '{AppHostAssembly}' is missing the {Components} path metadata that the Aspire.Hosting.AppHost build targets embed. Using the Aspire CLI bundle in '{BundleDirectory}' instead. Rebuild the AppHost project to restore the embedded paths.",
+            appOptions.Assembly?.GetName().Name,
+            string.Join(" and ", resolvedComponents),
+            bundleDirectory);
+    }
+
+    /// <summary>
+    /// Rebuilds the bundle selection the ResolveAspireCliBundlePaths target makes from the embedded project settings.
+    /// </summary>
+    private AspireCliBundleSelection GetBundleSelection(IEnumerable<AssemblyMetadataAttribute>? assemblyMetadata)
+    {
+        // An AppHost built without the Aspire.Hosting.AppHost targets has no settings; treat it as the default mode.
+        var invocationMode = GetMetadataValue(assemblyMetadata, CliInvocationModeMetadataKey);
+        var usesDnx = string.Equals(invocationMode, "Dnx", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(invocationMode, "DnxPinned", StringComparison.OrdinalIgnoreCase);
+
+        // An explicit AspireCliPath always wins. Otherwise the default (Path) mode selects the first aspire CLI on
+        // PATH, as the build's ResolveAspireCliInvocation task does, while Dnx modes never consult PATH.
+        var cliPath = GetMetadataValue(assemblyMetadata, CliPathMetadataKey);
+        if (string.IsNullOrWhiteSpace(cliPath) && !usesDnx)
+        {
+            cliPath = PathLookupHelper.FindAllFullPathsFromPath("aspire", GetEnvironmentVariable("PATH"), GetEnvironmentVariable("PATHEXT")).FirstOrDefault();
+        }
+
+        string? pinnedVersion = null;
+        if (string.Equals(invocationMode, "DnxPinned", StringComparison.OrdinalIgnoreCase))
+        {
+            // The build pins to the Aspire.Hosting.AppHost package version, which ships in lockstep with this assembly.
+            pinnedVersion = GetMetadataValue(assemblyMetadata, CliPinnedVersionMetadataKey) is { Length: > 0 } embeddedVersion
+                ? embeddedVersion
+                : AssemblyVersionHelper.GetDisplayVersion(typeof(DcpOptions).Assembly);
+        }
+
+        return new AspireCliBundleSelection(
+            GetMetadataValue(assemblyMetadata, CliBundlePathMetadataKey),
+            cliPath,
+            pinnedVersion,
+            searchPath: false);
     }
 
     private static void ApplyProxylessEndpointPortRangeOverride(DcpOptions options, IConfiguration configuration)

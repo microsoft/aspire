@@ -10,11 +10,27 @@
     <Compile Remove="$(GenAPITargetPath)" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="analyzers;build;buildtransitive">
+      <Version Condition="'$(ManagePackageVersionsCentrally)' != 'true'">@(PackageVersion->WithMetadataValue('Identity', 'Microsoft.CodeAnalysis.BannedApiAnalyzers')->'%(Version)')</Version>
+    </PackageReference>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+
   <Target Name="CreateGenAPITargetPathFolder" BeforeTargets="GenAPIGenerateReferenceAssemblySource">
     <MakeDir Directories="$(MSBuildProjectDirectory)/api" Condition="!Exists('$(MSBuildProjectDirectory)/api')" />
   </Target>
 
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Translator notes are required for neutral RESX files under src/. Importing the check here,
+       instead of comparing each RESX path with $(RepoRoot)src, keeps it working when the checkout
+       is reached through a symlink (for example macOS /tmp -> /private/tmp), where the two paths
+       can be spelled differently. -->
+  <Import Project="$(RepositoryEngineeringDir)ResxTranslatorNotes/ResxTranslatorNotes.targets" />
 
   <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Aspire.Hosting'))
                         and
@@ -24,6 +40,8 @@
                     ReferenceOutputAssembly="false"
                     OutputItemType="Analyzer" />
   </ItemGroup>
+
+  <Import Project="AspireHardcodedTextReport.targets" />
 
   <!-- Polyglot-compatible integration marker (opt-out).
        Every in-repo Aspire.Hosting integration that runs the export analyzer is treated as

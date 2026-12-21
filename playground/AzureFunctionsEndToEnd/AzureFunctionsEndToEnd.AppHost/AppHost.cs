@@ -21,7 +21,7 @@ database.AddContainer("mycontainer", "/id");
 
 #endif
 
-var funcApp = builder.AddAzureFunctionsProject<Projects.AzureFunctionsEndToEnd_Functions>("funcapp")
+var funcApp = builder.AddDotnetAzureFunction("funcapp", "../AzureFunctionsEndToEnd.Functions/AzureFunctionsEndToEnd.Functions.csproj")
     .WithExternalHttpEndpoints()
     .WithReference(eventHub).WaitFor(eventHub)
 #if !SKIP_UNSTABLE_EMULATORS
@@ -32,7 +32,7 @@ var funcApp = builder.AddAzureFunctionsProject<Projects.AzureFunctionsEndToEnd_F
     .WithReference(blob)
     .WithReference(queue);
 
-builder.AddProject<Projects.AzureFunctionsEndToEnd_ApiService>("apiservice")
+builder.AddDotnetProject("apiservice", "../AzureFunctionsEndToEnd.ApiService/AzureFunctionsEndToEnd.ApiService.csproj")
     .WithExternalHttpEndpoints()
     .WithReference(eventHub).WaitFor(eventHub)
 #if !SKIP_UNSTABLE_EMULATORS

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Aspire.Dashboard.Extensions;
+using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Model.Otlp;
 using Grpc.Core;
 
@@ -186,10 +187,8 @@ public class OtlpSpan
                     }
                     return summary;
                 }
-                else if (!string.IsNullOrEmpty(OtlpHelpers.GetValue(span.Attributes, "db.system")))
+                else if (TextVisualizerFormatHelpers.GetDatabaseSystem(span.Attributes) is { } dbSystem)
                 {
-                    var dbSystem = OtlpHelpers.GetValue(span.Attributes, "db.system");
-
                     return $"DATA {dbSystem} {span.Name}";
                 }
                 else if (!string.IsNullOrEmpty(OtlpHelpers.GetValue(span.Attributes, "rpc.system")))
@@ -213,10 +212,9 @@ public class OtlpSpan
 
                     return $"RPC {rpcService}/{rpcMethod}";
                 }
-                else if (!string.IsNullOrEmpty(OtlpHelpers.GetValue(span.Attributes, "messaging.system")))
+                else if (TraceHelpers.GetMessagingSystem(span.Attributes) is { } messagingSystem)
                 {
-                    var messagingSystem = OtlpHelpers.GetValue(span.Attributes, "messaging.system");
-                    var messagingOperation = OtlpHelpers.GetValue(span.Attributes, "messaging.operation");
+                    var messagingOperation = span.Attributes.GetValueWithFallback("messaging.operation.name", "messaging.operation.type", "messaging.operation");
                     var destinationName = OtlpHelpers.GetValue(span.Attributes, "messaging.destination.name");
 
                     return $"MSG {messagingSystem} {messagingOperation} {destinationName}";
@@ -249,6 +247,10 @@ public class OtlpSpan
     public static Dictionary<string, int> GetFieldValuesFromTraces(IEnumerable<OtlpTrace> traces, string attributeName)
     {
         var attributeValues = new Dictionary<string, int>(StringComparers.OtlpAttribute);
+        if (attributeName is KnownTraceFields.DurationField or KnownTraceFields.TimestampField)
+        {
+            return attributeValues;
+        }
 
         foreach (var trace in traces)
         {

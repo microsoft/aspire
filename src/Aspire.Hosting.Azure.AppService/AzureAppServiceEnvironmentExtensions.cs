@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001 // Pipeline APIs are experimental
-
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.AppService;
@@ -551,8 +549,9 @@ public static partial class AzureAppServiceEnvironmentExtensions
         var resource = new AzureContainerRegistryResource(name, ContainerRegistryInfrastructure.ConfigureContainerRegistry);
         if (builder.ExecutionContext.IsPublishMode)
         {
-            builder.AddResource(resource).WithIconName("Archive");
+            AzureContainerRegistryExtensions.AddAzureContainerRegistryResource(builder, resource, subscribeToRegistryTargetAnnotations: false);
         }
+
         return resource;
     }
 }

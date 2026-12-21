@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
@@ -35,6 +38,15 @@ internal static class TelemetryCommandHelpers
     /// so there shouldn't be a limit on data returned.
     /// </summary>
     internal const int MaxTelemetryLimit = int.MaxValue;
+
+    // Limits for the error message read from a dashboard's 400 response. --dashboard-url can point at any server, so
+    // the response isn't trusted to be small or to contain only printable text.
+    private const int MaxProblemDetailsBytes = 16 * 1024;
+    private const int MaxInvalidRequestMessageLength = 1000;
+
+    // Follow requests read only the response headers before returning, so HttpClient.Timeout doesn't cover reading the
+    // body of an error response. A server that stalls while sending it would otherwise make the command wait forever.
+    private static readonly TimeSpan s_problemDetailsReadTimeout = TimeSpan.FromSeconds(5);
 
     #region Shared Command Options
 
@@ -132,21 +144,217 @@ internal static class TelemetryCommandHelpers
     }
 
     /// <summary>
+    /// Sends a GET request to the dashboard telemetry API for a response that is read whole, such as a list of logs.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only the headers of an error response are read, so that <see cref="EnsureTelemetryApiResponseAsync(HttpResponseMessage, bool, CancellationToken)"/>
+    /// reads its explanation within its size and time limits. A default <see cref="HttpClient.GetAsync(string?, CancellationToken)"/>
+    /// would buffer a body of any size first, and a stalled body would be reported as a timeout instead of the 400.
+    /// </para>
+    /// <para>
+    /// A successful body is buffered here, within what remains of <see cref="HttpClient.Timeout"/>, as a default
+    /// <see cref="HttpClient.GetAsync(string?, CancellationToken)"/> does. Running out of time is reported the same way
+    /// <see cref="HttpClient"/> reports it, so <see cref="IsHttpClientTimeout"/> still recognizes it.
+    /// </para>
+    /// </remarks>
+    public static async Task<HttpResponseMessage> GetTelemetryApiResponseAsync(HttpClient client, string url, CancellationToken cancellationToken)
+    {
+        var startTimestamp = Stopwatch.GetTimestamp();
+        var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return response;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (client.Timeout != Timeout.InfiniteTimeSpan)
+            {
+                var remaining = client.Timeout - Stopwatch.GetElapsedTime(startTimestamp);
+                timeoutCts.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+            }
+
+            try
+            {
+                await response.Content.LoadIntoBufferAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The same shape HttpClient uses when its own timeout elapses.
+                // See https://learn.microsoft.com/dotnet/api/system.net.http.httpclient.timeout#remarks.
+                var message = string.Format(CultureInfo.InvariantCulture, "The request was canceled due to the configured HttpClient.Timeout of {0} seconds elapsing.", client.Timeout.TotalSeconds);
+                throw new TaskCanceledException(message, new TimeoutException(ex.Message, ex));
+            }
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+
+        return response;
+    }
+
+    /// <summary>
     /// Validates a telemetry API response by checking for conditions that indicate the API is not enabled,
     /// then ensuring a success status code and JSON content type.
     /// </summary>
     /// <param name="response">The HTTP response to validate.</param>
+    /// <param name="requestHasUserInput">
+    /// Whether the request carries the user's arguments, such as a search. A 400 is then reported as an invalid request,
+    /// which <see cref="TryGetInvalidRequestMessage"/> returns. Otherwise, such as for the resource list that is fetched
+    /// before every query, its explanation is reported as a dashboard failure.
+    /// </param>
+    /// <param name="cancellationToken">The cancellation token, used while reading the error of a rejected request.</param>
     /// <remarks>
     /// When the dashboard telemetry API is not enabled, requests may return a 404 status code
     /// or a 200 with text/html content (Blazor fallback route). In either case, this method throws
     /// an <see cref="HttpRequestException"/> with a <see cref="HttpStatusCode.NotFound"/> status code
     /// so that existing error handling can detect the condition and display an appropriate message.
+    /// When the dashboard rejects a request as invalid, the exception carries its explanation, which
+    /// <see cref="TryGetInvalidRequestMessage"/> returns.
     /// </remarks>
     /// <exception cref="HttpRequestException">
     /// Thrown when the response indicates the API is not enabled (404 or HTML content type),
     /// when the response has a non-success status code, or when the content type is not JSON.
     /// </exception>
-    public static void EnsureTelemetryApiResponse(HttpResponseMessage response)
+    public static Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, bool requestHasUserInput, CancellationToken cancellationToken) =>
+        EnsureTelemetryApiResponseAsync(response, requestHasUserInput, s_problemDetailsReadTimeout, cancellationToken);
+
+    // Tests pass a short timeout to check that a stalled error body falls back to the status code.
+    internal static async Task EnsureTelemetryApiResponseAsync(HttpResponseMessage response, bool requestHasUserInput, TimeSpan problemDetailsReadTimeout, CancellationToken cancellationToken)
+    {
+        // The dashboard explains a rejected request, such as a search filter that can't match anything, in a 400
+        // response. Report that explanation instead of the status code, so the user can fix the request. Whether the
+        // user's input is to blame is a separate question: a proxy can also answer a request the user didn't shape.
+        if (response.StatusCode == HttpStatusCode.BadRequest &&
+            await TryReadProblemDetailAsync(response, problemDetailsReadTimeout, cancellationToken).ConfigureAwait(false) is { } detail)
+        {
+            throw new TelemetryApiResponseException(detail, response.StatusCode, isInvalidRequest: requestHasUserInput);
+        }
+
+        EnsureTelemetryApiResponse(response);
+    }
+
+    /// <summary>
+    /// Gets the dashboard's explanation when it rejected a request as invalid, for example:
+    /// <c>The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: ...</c>
+    /// </summary>
+    /// <returns><see langword="true"/> if the request was rejected as invalid; otherwise <see langword="false"/>.</returns>
+    public static bool TryGetInvalidRequestMessage(HttpRequestException exception, [NotNullWhen(true)] out string? message)
+    {
+        if (exception is TelemetryApiResponseException { IsInvalidRequest: true } invalidRequest)
+        {
+            message = invalidRequest.BoundedReason;
+            return true;
+        }
+
+        message = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the exit code for a failed telemetry API request: <see cref="CliExitCodes.InvalidCommand"/> when the dashboard
+    /// rejected the request as invalid, such as an invalid <c>--search</c>, otherwise <see cref="CliExitCodes.DashboardFailure"/>.
+    /// </summary>
+    public static int GetTelemetryErrorExitCode(HttpRequestException exception) =>
+        TryGetInvalidRequestMessage(exception, out _) ? CliExitCodes.InvalidCommand : CliExitCodes.DashboardFailure;
+
+    // Reads the "detail" of an RFC 9457 problem details response, as the dashboard telemetry API returns for a 400:
+    //   { "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1", "title": "Invalid search", "status": 400,
+    //     "detail": "The search filter 'duration:>abc' is not valid: 'abc' isn't a number of milliseconds, ..." }
+    // See https://www.rfc-editor.org/rfc/rfc9457. Returns null for any other content, a missing or empty detail, a body
+    // that isn't valid JSON within the size limit, or a body that isn't received within the timeout, so the caller falls
+    // back to reporting the status code.
+    private static async Task<string?> TryReadProblemDetailAsync(HttpResponseMessage response, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentType?.MediaType is not "application/problem+json")
+        {
+            return null;
+        }
+
+        var buffer = new byte[MaxProblemDetailsBytes];
+        var length = 0;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+        try
+        {
+            using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+            int read;
+            while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length), timeoutCts.Token).ConfigureAwait(false)) > 0)
+            {
+                length += read;
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Only the timeout elapsed. Ctrl+C still cancels the command, because the filter lets that exception through.
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException)
+        {
+            // The connection closed before the whole body arrived (HttpIOException is an IOException). The status code
+            // was already received, so report that instead of losing it to a read error.
+            return null;
+        }
+
+        string? detail;
+        try
+        {
+            // JsonDocument needs no generated serializer, which keeps this usable in the native AOT CLI.
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
+            detail = document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("detail", out var detailElement) &&
+                detailElement.ValueKind == JsonValueKind.String
+                    ? detailElement.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            // GetString() throws for a string that can't be decoded, such as an escaped lone surrogate: "\ud800".
+            return null;
+        }
+
+        return SanitizeProblemDetail(detail);
+    }
+
+    // The message is printed to the terminal and returned to MCP clients. Markup is escaped when it is displayed, but
+    // control characters such as ANSI escape sequences are not, so they are replaced here.
+    private static string? SanitizeProblemDetail(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail))
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder(Math.Min(detail.Length, MaxInvalidRequestMessageLength + 1));
+        foreach (var c in detail)
+        {
+            if (builder.Length == MaxInvalidRequestMessageLength)
+            {
+                // Don't keep half of a character outside the Basic Multilingual Plane, such as an emoji.
+                if (char.IsHighSurrogate(builder[^1]))
+                {
+                    builder.Length--;
+                }
+
+                builder.Append('…');
+                break;
+            }
+
+            builder.Append(char.IsControl(c) ? ' ' : c);
+        }
+
+        return builder.ToString().Trim();
+    }
+
+    private static void EnsureTelemetryApiResponse(HttpResponseMessage response)
     {
         // A 200 with text/html content type indicates the Blazor fallback route handled the request,
         // meaning the telemetry API endpoint doesn't exist. Treat this the same as a 404.
@@ -163,11 +371,10 @@ internal static class TelemetryCommandHelpers
         if (!HasJsonContentType(response))
         {
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "(none)";
-            throw new HttpRequestException(
-                HttpRequestError.InvalidResponse,
+            throw new TelemetryApiResponseException(
                 string.Format(CultureInfo.InvariantCulture, TelemetryCommandStrings.UnexpectedContentType, mediaType),
-                inner: null,
-                response.StatusCode);
+                response.StatusCode,
+                isInvalidRequest: false);
         }
     }
 
@@ -209,26 +416,37 @@ internal static class TelemetryCommandHelpers
         if (dashboardUrl is not null)
         {
             // Extract login token before normalizing the URL
-            var loginToken = McpToolHelpers.ExtractLoginToken(dashboardUrl);
+            var loginToken = DashboardUrls.ExtractDashboardLoginToken(dashboardUrl);
 
             // Normalize login URLs (e.g., http://localhost:18888/login?t=abc) to base URL
-            var displayDashboardUrl = McpToolHelpers.StripLoginPath(dashboardUrl) ?? dashboardUrl;
-            dashboardUrl = McpToolHelpers.NormalizeDashboardUrl(displayDashboardUrl);
+            var displayDashboardUrl = McpToolHelpers.StripLoginPath(dashboardUrl);
+            var requestDashboardUrl = DashboardUrls.NormalizeDashboardRequestUrl(dashboardUrl, stripLoginPath: true);
 
-            if (!UrlHelper.IsHttpUrl(dashboardUrl))
+            if (requestDashboardUrl is null || !UrlHelper.IsHttpUrl(requestDashboardUrl))
             {
                 DisplayTelemetryError(
                     interactionService,
                     new TelemetryErrorInfo(
-                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlInvalid, dashboardUrl),
+                        string.Format(
+                            CultureInfo.CurrentCulture,
+                            TelemetryCommandStrings.DashboardUrlInvalid,
+                            displayDashboardUrl ?? TelemetryCommandStrings.InvalidDashboardUrlDisplayValue),
                         TelemetryCommandStrings.DashboardUrlInvalidHint));
                 return DashboardApiResult.Failure(CliExitCodes.InvalidCommand);
             }
 
+            dashboardUrl = requestDashboardUrl;
+
             // If no explicit --api-key was provided but a login token was found in the URL,
             // exchange the login token for an API key via the dashboard.
+            if (loginToken is not null)
+            {
+                dashboardUrl = DashboardUrls.RemoveDashboardLoginToken(dashboardUrl) ?? dashboardUrl;
+            }
             if (apiKey is null && loginToken is not null)
             {
+                // The browser login token is sent in the request body below. Do not carry the same
+                // one-time secret onto the validation endpoint or later telemetry requests.
                 var exchangeResult = await ExchangeLoginTokenForApiKeyAsync(httpClientFactory, dashboardUrl, loginToken, logger, cancellationToken).ConfigureAwait(false);
 
                 if (!exchangeResult.Success)
@@ -264,6 +482,28 @@ internal static class TelemetryCommandHelpers
             SharedCommandStrings.AppHostNotRunning,
             cancellationToken);
 
+        DashboardApiResult? apiResult = null;
+        try
+        {
+            apiResult = await GetDashboardApiFromConnectionAsync(result, interactionService, requireDashboard, cancellationToken).ConfigureAwait(false);
+            return apiResult;
+        }
+        finally
+        {
+            // Successful results take ownership of the connection so callers can keep using it.
+            if (apiResult?.ConnectionResult is null)
+            {
+                await result.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<DashboardApiResult> GetDashboardApiFromConnectionAsync(
+        AppHostConnectionResult result,
+        IInteractionService interactionService,
+        bool requireDashboard,
+        CancellationToken cancellationToken)
+    {
         if (!result.Success)
         {
             var exitCode = AppHostConnectionResultHandler.DisplayFailureAsInformation(result, interactionService);
@@ -285,16 +525,16 @@ internal static class TelemetryCommandHelpers
             }
 
             // Dashboard is optional — return success with null API info
-            return new DashboardApiResult(true, connection, null, null, null, 0);
+            return new DashboardApiResult(true, connection, null, null, null, 0) { ConnectionResult = result };
         }
 
-        var apiBaseUrl = McpToolHelpers.NormalizeDashboardUrl(dashboardInfo.ApiBaseUrl);
+        var apiBaseUrl = DashboardUrls.NormalizeDashboardRequestUrl(dashboardInfo.ApiBaseUrl, stripLoginPath: false) ?? string.Empty;
 
         // Extract dashboard base URL (without /login path) for hyperlinks.
         // Preserve the original hostname (e.g. *.dev.localhost) for display URLs.
         var extractedDashboardUrl = ExtractDashboardBaseUrl(dashboardInfo.DashboardUrls?.FirstOrDefault());
 
-        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0);
+        return new DashboardApiResult(true, connection, apiBaseUrl, dashboardInfo.ApiToken, extractedDashboardUrl, 0) { ConnectionResult = result };
     }
 
     /// <summary>
@@ -308,7 +548,7 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Creates an HTTP client configured for Dashboard API access.
     /// </summary>
-    public static HttpClient CreateApiClient(IHttpClientFactory factory, string apiToken)
+    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken)
     {
         var client = factory.CreateClient();
         if (!string.IsNullOrEmpty(apiToken))
@@ -346,12 +586,48 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            return new TelemetryErrorInfo(invalidRequestMessage);
+        }
+
         if (dashboardOnly)
         {
             return await GetDashboardApiErrorAsync(ex, baseUrl, httpClientFactory, logger, cancellationToken);
         }
 
-        return new TelemetryErrorInfo(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, ex.Message));
+        return new TelemetryErrorInfo(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.FailedToFetchTelemetry,
+                GetBoundedHttpFailureReason(ex)));
+    }
+
+    /// <summary>
+    /// Determines whether an exception is an <see cref="HttpClient"/> timeout rather than user cancellation.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="HttpClient"/> reports <see cref="HttpClient.Timeout"/> elapsing as a <see cref="TaskCanceledException"/>
+    /// whose inner exception is a <see cref="TimeoutException"/>, without cancelling the caller's token. Ctrl+C cancels
+    /// the command's token instead, so it must stay a cancellation and not be reported as a dashboard failure.
+    /// See https://learn.microsoft.com/dotnet/api/system.net.http.httpclient.timeout#remarks.
+    /// </remarks>
+    public static bool IsHttpClientTimeout(Exception exception, CancellationToken cancellationToken)
+    {
+        return exception is TaskCanceledException { InnerException: TimeoutException } && !cancellationToken.IsCancellationRequested;
+    }
+
+    /// <summary>
+    /// Produces a user-friendly error for a telemetry request that timed out.
+    /// </summary>
+    public static TelemetryErrorInfo GetTimeoutError(string baseUrl)
+    {
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(baseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
+        return new TelemetryErrorInfo(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardRequestTimedOut, displayDashboardUrl),
+            TelemetryCommandStrings.DashboardRequestTimedOutHint);
     }
 
     /// <summary>
@@ -364,6 +640,14 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            return new TelemetryErrorInfo(invalidRequestMessage);
+        }
+
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(dashboardBaseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
         if (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
             return new TelemetryErrorInfo(TelemetryCommandStrings.DashboardAuthFailed, TelemetryCommandStrings.DashboardAuthFailedHint, TelemetryCommandStrings.DashboardAuthFailedAnonymousHint);
@@ -381,18 +665,25 @@ internal static class TelemetryCommandHelpers
                 {
                     // API is not enabled
                     return new TelemetryErrorInfo(
-                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, dashboardBaseUrl),
+                        string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardApiNotEnabled, displayDashboardUrl),
                         TelemetryCommandStrings.DashboardApiNotEnabledHint);
                 }
             }
-            catch (Exception probeEx)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                logger.LogDebug(probeEx, "Dashboard probe failed for {Url}", dashboardBaseUrl);
+                throw;
+            }
+            catch (Exception probeException)
+            {
+                logger.LogDebug(
+                    "Dashboard probe failed for {Url}: {Diagnostic}",
+                    displayDashboardUrl,
+                    McpToolHelpers.GetBoundedExceptionDiagnostic(probeException));
             }
 
             // Dashboard base URL is also not reachable — wrong URL
             return new TelemetryErrorInfo(
-                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlNotReachable, dashboardBaseUrl),
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardUrlNotReachable, displayDashboardUrl),
                 TelemetryCommandStrings.DashboardUrlNotReachableHint);
         }
 
@@ -400,11 +691,15 @@ internal static class TelemetryCommandHelpers
         {
             // No HTTP status — connection refused or network error
             return new TelemetryErrorInfo(
-                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardConnectionFailed, dashboardBaseUrl),
+                string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.DashboardConnectionFailed, displayDashboardUrl),
                 TelemetryCommandStrings.DashboardConnectionFailedHint);
         }
 
-        return new TelemetryErrorInfo(string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, ex.Message));
+        return new TelemetryErrorInfo(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.FailedToFetchTelemetry,
+                GetBoundedHttpFailureReason(ex)));
     }
 
     /// <summary>
@@ -436,6 +731,9 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        var displayDashboardUrl = McpToolHelpers.SanitizeDashboardRequestUrl(dashboardBaseUrl) ??
+            TelemetryCommandStrings.ConfiguredDashboardDisplayValue;
+
         try
         {
             using var client = httpClientFactory.CreateClient();
@@ -453,16 +751,40 @@ internal static class TelemetryCommandHelpers
             var result = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryValidateTokenResponse, cancellationToken).ConfigureAwait(false);
             return new TokenExchangeResult(true, result?.ApiKey);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (HttpRequestException ex)
         {
-            logger.LogDebug(ex, "Failed to exchange login token for API key at {Url}", dashboardBaseUrl);
+            logger.LogDebug(
+                "Failed to exchange login token for API key at {Url}: {Diagnostic}",
+                displayDashboardUrl,
+                McpToolHelpers.GetBoundedExceptionDiagnostic(ex));
             return TokenExchangeResult.ConnectionError;
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Failed to exchange login token for API key at {Url}", dashboardBaseUrl);
+            logger.LogDebug(
+                "Failed to exchange login token for API key at {Url}: {Diagnostic}",
+                displayDashboardUrl,
+                McpToolHelpers.GetBoundedExceptionDiagnostic(ex));
             return TokenExchangeResult.Failed;
         }
+    }
+
+    private static string GetBoundedHttpFailureReason(HttpRequestException exception)
+    {
+        if (exception is TelemetryApiResponseException telemetryApiException)
+        {
+            // Only diagnostics created from validated response metadata are trusted here.
+            // Arbitrary HttpRequestException messages can include authenticated request URLs.
+            return telemetryApiException.BoundedReason;
+        }
+
+        return exception.StatusCode is { } statusCode
+            ? $"HTTP {(int)statusCode} ({statusCode})"
+            : $"request error ({exception.HttpRequestError})";
     }
 
     /// <summary>
@@ -492,7 +814,7 @@ internal static class TelemetryCommandHelpers
         if (matches.Count > 0)
         {
             resolvedResources = matches
-                .Select(r => r.InstanceId is null ? r.ResourceName : $"{r.ResourceName}-{r.InstanceId}")
+                .Select(r => GetResourceFilterName(r.ResourceName, r.InstanceId))
                 .ToList();
             return true;
         }
@@ -502,11 +824,26 @@ internal static class TelemetryCommandHelpers
         return false;
     }
 
+    /// <summary>
+    /// Gets the name the dashboard telemetry API resolves to exactly one resource: the composite
+    /// <c>{resourceName}-{instanceId}</c> for a replica, or the resource name when it has no instance ID.
+    /// </summary>
+    /// <remarks>
+    /// The dashboard rejects the whole query with 404 when a name matches more than one resource, so a replica
+    /// must be named by its composite name: its base name matches every replica of the resource.
+    /// </remarks>
+    public static string GetResourceFilterName(string resourceName, string? instanceId)
+    {
+        return instanceId is null ? resourceName : $"{resourceName}-{instanceId}";
+    }
+
     public static async Task<ResourceInfoJson[]> GetAllResourcesAsync(HttpClient client, string baseUrl, CancellationToken cancellationToken)
     {
         var url = DashboardUrls.TelemetryResourcesApiUrl(baseUrl);
-        var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        EnsureTelemetryApiResponse(response);
+        using var response = await GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
+
+        // This request carries none of the user's arguments, so a 400 here, for example from a proxy, isn't their mistake.
+        await EnsureTelemetryApiResponseAsync(response, requestHasUserInput: false, cancellationToken).ConfigureAwait(false);
 
         var resources = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.ResourceInfoJsonArray, cancellationToken).ConfigureAwait(false) ?? [];
 
@@ -528,6 +865,20 @@ internal static class TelemetryCommandHelpers
     public static void DisplayNoData(IInteractionService interactionService, string dataType)
     {
         interactionService.DisplayMarkupLine($"[yellow]No {dataType} found[/]");
+    }
+
+    /// <summary>
+    /// Gets the dashboard URL to link from each row of human-readable output, or <see langword="null"/>
+    /// when stdout is not an interactive terminal.
+    /// </summary>
+    /// <remarks>
+    /// Without terminal hyperlink support, a row link is printed as <c>text (url)</c>. A reader of
+    /// redirected output (a script or an agent) cannot click it, and the URL often doubles the row's
+    /// size, so rows show only the text. <c>--format Json</c> still includes the dashboard URLs.
+    /// </remarks>
+    internal static string? GetRowLinkDashboardUrl(ICliHostEnvironment hostEnvironment, string? dashboardUrl)
+    {
+        return hostEnvironment.SupportsInteractiveOutput ? dashboardUrl : null;
     }
 
     /// <summary>
@@ -601,13 +952,35 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Reads lines from an HTTP streaming response, yielding each complete line as it arrives.
     /// </summary>
+    public static IAsyncEnumerable<string> ReadLinesAsync(this StreamReader reader, CancellationToken cancellationToken)
+    {
+        return reader.ReadLinesAsync(onError: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads complete lines, stopping if the optional error handler returns true and propagating unhandled errors.
+    /// </summary>
     public static async IAsyncEnumerable<string> ReadLinesAsync(
         this StreamReader reader,
+        Func<Exception, bool>? onError,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            string? line;
+            try
+            {
+                line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (onError is not null)
+            {
+                if (!onError(ex))
+                {
+                    throw;
+                }
+
+                yield break;
+            }
             if (line is null)
             {
                 yield break;
@@ -617,6 +990,41 @@ internal static class TelemetryCommandHelpers
             {
                 yield return line;
             }
+        }
+    }
+
+    /// <summary>
+    /// Reads complete lines from an HTTP streaming response and reports expected disconnects.
+    /// </summary>
+    public static async IAsyncEnumerable<string> ReadLinesWithDisconnectHandlingAsync(
+        this StreamReader reader,
+        IInteractionService interactionService,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var line in reader.ReadLinesAsync(OnError, cancellationToken).ConfigureAwait(false))
+        {
+            yield return line;
+        }
+
+        bool OnError(Exception ex)
+        {
+            if (ex is IOException ioException &&
+                (ioException is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } ||
+                SocketExceptionHelpers.IsConnectionReset(ioException)))
+            {
+                // Dashboard shutdown, or a dashboard error after the response has started, can truncate a
+                // chunked NDJSON response instead of sending its final chunk. Treat the closed follow stream
+                // like a backchannel disconnect, but keep request failures, invalid telemetry, and other I/O
+                // failures as errors.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    interactionService.DisplayRawText(TelemetryCommandStrings.DashboardConnectionLost, ConsoleOutput.Error);
+                }
+
+                return true;
+            }
+
+            return false;
         }
     }
 
@@ -656,6 +1064,24 @@ internal static class TelemetryCommandHelpers
         var otlpResource = new SimpleOtlpResource(resource.GetServiceName(), resource.GetServiceInstanceId());
         return OtlpHelpers.GetResourceName(otlpResource, allResources);
     }
+
+    private sealed class TelemetryApiResponseException(
+        string boundedReason,
+        HttpStatusCode statusCode,
+        bool isInvalidRequest)
+        : HttpRequestException(
+            HttpRequestError.InvalidResponse,
+            boundedReason,
+            inner: null,
+            statusCode)
+    {
+        public string BoundedReason { get; } = boundedReason;
+
+        /// <summary>
+        /// Whether the dashboard rejected the request as invalid. <see cref="BoundedReason"/> is then its explanation.
+        /// </summary>
+        public bool IsInvalidRequest { get; } = isInvalidRequest;
+    }
 }
 
 /// <summary>
@@ -673,13 +1099,25 @@ internal sealed record DashboardApiResult(
     string? BaseUrl,
     string? ApiToken,
     string? DashboardUrl,
-    int ExitCode)
+    int ExitCode) : IDisposable, IAsyncDisposable
 {
+    /// <summary>
+    /// Gets the resolver result that owns <see cref="Connection"/>, if any. Disposing this
+    /// result releases the connection when it was opened for this command.
+    /// </summary>
+    internal AppHostConnectionResult? ConnectionResult { get; init; }
+
     /// <summary>
     /// Creates a failed result with the specified exit code.
     /// </summary>
     public static DashboardApiResult Failure(int exitCode)
         => new(false, null, null, null, null, exitCode);
+
+    /// <inheritdoc />
+    public void Dispose() => ConnectionResult?.Dispose();
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => ConnectionResult?.DisposeAsync() ?? ValueTask.CompletedTask;
 }
 
 /// <summary>

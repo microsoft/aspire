@@ -13,6 +13,21 @@ const builder = await createBuilder();
 
 // ── 1. addAzureServiceBus ──────────────────────────────────────────────────
 const serviceBus = await builder.addAzureServiceBus("messaging");
+await serviceBus.configureInfrastructure(async infrastructure => {
+    const namespace = await infrastructure.getServiceBusNamespace();
+    const tags = await namespace.tags.get();
+    await tags.set("provisioning-proxy", "typescript");
+
+    const configuredQueue = await infrastructure.getServiceBusQueueByIdentifier("orders");
+    await configuredQueue.maxDeliveryCount.set(5);
+    await configuredQueue.lockDuration.set(300000);
+
+    const configuredTopic = await infrastructure.getServiceBusTopicByIdentifier("events");
+    await configuredTopic.enablePartitioning.set(true);
+
+    const configuredSubscription = await infrastructure.getServiceBusSubscriptionByIdentifier("audit");
+    await configuredSubscription.requiresSession.set(true);
+});
 
 // ── 2. runAsEmulator — with configureContainer callback ────────────────────
 const emulatorBus = await builder
@@ -64,15 +79,15 @@ const rule: AzureServiceBusRule = {
 };
 
 // ── 6. withProperties — callbacks on Queue, Topic, Subscription ────────────
-// TimeSpan properties map to number (ticks) in TypeScript
+// TimeSpan properties map to number (milliseconds) in TypeScript
 await queue.withProperties(async (q) => {
     // Set all queue properties
     await q.deadLetteringOnMessageExpiration.set(true);
-    await q.defaultMessageTimeToLive.set(36000000000);  // 1 hour in ticks
-    await q.duplicateDetectionHistoryTimeWindow.set(6000000000);  // 10 min in ticks
+    await q.defaultMessageTimeToLive.set(3600000);  // 1 hour in milliseconds
+    await q.duplicateDetectionHistoryTimeWindow.set(600000);  // 10 min in milliseconds
     await q.forwardDeadLetteredMessagesTo.set("dead-letter-queue");
     await q.forwardTo.set("forwarding-queue");
-    await q.lockDuration.set(300000000);  // 30 seconds in ticks
+    await q.lockDuration.set(30000);  // 30 seconds in milliseconds
     await q.maxDeliveryCount.set(10);
     await q.requiresDuplicateDetection.set(true);
     await q.requiresSession.set(false);
@@ -85,8 +100,8 @@ await queue.withProperties(async (q) => {
 });
 
 await topic.withProperties(async (t) => {
-    await t.defaultMessageTimeToLive.set(6048000000000);  // 7 days in ticks
-    await t.duplicateDetectionHistoryTimeWindow.set(3000000000);  // 5 min in ticks
+    await t.defaultMessageTimeToLive.set(604800000);  // 7 days in milliseconds
+    await t.duplicateDetectionHistoryTimeWindow.set(300000);  // 5 min in milliseconds
     await t.requiresDuplicateDetection.set(false);
 
     const _dupDetect: boolean | null = await t.requiresDuplicateDetection.get();
@@ -94,10 +109,10 @@ await topic.withProperties(async (t) => {
 
 await subscription.withProperties(async (s) => {
     await s.deadLetteringOnMessageExpiration.set(true);
-    await s.defaultMessageTimeToLive.set(72000000000);  // 2 hours in ticks
+    await s.defaultMessageTimeToLive.set(7200000);  // 2 hours in milliseconds
     await s.forwardDeadLetteredMessagesTo.set("sub-dlq");
     await s.forwardTo.set("sub-forward");
-    await s.lockDuration.set(600000000);  // 1 min in ticks
+    await s.lockDuration.set(60000);  // 1 min in milliseconds
     await s.maxDeliveryCount.set(5);
     await s.requiresSession.set(false);
 

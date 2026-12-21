@@ -1,12 +1,11 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Azure.Storage.Blobs;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -62,7 +61,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
@@ -105,7 +104,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
@@ -148,7 +147,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Fact]
@@ -162,7 +161,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         var queuesResourceName = "QueuesConnection";
         var queueName = "my-queue";
 
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
         var blobs = storage.AddBlobs(blobsResourceName);
         var container = storage.AddBlobContainer(blobContainerName);
@@ -171,7 +170,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         var queue = storage.AddQueue(queueName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var hb = Host.CreateApplicationBuilder();
         hb.AddTestLogging(testOutputHelper);
@@ -186,7 +185,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         hb.AddAzureQueue(queueName);
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
 
@@ -213,13 +212,13 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
         var blobs = storage.AddBlobs("BlobConnection");
         var blobContainer = storage.AddBlobContainer("testblobcontainer");
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
         await rns.WaitForResourceHealthyAsync(blobContainer.Resource.Name, cancellationToken: cts.Token);
@@ -230,7 +229,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         hb.AddAzureBlobServiceClient("BlobConnection");
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var serviceClient = host.Services.GetRequiredService<BlobServiceClient>();
         var blobContainerClient = serviceClient.GetBlobContainerClient("testblobcontainer");
@@ -253,13 +252,13 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
     {
         var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 
-        using var builder = TestDistributedApplicationBuilder.Create().WithTestAndResourceLogging(testOutputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
         var storage = builder.AddAzureStorage("storage").RunAsEmulator();
         var queues = storage.AddQueues("QueueConnection");
         var queue = storage.AddQueue("testqueue");
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         var rns = app.Services.GetRequiredService<ResourceNotificationService>();
         await rns.WaitForResourceHealthyAsync(queue.Resource.Name, cancellationToken: cts.Token);
@@ -270,7 +269,7 @@ public class AzureStorageEmulatorFunctionalTests(ITestOutputHelper testOutputHel
         hb.AddAzureQueueServiceClient("QueueConnection");
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var serviceClient = host.Services.GetRequiredService<QueueServiceClient>();
         var queueClient = serviceClient.GetQueueClient("testqueue");

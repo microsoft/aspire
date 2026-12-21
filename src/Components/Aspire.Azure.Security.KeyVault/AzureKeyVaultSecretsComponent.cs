@@ -23,7 +23,19 @@ internal sealed class AzureKeyVaultSecretsComponent : AbstractAzureKeyVaultCompo
         => configuration.Bind(settings);
 
     protected override IHealthCheck CreateHealthCheck(SecretClient client, AzureSecurityKeyVaultSettings settings)
-        => new AzureKeyVaultSecretsHealthCheck(client, new AzureKeyVaultSecretsHealthCheckOptions());
+    {
+        var options = new AzureKeyVaultSecretsHealthCheckOptions
+        {
+            CreateWhenNotFound = settings.HealthCheckCreateSecretWhenNotFound
+        };
+
+        if (settings.HealthCheckSecretName is { } secretName)
+        {
+            options.SecretName = secretName;
+        }
+
+        return new AzureKeyVaultSecretsHealthCheck(client, options);
+    }
 
     internal override SecretClient CreateComponentClient(Uri vaultUri, SecretClientOptions options, TokenCredential cred)
         => new(vaultUri, cred, options);

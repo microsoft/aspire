@@ -15,6 +15,7 @@ From your AppHost directory, add the `Aspire.Hosting.OpenAI` integration with th
 
 ```bash
 aspire add Aspire.Hosting.OpenAI
+aspire add Aspire.Hosting.Dotnet
 ```
 
 ## Usage example
@@ -29,7 +30,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 var openai = builder.AddOpenAI("openai");
 var chat = openai.AddModel("chat", "gpt-4o-mini");
 
-var myService = builder.AddProject<Projects.MyService>()
+var myService = builder.AddDotnetProject("myservice", "../MyService/MyService.csproj")
                        .WithReference(chat);
 ```
 
@@ -53,7 +54,7 @@ The OpenAI resources can be configured with the following options:
 
 ### API Key
 
-The API key is configured on the parent OpenAI resource via a parameter named `{resource_name}-openai-apikey` or the `OPENAI_API_KEY` environment variable.
+The parent OpenAI resource reads the API key from `Parameters:{resource_name}-openai-apikey` in AppHost configuration, falling back to the `OPENAI_API_KEY` environment variable. The dashboard shows which source supplied the key.
 
 From your AppHost directory, set the parameter value with `aspire secret set`:
 

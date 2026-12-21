@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Projects;
@@ -17,14 +17,14 @@ namespace Aspire.Cli.Projects;
 /// returns the task that completes with the process exit code.
 /// </summary>
 /// <remarks>
-/// The session drives the child entirely through the <see cref="IProcessExecution"/> returned by
+/// The session drives the child entirely through the <see cref="IChildProcess"/> returned by
 /// <see cref="IAppHostServerProject.RunAsync"/>. Termination is requested either by cancelling the
 /// <c>stopRequested</c> token passed to the constructor, or by calling <see cref="DisposeAsync"/>.
 /// Both routes cancel the same internal linked CTS, which the drive loop passes to
-/// <see cref="IProcessExecution.WaitForExitAsync(CancellationToken)"/>; the execution runs the
+/// <see cref="Aspire.Shared.IChildProcess.WaitForExitAsync(CancellationToken)"/>; the execution runs the
 /// shared shutdown ladder (graceful signal → bounded wait → tree-kill, or force-kill fallback)
 /// from inside that call. The session itself never spawns or kills — there is exactly one shutdown
-/// driver, and it lives in <see cref="ProcessExecution"/>.
+/// driver, and it lives in <see cref="Aspire.Shared.ChildProcess"/>.
 /// </remarks>
 internal sealed class AppHostServerSession : IAppHostServerSession
 {
@@ -50,13 +50,14 @@ internal sealed class AppHostServerSession : IAppHostServerSession
     private bool _startInvoked;
     private bool _disposed;
 
-    private IProcessExecution? _execution;
+    private IChildProcess? _execution;
     private Task? _runTask;
     private string? _socketPath;
     private OutputCollector? _output;
     private TaskCompletionSource<int>? _completion;
     private ProfilingTelemetry.ActivityScope _activity;
     private IAppHostRpcClient? _rpcClient;
+    private readonly bool _ownsProject;
 
     public AppHostServerSession(
         IAppHostServerProject project,
@@ -68,6 +69,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
         IProcessTreeGracefulShutdownSignaler? gracefulShutdownSignaler,
         IGracefulShutdownWindow? shutdownService,
         bool isolateConsole,
+        bool ownsProject,
         CancellationToken stopRequested)
     {
         _project = project ?? throw new ArgumentNullException(nameof(project));
@@ -80,6 +82,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
         _gracefulShutdownSignaler = gracefulShutdownSignaler;
         _shutdownService = shutdownService;
         _isolateConsole = isolateConsole;
+        _ownsProject = ownsProject;
 
         // Linked CTS so caller-initiated cancellation AND DisposeAsync both flow through the same
         // stop trigger. The drive loop (DriveAsync) passes _stopCts.Token to WaitForExitAsync, and
@@ -111,10 +114,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
     /// <summary>
     /// Gets whether the underlying AppHost server process has exited, or <see langword="null"/>
     /// if <see cref="StartAsync"/> has not been called (or threw before the process was
-    /// published). Routes through the <see cref="IProcessExecution"/>, which encapsulates the
-    /// isolated Windows spawn quirk (the underlying Process is obtained via
-    /// <see cref="System.Diagnostics.Process.GetProcessById(int)"/>); see
-    /// https://github.com/dotnet/runtime/issues/45003.
+    /// published).
     /// </summary>
     public bool? HasServerExited => _execution?.HasExited;
 
@@ -215,7 +215,10 @@ internal sealed class AppHostServerSession : IAppHostServerSession
             {
                 _activity.SetError(ex.Message);
                 _activity.Dispose();
-                (_project as IDisposable)?.Dispose();
+                if (_ownsProject)
+                {
+                    (_project as IDisposable)?.Dispose();
+                }
                 // Trip the completion so DisposeAsync (which awaits it unconditionally) doesn't hang.
                 completion.TrySetException(ex);
                 throw;
@@ -270,7 +273,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
     // ladder cleanly exited the process — so we read the (now-exited or killed) exit code and trip
     // the completion with it. This preserves the "WaitForExitAsync always completes with an int, never
     // surfaces OCE" contract that GuestAppHostProject and the codegen path depend on.
-    private static async Task DriveAsync(IProcessExecution execution, TaskCompletionSource<int> completion, CancellationToken stopToken)
+    private static async Task DriveAsync(IChildProcess execution, TaskCompletionSource<int> completion, CancellationToken stopToken)
     {
         try
         {
@@ -305,10 +308,7 @@ internal sealed class AppHostServerSession : IAppHostServerSession
 
         // ConnectAsync already retries until the RPC socket is available. Race it against the
         // server-exit signal instead of sleeping first, so fast startups connect immediately and
-        // failed server launches surface as soon as the process exits. We race _completion rather
-        // than Process.WaitForExitAsync because on the isolated Windows path the Process is
-        // GetProcessById-derived and its lifetime getters are unreliable — the completion is
-        // tripped from the IsolatedProcess wrapper that holds the original CreateProcess handle.
+        // failed server launches surface as soon as the process exits.
         using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var connectTask = AppHostRpcClient.ConnectAsync(socketPath, _authenticationToken, _environment, _profilingTelemetry, connectCts.Token);
         var completedTask = await Task.WhenAny(connectTask, serverExitTask).ConfigureAwait(false);
@@ -327,6 +327,14 @@ internal sealed class AppHostServerSession : IAppHostServerSession
         // cancellation/failure it reports so the losing task cannot raise an unobserved exception.
         connectCts.Cancel();
         ObserveFaultedTask(connectTask);
+        // The exit task drains stdout/stderr. Surface that output even when the server
+        // died too quickly to return its startup failure through RPC.
+        var outputLines = _output?.GetLines().ToArray();
+        if (outputLines is { Length: > 0 })
+        {
+            _logger.LogError("AppHost server startup output:\n{Output}", string.Join(Environment.NewLine, outputLines.Select(line => line.Line)));
+        }
+
         var exitCode = TryGetServerExitCode();
         throw new InvalidOperationException(
             exitCode is { } code
@@ -439,7 +447,10 @@ internal sealed class AppHostServerSession : IAppHostServerSession
         }
 
         _stopCts.Dispose();
-        (_project as IDisposable)?.Dispose();
+        if (_ownsProject)
+        {
+            (_project as IDisposable)?.Dispose();
+        }
         _activity.Dispose();
     }
 
@@ -483,6 +494,7 @@ internal sealed class AppHostServerSessionFactory : IAppHostServerSessionFactory
         IProcessTreeGracefulShutdownSignaler? gracefulShutdownSignaler,
         IGracefulShutdownWindow? shutdownService,
         bool isolateConsole,
+        bool ownsProject,
         CancellationToken stopRequested) =>
         new AppHostServerSession(
             appHostServerProject,
@@ -494,5 +506,6 @@ internal sealed class AppHostServerSessionFactory : IAppHostServerSessionFactory
             gracefulShutdownSignaler,
             shutdownService,
             isolateConsole,
+            ownsProject,
             stopRequested);
 }

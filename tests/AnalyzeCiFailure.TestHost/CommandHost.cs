@@ -1,0 +1,13 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+namespace AnalyzeCiFailure.TestHost;
+
+/// <summary>Exercises the CLI process boundary without network access.</summary>
+public static class CommandHost
+{
+    public static Task<int> Main(string[] args)
+        => Program.RunAsync(
+            args,
+            () => throw new InvalidOperationException("Command boundary tests must not use a GitHub client."));
+}

@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Security;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Utils;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
@@ -15,7 +17,8 @@ internal enum TypeScriptAppHostToolchain
     Npm,
     Bun,
     Yarn,
-    Pnpm
+    Pnpm,
+    Deno
 }
 
 internal static class TypeScriptAppHostToolchainResolver
@@ -26,8 +29,13 @@ internal static class TypeScriptAppHostToolchainResolver
     private const string YarnLockFileName = "yarn.lock";
     private const string YarnClassicLockFileVersionLine = "# yarn lockfile v1";
     private const string YarnConfigFileName = ".yarnrc.yml";
+    private const string NpmShrinkwrapFileName = "npm-shrinkwrap.json";
     private const string PackageLockFileName = "package-lock.json";
     private const string PnpmLockFileName = "pnpm-lock.yaml";
+    private const string PnpmWorkspaceFileName = "pnpm-workspace.yaml";
+    private const string DenoLockFileName = "deno.lock";
+    private const string DenoJsonFileName = "deno.json";
+    private const string DenoJsoncFileName = "deno.jsonc";
 
     public static bool IsTypeScriptLanguage(LanguageInfo? language)
     {
@@ -71,6 +79,11 @@ internal static class TypeScriptAppHostToolchainResolver
                 return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmLockFileName, candidateDirectory);
             }
 
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, PnpmWorkspaceFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, candidateDirectory);
+            }
+
             var yarnLockFilePath = Path.Combine(candidateDirectory.FullName, YarnLockFileName);
             if (File.Exists(yarnLockFilePath))
             {
@@ -87,13 +100,53 @@ internal static class TypeScriptAppHostToolchainResolver
                 return CreateLockFileResolution(TypeScriptAppHostToolchain.Yarn, YarnConfigFileName, candidateDirectory);
             }
 
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, DenoLockFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Deno, DenoLockFileName, candidateDirectory);
+            }
+
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, DenoJsonFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Deno, DenoJsonFileName, candidateDirectory);
+            }
+
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, DenoJsoncFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Deno, DenoJsoncFileName, candidateDirectory);
+            }
+
+            if (File.Exists(Path.Combine(candidateDirectory.FullName, NpmShrinkwrapFileName)))
+            {
+                return CreateLockFileResolution(TypeScriptAppHostToolchain.Npm, NpmShrinkwrapFileName, candidateDirectory);
+            }
+
             if (File.Exists(Path.Combine(candidateDirectory.FullName, PackageLockFileName)))
             {
                 return CreateLockFileResolution(TypeScriptAppHostToolchain.Npm, PackageLockFileName, candidateDirectory);
             }
         }
 
+        // A pnpm workspace can contain packages several directories deep. Only inherit this
+        // explicit workspace marker from farther up, not unrelated package.json files or lockfiles.
+        if (FindAncestorPnpmWorkspace(appHostDirectory, environment) is { } workspaceDirectory)
+        {
+            return CreateLockFileResolution(TypeScriptAppHostToolchain.Pnpm, PnpmWorkspaceFileName, workspaceDirectory);
+        }
+
         return new(TypeScriptAppHostToolchain.Npm, $"no package manager marker found in {appHostDirectory.FullName} or an eligible parent directory");
+    }
+
+    internal static DirectoryInfo? FindAncestorPnpmWorkspace(DirectoryInfo directory, IEnvironment environment)
+    {
+        for (var parent = directory.Parent; parent is not null && ShouldSearchParentDirectory(parent, environment); parent = parent.Parent)
+        {
+            if (File.Exists(Path.Combine(parent.FullName, PnpmWorkspaceFileName)))
+            {
+                return parent;
+            }
+        }
+
+        return null;
     }
 
     public static string[] GetRequiredCommands(TypeScriptAppHostToolchain toolchain)
@@ -113,6 +166,7 @@ internal static class TypeScriptAppHostToolchainResolver
             TypeScriptAppHostToolchain.Bun => "bun",
             TypeScriptAppHostToolchain.Yarn => "yarn",
             TypeScriptAppHostToolchain.Pnpm => "pnpm",
+            TypeScriptAppHostToolchain.Deno => "deno",
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
     }
@@ -130,11 +184,12 @@ internal static class TypeScriptAppHostToolchainResolver
             TypeScriptAppHostToolchain.Bun => "Bun",
             TypeScriptAppHostToolchain.Yarn => "Yarn",
             TypeScriptAppHostToolchain.Pnpm => "pnpm",
+            TypeScriptAppHostToolchain.Deno => "Deno",
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
     }
 
-    public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, TypeScriptAppHostToolchain toolchain)
+    public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
         if (toolchain == TypeScriptAppHostToolchain.Npm)
         {
@@ -150,31 +205,38 @@ internal static class TypeScriptAppHostToolchainResolver
             CodeGenLanguage = baseRuntimeSpec.CodeGenLanguage,
             DetectionPatterns = baseRuntimeSpec.DetectionPatterns,
             Initialize = baseRuntimeSpec.Initialize,
-            InstallDependencies = CreateInstallCommand(toolchain),
+            InstallDependencies = CreateInstallCommand(toolchain, appHostDirectory),
             PreExecute = CreatePreExecuteCommands(toolchain, tsConfigFileName),
             Execute = CreateExecuteCommand(toolchain, tsConfigFileName),
             WatchExecute = CreateWatchCommand(toolchain, tsConfigFileName),
             PublishExecute = baseRuntimeSpec.PublishExecute,
-            ExtensionLaunchCapability = baseRuntimeSpec.ExtensionLaunchCapability,
-            CertificateBundleEnvironmentVariable = baseRuntimeSpec.CertificateBundleEnvironmentVariable,
+            ExtensionLaunchCapability = toolchain == TypeScriptAppHostToolchain.Deno
+                ? KnownCapabilities.Deno
+                : baseRuntimeSpec.ExtensionLaunchCapability,
+            // DENO_CERT is supported across the Deno 2 range. NODE_EXTRA_CA_CERTS, inherited from
+            // the Node runtime spec, is only available in Deno 2.8 and later.
+            // https://docs.deno.com/runtime/reference/env_variables/#special-environment-variables
+            CertificateBundleEnvironmentVariable = toolchain == TypeScriptAppHostToolchain.Deno
+                ? "DENO_CERT"
+                : baseRuntimeSpec.CertificateBundleEnvironmentVariable,
             MigrationFiles = baseRuntimeSpec.MigrationFiles
         };
     }
 
-    private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain)
+    private static CommandSpec CreateInstallCommand(TypeScriptAppHostToolchain toolchain, DirectoryInfo appHostDirectory)
     {
-        // pnpm resolves a parent pnpm-workspace.yaml when install runs in a nested package.
-        // The generated brownfield AppHost intentionally lives outside the user's workspace
-        // package graph, so install only that package instead of requiring edits to the
-        // user's workspace file. See https://pnpm.io/workspaces.
-        string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm
+        // Honor an AppHost-owned workspace directly. For a nested AppHost without its own workspace,
+        // GuestRuntime checks whether pnpm considers it a member before overriding isolation.
+        string[] args = toolchain == TypeScriptAppHostToolchain.Pnpm &&
+            !File.Exists(Path.Combine(appHostDirectory.FullName, PnpmWorkspaceFileName))
             ? ["install", "--ignore-workspace"]
             : ["install"];
 
         return new CommandSpec
         {
             Command = GetCommandName(toolchain),
-            Args = args
+            Args = args,
+            DisplayName = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.InstallingPackagesWithToolFormat, GetDisplayName(toolchain))
         };
     }
 
@@ -187,17 +249,29 @@ internal static class TypeScriptAppHostToolchainResolver
                 TypeScriptAppHostToolchain.Bun => new CommandSpec
                 {
                     Command = "bun",
-                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 TypeScriptAppHostToolchain.Yarn => new CommandSpec
                 {
                     Command = "yarn",
-                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["run", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 TypeScriptAppHostToolchain.Pnpm => new CommandSpec
                 {
                     Command = "pnpm",
-                    Args = ["exec", "tsc", "--noEmit", "-p", tsConfigFileName]
+                    Args = ["exec", "tsc", "--noEmit", "-p", tsConfigFileName],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
+                },
+                // Deno type-checks with its own compiler and config (deno.json), so there is no
+                // tsc/tsconfig step. Use the unstable spelling because the shorter alias was not
+                // added until Deno 2.4: https://github.com/denoland/deno/releases/tag/v2.4.0.
+                TypeScriptAppHostToolchain.Deno => new CommandSpec
+                {
+                    Command = "deno",
+                    Args = ["check", "--unstable-sloppy-imports", "{appHostFile}"],
+                    DisplayName = InteractionServiceStrings.TypeCheckingAppHost
                 },
                 _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
             }
@@ -222,6 +296,15 @@ internal static class TypeScriptAppHostToolchainResolver
             {
                 Command = "pnpm",
                 Args = ["exec", "tsx", "--tsconfig", tsConfigFileName, "{appHostFile}"]
+            },
+            // Deno runs the AppHost as its own runtime (no tsx transpiler). Unlike Node/Bun, Deno is
+            // not permissive for package.json projects: APIs like Deno.env/Deno.serve throw NotCapable
+            // without flags (and error non-interactively rather than prompting). The AppHost needs
+            // full host access, so `-A` grants all permissions, mirroring how Node/Bun run unrestricted.
+            TypeScriptAppHostToolchain.Deno => new CommandSpec
+            {
+                Command = "deno",
+                Args = ["run", "-A", "--unstable-sloppy-imports", "{appHostFile}"]
             },
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
@@ -276,6 +359,14 @@ internal static class TypeScriptAppHostToolchainResolver
                     "--exec", $"pnpm exec tsc --noEmit -p {tsConfigFileName} && pnpm exec tsx --tsconfig {tsConfigFileName} \"{{appHostFile}}\""
                 ]
             },
+            // Deno has a native file watcher, so nodemon is unnecessary. `--check` makes each restart
+            // type-check before running, matching the nodemon "tsc --noEmit && run" behavior other
+            // toolchains emulate. `-A` grants full permissions as on the non-watch execute command.
+            TypeScriptAppHostToolchain.Deno => new CommandSpec
+            {
+                Command = "deno",
+                Args = ["run", "-A", "--unstable-sloppy-imports", "--check", "--watch", "{appHostFile}"]
+            },
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
     }
@@ -323,6 +414,13 @@ internal static class TypeScriptAppHostToolchainResolver
                     throw CreateYarnClassicNotSupportedException($"'{packageManager}' in {packageJsonPath}");
                 }
 
+                if (toolchain == TypeScriptAppHostToolchain.Deno && IsDenoPreV2PackageManager(packageManager))
+                {
+                    throw new DenoVersionNotSupportedException(
+                        $"Deno versions earlier than 2 are not supported for TypeScript AppHosts because dependency restore requires Deno 2 or later. " +
+                        $"Upgrade '{packageManager}' in {packageJsonPath} to Deno 2 or later.");
+                }
+
                 reason = $"packageManager '{packageManager}' found in {packageJsonPath}";
                 return true;
             }
@@ -345,6 +443,7 @@ internal static class TypeScriptAppHostToolchainResolver
             "bun" => TypeScriptAppHostToolchain.Bun,
             "yarn" => TypeScriptAppHostToolchain.Yarn,
             "pnpm" => TypeScriptAppHostToolchain.Pnpm,
+            "deno" => TypeScriptAppHostToolchain.Deno,
             _ => null
         };
 
@@ -367,10 +466,25 @@ internal static class TypeScriptAppHostToolchainResolver
             (version.Length == 1 || !char.IsAsciiDigit(version[1]));
     }
 
+    private static bool IsDenoPreV2PackageManager(string packageManager)
+    {
+        const string denoPackageManagerPrefix = "deno@";
+
+        if (!packageManager.StartsWith(denoPackageManagerPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var version = packageManager[denoPackageManagerPrefix.Length..];
+        var majorEnd = version.IndexOfAny('.', '-', '+');
+        var majorText = majorEnd >= 0 ? version[..majorEnd] : version;
+        return int.TryParse(majorText, out var majorVersion) && majorVersion < 2;
+    }
+
     private static YarnClassicNotSupportedException CreateYarnClassicNotSupportedException(string upgradeTarget)
     {
         return new YarnClassicNotSupportedException(
-            $"Yarn Classic is not supported for TypeScript AppHosts. Upgrade {upgradeTarget} to Yarn 4 or later, or use npm, pnpm, or Bun.");
+            $"Yarn Classic is not supported for TypeScript AppHosts. Upgrade {upgradeTarget} to Yarn 4 or later, or use npm, pnpm, Bun, or Deno.");
     }
 
     private static bool IsYarnClassicLockFile(string yarnLockFilePath)

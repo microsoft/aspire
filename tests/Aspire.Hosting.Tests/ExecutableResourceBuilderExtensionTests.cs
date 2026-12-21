@@ -2,9 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 #pragma warning disable IDE0005 // Using directive is unnecessary.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text.Json;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Tests.Utils;
@@ -17,6 +18,17 @@ namespace Aspire.Hosting.Tests;
 public class ExecutableResourceBuilderExtensionTests
 {
     [Theory]
+    [InlineData(nameof(ResourceBuilderExtensions.WithHttpsCertificate))]
+    [InlineData(nameof(ResourceBuilderExtensions.WithHttpsDeveloperCertificate))]
+    [InlineData(nameof(ResourceBuilderExtensions.WithoutHttpsCertificate))]
+    public void HttpsCertificateSelectionDoesNotRequireExperimentalOptIn(string methodName)
+    {
+        var method = Assert.Single(typeof(ResourceBuilderExtensions).GetMethods(), method => method.Name == methodName);
+
+        Assert.Empty(method.GetCustomAttributes<ExperimentalAttribute>());
+    }
+
+    [Theory]
     [InlineData("/absolute")]
     [InlineData("relative")]
     public void AddExecutableNormalisesWorkingDirectory(string workingDirectory)
@@ -27,6 +39,7 @@ public class ExecutableResourceBuilderExtensionTests
         var expectedPath = PathNormalizer.NormalizePathForCurrentPlatform(Path.Combine(builder.AppHostDirectory, workingDirectory));
         var annotation = executable.Resource.Annotations.OfType<ExecutableAnnotation>().Single();
         Assert.Equal(expectedPath, annotation.WorkingDirectory);
+        Assert.False(annotation.WorkingDirectoryExplicitlySet);
     }
 
     [Fact]
@@ -53,6 +66,7 @@ public class ExecutableResourceBuilderExtensionTests
         var expectedPath = PathNormalizer.NormalizePathForCurrentPlatform(Path.Combine(builder.AppHostDirectory, workingDirectory));
         var annotation = executable.Resource.Annotations.OfType<ExecutableAnnotation>().Single();
         Assert.Equal(expectedPath, annotation.WorkingDirectory);
+        Assert.True(annotation.WorkingDirectoryExplicitlySet);
     }
 
     [Fact]
@@ -74,6 +88,17 @@ public class ExecutableResourceBuilderExtensionTests
 
         var annotation = executable.Resource.Annotations.OfType<ExecutableAnnotation>().Single();
         Assert.Equal(builder.AppHostDirectory, annotation.WorkingDirectory);
+        Assert.True(annotation.WorkingDirectoryExplicitlySet);
+    }
+
+    [Fact]
+    public void WorkingDirectoryProvenanceIsTaggedWithExpectedExperimentalDiagnostic()
+    {
+        var property = typeof(ExecutableAnnotation).GetProperty(nameof(ExecutableAnnotation.WorkingDirectoryExplicitlySet));
+        var attribute = Assert.Single(property!.GetCustomAttributes<ExperimentalAttribute>());
+
+        Assert.Equal("ASPIREEXTENSION001", attribute.DiagnosticId);
+        Assert.Equal("https://aka.ms/aspire/diagnostics/{0}", attribute.UrlFormat);
     }
 
     [Fact]
@@ -97,17 +122,16 @@ public class ExecutableResourceBuilderExtensionTests
 
         var annotation = executable.Resource.Annotations.OfType<SupportsDebuggingAnnotation>().SingleOrDefault();
         Assert.NotNull(annotation);
-        var exe = new Executable(new ExecutableSpec());
-        await annotation.LaunchConfigurationAnnotator(
-            exe,
-            LaunchConfigurationTestHelpers.CreateCallbackContext(
+        var producedLaunchConfig = Assert.IsType<ExecutableLaunchConfiguration>(
+            await LaunchConfigurationTestHelpers.InvokeLaunchConfigurationProducerAsync(
                 executable.Resource,
-                ExecutableLaunchMode.NoDebug));
+                LaunchConfigurationTestHelpers.CreateCallbackContext(
+                    executable.Resource,
+                    ExecutableLaunchMode.NoDebug)));
         Assert.Equal("ms-python.python", annotation.LaunchConfigurationType);
 
-        Assert.True(exe.TryGetAnnotationAsObjectList<ExecutableLaunchConfiguration>(Executable.LaunchConfigurationsAnnotation, out var annotations));
-        Assert.Equal(launchConfig.Mode, annotations.Single().Mode);
-        Assert.Equal(launchConfig.Type, annotations.Single().Type);
+        Assert.Equal(launchConfig.Mode, producedLaunchConfig.Mode);
+        Assert.Equal(launchConfig.Type, producedLaunchConfig.Type);
     }
 
     [Fact]

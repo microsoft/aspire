@@ -26,6 +26,34 @@ public sealed class PostConfigureDashboardOptions : IPostConfigureOptions<Dashbo
     {
         _logger.LogDebug($"PostConfigure {nameof(DashboardOptions)} with name '{name}'.");
 
+        if (_configuration[DashboardConfigNames.DashboardApplicationName.EnvVarName] is { Length: > 0 } applicationName)
+        {
+            options.ApplicationName = applicationName;
+        }
+
+        if (_configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] is { Length: > 0 } dataDirectory)
+        {
+            options.Data.Directory = dataDirectory;
+        }
+
+        // Check both the environment variable override and the canonical config key so that
+        // numeric or comma-separated values bound by the default enum binder are also rejected.
+        if (_configuration.GetString(DashboardConfigNames.DashboardPersistenceModeName.EnvVarName,
+                                     DashboardConfigNames.DashboardPersistenceModeName.ConfigKey, fallbackOnEmpty: true) is { } persistenceMode)
+        {
+            // Match against exact enum names rather than calling Enum.TryParse directly, because
+            // Enum.TryParse accepts numeric strings and comma-separated flag lists.
+            if (Enum.GetNames<DashboardPersistenceMode>().FirstOrDefault(n => string.Equals(n, persistenceMode.Trim(), StringComparison.OrdinalIgnoreCase)) is { } matchedName)
+            {
+                options.Data.PersistenceMode = Enum.Parse<DashboardPersistenceMode>(matchedName);
+                options.Data.PersistenceModeParseError = null;
+            }
+            else
+            {
+                options.Data.PersistenceModeParseError = $"Failed to parse dashboard persistence mode '{persistenceMode}'. Possible values: {string.Join(", ", typeof(DashboardPersistenceMode).GetEnumNames())}.";
+            }
+        }
+
         // Copy aliased config values to the strongly typed options.
         if (_configuration.GetString(DashboardConfigNames.DashboardOtlpGrpcUrlName.ConfigKey,
                                      DashboardConfigNames.Legacy.DashboardOtlpGrpcUrlName.ConfigKey, fallbackOnEmpty: true) is { } otlpGrpcUrl)

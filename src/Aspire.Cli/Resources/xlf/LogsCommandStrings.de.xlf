@@ -4,27 +4,47 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="needs-review-translation">Protokolle von Ressourcen in einem laufenden Aspire-AppHost anzeigen.</target>
+        <target state="translated">Protokolle von Ressourcen in einem laufenden AppHost anzeigen</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="needs-review-translation">Streamen Sie Protokolle in Echtzeit, während sie geschrieben werden.</target>
+        <target state="translated">Streamen Sie Protokolle in Echtzeit, während sie geschrieben werden.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="HeadAndTailCannotBeCombined">
+        <source>The --head and --tail options can't be combined.</source>
+        <target state="translated">Die Optionen --head und --tail können nicht kombiniert werden.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadCannotBeCombinedWithFollow">
+        <source>The --head option can't be combined with --follow.</source>
+        <target state="translated">Die Option --head kann nicht mit --follow kombiniert werden.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadMustBePositive">
+        <source>The --head value must be a positive number.</source>
+        <target state="translated">Der Wert für --head muss eine positive Zahl sein.</target>
+        <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="HeadOptionDescription">
+        <source>Number of lines to show from the start of logs (default: all)</source>
+        <target state="translated">Anzahl der Zeilen, die vom Anfang der Protokolle angezeigt werden sollen (Standard: alle)</target>
+        <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="new">Include hidden resources in the output</target>
+        <target state="translated">Ausgeblendete Ressourcen in die Ausgabe einschließen</target>
         <note />
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Protokolle im JSON-Format (NDJSON) ausgeben.</target>
+        <target state="translated">Ausgabeformat (Tabelle oder JSON)</target>
         <note />
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="new">No logs found.</target>
+        <target state="translated">Keine Protokolle gefunden.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoResourcesFound">
@@ -34,7 +54,7 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="needs-review-translation">Name der Ressource, für die Protokolle abgerufen werden sollen. Wenn keine Angabe erfolgt, werden Protokolle von allen Ressourcen angezeigt.</target>
+        <target state="translated">Name der Ressource, für die Protokolle abgerufen werden sollen. Wenn keine Angabe erfolgt, werden Protokolle von allen Ressourcen angezeigt.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceNotFound">
@@ -49,7 +69,7 @@
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="new">Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</target>
+        <target state="translated">Volltextsuche zum Filtern von Protokollinhalten. Weitere Informationen finden Sie unter https://aka.ms/aspire/cli-search</target>
         <note />
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -64,7 +84,7 @@
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="needs-review-translation">Anzahl der Zeilen, die vom Ende der Protokolle angezeigt werden sollen (Standard: alle).</target>
+        <target state="translated">Anzahl der Zeilen, die vom Ende der Protokolle angezeigt werden sollen (Standard: alle)</target>
         <note />
       </trans-unit>
       <trans-unit id="TailRequiresResource">
@@ -74,7 +94,7 @@
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="new">Show timestamps for each log line</target>
+        <target state="translated">Zeitstempel für jede Protokollzeile anzeigen</target>
         <note />
       </trans-unit>
       <trans-unit id="GettingLogs">

@@ -1,8 +1,12 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Cli.Resources;
+using Aspire.Shared;
 using Aspire.TypeSystem;
 using Microsoft.Extensions.Logging;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Aspire.Cli.Projects;
 
@@ -165,106 +169,11 @@ internal static class JavaAppHostToolchainResolver
         yield return candidate;
     }
 
-    /// <summary>
-    /// Locates the wrapper for <paramref name="toolchain"/>, preferring the project's own directory and
-    /// otherwise walking up to the build root.
-    /// </summary>
-    /// <remarks>
-    /// A Gradle multi-project build has exactly one <c>gradlew</c>, beside the <c>settings.gradle</c>
-    /// that declares the subprojects, and a Maven multi-module repository keeps <c>mvnw</c> beside the
-    /// aggregator POM. An AppHost that is one of those modules carries only its own build file, so
-    /// requiring a wrapper next to it would reject the standard layout outright.
-    /// <para>
-    /// An ancestor only qualifies when it also holds that tool's build-root marker and is not
-    /// world-writable, and the walk stops at the directory holding <c>.git</c> so a submodule or nested
-    /// clone uses its own wrapper rather than the outer repository's. These are the same rules
-    /// <c>Aspire.Hosting.Java</c>'s JavaBuildToolResolver applies to hosted resources; the logic is
-    /// duplicated rather than shared because the CLI does not reference the hosting package.
-    /// </para>
-    /// </remarks>
-    private static string? FindWrapper(DirectoryInfo projectDirectory, string wrapperName, JavaAppHostToolchain toolchain)
-    {
-        for (var directory = projectDirectory; directory is not null; directory = directory.Parent)
-        {
-            var candidate = Path.Combine(directory.FullName, wrapperName);
-            var isProjectDirectory = directory.FullName == projectDirectory.FullName;
-
-            // The project directory is named by the AppHost, so a wrapper beside it is the developer's
-            // own instruction and needs no further qualification. Ancestors are inferred instead.
-            if (File.Exists(candidate)
-                && (isProjectDirectory
-                    || (IsBuildRoot(directory.FullName, toolchain)
-                        && !IsWorldWritable(directory.FullName)
-                        && !IsWorldWritable(candidate))))
-            {
-                return candidate;
-            }
-
-            // A worktree or submodule records .git as a file rather than a directory, so both count.
-            var gitPath = Path.Combine(directory.FullName, ".git");
-            if (Directory.Exists(gitPath) || File.Exists(gitPath))
-            {
-                return null;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Returns whether a directory is the root of a build for <paramref name="toolchain"/>.
-    /// </summary>
-    private static bool IsBuildRoot(string directory, JavaAppHostToolchain toolchain) => toolchain switch
-    {
-        // Gradle requires a settings file at the root of a multi-project build; that is the directory
-        // the wrapper is generated into. https://docs.gradle.org/current/userguide/multi_project_builds.html
-        JavaAppHostToolchain.Gradle => File.Exists(Path.Combine(directory, GradleSettingsFileName))
-                                       || File.Exists(Path.Combine(directory, GradleKotlinSettingsFileName)),
-        // A Maven aggregator is itself a project, so its POM is the marker.
-        // https://maven.apache.org/guides/introduction/introduction-to-the-pom.html
-        JavaAppHostToolchain.Maven => File.Exists(Path.Combine(directory, MavenPomFileName)),
-        _ => false
-    };
-
-    /// <summary>
-    /// Returns whether any user on the machine can write to <paramref name="path"/>.
-    /// </summary>
-    /// <remarks>
-    /// Only inferred ancestors are checked. On a shared machine an AppHost under a world-writable
-    /// directory such as <c>/tmp</c> could otherwise pick up a wrapper another user planted beside a
-    /// <c>pom.xml</c>, and the CLI would execute it with the developer's privileges before anything is
-    /// built. Applied to the wrapper file as well as its directory, because rewriting a file in place
-    /// needs write permission on the file rather than on the directory holding it.
-    /// <para>
-    /// Group-writable is deliberately not rejected: distributions that enable user private groups pair
-    /// a umask of 002 with a group per user, so an ordinary checkout is mode 775 and rejecting it
-    /// would break wrapper resolution for a large share of Linux users.
-    /// </para>
-    /// <para>
-    /// Windows uses ACLs that <see cref="UnixFileMode"/> does not describe, and .NET reports
-    /// <see cref="UnixFileMode.None"/> there, so the check is skipped.
-    /// </para>
-    /// </remarks>
-    private static bool IsWorldWritable(string path)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        try
-        {
-            return (File.GetUnixFileMode(path) & UnixFileMode.OtherWrite) != 0;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A path whose mode cannot be read cannot be shown safe, so treat it as unusable.
-            return true;
-        }
-    }
-
     private static StringComparison PathComparison =>
         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    private static StringComparer PathComparer =>
+        OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
     public static string GetDisplayName(JavaAppHostToolchain toolchain)
     {
@@ -289,15 +198,15 @@ internal static class JavaAppHostToolchainResolver
         DirectoryInfo appHostDirectory,
         JavaAppHostToolchain toolchain)
     {
-        var (wrapperName, generateCommand) = toolchain switch
+        var (wrapperName, generateCommand, wrapperTool) = toolchain switch
         {
             // -N keeps the goal from recursing into the modules of a multi-module build.
-            JavaAppHostToolchain.Maven => (OperatingSystem.IsWindows() ? "mvnw.cmd" : "mvnw", "mvn -N wrapper:wrapper"),
-            JavaAppHostToolchain.Gradle => (OperatingSystem.IsWindows() ? "gradlew.bat" : "gradlew", "gradle wrapper"),
+            JavaAppHostToolchain.Maven => (OperatingSystem.IsWindows() ? "mvnw.cmd" : "mvnw", "mvn -N wrapper:wrapper", JavaWrapperTool.Maven),
+            JavaAppHostToolchain.Gradle => (OperatingSystem.IsWindows() ? "gradlew.bat" : "gradlew", "gradle wrapper", JavaWrapperTool.Gradle),
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
 
-        var wrapperPath = FindWrapper(projectDirectory, wrapperName, toolchain);
+        var wrapperPath = JavaWrapper.Find(projectDirectory.FullName, wrapperName, wrapperTool);
 
         // A globally installed Maven or Gradle is deliberately not used as a fallback: the wrapper pins the
         // tool version in the repository, so every machine builds the AppHost with the same one. Falling
@@ -310,36 +219,11 @@ internal static class JavaAppHostToolchainResolver
                 $"with '{generateCommand}', or remove the build file to build the AppHost with javac instead.");
         }
 
-        if (!OperatingSystem.IsWindows())
-        {
-            // Invoked through "sh" rather than executed directly because a wrapper checked out on
-            // Windows, or committed without its mode bit, arrives without the executable bit and
-            // exec fails with "Permission denied". The wrappers are POSIX shell scripts and are
-            // documented to be run that way, so "sh <path>" is always valid. This matches how the
-            // hosted Java resources invoke wrappers (JavaHostingExtensions.WrapperInvocationFor).
-            //
-            // The absolute path is kept because the process is started without a shell, so a bare
-            // "mvnw" would be looked up on PATH and never found in the project directory.
-            return new JavaToolInvocation("sh", [wrapperPath]);
-        }
+        var wrapperDirectory = new DirectoryInfo(Path.GetDirectoryName(wrapperPath)!);
 
-        // On Windows the wrappers are batch files. Launching one directly with redirected stdout can
-        // silently produce no output (see NpmRunner, which hits the same problem with npm.cmd), so the
-        // command interpreter runs it instead.
-        //
-        // The path is made relative to the working directory to keep it short, and "call" runs it. That
-        // matters because cmd.exe strips quotes in a way that does not match how ProcessStartInfo
-        // escapes arguments: when the *first* token on the line is quoted, cmd removes that quote and
-        // the last one on the line, mangling everything in between. A wrapper reached through a
-        // directory whose name contains a space is quoted, so with the wrapper first the line would be
-        // mangled; with "call" first the first character is never a quote and the rule cannot apply.
-        // "call" is also how one batch file invokes another: it returns control and propagates the
-        // exit code. See the quote-processing rules printed by `cmd /?`.
-        var relativeWrapperPath = Path.GetRelativePath(appHostDirectory.FullName, wrapperPath);
+        var (command, prefixArgs) = JavaWrapper.GetInvocation(wrapperPath, appHostDirectory.FullName, OperatingSystem.IsWindows());
 
-        return new JavaToolInvocation(
-            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-            ["/c", "call", relativeWrapperPath]);
+        return new JavaToolInvocation(command, prefixArgs, wrapperDirectory);
     }
 
     /// <summary>
@@ -347,10 +231,24 @@ internal static class JavaAppHostToolchainResolver
     /// spec is returned unchanged so an AppHost without build files behaves exactly as before.
     /// </summary>
     public static RuntimeSpec ApplyToRuntimeSpec(RuntimeSpec baseRuntimeSpec, JavaAppHostToolchainResolution resolution, DirectoryInfo appHostDirectory)
+        => ApplyToRuntimeSpec(baseRuntimeSpec, resolution, appHostDirectory, out _);
+
+    /// <summary>
+    /// Rewrites the runtime spec and returns the dependency installation commands required by the
+    /// selected Java build layout.
+    /// </summary>
+    public static RuntimeSpec ApplyToRuntimeSpec(
+        RuntimeSpec baseRuntimeSpec,
+        JavaAppHostToolchainResolution resolution,
+        DirectoryInfo appHostDirectory,
+        out CommandSpec[]? installDependencies)
     {
         var toolchain = resolution.Toolchain;
         if (toolchain == JavaAppHostToolchain.Javac)
         {
+            installDependencies = baseRuntimeSpec.InstallDependencies is null
+                ? null
+                : [baseRuntimeSpec.InstallDependencies];
             return baseRuntimeSpec;
         }
 
@@ -361,6 +259,16 @@ internal static class JavaAppHostToolchainResolver
         var projectPath = GetRelativeProjectPath(resolution.ProjectDirectory, appHostDirectory);
         var classesDirectory = CombineProjectPath(projectPath, GetClassesDirectory(toolchain));
         var dependencyDirectory = CombineProjectPath(projectPath, GetDependencyDirectory(toolchain));
+        var usesMavenReactor = toolchain == JavaAppHostToolchain.Maven
+            && !string.Equals(invocation.WrapperDirectory.FullName, resolution.ProjectDirectory.FullName, PathComparison)
+            && IsMavenReactorModule(invocation.WrapperDirectory, resolution.ProjectDirectory);
+        installDependencies = CreateInstallCommands(
+            toolchain,
+            invocation,
+            resolution.ProjectDirectory,
+            appHostDirectory,
+            projectPath,
+            usesMavenReactor);
 
         return new RuntimeSpec
         {
@@ -369,7 +277,9 @@ internal static class JavaAppHostToolchainResolver
             CodeGenLanguage = baseRuntimeSpec.CodeGenLanguage,
             DetectionPatterns = baseRuntimeSpec.DetectionPatterns,
             Initialize = baseRuntimeSpec.Initialize,
-            InstallDependencies = CreateInstallCommand(toolchain, invocation, projectPath),
+            // RuntimeSpec has a single-command public contract. GuestRuntime receives the full internal
+            // sequence above; keeping the first command here preserves the spec's diagnostic shape.
+            InstallDependencies = installDependencies[0],
             PreExecute = [CreateCompileCommand(toolchain, baseRuntimeSpec, projectPath, classesDirectory, dependencyDirectory)],
             Execute = CreateExecuteCommand(classesDirectory, dependencyDirectory),
             WatchExecute = baseRuntimeSpec.WatchExecute,
@@ -521,6 +431,83 @@ internal static class JavaAppHostToolchainResolver
         };
     }
 
+    private static string[] GetMavenProjectSelectionArgs(
+        JavaToolInvocation invocation,
+        DirectoryInfo projectDirectory,
+        DirectoryInfo appHostDirectory,
+        string? projectPath,
+        bool usesMavenReactor,
+        bool upstreamOnly)
+    {
+        if (!usesMavenReactor)
+        {
+            return GetProjectSelectionArgs(JavaAppHostToolchain.Maven, projectPath);
+        }
+
+        var reactorPath = Path.GetRelativePath(appHostDirectory.FullName, invocation.WrapperDirectory.FullName);
+        var modulePath = Path.GetRelativePath(invocation.WrapperDirectory.FullName, projectDirectory.FullName);
+
+        return
+        [
+            "-f", Path.Combine(reactorPath, MavenPomFileName),
+            // Maven expands -am, removes the selected module, and retains the aggregator so an
+            // independent module performs a successful POM-only install instead of leaving an empty reactor.
+            "-pl", upstreamOnly ? $"{modulePath},!{modulePath},." : modulePath,
+            .. (upstreamOnly ? (string[])["-am"] : [])
+        ];
+    }
+
+    private static bool IsMavenReactorModule(DirectoryInfo reactorDirectory, DirectoryInfo projectDirectory)
+    {
+        var visited = new HashSet<string>(PathComparer);
+        return IsMavenReactorModule(reactorDirectory, projectDirectory.FullName, visited);
+    }
+
+    private static bool IsMavenReactorModule(
+        DirectoryInfo aggregatorDirectory,
+        string projectDirectory,
+        HashSet<string> visited)
+    {
+        if (!visited.Add(aggregatorDirectory.FullName))
+        {
+            return false;
+        }
+
+        try
+        {
+            var document = XDocument.Load(Path.Combine(aggregatorDirectory.FullName, MavenPomFileName));
+            var modules = document.Root?
+                .Elements()
+                .FirstOrDefault(static element => element.Name.LocalName == "modules")?
+                .Elements()
+                .Where(static element => element.Name.LocalName == "module")
+                ?? [];
+
+            foreach (var module in modules)
+            {
+                var modulePath = module.Value.Trim();
+                if (modulePath.Length == 0 || modulePath.Contains("${", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var moduleDirectory = new DirectoryInfo(Path.GetFullPath(Path.Combine(aggregatorDirectory.FullName, modulePath)));
+                if (string.Equals(moduleDirectory.FullName, projectDirectory, PathComparison)
+                    || (File.Exists(Path.Combine(moduleDirectory.FullName, MavenPomFileName))
+                        && IsMavenReactorModule(moduleDirectory, projectDirectory, visited)))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
     private static string GetClassesDirectory(JavaAppHostToolchain toolchain)
     {
         return toolchain switch
@@ -544,20 +531,62 @@ internal static class JavaAppHostToolchainResolver
         };
     }
 
-    private static CommandSpec CreateInstallCommand(
+    private static CommandSpec[] CreateInstallCommands(
         JavaAppHostToolchain toolchain,
         JavaToolInvocation invocation,
-        string? projectPath)
+        DirectoryInfo projectDirectory,
+        DirectoryInfo appHostDirectory,
+        string? projectPath,
+        bool usesMavenReactor)
     {
-        var toolArgs = toolchain switch
+        if (toolchain == JavaAppHostToolchain.Maven && usesMavenReactor)
+        {
+            // The AppHost cannot be compiled before Aspire generates .aspire/modules. Install only its
+            // upstream reactor projects first, then stage the selected module's runtime classpath. Both
+            // commands stay in dependency installation so restore and --no-build cannot skip staging.
+            // Install rather than package because the second Maven invocation resolves those sibling
+            // artifacts from the local repository after the first reactor session has ended.
+            return
+            [
+                invocation.CreateCommand(
+                [
+                    "-B", "-q",
+                    .. GetMavenProjectSelectionArgs(
+                        invocation,
+                        projectDirectory,
+                        appHostDirectory,
+                        projectPath,
+                        usesMavenReactor: true,
+                        upstreamOnly: true),
+                    "install",
+                    "-Dmaven.test.skip=true"
+                ], InteractionServiceStrings.BuildingUpstreamMavenModules),
+                invocation.CreateCommand(
+                [
+                    "-B", "-q",
+                    .. GetMavenProjectSelectionArgs(
+                        invocation,
+                        projectDirectory,
+                        appHostDirectory,
+                        projectPath,
+                        usesMavenReactor: true,
+                        upstreamOnly: false),
+                    "dependency:copy-dependencies",
+                    $"-DoutputDirectory={GetDependencyDirectory(toolchain)}",
+                    "-DincludeScope=runtime"
+                ], InteractionServiceStrings.ResolvingJavaDependencies)
+            ];
+        }
+
+        string[] toolArgs = toolchain switch
         {
             // Batch mode keeps the transfer progress spinner out of the CLI's captured output.
             // Only runtime-scoped dependencies are staged: test and provided dependencies are not
             // on the application's runtime classpath and staging them can shadow real versions.
-            JavaAppHostToolchain.Maven => (string[])
+            JavaAppHostToolchain.Maven =>
             [
                 "-B", "-q",
-                .. GetProjectSelectionArgs(toolchain, projectPath),
+                .. GetProjectSelectionArgs(JavaAppHostToolchain.Maven, projectPath),
                 "dependency:copy-dependencies",
                 // Maven resolves a relative outputDirectory against the project's base directory, so
                 // the path is expressed relative to the project rather than the working directory.
@@ -574,7 +603,7 @@ internal static class JavaAppHostToolchainResolver
             _ => throw new ArgumentOutOfRangeException(nameof(toolchain), toolchain, null)
         };
 
-        return invocation.CreateCommand(toolArgs);
+        return [invocation.CreateCommand(toolArgs, InteractionServiceStrings.ResolvingJavaDependencies)];
     }
 
     /// <summary>
@@ -683,6 +712,7 @@ internal static class JavaAppHostToolchainResolver
         {
             Command = baseCompile.Command,
             Args = args,
+            DisplayName = InteractionServiceStrings.CompilingAppHost,
             // The stamp has to move with the output directory. Left in .java-build it would survive a
             // `mvn clean`, and the next launch would skip a compile whose classes had just been deleted.
             UpToDateCheck = baseCompile.UpToDateCheck is null
@@ -699,6 +729,9 @@ internal static class JavaAppHostToolchainResolver
                         $"{CombineProjectPath(projectPath, Path.Combine("src", "main", "java"))}/**",
                         .. GetDependencyInputs(toolchain, projectPath, dependencyDirectory)
                     ],
+                    Outputs = baseCompile.UpToDateCheck.Outputs?
+                        .Select(output => Path.Combine(classesDirectory, Path.GetFileName(output)))
+                        .ToArray(),
                     FileExtensions = baseCompile.UpToDateCheck.FileExtensions,
                     StampFile = Path.Combine(classesDirectory, Path.GetFileName(baseCompile.UpToDateCheck.StampFile))
                 }
@@ -724,18 +757,19 @@ internal static class JavaAppHostToolchainResolver
 }
 
 /// <summary>
-/// How a build tool wrapper is launched: the executable, plus any arguments that must precede the
-/// tool's own. Windows needs a command interpreter in front of the batch wrapper, other platforms
-/// invoke it directly.
+/// How a build tool wrapper is launched: the executable, arguments that must precede the tool's own,
+/// and the directory containing the wrapper. Windows needs a command interpreter in front of the
+/// batch wrapper, while other platforms invoke it through <c>sh</c>.
 /// </summary>
-internal readonly record struct JavaToolInvocation(string Command, string[] PrefixArgs)
+internal readonly record struct JavaToolInvocation(string Command, string[] PrefixArgs, DirectoryInfo WrapperDirectory)
 {
-    public CommandSpec CreateCommand(string[] args)
+    public CommandSpec CreateCommand(string[] args, string displayName)
     {
         return new CommandSpec
         {
             Command = Command,
-            Args = [.. PrefixArgs, .. args]
+            Args = [.. PrefixArgs, .. args],
+            DisplayName = displayName
         };
     }
 }

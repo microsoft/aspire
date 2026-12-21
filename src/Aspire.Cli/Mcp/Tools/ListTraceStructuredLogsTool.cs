@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Net.Http.Json;
 using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
@@ -48,8 +47,9 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
     public override async ValueTask<CallToolResult> CallToolAsync(CallToolContext context, CancellationToken cancellationToken)
     {
         var arguments = context.Arguments;
-        var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
 
+        // Validate the required trace ID before dashboard discovery so it is reported even without an AppHost.
+        // The search is validated by the dashboard, which reports an invalid one as a 400.
         // Extract traceId from arguments (required)
         string? traceId = null;
         if (arguments?.TryGetValue("traceId", out var traceIdElement) == true &&
@@ -74,6 +74,8 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             search = searchElement.GetString();
         }
 
+        var (apiToken, apiBaseUrl, dashboardBaseUrl) = await dashboardInfoProvider.GetDashboardInfoAsync(cancellationToken).ConfigureAwait(false);
+
         try
         {
             using var client = TelemetryCommandHelpers.CreateApiClient(httpClientFactory, apiToken);
@@ -84,10 +86,12 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
             // Fetch all logs for the trace from the API. Limiting of returned telemetry to the MCP caller happens later.
             var url = DashboardUrls.TelemetryLogsApiUrl(apiBaseUrl, traceId: traceId, limit: TelemetryCommandHelpers.MaxTelemetryLimit, search: search);
 
-            logger.LogDebug("Fetching structured logs from {Url}", url);
+            logger.LogDebug(
+                "Fetching structured logs from {Url}",
+                McpToolHelpers.SanitizeDashboardRequestUrl(url));
 
-            var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             var resourceLogs = apiResponse?.Data?.ResourceLogs;
@@ -106,6 +110,13 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
 
             var (logsData, limitMessage) = SharedAIHelpers.GetStructuredLogsJson(
                 resourceLogs,
+                // Every log of the trace was fetched, and the API's total also counts the logs of excluded
+                // resources removed above, so the summary counts the fetched logs instead.
+                totalCount: null,
+                SharedAIHelpers.StructuredLogsLimit,
+                SharedAIHelpers.MaximumListTokenLength,
+                // This is the detail tool for one trace, so return entries in full rather than bounding their fields.
+                boundEntryFields: false,
                 getResourceName: s => OtlpHelpers.GetResourceName(s, resources.Select(r => new SimpleOtlpResource(r.Name, r.InstanceId)).ToList()),
                 dashboardBaseUrl: dashboardBaseUrl);
 
@@ -122,12 +133,18 @@ internal sealed class ListTraceStructuredLogsTool(IDashboardInfoProvider dashboa
                 Content = [new TextContentBlock { Text = text }]
             };
         }
+        catch (HttpRequestException ex) when (TelemetryCommandHelpers.TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
+        {
+            // The dashboard rejected an argument, such as a search filter that can't match anything. Its message says
+            // which one and why, so the caller can correct the call.
+            throw new McpProtocolException(invalidRequestMessage, McpErrorCode.InvalidParams);
+        }
         catch (HttpRequestException ex)
         {
-            logger.LogError(ex, "Failed to fetch structured logs for trace from Dashboard API");
+            logger.LogError("Failed to fetch structured logs for trace from Dashboard API");
             var errorMessage = dashboardInfoProvider.IsDirectConnection
                 ? await TelemetryCommandHelpers.GetDashboardApiErrorMessageAsync(ex, apiBaseUrl, httpClientFactory, logger, cancellationToken)
-                : $"Failed to fetch structured logs for trace: {ex.Message}";
+                : "Failed to fetch structured logs for the trace from the Dashboard API.";
             throw new McpProtocolException(errorMessage, McpErrorCode.InternalError);
         }
     }

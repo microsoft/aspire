@@ -64,7 +64,7 @@ public class ProfilingTelemetryTests
         {
         }
 
-        using (var dotnetActivity = profilingTelemetry.StartDotNetProcess("run", null, new DirectoryInfo(workingDirectory), new ProcessInvocationOptions()))
+        using (var dotnetActivity = profilingTelemetry.StartDotNetProcess("run", null, new DirectoryInfo(workingDirectory), new DotNetCliOptions()))
         {
             dotnetActivity.SetDotNetResolvedExecutable("dotnet", ["run", "--project", "AppHost"], appHostArgumentStartIndex: null, msBuildServer: null);
         }
@@ -129,13 +129,13 @@ public class ProfilingTelemetryTests
         {
         }
 
-        using (var dotnetActivity = profilingTelemetry.StartDotNetProcess("run", null, new DirectoryInfo(workingDirectory), new ProcessInvocationOptions()))
+        using (var dotnetActivity = profilingTelemetry.StartDotNetProcess("run", null, new DirectoryInfo(workingDirectory), new DotNetCliOptions()))
         {
             dotnetActivity.SetDotNetResolvedExecutable("dotnet", ["run", "--project", "AppHost", "--", "--ConnectionStrings:db", "Server=db;Password=hunter2"], appHostArgumentStartIndex: null, msBuildServer: null);
         }
 
         // A direct AppHost launch has no separator to key off, so the caller supplies the boundary.
-        using (var directActivity = profilingTelemetry.StartDotNetProcess("run", null, new DirectoryInfo(workingDirectory), new ProcessInvocationOptions()))
+        using (var directActivity = profilingTelemetry.StartDotNetProcess("run", null, new DirectoryInfo(workingDirectory), new DotNetCliOptions()))
         {
             directActivity.SetDotNetResolvedExecutable("AppHost", ["--from-msbuild", "value", "--ApiKey", "sk-live-secret"], appHostArgumentStartIndex: 2, msBuildServer: null);
         }
@@ -301,7 +301,7 @@ public class ProfilingTelemetryTests
         {
         }
 
-        using (profilingTelemetry.StartDetachedWaitForBackchannel(childProcessId: 1, expectedHash: "hash", hasLegacyHash: false))
+        using (profilingTelemetry.StartDetachedWaitForBackchannel(childProcessId: 1))
         {
         }
 
@@ -335,7 +335,7 @@ public class ProfilingTelemetryTests
             }
         }
 
-        using (profilingTelemetry.StartDetachedWaitForBackchannel(childProcessId: 1, expectedHash: "hash", hasLegacyHash: false))
+        using (profilingTelemetry.StartDetachedWaitForBackchannel(childProcessId: 1))
         {
         }
 

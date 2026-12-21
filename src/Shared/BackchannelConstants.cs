@@ -2,11 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers.Text;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Hashing;
 using System.Security.Cryptography;
 using System.Text;
+using Aspire.Hosting.Utils;
+using Aspire.Shared;
 
 namespace Aspire.Hosting.Backchannel;
 
@@ -100,7 +103,7 @@ internal static class BackchannelConstants
     /// <param name="homeDirectory">The user's home directory.</param>
     /// <returns>The full path to the compact backchannels directory.</returns>
     public static string GetBackchannelsDirectory(string homeDirectory)
-        => Path.Combine(homeDirectory, ".aspire", "cli", "bch");
+        => Path.Combine(homeDirectory, SocketDirectoryNames.Aspire, SocketDirectoryNames.Cli, SocketDirectoryNames.Backchannels);
 
     /// <summary>
     /// Gets the legacy backchannels directory path for the given home directory.
@@ -339,7 +342,7 @@ internal static class BackchannelConstants
             results.AddRange(FindLegacySocketsByPrefix(legacyDir, $"aux.sock.{legacyHash}"));
         }
 
-        return results.Distinct(StringComparer.Ordinal).ToArray();
+        return results.Distinct(StringComparers.FileSystemPath).ToArray();
     }
 
     /// <summary>
@@ -409,11 +412,17 @@ internal static class BackchannelConstants
     /// <param name="pid">The process ID to check.</param>
     /// <returns><c>true</c> if the process exists and is running; otherwise, <c>false</c>.</returns>
     public static bool ProcessExists(int pid)
+        => ProcessExists(pid, static pid =>
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.HasExited;
+        });
+
+    internal static bool ProcessExists(int pid, Func<int, bool> hasExited)
     {
         try
         {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited;
+            return !hasExited(pid);
         }
         catch (ArgumentException)
         {
@@ -425,59 +434,13 @@ internal static class BackchannelConstants
             // Process has exited
             return false;
         }
-    }
-
-    /// <summary>
-    /// Cleans up orphaned socket files for a specific AppHost identifier or legacy hash.
-    /// </summary>
-    /// <remarks>
-    /// This method only cleans up sockets that include a PID because old format sockets
-    /// do not have a PID for orphan detection.
-    /// </remarks>
-    /// <param name="backchannelsDirectory">The backchannels directory path.</param>
-    /// <param name="hash">The AppHost identifier or legacy hash to match.</param>
-    /// <param name="currentPid">The current process ID (to avoid deleting own socket).</param>
-    /// <param name="prefixedFilesOnly">If true, only delete files that start with the expected prefix (e.g., "auxi.sock.{hash}"). This speeds up file detection, but the prefix is only used by legacy sockets.</param>
-    /// <returns>The number of orphaned sockets deleted.</returns>
-    public static int CleanupOrphanedSockets(string backchannelsDirectory, string hash, int currentPid, bool prefixedFilesOnly = false)
-    {
-        var deleted = 0;
-
-        if (!Directory.Exists(backchannelsDirectory))
+        catch (Win32Exception)
         {
-            return deleted;
+            // The process exists but can't be queried (for example, access denied on Windows for an
+            // elevated process). That isn't evidence it exited, so treat it as running rather than
+            // deleting its socket or aborting discovery of other AppHosts.
+            return true;
         }
-
-        var files = prefixedFilesOnly
-            ? Directory.GetFiles(backchannelsDirectory, $"{SocketPrefix}.{hash}*")
-            : Directory.GetFiles(backchannelsDirectory);
-        foreach (var socketPath in files)
-        {
-            if (!string.Equals(ExtractHash(socketPath), hash, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var pid = ExtractPid(socketPath);
-            if (pid.HasValue && pid.Value != currentPid && !ProcessExists(pid.Value))
-            {
-                try
-                {
-                    // Double-check before delete to minimize TOCTOU race window
-                    // (A new process could theoretically start with the same PID between our checks)
-                    if (!ProcessExists(pid.Value))
-                    {
-                        File.Delete(socketPath);
-                        deleted++;
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
-            }
-        }
-
-        return deleted;
     }
 
     /// <summary>

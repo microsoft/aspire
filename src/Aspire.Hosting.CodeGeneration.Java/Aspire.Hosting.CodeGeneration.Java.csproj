@@ -16,7 +16,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="aspire" />
     <InternalsVisibleTo Include="Aspire.Hosting.CodeGeneration.Java.Tests" />
   </ItemGroup>
 
@@ -27,6 +26,7 @@
 
   <ItemGroup>
     <Compile Include="$(SharedDir)Json\AtsJsonCodeWriter.cs" Link="AtsJsonCodeWriter.cs" />
+    <Compile Include="$(SharedDir)CodeGeneration\CommandSpecCompatibility.cs" Link="CommandSpecCompatibility.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -6,19 +6,19 @@ using System.Globalization;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Processes;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Telemetry;
 using Aspire.Tests;
-using Aspire.Cli.Utils;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -55,68 +55,17 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void GenerateChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
+    public void GenerateDetachedChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
     {
         var logsDirectory = Path.Combine(Path.GetTempPath(), "aspire-cli-tests");
         var now = new DateTimeOffset(2026, 02, 12, 18, 00, 00, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(now);
 
-        var path = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, timeProvider);
+        var path = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, timeProvider);
         var fileName = Path.GetFileName(path);
 
         Assert.StartsWith(logsDirectory, path, StringComparison.OrdinalIgnoreCase);
         Assert.Matches("^cli_20260212T180000000_detach-child_[0-9a-f]{32}\\.log$", fileName);
-    }
-
-    [Fact]
-    public void ComputeDetachedMatchHashes_ResolvesSymlinkForPrimaryHash_AndKeepsRawHashInFallback()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(),
-            "Symlink resolution test only runs on Linux/macOS where unprivileged symlink creation is reliable.");
-
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        var homeDirectory = workspace.WorkspaceRoot.FullName;
-
-        // Reference the same AppHost through a directory symlink ("link" -> "real"). This mirrors the
-        // macOS temp-path shape (/var/folders/... is a symlink to /private/var/folders/...) that made
-        // detached `aspire start` wait on a hash the AppHost never used.
-        var realDirectory = workspace.WorkspaceRoot.CreateSubdirectory("real");
-        var symlinkDirectory = Path.Combine(workspace.WorkspaceRoot.FullName, "link");
-        Directory.CreateSymbolicLink(symlinkDirectory, realDirectory.FullName);
-
-        var realProjectPath = Path.Combine(realDirectory.FullName, "AppHost.csproj");
-        File.WriteAllText(realProjectPath, "<Project />");
-        var appHostPathViaSymlink = Path.Combine(symlinkDirectory, "AppHost.csproj");
-
-        var resolvedPath = PathNormalizer.ResolveSymlinks(appHostPathViaSymlink);
-        // The test is only meaningful when resolution actually rewrites the path.
-        Assert.NotEqual(appHostPathViaSymlink, resolvedPath);
-
-        var resolvedPathHash = AppHostHelper.ExtractHashFromSocketPath(
-            AppHostHelper.ComputeAuxiliarySocketPrefix(resolvedPath, homeDirectory))!;
-        var rawPathHash = AppHostHelper.ExtractHashFromSocketPath(
-            AppHostHelper.ComputeAuxiliarySocketPrefix(appHostPathViaSymlink, homeDirectory))!;
-        var rawFallbackHashes = AppHostHelper.ComputeLegacyHashes(appHostPathViaSymlink);
-        var resolvedFallbackHashes = AppHostHelper.ComputeLegacyHashes(resolvedPath);
-
-        var (expectedHash, fallbackHashes) = AppHostLauncher.ComputeDetachedMatchHashes(appHostPathViaSymlink, homeDirectory);
-
-        // The primary hash is computed from the resolved path — the value the AppHost actually keys
-        // its socket on — and therefore differs from the raw-path hash the buggy code waited on.
-        Assert.Equal(resolvedPathHash, expectedHash);
-        Assert.NotEqual(rawPathHash, expectedHash);
-
-        // The fallback set keeps the raw path's compact hash so an AppHost still keyed on the
-        // unresolved path continues to match, plus the legacy hex hashes of both paths.
-        Assert.Contains(rawPathHash, fallbackHashes);
-        Assert.Contains(rawFallbackHashes[0], fallbackHashes);
-        Assert.Contains(resolvedFallbackHashes[0], fallbackHashes);
-
-        // Cross-side agreement: the AppHost builds its socket file name with the same shared code,
-        // keyed on the resolved path (AuxiliaryBackchannelService resolves symlinks before naming the
-        // socket via ComputeSocketPath, which embeds ComputeAppHostId(resolvedPath)). The CLI's
-        // primary hash must equal that embedded id so it waits on exactly the AppHost's socket.
-        Assert.Equal(BackchannelConstants.ComputeAppHostId(resolvedPath), expectedHash);
     }
 
     [Fact]
@@ -187,6 +136,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -197,14 +147,66 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         await harness.ProcessFactory.Started.Task.DefaultTimeout();
         Assert.NotSame(launchTask, await Task.WhenAny(launchTask, Task.Delay(TimeSpan.FromMilliseconds(100))).DefaultTimeout());
+        var statusFile = Assert.IsType<string>(harness.ProcessFactory.CreatedEnvironmentVariables[KnownConfigNames.CliStartupStatusFile]);
+        Assert.StartsWith(harness.TemporaryStoragePath, statusFile, StringComparison.Ordinal);
+        Assert.True(File.Exists(statusFile));
+        var childArguments = Assert.IsAssignableFrom<IReadOnlyList<string>>(harness.ProcessFactory.CreatedArguments);
+        var logFileIndex = Array.IndexOf(childArguments.ToArray(), "--log-file");
+        Assert.InRange(logFileIndex, 0, childArguments.Count - 2);
+        Assert.True(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(childArguments[logFileIndex + 1])));
 
         readiness.SetResult(new WaitForAppHostReadyResponse { IsReady = true });
 
         var result = await launchTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, result.ExitCode);
+        Assert.False(File.Exists(statusFile));
         Assert.Contains(RunCommandStrings.StartingAppHostInBackground, harness.InteractionService.DynamicStatusTexts);
         Assert.Empty(harness.InteractionService.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData(false, null, false, "default-discovery")]
+    [InlineData(false, "", false, "default-discovery")]
+    [InlineData(true, null, false, null)]
+    [InlineData(true, "", false, null)]
+    [InlineData(false, "user-selection", false, "user-selection")]
+    [InlineData(true, "explicit-launch-configuration", false, "explicit-launch-configuration")]
+    [InlineData(true, null, true, "user-selection")]
+    [InlineData(true, "explicit-cli", true, "user-selection")]
+    public async Task LaunchDetachedAsync_PropagatesPersistentSelectionOriginToChild(
+        bool passedAppHost,
+        string? inheritedOrigin,
+        bool selectionWasPrompted,
+        string? expectedOrigin)
+    {
+        using var harness = AppHostLauncherHarness.Create(outputHelper, inheritedOrigin, selectionWasPrompted);
+        harness.AddConnection(new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            DashboardUrlsState = new DashboardUrlsState { BaseUrlWithLoginToken = "https://localhost:18888/login?t=test" },
+            WaitForAppHostReadyHandler = _ => Task.FromResult<WaitForAppHostReadyResponse?>(new WaitForAppHostReadyResponse { IsReady = true })
+        });
+
+        var result = await harness.Launcher.LaunchDetachedAsync(
+            passedAppHost ? harness.AppHostFile : null,
+            format: null,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 120,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, result.ExitCode);
+        var hasOrigin = harness.ProcessFactory.CreatedEnvironmentVariables.TryGetValue(
+            KnownConfigNames.CliAppHostSelectionOrigin,
+            out var actualOrigin);
+        Assert.Equal(expectedOrigin is not null, hasOrigin);
+        Assert.Equal(expectedOrigin, actualOrigin);
     }
 
     [Fact]
@@ -223,6 +225,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -251,6 +254,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: null,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -261,6 +265,44 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, result.ExitCode);
         Assert.Equal(0, harness.ProcessFactory.CreatedArguments!.Count(argument => argument == "--isolated"));
+    }
+
+    [Fact]
+    public async Task LaunchDetachedAsync_AppHostLocatedThroughSymlink_AdoptsConnectionReportingRealPath()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(),
+            "Creating symlinks on Windows requires elevation or developer mode.");
+
+        // The launcher matches the AppHost it spawned by path. The located path and the path the
+        // AppHost reports are produced independently, so a symlinked checkout only matches if both
+        // sides are canonicalized. Without that, the launcher never adopts its own AppHost and falls
+        // through to the launch-timeout path.
+        using var harness = AppHostLauncherHarness.CreateWithSymlinkedAppHostPath(outputHelper);
+        harness.AddConnection(new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            DashboardUrlsState = new DashboardUrlsState { BaseUrlWithLoginToken = "https://localhost:18888/login?t=test" },
+            WaitForAppHostReadyHandler = _ => Task.FromResult<WaitForAppHostReadyResponse?>(new WaitForAppHostReadyResponse { IsReady = true })
+        });
+
+        Assert.NotEqual(
+            harness.LocatedAppHostFile.FullName,
+            PathNormalizer.ResolveToFilesystemPath(harness.LocatedAppHostFile.FullName));
+
+        var result = await harness.Launcher.LaunchDetachedAsync(
+            harness.LocatedAppHostFile,
+            format: null,
+            isolated: null,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 15,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            CancellationToken.None).DefaultTimeout(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(CliExitCodes.Success, result.ExitCode);
     }
 
     [Fact]
@@ -278,6 +320,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: true,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -305,6 +348,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: null,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -334,6 +378,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -371,6 +416,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -414,6 +460,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -516,6 +563,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -552,6 +600,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -609,6 +658,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 harness.AppHostFile,
                 format: null,
                 isolated: false,
+                launchProfile: null,
                 isExtensionHost: false,
                 waitForDebugger: false,
                 timeoutSeconds: 5,
@@ -664,6 +714,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -693,6 +744,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -716,6 +768,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 120,
@@ -746,26 +799,141 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task LaunchDetachedAsync_UsesSingleUncancelledChildExitObservationWhileWaitingForBackchannel()
+    public async Task LaunchDetachedAsync_DoesNotConsumeStartupTimeoutBeforeBackchannelConnects()
     {
-        using var harness = AppHostLauncherHarness.Create(outputHelper);
-        using var cts = new CancellationTokenSource();
-        var execution = new NonExitingProcessExecution();
-        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IProcessExecution>(execution);
+        var timeProvider = new FakeTimeProvider();
+        using var harness = AppHostLauncherHarness.Create(outputHelper, timeProvider);
+        var scanStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueScan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Monitor.ScanAsyncCallback = async cancellationToken =>
+        {
+            scanStarted.TrySetResult();
+            await continueScan.Task.WaitAsync(cancellationToken);
+        };
+        harness.ProcessFactory.Mode = TestDetachedProcessFactory.ChildProcessMode.StayAlive;
 
-        var result = await harness.Launcher.LaunchDetachedAsync(
+        var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
             format: null,
             isolated: false,
+            launchProfile: null,
             isExtensionHost: false,
             waitForDebugger: false,
             timeoutSeconds: 1,
             globalArgs: [],
             additionalArgs: [],
             stopAfterLaunchDelay: null,
-            cts.Token).DefaultTimeout();
+            CancellationToken.None);
+
+        await scanStarted.Task.DefaultTimeout();
+        harness.AddConnection(new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            DashboardUrlsState = new DashboardUrlsState { BaseUrlWithLoginToken = "https://localhost:18888/login?t=test" },
+            WaitForAppHostReadyHandler = _ => Task.FromResult<WaitForAppHostReadyResponse?>(new WaitForAppHostReadyResponse { IsReady = true })
+        });
+        timeProvider.Advance(TimeSpan.FromSeconds(2));
+        continueScan.SetResult();
+
+        var result = await launchTask.DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, result.ExitCode);
+        Assert.Empty(harness.InteractionService.DisplayedErrors);
+        Assert.False(harness.ProcessFactory.StartedProcess?.HasExited);
+    }
+
+    [Fact]
+    public async Task LaunchDetachedAsync_EnforcesStartupTimeoutAfterBackchannelConnects()
+    {
+        var timeProvider = new SignalingFakeTimeProvider(TimeSpan.FromSeconds(1));
+        var cleanupStarted = new TaskCompletionSource<(int Pid, DateTimeOffset? StartTime, bool IncludeStartTimeForDcp)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowCleanupToComplete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var processShutdownService = new TestAppHostStopper
+        {
+            ProcessTreeStopAsyncCallback = async (pid, startTime, includeStartTimeForDcp, cancellationToken) =>
+            {
+                cleanupStarted.TrySetResult((pid, startTime, includeStartTimeForDcp));
+                await allowCleanupToComplete.Task.WaitAsync(cancellationToken);
+                return true;
+            }
+        };
+        using var harness = AppHostLauncherHarness.Create(outputHelper, timeProvider, processShutdownService);
+        var readinessWaitStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.AddConnection(new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            DashboardUrlsState = new DashboardUrlsState { BaseUrlWithLoginToken = "https://localhost:18888/login?t=test" },
+            WaitForAppHostReadyHandler = async cancellationToken =>
+            {
+                readinessWaitStarted.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return null;
+            }
+        });
+        var childStartedAt = new DateTimeOffset(2026, 8, 25, 12, 0, 0, TimeSpan.Zero);
+        var execution = new NonExitingProcessExecution { StartTime = childStartedAt };
+        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IChildProcess>(execution);
+
+        var launchTask = harness.Launcher.LaunchDetachedAsync(
+            harness.AppHostFile,
+            format: null,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 1,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            CancellationToken.None);
+
+        await readinessWaitStarted.Task.DefaultTimeout();
+        await timeProvider.TimerCreated.Task.DefaultTimeout();
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+
+        var cleanupRequest = await cleanupStarted.Task.DefaultTimeout();
+        Assert.Equal(execution.ProcessId, cleanupRequest.Pid);
+        Assert.Equal(childStartedAt, cleanupRequest.StartTime);
+        Assert.True(cleanupRequest.IncludeStartTimeForDcp);
+        Assert.False(launchTask.IsCompleted);
+
+        allowCleanupToComplete.TrySetResult();
+        var result = await launchTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, result.ExitCode);
+        Assert.Contains(RunCommandStrings.FailedToStartAppHost, harness.InteractionService.DisplayedErrors);
+        Assert.Contains(
+            string.Format(CultureInfo.CurrentCulture, RunCommandStrings.TimeoutWaitingForAppHost, 1, CliConfigNames.AppHostStartupTimeout),
+            harness.InteractionService.DisplayedErrors);
+        Assert.Equal(1, execution.WaitForExitCallCount);
+    }
+
+    [Fact]
+    public async Task LaunchDetachedAsync_UsesSingleUncancelledChildExitObservationWhileWaitingForBackchannel()
+    {
+        using var harness = AppHostLauncherHarness.Create(outputHelper);
+        using var cts = new CancellationTokenSource();
+        var execution = new NonExitingProcessExecution();
+        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IChildProcess>(execution);
+
+        var launchTask = harness.Launcher.LaunchDetachedAsync(
+            harness.AppHostFile,
+            format: null,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 1,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            cts.Token);
+
+        await execution.WaitForExitCalled.Task.DefaultTimeout();
+        await cts.CancelAsync().DefaultTimeout();
+        var result = await launchTask.DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, result.ExitCode);
         Assert.Equal(1, execution.WaitForExitCallCount);
         Assert.Equal(0, execution.WaitForExitWithCancelableTokenCount);
     }
@@ -1053,13 +1221,16 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         private readonly TemporaryWorkspace _workspace;
         private readonly DirectoryInfo _homeDirectory;
         private readonly FileLoggerProvider _fileLoggerProvider;
+        private readonly PrivateTemporaryStorage _temporaryStorage;
 
         private AppHostLauncherHarness(
             TemporaryWorkspace workspace,
             DirectoryInfo homeDirectory,
             FileLoggerProvider fileLoggerProvider,
+            PrivateTemporaryStorage temporaryStorage,
             AppHostLauncher launcher,
             FileInfo appHostFile,
+            FileInfo locatedAppHostFile,
             TestInteractionService interactionService,
             TestAuxiliaryBackchannelMonitor monitor,
             TestDetachedProcessFactory processFactory)
@@ -1067,8 +1238,10 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             _workspace = workspace;
             _homeDirectory = homeDirectory;
             _fileLoggerProvider = fileLoggerProvider;
+            _temporaryStorage = temporaryStorage;
             Launcher = launcher;
             AppHostFile = appHostFile;
+            LocatedAppHostFile = locatedAppHostFile;
             InteractionService = interactionService;
             Monitor = monitor;
             ProcessFactory = processFactory;
@@ -1076,7 +1249,16 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         public AppHostLauncher Launcher { get; }
 
+        /// <summary>
+        /// Gets the AppHost file as it exists on disk after symlink resolution.
+        /// </summary>
         public FileInfo AppHostFile { get; }
+
+        /// <summary>
+        /// Gets the spelling of the AppHost file that project location hands to the launcher. This
+        /// differs from <see cref="AppHostFile"/> only for the symlinked harness variant.
+        /// </summary>
+        public FileInfo LocatedAppHostFile { get; }
 
         public TestInteractionService InteractionService { get; }
 
@@ -1084,7 +1266,64 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         public TestDetachedProcessFactory ProcessFactory { get; }
 
-        public static AppHostLauncherHarness Create(ITestOutputHelper outputHelper)
+        public string TemporaryStoragePath => _temporaryStorage.GetTempPath();
+
+        public static AppHostLauncherHarness Create(ITestOutputHelper outputHelper) =>
+            Create(outputHelper, appHostSelectionOrigin: null, selectionWasPrompted: false, TimeProvider.System);
+
+        public static AppHostLauncherHarness Create(ITestOutputHelper outputHelper, TimeProvider timeProvider) =>
+            Create(outputHelper, appHostSelectionOrigin: null, selectionWasPrompted: false, timeProvider);
+
+        public static AppHostLauncherHarness Create(
+            ITestOutputHelper outputHelper,
+            TimeProvider timeProvider,
+            IAppHostStopper processShutdownService) =>
+            Create(outputHelper, appHostSelectionOrigin: null, selectionWasPrompted: false, timeProvider, processShutdownService, locateThroughSymlink: false);
+
+        public static AppHostLauncherHarness Create(ITestOutputHelper outputHelper, string? appHostSelectionOrigin)
+        {
+            return Create(outputHelper, appHostSelectionOrigin, selectionWasPrompted: false, TimeProvider.System);
+        }
+
+        /// <summary>
+        /// Creates a harness where project location resolves the AppHost through a directory symlink
+        /// while the running AppHost reports its real path, which is how the launcher sees an AppHost
+        /// started from a symlinked checkout.
+        /// </summary>
+        public static AppHostLauncherHarness CreateWithSymlinkedAppHostPath(ITestOutputHelper outputHelper) =>
+            Create(outputHelper, appHostSelectionOrigin: null, selectionWasPrompted: false, locateThroughSymlink: true);
+
+        public static AppHostLauncherHarness Create(
+            ITestOutputHelper outputHelper,
+            string? appHostSelectionOrigin,
+            bool selectionWasPrompted) =>
+            Create(outputHelper, appHostSelectionOrigin, selectionWasPrompted, locateThroughSymlink: false);
+
+        private static AppHostLauncherHarness Create(
+            ITestOutputHelper outputHelper,
+            string? appHostSelectionOrigin,
+            bool selectionWasPrompted,
+            bool locateThroughSymlink)
+        {
+            return Create(outputHelper, appHostSelectionOrigin, selectionWasPrompted, TimeProvider.System, processShutdownService: null, locateThroughSymlink);
+        }
+
+        private static AppHostLauncherHarness Create(
+            ITestOutputHelper outputHelper,
+            string? appHostSelectionOrigin,
+            bool selectionWasPrompted,
+            TimeProvider timeProvider)
+        {
+            return Create(outputHelper, appHostSelectionOrigin, selectionWasPrompted, timeProvider, processShutdownService: null, locateThroughSymlink: false);
+        }
+
+        private static AppHostLauncherHarness Create(
+            ITestOutputHelper outputHelper,
+            string? appHostSelectionOrigin,
+            bool selectionWasPrompted,
+            TimeProvider timeProvider,
+            IAppHostStopper? processShutdownService,
+            bool locateThroughSymlink)
         {
             var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
             var homeDirectory = workspace.WorkspaceRoot.CreateSubdirectory("home");
@@ -1092,8 +1331,19 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             var cacheDirectory = workspace.WorkspaceRoot.CreateSubdirectory("cache");
             var sdkDirectory = workspace.WorkspaceRoot.CreateSubdirectory("sdks");
             var logsDirectory = workspace.WorkspaceRoot.CreateSubdirectory("logs");
-            var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+            var appHostDirectory = locateThroughSymlink
+                ? workspace.WorkspaceRoot.CreateSubdirectory("real")
+                : workspace.WorkspaceRoot;
+            var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
             File.WriteAllText(appHostFile.FullName, "<Project />");
+
+            var locatedAppHostFile = appHostFile;
+            if (locateThroughSymlink)
+            {
+                var linkPath = Path.Combine(workspace.WorkspaceRoot.FullName, "link");
+                Directory.CreateSymbolicLink(linkPath, appHostDirectory.FullName);
+                locatedAppHostFile = new FileInfo(Path.Combine(linkPath, "AppHost.csproj"));
+            }
 
             var executionContext = new CliExecutionContext(
                 workspace.WorkspaceRoot,
@@ -1108,15 +1358,27 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             var monitor = new TestAuxiliaryBackchannelMonitor();
             var processFactory = new TestDetachedProcessFactory();
             var fileLoggerProvider = new FileLoggerProvider(executionContext.LogFilePath, new TestStartupErrorWriter());
-            var processShutdownService = new ProcessTreeGracefulShutdownService(
+            processShutdownService ??= new ProcessTreeGracefulShutdownService(
                 new FixedLayoutDiscovery(),
                 new NullBundleService(),
-                new LayoutProcessRunner(new TestProcessExecutionFactory()),
+                new LayoutProcessRunner(new TestChildProcessFactory()),
                 executionContext, new TestEnvironment(),
                 NullLogger<ProcessTreeGracefulShutdownService>.Instance,
-                TimeProvider.System);
+                timeProvider);
+            var projectLocator = new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
+                    Task.FromResult(new AppHostProjectSearchResult(locatedAppHostFile, [locatedAppHostFile])
+                    {
+                        WasExplicitDirectorySelectionPrompted = selectionWasPrompted
+                    })
+            };
+            var projectFactory = new TestAppHostProjectFactory();
+            var configuration = CreateConfiguration((KnownConfigNames.CliAppHostSelectionOrigin, appHostSelectionOrigin));
+            var temporaryStorage = new PrivateTemporaryStorage(homeDirectory.FullName, configuration);
             var launcher = new AppHostLauncher(
-                new TestProjectLocator(),
+                projectLocator,
+                projectFactory,
                 executionContext,
                 interactionService,
                 monitor,
@@ -1126,16 +1388,19 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 fileLoggerProvider,
                 processShutdownService,
                 processFactory,
-                new ConfigurationBuilder().Build(),
+                temporaryStorage,
+                configuration,
                 NullLogger<AppHostLauncher>.Instance,
-                TimeProvider.System);
+                timeProvider);
 
             return new AppHostLauncherHarness(
                 workspace,
                 homeDirectory,
                 fileLoggerProvider,
+                temporaryStorage,
                 launcher,
                 appHostFile,
+                locatedAppHostFile,
                 interactionService,
                 monitor,
                 processFactory);
@@ -1143,9 +1408,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         public void AddConnection(TestAppHostAuxiliaryBackchannel connection)
         {
-            var socketPrefix = AppHostHelper.ComputeAuxiliarySocketPrefix(AppHostFile.FullName, _homeDirectory.FullName);
-            var hash = AppHostHelper.ExtractHashFromSocketPath(socketPrefix) ?? throw new InvalidOperationException("Expected socket hash.");
-            connection.Hash = hash;
+            var socketPath = CreateMatchingSocketFile(Environment.ProcessId);
             connection.AppHostInfo ??= new AppHostInformation
             {
                 AppHostPath = AppHostFile.FullName,
@@ -1153,7 +1416,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 StartedAt = DateTimeOffset.UtcNow
             };
 
-            Monitor.AddConnection(hash, $"{socketPrefix}.sock", connection);
+            Monitor.AddConnection(socketPath, connection);
         }
 
         public void SetLinkedWorktree()
@@ -1168,8 +1431,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             var backchannelsDir = Path.Combine(_homeDirectory.FullName, ".aspire", "cli", "bch");
             Directory.CreateDirectory(backchannelsDir);
 
-            var resolvedAppHostPath = PathNormalizer.ResolveSymlinks(AppHostFile.FullName);
-            var prefix = AppHostHelper.ComputeAuxiliarySocketPrefix(resolvedAppHostPath, _homeDirectory.FullName);
+            var resolvedAppHostPath = PathNormalizer.ResolveToFilesystemPath(AppHostFile.FullName);
+            var prefix = BackchannelConstants.ComputeSocketPrefix(resolvedAppHostPath, _homeDirectory.FullName);
             var appHostId = Path.GetFileName(prefix);
             var socketPath = Path.Combine(
                 backchannelsDir,
@@ -1182,11 +1445,12 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         {
             ProcessFactory.Dispose();
             _fileLoggerProvider.Dispose();
+            _temporaryStorage.Dispose();
             _workspace.Dispose();
         }
     }
 
-    private sealed class TestDetachedProcessFactory : IProcessExecutionFactory, IDisposable
+    private sealed class TestDetachedProcessFactory : IChildProcessFactory, IDisposable
     {
         public enum ChildProcessMode
         {
@@ -1208,7 +1472,10 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         public int CreatedExecutionDisposeCount => CreatedExecution?.DisposeCount ?? 0;
 
-        public Func<string, IReadOnlyList<string>, string, Func<string, bool>?, IReadOnlyDictionary<string, string>?, CancellationToken, Task<IProcessExecution>>? StartHandler { get; set; }
+        public IReadOnlyDictionary<string, string?> CreatedEnvironmentVariables =>
+            CreatedExecution?.EnvironmentVariables ?? throw new InvalidOperationException("Expected a detached process execution.");
+
+        public Func<string, IReadOnlyList<string>, string, Func<string, bool>?, IReadOnlyDictionary<string, string>?, CancellationToken, Task<IChildProcess>>? StartHandler { get; set; }
 
         public void StopStartedProcess()
         {
@@ -1219,30 +1486,24 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             }
         }
 
-        public IProcessExecution CreateExecution(string fileName, string[] args, IDictionary<string, string>? env, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
         {
-            var environment = env is null ? null : new Dictionary<string, string>(env);
-            CreatedExecution = new TestDetachedProcessExecution(this, fileName, args, workingDirectory.FullName, environment, options);
-            return CreatedExecution;
-        }
-
-        public IProcessExecution CreateExecution(ProcessStartInfo startInfo, ProcessInvocationOptions options)
-        {
-            var args = startInfo.ArgumentList.ToArray();
-            var env = startInfo.Environment
-                .Where(static kvp => kvp.Value is not null)
-                .ToDictionary(static kvp => kvp.Key, static kvp => kvp.Value!);
+            var environment = options.EnvironmentVariables is { } environmentVariables
+                ? new Dictionary<string, string>(environmentVariables)
+                : startInfo.Environment
+                    .Where(static kvp => kvp.Value is not null)
+                    .ToDictionary(static kvp => kvp.Key, static kvp => kvp.Value!);
             var workingDirectory = string.IsNullOrEmpty(startInfo.WorkingDirectory) ? Directory.GetCurrentDirectory() : startInfo.WorkingDirectory;
 
-            CreatedExecution = new TestDetachedProcessExecution(this, startInfo.FileName, args, workingDirectory, env, options);
+            CreatedExecution = new TestDetachedProcessExecution(this, startInfo.FileName, startInfo.ArgumentList.ToArray(), workingDirectory, environment, options);
             return CreatedExecution;
         }
 
-        private Task<IProcessExecution> StartCoreAsync(
+        private Task<IChildProcess> StartCoreAsync(
             string fileName,
             IReadOnlyList<string> arguments,
             string workingDirectory,
-            ProcessInvocationOptions options,
+            ChildProcessOptions options,
             IReadOnlyDictionary<string, string>? additionalEnvironmentVariables,
             CancellationToken cancellationToken)
         {
@@ -1264,7 +1525,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
             StartedProcess = Process.Start(CreateProcessStartInfo(workingDirectory)) ?? throw new InvalidOperationException("Failed to start test child process.");
             Started.SetResult();
-            return Task.FromResult<IProcessExecution>(new MonitoredProcessExecutionAdapter(StartedProcess));
+            return Task.FromResult<IChildProcess>(new MonitoredProcessExecutionAdapter(StartedProcess));
         }
 
         public void Dispose()
@@ -1333,9 +1594,9 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             IReadOnlyList<string> arguments,
             string workingDirectory,
             IReadOnlyDictionary<string, string>? environment,
-            ProcessInvocationOptions options) : IProcessExecution
+            ChildProcessOptions options) : IChildProcess
         {
-            private IProcessExecution? _inner;
+            private IChildProcess? _inner;
 
             public string FileName => fileName;
 
@@ -1355,7 +1616,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
             public int DisposeCount { get; private set; }
 
-            private IProcessExecution Inner =>
+            private IChildProcess Inner =>
                 _inner ?? throw new InvalidOperationException("Test detached process has not been started.");
 
             public async Task<bool> StartAsync(CancellationToken cancellationToken)
@@ -1376,7 +1637,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         }
     }
 
-    private sealed class MonitoredProcessExecutionAdapter(Process process, Process? exitMonitorProcess = null, DateTimeOffset? startTime = null, bool useSuppliedStartTime = false) : IProcessExecution
+    private sealed class MonitoredProcessExecutionAdapter(Process process, Process? exitMonitorProcess = null, DateTimeOffset? startTime = null, bool useSuppliedStartTime = false) : IChildProcess
     {
         public string FileName => string.Empty;
 
@@ -1445,7 +1706,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         }
     }
 
-    private sealed class NonExitingProcessExecution : IProcessExecution
+    private sealed class NonExitingProcessExecution : IChildProcess
     {
         private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _waitForExitCallCount;
@@ -1459,7 +1720,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         public int ProcessId => int.MaxValue - 12345;
 
-        public DateTimeOffset? StartTime => null;
+        public DateTimeOffset? StartTime { get; init; }
 
         public bool HasExited => false;
 
@@ -1468,6 +1729,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         public int WaitForExitCallCount => Volatile.Read(ref _waitForExitCallCount);
 
         public int WaitForExitWithCancelableTokenCount => Volatile.Read(ref _waitForExitWithCancelableTokenCount);
+
+        public TaskCompletionSource WaitForExitCalled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<bool> StartAsync(CancellationToken cancellationToken)
         {
@@ -1478,6 +1741,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         public Task<int> WaitForExitAsync(CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _waitForExitCallCount);
+            WaitForExitCalled.TrySetResult();
             if (cancellationToken.CanBeCanceled)
             {
                 Interlocked.Increment(ref _waitForExitWithCancelableTokenCount);
@@ -1501,6 +1765,178 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         public bool IsBundleModeAvailable(string? projectDirectory = null) => false;
     }
+
+    [Fact]
+    public void IsLaunchedByChildCli_StableStartTimeMatches_ReturnsTrue()
+    {
+        var childPid = Environment.ProcessId;
+        var childStableStartedAt = ProcessStartTimeHelper.TryGetProcessStartTimeUnixMilliseconds(childPid);
+        Assert.NotNull(childStableStartedAt);
+
+        var candidate = new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = "/tmp/AppHost.csproj",
+                ProcessId = 4242,
+                CliProcessId = childPid,
+                CliStableStartedAt = DateTimeOffset.FromUnixTimeMilliseconds(childStableStartedAt.Value),
+            },
+        };
+
+        Assert.True(AppHostLauncher.IsLaunchedByChildCli(candidate, childPid, childStableStartedAt));
+    }
+
+    [Fact]
+    public void IsLaunchedByChildCli_StableStartTimeMismatch_ReturnsFalse()
+    {
+        // An AppHost outlives the CLI that launched it and keeps reporting that CLI's PID. Once the OS
+        // recycles the PID onto our freshly launched child, the PID alone matches a completely unrelated
+        // orphan, so the launcher would adopt it and report its dashboard URLs.
+        var childPid = Environment.ProcessId;
+        var childStableStartedAt = ProcessStartTimeHelper.TryGetProcessStartTimeUnixMilliseconds(childPid);
+        Assert.NotNull(childStableStartedAt);
+
+        var candidate = new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = "/tmp/OtherAppHost.csproj",
+                ProcessId = 4242,
+                CliProcessId = childPid,
+                CliStableStartedAt = DateTimeOffset.FromUnixTimeMilliseconds(childStableStartedAt.Value - 60_000),
+            },
+        };
+
+        Assert.False(AppHostLauncher.IsLaunchedByChildCli(candidate, childPid, childStableStartedAt));
+    }
+
+    [Fact]
+    public void IsLaunchedByChildCli_OlderAppHostWithoutStableStartTime_ReturnsTrue()
+    {
+        // AppHosts launched by older CLIs never report CliStableStartedAt. Falling back to the PID-only
+        // match keeps them discoverable rather than making every pre-upgrade AppHost unreachable.
+        var childPid = Environment.ProcessId;
+
+        var candidate = new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = "/tmp/AppHost.csproj",
+                ProcessId = 4242,
+                CliProcessId = childPid,
+                CliStableStartedAt = null,
+            },
+        };
+
+        Assert.True(AppHostLauncher.IsLaunchedByChildCli(candidate, childPid, ProcessStartTimeHelper.TryGetProcessStartTimeUnixMilliseconds(childPid)));
+    }
+
+    [Fact]
+    public void IsLaunchedByChildCli_DifferentCliProcessId_ReturnsFalse()
+    {
+        var candidate = new TestAppHostAuxiliaryBackchannel
+        {
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = "/tmp/AppHost.csproj",
+                ProcessId = 4242,
+                CliProcessId = Environment.ProcessId + 1,
+            },
+        };
+
+        Assert.False(AppHostLauncher.IsLaunchedByChildCli(candidate, Environment.ProcessId, childStableStartedAt: null));
+    }
+
+    [Fact]
+    public void IsUnattributedAppHostAtPath_MatchingPathWithoutCliProcessId_ReturnsTrue()
+    {
+        // The fallback exists for AppHosts too old to report which CLI launched them. Narrowing it
+        // must not make that population unlaunchable.
+        var candidate = CreateCandidate("/tmp/AppHost.csproj", cliProcessId: null, stableStartedAt: null);
+
+        Assert.True(AppHostLauncher.IsUnattributedAppHostAtPath(
+            candidate,
+            PathNormalizer.ResolveToFilesystemPath("/tmp/AppHost.csproj"),
+            childProcessId: 4242,
+            childStableStartedAt: null));
+    }
+
+    [Fact]
+    public void IsUnattributedAppHostAtPath_DifferentCliProcessId_ReturnsFalse()
+    {
+        // StopExistingInstancesAsync only finds sockets keyed on a spelling derived from the caller's
+        // path, so a previously launched AppHost at this path can still be running. It is already
+        // listening while the AppHost we just spawned is still starting, so it would win this match and
+        // the launcher would report its dashboard while leaving the new AppHost running unattended.
+        var candidate = CreateCandidate("/tmp/AppHost.csproj", cliProcessId: 4243, stableStartedAt: null);
+
+        Assert.False(AppHostLauncher.IsUnattributedAppHostAtPath(
+            candidate,
+            PathNormalizer.ResolveToFilesystemPath("/tmp/AppHost.csproj"),
+            childProcessId: 4242,
+            childStableStartedAt: null));
+    }
+
+    [Fact]
+    public void IsUnattributedAppHostAtPath_StartedBeforeChild_ReturnsFalse()
+    {
+        // Same stale-instance scenario, but for an AppHost old enough that it never reports a launching
+        // CLI. It cannot be ours because it was already running before our child existed.
+        var childStableStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var candidate = CreateCandidate(
+            "/tmp/AppHost.csproj",
+            cliProcessId: null,
+            stableStartedAt: DateTimeOffset.FromUnixTimeMilliseconds(childStableStartedAt - 60_000));
+
+        Assert.False(AppHostLauncher.IsUnattributedAppHostAtPath(
+            candidate,
+            PathNormalizer.ResolveToFilesystemPath("/tmp/AppHost.csproj"),
+            childProcessId: 4242,
+            childStableStartedAt: childStableStartedAt));
+    }
+
+    [Fact]
+    public void IsUnattributedAppHostAtPath_StartedAfterChild_ReturnsTrue()
+    {
+        // The AppHost our child launches necessarily starts after it, so the ordering check must not
+        // reject the instance we are actually waiting for.
+        var childStableStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var candidate = CreateCandidate(
+            "/tmp/AppHost.csproj",
+            cliProcessId: null,
+            stableStartedAt: DateTimeOffset.FromUnixTimeMilliseconds(childStableStartedAt + 500));
+
+        Assert.True(AppHostLauncher.IsUnattributedAppHostAtPath(
+            candidate,
+            PathNormalizer.ResolveToFilesystemPath("/tmp/AppHost.csproj"),
+            childProcessId: 4242,
+            childStableStartedAt: childStableStartedAt));
+    }
+
+    [Fact]
+    public void IsUnattributedAppHostAtPath_DifferentPath_ReturnsFalse()
+    {
+        var candidate = CreateCandidate("/tmp/OtherAppHost.csproj", cliProcessId: null, stableStartedAt: null);
+
+        Assert.False(AppHostLauncher.IsUnattributedAppHostAtPath(
+            candidate,
+            PathNormalizer.ResolveToFilesystemPath("/tmp/AppHost.csproj"),
+            childProcessId: 4242,
+            childStableStartedAt: null));
+    }
+
+    private static TestAppHostAuxiliaryBackchannel CreateCandidate(string appHostPath, int? cliProcessId, DateTimeOffset? stableStartedAt)
+        => new()
+        {
+            AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = appHostPath,
+                ProcessId = 4444,
+                CliProcessId = cliProcessId,
+                StableStartedAt = stableStartedAt,
+            },
+        };
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {

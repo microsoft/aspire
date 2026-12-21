@@ -399,36 +399,6 @@ public class AddJavaAppTests
         Assert.Equal(ExpectedWrapperInvocation.Args(expectedWrapper, module, "bootRun"), args);
     }
 
-    [Theory]
-    [InlineData("mvnw.cmd")]
-    [InlineData("gradlew.bat")]
-    public void WrapperInvocationForWindowsRunsTheWrapperThroughCall(string wrapperName)
-    {
-        // cmd strips the first and last quote on the line when the first token is quoted, so a wrapper
-        // path containing a space would be mangled if it led. "call" keeps a quote off the front.
-        var workingDirectory = Path.Combine(Path.GetTempPath(), "repo", "services", "api");
-        var wrapperPath = Path.Combine(Path.GetTempPath(), "repo", "build tools", wrapperName);
-
-        var (command, leadingArgs) = JavaHostingExtensions.WrapperInvocationFor(wrapperPath, workingDirectory, isWindows: true);
-
-        Assert.Equal(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", command);
-        Assert.Equal(["/c", "call", Path.Combine("..", "..", "build tools", wrapperName)], leadingArgs);
-    }
-
-    [Fact]
-    public void WrapperInvocationForUnixRunsTheWrapperThroughShWithItsFullPath()
-    {
-        // A wrapper checked out on Windows arrives without its executable bit, so it is run by sh
-        // rather than executed. The path stays absolute because no shell resolves it.
-        var wrapperPath = Path.Combine(Path.GetTempPath(), "repo", "mvnw");
-
-        var (command, leadingArgs) = JavaHostingExtensions.WrapperInvocationFor(
-            wrapperPath, Path.Combine(Path.GetTempPath(), "repo", "services", "api"), isWindows: false);
-
-        Assert.Equal("sh", command);
-        Assert.Equal([wrapperPath], leadingArgs);
-    }
-
     [Fact]
     public async Task WithGradleTask_WithArgs_IncludesTaskAndArgs()
     {
@@ -1366,6 +1336,117 @@ public class AddJavaAppTests
     }
 
     [Theory]
+    [InlineData("java")]
+    [InlineData("java.exe")]
+    [InlineData("java.com")]
+    public async Task AddJavaApp_WithAbsoluteJavaCommand_DebugConfigurationSerializesJavaExecutable(string fileName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var tempDir = new TempJavaAppDirectory();
+        var javaExecutable = Path.Combine(tempDir.Path, fileName);
+        var app = builder.AddJavaApp("api", tempDir.Path, "app.jar")
+            .WithCommand(javaExecutable);
+
+        Assert.Equal(javaExecutable, (await GetLaunchConfigurationAsync(app)).JavaExec);
+    }
+
+    [Theory]
+    [InlineData("env")]
+    [InlineData("custom-java")]
+    [InlineData("java.cmd")]
+    [InlineData("java.bat")]
+    public async Task AddJavaApp_WithRejectedAbsoluteCommand_DebugConfigurationOmitsJavaExecutable(string fileName)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var tempDir = new TempJavaAppDirectory();
+        var command = Path.Combine(tempDir.Path, fileName);
+        var app = builder.AddJavaApp("api", tempDir.Path, "app.jar")
+            .WithCommand(command);
+
+        Assert.Null((await GetLaunchConfigurationAsync(app)).JavaExec);
+    }
+
+    [Fact]
+    public async Task AddJavaApp_WithRejectedRelativeCommand_DebugConfigurationOmitsJavaExecutable()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var tempDir = new TempJavaAppDirectory();
+        var command = Path.Combine("bin", OperatingSystem.IsWindows() ? "java.exe" : "java");
+        var app = builder.AddJavaApp("api", tempDir.Path, "app.jar")
+            .WithCommand(command);
+
+        Assert.Null((await GetLaunchConfigurationAsync(app)).JavaExec);
+    }
+
+    [Theory]
+    [InlineData("maven")]
+    [InlineData("gradle")]
+    public async Task AddJavaApp_WithBuildStepAndAbsoluteJavaCommand_DebugConfigurationSerializesJavaExecutable(string buildTool)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var tempDir = new TempJavaAppDirectory();
+        var javaExecutable = Path.Combine(tempDir.Path, OperatingSystem.IsWindows() ? "java.exe" : "java");
+        var app = builder.AddJavaApp("api", tempDir.Path, "app.jar")
+            .WithCommand(javaExecutable);
+
+        if (buildTool is "maven")
+        {
+            app.WithMavenBuild();
+        }
+        else
+        {
+            app.WithGradleBuild();
+        }
+
+        var launchConfiguration = await GetLaunchConfigurationAsync(app);
+        var serialized = JsonSerializer.SerializeToElement(launchConfiguration);
+
+        Assert.True(serialized.TryGetProperty("java_exec", out var javaExec));
+        Assert.Equal(javaExecutable, javaExec.GetString());
+    }
+
+    [Theory]
+    [InlineData("maven")]
+    [InlineData("gradle")]
+    public async Task AddJavaApp_WithBuildToolLaunchAndAbsoluteCommand_DebugConfigurationOmitsJavaExecutable(string buildTool)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var tempDir = new TempJavaAppDirectory();
+        var javaExecutable = Path.Combine(tempDir.Path, OperatingSystem.IsWindows() ? "java.exe" : "java");
+        var app = builder.AddJavaApp("api", tempDir.Path);
+
+        if (buildTool is "maven")
+        {
+            app.WithMavenGoal("spring-boot:run");
+        }
+        else
+        {
+            app.WithGradleTask("bootRun");
+        }
+
+        app.WithCommand(javaExecutable);
+
+        var launchConfiguration = await GetLaunchConfigurationAsync(app);
+
+        Assert.Null(launchConfiguration.JavaExec);
+    }
+
+    [Fact]
+    public async Task AddSpringBootApp_WithAbsoluteWrapperCommand_DebugConfigurationOmitsJavaExecutable()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+        using var tempDir = new TempJavaAppDirectory();
+        tempDir.Write("pom.xml", "");
+        var wrapperCommand = Path.Combine(tempDir.Path, OperatingSystem.IsWindows() ? "cmd.exe" : "sh");
+        var app = builder.AddSpringBootApp("catalog", tempDir.Path)
+            .WithCommand(wrapperCommand);
+
+        var launchConfiguration = await GetLaunchConfigurationAsync(app);
+
+        Assert.Null(launchConfiguration.JavaExec);
+    }
+
+    [Theory]
     [InlineData("pom.xml", "maven")]
     [InlineData("settings.gradle", "gradle")]
     public async Task AddSpringBootApp_DebugConfigurationUsesTheDetectedBuildTool(string marker, string expectedBuildTool)
@@ -1461,6 +1542,7 @@ public class AddJavaAppTests
         Assert.Null(launchConfiguration.MainClass);
         Assert.Null(launchConfiguration.ClassPaths);
         Assert.Equal("maven", launchConfiguration.BuildTool);
+        Assert.Null(launchConfiguration.JavaExec);
         Assert.Equal(tempDir.Path, launchConfiguration.WorkingDirectory);
     }
 
@@ -1481,6 +1563,7 @@ public class AddJavaAppTests
         Assert.Equal("com.example.catalog.CatalogApplication", launchConfiguration.MainClass);
         Assert.Equal(jarPath, Assert.Single(launchConfiguration.ClassPaths!));
         Assert.Null(launchConfiguration.BuildTool);
+        Assert.Null(launchConfiguration.JavaExec);
     }
 
     [Fact]

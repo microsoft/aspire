@@ -1,13 +1,16 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#pragma warning disable ASPIREPIPELINES001
 #pragma warning disable ASPIREDOTNETTOOL
+#pragma warning disable CS0618 // Public EF callbacks retain the legacy tool type for compatibility.
+#pragma warning disable ASPIREPROJECTS001
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.EntityFrameworkCore.Resources;
 using Aspire.Hosting.Pipelines;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -104,7 +107,7 @@ public static class EFResourceBuilderExtensions
     /// </summary>
     [AspireExport("addEFMigrations")]
     internal static IResourceBuilder<EFMigrationResource> AddEFMigrationsForPolyglot(
-        this IResourceBuilder<ProjectResource> builder,
+        this IResourceBuilder<IDotnetProgramResource> builder,
         [ResourceName] string name,
         string? dbContextTypeName = null)
     {
@@ -139,15 +142,93 @@ public static class EFResourceBuilderExtensions
         return AddEFMigrationsCore(builder, name, dbContextTypeName: null, configureToolResource);
     }
 
+    /// <summary>
+    /// Adds EF Core migration management for a specific DbContext type on a .NET program resource.
+    /// </summary>
+    /// <param name="builder">The startup .NET program resource builder.</param>
+    /// <param name="name">The name of the migration resource.</param>
+    /// <param name="dbContextTypeName">The fully qualified name of the DbContext type.</param>
+    /// <returns>An EF migration resource builder for chaining additional configuration.</returns>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addEFMigrations dispatcher export.")]
+    public static IResourceBuilder<EFMigrationResource> AddEFMigrations(
+        this IResourceBuilder<IDotnetProgramResource> builder,
+        [ResourceName] string name,
+        string dbContextTypeName)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(dbContextTypeName);
+
+        return AddEFMigrationsCore(builder, name, dbContextTypeName, configureToolResource: null);
+    }
+
+    /// <summary>
+    /// Adds EF Core migration management for a specific DbContext type on a .NET program resource.
+    /// </summary>
+    /// <param name="builder">The startup .NET program resource builder.</param>
+    /// <param name="name">The name of the migration resource.</param>
+    /// <param name="dbContextTypeName">The fully qualified name of the DbContext type.</param>
+    /// <param name="configureToolResource">An optional callback that configures the dotnet-ef tool resource.</param>
+    /// <returns>An EF migration resource builder for chaining additional configuration.</returns>
+    [AspireExportIgnore(Reason = "Action<IResourceBuilder<DotnetToolResource>> callbacks are not ATS-compatible.")]
+    public static IResourceBuilder<EFMigrationResource> AddEFMigrations(
+        this IResourceBuilder<IDotnetProgramResource> builder,
+        [ResourceName] string name,
+        string dbContextTypeName,
+        Action<IResourceBuilder<DotnetToolResource>>? configureToolResource)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(dbContextTypeName);
+
+        return AddEFMigrationsCore(builder, name, dbContextTypeName, configureToolResource);
+    }
+
+    /// <summary>
+    /// Adds EF Core migration management for the only DbContext type in a .NET program resource.
+    /// </summary>
+    /// <param name="builder">The startup .NET program resource builder.</param>
+    /// <param name="name">The name of the migration resource.</param>
+    /// <returns>An EF migration resource builder for chaining additional configuration.</returns>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addEFMigrations dispatcher export.")]
+    public static IResourceBuilder<EFMigrationResource> AddEFMigrations(
+        this IResourceBuilder<IDotnetProgramResource> builder,
+        [ResourceName] string name)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        return AddEFMigrationsCore(builder, name, dbContextTypeName: null, configureToolResource: null);
+    }
+
+    /// <summary>
+    /// Adds EF Core migration management for the only DbContext type in a .NET program resource.
+    /// </summary>
+    /// <param name="builder">The startup .NET program resource builder.</param>
+    /// <param name="name">The name of the migration resource.</param>
+    /// <param name="configureToolResource">An optional callback that configures the dotnet-ef tool resource.</param>
+    /// <returns>An EF migration resource builder for chaining additional configuration.</returns>
+    [AspireExportIgnore(Reason = "Action<IResourceBuilder<DotnetToolResource>> callbacks are not ATS-compatible.")]
+    public static IResourceBuilder<EFMigrationResource> AddEFMigrations(
+        this IResourceBuilder<IDotnetProgramResource> builder,
+        [ResourceName] string name,
+        Action<IResourceBuilder<DotnetToolResource>>? configureToolResource)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        return AddEFMigrationsCore(builder, name, dbContextTypeName: null, configureToolResource);
+    }
+
     private static IResourceBuilder<EFMigrationResource> AddEFMigrationsCore(
-        IResourceBuilder<ProjectResource> builder,
+        IResourceBuilder<IDotnetProgramResource> builder,
         string name,
         string? dbContextTypeName,
         Action<IResourceBuilder<DotnetToolResource>>? configureToolResource)
     {
         var existingMigrationResources = builder.ApplicationBuilder.Resources
             .OfType<EFMigrationResource>()
-            .Where(r => r.ProjectResource == builder.Resource)
+            .Where(r => ReferenceEquals(r.StartupProjectResource, builder.Resource))
             .ToList();
 
         if (dbContextTypeName != null)
@@ -171,9 +252,16 @@ public static class EFResourceBuilderExtensions
                 throw new InvalidOperationException(
                      $"Cannot register migrations without a context type when they have already been registered without a context type on resource '{builder.Resource.Name}'.");
             }
-            
+
             throw new InvalidOperationException(
                 $"Cannot register migrations without a context type when they have already been registered for specific DbContext types on resource '{builder.Resource.Name}'.");
+        }
+
+        var projectMetadata = builder.Resource.GetProjectMetadata();
+        if (projectMetadata.IsFileBasedApp)
+        {
+            throw new InvalidOperationException(
+                string.Format(CultureInfo.CurrentCulture, MessageStrings.MigrationsRequireProjectFile, builder.Resource.Name));
         }
 
         var migrationResource = new EFMigrationResource(name, builder.Resource, dbContextTypeName)
@@ -184,6 +272,9 @@ public static class EFResourceBuilderExtensions
         var innerBuilder = builder.ApplicationBuilder
             .AddResource(migrationResource)
             .WithParentRelationship(builder)
+            // Migrations run only from the resource commands. Marking the resource as explicit-start lets
+            // clients such as `aspire wait --all` skip it instead of waiting for it to run.
+            .WithExplicitStart()
             .WithInitialState(new CustomResourceSnapshot
             {
                 ResourceType = "EFMigration",
@@ -356,14 +447,10 @@ public static class EFResourceBuilderExtensions
         Func<EFCoreOperationExecutor, string?, Task<EFOperationResult>> executeOperation)
     {
         var logger = stepContext.Logger;
-#pragma warning disable ASPIREPIPELINES004 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
         var pipelineOutputService = stepContext.Services.GetRequiredService<IPipelineOutputService>();
-#pragma warning restore ASPIREPIPELINES004 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 
         using var executor = new EFCoreOperationExecutor(
-            migrationResource.ProjectResource,
-            migrationResource.MigrationsProjectPath,
-            migrationResource.DbContextTypeName,
+            migrationResource,
             logger,
             stepContext.CancellationToken,
             stepContext.Services,
@@ -638,7 +725,7 @@ public static class EFResourceBuilderExtensions
 
         // Create hidden DotnetToolResource for running EF commands
         var toolName = $"ef-tool-{migrationResource.Name}";
-        var startupProjectDir = Path.GetDirectoryName(migrationResource.ProjectResource.GetProjectMetadata().ProjectPath)!;
+        var startupProjectDir = Path.GetDirectoryName(migrationResource.StartupProjectResource.GetProjectMetadata().ProjectPath)!;
         var toolBuilder = migrationBuilder.ApplicationBuilder.AddDotnetTool(toolName, EFToolPackageId)
             .WithParentRelationship(migrationBuilder)
             .WithWorkingDirectory(startupProjectDir)
@@ -658,33 +745,15 @@ public static class EFResourceBuilderExtensions
             displayName: "Start",
             executeCommand: context => StartEfToolResourceAsync(context, toolResource));
 
-        migrationResource.ConfigureToolResource?.Invoke(toolBuilder);
-
-        // Copy environment annotations from project resource to tool resource
-        if (migrationResource.ProjectResource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var envCallbacks))
-        {
-            foreach (var callback in envCallbacks)
-            {
-                toolBuilder.WithAnnotation(callback);
-            }
-        }
-
-        // Forward the migration resource's own environment to the tool resource at start time.
-        // The connection string the user declares via `.WithReference(<db>)` lands on the migration
-        // resource as an EnvironmentCallbackAnnotation *after* this method runs, so the annotations
-        // cannot be copied eagerly like the project ones above. Evaluating them lazily here ensures the
-        // dotnet-ef process receives `ConnectionStrings__<db>`; without it the design-time DbContext
-        // has no connection string and fails with "The ConnectionString property has not been initialized."
+        // Inherit environment values before applying explicit tool configuration, so values configured
+        // specifically for dotnet-ef take precedence over the startup and migration resources.
         toolBuilder.WithEnvironment(async context =>
         {
-            if (migrationResource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var migrationEnvCallbacks))
-            {
-                foreach (var callback in migrationEnvCallbacks)
-                {
-                    await callback.Callback(context).ConfigureAwait(false);
-                }
-            }
+            await ForwardEnvironmentAsync(migrationResource.StartupProjectResource, context).ConfigureAwait(false);
+            await ForwardEnvironmentAsync(migrationResource, context).ConfigureAwait(false);
         });
+
+        migrationResource.ConfigureToolResource?.Invoke(toolBuilder);
 
         migrationResource.ToolResource = toolBuilder.Resource;
 
@@ -786,6 +855,66 @@ public static class EFResourceBuilderExtensions
             });
     }
 
+    private static async Task ForwardEnvironmentAsync(IResource sourceResource, EnvironmentCallbackContext targetContext)
+    {
+        if (!sourceResource.TryGetAnnotationsOfType<EnvironmentCallbackAnnotation>(out var callbacks))
+        {
+            return;
+        }
+
+        // The source callbacks cache their result on the source resource's annotations, so the source resource
+        // later reuses whatever is produced here. Log under the source resource so warnings from its callbacks
+        // are not attributed to the dotnet-ef tool resource.
+        var sourceLogger = targetContext.ExecutionContext.ServicesOrNull?.GetService<ResourceLoggerService>()?.GetLogger(sourceResource)
+            ?? targetContext.Logger;
+
+        var sourceEnvironment = new Dictionary<string, object>();
+        var sourceContext = new EnvironmentCallbackContext(
+            targetContext.ExecutionContext,
+            sourceResource,
+            sourceEnvironment,
+            targetContext.CancellationToken)
+        {
+            Logger = sourceLogger,
+        };
+
+        foreach (var callback in callbacks)
+        {
+            var callbackAnnotation = callback.AsCallbackAnnotation();
+            Dictionary<string, object> evaluatedEnvironment;
+            try
+            {
+                evaluatedEnvironment = await callbackAnnotation.EvaluateOnceAsync(sourceContext).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The evaluation used the tool's cancellation token and the source resource shares this cache.
+                // Don't leave a canceled or faulted result behind for the source resource to reuse; it should
+                // re-run the callback when it evaluates its own environment.
+                if (callbackAnnotation.TryGetCachedResult(out var cachedTask) &&
+                    cachedTask is { IsCompleted: true, IsCompletedSuccessfully: false })
+                {
+                    callbackAnnotation.ForgetCachedResult();
+                }
+
+                throw;
+            }
+
+            // A cached callback result was produced with a different context dictionary. Rehydrate the
+            // source-owned context so later callbacks see the same cumulative state and removals.
+            sourceEnvironment.Clear();
+            foreach (var pair in evaluatedEnvironment)
+            {
+                sourceEnvironment[pair.Key] = pair.Value;
+            }
+        }
+
+        foreach (var pair in sourceEnvironment)
+        {
+            targetContext.EnvironmentVariables[pair.Key] = pair.Value;
+        }
+    }
+
     private static ResourceCommandState GetCommandState(UpdateCommandStateContext _, EFMigrationResource migrationResource)
     {
         if (migrationResource.RequiresRebuild || migrationResource.IsExecutingCommand)
@@ -855,9 +984,7 @@ public static class EFResourceBuilderExtensions
             logger.LogInformation("Executing EF Core {Operation} command...", operationDisplayName);
 
             using var executor = new EFCoreOperationExecutor(
-                migrationResource.ProjectResource,
-                migrationResource.MigrationsProjectPath,
-                migrationResource.DbContextTypeName,
+                migrationResource,
                 logger,
                 context.CancellationToken,
                 context.Services,
@@ -900,7 +1027,12 @@ public static class EFResourceBuilderExtensions
         string style) =>
         resourceNotificationService.PublishUpdateAsync(migrationResource, s => s with
         {
-            State = new ResourceStateSnapshot(state, style)
+            State = new ResourceStateSnapshot(state, style),
+            // Finished is only published after a successful operation. Clients such as `aspire wait` treat a
+            // Finished resource as successfully completed only when it reports exit code 0. Every other state
+            // clears the exit code so a previous operation's result is not reported for the operation that is
+            // now waiting, running, canceled, or failed.
+            ExitCode = state == KnownResourceStates.Finished ? 0 : null
         });
 
     private static Task<ExecuteCommandResult> ExecuteAddMigrationCommandAsync(

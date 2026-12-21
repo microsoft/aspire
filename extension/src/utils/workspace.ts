@@ -1,15 +1,46 @@
 import * as vscode from 'vscode';
-import { appHostCandidateDescription, cliNotAvailable, cliFoundAtDefaultPath, dismissLabel, dontShowAgainLabel, doYouWantToSetDefaultApphost, noLabel, noWorkspaceOpen, openCliInstallInstructions, selectDefaultLaunchApphost, yesLabel } from '../loc/strings';
+import { appHostCandidateDescription, cliNotAvailable, cliFoundAtDefaultPath, dismissLabel, dontShowAgainLabel, doYouWantToSetDefaultApphost, noLabel, noWorkspaceOpen, openCliInstallInstructions, selectDefaultLaunchApphost, selectWorkspaceFolderForAspireCommand, yesLabel } from '../loc/strings';
 import path from 'path';
 import { AspireConfigFile, aspireConfigFileName, getAppHostPathFromConfig, readJsonFile } from './cliTypes';
 import { extensionLogOutputChannel } from './logging';
 import { resolveCliPath, tryExecuteCli, type CliPathResolutionResult } from './cliPath';
-import { CliPathResolutionTarget } from './cliPathVariables';
+import { CliPathResolutionTarget, windowCliPathTarget, workspaceFolderCliPathTarget } from './cliPathVariables';
 import { AppHostDiscoveryService, AppHostProjectSearchResult, formatAppHostLanguage, getWorkspaceAppHostProjectSearchResult } from './appHostDiscovery';
 import { sendTelemetryEvent } from './telemetry';
 import { getCommonExcludeGlob } from './workspaceFileSearch';
+import { reportCliResolvedForOperation } from './cliOperationResolution';
 
 export { getCommonExcludeGlob } from './workspaceFileSearch';
+
+export async function selectCommandTarget(eligibleFolders?: readonly vscode.WorkspaceFolder[]): Promise<CliPathResolutionTarget> {
+    const folders = eligibleFolders ?? vscode.workspace.workspaceFolders ?? [];
+    const activeUri = vscode.window.activeTextEditor?.document.uri;
+    const activeFolder = activeUri ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined;
+    if (activeFolder && folders.some(folder => folder.uri.toString() === activeFolder.uri.toString())) {
+        return workspaceFolderCliPathTarget(activeFolder);
+    }
+
+    if (folders.length === 1) {
+        return workspaceFolderCliPathTarget(folders[0]);
+    }
+    if (folders.length > 1) {
+        const options = { placeHolder: selectWorkspaceFolderForAspireCommand };
+        const selected = eligibleFolders
+            ? (await vscode.window.showQuickPick(folders.map(folder => ({
+                label: folder.name,
+                description: folder.uri.fsPath,
+                folder,
+            })), options))?.folder
+            : await vscode.window.showWorkspaceFolderPick(options);
+        if (!selected) {
+            throw new vscode.CancellationError();
+        }
+
+        return workspaceFolderCliPathTarget(selected);
+    }
+
+    return windowCliPathTarget;
+}
 
 /**
  * Searches for Aspire configuration files in the workspace, excluding common build output
@@ -252,22 +283,25 @@ async function promptToAddAppHostPathToSettingsFile(result: AppHostProjectSearch
  * If not available, shows a message prompting to open Aspire CLI installation steps.
  * @param target The resolution scope to check availability for: the workspace folder that
  * owns the operation, or the window scope for operations with no single owning folder.
- * @param pinnedCliPath The exact CLI previously selected for a restart or resumed operation.
+ * @param options Optional exact CLI previously selected for a restart or resumed operation.
  * @returns An object containing the CLI path to use and whether CLI is available
  */
 export async function checkCliAvailableOrRedirect(
     operation: 'command_gate' | 'debug_gate',
     target: CliPathResolutionTarget,
-    pinnedCliPath?: string,
+    options?: {
+        pinnedCliPath?: string;
+    },
 ): Promise<{ cliPath: string; available: boolean }> {
-    // A restart must validate the executable that its already-negotiated arguments target.
-    // Ordinary launches still resolve fresh because settings or PATH may have changed.
+    // A restart validates the executable that its already-negotiated arguments target.
+    // Ordinary launches resolve fresh through the canonical CLI path resolver because settings or
+    // PATH may have changed.
     const startTime = Date.now();
-    const result: CliPathResolutionResult = pinnedCliPath === undefined
+    const result: CliPathResolutionResult = options?.pinnedCliPath === undefined
         ? await resolveCliPath(target)
         : {
-            cliPath: pinnedCliPath,
-            available: await tryExecuteCli(pinnedCliPath),
+            cliPath: options.pinnedCliPath,
+            available: await tryExecuteCli(options.pinnedCliPath),
             source: 'configured',
         };
     sendTelemetryEvent('aspire/vscode/cli/availability', {
@@ -279,6 +313,8 @@ export async function checkCliAvailableOrRedirect(
     });
 
     if (result.available) {
+        reportCliResolvedForOperation(target, result.cliPath);
+
         // Show informational message if CLI was found at default path (not on PATH)
         if (result.source === 'default-install') {
             extensionLogOutputChannel.info(`Using Aspire CLI from default install location: ${result.cliPath}`);

@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import type { DebugLaunchSettings, EnvVar, ExecutableLaunchConfiguration } from '../dcp/types';
+import type { DebugLaunchSettings, EnvVar, ExecutableLaunchConfiguration, ProjectLaunchConfiguration } from '../dcp/types';
 import type { ViewMode } from '../data/AppHostDataRepository';
 import type { CommandInvocationEvent } from '../utils/telemetry';
 import type { AspireTerminalCommandEvent } from '../utils/AspireTerminalProvider';
@@ -37,6 +37,7 @@ export interface AspireResourceState {
     resourceType: string;
     state: string | null;
     projectPath: string | null;
+    launchConfigurationType?: string | null;
     dashboardUrl: string | null;
     urls: readonly AspireResourceUrlState[] | null;
     commands: Record<string, AspireResourceCommandState> | null;
@@ -97,6 +98,7 @@ export interface AspireExtensionApiV2 extends AspireExtensionApiBase {
 export type AspireExtensionApi = AspireExtensionApiV2;
 
 export interface AspireExtensionE2EStateFile {
+    extensionHostSessionId: string;
     updatedAt: string;
     /**
      * Identifies the E2E run whose extension host produced this file. The state and control files
@@ -117,9 +119,10 @@ export interface AspireExtensionE2EStateFile {
 }
 
 /**
- * A browser debug session (`pwa-chrome`, `pwa-msedge`, or `firefox`) that VS Code currently
- * reports as active. Browser sessions are not part of the extension's own state snapshot, so
- * E2E tests use this to observe whether a launched dashboard browser actually terminated.
+ * A browser debug session (`pwa-chrome` or `pwa-msedge`) or managed Blazor WebAssembly root
+ * (`blazorwasm`) that VS Code currently reports as active. These sessions are not part of the
+ * extension's own state snapshot, so E2E tests use this to observe whether a launched browser
+ * and its managed root actually terminated.
  */
 export interface AspireExtensionE2EBrowserDebugSession {
     id: string;
@@ -139,7 +142,13 @@ export type AspireExtensionE2ETerminalCommand = AspireTerminalCommandEvent & Asp
 
 export type AspireExtensionE2EDebugLaunch = AppHostLaunchRequestedEvent & AspireExtensionE2ESequence;
 
-export type AspireExtensionE2EDebugConsoleOutput = AspireDebugConsoleOutputEvent & AspireExtensionE2ESequence;
+export type AspireExtensionE2EDebugConsoleOutput = AspireDebugConsoleOutputEvent & AspireExtensionE2ESequence & {
+    /**
+     * Set when this chunk continues a line that an earlier chunk of the same debug session, source and category
+     * started. That earlier chunk can already be gone from the bounded capture.
+     */
+    startsMidLine?: boolean;
+};
 
 export interface AspireExtensionE2EStoppingPathEvent extends AspireExtensionE2ESequence {
     appHostPath: string;
@@ -156,12 +165,34 @@ export interface AspireExtensionE2ETaskProcessEvent extends AspireExtensionE2ESe
     exitCode?: number;
 }
 
+export interface AspireExtensionE2ECodeLensProbeResult {
+    filePath: string;
+    languageId: string;
+    commandTitles: readonly string[];
+}
+
 export interface AspireDebugConsoleOutputEvent {
     debugSessionId: string;
     appHostPath: string | undefined;
+    source: AspireDebugConsoleOutputSource;
     category: 'stdout' | 'stderr';
     output: string;
 }
+
+/**
+ * Identifies the part of the extension that wrote a debug console chunk. Several sources write to the same
+ * debug session and category, and a source can write part of a line before another source writes a whole
+ * line, so each source's chunks must be joined separately to rebuild its lines:
+ * - `cli`: whole lines from the Aspire CLI, both its stdout and stderr and the lines it displays through the
+ *   interaction service.
+ * - `cliMessage`: messages the CLI writes through the interaction service. These can be partial lines, such as
+ *   `Dashboard: ` followed by the URL.
+ * - `appHost`: AppHost output rendered by the AppHost log coordinator.
+ * - `appHostAdapter`: output of a non-.NET AppHost, forwarded unchanged from its debug adapter.
+ * - `build`: output of builds that the extension runs, such as `dotnet build` and `cargo build`.
+ * - `extension`: the extension's own status messages.
+ */
+export type AspireDebugConsoleOutputSource = 'cli' | 'cliMessage' | 'appHost' | 'appHostAdapter' | 'build' | 'extension';
 
 export interface AspireExtensionE2EControlStatus {
     revision: number;
@@ -190,6 +221,7 @@ export interface AspireExtensionE2EControlPayload {
 }
 
 export type AspireExtensionE2EControlCommand =
+    | { name: 'probeUsefulnessSurvey'; reset: boolean }
     | { name: 'refreshAppHosts' }
     | { name: 'globalRefreshAppHosts' }
     | { name: 'switchToGlobalView' }
@@ -199,6 +231,10 @@ export type AspireExtensionE2EControlCommand =
     | { name: 'openDashboard'; appHostPath?: string }
     | { name: 'debugAppHost'; appHostPath?: string }
     | { name: 'publishAppHost'; appHostPath?: string }
+    | { name: 'deployAppHostAction'; appHostPath: string }
+    | { name: 'publishAppHostAction'; appHostPath: string }
+    | { name: 'runPipelineStepAppHostAction'; appHostPath: string }
+    | { name: 'debugPipelineStepAppHostAction'; appHostPath: string }
     | { name: 'openAppHostSource'; appHostPath?: string }
     | { name: 'viewAppHostSource'; appHostPath?: string }
     | { name: 'copyAppHostPath'; appHostPath?: string }
@@ -222,14 +258,20 @@ export type AspireExtensionE2EControlCommand =
     | { name: 'startDebugging'; configurationName: string }
     | { name: 'stopDebugging' }
     | { name: 'closeAllEditors' }
+    | { name: 'clearAllNotifications' }
     | { name: 'getRegisteredAspireCommands' }
     | { name: 'getRegisteredLanguageModelTools' }
     | { name: 'prepareLanguageModelToolInvocation'; toolName: string; input: Record<string, unknown> }
-    | { name: 'invokeLanguageModelTool'; toolName: string; input: Record<string, unknown>; times?: number }
+    | { name: 'invokeLanguageModelTool'; toolName: string; input: Record<string, unknown>; times?: number; cancelAfterMs?: number; cancelBeforeInvocation?: boolean; invokeRegisteredToolDirectly?: boolean }
+    | { name: 'setDashboardBrowserForE2E'; value: 'integratedBrowser' | null }
     | { name: 'getDebugSessionProcessInfo'; appHostPath?: string }
     | { name: 'getExtensionPackageJson' }
+    | { name: 'getDcpRunSessionInfo' }
     | { name: 'getExtensionFileStatus'; relativePaths: readonly string[] }
     | { name: 'getDiagnostics'; filePath: string }
+    | { name: 'getDefinitions'; filePath: string; line: number; character: number }
+    | { name: 'getJavaProjects' }
+    | { name: 'getCodeLenses'; filePath: string }
     | { name: 'snapshotClipboard' }
     | { name: 'restoreClipboardSnapshot' }
     | { name: 'captureWorkspaceAppHostPathClipboardExpectation' }
@@ -237,15 +279,19 @@ export type AspireExtensionE2EControlCommand =
     | { name: 'openFile'; filePath: string }
     | { name: 'openWorkspaceFolder'; folderPath: string }
     | { name: 'setWorkspaceFolders'; folders: readonly { folderPath: string; name?: string }[] }
+    | { name: 'setWorkspaceFolderCliPath'; folderPath: string; cliPath: string }
+    | { name: 'clearWorkspaceFolderCliPaths' }
     | { name: 'stopOwnedDebugSessionProcesses'; appHostPath?: string }
     | { name: 'getWorkspaceFolders' }
     | { name: 'addWorkspaceFolder'; folderPath: string }
     | { name: 'getActiveEditor' }
-    | { name: 'runAspireCli'; args: readonly string[]; workingDirectory: string; timeoutMs?: number }
+    | { name: 'getOpenEditors' }
+    | { name: 'runAspireCli'; args: readonly string[]; workingDirectory: string; timeoutMs?: number; noExtensionVariables?: boolean; allowNonZeroExit?: boolean }
     | { name: 'getResourceDebuggerExtensions' }
     | { name: 'getSupportedCapabilities' }
     | { name: 'getVisibleExtensionIds' }
     | { name: 'waitForJavaLanguageServer'; timeoutMs?: number }
+    | { name: 'waitForCSharpProjectInitialization'; timeoutMs?: number }
     | {
         name: 'createResourceDebugConfiguration';
         launchConfig: ExecutableLaunchConfiguration;
@@ -255,6 +301,43 @@ export type AspireExtensionE2EControlCommand =
         isApphost?: boolean;
         debuggers?: Readonly<Record<string, DebugLaunchSettings>>;
         environmentKeys?: readonly string[];
+        csharpExtensionVersion?: string | null;
+        expectedErrorMessage?: string;
     }
-    | { name: 'proveAppHostAndResourceDebugging'; appHostPath: string; resourceName: string; appHostSourcePath: string; appHostBreakpointLine: number; resourceSourcePath: string; resourceBreakpointLine: number; resourceRequestPath?: string; timeoutMs?: number }
-    | { name: 'proveMauiResourceDebugging'; appHostPath: string; resourceName: string; sourcePath: string; breakpointLine: number; timeoutMs?: number; pauseOnBreakpointMs?: number };
+    | {
+        name: 'proveAttachedResourceDebugging';
+        appHostPath: string;
+        resourceName: string;
+        sourcePath: string;
+        breakpointLine: number;
+        expectedDebugType: 'coreclr' | 'go';
+        expectedResponse: string;
+        resourceRequestPath?: string;
+        timeoutMs?: number;
+    }
+    | { name: 'proveAppHostAndResourceDebugging'; appHostPath: string; resourceName: string; appHostSourcePath: string; appHostBreakpointLine: number; resourceSourcePath: string; resourceBreakpointLine: number; resourceRequestPath?: string; continueExceptionStops?: boolean; timeoutMs?: number }
+    | {
+        name: 'proveDotnetResourceLaunch';
+        launchConfig: ProjectLaunchConfiguration;
+        sourcePath: string;
+        breakpointLine: number;
+        readyFilePath: string;
+        debug: boolean;
+        args?: readonly string[];
+        env?: readonly EnvVar[];
+        timeoutMs?: number;
+    }
+    | { name: 'prepareBlazorWasmDebugger' }
+    | {
+        name: 'proveBlazorWasmDebugging';
+        appHostPath: string;
+        resourceName: string;
+        sourcePath: string;
+        breakpointLine: number;
+        requestPath: string;
+        expectedBrowser: 'edge' | 'chrome';
+        closeMode: 'explicit' | 'natural';
+        timeoutMs?: number;
+    }
+    | { name: 'proveMauiResourceDebugging'; appHostPath: string; resourceName: string; sourcePath: string; breakpointLine: number; timeoutMs?: number; pauseOnBreakpointMs?: number }
+    | { name: 'proveDenoResourceDebugging'; appHostPath: string; resourceName: string; sourcePath: string; breakpointLine: number; timeoutMs?: number; pauseOnBreakpointMs?: number };

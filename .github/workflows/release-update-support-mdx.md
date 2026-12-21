@@ -55,7 +55,7 @@ checkout:
     # checkout, changing the workspace layout used by this workflow.
     path: .
     github-app:
-      app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+      client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
       private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
       owner: "microsoft"
       repositories: ["aspire.dev"]
@@ -81,14 +81,14 @@ tools:
     allowed-repos:
       - microsoft/*
     github-app:
-      app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+      client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
       private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
       owner: "microsoft"
       repositories: ["aspire.dev", "aspire"]
 
 safe-outputs:
   github-app:
-    app-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
+    client-id: ${{ secrets.ASPIRE_BOT_APP_ID }}
     private-key: ${{ secrets.ASPIRE_BOT_PRIVATE_KEY }}
     owner: "microsoft"
     repositories: ["aspire.dev", "aspire"]
@@ -182,12 +182,12 @@ In the current `microsoft/aspire.dev` workspace, open
 `src/frontend/src/content/docs/support.mdx` and confirm all of the following:
 
 1. There is exactly one `<Badge text="📆 Last updated: <date>" variant="tip" size="large" />` line.
-2. There is a `## Supported versions` section heading followed by exactly one
+2. There is a `### Supported versions` section heading followed by exactly one
    markdown table whose header row reads
    `| Version | Original release date | Latest patch version | Patch release date | End of support |`
    (column widths/padding may vary; the **column titles** must match exactly)
    and whose body has **exactly one** data row.
-3. There is a `## Out of support versions` section heading followed by exactly
+3. There is a `### Out of support versions` section heading followed by exactly
    one markdown table with the same five-column header.
 
 If any of these structural assumptions fail, **fail closed**: write a clear
@@ -237,6 +237,12 @@ requests whose title starts with `[support] ` and which modify
 Apply exactly one of the three edit shapes below. In every case, also update
 the `<Badge text="📆 Last updated: <pubdate>" .../>` line so the badge text
 shows the new release date.
+
+Do **not** modify anything else in the file. Only the `Last updated` badge
+line and the rows of the Supported versions and Out of support versions tables
+may change. Leave every other line untouched, including headings, prose, other
+sections (for example, `Support of Aspire container images`), components,
+imports, and frontmatter.
 
 Preserve the existing column padding (number of spaces) in every table row
 you touch so the diff stays minimal and the table stays visually aligned.

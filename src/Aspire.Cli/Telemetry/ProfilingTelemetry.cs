@@ -147,8 +147,6 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
         public const string BackchannelSocketFile = "aspire.cli.backchannel.socket_file";
         public const string BackchannelAutoReconnect = "aspire.cli.backchannel.auto_reconnect";
         public const string BackchannelRetryCount = "aspire.cli.backchannel.retry_count";
-        public const string BackchannelExpectedHash = "aspire.cli.backchannel.expected_hash";
-        public const string BackchannelHasLegacyHash = "aspire.cli.backchannel.has_legacy_hash";
         public const string BackchannelScanCount = "aspire.cli.backchannel.scan_count";
         public const string BackchannelCapabilityCount = "aspire.cli.backchannel.capability_count";
         public const string BackchannelHasBaselineCapability = "aspire.cli.backchannel.has_baseline_capability";
@@ -418,16 +416,14 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
         return activity;
     }
 
-    internal ActivityScope StartDetachedWaitForBackchannel(int childProcessId, string expectedHash, bool hasLegacyHash)
+    internal ActivityScope StartDetachedWaitForBackchannel(int childProcessId)
     {
         var activity = StartActivity(Activities.StartAppHostWaitForBackchannel);
         activity.SetProcessId(childProcessId);
-        activity.SetBackchannelExpectedHash(expectedHash);
-        activity.SetBackchannelHasLegacyHash(hasLegacyHash);
         return activity;
     }
 
-    internal ActivityScope StartDotNetProcess(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+    internal ActivityScope StartDotNetProcess(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, DotNetCliOptions options)
     {
         var activity = StartActivity(Activities.Process, ActivityKind.Client);
         activity.SetDotNetInvocation(dotnetCommand, projectFile, workingDirectory, options);
@@ -1022,10 +1018,6 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetTag(Tags.BackchannelHasBaselineCapability, capabilities.Any(capability => capability == baselineCapability));
         }
 
-        public void SetBackchannelExpectedHash(string expectedHash) => SetTag(Tags.BackchannelExpectedHash, expectedHash);
-
-        public void SetBackchannelHasLegacyHash(bool hasLegacyHash) => SetTag(Tags.BackchannelHasLegacyHash, hasLegacyHash);
-
         public void SetBackchannelRetryCount(int retryCount) => SetTag(Tags.BackchannelRetryCount, retryCount);
 
         public void SetBackchannelScanCount(int scanCount) => SetTag(Tags.BackchannelScanCount, scanCount);
@@ -1053,7 +1045,7 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetTag(Tags.DotNetBinlogSkipReason, Values.UnsupportedDotNetCommand);
         }
 
-        public void SetDotNetInvocation(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+        public void SetDotNetInvocation(string dotnetCommand, FileInfo? projectFile, DirectoryInfo workingDirectory, DotNetCliOptions options)
         {
             SetTag(Tags.DotNetCommand, dotnetCommand);
             SetTag(Tags.DotNetProjectFile, projectFile?.FullName);
@@ -1147,17 +1139,23 @@ internal sealed class ProfilingTelemetry(IConfiguration configuration) : IDispos
             SetDotNetMsBuildServer(msBuildServer);
         }
 
-        public void SetDotNetCompleted(int exitCode, int stdoutLineCount, int stderrLineCount)
+        public void SetDotNetCompleted(int exitCode, int? stdoutLineCount, int? stderrLineCount)
         {
             SetProcessExitCode(exitCode);
             SetDotNetOutputLineCounts(stdoutLineCount, stderrLineCount);
             AddDotNetProcessExitedEvent();
         }
 
-        public void SetDotNetOutputLineCounts(int stdoutLineCount, int stderrLineCount)
+        public void SetDotNetOutputLineCounts(int? stdoutLineCount, int? stderrLineCount)
         {
-            SetTag(Tags.DotNetStdoutLines, stdoutLineCount);
-            SetTag(Tags.DotNetStderrLines, stderrLineCount);
+            if (stdoutLineCount is { } stdoutLines)
+            {
+                SetTag(Tags.DotNetStdoutLines, stdoutLines);
+            }
+            if (stderrLineCount is { } stderrLines)
+            {
+                SetTag(Tags.DotNetStderrLines, stderrLines);
+            }
         }
 
         public void SetError(string description) => activity?.SetStatus(ActivityStatusCode.Error, description);

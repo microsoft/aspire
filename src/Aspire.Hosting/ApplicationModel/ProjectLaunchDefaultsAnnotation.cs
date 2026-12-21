@@ -27,12 +27,17 @@ public sealed class ProjectLaunchDefaultsAnnotation : IResourceAnnotation
     /// The https endpoint that was added as a default. It is excluded from the port and Kestrel
     /// override environment because the target (e.g. a container) likely won't listen on https.
     /// </summary>
-    internal EndpointAnnotation? DefaultHttpsEndpoint { get; set; }
+    public EndpointAnnotation? DefaultHttpsEndpoint { get; internal set; }
 
     /// <summary>
     /// Whether any endpoints originated from Kestrel configuration.
     /// </summary>
     internal bool HasKestrelEndpoints => KestrelEndpointAnnotationHosts.Count > 0;
+
+    /// <summary>
+    /// Gets or sets the AppHost build configuration that IDE launchers should use for this project.
+    /// </summary>
+    internal string? BuildConfiguration { get; set; }
 
     /// <summary>
     /// Records the project metadata used to materialize project defaults.
@@ -59,30 +64,5 @@ public sealed class ProjectLaunchDefaultsAnnotation : IResourceAnnotation
                 $"Resource '{resource.Name}' project metadata was replaced after project defaults were applied. " +
                 $"Project metadata must remain unchanged after {nameof(ProjectResourceBuilderExtensions.WithProjectDefaults)} configures the resource.");
         }
-    }
-}
-
-internal static class ProjectLaunchDefaultsExtensions
-{
-    /// <summary>
-    /// Determines whether endpoint environment variables should be injected for the given endpoint.
-    /// Only http/https endpoints without an explicit target-port environment variable are eligible,
-    /// and any <see cref="EndpointEnvironmentInjectionFilterAnnotation"/> may further exclude them.
-    /// </summary>
-    [AspireExportIgnore(Reason = "Endpoint environment injection filtering is internal .NET launch wiring and is not part of the ATS surface.")]
-    public static bool ShouldInjectEndpointEnvironment(this IResource resource, EndpointReference e)
-    {
-        var endpoint = e.EndpointAnnotation;
-
-        if (endpoint.UriScheme is not ("http" or "https") ||    // Only process http and https endpoints
-            endpoint.TargetPortEnvironmentVariable is not null) // Skip if target port env variable was set
-        {
-            return false;
-        }
-
-        // If any filter rejects the endpoint, skip it
-        return !resource.Annotations.OfType<EndpointEnvironmentInjectionFilterAnnotation>()
-            .Select(a => a.Filter)
-            .Any(f => !f(endpoint));
     }
 }

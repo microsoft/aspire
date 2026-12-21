@@ -17,6 +17,9 @@ namespace Aspire.Hosting.Azure;
 public class AzureKeyVaultSecretResource(string name, string secretName, AzureKeyVaultResource parent, object value)
     : Resource(name), IResourceWithParent<AzureKeyVaultResource>, IAzureKeyVaultSecretReference
 {
+    /// <inheritdoc/>
+    public override string ResourceTypeDisplayName => "Azure Key Vault Secret";
+
     private readonly IAzureKeyVaultSecretReference _secret = parent.GetSecret(secretName);
 
     /// <summary>
@@ -53,4 +56,7 @@ public class AzureKeyVaultSecretResource(string name, string secretName, AzureKe
     /// <returns>The secret value.</returns>
     ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken) =>
         _secret.GetValueAsync(cancellationToken);
+
+    ValueTask<string?> IValueProvider.GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken) =>
+        _secret.GetValueAsync(context, cancellationToken);
 }

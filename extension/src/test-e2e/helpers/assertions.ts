@@ -3,10 +3,15 @@ import * as http from 'http';
 import * as https from 'https';
 import * as path from 'path';
 import type { AspireAppHostState as AppHostState, AspireDebugSessionState, AspireExtensionE2EControlStatus as ExtensionE2EControlStatus, AspireExtensionE2EStateFile as ExtensionE2EStateFile, AspireExtensionE2ETaskProcessEvent as TaskProcessEvent, AspireExtensionStateSnapshot as ExtensionStateSnapshot, AspireResourceState as ResourceState } from '../../types/extensionApi';
-import { getControlFilePath, getPrimaryAppHostProjectPath, getRunId, getStateFilePath, getWorkspaceRoot } from './paths';
+import { getDebugConsoleStreamKey, redactDashboardLoginTokens } from '../../testing/dashboardLoginTokenRedaction';
+import { getControlFilePath, getDevCertPath, getPrimaryAppHostProjectPath, getRunId, getStateFilePath, getWorkspaceRoot } from './paths';
 
 type CommandInvocation = ExtensionE2EStateFile['commandInvocations'][number];
 type BrowserDebugSession = ExtensionE2EStateFile['browserDebugSessions'][number];
+interface DebugConsoleLine {
+    readonly category: ExtensionE2EStateFile['debugConsoleOutputs'][number]['category'];
+    readonly text: string;
+}
 interface Deadline {
     readonly started: number;
     readonly timeoutMs: number;
@@ -78,12 +83,57 @@ export async function waitForResourceState(resourceName: string, states: readonl
     return await waitForExtensionState(file => getResources(file.state).some(resource => isResourceMatch(resource, resourceName) && resource.state !== null && states.includes(resource.state)), `resource '${resourceName}' state ${states.join(' or ')}`, timeoutMs);
 }
 
+export async function waitForRunningResourceWithUrl(resourceName: string, protocol: string, timeoutMs = 120000): Promise<ExtensionE2EStateFile> {
+    return await waitForExtensionState(file => {
+        const resource = findResource(file.state, resourceName);
+        return resource?.state === 'Running'
+            && resource.urls?.some(url => new URL(url.url).protocol === protocol) === true;
+    }, `resource '${resourceName}' to be Running with a '${protocol}' URL`, timeoutMs);
+}
+
 export async function waitForDashboardUrl(timeoutMs = 120000): Promise<ExtensionE2EStateFile> {
     return await waitForExtensionState(file => typeof file.dashboardUrl === 'string' && file.dashboardUrl.length > 0, 'dashboard URL', timeoutMs);
 }
 
+/**
+ * Waits for the AppHost debug session to report startup completion.
+ *
+ * Fails as soon as an observed session for the AppHost ends before completing startup, unless the AppHost is
+ * still launching or a newer debug launch for it has been recorded (an intentional restart). Without this, a crashed AppHost keeps
+ * the caller polling for its full timeout and a shard of such waits can exhaust the E2E process timeout
+ * before Mocha writes any failure details.
+ */
 export async function waitForDebugSessionStartup(appHostPath = getPrimaryAppHostProjectPath(), timeoutMs = 180000): Promise<ExtensionE2EStateFile> {
-    return await waitForExtensionState(file => file.state.debugSessions.some(session => isDebugSessionForAppHost(session, appHostPath) && session.startupCompleted), 'debug AppHost startup', timeoutMs);
+    let observedLaunchSequence: number | undefined;
+    return await waitForExtensionState(
+        file => file.state.debugSessions.some(session => isDebugSessionForAppHost(session, appHostPath) && session.startupCompleted),
+        'debug AppHost startup',
+        timeoutMs,
+        file => {
+            const latestLaunchSequence = getLatestDebugLaunchSequence(file, appHostPath);
+            if (file.state.debugSessions.some(session => isDebugSessionForAppHost(session, appHostPath))) {
+                observedLaunchSequence = latestLaunchSequence;
+                return undefined;
+            }
+
+            if (observedLaunchSequence === undefined) {
+                return undefined;
+            }
+
+            if (latestLaunchSequence > observedLaunchSequence) {
+                observedLaunchSequence = undefined;
+                return undefined;
+            }
+
+            // Keep the observation while the AppHost is launching: if the flag clears without a newer launch or
+            // session, the observed session still ended before startup completed.
+            if (file.state.launchingPaths.some(launchingPath => isSamePath(launchingPath, appHostPath))) {
+                return undefined;
+            }
+
+            return `The debug session for AppHost '${appHostPath}' ended before startup completed.\n`
+                + `Last debug console output:\n${formatRecentDebugConsoleOutput(file, appHostPath)}`;
+        });
 }
 
 export async function waitForDebugDashboardUrl(appHostPath = getPrimaryAppHostProjectPath(), timeoutMs = 120000): Promise<ExtensionE2EStateFile> {
@@ -96,7 +146,7 @@ export async function waitForHttpText(url: string, expectedText: string, timeout
 
     while (Date.now() - started < timeoutMs) {
         try {
-            const body = await getUrlText(url);
+            const { body } = await getHttpResponse(url);
             if (body.includes(expectedText)) {
                 return expectedText;
             }
@@ -234,15 +284,21 @@ export function getDebugLaunchCount(): number {
     return Math.max(0, ...readStateFile().debugLaunches.map(event => event.sequence));
 }
 
-export async function waitForDebugConsoleOutput(expectedText: string, appHostPath = getPrimaryAppHostProjectPath(), timeoutMs = 60000): Promise<ExtensionE2EStateFile['debugConsoleOutputs'][number]> {
+export async function waitForDebugConsoleOutput(
+    expectedText: string,
+    appHostPath = getPrimaryAppHostProjectPath(),
+    timeoutMs = 60000,
+    afterSequence = 0): Promise<ExtensionE2EStateFile['debugConsoleOutputs'][number]> {
     const file = await waitForExtensionState(
         stateFile => stateFile.debugConsoleOutputs.some(event =>
+            event.sequence > afterSequence &&
             event.appHostPath !== undefined &&
             isSamePath(event.appHostPath, appHostPath) &&
             event.output.includes(expectedText)),
         `debug console output containing '${expectedText}'`,
         timeoutMs);
     const event = file.debugConsoleOutputs.find(candidate =>
+        candidate.sequence > afterSequence &&
         candidate.appHostPath !== undefined &&
         isSamePath(candidate.appHostPath, appHostPath) &&
         candidate.output.includes(expectedText));
@@ -251,6 +307,10 @@ export async function waitForDebugConsoleOutput(expectedText: string, appHostPat
     }
 
     return event;
+}
+
+export function getDebugConsoleOutputCount(): number {
+    return Math.max(0, ...readStateFile().debugConsoleOutputs.map(event => event.sequence));
 }
 
 export function getTreeAppHostLabel(state: ExtensionStateSnapshot): string {
@@ -276,27 +336,63 @@ export async function waitForExtensionState(
     predicate: (file: ExtensionE2EStateFile) => boolean,
     description: string,
     timeoutMs = 60000,
+    getTerminalFailure?: (file: ExtensionE2EStateFile) => string | undefined,
 ): Promise<ExtensionE2EStateFile> {
     const started = Date.now();
-    let lastState: string | undefined;
+    let lastState: ExtensionE2EStateFile | undefined;
     let lastError: Error | undefined;
 
     while (Date.now() - started < timeoutMs) {
+        let terminalFailure: string | undefined;
         try {
             const file = readStateFile();
-            lastState = JSON.stringify(file, undefined, 2);
+            lastState = file;
             if (predicate(file)) {
                 return file;
             }
+
+            terminalFailure = getTerminalFailure?.(file);
         }
         catch (error) {
             lastError = error instanceof Error ? error : new Error(String(error));
         }
 
+        if (terminalFailure !== undefined) {
+            throw new Error(`Stopped waiting for ${description} after ${Date.now() - started}ms: ${terminalFailure}\nLast state: ${formatStateFileForDiagnostics(lastState)}`);
+        }
+
         await delay(200);
     }
 
-    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}.\nLast error: ${lastError?.message ?? '<none>'}\nLast state: ${lastState ?? '<none>'}`);
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}.\nLast error: ${lastError?.message ?? '<none>'}\nLast state: ${formatStateFileForDiagnostics(lastState)}`);
+}
+
+/**
+ * Serializes the state file for a failure message. Mocha prints failure messages to the CI log and records them in
+ * mocha.json, but the state file keeps full dashboard URLs because tests use them to sign in. Every dashboardUrl is
+ * reduced to its origin, as scripts/run-e2e.js does for the uploaded state file, and any remaining dashboard login
+ * token, for example in a resource URL or in proof output, is redacted.
+ */
+function formatStateFileForDiagnostics(file: ExtensionE2EStateFile | undefined): string {
+    if (file === undefined) {
+        return '<none>';
+    }
+
+    return redactDashboardLoginTokens(JSON.stringify(
+        file,
+        (key, value: unknown) => key === 'dashboardUrl' && typeof value === 'string' && value.length > 0
+            ? getUrlOriginForDiagnostics(value)
+            : value,
+        2));
+}
+
+function getUrlOriginForDiagnostics(url: string): string {
+    try {
+        return new URL(url).origin;
+    }
+    catch {
+        return '<redacted>';
+    }
 }
 
 export function readStateFile(): ExtensionE2EStateFile {
@@ -497,14 +593,80 @@ function isDebugSessionForAppHost(session: AspireDebugSessionState, appHostPath:
     return session.appHostPath !== undefined && isSamePath(session.appHostPath, appHostPath);
 }
 
+function getLatestDebugLaunchSequence(file: ExtensionE2EStateFile, appHostPath: string): number {
+    return Math.max(0, ...file.debugLaunches
+        .filter(launch => isSamePath(launch.appHostPath, appHostPath))
+        .map(launch => launch.sequence));
+}
+
+export function formatRecentDebugConsoleOutput(file: ExtensionE2EStateFile, appHostPath: string, maxLines = 40): string {
+    // Several sources write raw chunks to the debug console, so one line can span several events, possibly with
+    // events from another source, stream or session in between. For example:
+    //   { debugSessionId: 's1', source: 'cliMessage', category: 'stdout', output: 'Dashboard: ' }
+    //   { debugSessionId: 's1', source: 'cli', category: 'stderr', output: 'warn: unrelated\n' }
+    //   { debugSessionId: 's1', source: 'cliMessage', category: 'stdout', output: 'https://localhost:17410/login?t=<redacted>\n', startsMidLine: true }
+    // Rebuild complete lines per session, source and category before truncating. The bridge redacts dashboard
+    // login tokens when it captures each chunk; redacting the rebuilt lines again is a backstop. The state file
+    // keeps only its most recent events, so when the event that started a line was evicted, the rest of that
+    // line is replaced with a marker instead of being shown as a whole line.
+    const lines: DebugConsoleLine[] = [];
+    const partialLines = new Map<string, DebugConsoleLine>();
+    const orphanedStreams = new Set<string>();
+    for (const event of file.debugConsoleOutputs) {
+        if (event.appHostPath === undefined || !isSamePath(event.appHostPath, appHostPath)) {
+            continue;
+        }
+
+        const streamKey = getDebugConsoleStreamKey(event);
+        let output = event.output;
+        if (event.startsMidLine && !partialLines.has(streamKey) && !orphanedStreams.has(streamKey)) {
+            orphanedStreams.add(streamKey);
+            lines.push({ category: event.category, text: '<truncated>' });
+        }
+
+        if (orphanedStreams.has(streamKey)) {
+            const lineEnd = output.indexOf('\n');
+            if (lineEnd < 0) {
+                continue;
+            }
+
+            orphanedStreams.delete(streamKey);
+            output = output.slice(lineEnd + 1);
+        }
+
+        const segments = `${partialLines.get(streamKey)?.text ?? ''}${output}`.split('\n');
+        const partialLine = segments.pop() ?? '';
+        lines.push(...segments.map(text => ({ category: event.category, text })));
+        if (partialLine.length > 0) {
+            partialLines.set(streamKey, { category: event.category, text: partialLine });
+        }
+        else {
+            partialLines.delete(streamKey);
+        }
+    }
+
+    lines.push(...partialLines.values());
+    // Mocha prints failure messages to the CI log, which scripts/run-e2e.js cannot redact after the run.
+    const output = lines
+        .map(line => `[${line.category}] ${redactDashboardLoginTokens(line.text).trimEnd()}`)
+        .slice(-maxLines)
+        .join('\n');
+    return output.length > 0 ? output : '<none>';
+}
+
 function isResourceMatch(resource: ResourceState, resourceName: string): boolean {
     return resource.name === resourceName || resource.displayName === resourceName;
 }
 
-function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Promise<string> {
+export function getHttpResponse(
+    url: string,
+    requestHeaders: Readonly<Record<string, string>> = {},
+    redirectLimit = 5,
+    cookies: string[] = []): Promise<{ body: string; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const headers: Record<string, string> = {
+            ...requestHeaders,
             'accept-encoding': 'identity',
         };
         if (cookies.length > 0) {
@@ -522,7 +684,7 @@ function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Pro
 
                 response.resume();
                 response.on('end', () => {
-                    getUrlText(new URL(response.headers.location!, parsed).toString(), redirectLimit - 1, nextCookies).then(resolve, reject);
+                    getHttpResponse(new URL(response.headers.location!, parsed).toString(), requestHeaders, redirectLimit - 1, nextCookies).then(resolve, reject);
                 });
                 return;
             }
@@ -536,11 +698,11 @@ function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Pro
                     return;
                 }
 
-                resolve(body);
+                resolve({ body, headers: response.headers });
             });
         };
         const request = parsed.protocol === 'https:'
-            ? https.get(parsed, { headers, rejectUnauthorized: false }, handleResponse)
+            ? https.get(parsed, { headers, ca: readTrustedDevCertificate() }, handleResponse)
             : http.get(parsed, { headers }, handleResponse);
 
         request.on('error', reject);
@@ -548,6 +710,18 @@ function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Pro
             request.destroy(new Error('request timed out'));
         });
     });
+}
+
+/**
+ * The Dashboard and HTTPS resource endpoints in the E2E AppHost are served with the ASP.NET Core
+ * development certificate, which clean machines and hosted runners do not trust. Trust exactly that
+ * certificate instead of turning verification off: chain and host name checks still run, so a server
+ * presenting any other certificate is rejected. The runner exports the public PEM before launch; when
+ * it is unavailable the default trust store applies.
+ */
+function readTrustedDevCertificate(): Buffer | undefined {
+    const certificatePath = getDevCertPath();
+    return certificatePath === undefined ? undefined : fs.readFileSync(certificatePath);
 }
 
 function sanitizeUrlForDiagnostics(url: string): string {

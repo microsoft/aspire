@@ -4,27 +4,47 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="needs-review-translation">Çalışan bir Aspire apphost'taki kaynakların günlüklerini görüntüle.</target>
+        <target state="translated">Çalışan bir AppHost dosyasındaki kaynakların günlüklerini görüntüleyin</target>
         <note />
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="needs-review-translation">Günlükleri yazıldıkça gerçek zamanlı olarak akışla aktar.</target>
+        <target state="translated">Günlükleri yazıldıkça gerçek zamanlı olarak akışla aktar</target>
         <note />
+      </trans-unit>
+      <trans-unit id="HeadAndTailCannotBeCombined">
+        <source>The --head and --tail options can't be combined.</source>
+        <target state="translated">--head ve --tail seçenekleri birlikte kullanılamaz.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadCannotBeCombinedWithFollow">
+        <source>The --head option can't be combined with --follow.</source>
+        <target state="translated">--head seçeneği --follow ile birlikte kullanılamaz.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadMustBePositive">
+        <source>The --head value must be a positive number.</source>
+        <target state="translated">--head değeri pozitif bir sayı olmalıdır.</target>
+        <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="HeadOptionDescription">
+        <source>Number of lines to show from the start of logs (default: all)</source>
+        <target state="translated">Günlüklerin başından itibaren gösterilecek satır sayısı (varsayılan: tümü)</target>
+        <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="new">Include hidden resources in the output</target>
+        <target state="translated">Gizli kaynakları çıkışa ekleyin</target>
         <note />
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Günlükleri JSON biçiminde (NDJSON) çıkar.</target>
+        <target state="translated">Çıktı biçimi (Tablo veya Json)</target>
         <note />
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="new">No logs found.</target>
+        <target state="translated">Günlük bulunamadı.</target>
         <note />
       </trans-unit>
       <trans-unit id="NoResourcesFound">
@@ -34,7 +54,7 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="needs-review-translation">Günlükleri alınacak kaynağın adı. Belirtilmezse tüm kaynakların günlükleri gösterilir.</target>
+        <target state="translated">Günlükleri alınacak kaynağın adı. Belirtilmezse tüm kaynakların günlükleri gösterilir.</target>
         <note />
       </trans-unit>
       <trans-unit id="ResourceNotFound">
@@ -49,7 +69,7 @@
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="new">Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</target>
+        <target state="translated">Günlük içeriğini filtrelemek için tam metin araması. Daha fazla ayrıntı için https://aka.ms/aspire/cli-search bakın</target>
         <note />
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
@@ -64,7 +84,7 @@
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="needs-review-translation">Günlüklerin sonundan gösterilecek satır sayısı (varsayılan: tümü).</target>
+        <target state="translated">Günlüklerin sonundan gösterilecek satır sayısı (varsayılan: tümü)</target>
         <note />
       </trans-unit>
       <trans-unit id="TailRequiresResource">
@@ -74,7 +94,7 @@
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="new">Show timestamps for each log line</target>
+        <target state="translated">Her günlük satırı için zaman damgalarını göster</target>
         <note />
       </trans-unit>
       <trans-unit id="GettingLogs">

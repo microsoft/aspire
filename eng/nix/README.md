@@ -2,7 +2,25 @@
 
 This directory contains the first-party Nix packaging for the Aspire CLI.
 
-The package is a binary package: it fetches the official versioned GitHub release archive for the current system, pins it by hash, unpacks the full archive contents, and writes the Nix install-route sidecar into the package output. It does not build the Aspire repository from source.
+The package is a binary package: it fetches the official versioned GitHub release archive for the current system, pins it by hash, expands the embedded bundle during installation, and writes the Nix install-route sidecar into the package output. It does not build the Aspire repository from source.
+
+## Bundle installation and NixOS
+
+The derivation runs `aspire setup --install-path` to expand the bundle under `$out/lib/aspire-cli` while the output is writable. On Linux it first patches the outer CLI so setup can run in the Nix sandbox, then uses `autoPatchelfHook`'s helper to patch the expanded host executables and shared libraries, including DCP, the managed host, Dashboard, and TerminalHost when present. DCP's container-side tunnel client (`dcptun_c`) remains unchanged because it runs inside an Azure Linux container, not on the Nix host. The wrapper supplies the library search path for libraries loaded dynamically, including OpenSSL and ICU. All shipped binaries retain their existing dynamic linking; no static builds or system-wide `programs.nix-ld` configuration are required.
+
+At runtime, the `nix` install route uses the package-owned layout without extracting the embedded payload again or creating bundle leases. Caches, logs, and other user state still use the normal Aspire home directory. Upgrade or repair the bundle through Nix, not by extracting new binaries into the store.
+
+On Linux, the tray executable's RUNPATH includes GTK 3, Ayatana AppIndicator, GTK layer-shell, and its directly imported GUI libraries. These paths are added only to the tray, preserving its existing RUNPATH without adding GUI paths to the CLI wrapper's `LD_LIBRARY_PATH`. A graphical session and a compatible desktop tray host are still required; Wayland panels also require a layer-shell-compatible compositor.
+
+## Runtime validation
+
+The Nix CI job builds `runtime-image.nix` from the current CLI archive and runs `runtime-smoke/run.sh` in a non-root Nix-only image with a read-only root filesystem and writable workspace and `/tmp` mounts. The image has no generic Linux ELF interpreter or `nix-ld`; an unpatched DCP control must fail before the packaged CLI is exercised.
+
+The smoke creates an AppHost from the matching template package, starts an HTTP project, and verifies a container can reach it through Aspire's container tunnel. It checks Dashboard availability, package-owned executable paths, absence of runtime bundle extraction, and cleanup across two start/stop cycles. Host networking, the Docker socket, and identical host/container workspace paths are used only on the disposable Linux CI runner.
+
+This validates the loader and filesystem constraints relevant to NixOS, not a booted NixOS system or the macOS tray. Diagnostics are uploaded as the `nix-runtime-smoke` artifact.
+
+For bundles containing a Linux tray, package install checks also use its ELF interpreter to preload the GUI libraries by soname and run `--help` with `LD_LIBRARY_PATH` removed. Loader diagnostics fail the check, including unresolved preloads that glibc would otherwise ignore. This verifies library resolution through the tray's RUNPATH, not desktop initialization or interaction.
 
 ## Usage
 
@@ -86,17 +104,17 @@ Use the overlay the same way:
 
 ## Updating the packaged version
 
-The stable GitHub release assets must exist before this manifest is updated. The `release-publish-nuget` Azure DevOps pipeline dispatches `.github/workflows/update-nix-cli-flake.yml` after stable CLI archives and `.sha512` sidecars are uploaded to the GitHub release. That workflow runs the updater below, commits the Nix manifest change to the `update-baseline-<version>` branch created by `release-github-tasks.yml`, and creates or updates the baseline PR so the post-release stable version updates stay together.
+The `release-publish-nuget` Azure DevOps pipeline dispatches `.github/workflows/update-nix-cli-flake.yml` as part of a stable release. The pipeline reads the `aspire-cli-*.tar.gz.sha512` checksums from the signed source build's `BlobArtifacts` (the same artifacts it verifies and uploads to the release) and passes them to the workflow as inputs, so the manifest is built from the build rather than the GitHub release. This lets the manifest be produced while the release is still an unpublished **draft** — required for GitHub's immutable releases, where a draft's assets are not served from the public `releases/download/...` URL. The workflow commits the Nix manifest change to the `update-baseline-<version>` branch created by `release-github-tasks.yml`, and creates or updates the baseline PR so the post-release stable version updates stay together.
 
-Merging the baseline PR is the in-repo Nix "ship" step: it updates the flake metadata in `main` to point at the already-published GitHub release assets and hashes. There is no separate Nix registry publish step in this repository.
+Merging the baseline PR is the in-repo Nix "ship" step: it updates the flake metadata in `main` to point at the GitHub release assets and hashes (the `url` fields are always the public versioned release download URLs, which become live once the release manager publishes the draft). There is no separate Nix registry publish step in this repository.
 
-To update the manifest manually after a stable Aspire release publishes native CLI assets to GitHub, pass the same stable version used by the release baseline PR:
+To update the manifest manually against an **already-published** stable release, pass the same stable version used by the release baseline PR:
 
 ```sh
 eng/nix/update-versions.sh --version <stable-release-version>
 ```
 
-The script downloads each official `.sha512` checksum asset and rewrites `versions.json` with Nix SRI hashes. The manifest must use versioned GitHub release URLs, not mutable `aka.ms` channel redirects, so Nix fixed-output fetches remain reproducible.
+Run manually like this, the script downloads each official `.sha512` checksum asset from the published release and rewrites `versions.json` with Nix SRI hashes. When the release pipeline runs it instead, it passes `--sha512 <rid>=<hex>` for all four platforms so no release read happens (see the script header for the offline-mode contract). Either way the manifest uses versioned GitHub release URLs, not mutable `aka.ms` channel redirects, so Nix fixed-output fetches remain reproducible.
 
 ## Relationship to nixpkgs
 

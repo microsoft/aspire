@@ -2,7 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREDOTNETTOOL
+#pragma warning disable ASPIREPROJECTS001
+#pragma warning disable CS0618 // Retains legacy project overload and property compatibility alongside V2 coverage.
 
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +24,7 @@ public class AddEFMigrationsTests
         Assert.NotNull(migrations);
         Assert.IsAssignableFrom<IResourceBuilder<EFMigrationResource>>(migrations);
         Assert.Equal("mymigrations", migrations.Resource.Name);
-        Assert.Equal(project.Resource, migrations.Resource.ProjectResource);
+        Assert.Equal(project.Resource, migrations.Resource.StartupProjectResource);
         Assert.Equal(typeof(TestDbContext).FullName, migrations.Resource.DbContextTypeName);
     }
 
@@ -35,7 +38,7 @@ public class AddEFMigrationsTests
         Assert.NotNull(migrations);
         Assert.IsAssignableFrom<IResourceBuilder<EFMigrationResource>>(migrations);
         Assert.Equal("mymigrations", migrations.Resource.Name);
-        Assert.Equal(project.Resource, migrations.Resource.ProjectResource);
+        Assert.Equal(project.Resource, migrations.Resource.StartupProjectResource);
         Assert.Null(migrations.Resource.DbContextTypeName);
     }
 
@@ -49,7 +52,7 @@ public class AddEFMigrationsTests
         Assert.NotNull(migrations);
         Assert.IsAssignableFrom<IResourceBuilder<EFMigrationResource>>(migrations);
         Assert.Equal("mymigrations", migrations.Resource.Name);
-        Assert.Equal(project.Resource, migrations.Resource.ProjectResource);
+        Assert.Equal(project.Resource, migrations.Resource.StartupProjectResource);
         Assert.Equal(typeof(TestDbContext).FullName, migrations.Resource.DbContextTypeName);
     }
 
@@ -64,7 +67,7 @@ public class AddEFMigrationsTests
         Assert.NotNull(migrations);
         Assert.IsAssignableFrom<IResourceBuilder<EFMigrationResource>>(migrations);
         Assert.Equal("mymigrations", migrations.Resource.Name);
-        Assert.Equal(project.Resource, migrations.Resource.ProjectResource);
+        Assert.Equal(project.Resource, migrations.Resource.StartupProjectResource);
         Assert.Equal(contextTypeName, migrations.Resource.DbContextTypeName);
     }
 
@@ -81,6 +84,81 @@ public class AddEFMigrationsTests
 
         var migrationResource = Assert.Single(appModel.Resources.OfType<EFMigrationResource>());
         Assert.Equal("mymigrations", migrationResource.Name);
+    }
+
+    [Fact]
+    public void AddEFMigrationsFromDotnetProjectUsesGeneralizedStartupProject()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddDotnetProject("myproject", "MyProject.csproj", options => options.ExcludeLaunchProfile = true);
+
+        var migrations = project.AddEFMigrations("mymigrations");
+
+        Assert.Same(project.Resource, migrations.Resource.StartupProjectResource);
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = migrations.Resource.ProjectResource;
+        });
+        Assert.Contains(nameof(EFMigrationResource.StartupProjectResource), exception.Message);
+    }
+
+    [Theory]
+    [InlineData("en-US", false)]
+    [InlineData("fr-FR", true)]
+    [InlineData("nl-NL", false)]
+    public void AddEFMigrationsFromFileBasedAppThrows(string cultureName, bool expectTranslation)
+    {
+        const string EnglishMessage = "EF Core migrations require a project file. Resource 'myproject' is a file-based app.";
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddDotnetProject("myproject", "app.cs", options => options.ExcludeLaunchProfile = true);
+
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+            {
+                project.AddEFMigrations("mymigrations");
+            });
+
+            if (expectTranslation)
+            {
+                // Compare with the satellite resource instead of literal wording: OneLoc handbacks can
+                // replace the provisional French target, including with the English source. Use a fresh
+                // ResourceManager because the shared one caches the neutral fallback under "fr" after the
+                // product lookup, which would hide a missing satellite even with tryParents: false.
+                var resourceManager = new System.Resources.ResourceManager(
+                    "Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings",
+                    typeof(Aspire.Hosting.EntityFrameworkCore.Resources.MessageStrings).Assembly);
+                var frenchResources = resourceManager.GetResourceSet(
+                    CultureInfo.GetCultureInfo("fr"),
+                    createIfNotExists: true,
+                    tryParents: false);
+                Assert.NotNull(frenchResources);
+                var localizedFormat = frenchResources.GetString("MigrationsRequireProjectFile");
+                Assert.NotNull(localizedFormat);
+                Assert.Equal(string.Format(CultureInfo.CurrentCulture, localizedFormat, "myproject"), exception.Message);
+            }
+            else
+            {
+                Assert.Equal(EnglishMessage, exception.Message);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
+    }
+
+    [Fact]
+    public void LegacyProjectResourcePropertyReturnsOriginalProject()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var project = builder.AddProject<Projects.ServiceA>("myproject");
+        var migrations = project.AddEFMigrations("mymigrations");
+
+        Assert.Same(project.Resource, migrations.Resource.ProjectResource);
     }
 
     [Fact]
@@ -251,11 +329,153 @@ public class AddEFMigrationsTests
 
         var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
 
-#pragma warning disable CS0618 // Type or member is obsolete
         var env = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
-#pragma warning restore CS0618 // Type or member is obsolete
 
         Assert.Equal("{db1.connectionString}", Assert.Contains("ConnectionStrings__db1", env));
+    }
+
+    [Fact]
+    public async Task ToolResourceReusesStartupProjectEnvironmentCallbackResult()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var callbackInvocationCount = 0;
+        var project = builder.AddProject<Projects.ServiceA>("myproject")
+            .WithEnvironment("ConnectionStrings__db", () =>
+            {
+                callbackInvocationCount++;
+                return $"Data Source={Guid.NewGuid():N}.db";
+            });
+
+        project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
+
+        var toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+        var projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal(Assert.Contains("ConnectionStrings__db", projectEnvironment), Assert.Contains("ConnectionStrings__db", toolEnvironment));
+        Assert.Equal(1, callbackInvocationCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StartupProjectAndToolResourceKeepFullEnvironmentRegardlessOfEvaluationOrder(bool evaluateToolFirst)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        // Computed callback registered before AddEFMigrations, like the one WithReference adds.
+        var project = builder.AddProject<Projects.ServiceA>("myproject")
+            .WithEnvironment(context =>
+            {
+                context.EnvironmentVariables["EARLY_VALUE"] = "early";
+                context.EnvironmentVariables["EARLY_RESOURCE"] = context.Resource.Name;
+            });
+
+        project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
+
+        project.WithEnvironment(context => context.EnvironmentVariables["LATE_RESOURCE"] = context.Resource.Name);
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
+
+        Dictionary<string, string> toolEnvironment;
+        Dictionary<string, string> projectEnvironment;
+        if (evaluateToolFirst)
+        {
+            toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+            projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+        }
+        else
+        {
+            projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+            toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+        }
+
+        foreach (var environment in new[] { projectEnvironment, toolEnvironment })
+        {
+            Assert.Equal("early", Assert.Contains("EARLY_VALUE", environment));
+            Assert.Equal("myproject", Assert.Contains("EARLY_RESOURCE", environment));
+            Assert.Equal("myproject", Assert.Contains("LATE_RESOURCE", environment));
+        }
+    }
+
+    [Fact]
+    public async Task FailedToolEvaluationIsNotReusedByStartupProject()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var callbackInvocationCount = 0;
+        var project = builder.AddProject<Projects.ServiceA>("myproject")
+            .WithEnvironment(context =>
+            {
+                if (++callbackInvocationCount == 1)
+                {
+                    throw new InvalidOperationException("First evaluation fails.");
+                }
+
+                context.EnvironmentVariables["PROJECT_VALUE"] = "value";
+            });
+
+        project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!);
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish).AsTask());
+        var projectEnvironment = await project.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal("value", Assert.Contains("PROJECT_VALUE", projectEnvironment));
+        Assert.Equal(2, callbackInvocationCount);
+    }
+
+    [Fact]
+    public async Task ToolResourceReusesMigrationResourceEnvironmentCallbackResult()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var callbackInvocationCount = 0;
+        var project = builder.AddProject<Projects.ServiceA>("myproject");
+        var migrations = project.AddEFMigrations("mymigrations", typeof(TestDbContext).FullName!)
+            .WithEnvironment(context =>
+            {
+                callbackInvocationCount++;
+                context.EnvironmentVariables["MIGRATION_VALUE"] = $"{context.Resource.Name}-{Guid.NewGuid():N}";
+            });
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
+
+        var toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+        var migrationEnvironment = await migrations.Resource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal(Assert.Contains("MIGRATION_VALUE", migrationEnvironment), Assert.Contains("MIGRATION_VALUE", toolEnvironment));
+        Assert.StartsWith($"{migrations.Resource.Name}-", Assert.Contains("MIGRATION_VALUE", toolEnvironment));
+        Assert.Equal(1, callbackInvocationCount);
+    }
+
+    [Fact]
+    public async Task ExplicitToolEnvironmentOverridesLateStartupProjectEnvironment()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddProject<Projects.ServiceA>("myproject");
+
+        project.AddEFMigrations(
+            "mymigrations",
+            typeof(TestDbContext).FullName!,
+            tool => tool.WithEnvironment("ConnectionStrings__db", "tool-credentials"));
+        project.WithEnvironment("ConnectionStrings__db", "application-credentials");
+
+        using var app = builder.Build();
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var toolResource = Assert.Single(appModel.Resources.OfType<DotnetToolResource>(), r => r.Name == "ef-tool-mymigrations");
+
+        var toolEnvironment = await toolResource.GetEnvironmentVariableValuesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal("tool-credentials", Assert.Contains("ConnectionStrings__db", toolEnvironment));
     }
 
     // Test classes for DbContext types

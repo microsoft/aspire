@@ -1,14 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Text;
-using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Components;
@@ -19,10 +19,17 @@ namespace Aspire.Dashboard.Components;
 public sealed partial class LogViewer
 {
     private const string ScrollContainerId = "logScrollContainer";
+    private static readonly IEqualityComparer<LogEntry> s_logEntryComparer = EqualityComparer<LogEntry>.Create(
+        static (x, y) => ReferenceEquals(x, y) ||
+            (x is not null && y is not null && x.Type is not LogEntryType.Pause && x.Type == y.Type && x.LineNumber == y.LineNumber),
+        // Line numbers distinguish identical log messages after insertion. Pause rows don't receive
+        // line numbers, so preserve instance identity for them.
+        static item => item.Type is LogEntryType.Pause
+            ? ReferenceEqualityComparer.Instance.GetHashCode(item)
+            : HashCode.Combine(item.Type, item.LineNumber));
     private static readonly MarkupString s_spaceMarkup = new MarkupString("&#32;");
 
     private LogEntries? _logEntries;
-    private bool _logsChanged;
 
     private IList<LogEntry>? _visibleEntriesCache;
     private string? _appliedFilterText;
@@ -30,15 +37,17 @@ public sealed partial class LogViewer
     private bool _appliedShowResourcePrefix;
     private bool _appliedIsTimestampUtc;
     private bool _visibleEntriesChanged;
+    // Total item count last returned to Virtualize, used to detect refreshes that shrink the list.
+    private int _providedItemCount;
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
 
     [Inject]
-    public required DimensionManager DimensionManager { get; init; }
+    public required ILogger<LogViewer> Logger { get; init; }
 
     [Inject]
-    public required ILogger<LogViewer> Logger { get; init; }
+    public required IStringLocalizer<ControlsStrings> ControlsStringsLoc { get; init; }
 
     [Parameter]
     public LogEntries? LogEntries { get; set; } = null!;
@@ -59,22 +68,12 @@ public sealed partial class LogViewer
     public bool ShowNoLogsMessage { get; set; }
 
     [Parameter]
+    public string? NoLogsMessage { get; set; }
+
+    [Parameter]
     public string? FilterText { get; set; }
 
-    private Virtualize<LogEntry>? VirtualizeRef
-    {
-        get => field;
-        set
-        {
-            field = value;
-
-            // Set max item count when the Virtualize component is set.
-            if (field != null)
-            {
-                VirtualizeHelper<LogEntry>.TrySetMaxItemCount(field, 10_000);
-            }
-        }
-    }
+    private Virtualize<LogEntry>? VirtualizeRef { get; set; }
 
     public async Task RefreshDataAsync()
     {
@@ -92,8 +91,36 @@ public sealed partial class LogViewer
             return;
         }
 
+        var previousItemCount = _providedItemCount;
+
         await VirtualizeRef.RefreshDataAsync();
         StateHasChanged();
+
+        if (_providedItemCount < previousItemCount && _providedItemCount > 0)
+        {
+            // Work around Virtualize not resetting its window when the item count shrinks in place
+            // (removing a source or narrowing the filter). RefreshDataAsync keeps the old start index
+            // unless it is past the new count, so a window that started at item 15 renders only the
+            // tail of a 19-item list behind an empty spacer. Virtualize normally corrects this when
+            // the spacer becomes visible, but it ignores that callback after it has restored a scroll
+            // anchor (for example while history streams in), and the callback doesn't fire again.
+            // Scrolling to the newest entry re-clamps the window and resets that scroll state.
+            // Remove when https://github.com/dotnet/aspnetcore/issues/71134 is fixed.
+            await ScrollToLastEntryAsync(_providedItemCount - 1);
+        }
+    }
+
+    private async Task ScrollToLastEntryAsync(int lastIndex)
+    {
+        try
+        {
+            await VirtualizeRef!.ScrollToItemAsync(lastIndex);
+        }
+        catch (InvalidOperationException)
+        {
+            // Virtualize throws until its JS interop has initialized, which means it hasn't rendered
+            // a stale window that needs correcting.
+        }
     }
 
     protected override void OnParametersSet()
@@ -102,7 +129,6 @@ public sealed partial class LogViewer
         {
             Logger.LogDebug("Log entries changed.");
 
-            _logsChanged = true;
             _logEntries = LogEntries;
             _visibleEntriesCache = null;
         }
@@ -139,6 +165,8 @@ public sealed partial class LogViewer
     private ValueTask<ItemsProviderResult<LogEntry>> GetItems(ItemsProviderRequest r)
     {
         var entries = GetVisibleEntries();
+        _providedItemCount = entries.Count;
+
         return ValueTask.FromResult(new ItemsProviderResult<LogEntry>(entries.Skip(r.StartIndex).Take(r.Count), entries.Count));
     }
 
@@ -222,11 +250,6 @@ public sealed partial class LogViewer
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_logsChanged)
-        {
-            await JS.InvokeVoidAsync("resetContinuousScrollPosition");
-            _logsChanged = false;
-        }
         if (_visibleEntriesChanged)
         {
             _visibleEntriesChanged = false;
@@ -237,32 +260,22 @@ public sealed partial class LogViewer
             // force a second full scan of the log buffer.
             await RefreshVirtualizeAsync();
         }
+
         if (firstRender)
         {
             Logger.LogDebug("Initializing log viewer.");
 
-            await JS.InvokeVoidAsync("initializeContinuousScroll");
             // Focus the scroll container without showing the focus ring. The container is a large
             // content area where a visible focus indicator would be visually noisy on initial load.
             await JS.InvokeVoidAsync("focusElement", ScrollContainerId, true);
-            DimensionManager.OnViewportInformationChanged += OnBrowserResize;
         }
-    }
-
-    private void OnBrowserResize(object? o, EventArgs args)
-    {
-        InvokeAsync(async () =>
-        {
-            await JS.InvokeVoidAsync("resetContinuousScrollPosition");
-            await JS.InvokeVoidAsync("initializeContinuousScroll");
-        });
     }
 
     private string GetDisplayTimestamp(DateTimeOffset timestamp)
     {
         return IsTimestampUtc
-            ? timestamp.UtcDateTime.ToString(KnownFormats.ConsoleLogsUITimestampUtcFormat, CultureInfo.InvariantCulture)
-            : TimeProvider.ToLocal(timestamp).ToString(KnownFormats.ConsoleLogsUITimestampLocalFormat, CultureInfo.InvariantCulture);
+            ? FormatHelpers.FormatUtcDateTime(TimeProvider, timestamp.UtcDateTime)
+            : FormatHelpers.FormatDateTime(TimeProvider, timestamp.UtcDateTime);
     }
 
     private string GetLogContainerClass()
@@ -270,11 +283,4 @@ public sealed partial class LogViewer
         return $"log-container console-container {(NoWrapLogs ? "wrap-log-container" : null)}";
     }
 
-    public ValueTask DisposeAsync()
-    {
-        Logger.LogDebug("Disposing log viewer.");
-
-        DimensionManager.OnViewportInformationChanged -= OnBrowserResize;
-        return ValueTask.CompletedTask;
-    }
 }
