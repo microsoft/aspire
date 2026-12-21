@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Aspire.Dashboard.Model;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.Utils;
 
 namespace Aspire.Hosting.Tests;
@@ -46,6 +48,28 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         Assert.Equal(svg, Assert.Single(resource.Resource.Annotations.OfType<ResourceIconAnnotation>()).IconSvg);
     }
 
+    [Fact]
+    public void WithResourceIcon_FollowsSymbolicLink()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var (resource, path) = AddResourceWithIconFile(workspace, builder, "target.svg", Svg);
+        var link = Path.Combine(workspace.Path, "link.svg");
+        try
+        {
+            File.CreateSymbolicLink(link, path);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // Windows requires extra privileges to create symbolic links.
+            Assert.Skip($"Cannot create symbolic links in this environment: {ex.Message}");
+        }
+
+        resource.WithResourceIcon(link);
+
+        Assert.Equal(Svg, Assert.Single(resource.Resource.Annotations.OfType<ResourceIconAnnotation>()).IconSvg);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(ResourceIconLimits.MaxSvgBytes + 1)]
@@ -57,7 +81,7 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", length == 0 ? string.Empty : Svg + new string(' ', length - Svg.Length));
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
-        Assert.Equal("Resource icons must be non-empty and no larger than 64 KiB. (Parameter 'iconPath')", exception.Message);
+        Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconInvalidSize, 64), exception.Message);
         Assert.Empty(resource.Resource.Annotations.OfType<ResourceIconAnnotation>());
     }
 
@@ -73,7 +97,7 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         var (resource, path) = AddResourceWithIconFile(workspace, builder, fileName, Svg);
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
-        Assert.Equal("Resource icons must be SVG files. (Parameter 'iconPath')", exception.Message);
+        Assert.StartsWith(MessageStrings.ResourceIconNotSvgFile, exception.Message);
     }
 
     [Theory]
@@ -103,7 +127,7 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", svg, Encoding.GetEncoding(encodingName));
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
-        Assert.Equal("Resource icons must be UTF-8 encoded. (Parameter 'iconPath')", exception.Message);
+        Assert.StartsWith(MessageStrings.ResourceIconNotUtf8, exception.Message);
         Assert.Empty(resource.Resource.Annotations.OfType<ResourceIconAnnotation>());
     }
 
@@ -119,7 +143,7 @@ public class WithResourceIconTests(ITestOutputHelper outputHelper)
         var (resource, path) = AddResourceWithIconFile(workspace, builder, "app.svg", svg);
 
         var exception = Assert.Throws<ArgumentException>(() => resource.WithResourceIcon(path));
-        Assert.Equal($"Resource icons must be UTF-8 encoded, but the file declares the encoding '{encodingName}'. (Parameter 'iconPath')", exception.Message);
+        Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconDeclaresOtherEncoding, encodingName), exception.Message);
     }
 
     [Theory]

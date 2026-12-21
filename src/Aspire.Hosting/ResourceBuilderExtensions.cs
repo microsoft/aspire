@@ -5,6 +5,7 @@
 #pragma warning disable ASPIRECERTIFICATES001 // HTTPS certificate annotations are experimental.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Reflection;
@@ -20,6 +21,7 @@ using Aspire.Hosting.Ats;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -5217,7 +5219,7 @@ public static class ResourceBuilderExtensions
         var path = Path.GetFullPath(iconPath, builder.ApplicationBuilder.AppHostDirectory);
         if (!string.Equals(Path.GetExtension(path), ".svg", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("Resource icons must be SVG files.", nameof(iconPath));
+            throw new ArgumentException(MessageStrings.ResourceIconNotSvgFile, nameof(iconPath));
         }
 
         // Bound the allocation and transport payload: the markup is included in resource updates.
@@ -5225,7 +5227,7 @@ public static class ResourceBuilderExtensions
         using var stream = File.OpenRead(path);
         if (stream.Length is 0 or > ResourceIconLimits.MaxSvgBytes)
         {
-            throw new ArgumentException($"Resource icons must be non-empty and no larger than {ResourceIconLimits.MaxSvgBytes / 1024} KiB.", nameof(iconPath));
+            throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconInvalidSize, ResourceIconLimits.MaxSvgBytes / 1024), nameof(iconPath));
         }
 
         var content = new byte[stream.Length];
@@ -5252,12 +5254,12 @@ public static class ResourceBuilderExtensions
                 if (reader.Read() && reader.NodeType == XmlNodeType.XmlDeclaration
                     && reader.GetAttribute("encoding") is { } encoding && !string.Equals(encoding, "utf-8", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new ArgumentException($"Resource icons must be UTF-8 encoded, but the file declares the encoding '{encoding}'.", nameof(iconPath));
+                    throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconDeclaresOtherEncoding, encoding), nameof(iconPath));
                 }
 
                 if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != SvgNamespace)
                 {
-                    throw new ArgumentException($"Resource icons must be SVG documents with an <svg xmlns=\"{SvgNamespace}\"> root element.", nameof(iconPath));
+                    throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconInvalidRootElement, $"<svg xmlns=\"{SvgNamespace}\">"), nameof(iconPath));
                 }
 
                 // Read to the end so that malformed markup after the root start tag is reported too.
@@ -5267,7 +5269,7 @@ public static class ResourceBuilderExtensions
             }
             catch (XmlException ex)
             {
-                throw new ArgumentException($"Resource icon '{iconPath}' is not a well-formed SVG document: {ex.Message}", nameof(iconPath), ex);
+                throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconNotWellFormed, iconPath, ex.Message), nameof(iconPath), ex);
             }
         }
 
@@ -5281,7 +5283,7 @@ public static class ResourceBuilderExtensions
             }
             catch (DecoderFallbackException ex)
             {
-                throw new ArgumentException("Resource icons must be UTF-8 encoded.", nameof(iconPath), ex);
+                throw new ArgumentException(MessageStrings.ResourceIconNotUtf8, nameof(iconPath), ex);
             }
         }
     }
