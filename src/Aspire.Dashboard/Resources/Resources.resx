@@ -789,6 +789,12 @@
     <value>Resource states</value>
     <comment>Accessible name of the health summary bar chart that shows the distribution of resource states.</comment>
   </data>
+  <data name="HomeStatusFilterLabel" xml:space="preserve">
+    <value>Filter resources by status</value>
+  </data>
+  <data name="HomeStatusFilterClear" xml:space="preserve">
+    <value>Clear status filter</value>
+  </data>
   <data name="HomeLiveActivity" xml:space="preserve">
     <value>Live activity</value>
     <comment>Heading over the live request chart in the application summary, as opposed to the chart for a recorded run.</comment>

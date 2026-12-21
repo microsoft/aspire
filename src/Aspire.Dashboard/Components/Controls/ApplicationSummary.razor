@@ -148,13 +148,16 @@
                     @HealthBarSegment(summary.Attention, summary.Total, "state-error")
                     @HealthBarSegment(summary.Finished + summary.NotStarted + summary.Unknown, summary.Total, "state-neutral")
                 </div>
-                <ul class="home-legend">
-                    @HealthLegendItem(summary.Running, "state-success", Loc[nameof(Dashboard.Resources.Resources.HomeRunningLabel)])
-                    @HealthLegendItem(summary.Pending, "state-pending", Loc[nameof(Dashboard.Resources.Resources.HomePendingLabel)])
-                    @HealthLegendItem(summary.Attention, "state-error", Loc[nameof(Dashboard.Resources.Resources.HomeNeedsAttentionLabel)])
-                    @HealthLegendItem(summary.Finished, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeFinishedLabel)])
-                    @HealthLegendItem(summary.NotStarted, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeNotStartedLabel)])
-                    @HealthLegendItem(summary.Unknown, "state-neutral", Loc[nameof(Dashboard.Resources.Resources.HomeUnknownLabel)])
+            }
+            @if (summary.Total > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
+            {
+                <ul class="home-legend" aria-label="@(CanFilterByStatus ? Loc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)].Value : null)">
+                    @HealthLegendItem(HealthBucket.Running, summary.Running, "state-success")
+                    @HealthLegendItem(HealthBucket.Pending, summary.Pending, "state-pending")
+                    @HealthLegendItem(HealthBucket.Attention, summary.Attention, "state-error")
+                    @HealthLegendItem(HealthBucket.Finished, summary.Finished, "state-neutral")
+                    @HealthLegendItem(HealthBucket.NotStarted, summary.NotStarted, "state-neutral")
+                    @HealthLegendItem(HealthBucket.Unknown, summary.Unknown, "state-neutral")
                 </ul>
             }
         </section>
@@ -552,15 +555,33 @@
         }
     };
 
-    private RenderFragment HealthLegendItem(int count, string stateClass, string label) => __builder =>
+    private RenderFragment HealthLegendItem(HealthBucket bucket, int count, string stateClass) => __builder =>
     {
-        if (count > 0)
+        var isActive = CanFilterByStatus && OverviewStatusFilter == bucket;
+        if (count > 0 || isActive)
         {
             <li class="home-legend-item @stateClass">
-                <span class="home-legend-swatch" aria-hidden="true"></span>
-                <span class="home-legend-value">@FormatCount(count)</span>
-                <span>@label</span>
+                @if (CanFilterByStatus && ResourceLayout is { } layout)
+                {
+                    <button class="home-legend-entry home-legend-button"
+                            type="button"
+                            aria-pressed="@(isActive ? "true" : "false")"
+                            @onclick="@(() => layout.ToggleOverviewStatusFilterAsync(bucket))">
+                        @HealthLegendLabel(bucket, count)
+                    </button>
+                }
+                else
+                {
+                    <span class="home-legend-entry">@HealthLegendLabel(bucket, count)</span>
+                }
             </li>
         }
     };
+
+    private RenderFragment HealthLegendLabel(HealthBucket bucket, int count) =>
+        @<text>
+            <span class="home-legend-swatch" aria-hidden="true"></span>
+            <span class="home-legend-value">@FormatCount(count)</span>
+            <span>@Loc[ResourcesLayout.GetHealthBucketLabelKey(bucket)]</span>
+        </text>;
 }

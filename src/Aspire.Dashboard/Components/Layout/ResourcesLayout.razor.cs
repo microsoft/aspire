@@ -16,12 +16,25 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Layout;
+
+// Keep this enum outside the component so Blazor's OpenComponent does not preserve its
+// inherited Enum.GetValues(Type), which requires dynamic code under Native AOT.
+public enum HealthBucket
+{
+    Running,
+    Pending,
+    Attention,
+    Finished,
+    NotStarted,
+    Unknown
+}
 
 /// <summary>
 /// Layout for the resource-centric pages (overview, console logs, structured logs, traces and metrics).
@@ -117,8 +130,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool _isResourcePickerOpen;
     private string? _resourcePickerSelectionLocation;
     private bool _wasResourcePickerOpen;
-    private bool _focusResourcePicker;
-    private FluentTextInput? _resourcePaneSearch;
+    private bool _focusResourcePaneSearch;
+    internal HealthBucket? OverviewStatusFilter { get; private set; }
     // Null until the saved filter loads or the user makes a choice. The pane shows all sources by default.
     private bool? _showTelemetryOnlyResources;
     private bool ShowTelemetryOnlyResources => _showTelemetryOnlyResources ?? true;
@@ -695,8 +708,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // The menu is a sibling, not a child of this layout, so its entries need a separate refresh.
         _subscribedMainLayout?.RefreshPageNavMenuEntries(_mobileNavMenuEntries);
 
-        var focusResourcePicker = _focusResourcePicker && _isResourcePickerOpen;
-        _focusResourcePicker = false;
+        var focusResourcePaneSearch = _focusResourcePaneSearch;
+        _focusResourcePaneSearch = false;
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_arePaneInteractionsRegistered;
@@ -712,7 +725,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             _revealSidebarSelection = false;
         }
-        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
+        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePaneSearch && !registrationChanged &&
             _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar)
         {
             return;
@@ -740,14 +753,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 }
             }
             _selfRef ??= DotNetObjectReference.Create(this);
-            if (pickerChanged)
+            if (_isResourcePickerOpen != _wasResourcePickerOpen)
             {
-                await _jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _isResourcePickerOpen);
                 _wasResourcePickerOpen = _isResourcePickerOpen;
+                await _jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _wasResourcePickerOpen);
             }
-            if (focusResourcePicker && _resourcePaneSearch is { } search)
+            if (focusResourcePaneSearch)
             {
-                await search.Element.FocusAsync();
+                await _jsModule.InvokeVoidAsync("focusResourcePaneSearch", _layoutElement);
             }
             if (scrollSidebar)
             {
@@ -1470,7 +1483,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     private IEnumerable<TelemetryOnlyResource> GetVisibleTelemetryResources() =>
-        _telemetryOnlyResources.Where(r =>
+        OverviewStatusFilter is not null ? [] : _telemetryOnlyResources.Where(r =>
             (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r.Name)) &&
             r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
@@ -1480,7 +1493,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal IEnumerable<ResourceGridViewModel> GetPaneRows()
     {
         var filteredResources = DisplayStore.OrderResources(GetOrderableResources())
-            .Where(_filter.Matches)
+            .Where(MatchesResourceFilter)
             .Select(r => new ResourceGridViewModel { Resource = r })
             .ToList();
 
@@ -1491,7 +1504,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private List<ResourceViewModel> GetParameterPaneRows() =>
         _resourceByName.Values
-            .Where(r => r.IsParameter && _filter.Matches(r))
+            .Where(r => r.IsParameter && MatchesOverviewStatus(r) && _filter.Matches(r))
             .OrderBy(r => r.HasMissingParameterValueState() ? 0 : 1)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .ToList();
@@ -1581,7 +1594,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 var textFilter = group.Value is not null && GetGroupName(group.Value).Contains(_filter.TextFilter, StringComparisons.UserTextSearch)
                     ? string.Empty
                     : _filter.TextFilter;
-                return new ResourceGroup(group.Value, group.Resources.Where(r => _filter.Matches(r, textFilter)).ToList());
+                return new ResourceGroup(group.Value, group.Resources.Where(r => MatchesOverviewStatus(r) && _filter.Matches(r, textFilter)).ToList());
             })
             .Where(group => group.Resources.Count > 0)
             .ToList();
@@ -1843,6 +1856,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     private bool NoFiltersSet =>
+        OverviewStatusFilter is null &&
         _filter.ResourceTypesToVisibility.Values.All(v => v) &&
         _filter.ResourceStatesToVisibility.Values.All(v => v) &&
         _filter.ResourceHealthStatusesToVisibility.Values.All(v => v) &&
@@ -1856,7 +1870,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool CanReorderGroups => CanReorderPane && _grouping != ResourcePaneGrouping.None;
 
-    private bool MatchesResourceFilter(ResourceViewModel resource) => !resource.IsParameter && _filter.Matches(resource);
+    private bool MatchesResourceFilter(ResourceViewModel resource) =>
+        !resource.IsParameter && MatchesOverviewStatus(resource) && _filter.Matches(resource);
+
+    private bool MatchesOverviewStatus(ResourceViewModel resource) =>
+        OverviewStatusFilter is not { } status ||
+        (!resource.IsParameter && !resource.IsResourceHidden(showHiddenResources: false) &&
+            GetHealthBucket(resource) == status);
 
     private string GetReorderParentName(ResourceViewModel resource)
     {
@@ -1968,7 +1988,32 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private void ToggleResourcePicker()
     {
         _isResourcePickerOpen = !_isResourcePickerOpen;
-        _focusResourcePicker = _isResourcePickerOpen;
+        _focusResourcePaneSearch = _isResourcePickerOpen;
+    }
+
+    internal Task ToggleOverviewStatusFilterAsync(HealthBucket status) => InvokeAsync(() =>
+    {
+        OverviewStatusFilter = OverviewStatusFilter == status ? null : status;
+        if (OverviewStatusFilter is not null)
+        {
+            if (!ViewportInformation.IsDesktop)
+            {
+                OpenDrawer();
+                _focusResourcePaneSearch = true;
+            }
+            else if (_isPaneCollapsed && !_isResourcePickerOpen)
+            {
+                ToggleResourcePicker();
+            }
+        }
+
+        StateHasChanged();
+    });
+
+    private void ClearOverviewStatusFilter()
+    {
+        OverviewStatusFilter = null;
+        _focusResourcePaneSearch = true;
     }
 
     [JSInvokable]
@@ -3210,12 +3255,42 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
+    // The summary and the list must classify resources identically, including derived attention states.
+    internal static HealthBucket GetHealthBucket(ResourceViewModel resource)
+    {
+        if (resource.HealthStatus == HealthStatus.Unhealthy)
+        {
+            return HealthBucket.Attention;
+        }
+
+        return resource.KnownState switch
+        {
+            KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy or KnownResourceState.UnresolvedParameters => HealthBucket.Attention,
+            KnownResourceState.Running => HealthBucket.Running,
+            KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => HealthBucket.Pending,
+            KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
+            KnownResourceState.NotStarted => HealthBucket.NotStarted,
+            _ => HealthBucket.Unknown
+        };
+    }
+
+    internal static string GetHealthBucketLabelKey(HealthBucket status) => status switch
+    {
+        HealthBucket.Attention => nameof(Resources.Resources.HomeNeedsAttentionLabel),
+        HealthBucket.Pending => nameof(Resources.Resources.HomePendingLabel),
+        HealthBucket.Running => nameof(Resources.Resources.HomeRunningLabel),
+        HealthBucket.Finished => nameof(Resources.Resources.HomeFinishedLabel),
+        HealthBucket.NotStarted => nameof(Resources.Resources.HomeNotStartedLabel),
+        HealthBucket.Unknown => nameof(Resources.Resources.HomeUnknownLabel),
+        _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
     internal static string GetStateClass(ResourceViewModel resource) =>
         resource.IsParameter && resource.HasMissingParameterValueState()
             ? "state-warning"
             : resource.KnownState switch
             {
-                KnownResourceState.Running when resource.HealthStatus is Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy => "state-warning",
+                KnownResourceState.Running when resource.HealthStatus is HealthStatus.Unhealthy => "state-warning",
                 KnownResourceState.Running => "state-success",
                 KnownResourceState.UnresolvedParameters => "state-warning",
                 KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",

@@ -287,6 +287,16 @@
         <target state="needs-review-translation">{0} başlatıldı</target>
         <note>Subtitle under the application or telemetry source summary headline. {0} is a localized time, with a date when needed (for example, 10:42 AM), from the earliest resource creation time or the selected run's start time for a telemetry-only summary.</note>
       </trans-unit>
+      <trans-unit id="HomeStatusFilterClear">
+        <source>Clear status filter</source>
+        <target state="new">Clear status filter</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="HomeStatusFilterLabel">
+        <source>Filter resources by status</source>
+        <target state="new">Filter resources by status</target>
+        <note />
+      </trans-unit>
       <trans-unit id="HomeSummaryLandmark">
         <source>Summary</source>
         <target state="needs-review-translation">Özet</target>

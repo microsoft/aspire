@@ -135,24 +135,32 @@ export function setResourcePickerOpen(layoutElement, dotNetRef, open) {
             return;
         }
 
+        registration = { picker, open, onToggle: null };
         const onToggle = event => {
             // Only the native popover's own toggle closes the picker. Nested controls can emit bubbling toggle events.
             // https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/toggle_event
-            if (event.target === picker && event.newState === "closed") {
+            if (event.target === picker && event.newState === "closed" && registration.open && !picker.matches(":popover-open")) {
+                registration.open = false;
                 dotNetRef.invokeMethodAsync("OnResourcePickerClosedAsync");
             }
         };
         picker.addEventListener("toggle", onToggle);
-        registration = { picker, onToggle };
+        registration.onToggle = onToggle;
         resourcePickers.set(layoutElement, registration);
     }
 
+    registration.open = open;
     if (picker.matches(":popover-open") !== open) {
         picker.togglePopover(open);
         if (open) {
             scrollPaneToSelection(picker);
         }
     }
+}
+
+export function focusResourcePaneSearch(layoutElement) {
+    // The picker can close before the focus call reaches the browser, removing its search input.
+    layoutElement.querySelector(".resource-pane-head fluent-text-input")?.focus({ preventScroll: true });
 }
 
 export function scrollSidebarToSelection(layout) {

@@ -52,10 +52,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private Task? _resourceSubscriptionTask;
     private Task? _activityRefreshTask;
     private Subscription? _logsSubscription;
-    private Subscription? _unviewedErrorLogsSubscription;
     private Subscription? _tracesSubscription;
     private Subscription? _metricsSubscription;
-    private Dictionary<ResourceKey, int>? _unviewedErrorCounts;
     private HomeTelemetry? _telemetry;
     private TelemetryRefreshGeneration? _telemetryRefresh;
     private bool _isLoaded;
@@ -85,6 +83,9 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
     [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
     public bool ShowHiddenResources { get; set; }
+
+    [CascadingParameter(Name = nameof(ResourcesLayout.OverviewStatusFilter))]
+    private HealthBucket? OverviewStatusFilter { get; set; }
 
     /// <summary>
     /// Gets or sets whether the summarized resources are telemetry sources rather than resources of the app model,
@@ -151,6 +152,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [CascadingParameter]
     public ResourcesLayout? ResourceLayout { get; set; }
 
+    private bool CanFilterByStatus => ResourceLayout is not null && ResourceNames is null;
+
     private ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
     private IReadOnlyList<IconToggleOption<GroupOverview>> OverviewOptions =>
         new IconToggleOption<GroupOverview>[]
@@ -202,9 +205,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         TagStore.Changed += OnTagsChanged;
         await Task.WhenAll(ViewPreferences.EnsureLoadedAsync(), TagStore.EnsureLoadedAsync());
 
-        // Subscribe before reading the counts so a change between the two isn't missed.
-        _unviewedErrorLogsSubscription = TelemetryRepository.OnUnviewedErrorLogsChanged(OnUnviewedErrorLogsChanged);
-        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
         _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
         _tracesSubscription = TelemetryRepository.OnNewTraces(null, SubscriptionType.Other, OnTelemetryChanged);
         _metricsSubscription = TelemetryRepository.OnNewMetrics(null, SubscriptionType.Other, OnTelemetryChanged);
@@ -344,19 +344,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             StartTelemetryRefresh(refresh, immediate: true);
         }
     }
-
-    // The counts are separate from the telemetry, so viewing errors updates them without querying telemetry again.
-    private Task OnUnviewedErrorLogsChanged() => InvokeAsync(() =>
-    {
-        if (_isDisposing)
-        {
-            return;
-        }
-
-        // Callbacks can overlap. Read the counts here so an earlier callback can't replace them with older ones.
-        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
-        StateHasChanged();
-    });
 
     private Task OnTelemetryChanged()
     {
@@ -783,7 +770,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private List<ResourceViewModel> GetResources()
     {
         return GetResourcesInScope(showHiddenResources: false)
-            .OrderBy(r => NeedsAttention(r) ? 0 : 1)
+            .OrderBy(r => ResourcesLayout.GetHealthBucket(r) == HealthBucket.Attention ? 0 : 1)
             .ThenBy(r => r.ResourceType)
             .ThenBy(r => r, ResourceViewModelNameComparer.Instance)
             .ToList();
@@ -834,39 +821,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     }
 
     /// <summary>
-    /// Gets the health state bucket of a resource, as counted by the health bar.
-    /// </summary>
-    private HealthBucket GetHealthBucket(ResourceViewModel resource) => NeedsAttention(resource)
-        ? HealthBucket.Attention
-        : ResourcesLayout.GetStateClass(resource) switch
-        {
-            "state-success" => HealthBucket.Running,
-            "state-pending" => HealthBucket.Pending,
-            // "Inactive" hid real differences: a job that finished, a resource that was never started, and one the
-            // dashboard can't tell. They're counted apart so the legend says which.
-            _ => resource.KnownState switch
-            {
-                KnownResourceState.Finished or KnownResourceState.Exited => HealthBucket.Finished,
-                KnownResourceState.NotStarted => HealthBucket.NotStarted,
-                _ => HealthBucket.Unknown
-            }
-        };
-
-    private bool NeedsAttention(ResourceViewModel resource)
-    {
-        return ResourcesLayout.GetStateClass(resource) is "state-error" or "state-warning" || GetUnviewedErrorCount(resource) > 0;
-    }
-
-    private int GetUnviewedErrorCount(ResourceViewModel resource)
-    {
-        return _unviewedErrorCounts is not null &&
-            TelemetryRepository.GetResourceByCompositeName(resource.Name) is { } otlpResource &&
-            _unviewedErrorCounts.TryGetValue(otlpResource.ResourceKey, out var count)
-            ? count
-            : 0;
-    }
-
-    /// <summary>
     /// Groups resources by the state buckets shown in the health bar. Every resource is counted in exactly one bucket.
     /// </summary>
     private HealthSummary GetHealthSummary(List<ResourceViewModel> resources)
@@ -875,7 +829,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         DateTime? startedAt = null;
         foreach (var resource in resources)
         {
-            switch (GetHealthBucket(resource))
+            switch (ResourcesLayout.GetHealthBucket(resource))
             {
                 case HealthBucket.Attention:
                     attention++;
@@ -1002,7 +956,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         TagStore.Changed -= OnTagsChanged;
         _cts.Cancel();
         _logsSubscription?.Dispose();
-        _unviewedErrorLogsSubscription?.Dispose();
         _tracesSubscription?.Dispose();
         _metricsSubscription?.Dispose();
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);
@@ -1131,16 +1084,4 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         public required List<TraceSummary> RecentFailedTraces { get; init; }
         public required int InstrumentCount { get; init; }
     }
-}
-
-// Keep this enum outside the component so Blazor's OpenComponent does not preserve its
-// inherited Enum.GetValues(Type), which requires dynamic code under Native AOT.
-internal enum HealthBucket
-{
-    Attention,
-    Pending,
-    Running,
-    Finished,
-    NotStarted,
-    Unknown
 }
