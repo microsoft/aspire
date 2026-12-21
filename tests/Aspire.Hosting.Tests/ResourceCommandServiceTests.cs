@@ -1899,6 +1899,92 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(KnownResourceStates.Finished, resourceEvent.Snapshot.State?.Text);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteCommandAsync_RebuildCommand_UnsuccessfulRebuildLeavesWaitingReplicaWaiting(bool cancelRebuild)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+        var keepAlivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "keep-alive.txt");
+
+        using var builder = CreateBuilder();
+
+        // Never started, so a replica can only stop waiting for it through a forced start or a state change.
+        var dependency = builder.AddExecutable("dependency", "dotnet", workspace.WorkspaceRoot.FullName, "--version").WithExplicitStart();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithReplicas(2)
+            .WithEnvironment(KeepAliveFileEnvironmentVariable, keepAlivePath)
+            .WithExplicitStart()
+            .WaitFor(dependency);
+#pragma warning restore CS0618
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        var replicaNames = project.Resource.GetResolvedResourceNames();
+        Assert.Equal(2, replicaNames.Length);
+
+        async Task WaitForReplicaStateAsync(string replicaName, string state)
+        {
+            using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, e => e.ResourceId == replicaName && e.Snapshot.State?.Text == state, cts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        }
+
+        File.WriteAllText(keepAlivePath, string.Empty);
+        try
+        {
+            // Start the replicas one at a time, so each one has its own dependency wait. The starts complete only once
+            // that wait ends, so don't await them.
+            using var startCts = new CancellationTokenSource();
+            var startTasks = new List<Task>();
+            foreach (var replicaName in replicaNames)
+            {
+                startTasks.Add(orchestrator.StartResourceAsync(replicaName, startCts.Token));
+                await WaitForReplicaStateAsync(replicaName, KnownResourceStates.Waiting);
+            }
+
+            // Starting a waiting replica again forces its start. The other one keeps waiting.
+            await orchestrator.StartResourceAsync(replicaNames[0], startCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+            await WaitForReplicaStateAsync(replicaNames[0], KnownResourceStates.Running);
+
+            using var rebuildCts = new CancellationTokenSource();
+            if (!cancelRebuild)
+            {
+                File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "Program.cs"), "This does not compile.");
+            }
+
+            var buildingTask = WaitForReplicaStateAsync(replicaNames[0], KnownResourceStates.Building);
+            var rebuildTask = app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand, rebuildCts.Token);
+            await buildingTask;
+            if (cancelRebuild)
+            {
+                rebuildCts.Cancel();
+            }
+
+            var result = await rebuildTask.DefaultTimeout(TimeSpan.FromMinutes(2));
+            Assert.False(result.Success);
+
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[0], out var stoppedReplica));
+            Assert.Equal(cancelRebuild ? KnownResourceStates.Finished : KnownResourceStates.FailedToStart, stoppedReplica.Snapshot.State?.Text);
+
+            // The replica that the rebuild didn't stop is unchanged, so its dependency wait isn't released.
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[1], out var waitingReplica));
+            Assert.Equal(KnownResourceStates.Waiting, waitingReplica.Snapshot.State?.Text);
+            Assert.False(startTasks[1].IsCompleted);
+
+            startCts.Cancel();
+        }
+        finally
+        {
+            File.Delete(keepAlivePath);
+        }
+    }
+
     [Fact]
     public void CommandResults_SuccessWithResult_ProducesCorrectResult()
     {
