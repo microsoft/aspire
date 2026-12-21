@@ -279,6 +279,14 @@
   <data name="CustomChoiceLabel" xml:space="preserve">
     <value>Other (specify next)</value>
   </data>
+  <data name="ConfirmationYesKey" xml:space="preserve">
+    <value>y</value>
+    <comment>Exactly one letter that the user types for yes in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the no key, even ignoring case. Do not use N. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep Y. English y and n are always accepted too.</comment>
+  </data>
+  <data name="ConfirmationNoKey" xml:space="preserve">
+    <value>n</value>
+    <comment>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</comment>
+  </data>
   <data name="InteractiveInputNotSupported" xml:space="preserve">
     <value>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</value>
   </data>
