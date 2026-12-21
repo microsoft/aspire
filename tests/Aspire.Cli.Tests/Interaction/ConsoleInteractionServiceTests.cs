@@ -946,7 +946,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         consoleEnvironment.Error.Profile.Width = 12;
         await interaction.ShowDynamicStatusAsync("Downloading", report =>
         {
-            report("Downloaded [10 B] from a channel with a long name");
+            report("Downloaded [10 B] from a channel with a long name", "[blue]Styled download progress[/]");
             return Task.FromResult(0);
         }, consoleOverride: ConsoleOutput.Error);
         interaction.DisplayRawText("result");
@@ -960,6 +960,25 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ColorSystem = ColorSystemSupport.NoColors,
             Out = new AnsiConsoleOutput(new StringWriter(output))
         });
+    }
+
+    [Theory]
+    [InlineData(ColorSystem.NoColors, "Download 5 MB / 10 MB")]
+    [InlineData(ColorSystem.TrueColor, "Styled download progress")]
+    public async Task ShowDynamicStatusAsync_UsesStyledTextOnlyInColorTerminals(ColorSystem colorSystem, string expectedText)
+    {
+        var output = new StringBuilder();
+        var console = CreateSelectionConsole(output);
+        console.Profile.Capabilities.ColorSystem = colorSystem;
+        var interaction = CreateInteractionService(console);
+
+        await interaction.ShowDynamicStatusAsync("Downloading", report =>
+        {
+            report("Download 5 MB / 10 MB", "[#0078d4]Styled download progress[/]");
+            return Task.FromResult(0);
+        }).DefaultTimeout();
+
+        Assert.Contains(expectedText, output.ToString());
     }
 
     [Fact]

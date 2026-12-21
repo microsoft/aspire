@@ -147,15 +147,10 @@
         <target state="translated">Chcete-li aktualizovat rozhraní příkazového řádku Aspire, pokud je nainstalované jako nástroj .NET, spusťte:</target>
         <note />
       </trans-unit>
-      <trans-unit id="DownloadRateFormat">
-        <source>{0} ({1}/s)</source>
-        <target state="new">{0} ({1}/s)</target>
-        <note>CLI download speed. {0} is the progress text (for example, Downloading aspire-cli-win-x64.zip  5 MB). {1} is the data transferred per second (for example, 2 MB). The suffix /s means per second.</note>
-      </trans-unit>
-      <trans-unit id="DownloadSizeAndPercentageFormat">
-        <source>{0} / {1} ({2}%)</source>
-        <target state="new">{0} / {1} ({2}%)</target>
-        <note>CLI download progress. {0} is the amount downloaded (for example, 5 MB), {1} is the total file size (for example, 10 MB), and {2} is the percentage without the percent sign (for example, 50).</note>
+      <trans-unit id="DownloadSizesFormat">
+        <source>{0} / {1}</source>
+        <target state="new">{0} / {1}</target>
+        <note>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</note>
       </trans-unit>
       <trans-unit id="DownloadingCliFileFormat">
         <source>Downloading {0}</source>

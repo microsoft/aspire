@@ -245,6 +245,7 @@ This protects the Dashboard's executable **and static assets** from cleanup duri
 - `aspire setup` is a hidden installer command that explicitly extracts the current CLI payload. `--install-path` selects the extraction destination and `--force` bypasses the up-to-date shortcut. Without an explicit destination, setup uses the parent of the CLI binary's directory, independently of the install-route sidecar. Its help states that non-default paths require `ASPIRE_LAYOUT_PATH` for automatic discovery.
 - Commands that require bundled components ensure extraction before using them. This includes Dashboard and AppHost workflows, not just guest-language projects.
 - For self-updatable installs, `aspire update --self` replaces and verifies the CLI executable. The new CLI extracts its payload lazily when a subsequent command needs bundled components. The update does not proactively extract the payload or overwrite a running leased version in place.
+- Self-update downloads show downloaded/total size when the server reports the total, with a two-tone blue progress bar in interactive terminals that support 256 colors or true color. If the total is unknown, the status shows only the downloaded size.
 
 ## Component Discovery
 

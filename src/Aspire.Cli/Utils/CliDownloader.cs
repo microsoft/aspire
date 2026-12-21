@@ -11,6 +11,7 @@ using Aspire.Cli.Resources;
 using Aspire.Dashboard.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
 namespace Aspire.Cli.Utils;
 
@@ -45,7 +46,7 @@ internal class CliDownloader(
         return archivePath;
     }
 
-    private async Task<string> DownloadLatestCliAsync(string channelName, Action<string> updateStatus, CancellationToken cancellationToken)
+    private async Task<string> DownloadLatestCliAsync(string channelName, UpdateStatus updateStatus, CancellationToken cancellationToken)
     {
         var channels = await packagingService.GetChannelsAsync(cancellationToken, channelName);
         var channel = channels.FirstOrDefault(c => c.Name.Equals(channelName, StringComparisons.ChannelName));
@@ -185,7 +186,7 @@ internal class CliDownloader(
         string fileName,
         string channelName,
         int timeoutSeconds,
-        Action<string> updateStatus,
+        UpdateStatus updateStatus,
         CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -249,7 +250,7 @@ internal class CliDownloader(
         string fileName,
         string channelName,
         string label,
-        Action<string> updateStatus,
+        UpdateStatus updateStatus,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -264,8 +265,7 @@ internal class CliDownloader(
         }
 
         var totalBytes = content.Headers.ContentLength;
-        var start = timeProvider.GetTimestamp();
-        var lastReport = start;
+        var lastReport = timeProvider.GetTimestamp();
         long downloaded = 0;
         long lastReportedBytes = -1;
         const int bufferSize = 64 * 1024;
@@ -296,7 +296,7 @@ internal class CliDownloader(
                 // The same updates reach redirected logs and the IDE. Bound their frequency independently of chunk size.
                 if (timeProvider.GetElapsedTime(lastReport, now) >= TimeSpan.FromSeconds(2))
                 {
-                    Report(now);
+                    Report();
                     lastReport = now;
                     lastReportedBytes = downloaded;
                 }
@@ -309,27 +309,23 @@ internal class CliDownloader(
 
         if (downloaded != lastReportedBytes)
         {
-            Report(timeProvider.GetTimestamp());
+            Report();
         }
 
-        void Report(long now)
+        void Report()
         {
             var size = FormatHelpers.FormatFileSize(downloaded);
             if (totalBytes is { } total)
             {
-                var percentage = total == 0 ? 100 : (int)(100d * downloaded / total);
-                size = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadSizeAndPercentageFormat,
-                    size, FormatHelpers.FormatFileSize(total), percentage);
+                const int barWidth = 20;
+                var filled = downloaded >= total ? barWidth : (int)(barWidth * (double)downloaded / total);
+                var colorBar = $"[#0078d4]{new string('█', filled)}[/][#002642]{new string('█', barWidth - filled)}[/]";
+                var sizes = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadSizesFormat, size, FormatHelpers.FormatFileSize(total));
+                updateStatus($"{label}  {sizes}", $"{label.EscapeMarkup()}  {colorBar} {sizes.EscapeMarkup()}");
+                return;
             }
 
-            var elapsed = timeProvider.GetElapsedTime(start, now);
-            var text = $"{label}  {size}";
-            if (elapsed >= TimeSpan.FromSeconds(1))
-            {
-                var rate = FormatHelpers.FormatFileSize((long)(downloaded / elapsed.TotalSeconds));
-                text = string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.DownloadRateFormat, text, rate);
-            }
-            updateStatus(text);
+            updateStatus($"{label}  {size}");
         }
     }
 

@@ -561,7 +561,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         PackageChannel channel,
         NuGetPackageOperationConfiguration packageConfiguration,
         IReadOnlyDictionary<string, string>? updateEnvironmentVariables,
-        Action<string> report,
+        UpdateStatus report,
         CancellationToken cancellationToken)
     {
         var context = new UpdateContext(projectFile, channel)

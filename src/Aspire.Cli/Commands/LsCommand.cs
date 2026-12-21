@@ -229,7 +229,7 @@ internal sealed class LsCommand : BaseCommand
 
                 return CliExitCodes.Success;
 
-                async Task RefreshStatusLoopAsync(Action<string> update, CancellationToken refreshToken)
+                async Task RefreshStatusLoopAsync(UpdateStatus update, CancellationToken refreshToken)
                 {
                     try
                     {

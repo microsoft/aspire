@@ -78,17 +78,16 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
             {
                 var half = FormatHelpers.FormatFileSize(bytes.Length / 2);
                 var total = FormatHelpers.FormatFileSize(bytes.Length);
-                var rate = FormatHelpers.FormatFileSize(64 * 1024);
-                expected.Add($"{label}  {half} / {total} (50%) ({rate}/s)");
-                expected.Add($"{label}  {total} / {total} (100%) ({rate}/s)");
+                expected.Add($"{label}  {half} / {total}");
+                expected.Add($"{label}  {total} / {total}");
             }
             else
             {
-                expected.Add(hasContentLength ? $"{label}  16 B / 16 B (100%)" : $"{label}  16 B");
+                expected.Add(hasContentLength ? $"{label}  16 B / 16 B" : $"{label}  16 B");
             }
             expected.Add($"{label}.sha512");
-            var checksumProgress = hasContentLength ? "128 B / 128 B (100%)" : "128 B";
-            expected.Add($"{label}.sha512  {checksumProgress}" + (slowTransfer ? " (64 B/s)" : string.Empty));
+            var checksumProgress = hasContentLength ? "128 B / 128 B" : "128 B";
+            expected.Add($"{label}.sha512  {checksumProgress}");
             expected.Add("Verifying CLI archive checksum...");
             Assert.Equal(expected, interaction.DynamicStatusTexts);
         }
@@ -109,9 +108,11 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         var interaction = new TestInteractionService();
         if (cancelTransfer)
         {
+            var half = FormatHelpers.FormatFileSize(128 * 1024);
+            var total = FormatHelpers.FormatFileSize(256 * 1024);
             interaction.ShowDynamicStatusCallback = text =>
             {
-                if (text.Contains("(50%)", StringComparison.Ordinal))
+                if (text.EndsWith($"  {half} / {total}", StringComparison.Ordinal))
                 {
                     cancellation.Cancel();
                 }
@@ -307,7 +308,7 @@ public class CliDownloaderTests(ITestOutputHelper outputHelper)
         using var destination = new FaultingWriteStream(writeFailure);
 
         var exception = await Assert.ThrowsAsync<IOException>(() => CliDownloader.CopyResponseBodyAsync(
-            content, destination, "aspire-cli-win-x64.zip", PackageChannelNames.Stable, "Downloading", _ => { }, TimeProvider.System, TestContext.Current.CancellationToken));
+            content, destination, "aspire-cli-win-x64.zip", PackageChannelNames.Stable, "Downloading", (_, _) => { }, TimeProvider.System, TestContext.Current.CancellationToken));
 
         Assert.Same(writeFailure, exception);
     }

@@ -322,20 +322,11 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} ({1}/s).
+        ///   Looks up a localized string similar to {0} / {1}.
         /// </summary>
-        internal static string DownloadRateFormat {
+        internal static string DownloadSizesFormat {
             get {
-                return ResourceManager.GetString("DownloadRateFormat", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0} / {1} ({2}%).
-        /// </summary>
-        internal static string DownloadSizeAndPercentageFormat {
-            get {
-                return ResourceManager.GetString("DownloadSizeAndPercentageFormat", resourceCulture);
+                return ResourceManager.GetString("DownloadSizesFormat", resourceCulture);
             }
         }
 
