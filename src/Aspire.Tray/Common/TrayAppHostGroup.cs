@@ -55,12 +55,14 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
                 // src/Shop.AppHost and samples/Shop.AppHost, differ by their place inside it.
                 checkouts.Count(other => TrayAppHostPath.Comparer.Equals(other.RepositoryDirectory, checkout.RepositoryDirectory)) > 1
                     ? Path.Combine(checkout.RepositoryDirectory, Path.GetDirectoryName(checkout.RelativeAppHostPath) ?? "")
-                    : checkout.RepositoryDirectory)
-                .Select(path => path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
-                .ToArray();
+                    : checkout.RepositoryDirectory).ToArray();
+            // A single instance's row shows the end of its AppHost's directory, so stay clear of that too.
+            var singles = sameName.Where(index => !applications[index].IsGroup)
+                .Select(index => Path.GetDirectoryName(applications[index].Hosts[0].Id.AppHostPath) ?? "");
+            var all = places.Concat(singles).Select(SplitPath).ToArray();
             for (var i = 0; i < groups.Length; i++)
             {
-                applications[groups[i]] = applications[groups[i]] with { Location = GetDistinctLocation(places[i], places) };
+                applications[groups[i]] = applications[groups[i]] with { Location = GetDistinctLocation(places[i], all) };
             }
         }
         return applications;
@@ -71,8 +73,9 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
     /// from the directory that differs and elides what they share, such as "client-one/…/Shop":
     /// a narrow row would cut a whole path in the middle, which is where they differ.
     /// </summary>
-    private static string GetDistinctLocation(string[] path, string[][] all)
+    private static string GetDistinctLocation(string directory, string[][] all)
     {
+        var path = SplitPath(directory);
         var length = 2;
         foreach (var other in all)
         {
@@ -82,9 +85,15 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
                 length = Math.Max(length, shared + 1);
             }
         }
-        return length <= 2 || length > path.Length ? Path.Combine(path[^Math.Min(2, path.Length)..])
-            : Path.Combine(path[^length], "\u2026", path[^1]);
+        // Join rather than Path.Combine, which leaves out the separator after a drive ("C:Shop").
+        return length > 2 ? string.Join(Path.DirectorySeparatorChar, path[^length], "\u2026", path[^1])
+            // A repository right under a root, such as C:\Shop or /Shop, needs that root to say anything.
+            : path.Length <= 2 ? directory
+            : string.Join(Path.DirectorySeparatorChar, path[^2..]);
     }
+
+    private static string[] SplitPath(string path)
+        => path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
 
     private static string GetApplicationName(AppHostMenuItem host)
         => host.Checkout is { } checkout

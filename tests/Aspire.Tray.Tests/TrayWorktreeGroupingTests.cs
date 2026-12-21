@@ -98,6 +98,33 @@ public partial class TrayWorktreeGroupingTests
             "src/Shop.AppHost", "samples/Shop.AppHost");
     }
 
+    [Fact]
+    public void ApplicationRightUnderARootShowsThatRoot()
+    {
+        // Only the metadata matters here, so nothing is created at the root of a real drive.
+        var root = Path.GetPathRoot(Path.GetFullPath("."))!;
+        var applications = TrayAppHostGroup.Create([.. Instances(Path.Combine(root, "Shop"), 1), .. Instances(Path.Combine(root, "home", "work", "Shop"), 3)]);
+        Assert.Equal([Path.Combine(root, "Shop"), Path.Combine("work", "Shop")], applications.Select(application => application.Location));
+
+        static AppHostMenuItem[] Instances(string repository, int pid)
+        {
+            var path = Path.Combine(repository, "apphost.cs");
+            var checkout = new TrayGitCheckout(new(repository, "apphost.cs"), repository, "main", path, repository, "apphost.cs");
+            return [.. Enumerable.Range(pid, 2).Select(id => TrayPanelSamples.Running(path, id) with { Checkout = checkout })];
+        }
+    }
+
+    [Fact]
+    public void ApplicationLocationDiffersFromASingleInstanceWithTheSameName()
+    {
+        using var repo = new TrayWorktreeRepository { MainCheckout = Path.Combine("work", "src", "Shop") };
+        using var clone = new TrayWorktreeRepository { MainCheckout = Path.Combine("home", "src", "Shop") };
+        var single = Host(clone.CreateHost(clone.MainCheckout, "main", "apphost.cs"), 3);
+        var applications = TrayAppHostGroup.Create([.. CreateInstances(repo, "apphost.cs", 1), single]);
+        Assert.Equal([Path.Combine("work", "\u2026", "Shop"), null], applications.Select(application => application.Location));
+        Assert.Equal(Path.Combine("src", "Shop"), AppHostPresentation.GetLocation(single.Id.AppHostPath));
+    }
+
     private static AppHostMenuItem[] CreateInstances(TrayWorktreeRepository repo, string relativePath, int pid)
         => [Host(repo.CreateHost(repo.MainCheckout, "main", relativePath), pid), Host(repo.CreateHost("cart", "cart", relativePath), pid + 1)];
 
