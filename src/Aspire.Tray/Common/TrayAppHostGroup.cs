@@ -85,7 +85,6 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
                 length = Math.Max(length, shared + 1);
             }
         }
-        // Join rather than Path.Combine, which leaves out the separator after a drive ("C:Shop").
         return length > 2 ? string.Join(Path.DirectorySeparatorChar, path[^length], "\u2026", path[^1])
             // A repository right under a root, such as C:\Shop or /Shop, needs that root to say anything.
             : path.Length <= 2 ? directory
