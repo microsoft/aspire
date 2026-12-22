@@ -217,6 +217,22 @@
   <data name="OutputDirectoryNotEmptyNonInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</value>
   </data>
+  <data name="AllowNonEmptyOptionDescription" xml:space="preserve">
+    <value>Apply the template to a non-empty directory without prompting, overwriting matching files.</value>
+    <comment>Help text for the aspire new --allow-non-empty option. No placeholders.</comment>
+  </data>
+  <data name="ConfirmNonEmptyOutput" xml:space="preserve">
+    <value>Directory is not empty. Apply template anyway?</value>
+    <comment>Confirmation prompt before applying a template to a non-empty directory. No placeholders.</comment>
+  </data>
+  <data name="NonEmptyOutputRequiresConsent" xml:space="preserve">
+    <value>Directory '{0}' is not empty. Use --allow-non-empty to apply the template, or choose another --output.</value>
+    <comment>Non-interactive aspire new validation error. {0} is the non-empty output directory path. Do not translate command-line option names.</comment>
+  </data>
+  <data name="TemplateOutputFileExists" xml:space="preserve">
+    <value>Cannot write template output to '{0}'. Move the conflicting file, directory or symbolic link, or choose another output location.</value>
+    <comment>Template publication error. {0} is the conflicting output file or directory path.</comment>
+  </data>
   <data name="OutputDirectoryNotEmptyInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify a different location.</value>
   </data>

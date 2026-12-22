@@ -255,6 +255,14 @@
     <value>Project creation failed with exit code {0}.</value>
     <comment>{0} is a number</comment>
   </data>
+  <data name="RestoringTemplatePackages" xml:space="preserve">
+    <value>Restoring template packages...</value>
+    <comment>Status shown while restoring packages after publishing native template output. No placeholders.</comment>
+  </data>
+  <data name="TemplateRestoreFailed" xml:space="preserve">
+    <value>Template package restore failed with exit code {0}.</value>
+    <comment>{0} is a number</comment>
+  </data>
   <data name="ProjectCreatedSuccessfully" xml:space="preserve">
     <value>Project created successfully in {0}.</value>
     <comment>{0} is a path</comment>
