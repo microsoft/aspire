@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -9,7 +10,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.Tasks;
 using Aspire.TestUtilities;
+using Microsoft.Build.Framework;
 using Xunit;
+using TaskItem = Microsoft.Build.Utilities.TaskItem;
 
 namespace Aspire.Hosting.Sdk.Tests;
 
@@ -1972,6 +1975,112 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task RunAspireCliCommandReportsTerminationFailureOnlyWhenProcessTreeIsStillRunning(bool rootExits, bool childExits)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        CopyFakeCommandHost(workspace.Path);
+        var commandPath = Path.Combine(workspace.Path, OperatingSystem.IsWindows() ? "aspire.cmd" : "aspire");
+        // The trailing exit keeps the shell as the parent. Some shells replace themselves with the last command.
+        await File.WriteAllTextAsync(
+            commandPath,
+            OperatingSystem.IsWindows()
+                ? "@echo off\r\necho started\r\n\"%~dp0dotnet.exe\" --hang\r\nexit /b\r\n"
+                : "#!/bin/sh\necho started\n\"$(dirname \"$0\")/dotnet\" --hang\nexit $?\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(commandPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        const string TerminationFailure = "Termination failed.";
+        var childPidPath = Path.Combine(workspace.Path, "child.pid");
+        var processes = new List<Process>();
+        var buildEngine = new TestBuildEngine();
+        var task = new RunAspireCliCommand
+        {
+            BuildEngine = buildEngine,
+            FileName = commandPath,
+            EnvironmentVariables = [new TaskItem(HangingCommandPidEnvironmentVariable, new Dictionary<string, string> { ["Value"] = childPidPath })],
+            TimeoutMilliseconds = 1
+        };
+        task.TestTerminateProcess = process =>
+        {
+            processes.Add(Process.GetProcessById(process.Id));
+
+            // Wait for the child, which inherits the output streams. The PID file can be observed before it is written.
+            var childProcessId = 0;
+            Assert.True(SpinWait.SpinUntil(
+                () => File.Exists(childPidPath) && TryReadProcessId(childPidPath, out childProcessId),
+                TimeSpan.FromSeconds(30)));
+            processes.Add(Process.GetProcessById(childProcessId));
+
+            if (rootExits)
+            {
+                process.Kill(entireProcessTree: childExits);
+            }
+
+            // Simulates taskkill, which can fail because a process in the tree exited before taskkill reached it.
+            task.FailureMessage = TerminationFailure;
+            return false;
+        };
+
+        try
+        {
+            // Every wait in the task and in the callback is bounded, so this always completes before the cleanup.
+            Assert.True(await Task.Run(task.Execute));
+
+            Assert.True(task.TimedOut);
+            if (childExits)
+            {
+                Assert.Equal("The command timed out after 1 milliseconds.", task.FailureMessage);
+                Assert.Equal("started", task.ConsoleOutput.Trim());
+                Assert.Collection(
+                    buildEngine.Messages,
+                    message =>
+                    {
+                        Assert.Equal(TerminationFailure, message.Message);
+                        Assert.Equal(MessageImportance.Low, message.Importance);
+                    },
+                    message => Assert.Equal("started", message.Message?.Trim()));
+            }
+            else
+            {
+                Assert.Equal(TerminationFailure, task.FailureMessage);
+                Assert.Empty(buildEngine.Messages);
+            }
+        }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                using (process)
+                {
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                    }
+                }
+            }
+        }
+
+        static bool TryReadProcessId(string path, out int processId)
+        {
+            try
+            {
+                return int.TryParse(File.ReadAllText(path), CultureInfo.InvariantCulture, out processId);
+            }
+            catch (IOException)
+            {
+                processId = 0;
+                return false;
+            }
+        }
+    }
+
     [Fact]
     public async Task BuildUsesEnvironmentAspireHomeWhenMsBuildPropertyDiffers()
     {
@@ -3051,5 +3160,29 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     private sealed record DotNetResult(int ExitCode, string StandardOutput, string StandardError)
     {
         public string Output => StandardOutput + StandardError;
+    }
+
+    private sealed class TestBuildEngine : IBuildEngine
+    {
+        public List<BuildMessageEventArgs> Messages { get; } = [];
+
+        public bool ContinueOnError => false;
+
+        public int LineNumberOfTaskNode => 0;
+
+        public int ColumnNumberOfTaskNode => 0;
+
+        public string ProjectFileOfTaskNode => string.Empty;
+
+        public bool BuildProjectFile(string projectFileName, string[] targetNames, IDictionary globalProperties, IDictionary targetOutputs)
+            => throw new NotSupportedException();
+
+        public void LogCustomEvent(CustomBuildEventArgs e) => throw new NotSupportedException();
+
+        public void LogErrorEvent(BuildErrorEventArgs e) => throw new NotSupportedException();
+
+        public void LogMessageEvent(BuildMessageEventArgs e) => Messages.Add(e);
+
+        public void LogWarningEvent(BuildWarningEventArgs e) => throw new NotSupportedException();
     }
 }

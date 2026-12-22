@@ -116,19 +116,25 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
         if (!process.WaitForExit(TimeoutMilliseconds))
         {
             TimedOut = true;
-            var processExited = false;
-            if (TestTerminateProcess?.Invoke(process) ?? TerminateProcess(process))
+            var terminated = TestTerminateProcess?.Invoke(process) ?? TerminateProcess(process);
+            if (process.WaitForExit(ProcessTerminationTimeoutMilliseconds))
             {
-                processExited = process.WaitForExit(ProcessTerminationTimeoutMilliseconds);
-                if (!processExited)
+                var outputCompleted = WaitForProcessOutput(standardOutputTask, standardErrorTask);
+                if (!terminated && outputCompleted)
                 {
-                    FailureMessage ??= $"The command '{FileName}' timed out after {TimeoutMilliseconds} milliseconds and did not exit within {ProcessTerminationTimeoutMilliseconds} milliseconds after termination was requested.";
+                    // taskkill reports a failure when any process in the tree exits before taskkill reaches it, even
+                    // though the whole tree is gone afterwards. Its output is localized and the exit code is the same
+                    // for other failures, so check the result instead: the root process exited, and no descendant still
+                    // holds the redirected output. Report a plain timeout then, because "could not be terminated" would
+                    // point at the wrong problem. A descendant that doesn't use the redirected output could still be
+                    // running, so keep the original message in the log.
+                    Log.LogMessage(MessageImportance.Low, "{0}", FailureMessage);
+                    FailureMessage = null;
                 }
             }
-
-            if (processExited)
+            else if (terminated)
             {
-                WaitForProcessOutput(standardOutputTask, standardErrorTask);
+                FailureMessage ??= $"The command '{FileName}' timed out after {TimeoutMilliseconds} milliseconds and did not exit within {ProcessTerminationTimeoutMilliseconds} milliseconds after termination was requested.";
             }
 
             // WaitForExit reports only the root process's exit after Kill(entireProcessTree: true).
@@ -286,15 +292,16 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
         }
     }
 
-    private static void WaitForProcessOutput(Task<string> standardOutputTask, Task<string> standardErrorTask)
+    private static bool WaitForProcessOutput(Task<string> standardOutputTask, Task<string> standardErrorTask)
     {
         try
         {
-            _ = Task.WaitAll([standardOutputTask, standardErrorTask], ProcessTerminationTimeoutMilliseconds);
+            return Task.WaitAll([standardOutputTask, standardErrorTask], ProcessTerminationTimeoutMilliseconds);
         }
         catch
         {
             // Draining outputs is best-effort and a failure to do so (including a timeout) should not interrupt the caller.
+            return false;
         }
     }
 
