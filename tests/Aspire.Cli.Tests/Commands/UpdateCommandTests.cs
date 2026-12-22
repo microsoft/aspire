@@ -1677,6 +1677,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             options.InteractionServiceFactory = _ => interactionService;
             options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
         });
+        services.AddHttpClient();
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<RootCommand>();
@@ -1700,7 +1701,8 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         const string originalExecutable = "original cli payload";
         await File.WriteAllTextAsync(processPath, originalExecutable);
 
-        var interactionService = new TestInteractionService();
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
         var temporaryStorage = new RecordingTemporaryStorage(workspace.WorkspaceRoot.FullName);
         var interruption = new HttpRequestException("The response ended prematurely.", new IOException("Unexpected end of stream."));
         string? interruptedFileName = null;
@@ -1727,7 +1729,6 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             UseProcessPath(options, processPath);
-            options.InteractionServiceFactory = _ => interactionService;
             options.PackagingServiceFactory = _ => new TestPackagingService
             {
                 GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
@@ -1735,6 +1736,10 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
             };
             options.CliDownloaderFactory = sp => ActivatorUtilities.CreateInstance<CliDownloader>(sp);
         });
+        var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
+        consoleEnvironment.Out.Profile.Width = int.MaxValue;
+        consoleEnvironment.Error.Profile.Width = int.MaxValue;
+        services.AddSingleton(consoleEnvironment);
         services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
         services.Replace(ServiceDescriptor.Singleton<Aspire.Shared.ITemporaryStorage>(temporaryStorage));
 
@@ -1746,11 +1751,11 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        var error = Assert.Single(interactionService.DisplayedErrors);
         Assert.NotNull(interruptedFileName);
-        Assert.Equal(
+        Assert.Contains(string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.ResolvingUpdateChannelFormat, PackageChannelNames.Stable), stdout.ToString());
+        Assert.Contains(
             $"Failed to update CLI: {string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.CliDownloadInterruptedFormat, interruptedFileName, PackageChannelNames.Stable, "aspire update --self")}",
-            error);
+            stderr.ToString());
         Assert.Equal(originalExecutable, await File.ReadAllTextAsync(processPath));
         Assert.Empty(Directory.GetDirectories(workspace.WorkspaceRoot.FullName, "download-*"));
     }
@@ -1795,6 +1800,44 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         Assert.False(document.RootElement.TryGetProperty("version", out _));
         Assert.False(document.RootElement.TryGetProperty("commit", out _));
         Assert.Equal("preserved", document.RootElement.GetProperty("futureField").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UpdateCommand_SelfUpdate_WithNoLogo_KeepsMessagesOnStdout(bool useNoLogoOption)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var installDirectory = workspace.CreateDirectory("install");
+        var processPath = Path.Combine(installDirectory.FullName, GetAspireExecutableName());
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            UseProcessPath(options, processPath);
+            if (!useNoLogoOption)
+            {
+                options.ConfigurationCallback += config => config[CliConfigNames.NoLogo] = "true";
+            }
+            options.CliDownloaderFactory = _ => new TestCliDownloader(workspace.WorkspaceRoot)
+            {
+                DownloadLatestCliAsyncCallback = (_, _) => throw new OperationCanceledException()
+            };
+        });
+        var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
+        consoleEnvironment.Out.Profile.Width = int.MaxValue;
+        services.AddSingleton(consoleEnvironment);
+        using var provider = services.BuildServiceProvider();
+
+        var commandLine = useNoLogoOption ? "update --self --channel stable --nologo" : "update --self --channel stable";
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse(commandLine).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Cancelled, exitCode);
+        var stdoutLines = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Collection(stdoutLines,
+            line => Assert.EndsWith($"Current CLI location: {processPath}", line),
+            line => Assert.EndsWith("Updating to channel: stable", line));
     }
 
     [Fact]
@@ -4076,7 +4119,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     }
 
     public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false) => _innerService.ShowStatusAsync(statusText, action, emoji, allowMarkup, showElapsedTime);
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => _innerService.ShowDynamicStatusAsync(initialStatusText, action, emoji, showElapsedTime);
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => _innerService.ShowDynamicStatusAsync(initialStatusText, action, emoji, showElapsedTime);
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false) => _innerService.ShowStatus(statusText, action, emoji, allowMarkup);
     public Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default)
         => _innerService.PromptForStringAsync(promptText, validator, isSecret, required, binding, logResponse, cancellationToken);
@@ -4096,7 +4139,7 @@ internal sealed class CancellationTrackingInteractionService : IInteractionServi
     public void DisplayPlainText(string text) => _innerService.DisplayPlainText(text);
     public void DisplayRawText(string text, ConsoleOutput? consoleOverride = null) => _innerService.DisplayRawText(text, consoleOverride);
     public void DisplayMarkdown(string markdown, ConsoleOutput? consoleOverride = null, int? maxWidth = null) => _innerService.DisplayMarkdown(markdown, consoleOverride, maxWidth);
-    public void DisplayMarkupLine(string markup) => _innerService.DisplayMarkupLine(markup);
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true) => _innerService.DisplayMarkupLine(markup, expandEmoji);
     public void DisplaySuccess(string message, bool allowMarkup = false) => _innerService.DisplaySuccess(message, allowMarkup);
     public void DisplaySubtleMessage(string message, bool allowMarkup = false) => _innerService.DisplaySubtleMessage(message, allowMarkup);
     public void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines) => _innerService.DisplayLines(lines);

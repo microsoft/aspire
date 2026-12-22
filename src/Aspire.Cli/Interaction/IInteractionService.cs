@@ -8,6 +8,9 @@ using Spectre.Console.Rendering;
 
 namespace Aspire.Cli.Interaction;
 
+/// <summary>Updates the status text, optionally interpreting it as Spectre.Console markup.</summary>
+internal delegate void UpdateStatus(string text, bool allowMarkup = false);
+
 internal interface IInteractionService
 {
     /// <summary>
@@ -26,14 +29,14 @@ internal interface IInteractionService
 
     /// <summary>
     /// Shows a status indicator with a spinner and text that can be updated by the action while it runs.
-    /// The callback receives an updater that callers may invoke to change the displayed status text.
+    /// The callback receives an updater and whether the destination can display a styled status.
     /// </summary>
     /// <remarks>
     /// Use this instead of <see cref="ShowStatusAsync{T}(string, Func{Task{T}}, KnownEmoji?, bool, bool)"/> when the
     /// status message must change while the action is running (for example, to report incremental progress).
     /// When <paramref name="showElapsedTime"/> is true, the elapsed time restarts each time the text changes.
     /// </remarks>
-    Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false);
+    Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false);
     Task<string> PromptForStringAsync(string promptText, Func<string, ValidationResult>? validator = null, bool isSecret = false, bool required = false, PromptBinding<string?>? binding = null, bool logResponse = true, CancellationToken cancellationToken = default);
     Task<string> PromptForFilePathAsync(string promptText, Func<string, ValidationResult>? validator = null, bool directory = false, bool required = false, PromptBinding<string?>? binding = null, bool retryOnValidationFailure = false, CancellationToken cancellationToken = default);
     public Task<bool> PromptConfirmAsync(string promptText, PromptBinding<bool>? binding = null, CancellationToken cancellationToken = default);
@@ -51,7 +54,7 @@ internal interface IInteractionService
     void DisplayPlainText(string text);
     void DisplayRawText(string text, ConsoleOutput? consoleOverride = null);
     void DisplayMarkdown(string markdown, ConsoleOutput? consoleOverride = null, int? maxWidth = null);
-    void DisplayMarkupLine(string markup);
+    void DisplayMarkupLine(string markup, bool expandEmoji = true);
     void DisplaySuccess(string message, bool allowMarkup = false);
     void DisplaySubtleMessage(string message, bool allowMarkup = false);
     void DisplayLines(IEnumerable<(OutputLineStream Stream, string Line)> lines);

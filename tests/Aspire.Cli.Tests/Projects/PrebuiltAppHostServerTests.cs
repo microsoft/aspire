@@ -2477,7 +2477,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
             new TestDotNetSdkInstaller(),
             packagingService ?? MockPackagingServiceFactory.Create(),
             executionContext,
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger.Instance);
     }
@@ -3307,7 +3307,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string channelSource = "https://pkgs.dev.azure.com/fake/v3/index.json";
         var noRestoreValues = new List<bool>();
-        var processOptions = new List<ProcessInvocationOptions>();
+        var processOptions = new List<DotNetCliOptions>();
         XDocument? generatedProject = null;
         XDocument? generatedPolicyOverlay = null;
         string? nugetConfigDiscoveryDirectory = null;
@@ -3502,7 +3502,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var credentialMarker = $"credential-marker-{Guid.NewGuid():N}";
         var channelSource = $"https://packages.example.invalid/v3/index.json?opaque={credentialMarker}";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
 
         await File.WriteAllTextAsync(
             Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
@@ -3581,7 +3581,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string credentialBearingSource = "https://user:secret@packages.example.com/v3/index.json";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -3642,7 +3642,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         const string credentialMarker = "credential-marker";
         const string sourceAlias = $"https://user:{credentialMarker}@packages.example.com";
         const string source = "https://packages.example.com/v3/index.json";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -4001,7 +4001,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         const string derivedResource =
             "https://feed.blob.core.windows.net/packages/v3-flatcontainer/package/index.json?sig=secret-sig";
         var buildCalled = false;
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -4064,7 +4064,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string referencedProjectSource = "https://packages.example.com/v3/index.json?token=child-secret";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -4341,7 +4341,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
             "packages");
         XDocument? generatedProject = null;
         XDocument? restoreOverlay = null;
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
 
         var closureFiles = new Dictionary<string, string>(StringComparer.Ordinal)
         {

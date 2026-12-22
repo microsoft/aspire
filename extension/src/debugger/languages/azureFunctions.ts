@@ -1,27 +1,39 @@
 import * as fs from 'fs';
 import http = require('http');
 import https = require('https');
+import * as os from 'os';
 import * as path from 'path';
 import * as net from 'node:net';
 import * as vscode from 'vscode';
 import { azureFunctionsExtensionId, csharpExtensionId } from '../../capabilities';
-import { AspireResourceExtendedDebugConfiguration, ExecutableLaunchConfiguration, isAzureFunctionsLaunchConfiguration, isAzureFunctionsNodeLaunchConfiguration } from '../../dcp/types';
+import { AspireResourceExtendedDebugConfiguration, AzureFunctionsExternalBuildLaunchConfiguration, ExecutableLaunchConfiguration, isAzureFunctionsLaunchConfiguration, isAzureFunctionsNodeLaunchConfiguration } from '../../dcp/types';
 import {
     azureFunctionsCmdDelayedExpansion,
     azureFunctionsCmdPercentArgument,
+    azureFunctionsExternalBuildEvaluationFailed,
     azureFunctionsHostStartupTimedOut,
+    azureFunctionsInvalidExternalBuildConfiguration,
     azureFunctionsInvalidProcessId,
+    azureFunctionsJsonOutputFileHeldByStoppedLaunch,
+    azureFunctionsJsonOutputFileInUse,
+    azureFunctionsJsonOutputFileUnresolvedLink,
     azureFunctionsNodeInspectorPortAllocationFailed,
+    azureFunctionsPowerShellShimArgument,
+    azureFunctionsSdkCombinedPortOption,
+    azureFunctionsSdkEndpointConflict,
     azureFunctionsTaskExitedBeforeStartup,
+    azureFunctionsTemporaryFolderCharacters,
+    azureFunctionsUnsupportedSdkInvocation,
     azureFunctionsUnsupportedTaskShell,
     azureFunctionsWorkerStartupTimedOut,
-    invalidLaunchConfiguration
+    invalidLaunchConfiguration,
+    prebuiltProjectOutputMissing
 } from '../../loc/strings';
 import { assertNoTerminalControlCharacters, quoteShellArg } from '../../utils/AspireTerminalProvider';
 import { quoteCmdArgument } from '../../utils/cmdShim';
 import { extensionLogOutputChannel } from '../../utils/logging';
 import { AlreadyStartedResourceDebugSession, ResourceDebuggerExtension } from '../debuggerExtensions';
-import { DotNetService } from './dotnet';
+import { DotNetService, getBuildEnvironmentSuppress, parseSdkSerializedArguments } from './dotnet';
 import { cleanupRun, registerRunCleanup } from '../runCleanupRegistry';
 
 const AF_EXTENSION_ID = azureFunctionsExtensionId;
@@ -42,6 +54,26 @@ const TEMP_DIRECTORY_CLEANUP_MAX_ATTEMPTS =
     TEMP_DIRECTORY_CLEANUP_TIMEOUT_MS / TEMP_DIRECTORY_CLEANUP_RETRY_DELAY_MS;
 
 type FuncHostTaskShell = 'cmd' | 'fish' | 'powershell' | 'posix';
+
+type FuncHostInvocation = {
+    command: string;
+};
+
+type FuncHostEndpointOptions = {
+    port?: number;
+    portSpecified: boolean;
+    // A single-dash option name longer than one letter, such as "-port", sets the port. Core Tools splits such a name
+    // into single-letter options, so the port can't be removed without dropping the others.
+    combinedPortOption: boolean;
+    useHttps: boolean;
+    useHttpsSpecified: boolean;
+    cert?: string;
+    certSpecified: boolean;
+    password?: string;
+    passwordSpecified: boolean;
+    invalid: boolean;
+    tokenIndexes: Set<number>;
+};
 
 type TerminalProfileConfiguration = {
     path?: string | string[];
@@ -71,8 +103,12 @@ type FuncRunState = {
     taskProcessId?: number;
     workerProcessId?: number;
     ownedTempDirectory?: string;
+    jsonOutputFileKey?: string;
     taskExitCode?: number;
     taskLaunchStarted: boolean;
+    // The promise that vscode.tasks.executeTask returns. It can still produce a task after the startup timeout ends the
+    // launch, so cleanup waits for it, rather than taskExecutionReady, to learn whether VS Code started a task.
+    taskLaunch?: Thenable<vscode.TaskExecution>;
     taskExecutionReadyResolved: boolean;
     taskExecutionReady: Promise<vscode.TaskExecution | undefined>;
     resolveTaskExecutionReady: (execution: vscode.TaskExecution | undefined) => void;
@@ -93,6 +129,154 @@ type FuncRunState = {
     stopRequested: boolean;
     disposed: boolean;
 };
+
+type JsonOutputFileClaim = {
+    owner: FuncRunState;
+    released: Promise<void>;
+    release: () => void;
+};
+
+// Why a launch couldn't claim a worker startup file: another launch that is running uses it, or the host of a stopped
+// launch that uses it didn't exit before this launch's startup deadline.
+type JsonOutputFileClaimResult = 'claimed' | 'in-use' | 'held-by-stopped-launch';
+
+// Worker startup files that launches read, keyed by canonical path, for --json-output-file values that come from the
+// SDK RunArguments, the launch profile, or the resource arguments. Core Tools appends to such a file from every host
+// that uses it, and the dotnet-worker-startup event identifies only the worker process, so a launch can't tell its
+// worker from one that another host writing to the same file starts, such as a replica's. A launch therefore holds the
+// file from the moment it reads the file's existing contents until VS Code reports that its Core Tools task exited,
+// even when that takes longer than the bounded shutdown wait of its cleanup, or when terminating the task fails.
+const jsonOutputFileClaims = new Map<string, JsonOutputFileClaim>();
+
+function getJsonOutputFileKey(jsonOutputFile: string): string {
+    const canonicalPath = getCanonicalJsonOutputFilePath(jsonOutputFile);
+    // Windows and macOS file systems are case-insensitive by default, so differently cased paths can name one file.
+    return process.platform === 'win32' || process.platform === 'darwin'
+        ? canonicalPath.toLowerCase()
+        : canonicalPath;
+}
+
+function getCanonicalJsonOutputFilePath(jsonOutputFile: string): string {
+    // Launches can reach one file through different paths, such as a symbolic link, a junction, or macOS's /tmp, which
+    // links to /private/tmp. Core Tools creates the file when it first writes to it, so resolve the file's directory
+    // while the file doesn't exist yet.
+    try {
+        return fs.realpathSync.native(jsonOutputFile);
+    } catch {
+        // A symbolic link that doesn't lead to an existing file, such as alias.json -> worker.json before worker.json
+        // exists, can't be keyed through its directory like a file that doesn't exist yet: Core Tools opens the file for
+        // appending through the link, which creates worker.json, and from then on the link resolves to worker.json's
+        // key. Launches that use the link and launches that use worker.json, or a restarted launch that uses the link
+        // again, would hold different keys for one file. Reject the link instead.
+        if (isSymbolicLink(jsonOutputFile)) {
+            throw new Error(azureFunctionsJsonOutputFileUnresolvedLink(jsonOutputFile));
+        }
+
+        try {
+            return path.join(fs.realpathSync.native(path.dirname(jsonOutputFile)), path.basename(jsonOutputFile));
+        } catch {
+            return jsonOutputFile;
+        }
+    }
+}
+
+function isSymbolicLink(filePath: string): boolean {
+    try {
+        return fs.lstatSync(filePath).isSymbolicLink();
+    } catch {
+        return false;
+    }
+}
+
+async function claimJsonOutputFile(state: FuncRunState, key: string, deadline: number): Promise<JsonOutputFileClaimResult> {
+    for (; ;) {
+        const holder = jsonOutputFileClaims.get(key);
+        if (!holder) {
+            let release!: () => void;
+            const released = new Promise<void>(resolve => release = resolve);
+            jsonOutputFileClaims.set(key, { owner: state, released, release });
+            state.jsonOutputFileKey = key;
+            return 'claimed';
+        }
+
+        // A holder that isn't stopping runs at the same time as this launch, so both hosts would write to the file.
+        if (!holder.owner.cleanup) {
+            return 'in-use';
+        }
+
+        // A stopping holder's host may still be starting, and it can append a worker startup event after this launch
+        // reads the file, which this launch would attribute to its own worker. DCP can start a replacement run, for
+        // example when a resource restarts, before the stopped host exits, so wait for that exit rather than fail.
+        if (!await waitForJsonOutputFileRelease(holder, deadline, state.startupAbortController.signal)) {
+            return 'held-by-stopped-launch';
+        }
+    }
+}
+
+function waitForJsonOutputFileRelease(claim: JsonOutputFileClaim, deadline: number, signal: AbortSignal): Promise<boolean> {
+    throwIfAborted(signal);
+
+    return new Promise<boolean>((resolve, reject) => {
+        let timeout: NodeJS.Timeout | undefined;
+        const abort = (): void => {
+            clearTimeout(timeout);
+            reject(signal.reason);
+        };
+        const finish = (released: boolean): void => {
+            clearTimeout(timeout);
+            signal.removeEventListener('abort', abort);
+            resolve(released);
+        };
+        timeout = setTimeout(() => finish(false), Math.max(0, deadline - Date.now()));
+        signal.addEventListener('abort', abort, { once: true });
+        void claim.released.then(() => finish(true));
+    });
+}
+
+function releaseJsonOutputFile(state: FuncRunState): void {
+    const key = state.jsonOutputFileKey;
+    if (key === undefined) {
+        return;
+    }
+
+    state.jsonOutputFileKey = undefined;
+    const claim = jsonOutputFileClaims.get(key);
+    if (claim?.owner === state) {
+        jsonOutputFileClaims.delete(key);
+        claim.release();
+    }
+
+    // Cleanup leaves the task-end listener to a claim that outlives it, so dispose of the listener once it's no longer needed.
+    if (state.disposed) {
+        state.taskEndSubscription?.dispose();
+        state.taskEndSubscription = undefined;
+    }
+}
+
+async function waitForFuncTaskToSettle(state: FuncRunState): Promise<void> {
+    if (state.taskLaunch) {
+        try {
+            await state.taskLaunch;
+        } catch {
+            // executeTask rejected, so VS Code didn't start a task.
+            return;
+        }
+    } else if (!state.taskExecution) {
+        // The launch failed before it asked VS Code to start its task.
+        return;
+    }
+
+    // Only the task-end listener resolves this, so cleanup keeps that listener while a claim waits for it.
+    await state.taskExited;
+}
+
+function releaseJsonOutputFileWhenTaskSettles(state: FuncRunState): void {
+    if (state.jsonOutputFileKey === undefined) {
+        return;
+    }
+
+    void waitForFuncTaskToSettle(state).then(() => releaseJsonOutputFile(state));
+}
 
 function createFuncRunState(runId: string): FuncRunState {
     let resolveTaskExecutionReady!: (execution: vscode.TaskExecution | undefined) => void;
@@ -205,8 +389,12 @@ function disposeFuncRunState(state: FuncRunState): void {
     }
     state.taskStartSubscription?.dispose();
     state.taskStartSubscription = undefined;
-    state.taskEndSubscription?.dispose();
-    state.taskEndSubscription = undefined;
+    // A claimed worker startup file is released only when this listener observes the task's exit, which can happen
+    // after cleanup ends. releaseJsonOutputFile disposes of the listener then.
+    if (state.jsonOutputFileKey === undefined) {
+        state.taskEndSubscription?.dispose();
+        state.taskEndSubscription = undefined;
+    }
 }
 
 function requestFuncTaskTermination(state: FuncRunState, taskExecution: vscode.TaskExecution): boolean {
@@ -265,6 +453,9 @@ async function terminateFuncTaskAndWaitForExit(state: FuncRunState): Promise<voi
 
 async function runFuncCleanup(state: FuncRunState): Promise<void> {
     state.startupAbortController.abort();
+    // A user-supplied worker startup file stays claimed until the task exits, even after the bounded shutdown wait below
+    // ends: a host that is still running can append a worker startup event to the file.
+    releaseJsonOutputFileWhenTaskSettles(state);
     await Promise.all([
         terminateFuncTaskAndWaitForExit(state),
         removeOwnedTempDirectory(state)
@@ -311,30 +502,256 @@ function getPickProcessTimeoutSeconds(): number {
         : DEFAULT_PICK_PROCESS_TIMEOUT_SECONDS;
 }
 
-function getFuncHostPort(args: string[]): number {
+function parseFuncHostEndpointOptions(args: string[]): FuncHostEndpointOptions {
+    // Core Tools parses "func host start" options with AccentedCommandLineParser, a fork of Fluent Command Line Parser:
+    // https://github.com/Azure/azure-functions-core-tools/blob/2478459731bc05141f360b0db26fdadc62c07937/eng/build/Packages.props#L20
+    // Options start with "--" or "-" ("/" doesn't start an option), and either prefix works with an option's short or
+    // long name. A value follows "=" or ":", or is the next argument that isn't an option. The first occurrence of an
+    // option wins. A name after a single dash that is longer than one letter is split into single-letter options that
+    // share the value. For example:
+    //   --port 7071   --p 7071   -p=7071   -p:7071   --useHttps false   --useHttps-
+    //   -port 7071    (sets -p, -o, -r, and -t to 7071)
+    const result: FuncHostEndpointOptions = {
+        portSpecified: false,
+        combinedPortOption: false,
+        useHttps: false,
+        useHttpsSpecified: false,
+        certSpecified: false,
+        passwordSpecified: false,
+        invalid: false,
+        tokenIndexes: new Set<number>()
+    };
+
     for (let index = 0; index < args.length; index++) {
         const argument = args[index];
-        if ((argument === '--port' || argument === '-p') && index + 1 < args.length) {
-            const port = Number(args[index + 1]);
-            if (Number.isInteger(port) && port > 0 && port <= 65_535) {
-                return port;
+        let port = parseOptionValue(args, index, argument, ['--port', '-p', '--p']);
+        if (!port) {
+            port = parseCombinedShortOptions(args, index, argument, 'p');
+            result.combinedPortOption ||= port !== undefined;
+        }
+        if (port) {
+            result.tokenIndexes.add(index);
+            if (port.consumedNext) {
+                result.tokenIndexes.add(index + 1);
+                index++;
             }
+            if (!result.portSpecified) {
+                result.portSpecified = true;
+                const value = parsePortValue(port.value);
+                if (value === undefined) {
+                    result.invalid = true;
+                } else {
+                    result.port = value;
+                }
+            }
+            continue;
         }
 
-        const match = /^(?:--port|-p)=(\d+)$/.exec(argument);
-        if (match) {
-            const port = Number(match[1]);
-            if (port > 0 && port <= 65_535) {
-                return port;
+        const useHttps = parseBooleanOption(args, index, argument, '--useHttps');
+        if (useHttps) {
+            result.tokenIndexes.add(index);
+            if (useHttps.consumedNext) {
+                result.tokenIndexes.add(index + 1);
+                index++;
+            }
+            if (!result.useHttpsSpecified) {
+                result.useHttpsSpecified = true;
+                if (useHttps.value === undefined) {
+                    result.invalid = true;
+                } else {
+                    result.useHttps = useHttps.value;
+                }
+            }
+            continue;
+        }
+
+        const cert = parseOptionValue(args, index, argument, ['--cert']);
+        if (cert) {
+            result.tokenIndexes.add(index);
+            if (cert.consumedNext) {
+                result.tokenIndexes.add(index + 1);
+                index++;
+            }
+            if (!result.certSpecified) {
+                result.certSpecified = true;
+                if (cert.value === undefined) {
+                    result.invalid = true;
+                } else {
+                    result.cert = cert.value;
+                }
+            }
+            continue;
+        }
+
+        const password = parseOptionValue(args, index, argument, ['--password']);
+        if (password) {
+            result.tokenIndexes.add(index);
+            if (password.consumedNext) {
+                result.tokenIndexes.add(index + 1);
+                index++;
+            }
+            if (!result.passwordSpecified) {
+                result.passwordSpecified = true;
+                if (password.value === undefined) {
+                    result.invalid = true;
+                } else {
+                    result.password = password.value;
+                }
             }
         }
     }
 
-    return FUNC_HOST_DEFAULT_PORT;
+    return result;
 }
 
-function createFuncTask(rawArgs: string[], quotedArgs: string[], buildOutputPath: string, env: Record<string, string>): vscode.Task {
-    const commandLine = ['func', 'host', 'start', ...quotedArgs].join(' ');
+function parseOptionValue(
+    args: string[],
+    index: number,
+    argument: string,
+    names: string[]
+): { value: string | undefined; consumedNext: boolean } | undefined {
+    for (const name of names) {
+        if (argument === name) {
+            const next = args[index + 1];
+            return {
+                value: next === undefined || isCommandLineOption(next) ? undefined : next,
+                consumedNext: next !== undefined && !isCommandLineOption(next)
+            };
+        }
+
+        if (argument.startsWith(`${name}=`) || argument.startsWith(`${name}:`)) {
+            return { value: argument.slice(name.length + 1), consumedNext: false };
+        }
+    }
+
+    return undefined;
+}
+
+function parseCombinedShortOptions(
+    args: string[],
+    index: number,
+    argument: string,
+    shortName: string
+): { value: string | undefined; consumedNext: boolean } | undefined {
+    // A single-dash argument whose name has more than one letter, such as "-port 7071" or "-tp=30", sets each of its
+    // letters as a short option with the same value.
+    const assignment = argument.search(/[=:]/);
+    const optionName = assignment < 0 ? argument : argument.slice(0, assignment);
+    if (optionName.length < 3 || !optionName.startsWith('-') || optionName.startsWith('--') || !optionName.includes(shortName)) {
+        return undefined;
+    }
+
+    if (assignment >= 0) {
+        return { value: argument.slice(assignment + 1), consumedNext: false };
+    }
+
+    const next = args[index + 1];
+    return {
+        value: next === undefined || isCommandLineOption(next) ? undefined : next,
+        consumedNext: next !== undefined && !isCommandLineOption(next)
+    };
+}
+
+function parseBooleanOption(
+    args: string[],
+    index: number,
+    argument: string,
+    name: string
+): { value: boolean | undefined; consumedNext: boolean } | undefined {
+    if (argument === `${name}+`) {
+        return { value: true, consumedNext: false };
+    }
+    if (argument === `${name}-`) {
+        return { value: false, consumedNext: false };
+    }
+
+    const parsed = parseOptionValue(args, index, argument, [name]);
+    if (!parsed) {
+        return undefined;
+    }
+
+    if (parsed.value === undefined) {
+        return { value: true, consumedNext: false };
+    }
+
+    return { value: parseBooleanValue(parsed.value), consumedNext: parsed.consumedNext };
+}
+
+function parseBooleanValue(value: string): boolean | undefined {
+    switch (value.toLowerCase()) {
+        case 'true':
+        case 'on':
+        case '1':
+            return true;
+        case 'false':
+        case 'off':
+        case '0':
+            return false;
+        default:
+            return undefined;
+    }
+}
+
+// Core Tools binds --port to an int with int.TryParse, which Fluent Command Line Parser's Int32 option parser calls:
+// https://github.com/fclp/fluent-command-line-parser/blob/db447adcc6b30a0e9fe778d894a54cdd89c7b8c5/FluentCommandLineParser/Internals/Parsing/OptionParsers/Int32CommandLineOptionParser.cs#L52
+// AzureFunctionsHostOptions.Parse uses int.TryParse too, so CLI launches accept the same values. With its default
+// NumberStyles.Integer, int.TryParse accepts ASCII digits with an optional leading sign, padded with optional white
+// space (U+0009-U+000D and U+0020). Number() also accepts forms that int.TryParse rejects, such as "1e3", "0x1BB",
+// "7071.0", and values padded with other Unicode white space.
+const PORT_VALUE_PATTERN = /^[\t\n\v\f\r ]*[+-]?[0-9]+[\t\n\v\f\r ]*$/;
+
+function parsePortValue(value: string | undefined): number | undefined {
+    if (value === undefined || !PORT_VALUE_PATTERN.test(value)) {
+        return undefined;
+    }
+
+    const port = Number(value);
+    return port > 0 && port <= 65_535 ? port : undefined;
+}
+
+function isCommandLineOption(value: string): boolean {
+    return value.startsWith('-');
+}
+
+function normalizeSdkFunctionsHostArguments(sdkArgs: string[], modelArgs: string[], launchProfilePort: number | undefined): string[] {
+    const sdk = parseFuncHostEndpointOptions(sdkArgs);
+    // The SDK's endpoint options are removed below, which would also drop the other options combined with the port.
+    if (sdk.combinedPortOption) {
+        throw new Error(azureFunctionsSdkCombinedPortOption);
+    }
+    if (sdk.invalid) {
+        throw new Error(azureFunctionsSdkEndpointConflict);
+    }
+
+    const model = parseFuncHostEndpointOptions(modelArgs);
+    if (launchProfilePort !== undefined && (model.invalid || model.port === undefined)) {
+        throw new Error(azureFunctionsSdkEndpointConflict);
+    }
+
+    if (sdk.tokenIndexes.size === 0) {
+        return sdkArgs;
+    }
+
+    // Replicated hosts listen on allocated target ports, not the profile's public
+    // port. Validate SDK settings against the declaration before removing them.
+    const expectedPort = launchProfilePort ?? model.port;
+    const conflicts =
+        (sdk.portSpecified && (model.port === undefined || sdk.port !== expectedPort)) ||
+        (sdk.useHttpsSpecified && sdk.useHttps !== model.useHttps) ||
+        (sdk.certSpecified && (!model.certSpecified || sdk.cert !== model.cert)) ||
+        (sdk.passwordSpecified && (!model.passwordSpecified || sdk.password !== model.password));
+    if (conflicts) {
+        throw new Error(azureFunctionsSdkEndpointConflict);
+    }
+
+    return sdkArgs.filter((_argument, index) => !sdk.tokenIndexes.has(index));
+}
+
+function getFuncHostPort(args: string[]): number {
+    return parseFuncHostEndpointOptions(args).port ?? FUNC_HOST_DEFAULT_PORT;
+}
+
+function createFuncTask(rawArgs: string[], commandLine: string, buildOutputPath: string, env: Record<string, string>): vscode.Task {
     return new vscode.Task(
         { type: 'func', command: 'host start', args: rawArgs },
         vscode.TaskScope.Workspace,
@@ -449,13 +866,17 @@ async function waitForFuncHostRunning(port: number, deadline: number, timeoutSec
 }
 
 function getJsonOutputFileArgument(args: string[]): string | undefined {
+    // Core Tools binds the first occurrence of the option, in any of these forms:
+    //   --json-output-file worker.json
+    //   --json-output-file=worker.json
+    //   --json-output-file:worker.json
     for (let index = 0; index < args.length; index++) {
         const argument = args[index];
         if (argument === '--json-output-file') {
             return args[index + 1];
         }
 
-        const match = /^--json-output-file=(.+)$/.exec(argument);
+        const match = /^--json-output-file[=:](.+)$/.exec(argument);
         if (match) {
             return match[1];
         }
@@ -465,20 +886,38 @@ function getJsonOutputFileArgument(args: string[]): string | undefined {
 }
 
 function ensureFlagEnabled(args: string[], flag: string): void {
+    // Core Tools binds the first occurrence of a flag, in any of these forms, and takes the arguments that follow it up
+    // to the next option as its values:
+    //   --flag   --flag true   --flag off   --flag=false   --flag:false   --flag+   --flag-
+    // Remove every occurrence together with its values, then insert the bare flag where the first one was, so the
+    // first occurrence Core Tools reads enables the flag.
     let firstMatch = -1;
-    for (let i = args.length - 1; i >= 0; i--) {
-        const argument = args[i];
-        if (argument === flag || argument.startsWith(`${flag}=`)) {
-            const value = args[i + 1]?.toLowerCase();
-            if (argument === flag && (value === 'true' || value === 'false')) {
-                args.splice(i + 1, 1);
-            }
-            firstMatch = i;
-            args.splice(i, 1);
+    for (let index = 0; index < args.length;) {
+        if (!isFlagOccurrence(args[index], flag)) {
+            index++;
+            continue;
+        }
+
+        let end = index + 1;
+        while (end < args.length && !isCommandLineOption(args[end])) {
+            end++;
+        }
+
+        args.splice(index, end - index);
+        if (firstMatch < 0) {
+            firstMatch = index;
         }
     }
 
     args.splice(firstMatch >= 0 ? firstMatch : args.length, 0, flag);
+}
+
+function isFlagOccurrence(argument: string, flag: string): boolean {
+    return argument === flag ||
+        argument === `${flag}+` ||
+        argument === `${flag}-` ||
+        argument.startsWith(`${flag}=`) ||
+        argument.startsWith(`${flag}:`);
 }
 
 function readJsonOutputFile(jsonOutputFile: string): string | undefined {
@@ -557,23 +996,129 @@ async function waitForWorkerProcessId(discovery: WorkerProcessIdDiscovery, deadl
     throw new Error(azureFunctionsWorkerStartupTimedOut(timeoutSeconds));
 }
 
-function quoteFuncHostArguments(args: string[] | undefined): string[] {
-    const funcHostArgs = args ?? [];
-    for (const argument of funcHostArgs) {
+function getFuncHostCommandLine(invocation: FuncHostInvocation, args: string[], temporaryFolder?: string): string {
+    const commandArgs = ['host', 'start', ...args];
+    for (const argument of [invocation.command, ...commandArgs]) {
         assertNoTerminalControlCharacters(argument);
     }
 
     // These characters have the same literal meaning in the supported task shells.
     // Avoid resolving the configured shell when no argument needs shell-specific quoting.
-    if (funcHostArgs.every(argument => /^[A-Za-z0-9_./:-]+$/.test(argument))) {
-        return funcHostArgs;
+    if ([invocation.command, ...commandArgs].every(argument => /^[A-Za-z0-9_./:-]+$/.test(argument))) {
+        return [invocation.command, ...commandArgs].join(' ');
     }
 
+    // cmd.exe can't carry "%" or "!" (see quoteFuncHostArgument). When they come from the OS temporary folder that
+    // holds the generated worker metadata file, name that folder instead of blaming arguments the user never supplied.
+    const temporaryFolderError = temporaryFolder !== undefined && /[%!]/.test(temporaryFolder)
+        ? azureFunctionsTemporaryFolderCharacters(temporaryFolder)
+        : undefined;
     const shell = getFuncHostTaskShell();
-    return funcHostArgs.map(argument => quoteFuncHostArgument(argument, shell));
+    if (shell === 'powershell') {
+        return getPowerShellFuncHostCommandLine(invocation.command, commandArgs, temporaryFolderError);
+    }
+
+    if (shell === 'cmd' && temporaryFolderError) {
+        throw new Error(temporaryFolderError);
+    }
+
+    return [invocation.command, ...commandArgs]
+        .map(argument => quoteFuncHostArgument(argument, shell))
+        .join(' ');
 }
 
-function quoteFuncHostArgument(argument: string, shell: FuncHostTaskShell): string {
+function quotePowerShellLiteral(value: string): string {
+    // PowerShell treats typographic apostrophes as string delimiters too.
+    return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
+}
+
+function getPowerShellFuncHostCommandLine(command: string, args: string[], shimArgumentError?: string): string {
+    // Tasks cross two independent boundaries: Windows' native -Command parsing and
+    // PowerShell's call to func. Legacy native passing drops empty strings and consumes
+    // quotes, whereas Standard passing requires the original strings. Resolve aliases
+    // before choosing so a func.cmd shim gets cmd/CRT quoting even in PowerShell 7.
+    // https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_parsing#passing-arguments-that-contain-quote-characters
+    // Inline quoted tokens suppress Unix wildcard/tilde expansion; splatting loses
+    // that protection even when the array was constructed from quoted literals.
+    const literalArgs = args.map(quotePowerShellLiteral).join(' ');
+    const legacyArgs = args.map(argument => quotePowerShellLiteral(quoteCmdArgument(argument))).join(' ');
+    // npm's func.ps1 forwards $args to Node, reintroducing Unix expansion. Bypass
+    // only its complete known token stream when Node is native; custom scripts
+    // and functions must continue receiving their original arguments.
+    // https://github.com/npm/cmd-shim/blob/main/lib/index.js
+    const npmShimSource = String.raw`$basedir=Split-Path $MyInvocation.MyCommand.Definition -Parent
+$exe=""
+if ($PSVersionTable.PSVersion -lt "6.0" -or $IsWindows) {
+  $exe=".exe"
+}
+$ret=0
+if (Test-Path "$basedir/node$exe") {
+  if ($MyInvocation.ExpectingInput) {
+    $input | & "$basedir/node$exe" "$basedir/node_modules/azure-functions-core-tools/lib/main.js" $args
+  } else {
+    & "$basedir/node$exe" "$basedir/node_modules/azure-functions-core-tools/lib/main.js" $args
+  }
+  $ret=$LASTEXITCODE
+} else {
+  if ($MyInvocation.ExpectingInput) {
+    $input | & "node$exe" "$basedir/node_modules/azure-functions-core-tools/lib/main.js" $args
+  } else {
+    & "node$exe" "$basedir/node_modules/azure-functions-core-tools/lib/main.js" $args
+  }
+  $ret=$LASTEXITCODE
+}
+exit $ret`.split('\n').map(quotePowerShellLiteral).join(' + [char]10 + ');
+    const script = [
+        '& {',
+        `$command = Get-Command ${quotePowerShellLiteral(command)} -ErrorAction Stop;`,
+        "while ($command.CommandType -eq 'Alias') { $command = $command.ResolvedCommand };",
+        String.raw`$shim = $command.CommandType -eq 'Application' -and $command.Path -match '\.(cmd|bat)$';`,
+        ...(args.some(argument => /[%!]/.test(argument))
+            ? [`if ($shim) { [Console]::Error.WriteLine(${quotePowerShellLiteral(shimArgumentError ?? azureFunctionsPowerShellShimArgument)}); exit 1 };`]
+            : []),
+        // This preference does not exist in Windows PowerShell 5.1 or early PowerShell 7.
+        '$passing = Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue;',
+        // A policy-blocked script has no ScriptBlock. Keep its normal invocation/error path.
+        "$npmShim = $command.CommandType -eq 'ExternalScript' -and [IO.Path]::GetFileName($command.Path) -eq 'func.ps1' -and $null -ne $command.ScriptBlock;",
+        'if ($npmShim) {',
+        'function Get-AspireShimTokens($text) { $tokens = $null; $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$null);',
+        "($tokens | Where-Object { $_.Kind -notin 'Comment', 'NewLine', 'EndOfInput' } | ForEach-Object { $_.Text }) -join [char]0 };",
+        `$npmShim = (Get-AspireShimTokens $command.ScriptBlock.ToString()) -ceq (Get-AspireShimTokens (${npmShimSource}));`,
+        '};',
+        "$native = $command.CommandType -eq 'Application';",
+        'if ($npmShim) {',
+        "$nodeName = if ($PSVersionTable.PSVersion -lt '6.0' -or $IsWindows) { 'node.exe' } else { 'node' };",
+        '$nodePath = Join-Path ([IO.Path]::GetDirectoryName($command.Path)) $nodeName;',
+        '$node = if (Test-Path -LiteralPath $nodePath) { Get-Command $nodePath -ErrorAction Stop } else { Get-Command $nodeName -ErrorAction Stop };',
+        "while ($node.CommandType -eq 'Alias') { $node = $node.ResolvedCommand };",
+        "$native = $node.CommandType -eq 'Application';",
+        '};',
+        // A batch shim needs an already-serialized cmd command line, including in Standard
+        // mode. Scope the preference to this invocation; never change the terminal profile.
+        "if ($shim) { $PSNativeCommandArgumentPassing = 'Legacy' };",
+        'if ($npmShim -and $native) {',
+        "$entryPoint = Join-Path ([IO.Path]::GetDirectoryName($command.Path)) 'node_modules/azure-functions-core-tools/lib/main.js';",
+        `if (!$passing -or $passing -eq 'Legacy') { & $node "$entryPoint" ${legacyArgs} } else { & $node "$entryPoint" ${literalArgs} }`,
+        "} elseif ($native -and ($shim -or !$passing -or $passing -eq 'Legacy')) {",
+        `& $command ${legacyArgs}`,
+        '} else {',
+        `& $command ${literalArgs}`,
+        '};',
+        // Even a following type test resets $?, hiding a custom script/function failure.
+        '$succeeded = $?;',
+        "if ($command.CommandType -eq 'Application' -or $npmShim) { exit $LASTEXITCODE };",
+        'if (!$succeeded) { exit 1 }',
+        '}',
+    ].join(' ');
+
+    // VS Code hands -Command to Windows with verbatim arguments. Preserve the script's
+    // double quotes through that outer boundary before PowerShell parses its literals.
+    return process.platform === 'win32'
+        ? script.replace(/(\\*)"/g, (_match: string, backslashes: string) => `${backslashes}${backslashes}\\"`)
+        : script;
+}
+
+function quoteFuncHostArgument(argument: string, shell: Exclude<FuncHostTaskShell, 'powershell'>): string {
     // Keep ordinary flags and paths unchanged so the Azure Functions extension can
     // still inspect exact flag values before it flattens the array for ShellExecution.
     const isShellSafe = shell === 'posix' || shell === 'fish'
@@ -606,7 +1151,38 @@ function quoteFuncHostArgument(argument: string, shell: FuncHostTaskShell): stri
         return `'${argument.replace(/[\\']/g, value => `\\${value}`)}'`;
     }
 
-    return quoteShellArg(argument, shell === 'powershell' ? 'win32' : 'linux');
+    return quoteShellArg(argument, 'linux');
+}
+
+function getSdkFunctionsHostInvocation(runCommand: string, runArguments: string): FuncHostInvocation & { args: string[] } {
+    const commandName = (command: string): string => path.win32.basename(path.posix.basename(command)).toLowerCase();
+    const isFuncCommand = (command: string): boolean => /^(?:func|func\.(?:exe|cmd|bat|ps1))$/.test(commandName(command));
+    let tokens = parseSdkSerializedArguments(runArguments);
+    let command = runCommand;
+    if (/^cmd(?:\.exe)?$/.test(commandName(runCommand))) {
+        // Microsoft.Azure.Functions.Worker.Sdk ComputeRunArguments emits:
+        //   Windows: RunCommand=cmd, RunArguments=/C func start <SDK RunArguments>
+        //   Unix:    RunCommand=func, RunArguments=start <SDK RunArguments>
+        // Only unwrap this transport wrapper, preserving the exact selected Core Tools
+        // command rather than replacing it with whichever `func` appears first on PATH.
+        if (tokens[0]?.toLowerCase() !== '/c' || !tokens[1] || !isFuncCommand(tokens[1])) {
+            throw new Error(azureFunctionsUnsupportedSdkInvocation);
+        }
+        command = tokens[1];
+        tokens = tokens.slice(2);
+    } else if (!isFuncCommand(runCommand)) {
+        throw new Error(azureFunctionsUnsupportedSdkInvocation);
+    }
+
+    const startIndex = tokens[0]?.toLowerCase() === 'host' ? 1 : 0;
+    if (tokens[startIndex]?.toLowerCase() !== 'start') {
+        throw new Error(azureFunctionsUnsupportedSdkInvocation);
+    }
+
+    return {
+        command,
+        args: tokens.slice(startIndex + 1)
+    };
 }
 
 function getFuncHostTaskShell(): FuncHostTaskShell {
@@ -870,34 +1446,73 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
     getSupportedFileTypes: () => ['.cs', '.csproj'],
     getProjectFile: (launchConfig) => {
         if (isAzureFunctionsLaunchConfiguration(launchConfig)) {
+            if (launchConfig.type === 'azure-functions-with-external-build.v1') {
+                validateFunctionsExternalBuildMetadata(launchConfig);
+            }
             return launchConfig.project_path;
         }
-        throw new Error(invalidLaunchConfiguration(JSON.stringify(launchConfig)));
+        throw new Error(invalidLaunchConfiguration('Azure Functions'));
     },
     createDebugSessionConfigurationCallback: async (launchConfig, args, env, launchOptions, debugConfiguration: AspireResourceExtendedDebugConfiguration): Promise<AlreadyStartedResourceDebugSession | void> => {
         if (!isAzureFunctionsLaunchConfiguration(launchConfig)) {
-            extensionLogOutputChannel.info(`The resource type was not azure-functions for ${JSON.stringify(launchConfig)}`);
-            throw new Error(invalidLaunchConfiguration(JSON.stringify(launchConfig)));
+            throw new Error(invalidLaunchConfiguration('Azure Functions'));
+        }
+        if (launchConfig.type === 'azure-functions-with-external-build.v1') {
+            validateFunctionsExternalBuildMetadata(launchConfig);
         }
 
         const rawArgs = [...(args ?? [])];
+        let funcHostInvocation: FuncHostInvocation = { command: 'func' };
         // Validate caller-provided arguments before building the project. The final
         // argument list is quoted again after generated Core Tools flags are appended.
-        quoteFuncHostArguments(rawArgs);
+        getFuncHostCommandLine(funcHostInvocation, rawArgs);
 
         const runId = debugConfiguration.runId;
         const projectPath = launchConfig.project_path;
-        const dotNetService = new DotNetService(launchOptions.debugSession);
-        // project_path from the hosting integration is currently a .csproj file path
-        // (resolved by AzureFunctionsProjectMetadata.ResolveProjectPath). If Aspire
-        // later supports non-.NET Functions resources, that launch config should carry
-        // an explicit language/build contract instead of reusing this .NET project path.
-        // Always build because path-based Functions resources do not have to be ProjectReferences
-        // of the AppHost, so an existing target can be stale even after the AppHost was rebuilt.
-        extensionLogOutputChannel.info(`Building Azure Functions project before starting func host: ${projectPath}`);
-        await dotNetService.buildDotNetProject(projectPath);
-        const targetPath = await dotNetService.getDotNetTargetPath(projectPath);
-        const buildOutputPath = path.dirname(targetPath);
+        const dotNetService = new DotNetService(launchOptions.debugSession, {
+            buildEnvironmentSuppress: getBuildEnvironmentSuppress(launchConfig),
+        });
+        let buildOutputPath: string;
+        if (launchConfig.type === 'azure-functions-with-external-build.v1') {
+            // This contract is emitted only after Aspire's coordinated build completes.
+            // Even forceBuild must not replace that build or evaluate with runtime-only env.
+            // ComputeRunArguments supplies both the host directory and SDK-only host options.
+            // Aspire leaves those SDK arguments to this launcher for external-build IDE runs.
+            let properties: Awaited<ReturnType<DotNetService['getDotNetProjectRunProperties']>>;
+            try {
+                properties = await dotNetService.getDotNetProjectRunProperties(
+                    projectPath,
+                    launchConfig.build_configuration,
+                    launchConfig.build_environment,
+                    launchConfig.build_working_directory);
+            } catch {
+                // MSBuild diagnostics can echo build properties, including secrets. Do not
+                // serialize the launch payload or propagate its raw evaluation error.
+                throw new Error(azureFunctionsExternalBuildEvaluationFailed(projectPath));
+            }
+            if (!isAbsoluteFunctionsPath(properties.targetPath) || !isAbsoluteFunctionsPath(properties.runWorkingDirectory)) {
+                throw new Error(azureFunctionsInvalidExternalBuildConfiguration);
+            }
+            const sdkInvocation = getSdkFunctionsHostInvocation(properties.runCommand, properties.runArguments);
+            funcHostInvocation = { command: sdkInvocation.command };
+            getFuncHostCommandLine(funcHostInvocation, sdkInvocation.args);
+            rawArgs.unshift(...normalizeSdkFunctionsHostArguments(sdkInvocation.args, rawArgs, launchConfig.launch_profile_port));
+            getFuncHostCommandLine(funcHostInvocation, rawArgs);
+            if (!fs.existsSync(properties.targetPath)) {
+                throw new Error(prebuiltProjectOutputMissing(projectPath, properties.targetPath));
+            }
+            buildOutputPath = properties.runWorkingDirectory;
+            if (!fs.existsSync(buildOutputPath)) {
+                throw new Error(prebuiltProjectOutputMissing(projectPath, buildOutputPath));
+            }
+        } else {
+            // Legacy hosting packages do not coordinate Functions builds. Always build,
+            // since path resources need not be AppHost ProjectReferences and may be stale.
+            extensionLogOutputChannel.info(`Building Azure Functions project before starting func host: ${projectPath}`);
+            await dotNetService.buildDotNetProject(projectPath);
+            const targetPath = await dotNetService.getDotNetTargetPath(projectPath);
+            buildOutputPath = path.dirname(targetPath);
+        }
         extensionLogOutputChannel.info(`Starting Azure Functions project with a registered func task: ${projectPath} (buildPath: ${buildOutputPath})`);
 
         // ShellExecution inherits the VS Code process environment. Only add the
@@ -910,21 +1525,50 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
         registerRunCleanup(runId, () => {
             void cleanupFuncRun(state);
         });
+        // Waiting for a stopping launch to release a shared worker startup file counts against the startup timeout.
+        const timeoutSeconds = getPickProcessTimeoutSeconds();
+        const startupDeadline = Date.now() + timeoutSeconds * 1_000;
         const jsonOutputFileArgument = getJsonOutputFileArgument(rawArgs);
         let workerProcessIdDiscovery: WorkerProcessIdDiscovery;
         let ownedJsonOutputFileArgument: string | undefined;
+        let temporaryFolder: string | undefined;
         if (jsonOutputFileArgument) {
             const jsonOutputFile = path.resolve(buildOutputPath, jsonOutputFileArgument);
+            let claim: JsonOutputFileClaimResult;
+            try {
+                claim = await claimJsonOutputFile(state, getJsonOutputFileKey(jsonOutputFile), startupDeadline);
+            } catch (error) {
+                cleanupRun(runId);
+                throw error;
+            }
+            if (claim !== 'claimed') {
+                cleanupRun(runId);
+                throw new Error(claim === 'in-use'
+                    ? azureFunctionsJsonOutputFileInUse(jsonOutputFile)
+                    : azureFunctionsJsonOutputFileHeldByStoppedLaunch(jsonOutputFile));
+            }
+
             workerProcessIdDiscovery = {
                 jsonOutputFile,
                 initialContents: readJsonOutputFile(jsonOutputFile) ?? ''
             };
         } else {
-            const tempDirectory = fs.mkdtempSync(path.join(buildOutputPath, 'aspire-functions-worker-'));
+            // Keep this directory out of the Functions script root (the build output). The Functions host restarts when a
+            // directory appears in or disappears from the script root, and the restarted host sends its function loads
+            // to the same .NET isolated worker again, which rejects them ("A function with the id ... already exists"),
+            // so every invocation fails until the host exits:
+            // https://github.com/Azure/azure-functions-host/issues/12272
+            // Replicas sharing one output directory, and cleanup that Windows delays while Core Tools still holds the
+            // file, would otherwise change the root's directories while another host is running.
+            const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'aspire-functions-worker-'));
             state.ownedTempDirectory = tempDirectory;
+            temporaryFolder = path.dirname(tempDirectory);
             const jsonOutputFile = path.join(tempDirectory, 'worker-startup.json');
             workerProcessIdDiscovery = { jsonOutputFile, initialContents: '' };
-            ownedJsonOutputFileArgument = path.relative(buildOutputPath, jsonOutputFile).split(path.sep).join('/');
+            // Core Tools accepts forward slashes on Windows too. They keep a typical temp path free of characters that
+            // need task-shell quoting. A temporary folder containing "%" or "!" can't be passed through cmd.exe at all;
+            // getFuncHostCommandLine reports the folder in that case.
+            ownedJsonOutputFileArgument = jsonOutputFile.split(path.sep).join('/');
         }
         if (launchOptions.debug) {
             ensureFlagEnabled(rawArgs, '--dotnet-isolated-debug');
@@ -934,15 +1578,15 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
             rawArgs.push('--json-output-file', ownedJsonOutputFileArgument);
         }
 
-        let quotedArgs: string[];
+        let commandLine: string;
         try {
-            quotedArgs = quoteFuncHostArguments(rawArgs);
+            commandLine = getFuncHostCommandLine(funcHostInvocation, rawArgs, temporaryFolder);
         } catch (error) {
             cleanupRun(runId);
             throw error;
         }
 
-        state.task = createFuncTask(rawArgs, quotedArgs, buildOutputPath, dcpEnv);
+        state.task = createFuncTask(rawArgs, commandLine, buildOutputPath, dcpEnv);
         let completeSession: ((exitCode: number) => void) | undefined;
         let completed = false;
         const complete = (exitCode: number): void => {
@@ -985,7 +1629,11 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
             state.taskExitCode = event.exitCode ?? 0;
             state.startupAbortController.abort(createTaskExitError(state.taskExitCode));
             state.resolveTaskExited(state.taskExitCode);
-            cleanupRun(runId);
+            // The listener outlives cleanup while a claimed worker startup file waits for this exit, and nothing is left
+            // to clean up then.
+            if (!state.cleanup) {
+                cleanupRun(runId);
+            }
             if (!launchOptions.debug && completeSession && !state.stopRequested) {
                 let normalizedExitCode = state.taskExitCode;
                 // Exit code 143 is SIGTERM on macOS and Linux, matching the normal
@@ -998,12 +1646,10 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
         });
 
         try {
-            const timeoutSeconds = getPickProcessTimeoutSeconds();
-            const startupDeadline = Date.now() + timeoutSeconds * 1_000;
             const startupTimedOut = new Promise<never>((_, reject) => {
                 state.startupTimeout = setTimeout(() => reject(new Error(launchOptions.debug
                     ? azureFunctionsWorkerStartupTimedOut(timeoutSeconds)
-                    : azureFunctionsHostStartupTimedOut(timeoutSeconds, getFuncHostPort(rawArgs)))), timeoutSeconds * 1_000);
+                    : azureFunctionsHostStartupTimedOut(timeoutSeconds, getFuncHostPort(rawArgs)))), Math.max(0, startupDeadline - Date.now()));
             });
             state.taskLaunchStarted = true;
             try {
@@ -1014,6 +1660,7 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
                     }
                     return execution;
                 });
+                state.taskLaunch = taskExecution;
                 await Promise.race([taskExecution, startupTimedOut]);
             } catch (error) {
                 completeTaskExecutionDiscovery(state);
@@ -1108,3 +1755,35 @@ export const azureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
         }
     }
 };
+
+export const externalBuildAzureFunctionsDebuggerExtension: ResourceDebuggerExtension = {
+    ...azureFunctionsDebuggerExtension,
+    resourceType: 'azure-functions-with-external-build.v1',
+    getSupportedFileTypes: () => ['.csproj', '.fsproj', '.vbproj']
+};
+
+function isAbsoluteFunctionsPath(value: unknown): value is string {
+    return typeof value === 'string' && value.trim().length > 0 && !value.includes('\0') && path.isAbsolute(value);
+}
+
+function validateFunctionsExternalBuildMetadata(configuration: AzureFunctionsExternalBuildLaunchConfiguration): void {
+    const environment = configuration.build_environment;
+    if (configuration.suppress_build !== true ||
+        !isAbsoluteFunctionsPath(configuration.project_path) ||
+        !isAbsoluteFunctionsPath(configuration.build_working_directory) ||
+        (configuration.launch_profile_port !== undefined &&
+            (!Number.isInteger(configuration.launch_profile_port) ||
+                configuration.launch_profile_port <= 0 || configuration.launch_profile_port > 65535)) ||
+        (configuration.mode !== undefined && configuration.mode !== 'Debug' && configuration.mode !== 'NoDebug') ||
+        (configuration.build_configuration !== undefined &&
+            (typeof configuration.build_configuration !== 'string' ||
+                configuration.build_configuration.trim().length === 0 ||
+                /[\0\r\n]/.test(configuration.build_configuration))) ||
+        (environment !== undefined &&
+            (!environment || typeof environment !== 'object' || Array.isArray(environment) ||
+                Object.entries(environment).some(([name, value]) =>
+                    name.trim().length === 0 || /[=\0]/.test(name) ||
+                    typeof value !== 'string' || value.includes('\0'))))) {
+        throw new Error(azureFunctionsInvalidExternalBuildConfiguration);
+    }
+}

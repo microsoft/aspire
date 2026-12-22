@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="AppHostSdkNotFoundFormat">
         <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
-        <target state="new">No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</target>
+        <target state="translated">在通道“{0}”中未找到符合条件的 Aspire.AppHost.Sdk 版本。检查所选通道，以及此 AppHost 的 NuGet 源和包源映射。</target>
         <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
       </trans-unit>
       <trans-unit id="AppHostSdkSearchIncompleteFormat">
         <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
-        <target state="new">The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</target>
+        <target state="translated">在通道“{0}”中对 Aspire.AppHost.Sdk 的搜索未完成。检查 AppHost 的 NuGet 源和凭据，然后重试 'aspire update'。</target>
         <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
@@ -82,14 +82,19 @@
         <target state="translated">正在检查更新...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
+      </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
+        <target state="translated">从 {1} 通道 '{0}' 下载 Aspire CLI 文件的操作在完成之前中断。未更改已安装的 CLI。请检查网络连接，然后重试 '{2}'。</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CliDownloadTimedOutFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
+        <target state="translated">从 {1} 通道 '{0}' 下载 Aspire CLI 文件在 {2} 秒后超时。未更改已安装的 CLI。请检查网络连接，然后重试 '{3}'。</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
@@ -141,6 +146,16 @@
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
         <target state="translated">若要在 Aspire CLI 作为 .NET 工具安装时对其进行更新，请运行:</target>
         <note />
+      </trans-unit>
+      <trans-unit id="DownloadSizesFormat">
+        <source>{0} / {1}</source>
+        <target state="new">{0} / {1}</target>
+        <note>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</note>
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
+        <note>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
         <source>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</source>
@@ -301,7 +316,7 @@
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <target state="translated">无法在通道“{1}”中找到工具清单“{0}”的符合条件的 Aspire.Cli 版本。请检查该通道的包源是否可访问并包含 Aspire.Cli。清单未更改。</target>
         <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
@@ -424,6 +439,11 @@
         <target state="translated">存储库 Aspire CLI 引用已更新。未替换正在运行的 CLI。</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
+      </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
         <target state="translated">在存储库中运行 '{0}' 以使用更新后的 .NET 工具。确保其 NuGet 配置包括所选通道的源。</target>
@@ -528,6 +548,11 @@
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
         <target state="translated">使用 Aspire 配置中的通道“{0}”。传递 --channel 以进行替代。</target>
         <note>{0} = configured channel name.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

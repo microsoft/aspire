@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="AppHostSdkNotFoundFormat">
         <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
-        <target state="new">No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</target>
+        <target state="translated">Nenhuma versão qualificada do Aspire.AppHost.Sdk foi encontrada no canal '{0}'. Verifique o canal selecionado, as fontes do NuGet e os mapeamentos de origem de pacotes deste AppHost.</target>
         <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
       </trans-unit>
       <trans-unit id="AppHostSdkSearchIncompleteFormat">
         <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
-        <target state="new">The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</target>
+        <target state="translated">A pesquisa por Aspire.AppHost.Sdk no canal '{0}' estava incompleta. Verifique as fontes e as credenciais do NuGet do AppHost e tente executar 'aspire update' novamente.</target>
         <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
@@ -82,14 +82,19 @@
         <target state="translated">Verificando atualizações...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
+      </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
+        <target state="translated">O download do arquivo CLI do Aspire '{0}' do canal {1} foi interrompido antes de ser concluído. A CLI instalada não foi alterada. Verifique sua conexão de rede e tente '{2}' novamente.</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CliDownloadTimedOutFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
+        <target state="translated">O download do arquivo CLI do Aspire '{0}' do canal {1} atingiu o tempo limite após {2} segundos. A CLI instalada não foi alterada. Verifique sua conexão de rede e tente '{3}' novamente.</target>
         <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
@@ -141,6 +146,16 @@
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
         <target state="translated">Para atualizar a CLI do Aspire quando instalada como uma ferramenta do .NET, execute:</target>
         <note />
+      </trans-unit>
+      <trans-unit id="DownloadSizesFormat">
+        <source>{0} / {1}</source>
+        <target state="new">{0} / {1}</target>
+        <note>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</note>
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
+        <note>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
         <source>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</source>
@@ -301,7 +316,7 @@
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
+        <target state="translated">Não foi possível encontrar uma versão qualificada do Aspire.Cli para o manifesto de ferramentas '{0}' no canal '{1}'. Verifique se a origem de pacotes do canal está acessível e contém o Aspire.Cli. O manifesto não foi alterado.</target>
         <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
@@ -424,6 +439,11 @@
         <target state="translated">Referências à CLI do Aspire no repositório atualizadas. A CLI em execução não foi substituída.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
+      </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
         <target state="translated">Execute '{0}' no repositório para usar a ferramenta .NET atualizada. Verifique se a configuração do NuGet inclui o feed do canal selecionado.</target>
@@ -528,6 +548,11 @@
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
         <target state="translated">Usando '{0}' de canal da configuração Aspire. Passe --channel para substituir.</target>
         <note>{0} = configured channel name.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

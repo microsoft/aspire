@@ -77,6 +77,16 @@
         <target state="translated">AppHost를 컴파일하는 중</target>
         <note />
       </trans-unit>
+      <trans-unit id="ConfirmationNoKey">
+        <source>n</source>
+        <target state="new">n</target>
+        <note>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</note>
+      </trans-unit>
+      <trans-unit id="ConfirmationYesKey">
+        <source>y</source>
+        <target state="new">y</target>
+        <note>Exactly one letter that the user types for yes in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the no key, even ignoring case. Do not use N. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep Y. English y and n are always accepted too.</note>
+      </trans-unit>
       <trans-unit id="CreatedSettingsFile">
         <source>Created settings file at {0}.</source>
         <target state="translated">{0}에 설정 파일을 만들었습니다.</target>
@@ -144,12 +154,12 @@
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
         <source>For more information, see: {0}</source>
-        <target state="new">For more information, see: {0}</target>
+        <target state="translated">자세한 내용은 다음을 참조하세요. {0}</target>
         <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
         <source>A new version of Aspire is available: {0}</source>
-        <target state="new">A new version of Aspire is available: {0}</target>
+        <target state="translated">Aspire의 새 버전을 사용할 수 있습니다. {0}</target>
         <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
@@ -338,7 +348,7 @@ Use {1} or rerun in an interactive terminal with ANSI support.</source>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
         <source>To update, run: {0}</source>
-        <target state="new">To update, run: {0}</target>
+        <target state="translated">업데이트하려면 다음을 실행하세요. {0}</target>
         <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">

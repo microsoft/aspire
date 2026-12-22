@@ -111,11 +111,13 @@ internal sealed class TestInteractionService : IInteractionService
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public bool SupportsStyledStatus { get; init; }
+
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         AddDynamicStatusText(initialStatusText);
 
-        return action(AddDynamicStatusText);
+        return action((text, _) => AddDynamicStatusText(text), SupportsStyledStatus);
 
         void AddDynamicStatusText(string text)
         {
@@ -407,7 +409,7 @@ internal sealed class TestInteractionService : IInteractionService
     {
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
     }
 

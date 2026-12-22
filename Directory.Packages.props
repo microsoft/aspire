@@ -10,6 +10,7 @@
     <MicrosoftFluentUIAspNetCoreComponentsIsPreview>false</MicrosoftFluentUIAspNetCoreComponentsIsPreview>
     <!-- The Npgsql version used when using Npgsql EF Core on net10. Historically, the major versions need to match between Npgsql and EF Core. -->
     <Npgsql10Version>10.0.4</Npgsql10Version>
+    <MicrosoftIdentityModelVersion>8.25.0</MicrosoftIdentityModelVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Azure SDK for .NET dependencies -->
@@ -189,6 +190,7 @@
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <!-- test dependencies shared with playground -->
     <PackageVersion Include="xunit.v3.assert" Version="$(XunitV3Version)" />
+    <PackageVersion Include="xunit.v3" Version="$(XunitV3Version)" />
     <!-- playground apps dependencies -->
     <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Persistence.AzureStorage" Version="10.4.2" />
@@ -219,6 +221,18 @@
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <!-- https://github.com/Azure/azure-cosmos-dotnet-v3/pull/3313 -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <!-- Microsoft.IdentityModel.* flows transitively from SqlClient, Kusto.Data, Azure.StackExchangeRedis,
+         JwtBearer/OpenIdConnect and Microsoft.Identity.Web at versions flagged by MVS-2026-9pq5-33g3 and
+         MVS-2026-qm52-8mhj. Pin the whole family to one version because mixing versions across these
+         packages can fail at runtime with MissingMethodException. -->
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Logging" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.LoggingExtensions" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Validators" Version="$(MicrosoftIdentityModelVersion)" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="$(MicrosoftIdentityModelVersion)" />
   </ItemGroup>
 
   <!-- dotnet/extensions and framework package versions are maintained manually in eng/Versions.props.

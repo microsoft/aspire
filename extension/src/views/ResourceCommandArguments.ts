@@ -31,6 +31,9 @@ export type ResourceCommandArgumentLoader = (values: readonly ResourceCommandArg
 
 interface ResourceCommandChoiceItem extends vscode.QuickPickItem {
     value: string;
+    // Marks the row that submits the typed text. Options put their raw value in `description`, so the
+    // translated custom-value description can't identify this row.
+    isCustom?: boolean;
 }
 
 interface SecretWarningItem extends vscode.QuickPickItem {
@@ -398,7 +401,7 @@ async function promptForChoiceArgument(title: string, input: ResourceCommandArgu
         quickPick.onDidChangeValue(value => {
             if (input.allowCustomChoice) {
                 quickPick.items = createChoiceItems(input, value);
-                if (quickPick.items.length > 0 && quickPick.items[0].description === resourceCommandCustomChoiceDescription) {
+                if (quickPick.items.length > 0 && quickPick.items[0].isCustom) {
                     quickPick.activeItems = [quickPick.items[0]];
                 }
             }
@@ -444,6 +447,7 @@ function createChoiceItems(input: ResourceCommandArgumentInputJson, customValue:
             label: resourceCommandCustomChoice(trimmedCustomValue),
             description: resourceCommandCustomChoiceDescription,
             value: trimmedCustomValue,
+            isCustom: true,
         },
         ...optionItems,
     ];
