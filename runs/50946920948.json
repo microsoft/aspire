@@ -1,0 +1,63 @@
+{
+  "run_id": 50946920948,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50946920948",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-22T02:45:01Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23377,
+    "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout",
+    "author": "radical",
+    "state": "closed",
+    "head_branch": "cif/23352",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23377",
+    "merged_at": "2026-12-22T01:41:11Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "64749558dd0b84ffcc22eec1fcdff9cce1ffbda4",
+    "failed_sha": "d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "message": "[automated] Give Kusto emulator tests more time for a slow cold image pull (#23337) Fixes #23333 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. The Kusto emulator tests now get an 8 minute budget on CI instead of the shared 6 minute budget, so a slow cold pull of the ~1.2 GB kustainer image no longer times out the first test. Local runs keep the existing budget, and the CI budget stays under the 10 minute test hang timeout. This is a mitigation for an occasio",
+        "html_url": "https://github.com/microsoft/aspire/commit/fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "pull_request": {
+          "number": 23337,
+          "title": "[automated] Give Kusto emulator tests more time for a slow cold image pull",
+          "url": "https://github.com/microsoft/aspire/pull/23337",
+          "merged_at": "2026-12-22T01:16:39Z"
+        }
+      },
+      {
+        "sha": "d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "message": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout (#23377) Fixes #23352 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description In the [Ubuntu CLI tests](https://github.com/microsoft/aspire/actions/runs/50132468729), `PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses` intermittently failed with `System.TimeoutException` after 30 seconds while waiting for the watcher to stop. The test signaled shutdown through a cancellation ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "pull_request": {
+          "number": 23377,
+          "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout",
+          "url": "https://github.com/microsoft/aspire/pull/23377",
+          "merged_at": "2026-12-22T01:41:11Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 157278815897,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50946920948/job/157278815897",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted-runner-loss annotation; tests step never completed and no test failures were observed",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
