@@ -760,10 +760,13 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         var result = RunDotNet(
             appHostDirectory,
-            "build --disable-build-servers -warnaserror",
+            // Only promote ASPIRE009. A blanket -warnaserror also promotes NuGet audit warnings such as NU1903 for the
+            // transitive YamlDotNet 16.3.0 dependency, which fails restore before the bundle setup target can run.
+            "build --disable-build-servers -warnaserror:ASPIRE009",
             timeoutMilliseconds: 180_000,
             new Dictionary<string, string> { ["ASPIRE_HOME"] = aspireHome });
 
+        outputHelper.WriteLine(result.Output);
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("ASPIRE009", result.Output);
         Assert.Contains("failed with exit code 42", result.Output);
