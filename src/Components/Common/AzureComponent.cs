@@ -7,6 +7,7 @@ using Azure.Core.Extensions;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
@@ -72,6 +73,7 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
 
         configureSettings?.Invoke(settings);
 
+        ServiceDescriptor? placeholder = null;
         if (!string.IsNullOrEmpty(serviceKey))
         {
             // When named client registration is used (.WithName), Microsoft.Extensions.Azure
@@ -80,8 +82,11 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
             // "Unable to find client registration with type 'SecretClient' and name 'Default'."
             // It's not desired, as Microsoft.Extensions.DependencyInjection keyed services
             // factory methods just return null in such cases.
-            // To align the behavior across the Components, a null factory is registered up-front.
-            builder.Services.AddSingleton<TClient>(static _ => null!);
+            // Microsoft.Extensions.Azure skips that factory if the client type is already registered, so register
+            // a placeholder and remove it once the named client is added. It must not stay registered, because it
+            // would replace or block a real non-keyed client.
+            placeholder = ServiceDescriptor.Singleton<TClient>(static _ => null!);
+            builder.Services.TryAdd(placeholder);
         }
 
         builder.Services.AddAzureClients(azureFactoryBuilder =>
@@ -108,6 +113,12 @@ internal abstract class AzureComponent<TSettings, TClient, TClientOptions>
                     static (serviceProvider, serviceKey) => serviceProvider.GetRequiredService<IAzureClientFactory<TClient>>().CreateClient((string)serviceKey!));
             }
         });
+
+        if (placeholder is not null)
+        {
+            // Does nothing if the placeholder wasn't added because there already was a non-keyed client.
+            builder.Services.Remove(placeholder);
+        }
 
         if (GetHealthCheckEnabled(settings))
         {
