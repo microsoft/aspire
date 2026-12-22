@@ -1,0 +1,285 @@
+{
+  "run_id": 51143353966,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51143353966",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-22T20:10:32Z",
+  "verdict": "main-repository-breakage",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23320,
+    "title": "Keep copied OpenCode skills when settings override the Aspire catalog",
+    "author": "gabisonia",
+    "state": "closed",
+    "head_branch": "fix/22830-opencode-skill-precedence",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23320",
+    "merged_at": "2026-12-22T19:01:16Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "64749558dd0b84ffcc22eec1fcdff9cce1ffbda4",
+    "failed_sha": "a1b61fa62cea1ae3927cc6e38589f60d467a413d",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "message": "[automated] Give Kusto emulator tests more time for a slow cold image pull (#23337) Fixes #23333 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. The Kusto emulator tests now get an 8 minute budget on CI instead of the shared 6 minute budget, so a slow cold pull of the ~1.2 GB kustainer image no longer times out the first test. Local runs keep the existing budget, and the CI budget stays under the 10 minute test hang timeout. This is a mitigation for an occasio",
+        "html_url": "https://github.com/microsoft/aspire/commit/fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "pull_request": {
+          "number": 23337,
+          "title": "[automated] Give Kusto emulator tests more time for a slow cold image pull",
+          "url": "https://github.com/microsoft/aspire/pull/23337",
+          "merged_at": "2026-12-22T01:16:39Z"
+        }
+      },
+      {
+        "sha": "d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "message": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout (#23377) Fixes #23352 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description In the [Ubuntu CLI tests](https://github.com/microsoft/aspire/actions/runs/50132468729), `PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses` intermittently failed with `System.TimeoutException` after 30 seconds while waiting for the watcher to stop. The test signaled shutdown through a cancellation ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "pull_request": {
+          "number": 23377,
+          "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout",
+          "url": "https://github.com/microsoft/aspire/pull/23377",
+          "merged_at": "2026-12-22T01:41:11Z"
+        }
+      },
+      {
+        "sha": "41607c5acdeff7407214195fbd33084af47ede92",
+        "message": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer (#23448) ## Description Unquarantines `Aspire.Cli.Tests.Backchannel.BackchannelJsonSerializerContextTests.RpcCancellationReachesServer` (#20666). #21430 fixed the timeout on 4 November by signalling from the server method itself instead of from a token callback that could be unregistered before it ran. The issue is closed, but the test was still quarantined. It meets the [21-day policy](https://github.com/microsoft/a",
+        "html_url": "https://github.com/microsoft/aspire/commit/41607c5acdeff7407214195fbd33084af47ede92",
+        "pull_request": {
+          "number": 23448,
+          "title": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer",
+          "url": "https://github.com/microsoft/aspire/pull/23448",
+          "merged_at": "2026-12-22T02:01:17Z"
+        }
+      },
+      {
+        "sha": "2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "message": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly (#23453) ## Description Unquarantines `Aspire.Acquisition.Tests.Scripts.PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly` (#18732). It failed with \"Text file busy\" when the mock `gh` script was started right after being written, while another test class was starting a process at the same moment. #21448 fixed how that script is written. (#22766, which the issue's closing comment names, fixed a separate `Aspire.Cli.Tests",
+        "html_url": "https://github.com/microsoft/aspire/commit/2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "pull_request": {
+          "number": 23453,
+          "title": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly",
+          "url": "https://github.com/microsoft/aspire/pull/23453",
+          "merged_at": "2026-12-22T02:03:37Z"
+        }
+      },
+      {
+        "sha": "f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "message": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground (#23449) ## Description Removes `OTEL_DOTNET_EXPERIMENTAL_METRICS_EMIT_OVERFLOW_ATTRIBUTE` from the Stress playground's `stress-apiservice` resource, along with the TODO that said to remove it once the OpenTelemetry libraries were updated. The variable no longer does anything: OpenTelemetry .NET 1.10.0 made the overflow attribute always on and [removed the variable](https://github.com/open-telemetry/opentelemetry-dotne",
+        "html_url": "https://github.com/microsoft/aspire/commit/f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "pull_request": {
+          "number": 23449,
+          "title": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground",
+          "url": "https://github.com/microsoft/aspire/pull/23449",
+          "merged_at": "2026-12-22T02:06:37Z"
+        }
+      },
+      {
+        "sha": "354f9bd456ae0b980c882790c352c063a28ced0c",
+        "message": "Load structured logs once when marking errors as viewed (#23451) ## Description Opening the Structured logs page while there are unread errors loads its data more than once. `StructuredLogs.GetData` loads the rows and then calls `MarkViewedErrorLogs`. If that clears any unread errors, the repository notifies every log subscription, including the page's own. The page then clears its data and loads and renders the same rows again. With several resources selected, errors are marked as viewed once p",
+        "html_url": "https://github.com/microsoft/aspire/commit/354f9bd456ae0b980c882790c352c063a28ced0c",
+        "pull_request": {
+          "number": 23451,
+          "title": "Load structured logs once when marking errors as viewed",
+          "url": "https://github.com/microsoft/aspire/pull/23451",
+          "merged_at": "2026-12-22T02:36:05Z"
+        }
+      },
+      {
+        "sha": "8c23889bc668af3e191255778172a466389470db",
+        "message": "fix(webpubsub): use the existing hub name in connection values (#23058) ## Description Fixes #23055 When a Web PubSub hub is marked existing under a different name (`PublishAsExisting` / `RunAsExisting`), the generated Bicep references the existing hub, but the connection string (`Hub=...`) and the `HubName` connection property still used `AzureWebPubSubHubResource.HubName`. Referencing apps therefore connected to the wrong hub. Both values now come from the name on `ExistingAzureResourceAnnotat",
+        "html_url": "https://github.com/microsoft/aspire/commit/8c23889bc668af3e191255778172a466389470db",
+        "pull_request": {
+          "number": 23058,
+          "title": "fix(webpubsub): use the existing hub name in connection values",
+          "url": "https://github.com/microsoft/aspire/pull/23058",
+          "merged_at": "2026-12-22T18:10:00Z"
+        }
+      },
+      {
+        "sha": "7db6c5e3f34c22f700cc2f371d88692b4ce5fb47",
+        "message": "Support YARP configuration on .NET project resources (#23062) ## Description Applications that combine YARP with authentication or other ASP.NET Core features can now configure proxy routes and clusters from their Aspire AppHost. The new `WithYarp` API configures the project that runs the proxy and uses the same route and cluster builder as `AddYarp().WithConfiguration(...)`. Repeated calls on the same resource append routes to its `ReverseProxy` configuration. Fixes #23057 ### User-facing usage",
+        "html_url": "https://github.com/microsoft/aspire/commit/7db6c5e3f34c22f700cc2f371d88692b4ce5fb47",
+        "pull_request": {
+          "number": 23062,
+          "title": "Support YARP configuration on .NET project resources",
+          "url": "https://github.com/microsoft/aspire/pull/23062",
+          "merged_at": "2026-12-22T18:12:32Z"
+        }
+      },
+      {
+        "sha": "2ad96eedf4812cee424399b173723e83a2fe8f6e",
+        "message": "fix(deployment): support unattended cache clearing (#23128) ## Description Fixes #22357 Adds a supported explicit consent path for clearing deployment state during unattended deploys. `aspire deploy --clear-cache --non-interactive` now preserves existing state and reports actionable `--yes` guidance, while `aspire deploy --clear-cache --yes --non-interactive` clears the state without prompting. The change also: - Adds the typed `--yes`/`-y` deploy option in `src/Aspire.Cli/Commands/DeployCommand",
+        "html_url": "https://github.com/microsoft/aspire/commit/2ad96eedf4812cee424399b173723e83a2fe8f6e",
+        "pull_request": {
+          "number": 23128,
+          "title": "fix(deployment): support unattended cache clearing",
+          "url": "https://github.com/microsoft/aspire/pull/23128",
+          "merged_at": "2026-12-22T18:15:55Z"
+        }
+      },
+      {
+        "sha": "79db9b5ce487282faabe77cf766b24d470a51f35",
+        "message": "Verify Web PubSub callback delivery in Azure deployment tests (#23064) ## Description The Azure Web PubSub deployment tests now verify event delivery on both Azure Container Apps and App Service. The callback app uses its managed identity to open a WebSocket to the deployed hub. The probe completes only after the webhook receives the matching `connected` CloudEvent at the configured callback URL. The existing hub URL and app readiness checks still run first. The generated callback app uses `Azur",
+        "html_url": "https://github.com/microsoft/aspire/commit/79db9b5ce487282faabe77cf766b24d470a51f35",
+        "pull_request": {
+          "number": 23064,
+          "title": "Verify Web PubSub callback delivery in Azure deployment tests",
+          "url": "https://github.com/microsoft/aspire/pull/23064",
+          "merged_at": "2026-12-22T18:17:51Z"
+        }
+      },
+      {
+        "sha": "5bfb6369cbdcaa1a1ab73a862237afd4c38bffd6",
+        "message": "Serialize only the configured Kubernetes lifecycle handler type (#23134) ## Description Refs #22545 Setting a single lifecycle handler, such as `PreStop = new() { Sleep = new() { Seconds = 5 } }`, also publishes `exec: {}`, `httpGet: {}` and a `tcpSocket` with port 0. The API server rejects that manifest because a handler may specify only one type. The cause is that `LifecycleHandlerV1` initializes all four actions with `new()`, and the publisher only omits null members. The four properties are ",
+        "html_url": "https://github.com/microsoft/aspire/commit/5bfb6369cbdcaa1a1ab73a862237afd4c38bffd6",
+        "pull_request": {
+          "number": 23134,
+          "title": "Serialize only the configured Kubernetes lifecycle handler type",
+          "url": "https://github.com/microsoft/aspire/pull/23134",
+          "merged_at": "2026-12-22T18:35:26Z"
+        }
+      },
+      {
+        "sha": "b9955fbcea72a48d83f16ffb5e161db0dbc125b8",
+        "message": "Fix stale CLI bundle selection and WinGet recovery guidance (#23230) ## Description When two Aspire CLI versions share an installation directory, a failed marker write can leave version A's marker in place after version B activates its bundle. Running A again could then launch B's components. The CLI now checks that both the marker and the active bundle version ID match the running CLI before skipping extraction. WinGet extracts the bundle beside the executable, while `aspire setup --force` defa",
+        "html_url": "https://github.com/microsoft/aspire/commit/b9955fbcea72a48d83f16ffb5e161db0dbc125b8",
+        "pull_request": {
+          "number": 23230,
+          "title": "Fix stale CLI bundle selection and WinGet recovery guidance",
+          "url": "https://github.com/microsoft/aspire/pull/23230",
+          "merged_at": "2026-12-22T18:41:05Z"
+        }
+      },
+      {
+        "sha": "a1b61fa62cea1ae3927cc6e38589f60d467a413d",
+        "message": "Keep copied OpenCode skills when settings override the Aspire catalog (#23320) ## Description `aspire agent init --remove-skill-copies` could delete a user's edited OpenCode skills even when a higher-priority setting removed the Aspire catalog. The CLI now keeps the copies unless the catalog is active under OpenCode V1's URL replacement rules and available through V2's combined sources. The check follows OpenCode's configuration order, including parent directories up to the worktree root, explic",
+        "html_url": "https://github.com/microsoft/aspire/commit/a1b61fa62cea1ae3927cc6e38589f60d467a413d",
+        "pull_request": {
+          "number": 23320,
+          "title": "Keep copied OpenCode skills when settings override the Aspire catalog",
+          "url": "https://github.com/microsoft/aspire/pull/23320",
+          "merged_at": "2026-12-22T19:01:16Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
+      "id": 157969608799,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51143353966/job/157969608799",
+      "classification": "main-repository-breakage",
+      "reason": "MSBuildTests ASPIRE009 assertion fails deterministically on main",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "id": 157969619695,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51143353966/job/157969619695",
+      "classification": "main-repository-breakage",
+      "reason": "MSBuildTests ASPIRE009 assertion fails deterministically on main",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest)",
+      "id": 157969644347,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51143353966/job/157969644347",
+      "classification": "main-repository-breakage",
+      "reason": "Test project build fails with CS0105 duplicate using directive",
+      "failed_steps": [
+        "Build test project"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 157969644517,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51143353966/job/157969644517",
+      "classification": "main-repository-breakage",
+      "reason": "Test project build fails with CS0105 duplicate using directive",
+      "failed_steps": [
+        "Build test project"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 157969644532,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51143353966/job/157969644532",
+      "classification": "main-repository-breakage",
+      "reason": "Test project build fails with CS0105 duplicate using directive",
+      "failed_steps": [
+        "Build test project"
+      ]
+    },
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, debug-startup-timeout)",
+      "id": 157980931976,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51143353966/job/157980931976",
+      "classification": "main-repository-breakage",
+      "reason": "E2E test reads a CLI log file that does not exist; no transient evidence",
+      "failed_steps": [
+        "Run extension E2E tests"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire debug startup timeout E2E debug AppHost startup waits past the old 60 second backchannel timeout",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, debug-startup-timeout)",
+      "error": "ENOENT: no such file or directory, open '/tmp/aev-Vl270S/aspire-home/logs/cli_20261222T195416_ba5a0009.log'",
+      "stack_trace": "Error: ENOENT: no such file or directory, open '/tmp/aev-Vl270S/aspire-home/logs/cli_20261222T195416_ba5a0009.log'\n    at Object.readFileSync (node:fs:440:20)\n    at /home/runner/work/aspire/aspire/extension/out/test-e2e/test-e2e/helpers/logs.js:52:26\n    at Array.map (<anonymous>)\n    at readCliLogs (out/test-e2e/test-e2e/helpers/logs.js:52:10)\n    at waitForStartupDelayEvidence (out/test-e2e/test-e2e/debugStartupTimeout.e2e.test.js:104:51)\n    at Context.<anonymous> (out/test-e2e/test-e2e/debugStartupTimeout.e2e.test.js:79:36)",
+      "standard_output": "",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Missing CLI log file (ENOENT) in the E2E helper, deterministic on main",
+      "job_id": 157980931976,
+      "result_file": "00001.json",
+      "result_format": "mocha"
+    },
+    {
+      "name": "Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "error": "Assert.Contains() Failure: Sub-string not found\nString:    \"  Determining projects to restore...\\n/home/runner/\"···\nNot found: \"ASPIRE009\"",
+      "stack_trace": "   at Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/MSBuildTests.cs:line 768\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)",
+      "standard_output": "Temporary workspace created at: /tmp/Aspire.Hosting.TestUtilities/Workspace/sxwxpkx1.htf\nDisposing temporary workspace at: /tmp/Aspire.Hosting.TestUtilities/Workspace/sxwxpkx1.htf\n",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "ASPIRE009 not found in output on Linux",
+      "job_id": 157969619695,
+      "execution_id": "a5b9d645-4926-467e-adfa-7a5f5a1bdd9f",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
+      "error": "Assert.Contains() Failure: Sub-string not found\nString:    \"  Determining projects to restore...\\r\\nD:\\\\a\\\\aspire\\\\\"···\nNot found: \"ASPIRE009\"",
+      "stack_trace": "   at Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Tests\\MSBuildTests.cs:line 768\n   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)",
+      "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\alxow1j0.t3o\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\alxow1j0.t3o\n",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "ASPIRE009 not found in output on Windows",
+      "job_id": 157969608799,
+      "execution_id": "91c5aa24-2ff4-4cdd-8f6f-17e379b7d2b2",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-tests-doccommandtests-duplicate-using-cs0105",
+    "msbuildtests-clibundle-setup-aspire009-missing",
+    "vscode-e2e-debug-startup-timeout-cli-log-enoent"
+  ]
+}

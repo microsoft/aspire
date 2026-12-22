@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-debug-startup-timeout-cli-log-enoent",
+  "type": "main-repository-breakage",
+  "title": "VS Code debug startup timeout E2E fails reading missing CLI log file (ENOENT)",
+  "error_pattern": "ENOENT: no such file or directory, open '/tmp/aev-Vl270S/aspire-home/logs/cli_20261222T195416_ba5a0009.log'",
+  "occurrences": [
+    {
+      "run_id": 51143353966,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/51143353966",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, debug-startup-timeout)",
+      "observed_at": "2026-12-22T20:10:32Z",
+      "pr_number": 0
+    }
+  ]
+}
