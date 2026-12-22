@@ -130,7 +130,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool _isDisposed;
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
-    private string? _selectionAnchor;
+    private SelectionAnchor? _selectionAnchor;
     private int? _paneWidth;
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
@@ -1486,19 +1486,19 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             case GroupPaneSection { Group: var group }:
                 RenderPaneGroup(builder, section.Key, GetGroupName(group.Value), group.Resources.Select(GetResourceName).ToList(),
-                    GetPaneCountText(group.Resources.Count, 0, 0), RenderGroupIcon(group), RenderFlatResourceRows(group.Resources),
+                    GetPaneCountText(group.Resources.Count, 0, 0), RenderGroupIcon(group), RenderFlatResourceRows(group.Resources, section.Key),
                     isSection: false, actionTag: _grouping == ResourcePaneGrouping.Tags ? group.Value : null);
                 break;
             case TreePaneSection tree:
                 RenderPaneGroup(builder, section.Key, ResourcesLoc[nameof(Resources.Resources.ResourcesHeader)],
                     section.Resources.Select(GetResourceName).ToList(), GetPaneCountText(tree.Rows.Count, 0, 0),
-                    icon: null, RenderTreeResourceRows(tree.Rows, GetTreeGuides(tree.Rows)), isSection: true, actionTag: null);
+                    icon: null, RenderTreeResourceRows(tree.Rows, GetTreeGuides(tree.Rows), section.Key), isSection: true, actionTag: null);
                 break;
             case ParametersPaneSection parameters:
                 RenderPaneGroup(builder, section.Key, Loc[nameof(Resources.Layout.NavMenuParametersTab)],
                     parameters.Rows.Select(GetResourceName).ToList(), GetPaneCountText(0, parameters.Rows.Count, 0),
                     IsResourcePaneGrouped ? RenderSectionIcon(new Icons.Regular.Size16.Key(), "var(--colorPaletteDarkOrangeForeground2)") : null,
-                    RenderFlatResourceRows(parameters.Rows), isSection: true, actionTag: null);
+                    RenderFlatResourceRows(parameters.Rows, section.Key), isSection: true, actionTag: null);
                 break;
             case TelemetryPaneSection telemetry:
                 RenderPaneGroup(builder, section.Key, Loc[nameof(Resources.Layout.NavMenuTelemetrySourcesTab)],
@@ -2288,7 +2288,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (!_telemetryRowClicks.TryGetValue(telemetryResourceName, out var click))
         {
-            click = EventCallback.Factory.Create<MouseEventArgs>(this, e => OnRowClickAsync(e, telemetryResourceName));
+            click = EventCallback.Factory.Create<MouseEventArgs>(this, e => OnRowClickAsync(e, telemetryResourceName, TelemetrySectionKey));
             _telemetryRowClicks[telemetryResourceName] = click;
         }
 
@@ -2788,14 +2788,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// removes it from the selection, and Shift+click selects the range of rows between the last clicked row and
     /// this one.
     /// </summary>
-    private async Task OnRowClickAsync(MouseEventArgs e, string resourceName)
+    private async Task OnRowClickAsync(MouseEventArgs e, string resourceName, string sectionKey)
     {
         _isResourcePickerOpen &= e.ShiftKey || e.CtrlKey || e.MetaKey;
         var anchor = GetSelectionAnchor();
 
         IReadOnlyList<string> selection;
         if (e.ShiftKey && anchor is not null && GetVisibleRowNames() is var rowNames &&
-            rowNames.FindIndex(n => string.Equals(n, anchor, StringComparisons.ResourceName)) is var anchorIndex and >= 0 &&
+            rowNames.FindIndex(n => string.Equals(n, anchor.ResourceName, StringComparisons.ResourceName)) is var anchorIndex and >= 0 &&
             rowNames.FindIndex(n => string.Equals(n, resourceName, StringComparisons.ResourceName)) is var clickedIndex and >= 0)
         {
             var start = Math.Min(anchorIndex, clickedIndex);
@@ -2811,21 +2811,23 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
 
             selection = toggled;
-            _selectionAnchor = resourceName;
+            _selectionAnchor = new(resourceName, sectionKey);
         }
         else
         {
             selection = [resourceName];
-            _selectionAnchor = resourceName;
+            _selectionAnchor = new(resourceName, sectionKey);
         }
 
         await NavigateToSelectionAsync(selection);
     }
 
     // The row that Shift+click ranges start at. The selection can also change by navigating, for example with a link to
-    // a resource. Ranges then start at the last selected resource.
-    private string? GetSelectionAnchor() =>
-        _selectionAnchor is not null && IsSelected(_selectionAnchor) ? _selectionAnchor : _selectedResourceNames is [.., var last] ? last : null;
+    // a resource. Ranges then start at the last selected resource, without knowing which of its rows was meant.
+    private SelectionAnchor? GetSelectionAnchor() =>
+        _selectionAnchor is not null && IsSelected(_selectionAnchor.ResourceName)
+            ? _selectionAnchor
+            : _selectedResourceNames is [.., var last] ? new(last, SectionKey: null) : null;
 
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
     private bool IsResourceGroupSelected(List<string> groupResourceNames) =>
@@ -2905,7 +2907,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection = groupResourceNames;
         }
 
-        _selectionAnchor = selection is [.., var last] ? last : null;
+        // After Ctrl+click removes the group, the last selected resource is outside it and its row isn't known.
+        _selectionAnchor = selection is [.., var last]
+            ? new(last, groupResourceNames.Contains(last, StringComparers.ResourceName) ? groupKey : null)
+            : null;
         await NavigateToSelectionAsync(selection);
     }
 
@@ -3016,13 +3021,16 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Gets the rows from the anchor through all of a group's rows, or <see langword="null"/> when the anchor's row
     /// isn't visible. The group's own rows are included even when it's collapsed, because its header stands for them.
     /// </summary>
-    private List<string>? GetRangeToGroup(string anchor, string groupKey)
+    private List<string>? GetRangeToGroup(SelectionAnchor anchor, string groupKey)
     {
         // Keep every occurrence of a resource with several tags while finding the range. Using only its first position
         // would stretch the range to other groups that the resource is also in.
         var names = new List<string>();
         var groupStart = -1;
         var groupEnd = -1;
+        var exactAnchorIndex = -1;
+        var groupAnchorIndex = -1;
+        var firstAnchorIndex = -1;
         foreach (var section in GetPaneSections())
         {
             var isTarget = IsPaneSection(section, groupKey);
@@ -3034,19 +3042,36 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             var rowNames = GetRowNames(section);
             if (isTarget)
             {
-                if (rowNames.Contains(anchor, StringComparers.ResourceName))
-                {
-                    return rowNames;
-                }
-
                 groupStart = names.Count;
                 groupEnd = groupStart + rowNames.Count - 1;
+            }
+
+            var rowIndex = rowNames.FindIndex(n => string.Equals(n, anchor.ResourceName, StringComparisons.ResourceName));
+            if (rowIndex >= 0)
+            {
+                var index = names.Count + rowIndex;
+                if (firstAnchorIndex < 0)
+                {
+                    firstAnchorIndex = index;
+                }
+
+                if (isTarget)
+                {
+                    groupAnchorIndex = index;
+                }
+
+                if (anchor.SectionKey is not null && IsPaneSection(section, anchor.SectionKey))
+                {
+                    exactAnchorIndex = index;
+                }
             }
 
             names.AddRange(rowNames);
         }
 
-        var anchorIndex = names.FindIndex(n => string.Equals(n, anchor, StringComparisons.ResourceName));
+        // The clicked row can be unknown, or no longer visible because its group was collapsed or the grouping changed.
+        // Then prefer the resource's row in the group, so the range doesn't include other groups, or else its first row.
+        var anchorIndex = exactAnchorIndex >= 0 ? exactAnchorIndex : groupAnchorIndex >= 0 ? groupAnchorIndex : firstAnchorIndex;
         if (groupStart < 0 || anchorIndex < 0)
         {
             return null;
@@ -3310,6 +3335,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private sealed record SelectedResourceItem(string Name, ResourceViewModel? Resource, TelemetryOnlyResource? TelemetryOnly);
 
+    // The row that Shift+click ranges start at. A resource with several tags has a row in each of their groups, so the
+    // section identifies which one. It's null when the resource wasn't selected from a row or group in the pane.
+    private sealed record SelectionAnchor(string ResourceName, string? SectionKey);
+
     private sealed record ResourceGroup(string? Value, List<ResourceViewModel> Resources);
 
     private abstract record PaneSection(string Key, IEnumerable<ResourceViewModel> Resources);
@@ -3337,24 +3366,34 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         private readonly ResourcesLayout _layout;
         private readonly string _resourceName;
         private readonly Dictionary<string, EventCallback<MouseEventArgs>> _commands = new(StringComparers.CommandName);
+        // A resource with several tags has a row, and so a click handler, in each of their groups.
+        private readonly Dictionary<string, EventCallback<MouseEventArgs>> _clicks = new(StringComparer.OrdinalIgnoreCase);
 
         public RowHandlers(ResourcesLayout layout, string uniqueResourceName)
         {
             _layout = layout;
             _resourceName = uniqueResourceName;
-            Click = EventCallback.Factory.Create<MouseEventArgs>(layout, e =>
-                layout._resourceByName.TryGetValue(uniqueResourceName, out var resource)
-                    ? layout.OnRowClickAsync(e, layout.GetResourceName(resource))
-                    : Task.CompletedTask);
             ToggleCollapse = EventCallback.Factory.Create<MouseEventArgs>(layout, () => layout.OnToggleCollapseAsync(uniqueResourceName));
             MenuItems = () => layout._resourceByName.TryGetValue(uniqueResourceName, out var resource) ? layout.GetResourceMenuItems(resource) : [];
         }
 
-        public EventCallback<MouseEventArgs> Click { get; }
-
         public EventCallback<MouseEventArgs> ToggleCollapse { get; }
 
         public Func<IList<MenuButtonItem>> MenuItems { get; }
+
+        public EventCallback<MouseEventArgs> Click(string sectionKey)
+        {
+            if (!_clicks.TryGetValue(sectionKey, out var callback))
+            {
+                callback = EventCallback.Factory.Create<MouseEventArgs>(_layout, e =>
+                    _layout._resourceByName.TryGetValue(_resourceName, out var resource)
+                        ? _layout.OnRowClickAsync(e, _layout.GetResourceName(resource), sectionKey)
+                        : Task.CompletedTask);
+                _clicks[sectionKey] = callback;
+            }
+
+            return callback;
+        }
 
         public EventCallback<MouseEventArgs> Command(string commandName)
         {

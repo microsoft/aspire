@@ -1474,6 +1474,8 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("api", "Gamma", "Beta", new[] { "api", "shared", "worker" })]
     // Without a visible row to start from, only the group is selected.
     [InlineData("api", "Gamma", "Alpha", new[] { "worker" })]
+    // A link to "shared" doesn't say which of its rows to start from, so the one in the clicked group is used.
+    [InlineData("shared", "Beta", null, new[] { "cache", "shared" })]
     public async Task GroupHeader_ShiftClickExtendsSelectionThroughGroup(string selected, string clickedGroup, string? collapsedGroup, string[] expected)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -1508,6 +1510,66 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(clickedGroup == collapsedGroup ? "false" : "true", cut.Find(GetHeader(clickedGroup)).GetAttribute("aria-expanded"));
 
         static string GetHeader(string group) => $".resource-tag-group[aria-label='{group}'] .resource-tag-toggle";
+    }
+
+    [Theory]
+    // "api" is in Alpha and Beta, and "web" is in Beta and Gamma. The range starts from the row that was clicked, not from its other row.
+    [InlineData("Alpha", "api", "Beta", null, new[] { "api", "worker", "cache", "web" })]
+    [InlineData("Beta", "api", "Beta", null, new[] { "api", "cache", "web" })]
+    [InlineData("Beta", "api", "Gamma", null, new[] { "api", "cache", "web", "db" })]
+    [InlineData("Beta", "api", "Alpha", null, new[] { "api", "worker" })]
+    // Selecting all of a group starts from the group's last row.
+    [InlineData("Gamma", null, "Alpha", null, new[] { "api", "worker", "cache", "web", "db" })]
+    // When the clicked row is no longer visible, the range starts from the row that still is.
+    [InlineData("Alpha", "api", "Beta", "Alpha", new[] { "api", "cache", "web" })]
+    [InlineData("Alpha", "api", "Gamma", "Alpha", new[] { "api", "cache", "web", "db" })]
+    public async Task GroupHeader_ShiftClickStartsFromClickedRowOfResourceWithSeveralTags(string startGroup, string? startResource, string clickedGroup, string? collapsedGroup, string[] expected)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("cache"),
+                ModelTestHelpers.CreateResource("db"),
+                ModelTestHelpers.CreateResource("web"),
+                ModelTestHelpers.CreateResource("worker")
+            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, nameof(ResourcePaneGrouping.Tags)) : (false, null);
+        var tags = Services.GetRequiredService<ResourceTagStore>();
+        await tags.AddTagAsync("api", "Alpha");
+        await tags.AddTagAsync("worker", "Alpha");
+        await tags.AddTagAsync("api", "Beta");
+        await tags.AddTagAsync("cache", "Beta");
+        await tags.AddTagAsync("web", "Beta");
+        await tags.AddTagAsync("db", "Gamma");
+        await tags.AddTagAsync("web", "Gamma");
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("db"));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        if (startResource is null)
+        {
+            await SelectAllInGroupAsync(cut, startGroup);
+        }
+        else
+        {
+            await cut.Find($"{GetGroup(startGroup)} .resource-row-link[aria-label='{startResource}']").ClickAsync(new MouseEventArgs());
+        }
+
+        cut.Render();
+        if (collapsedGroup is not null)
+        {
+            await cut.Find($"{GetGroup(collapsedGroup)} .resource-tag-toggle").ClickAsync(new MouseEventArgs());
+        }
+
+        await cut.Find($"{GetGroup(clickedGroup)} .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+
+        Assert.Equal(expected.Order(), cut.Instance.SelectedResourceNames.Order());
+
+        static string GetGroup(string group) => $".resource-tag-group[aria-label='{group}']";
     }
 
     [Theory]
