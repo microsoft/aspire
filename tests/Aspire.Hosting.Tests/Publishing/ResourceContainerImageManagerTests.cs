@@ -177,8 +177,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 #pragma warning disable CS0618 // Retain legacy ProjectResource SDK image and container publishing behavior.
         var servicea = builder.AddProject<Projects.ServiceA>("servicea")
 #pragma warning restore CS0618
-            // Use a small image that differs from the default: the build pulls it from MCR within the test timeout,
-            // and the ~316 MB sdk:10.0-alpine image once exceeded the 3 minute limit on a CI runner.
+            // Use a smaller non-default image to reduce the cost of pulling the base image during the build.
             .WithDockerfileBaseImage(runtimeImage: "mcr.microsoft.com/dotnet/aspnet:10.0-alpine");
 
         using var app = builder.Build();
