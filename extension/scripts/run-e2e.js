@@ -270,7 +270,8 @@ function getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory) {
     // Doubling turns the 15s base into 15s, 30s, 60s and 120s waits. The ChromeDriver manifest fetch
     // can answer HTTP 429 for longer than five attempts at a flat 15s cover (#23202).
     backoffFactor: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_BACKOFF_FACTOR', 2),
-    // Without a cap, a raised attempt count would sleep for hours and outlast the CI job timeout.
+    // Keeps a single wait from growing without bound when the attempt count is raised. It does not
+    // limit the total setup time: attempts, per-attempt timeouts and waits add up.
     maxRetryDelayMs: 120000,
     beforeRetry: () => cleanPartialExtesterDownloads(stagingDirectory),
     timeout: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS', 240000),

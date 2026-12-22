@@ -45,8 +45,9 @@ function runWithRetries(execute, { attempts, retryDelayMs, backoffFactor = 1, ma
 
 /**
  * Returns the wait after the given 1-based failed attempt: `retryDelayMs`, then times `backoffFactor`
- * each time. The growth is capped at `maxRetryDelayMs` so a raised attempt count cannot sleep past the
- * job timeout, but a base delay already above the cap is never shortened.
+ * each time. The growth is capped at `maxRetryDelayMs` so a raised attempt count does not make each
+ * wait grow without bound, but a base delay already above the cap is never shortened. The cap limits
+ * a single wait only; it does not bound the total time spent across all attempts.
  */
 function getRetryDelayMs(retryDelayMs, backoffFactor, attempt, maxRetryDelayMs = Infinity) {
   return Math.min(retryDelayMs * backoffFactor ** (attempt - 1), Math.max(retryDelayMs, maxRetryDelayMs));
