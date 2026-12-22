@@ -107,6 +107,11 @@
         <target state="translated">출력에 숨겨진 리소스 포함</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidSliceName">
+        <source>The {0} option requires one or more non-empty slice names without semicolons.</source>
+        <target state="new">The {0} option requires one or more non-empty slice names without semicolons.</target>
+        <note>{0} is the command-line option name (for example, '--slice') and must not be translated.</note>
+      </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
         <target state="translated">임의 포트 및 격리된 사용자 암호를 사용하여 격리된 모드에서 실행하여 여러 인스턴스를 동시에 실행할 수 있습니다.</target>
@@ -246,6 +251,11 @@
         <source>Select an AppHost to {0}:</source>
         <target state="translated">{0}에 대한 AppHost 선택:</target>
         <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>Slices to start automatically. Separate names with spaces or commas.</source>
+        <target state="new">Slices to start automatically. Separate names with spaces or commas.</target>
+        <note>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</note>
       </trans-unit>
       <trans-unit id="SourceFeed">
         <source>Package feed</source>

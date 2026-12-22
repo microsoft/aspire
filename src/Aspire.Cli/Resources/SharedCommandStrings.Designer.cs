@@ -196,6 +196,27 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The {0} option requires one or more non-empty slice names without semicolons..
+        /// </summary>
+        internal static string InvalidSliceName {
+            get {
+                return ResourceManager.GetString("InvalidSliceName", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Slices to start automatically. Separate names with spaces or commas..
+        /// </summary>
+        internal static string SliceOptionDescription {
+            get {
+                return ResourceManager.GetString("SliceOptionDescription", resourceCulture);
+            }
+        }
+
+
+
+
+        /// <summary>
         ///   Looks up a localized string similar to The --launch-profile option is not supported for {0} AppHosts..
         /// </summary>
         internal static string LaunchProfileNotSupported {

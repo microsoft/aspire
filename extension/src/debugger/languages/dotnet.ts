@@ -1215,8 +1215,17 @@ function createProjectEnvironment(
     }
 
     applyEnvironmentVariables(environment, launchOptions.debugSession.configuration?.debuggers?.['apphost']?.env);
+    applyExplicitSliceEnvironment(environment, runSessionEnvironment);
 
     return environment;
+}
+
+function applyExplicitSliceEnvironment(environment: NodeJS.ProcessEnv, runSessionEnvironment: EnvVar[]): void {
+    const sliceKey = 'ASPIRE_SLICE_SELECTION';
+    const slice = runSessionEnvironment.find(entry => entry.name === sliceKey)?.value;
+    if (slice != null) {
+        setEnvironmentVariable(environment, sliceKey, slice);
+    }
 }
 
 function createAppHostBaseEnvironment(

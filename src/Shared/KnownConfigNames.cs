@@ -5,6 +5,7 @@ namespace Aspire.Hosting;
 
 internal static class KnownConfigNames
 {
+    public const string AspireEnvironmentVariablePrefix = "ASPIRE_";
     public const string AllowUnsecuredTransport = "ASPIRE_ALLOW_UNSECURED_TRANSPORT";
     public const string VersionCheckDisabled = "ASPIRE_VERSION_CHECK_DISABLED";
     public const string DashboardOtlpGrpcEndpointUrl = "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL";
@@ -89,6 +90,9 @@ internal static class KnownConfigNames
     public const string ForceRichConsole = "ASPIRE_FORCE_RICH_CONSOLE";
     public const string AppHostLogLevel = "ASPIRE_APPHOST_LOGLEVEL";
     public const string AspireLogLevel = "ASPIRE_LOGLEVEL";
+
+    public const string SliceSelection = "ASPIRE_SLICE_SELECTION";
+    public const string SliceConfigurationKey = "Aspire:Slice";
     public const string TestingDisableHttpClient = "ASPIRE_TESTING_DISABLE_HTTP_CLIENT";
     public const string InteractivityEnabled = "ASPIRE_INTERACTIVITY_ENABLED";
     public const string EnableContainerTunnel = "ASPIRE_ENABLE_CONTAINER_TUNNEL";
@@ -154,6 +158,46 @@ internal static class KnownConfigNames
     public const string DebugSessionServerCertificate = "DEBUG_SESSION_SERVER_CERTIFICATE";
     public const string DcpInstanceIdPrefix = "DCP_INSTANCE_ID_PREFIX";
     public const string DcpWorkloadId = "DCP_WORKLOAD_ID";
+
+    /// <summary>Matches the slice configuration key or a child key, such as Aspire__Slice__0 or Aspire:Slice:0.</summary>
+    internal static bool IsSliceConfigurationKey(string name) => IsNormalizedSliceConfigurationKey(NormalizeConfigurationKey(name));
+
+    /// <summary>Matches environment variables that configure slice defaults, including host provider prefixes.</summary>
+    internal static bool IsSliceEnvironmentVariable(string name) => GetSliceEnvironmentConfigurationKey(name) is not null;
+
+    /// <summary>Gets the configuration key of a slice default environment variable.</summary>
+    internal static string? GetSliceEnvironmentConfigurationKey(string name)
+    {
+        var key = NormalizeConfigurationKey(name);
+        // Match the unprefixed form before stripping a prefix: Aspire__Slice also starts with ASPIRE_.
+        if (IsNormalizedSliceConfigurationKey(key))
+        {
+            return key;
+        }
+
+        const string dotnetPrefix = "DOTNET_";
+        if (key.StartsWith(AspireEnvironmentVariablePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            key = key[AspireEnvironmentVariablePrefix.Length..];
+        }
+        else if (key.StartsWith(dotnetPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            key = key[dotnetPrefix.Length..];
+        }
+        else
+        {
+            return null;
+        }
+
+        return IsNormalizedSliceConfigurationKey(key) ? key : null;
+    }
+
+    private static bool IsNormalizedSliceConfigurationKey(string key) =>
+        key.Equals(SliceConfigurationKey, StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith(SliceConfigurationKey + ":", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Normalizes the environment variable separator used for hierarchical configuration keys.</summary>
+    internal static string NormalizeConfigurationKey(string name) => name.Replace("__", ":", StringComparison.Ordinal);
 
     public static class Legacy
     {

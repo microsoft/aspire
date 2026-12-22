@@ -16,6 +16,7 @@ namespace Aspire.Cli.Tests.TestServices;
 internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackchannel
 {
     private int _getResourceSnapshotsCallCount;
+    private int _getDashboardUrlsCallCount;
     private int _lastGetResourceSnapshotsIncludeHidden = -1;
     private int _disposeCallCount;
 
@@ -63,6 +64,8 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public WaitForAppHostReadyResponse? WaitForAppHostReadyResponse { get; set; }
     public Func<CancellationToken, Task<WaitForAppHostReadyResponse?>>? WaitForAppHostReadyHandler { get; set; }
+
+    public int GetDashboardUrlsCallCount => Volatile.Read(ref _getDashboardUrlsCallCount);
 
     /// <summary>
     /// Gets or sets whether the fake AppHost advertises the resource inventory capability. When it does,
@@ -146,6 +149,7 @@ internal sealed class TestAppHostAuxiliaryBackchannel : IAppHostAuxiliaryBackcha
 
     public Task<DashboardUrlsState?> GetDashboardUrlsAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _getDashboardUrlsCallCount);
         Interlocked.Increment(ref _dashboardInfoRequestCount);
         return GetDashboardUrlsHandler?.Invoke(cancellationToken) ?? Task.FromResult(DashboardUrlsState);
     }

@@ -175,6 +175,11 @@ internal sealed class RunCommand : BaseCommand
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
+        if (AppHostLauncher.HasMissingSliceValue(parseResult, AppHostLauncher.s_sliceOption))
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, AppHostLauncher.GetInvalidSliceNameError(AppHostLauncher.s_sliceOption));
+        }
+
         var passedAppHostProjectFile = parseResult.GetValue(AppHostLauncher.s_appHostOption);
         var detach = parseResult.GetValue(s_detachOption);
         var noBuild = parseResult.GetValue(s_noBuildOption);
@@ -377,6 +382,7 @@ internal sealed class RunCommand : BaseCommand
                 Isolated = isolated,
                 StartDebugSession = startDebugSession,
                 LaunchProfile = launchProfile,
+                Slices = AppHostLauncher.GetSlices(parseResult),
                 EnvironmentVariables = new Dictionary<string, string>(),
                 UnmatchedTokens = parseResult.UnmatchedTokens.ToArray(),
                 WorkingDirectory = ExecutionContext.WorkingDirectory,
@@ -1538,6 +1544,7 @@ internal sealed class RunCommand : BaseCommand
         var isolated = AppHostLauncher.GetExplicitIsolated(parseResult);
         var noBuild = parseResult.GetValue(s_noBuildOption);
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
+        var slices = AppHostLauncher.GetSlices(parseResult);
         var waitForDebugger = parseResult.GetValue(RootCommand.WaitForDebuggerOption);
         var globalArgs = RootCommand.GetChildProcessArgs(parseResult);
         var appHostArgs = parseResult.UnmatchedTokens;
@@ -1555,6 +1562,11 @@ internal sealed class RunCommand : BaseCommand
         if (!string.IsNullOrEmpty(launchProfile))
         {
             additionalArgs.Add($"{AppHostLauncher.s_launchProfileOption.Name}={launchProfile}");
+        }
+
+        foreach (var slice in slices)
+        {
+            additionalArgs.Add($"{AppHostLauncher.s_sliceOption.Name}={slice}");
         }
 
         if (appHostArgs.Count > 0)

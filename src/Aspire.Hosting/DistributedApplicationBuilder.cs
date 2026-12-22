@@ -73,7 +73,6 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
     private const string ApplicationBuiltEventName = "DistributedApplicationBuilt";
     private const string BuilderConstructingEventName = "DistributedApplicationBuilderConstructing";
     private const string BuilderConstructedEventName = "DistributedApplicationBuilderConstructed";
-    private const string AspireEnvironmentVariablePrefix = "ASPIRE_";
 
     private readonly DistributedApplicationOptions _options;
     private readonly HostApplicationBuilder _innerBuilder;
@@ -211,7 +210,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         {
             configuration.AddInMemoryCollection(options.DefaultConfiguration);
         }
-        configuration.AddEnvironmentVariables(prefix: AspireEnvironmentVariablePrefix);
+        configuration.AddEnvironmentVariables(prefix: KnownConfigNames.AspireEnvironmentVariablePrefix);
         var aspireEnvironmentProvider = ((IConfigurationRoot)configuration).Providers.Last();
         innerBuilderOptions.Configuration = configuration;
 
@@ -414,6 +413,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         _innerBuilder.Services.AddSingleton(_userSecretsManager);
 
         _innerBuilder.Services.AddSingleton(sp => new DistributedApplicationModel(Resources));
+        _innerBuilder.Services.AddSingleton<SliceService>();
         _innerBuilder.Services.AddSingleton<PipelineExecutor>();
         _innerBuilder.Services.AddHostedService<PipelineExecutor>(sp => sp.GetRequiredService<PipelineExecutor>());
         _innerBuilder.Services.AddSingleton<DistributedApplicationLifecycle>();
@@ -975,7 +975,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
         var configuredValue = configuration[key];
-        if (!string.IsNullOrWhiteSpace(configuredValue) || !key.StartsWith(AspireEnvironmentVariablePrefix, StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(configuredValue) || !key.StartsWith(KnownConfigNames.AspireEnvironmentVariablePrefix, StringComparison.Ordinal))
         {
             return configuredValue;
         }
@@ -984,7 +984,7 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         // provider. Only consult that provider: an unrelated appsettings or
         // command-line SECRETS_FILE must not select the AppHost's secrets store.
         return aspireEnvironmentProvider is not null &&
-            aspireEnvironmentProvider.TryGet(key[AspireEnvironmentVariablePrefix.Length..], out var value)
+            aspireEnvironmentProvider.TryGet(key[KnownConfigNames.AspireEnvironmentVariablePrefix.Length..], out var value)
             ? value
             : null;
     }

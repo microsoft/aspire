@@ -64,6 +64,11 @@ internal sealed class AppHostProjectContext
     public string? LaunchProfile { get; init; }
 
     /// <summary>
+    /// Gets the slices selected with <c>--slice</c>, in the order given. Empty when no slice is selected.
+    /// </summary>
+    public IReadOnlyList<string> Slices { get; init; } = [];
+
+    /// <summary>
     /// Gets additional environment variables to pass to the AppHost.
     /// </summary>
     public IDictionary<string, string> EnvironmentVariables { get; init; } = new Dictionary<string, string>();

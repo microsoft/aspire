@@ -8,6 +8,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.EntityFrameworkCore.Tests.TestServices;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -71,8 +72,7 @@ public class EFBuildReadinessTests
         using var app = builder.Build();
         var token = TestContext.Current.CancellationToken;
 
-        await builder.Eventing.PublishAsync(
-            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await PublishBeforeStartAsync(builder, app, token);
         await entered.Task.WaitAsync(token);
         Assert.Empty(tool.Invocations);
 
@@ -105,8 +105,7 @@ public class EFBuildReadinessTests
         using var app = builder.Build();
         var token = TestContext.Current.CancellationToken;
 
-        await builder.Eventing.PublishAsync(
-            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await PublishBeforeStartAsync(builder, app, token);
         await app.ResourceNotifications.WaitForResourceAsync(
             migrations.Resource.Name, succeed ? KnownResourceStates.Finished : KnownResourceStates.FailedToStart, token);
 
@@ -132,8 +131,7 @@ public class EFBuildReadinessTests
         using var app = builder.Build();
         var token = TestContext.Current.CancellationToken;
 
-        await builder.Eventing.PublishAsync(
-            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        await PublishBeforeStartAsync(builder, app, token);
         var finished = await app.ResourceNotifications.WaitForResourceAsync(
             migrations.Resource.Name, e => e.Snapshot.State?.Text == KnownResourceStates.Finished, token);
         Assert.Equal(0, finished.Snapshot.ExitCode);
@@ -251,5 +249,13 @@ public class EFBuildReadinessTests
 
         Assert.True((await nextOperation).Success);
         Assert.Equal(2, tool.Invocations.Count);
+    }
+
+    // Mirrors startup: BeforeStartEvent subscribers run first, then the slice selection is applied.
+    private static async Task PublishBeforeStartAsync(IDistributedApplicationBuilder builder, DistributedApplication app, CancellationToken token)
+    {
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        await builder.Eventing.PublishAsync(new BeforeStartEvent(app.Services, model), token);
+        app.Services.GetRequiredService<SliceService>().Configure(model);
     }
 }

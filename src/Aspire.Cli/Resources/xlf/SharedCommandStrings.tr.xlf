@@ -107,6 +107,11 @@
         <target state="translated">Gizli kaynakları çıkışa ekleyin</target>
         <note />
       </trans-unit>
+      <trans-unit id="InvalidSliceName">
+        <source>The {0} option requires one or more non-empty slice names without semicolons.</source>
+        <target state="new">The {0} option requires one or more non-empty slice names without semicolons.</target>
+        <note>{0} is the command-line option name (for example, '--slice') and must not be translated.</note>
+      </trans-unit>
       <trans-unit id="IsolatedOptionDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
         <target state="translated">Rastgele bağlantı noktaları ve yalıtılmış kullanıcı gizli dizileri ile yalıtılmış modda çalıştırarak birden çok örneğin aynı anda çalışmasına olanak tanıyın</target>
@@ -246,6 +251,11 @@
         <source>Select an AppHost to {0}:</source>
         <target state="translated">{0} için AppHost seçin:</target>
         <note />
+      </trans-unit>
+      <trans-unit id="SliceOptionDescription">
+        <source>Slices to start automatically. Separate names with spaces or commas.</source>
+        <target state="new">Slices to start automatically. Separate names with spaces or commas.</target>
+        <note>Help text for the '--slice' option. A slice is a named group of AppHost resources. 'Explicit start' means the user must start the resource manually.</note>
       </trans-unit>
       <trans-unit id="SourceFeed">
         <source>Package feed</source>

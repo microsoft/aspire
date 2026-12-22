@@ -13,6 +13,7 @@ public class DcpEnvironmentTests
     [InlineData("ASPNETCORE_ENVIRONMENT")]
     [InlineData("DOTNET_ENVIRONMENT")]
     [InlineData("ASPIRE_LOGLEVEL")]
+    [InlineData("ASPIRE_SLICE_SELECTION")]
     public void ExcludesOnlyExactHostRuntimeNamesUsingHostingComparisonRules(string name)
     {
         foreach (var excludeMsBuildPaths in new[] { false, true })
@@ -21,6 +22,20 @@ public class DcpEnvironmentTests
             Assert.True(DcpEnvironmentVariables.IsExcluded(name.ToLowerInvariant(), excludeMsBuildPaths));
             Assert.False(DcpEnvironmentVariables.IsExcluded(name + "_EXTRA", excludeMsBuildPaths));
         }
+    }
+
+    [Theory]
+    [InlineData("aspire__slice", true)]
+    [InlineData("Aspire:Slice", true)]
+    [InlineData("Aspire__Slice:0", true)]
+    [InlineData("ASPIRE_Aspire:Slice__0", true)]
+    [InlineData("DOTNET_Aspire__Slice", true)]
+    [InlineData("Aspire__SliceOther", false)]
+    [InlineData("DOTNET_Aspire__SliceOther", false)]
+    public void FiltersOnlyAppHostSliceConfiguration(string name, bool excluded)
+    {
+        Assert.Equal(excluded, DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true));
+        Assert.Equal(excluded, DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: false));
     }
 
     [Theory]

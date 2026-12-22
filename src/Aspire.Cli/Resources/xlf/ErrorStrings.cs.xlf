@@ -7,10 +7,20 @@
         <target state="translated">Již připojeno k vedlejšímu kanálu AppHost.</target>
         <note />
       </trans-unit>
+      <trans-unit id="AppHostArgumentContainsLineBreak">
+        <source>AppHost arguments can't contain line breaks.</source>
+        <target state="new">AppHost arguments can't contain line breaks.</target>
+        <note>Error shown when an argument passed to a non-.NET AppHost, such as an output path, contains a line break.</note>
+      </trans-unit>
       <trans-unit id="AppHostIncompatibleWithCli">
         <source>AppHost is incompatible with the CLI. The AppHost must be updated to a version that supports the {0} capability.</source>
         <target state="translated">AppHost není kompatibilní s rozhraním příkazového řádku. AppHost musí být aktualizován na verzi, která podporuje funkci {0}.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="AppHostSliceLaunchNotVerified">
+        <source>Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</source>
+        <target state="new">Could not verify that the AppHost launch target supports {0}. Use a Project launch profile with the default .NET run command, update Aspire.Hosting to a version that supports slices, and rebuild.</target>
+        <note>Error shown when the CLI can't confirm the AppHost honors a slice selection. {0} is a command-line option such as '--slice'. 'Project', '.NET' and 'Aspire.Hosting' are product terms; do not translate them.</note>
       </trans-unit>
       <trans-unit id="AppHostWasSpecifiedButDoesntExist">
         <source>AppHost file was specified in '{0}' but it does not exist at '{1}'.</source>

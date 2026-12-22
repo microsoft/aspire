@@ -1,0 +1,207 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+#pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
+
+using System.Globalization;
+using Aspire.Dashboard.Model;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Resources;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Aspire.Hosting.Orchestrator;
+
+internal sealed class SliceService(
+    IConfiguration configuration,
+    DistributedApplicationExecutionContext executionContext,
+    ILogger<SliceService> logger)
+{
+    private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly TaskCompletionSource _selectionApplied = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Completes once the run's slice selection has been applied to the model.
+    /// </summary>
+    /// <remarks>
+    /// Work that <see cref="BeforeStartEvent"/> schedules runs before the selection is final. It awaits this
+    /// before deciding whether a resource left outside the selection should still act on startup.
+    /// </remarks>
+    internal Task SelectionApplied => _selectionApplied.Task;
+
+    public void Configure(DistributedApplicationModel model)
+    {
+        try
+        {
+            ConfigureCore(model);
+            _selectionApplied.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            // Fault the gate so work waiting on the selection doesn't proceed as if nothing was excluded.
+            _selectionApplied.TrySetException(ex);
+            throw;
+        }
+    }
+
+    private void ConfigureCore(DistributedApplicationModel model)
+    {
+        if (executionContext.IsPublishMode)
+        {
+            return;
+        }
+
+        var selection = SliceMembership.Resolve(model, configuration);
+        ClearSelectionAnnotations();
+
+        if (selection.Names.Count == 0)
+        {
+            if (model.Resources.OfType<SliceDefinitionResource>().Any())
+            {
+                logger.LogInformation("No slice selected; all resources start normally.");
+            }
+
+            return;
+        }
+
+        foreach (var resource in model.Resources)
+        {
+            if (resource is not SliceDefinitionResource &&
+                !SliceMembership.IsExcludedFromSelection(resource) &&
+                !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() &&
+                !selection.Members.Contains(resource))
+            {
+                var annotation = new ExplicitStartupAnnotation();
+                resource.Annotations.Add(annotation);
+                _selectionAnnotations.Add(resource, annotation);
+            }
+        }
+
+        WarnAboutExcludedReferences(model.Resources, selection.Members);
+        LogStartupSummary(model.Resources, selection);
+    }
+
+    private void ClearSelectionAnnotations()
+    {
+        foreach (var (resource, annotation) in _selectionAnnotations)
+        {
+            resource.Annotations.Remove(annotation);
+        }
+
+        _selectionAnnotations.Clear();
+    }
+
+    private bool HasUserExplicitStart(IResource resource)
+    {
+        _selectionAnnotations.TryGetValue(resource, out var selectionAnnotation);
+        return resource.Annotations.OfType<ExplicitStartupAnnotation>()
+            .Any(annotation => !ReferenceEquals(annotation, selectionAnnotation));
+    }
+
+    private void LogStartupSummary(IEnumerable<IResource> resources, SliceSelection selection)
+    {
+        var localResources = resources
+            .Where(IsLocalExecutionResource)
+            .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
+            .Where(resource => !resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always) &&
+                !resource.Annotations.OfType<ResourceSnapshotAnnotation>().Any(annotation => annotation.InitialSnapshot.IsHidden))
+            .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(resource => resource.Name, StringComparer.Ordinal)
+            .Select(resource => (resource.Name, ExplicitStart: HasUserExplicitStart(resource), Excluded: IsExcluded(resource, selection.Members)))
+            .ToArray();
+
+        // Example: Slice 'catalog': starts automatically: api, db; not in slice: web; explicit start: tools.
+        var groups = string.Join("; ", new[]
+        {
+            FormatGroup("starts automatically", localResources.Where(resource => !resource.ExplicitStart && !resource.Excluded).Select(resource => resource.Name)),
+            FormatGroup("not in slice", localResources.Where(resource => resource.Excluded && !resource.ExplicitStart).Select(resource => resource.Name)),
+            FormatGroup("explicit start", localResources.Where(resource => resource.ExplicitStart).Select(resource => resource.Name))
+        }.OfType<string>());
+        logger.LogInformation(
+            "{SliceLabel} {Slices}: {Groups}.",
+            selection.Names.Count == 1 ? "Slice" : "Slices",
+            string.Join(", ", selection.Names.Select(slice => $"'{slice}'")),
+            groups.Length > 0 ? groups : "no local resources");
+    }
+
+    private static string? FormatGroup(string label, IEnumerable<string> resources)
+    {
+        var names = resources.ToArray();
+        return names.Length == 0 ? null : $"{label}: {string.Join(", ", names)}";
+    }
+    private void WarnAboutExcludedReferences(IEnumerable<IResource> resources, IReadOnlySet<IResource> members)
+    {
+        var localResources = resources.Where(IsLocalExecutionResource).ToHashSet<IResource>(ReferenceEqualityComparer.Instance);
+        foreach (var resource in localResources.Where(resource => !resource.HasAnnotationOfType<ExplicitStartupAnnotation>() &&
+            (resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))))
+        {
+            var warnedOwners = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+            foreach (var reference in resource.Annotations.OfType<ResourceRelationshipAnnotation>().Where(r => r.Type == KnownRelationshipTypes.Reference))
+            {
+                var owner = GetLifetimeChain(reference.Resource)[^1];
+                if (localResources.Contains(owner) && IsExcluded(owner, members) &&
+                    !DependsOnByWait(resource, owner) && !DependsOnByWait(resource, reference.Resource) && warnedOwners.Add(owner))
+                {
+                    logger.LogWarning("Resource '{Resource}' references '{ReferencedResource}', but '{ExcludedResource}' isn't in a selected slice. Add it to the slice or start it with 'aspire resource {ExcludedResource} start'.",
+                        resource.Name, reference.Resource.Name, owner.Name, owner.Name);
+                }
+            }
+        }
+    }
+
+    private static bool IsExcluded(IResource resource, IReadOnlySet<IResource> members) =>
+        !members.Contains(resource) && !SliceMembership.IsExcludedFromSelection(resource);
+
+    private static bool DependsOnByWait(IResource resource, IResource dependency)
+    {
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<IResource>();
+        pending.Push(resource);
+        while (pending.TryPop(out var current))
+        {
+            if (ReferenceEquals(current, dependency))
+            {
+                return true;
+            }
+
+            if (visited.Add(current))
+            {
+                foreach (var wait in current.Annotations.OfType<WaitAnnotation>().Where(wait => wait.Resource is not IResourceWithoutLifetime))
+                {
+                    pending.Push(wait.Resource);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static List<IResource> GetLifetimeChain(IResource resource)
+    {
+        // Only passive children share their parent's lifetime. Executable children have
+        // their own lifetime even when they inherit slice membership.
+        var chain = new List<IResource> { resource };
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance) { resource };
+        while (!ApplicationOrchestrator.ResourceHasOwnLifetime(resource) &&
+            resource is IResourceWithParent child)
+        {
+            resource = child.Parent;
+            if (!visited.Add(resource))
+            {
+                throw new DistributedApplicationException(string.Format(CultureInfo.CurrentCulture,
+                    MessageStrings.SliceLifetimeOwnerCircularParent, chain[0].Name));
+            }
+
+            chain.Add(resource);
+        }
+
+        return chain;
+    }
+
+    // Custom and cloud resources can initialize independently of DCP, so slice
+    // exclusion does not necessarily prevent them from becoming available.
+    private static bool IsLocalExecutionResource(IResource resource) =>
+        resource is not IResourceWithoutLifetime &&
+        (resource.IsContainer() || resource is ProjectResource or ExecutableResource or ContainerExecutableResource);
+}
