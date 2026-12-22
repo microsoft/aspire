@@ -20,10 +20,13 @@ internal sealed class AnsiParser
     private const int UnderlineCode = 4;
     private const int StrikeThroughCode = 9;
     private const int NormalIntensityCode = 22;
-    private const int DefaultForegroundCode = 39;
-    private const int DefaultBackgroundCode = 49;
+    private const int NotItalicCode = 23;
+    private const int NotUnderlineCode = 24;
+    private const int NotStrikeThroughCode = 29;
     private const int XtermForegroundSequenceCode = 38;
     private const int XtermBackgroundSequenceCode = 48;
+    private const int XtermRgbMode = 2;
+    private const int XtermPaletteMode = 5;
 
     public static string StripControlSequences(string text)
     {
@@ -207,42 +210,52 @@ internal sealed class AnsiParser
         {
             var parameter = parameters[i];
 
-            // If Xterm color sequence
+            // If Xterm color sequence: 38;5;{code} or 38;2;{red};{green};{blue} (48 for background)
             if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode && i + 2 < parameters.Length)
             {
-                var colorCode = parameters[i + 2];
-                if (colorCode is >= 0 and < 256)
+                var isRgb = parameters[i + 1] == XtermRgbMode;
+                string? hexColor = null;
+                if (isRgb)
+                {
+                    if (i + 4 < parameters.Length &&
+                        parameters[i + 2] is >= 0 and < 256 and var red &&
+                        parameters[i + 3] is >= 0 and < 256 and var green &&
+                        parameters[i + 4] is >= 0 and < 256 and var blue)
+                    {
+                        hexColor = $"#{red:x2}{green:x2}{blue:x2}";
+                    }
+                }
+                else if (parameters[i + 1] == XtermPaletteMode)
+                {
+                    TryGetXtermRgbHexColor(parameters[i + 2], out hexColor);
+                }
+
+                if (hexColor is not null)
                 {
                     if (parameter == XtermBackgroundSequenceCode)
                     {
-                        newState.XtermBackgroundColorCode = colorCode;
+                        newState.XtermBackgroundColor = hexColor;
                     }
-                    else if (parameter == XtermForegroundSequenceCode)
+                    else
                     {
-                        newState.XtermForegroundColorCode = colorCode;
+                        newState.XtermForegroundColor = hexColor;
                     }
                 }
 
-                // Skip ahead 2 more parameters that are part of the Xterm color sequence
-                i += 2;
+                // Skip ahead over the parameters that are part of the Xterm color sequence
+                i += isRgb ? 4 : 2;
             }
             else if (TryGetForegroundColor(parameter, out var color))
             {
                 newState.ForegroundColor = color;
+                newState.XtermForegroundColor = null;
             }
             else if (TryGetBackgroundColor(parameter, out color))
             {
                 // Don't set the background color if it matches the default background color.
                 // Skipping setting it improves appearance when row mouseover slightly changes color.
                 newState.BackgroundColor = (color != defaultBackgroundColor) ? color : null;
-            }
-            else if (parameter == DefaultBackgroundCode)
-            {
-                newState.BackgroundColor = null;
-            }
-            else if (parameter == DefaultForegroundCode)
-            {
-                newState.ForegroundColor = null;
+                newState.XtermBackgroundColor = null;
             }
             else if (parameter == NormalIntensityCode)
             {
@@ -267,6 +280,18 @@ internal sealed class AnsiParser
             else if (parameter == StrikeThroughCode)
             {
                 newState.StrikeThrough = true;
+            }
+            else if (parameter == NotItalicCode)
+            {
+                newState.Italic = false;
+            }
+            else if (parameter == NotUnderlineCode)
+            {
+                newState.Underline = false;
+            }
+            else if (parameter == NotStrikeThroughCode)
+            {
+                newState.StrikeThrough = false;
             }
         }
     }
@@ -312,8 +337,13 @@ internal sealed class AnsiParser
         {
             if (span[i] == ParametersSeparatorChar || i == paramsEndPosition)
             {
+                // An omitted parameter is 0, for example \x1B[m is the same as \x1B[0m
+                if (currentParamStartPosition == i)
+                {
+                    ret.Add(0);
+                }
                 // Try to parse the parameter
-                if (int.TryParse(
+                else if (int.TryParse(
                     span[currentParamStartPosition..i],
                     System.Globalization.CultureInfo.InvariantCulture,
                     out var parameterValue))
@@ -480,22 +510,14 @@ internal sealed class AnsiParser
             classes.Add("ansi-strikethrough");
         }
 
-        if (newState.XtermForegroundColorCode.HasValue)
+        if (newState.XtermForegroundColor is { } foregroundColor)
         {
-            var colorValue = newState.XtermForegroundColorCode.Value;
-            if (TryGetXtermRgbHexColor(colorValue, out var rgbForegroundHex))
-            {
-                styles.Add($"color: {rgbForegroundHex}");
-            }
+            styles.Add($"color: {foregroundColor}");
         }
 
-        if (newState.XtermBackgroundColorCode.HasValue)
+        if (newState.XtermBackgroundColor is { } backgroundColor)
         {
-            var colorValue = newState.XtermBackgroundColorCode.Value;
-            if (TryGetXtermRgbHexColor(colorValue, out var rgbBackgroundHex))
-            {
-                styles.Add($"background-color: {rgbBackgroundHex}");
-            }
+            styles.Add($"background-color: {backgroundColor}");
         }
 
         if (classes.Count == 0 && styles.Count == 0)
@@ -866,8 +888,8 @@ internal sealed class AnsiParser
     {
         public ConsoleColor? ForegroundColor { get; set; }
         public ConsoleColor? BackgroundColor { get; set; }
-        public int? XtermForegroundColorCode { get; set; }
-        public int? XtermBackgroundColorCode { get; set; }
+        public string? XtermForegroundColor { get; set; }
+        public string? XtermBackgroundColor { get; set; }
         public bool Bright { get; set; }
         public bool Underline { get; set; }
         public bool Italic { get; set; }

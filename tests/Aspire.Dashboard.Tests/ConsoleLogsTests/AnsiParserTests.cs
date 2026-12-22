@@ -304,6 +304,36 @@ public class AnsiParserTests
         Assert.Equal(expectedOutput, result.ConvertedText);
     }
 
+    [Theory]
+    [InlineData("\x1B[31mstyled\x1B[mplain", "<span class=\"ansi-fg-red\">styled</span>plain")]
+    [InlineData("\x1B[4mstyled\x1B[24mplain", "<span class=\"ansi-underline\">styled</span>plain")]
+    [InlineData("\x1B[3mstyled\x1B[23mplain", "<span class=\"ansi-italic\">styled</span>plain")]
+    [InlineData("\x1B[9mstyled\x1B[29mplain", "<span class=\"ansi-strikethrough\">styled</span>plain")]
+    [InlineData("\x1B[38;5;196mstyled\x1B[39mplain", "<span style=\"color: #ff0000\">styled</span>plain")]
+    [InlineData("\x1B[48;5;196mstyled\x1B[49mplain", "<span style=\"background-color: #ff0000\">styled</span>plain")]
+    public void ConvertToHtml_EndsStyle(string input, string expectedOutput)
+    {
+        var result = AnsiParser.ConvertToHtml(input);
+
+        Assert.Equal(expectedOutput, result.ConvertedText);
+        Assert.Equal(default, result.ResidualState);
+    }
+
+    [Theory]
+    [InlineData("\x1B[38;5;196mred\x1B[32mgreen", "<span style=\"color: #ff0000\">red</span><span class=\"ansi-fg-green\">green</span>")]
+    [InlineData("\x1B[48;5;196mred\x1B[42mgreen", "<span style=\"background-color: #ff0000\">red</span><span class=\"ansi-bg-green\">green</span>")]
+    [InlineData("\x1B[38;2;255;100;0mtext", "<span style=\"color: #ff6400\">text</span>")]
+    [InlineData("\x1B[48;2;10;31;42mtext", "<span style=\"background-color: #0a1f2a\">text</span>")]
+    [InlineData("\x1B[38;2;10;31;42;4mtext", "<span class=\"ansi-underline\" style=\"color: #0a1f2a\">text</span>")]
+    [InlineData("\x1B[38;2;300;0;0mtext", "text")]
+    [InlineData("\x1B[38;2;10;31mtext", "text")]
+    public void ConvertToHtml_ReplacesColors(string input, string expectedOutput)
+    {
+        var result = AnsiParser.ConvertToHtml(input);
+
+        Assert.Equal(expectedOutput, result.ConvertedText);
+    }
+
     [Fact]
     public void ConvertToHtml_HandlesInvalidAnsi256ColorCode()
     {
