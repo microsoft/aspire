@@ -294,6 +294,486 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
+          - name: Windows-17
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-18
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-19
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-20
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-21
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-22
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-23
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-24
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-25
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-26
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-27
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-28
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-29
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-30
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-31
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-32
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-33
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-34
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-35
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-36
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-37
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-38
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-39
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-40
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-41
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-42
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-43
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-44
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-45
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-46
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-47
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-48
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-49
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-50
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-51
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-52
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-53
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-54
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-55
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-56
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-57
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-58
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-59
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-60
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-61
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-62
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-63
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
+          - name: Windows-64
+            shardName: browser-debugger
+            spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
+            runner: windows-latest
+            rid: win-x64
+            archivePattern: aspire-cli-win-x64*.zip
+            cliBinary: aspire.exe
+            useXvfb: false
+            browser: msedge
+            installDotnetDebugger: true
     defaults:
       run:
         shell: pwsh
