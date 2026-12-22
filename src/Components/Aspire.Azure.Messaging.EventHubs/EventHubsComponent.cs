@@ -90,9 +90,11 @@ internal abstract class EventHubsComponent<TSettings, TClient, TClientOptions> :
         try
         {
             // Extract the namespace from the connection string or qualified namespace
-            ns = string.IsNullOrWhiteSpace(settings.FullyQualifiedNamespace)
+            // which can be a host name or a URI
+            var fullyQualifiedNamespace = settings.FullyQualifiedNamespace;
+            ns = string.IsNullOrWhiteSpace(fullyQualifiedNamespace)
                 ? EventHubsConnectionStringProperties.Parse(settings.ConnectionString).Endpoint.Host
-                : new Uri(settings.FullyQualifiedNamespace).Host;
+                : new Uri(fullyQualifiedNamespace.Contains("://") ? fullyQualifiedNamespace : $"sb://{fullyQualifiedNamespace}").Host;
 
             // This is likely to be similar to {yournamespace}.servicebus.windows.net or {yournamespace}.servicebus.chinacloudapi.cn
             var serviceBusIndex = ns.IndexOf(".servicebus", StringComparison.OrdinalIgnoreCase);

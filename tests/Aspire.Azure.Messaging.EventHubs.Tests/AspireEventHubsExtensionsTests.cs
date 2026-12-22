@@ -610,6 +610,29 @@ public class AspireEventHubsExtensionsTests
         Assert.Equal("https://fake.blob.core.windows.net/127-0-0-1-MyHub-default?restype=container", mockTransport.Requests[0].Uri.ToString());
     }
 
+    [Theory]
+    [InlineData("myns.servicebus.windows.net")]
+    [InlineData("https://myns.servicebus.windows.net")]
+    public void ProcessorBlobContainerNameDefaultsFromFullyQualifiedNamespace(string fullyQualifiedNamespace)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("Aspire:Azure:Messaging:EventHubs:EventProcessorClient:FullyQualifiedNamespace", fullyQualifiedNamespace),
+            new KeyValuePair<string, string?>("Aspire:Azure:Messaging:EventHubs:EventProcessorClient:EventHubName", "MyHub"),
+        ]);
+
+        var mockTransport = InjectMockBlobClient(builder);
+
+        builder.AddAzureEventProcessorClient("eh1");
+
+        using var host = builder.Build();
+
+        Assert.NotNull(host.Services.GetRequiredService<EventProcessorClient>());
+
+        var request = Assert.Single(mockTransport.Requests);
+        Assert.Equal("https://fake.blob.core.windows.net/myns-MyHub-default?restype=container", request.Uri.ToString());
+    }
+
     internal static MockTransport InjectMockBlobClient(HostApplicationBuilder builder)
     {
         var mockTransport = new MockTransport(
