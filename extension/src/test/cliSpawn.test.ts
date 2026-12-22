@@ -292,6 +292,24 @@ suite('spawnCliProcess tests', () => {
         }
     });
 
+    test('launches the CLI on Windows with an uppercase drive letter in its working directory and --apphost value', () => {
+        const platformStub = sinon.stub(process, 'platform').value('win32');
+        const childProcess = createTestChildProcess(4804);
+        const spawnStub = sinon.stub(nodeChildProcess, 'spawn').returns(childProcess);
+        const terminalProvider = { createEnvironment: () => ({}) } as AspireTerminalProvider;
+
+        try {
+            spawnCliProcess(terminalProvider, 'C:\\repo\\a\\aspire.exe', ['run', '--apphost', 'c:\\work\\app\\app.csproj'], { workingDirectory: 'c:\\work\\app' });
+
+            assert.deepStrictEqual(spawnStub.firstCall.args[1], ['run', '--apphost', 'C:\\work\\app\\app.csproj']);
+            assert.strictEqual((spawnStub.firstCall.args[2] as { cwd: string }).cwd, 'C:\\work\\app');
+        }
+        finally {
+            spawnStub.restore();
+            platformStub.restore();
+        }
+    });
+
     test('creates POSIX process groups only for lifecycle-managed CLI processes', () => {
         const platformStub = sinon.stub(process, 'platform').value('linux');
         const children = [createTestChildProcess(4101), createTestChildProcess(4102)];
