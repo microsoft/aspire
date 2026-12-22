@@ -22,7 +22,7 @@
     font-size: var(--aspire-font-size-secondary);
 }
 
-.overview-endpoints {
+.overview-list.overview-endpoints {
     display: grid;
     grid-template-columns: fit-content(30%) minmax(0, 1fr);
     gap: var(--aspire-space-1) var(--aspire-space-3);
