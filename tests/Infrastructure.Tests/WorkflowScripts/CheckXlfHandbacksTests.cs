@@ -76,6 +76,13 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Pass --apphost and --wait", "Usa --apphost y --esperar", "flags")]
     [InlineData("Use --all", "Usa --no--all", "flags")]
     [InlineData("Use --all", "Usa --all_extra", "flags")]
+    [InlineData("Use --all", "Usa --all=false", "flags")]
+    [InlineData("Use --all", "Usa --all:false", "flags")]
+    [InlineData("Use --all", "Usa --all=", "flags")]
+    [InlineData("Use --output=json.", "Usa --output=yaml.", "flags")]
+    [InlineData("Use --output=json.", "Usa --output=json.gz.", "flags")]
+    [InlineData("Use --output=json.", "Usa --output.", "flags")]
+    [InlineData("""Use --output="a b".""", """Usa --output="a c".""", "flags")]
     [InlineData("Use --app_host", "Usa --app_other", "flags")]
     [InlineData("Run 'aspire ps'", "Ejecuta 'aspire ps2'", "commands")]
     [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire.html", "URLs")]
@@ -245,7 +252,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
                 $"{ExtensionCatalog}:walkthrough.docs [pl]: links don't match the English, so `yarn run localize` drops this translation and VS Code shows English.",
                 $"{ExtensionCatalog}:walkthrough.sameUrl [pl]: URLs missing from target: ['https://aka.ms/aspire'].",
             ],
-            result.StandardError.Trim().Split('\n').Order(StringComparer.Ordinal));
+            result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -274,6 +281,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("Edited", "Run 'aspire run'.", "Ejecute 'aspire run'.") +
             Unit("Retranslated", "Start {0}.", "Inicie {0}.") +
             Unit("Reset", "Stop {0}.", "Detenga.") +
+            Unit("Replaced", "Build", "Compile") +
+            Unit("NeedsReview", "Publish", "Publicar") +
             Unit("Removed", "Rebuild", "Recompile") +
             """<trans-unit id="Added"><source>Restart</source></trans-unit>"""));
         var baseline = Commit();
@@ -281,6 +290,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("Edited", "Run 'aspire run'.", "Ejecuta 'aspire run'.") +
             Unit("Retranslated", "Start {0} now.", "Start {0} now.", "new") +
             Unit("Reset", "Stop {0}.", "Stop {0}.", "new") +
+            Unit("Replaced", "Build", "Build") +
+            Unit("NeedsReview", "Publish", "Publish", "needs-review-translation") +
             """<trans-unit id="Removed"><source>Rebuild</source></trans-unit>""" +
             Unit("Added", "Restart", "Reinicie")));
         var head = Commit();
@@ -296,9 +307,74 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             [
                 $"{Catalog}:Added [es]: translation changed but its English source didn't. {Advice}",
                 $"{Catalog}:Edited [es]: translation changed but its English source didn't. {Advice}",
+                $"{Catalog}:NeedsReview [es]: translation changed but its English source didn't. {Advice}",
                 $"{Catalog}:Removed [es]: translation was removed but its English source didn't change. {Advice}",
+                $"{Catalog}:Replaced [es]: translation changed but its English source didn't. {Advice}",
             ],
-            withOption.StandardError.Trim().Split('\n').Order(StringComparer.Ordinal));
+            withOption.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReportsRemovedUnitsOnlyWhenTheirEnglishSourceStillExists()
+    {
+        const string resx = "src/Aspire.NewIntegration/Resources/Messages.resx";
+        const string reference = "extension/loc/aspire-vscode.xliff";
+        Write(resx, """<root><data name="Kept"><value>Build</value></data><data name="Deleted"><value>Clean</value></data></root>""");
+        Write(Catalog, Document(Unit("Kept", "Build", "Compile") + Unit("Deleted", "Clean", "Limpiar"), original: "../Messages.resx"));
+        Write(reference, """
+            <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+              <file original="package" source-language="en"><body><trans-unit id="welcome"><source>Welcome</source></trans-unit></body></file>
+              <file original="bundle" source-language="en"><body><trans-unit id="welcome"><source>Hi</source></trans-unit></body></file>
+            </xliff>
+            """);
+        Write(ExtensionCatalog, Document(Unit("welcome", "Welcome", "Witaj"), "pl", "package"));
+        var baseline = Commit();
+        Write(resx, """<root><data name="Kept"><value>Build</value></data></root>""");
+        Write(Catalog, Document("", original: "../Messages.resx"));
+        Write(ExtensionCatalog, Document("", "pl", "package"));
+        var head = Commit();
+
+        // An uncommitted English edit must not affect which removals the pinned head reports.
+        Write(resx, """<root><data name="Kept"><value>Build now</value></data></root>""");
+        var ordinary = await RunAsync("--base", baseline, "--head", head);
+        var pinned = await RunAsync("--base", baseline, "--head", head, "--report-hand-edits");
+        var working = await RunAsync("--base", baseline, "--report-hand-edits");
+
+        Assert.Equal(0, ordinary.ExitCode);
+        Assert.Equal(1, pinned.ExitCode);
+        Assert.Equal(1, working.ExitCode);
+        const string Finding = "translation was removed but its English source didn't change.";
+        const string Advice = "Unless this copies a OneLoc handback (for example, a backport), OneLoc will overwrite it.";
+        const string ExtensionFinding = $"{ExtensionCatalog}:welcome [pl]: {Finding} {Advice} To get it retranslated, give the string a new key with the same English.";
+        Assert.Equal(
+            [
+                ExtensionFinding,
+                $"{Catalog}:Kept [es]: {Finding} {Advice} To get it retranslated, change the translator note, or give the string a new key with the same English.",
+            ],
+            pinned.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(ExtensionFinding, working.StandardError.Trim());
+    }
+
+    [Theory]
+    [InlineData("AIAgentsDialogAppHostDescription", "Abra ``{3}`` ou {4}.")]
+    [InlineData("AIAgentsDialogStandaloneDescription", "Abra {3} ou !{4}.")]
+    [RequiresTools(["git"])]
+    public async Task ReportsFormattedDashboardHelpLinksThatAreNotClickable(string id, string target)
+    {
+        const string catalog = "src/Aspire.Dashboard/Resources/xlf/Dialogs.es.xlf";
+        var baseline = Commit();
+        var otherId = id == "AIAgentsDialogAppHostDescription" ? "AIAgentsDialogStandaloneDescription" : "AIAgentsDialogAppHostDescription";
+        Write(catalog, Document(
+            Unit(id, "Open {3} or {4}.", target) +
+            Unit("AIAgentsDialogAppHostDescriptionOther", "Open {3} or {4}.", "Abra ``{3}`` ou {4}.") +
+            Unit(otherId, "Open {3} or {4}.", "Abra {4}.\n\n    {3}")));
+
+        var result = await RunAsync("--base", baseline);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.StartsWith($"{catalog}:{id} [es]: formatted Markdown links differ from source;", Assert.Single(
+            result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
     }
 
     [Fact]
@@ -546,7 +622,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
                 $"{cli}:MarkupPrompt [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
                 $"{cli}:PerformUpdates [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
             ],
-            result.StandardError.Trim().Split('\n').Order(StringComparer.Ordinal));
+            result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
     }
 
     [Fact]

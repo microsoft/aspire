@@ -9,9 +9,9 @@
 // when its pair next changes. Without --head, the working tree is checked, including untracked
 // catalogs. Each finding is one stderr line: <path>:<trans-unit id> [<language>]: <problem>.
 //
-// --report-hand-edits also reports translations that changed to something other than the English
-// while their English source didn't. Outside a OneLoc handback, or a backport that copies one, that's
-// a hand edit, which OneLoc overwrites on its next handback.
+// --report-hand-edits also reports edited or removed translations whose English source didn't
+// change, except for UpdateXlf's reset to English with state="new". Outside a OneLoc handback,
+// or a backport that copies one, a hand edit is overwritten by the next handback.
 //
 // Exit codes: 0 when every checked pair is valid, 1 when any finding is reported, and 2 when the
 // check can't run. PR CI reports findings without failing because the fix belongs in the English
@@ -27,7 +27,10 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Markdig;
+using Markdig.Extensions.AutoLinks;
+using Markdig.Parsers;
 using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using Spectre.Console;
 
 string? baseArgument = null;
@@ -100,6 +103,7 @@ try
         : Git(workspace, "ls-tree", "--name-only", headCommit, "--", gulpfile).Length == 0 ? "" : Encoding.UTF8.GetString(GitBytes(workspace, "show", $"{headCommit}:{gulpfile}"));
     var importRepairsLinks = gulp.Contains("restoreLinkTargets", StringComparison.Ordinal);
     var plainText = PlainTextResources(workspace, headCommit);
+    var englishDocuments = new Dictionary<string, XDocument?>(StringComparer.Ordinal);
 
     var findings = 0;
     var errors = 0;
@@ -116,6 +120,20 @@ try
             {
                 previous = Renamed(previous, current);
             }
+
+            if (reportHandEdits)
+            {
+                foreach (var (key, old) in previous)
+                {
+                    if (old.Target is not null && (current.TryGetValue(key, out var entry)
+                        ? entry.Target is null && old.Source == entry.Source
+                        : EnglishSourceUnchanged(path, key[..key.IndexOf('\0')], old, workspace, headCommit, englishDocuments)))
+                    {
+                        Console.Error.WriteLine($"{path}:{old.Id} [{old.Language}]: translation was removed but its English source didn't change. {HandEditAdvice(path)}");
+                        findings++;
+                    }
+                }
+            }
         }
         catch (CheckException error)
         {
@@ -128,13 +146,6 @@ try
         foreach (var (key, entry) in current)
         {
             previous.TryGetValue(key, out var old);
-            if (reportHandEdits && old?.Target is not null && entry.Target is null && old.Source == entry.Source)
-            {
-                Console.Error.WriteLine($"{path}:{entry.Id} [{entry.Language}]: translation was removed but its English source didn't change. {HandEditAdvice(path)}");
-                findings++;
-                continue;
-            }
-
             // A note change makes UpdateXlf mark the unit needs-review-translation, and OneLoc can
             // return it as state="translated" with the same text. Check it again then, so a string
             // sent back for review still reports if its translation is still broken.
@@ -148,14 +159,15 @@ try
             checkedEntries++;
             // UpdateXlf also resets a target to the English text (state="new") without a source
             // change, for example when the translation's placeholders no longer match. That's
-            // generated, so only report targets that changed to something other than the English.
-            if (reportHandEdits && old is not null && old.Source == entry.Source && old.Target != entry.Target && entry.Target != entry.Source)
+            // generated, unlike an English replacement still marked as translated.
+            var generatedReset = entry.State == "new" && entry.Target == entry.Source;
+            if (reportHandEdits && old is not null && old.Source == entry.Source && old.Target != entry.Target && !generatedReset)
             {
                 Console.Error.WriteLine($"{path}:{entry.Id} [{entry.Language}]: translation changed but its English source didn't. {HandEditAdvice(path)}");
                 findings++;
             }
 
-            foreach (var problem in Validate(entry))
+            foreach (var problem in Validate(path, entry))
             {
                 Console.Error.WriteLine($"{path}:{entry.Id} [{entry.Language}]: {problem}");
                 findings++;
@@ -195,20 +207,73 @@ static Dictionary<string, Entry> Renamed(Dictionary<string, Entry> previous, Dic
     return previous.ToDictionary(pair => newOriginals[0] + pair.Key[oldOriginals[0].Length..], pair => pair.Value, StringComparer.Ordinal);
 }
 
-static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepairsLinks, HashSet<string> plainText)
+static bool EnglishSourceUnchanged(string path, string original, Entry old, string workspace, string? headCommit, Dictionary<string, XDocument?> documents)
 {
-    XDocument document;
+    // VS Code's committed English export has package and bundle sections. For RESX, XLIFF's
+    // original is relative to its xlf directory, e.g. original="../Dialogs.resx".
+    var isExtension = path.StartsWith("extension/", StringComparison.Ordinal);
+    string englishPath;
+    if (isExtension)
+    {
+        englishPath = "extension/loc/aspire-vscode.xliff";
+    }
+    else
+    {
+        var xlfDirectory = path.LastIndexOf("/xlf/", StringComparison.Ordinal);
+        if (xlfDirectory < 0 || !original.StartsWith("../", StringComparison.Ordinal) ||
+            !original.EndsWith(".resx", StringComparison.Ordinal) || original.AsSpan(3).IndexOfAny('/', '\\', ':') >= 0)
+        {
+            return false;
+        }
+
+        englishPath = $"{path[..xlfDirectory]}/{original[3..]}";
+    }
+
+    if (!documents.TryGetValue(englishPath, out var document))
+    {
+        var localPath = Path.Combine(workspace, englishPath);
+        var bytes = headCommit is null
+            ? (File.Exists(localPath) ? File.ReadAllBytes(localPath) : null)
+            : Git(workspace, "ls-tree", "--name-only", headCommit, "--", englishPath).Length != 0
+                ? GitBytes(workspace, "show", $"{headCommit}:{englishPath}")
+                : null;
+        document = bytes is null ? null : ReadXml(englishPath, bytes);
+        documents.Add(englishPath, document);
+    }
+
+    if (document is null)
+    {
+        return false;
+    }
+
+    if (isExtension)
+    {
+        XNamespace ns = "urn:oasis:names:tc:xliff:document:1.2";
+        return document.Root?.Elements(ns + "file").Where(file => (string?)file.Attribute("original") == original)
+            .SelectMany(file => file.Descendants(ns + "trans-unit"))
+            .Any(unit => (string?)unit.Attribute("id") == old.Id && (string?)unit.Element(ns + "source") == old.Source) == true;
+    }
+
+    return document.Root?.Elements("data").Any(data => (string?)data.Attribute("name") == old.Id && (string?)data.Element("value") == old.Source) == true;
+}
+
+static XDocument ReadXml(string path, byte[] xml)
+{
     try
     {
         // Parse bytes so the XML declaration and BOM determine the encoding.
         using var reader = XmlReader.Create(new MemoryStream(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-        document = XDocument.Load(reader);
+        return XDocument.Load(reader);
     }
     catch (Exception error) when (error is XmlException or ArgumentException or NotSupportedException)
     {
         throw new CheckException($"{path}: {error.Message}");
     }
+}
 
+static Dictionary<string, Entry> Read(string path, byte[] xml, bool importRepairsLinks, HashSet<string> plainText)
+{
+    var document = ReadXml(path, xml);
     XNamespace ns = "urn:oasis:names:tc:xliff:document:1.2";
     if (document.Root?.Name != ns + "xliff" || (string?)document.Root.Attribute("version") != "1.2")
     {
@@ -274,7 +339,7 @@ static string InlineTags(XElement element) =>
     string.Join("\n", element.Elements().Select(child =>
         $"{child.Name} {string.Join(" ", child.Attributes().Where(a => !a.IsNamespaceDeclaration).OrderBy(a => a.Name.ToString(), StringComparer.Ordinal).Select(a => $"{a.Name}={a.Value}"))} [{(Tokens.NativeCode.Contains(child.Name.LocalName) ? child.Value : InlineTags(child))}]").Order(StringComparer.Ordinal));
 
-static IEnumerable<string> Validate(Entry entry)
+static IEnumerable<string> Validate(string path, Entry entry)
 {
     // Units without a <target> are never validated; Read keeps them only for --report-hand-edits.
     var translation = entry.Target ?? throw new InvalidOperationException($"{entry.Id} has no target.");
@@ -349,6 +414,23 @@ static IEnumerable<string> Validate(Entry entry)
         yield return "a link has no text.";
     }
 
+    // AIAgentsHelp.razor.cs substitutes whole Markdown links for {3} and {4} in both descriptions.
+    // A translation can keep those placeholders but hide a link inside code, e.g. ``{3}``.
+    if (path.StartsWith("src/Aspire.Dashboard/Resources/xlf/Dialogs.", StringComparison.Ordinal) &&
+        entry.Id is "AIAgentsDialogAppHostDescription" or "AIAgentsDialogStandaloneDescription" &&
+        ValidFormat(translation) &&
+        FormattedHelpLinks(entry.Source, entry.Id) is { } sourceHelpLinks)
+    {
+        if (FormattedHelpLinks(translation, entry.Id) is not { } targetHelpLinks)
+        {
+            yield return "format string can't be formatted with the dashboard's arguments.";
+        }
+        else if (!sourceHelpLinks.SequenceEqual(targetHelpLinks, StringComparer.Ordinal))
+        {
+            yield return $"formatted Markdown links differ from source; expected {Describe(sourceHelpLinks)}, found {Describe(targetHelpLinks)}.";
+        }
+    }
+
     // Losing a ``` fence turns the rest of a Markdown message into code, or code into prose,
     // even when every token inside survives.
     var sourceBlocks = CodeBlocks(entry.Source);
@@ -403,6 +485,7 @@ static IEnumerable<string> Validate(Entry entry)
         var outsideCode = checksDelimitedText ? Tokens.CodeSpans.Replace(targetText, " ") : targetText;
         var delimitedText = checksDelimitedText ? Matches(Tokens.CommandDelimiters, targetText) : [];
         var prose = checksDelimitedText ? Tokens.CommandDelimiters.Replace(targetText, " ") : targetText;
+        var targetFlags = kind == "flags" ? Matches(pattern, targetText).ToLookup(token => token, StringComparer.Ordinal) : null;
         var missing = sourceTokens
             .Where(token => token.Trim().Length > 0)
             .GroupBy(token => token, StringComparer.Ordinal)
@@ -416,6 +499,11 @@ static IEnumerable<string> Validate(Entry entry)
 
         int CountTargetMatches(string token)
         {
+            if (targetFlags is not null)
+            {
+                return targetFlags[token].Count();
+            }
+
             var escaped = Regex.Escape(token);
             if (kind == "URLs")
             {
@@ -434,20 +522,51 @@ static IEnumerable<string> Validate(Entry entry)
 
 static string[] Matches(Regex pattern, string text) =>
     pattern.Matches(text).Where(match => match.Groups["token"].Success)
-        .Select(match => match.Groups["url"].Success ? TrimUrl(match.Groups["token"].Value) : match.Groups["token"].Value.Trim())
+        .Select(match => match.Groups["url"].Success ? TrimUrl(match.Groups["token"].Value) :
+            match.Groups["flag"].Success ? TrimSentencePunctuation(match.Groups["token"].Value) : match.Groups["token"].Value.Trim())
         .Order(StringComparer.Ordinal).ToArray();
+
+static string TrimSentencePunctuation(string text) => text.TrimEnd('.', ',', ';', '!', '?', '。', '，', '；', '！', '？');
 
 static string TrimUrl(string url)
 {
     // Sentence punctuation is not part of a URL; retain balanced parentheses in paths,
     // e.g. https://example.test/a_(b), but remove the Markdown destination's closing ')'.
-    url = url.TrimEnd('.', ',', ';', '!', '?', '\u3002', '\uFF0C', '\uFF1B', '\uFF01', '\uFF1F');
+    url = TrimSentencePunctuation(url);
     while (url.EndsWith(')') && url.Count(c => c == ')') > url.Count(c => c == '('))
     {
         url = url[..^1];
     }
 
     return url;
+}
+
+static string[]? FormattedHelpLinks(string format, string id)
+{
+    const string Link3 = "https://example.invalid/markdown-argument-3";
+    const string Link4 = "https://example.invalid/markdown-argument-4";
+    var standalone = id == "AIAgentsDialogStandaloneDescription";
+    object[] args =
+    [
+        standalone ? "aspire otel logs --dashboard-url https://example.invalid" : "https://example.invalid/learn",
+        standalone ? "https://example.invalid/learn" : "https://example.invalid/install",
+        standalone ? "https://example.invalid/install" : "aspire agent init",
+        $"[`aspire logs`]({Link3})",
+        $"[`aspire export`]({Link4})"
+    ];
+    string markdown;
+    try
+    {
+        markdown = string.Format(CultureInfo.InvariantCulture, format, args);
+    }
+    catch (FormatException)
+    {
+        return null;
+    }
+
+    return Markdown.Parse(markdown, Tokens.DashboardHelpPipeline).Descendants<LinkInline>()
+        .Where(link => !link.IsImage && link.Url is Link3 or Link4)
+        .Select(link => link.Url == Link3 ? "{3}" : "{4}").Order(StringComparer.Ordinal).ToArray();
 }
 
 // Keep each finding on one line so CI can turn it into one annotation.
@@ -836,6 +955,20 @@ static class VsCodeImport
 
 static class Tokens
 {
+    public static readonly MarkdownPipeline DashboardHelpPipeline = CreateDashboardHelpPipeline();
+
+    private static MarkdownPipeline CreateDashboardHelpPipeline()
+    {
+        // Match the link and block parsing in the dashboard's MarkdownProcessor. Its Aspire code
+        // block extension only changes rendering, not whether a link is parsed.
+        var autoLinks = new AutoLinkOptions { OpenInNewWindow = true, AllowDomainWithoutPeriod = true };
+        autoLinks.ValidPreviousCharacters += "`";
+        var builder = new MarkdownPipelineBuilder().DisableHtml().UseAutoLinks(autoLinks)
+            .UseGridTables().UsePipeTables().UseEmphasisExtras();
+        builder.BlockParsers.RemoveAll(parser => parser is IndentedCodeBlockParser);
+        return builder.Build();
+    }
+
     // These XLIFF 1.2 inline elements hold native code (e.g. <ph id="1">%s</ph>) that must not change;
     // <g>, <mrk>, and <sub> hold translatable text. https://docs.oasis-open.org/xliff/v1.2/os/xliff-core.html#Struct_InLine
     public static readonly HashSet<string> NativeCode = ["ph", "bpt", "ept", "it"];
@@ -877,7 +1010,9 @@ static class Tokens
     public static readonly (string Kind, Regex Pattern, string Lead, string Trail)[] Verbatim =
     [
         ("code spans", CodeSpans, "(?<![A-Za-z0-9_-])", CommandTrail),
-        ("flags", new(@"(?<![\w-])(?<token>--[A-Za-z][A-Za-z0-9_-]*)"), @"(?<![\w-])", "(?![A-Za-z0-9_-])"),
+        // Match the complete option, including inline values like --all=false or --path="a b".
+        // A colon followed by whitespace can be prose punctuation, not an inline value.
+        ("flags", new("""(?<![\w-])(?<token>(?<flag>)--[A-Za-z][A-Za-z0-9_-]*(?:(?:=|:(?=\S))(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^\s`"'“”‘’«»‹›„‚「」『』<>()[\]]*))?)"""), "", ""),
         // Sentence punctuation can follow a URL, but not when more URL text follows it. An '@'
         // continues it too: in "https://aspire.dev@other.example" the host is other.example.
         ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", "(?![A-Za-z0-9/_~%#?=&+(@-]|[.:,;!][A-Za-z0-9/_~%#?=&+-])"),
