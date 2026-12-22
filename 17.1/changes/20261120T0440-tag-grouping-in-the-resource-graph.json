@@ -6,7 +6,9 @@
   "changeType": "New features",
   "communityContributors": [],
   "description": "The resource graph draws labeled, color-coded boundaries around tagged resources, highlights a group on hover, and shares a tag actions menu with the sidebar.",
-  "docsPrs": [],
+  "docsPrs": [
+    2224
+  ],
   "docsRequired": true,
   "emoji": "🏷️",
   "firstMergedAt": "2026-11-20T04:40:07Z",

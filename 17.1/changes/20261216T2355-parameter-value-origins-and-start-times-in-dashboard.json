@@ -6,7 +6,9 @@
   "changeType": "New features",
   "communityContributors": [],
   "description": "The dashboard resource table and parameter Status card now show where a parameter's current value came from and when it started, so users know where to change it.",
-  "docsPrs": [],
+  "docsPrs": [
+    2401
+  ],
   "docsRequired": true,
   "emoji": "🧬",
   "firstMergedAt": "2026-12-16T23:55:46Z",

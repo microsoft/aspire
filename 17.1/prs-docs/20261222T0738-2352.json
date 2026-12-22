@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Documents Unavailable selection prompts reported as missing input",
+  "mergedAt": "2026-12-22T07:38:18Z",
+  "number": 2352,
+  "runDate": "2026-12-22T12:10:00Z",
+  "status": "included",
+  "title": "[docs] Document missing-input behavior for unavailable CLI selection prompts"
+}

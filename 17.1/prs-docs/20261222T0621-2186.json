@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Documents Restore diagnostics shown when aspire update fails",
+  "mergedAt": "2026-12-22T06:21:00Z",
+  "number": 2186,
+  "runDate": "2026-12-22T12:10:00Z",
+  "status": "included",
+  "title": "[docs] aspire update: show restore diagnostics on failure"
+}

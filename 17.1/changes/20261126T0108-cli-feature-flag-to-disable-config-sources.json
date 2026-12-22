@@ -7,7 +7,8 @@
   "communityContributors": [],
   "description": "A new default-on features.configSourceEnabled flag temporarily turns off Git-backed CLI configuration sources without editing project bindings or undoing applied settings.",
   "docsPrs": [
-    2102
+    2102,
+    2256
   ],
   "docsRequired": true,
   "emoji": "🚦",

@@ -1,0 +1,9 @@
+{
+  "author": "app/aspire-repo-bot",
+  "comment": "Documents CLI feature flag to disable config sources",
+  "mergedAt": "2026-12-22T06:56:34Z",
+  "number": 2256,
+  "runDate": "2026-12-22T12:10:00Z",
+  "status": "included",
+  "title": "[docs] Document features.configSourceEnabled CLI flag"
+}
