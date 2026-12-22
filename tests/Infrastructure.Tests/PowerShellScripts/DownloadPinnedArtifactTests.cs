@@ -94,11 +94,13 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
             $"Retried after {server.RequestTimes[1] - server.RequestTimes[0]}, expected to wait for Retry-After.");
     }
 
-    [Fact]
+    [Theory]
     [RequiresTools(["pwsh"])]
-    public async Task FailsWithoutRetryingWhenRetryAfterIsTooLong()
+    [InlineData(3600)]
+    [InlineData(99999999999)] // Overflows Int32, which HttpClient's typed Retry-After parser rejects.
+    public async Task FailsWithoutRetryingWhenRetryAfterIsTooLong(long retryAfterSeconds)
     {
-        using var server = new FlakyDownloadServer(failingResponses: 1, failureStatusCode: 429, retryAfterSeconds: 3600);
+        using var server = new FlakyDownloadServer(failingResponses: 1, failureStatusCode: 429, retryAfterSeconds: retryAfterSeconds);
         var outFile = Path.Combine(_workspace.Path, "artifact.vsix");
 
         var result = await RunScript(server, outFile, Sha256(s_payload), maxAttempts: 3);
@@ -178,7 +180,7 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
         private readonly Task _acceptLoop;
         private readonly int _failingResponses;
         private readonly int? _failureStatusCode;
-        private readonly int? _retryAfterSeconds;
+        private readonly long? _retryAfterSeconds;
         private readonly List<TimeSpan> _requestTimes = [];
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private int _requestCount;
@@ -186,7 +188,7 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
         /// <param name="failingResponses">Number of initial requests that fail.</param>
         /// <param name="failureStatusCode">HTTP status for failing requests, or null to reset the connection mid-body.</param>
         /// <param name="retryAfterSeconds">Optional Retry-After header sent with failing HTTP responses.</param>
-        public FlakyDownloadServer(int failingResponses, int? failureStatusCode, int? retryAfterSeconds = null)
+        public FlakyDownloadServer(int failingResponses, int? failureStatusCode, long? retryAfterSeconds = null)
         {
             _failingResponses = failingResponses;
             _failureStatusCode = failureStatusCode;

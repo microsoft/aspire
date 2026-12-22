@@ -41,8 +41,18 @@ $MaxRetryAfterSeconds = 120
 function Get-RetryAfterSeconds {
   param([Parameter(Mandatory = $true)] $ErrorRecord)
 
-  $retryAfter = $ErrorRecord.Exception.Response.Headers.RetryAfter
+  $headers = $ErrorRecord.Exception.Response.Headers
+  $retryAfter = $headers.RetryAfter
   if ($null -eq $retryAfter) {
+    # The typed parser rejects delta-seconds that overflow Int32 (for example "Retry-After: 99999999999"),
+    # so read the raw value to still treat it as a delay that is too long.
+    if ($headers.Contains('Retry-After')) {
+      $raw = "$($headers.NonValidated['Retry-After'])".Trim()
+      if ($raw -match '^\d+$') {
+        return [double] $raw
+      }
+    }
+
     return $null
   }
 
@@ -56,7 +66,8 @@ function Get-RetryAfterSeconds {
     return $null
   }
 
-  return [int] [Math]::Max([Math]::Ceiling($seconds), 0)
+  # Not narrowed to an int: a far-future date would overflow and hide the 429 behind a cast error.
+  return [Math]::Max([Math]::Ceiling($seconds), 0)
 }
 
 for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
