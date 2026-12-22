@@ -1,0 +1,172 @@
+{
+  "run_id": 51132295900,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51132295900",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-22T18:45:29Z",
+  "verdict": "mixed",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23058,
+    "title": "fix(webpubsub): use the existing hub name in connection values",
+    "author": "pcbeingused33",
+    "state": "closed",
+    "head_branch": "fix/webpubsub-existing-hub-name",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23058",
+    "merged_at": "2026-12-22T18:10:00Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "64749558dd0b84ffcc22eec1fcdff9cce1ffbda4",
+    "failed_sha": "8c23889bc668af3e191255778172a466389470db",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "message": "[automated] Give Kusto emulator tests more time for a slow cold image pull (#23337) Fixes #23333 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. The Kusto emulator tests now get an 8 minute budget on CI instead of the shared 6 minute budget, so a slow cold pull of the ~1.2 GB kustainer image no longer times out the first test. Local runs keep the existing budget, and the CI budget stays under the 10 minute test hang timeout. This is a mitigation for an occasio",
+        "html_url": "https://github.com/microsoft/aspire/commit/fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "pull_request": {
+          "number": 23337,
+          "title": "[automated] Give Kusto emulator tests more time for a slow cold image pull",
+          "url": "https://github.com/microsoft/aspire/pull/23337",
+          "merged_at": "2026-12-22T01:16:39Z"
+        }
+      },
+      {
+        "sha": "d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "message": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout (#23377) Fixes #23352 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description In the [Ubuntu CLI tests](https://github.com/microsoft/aspire/actions/runs/50132468729), `PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses` intermittently failed with `System.TimeoutException` after 30 seconds while waiting for the watcher to stop. The test signaled shutdown through a cancellation ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "pull_request": {
+          "number": 23377,
+          "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout",
+          "url": "https://github.com/microsoft/aspire/pull/23377",
+          "merged_at": "2026-12-22T01:41:11Z"
+        }
+      },
+      {
+        "sha": "41607c5acdeff7407214195fbd33084af47ede92",
+        "message": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer (#23448) ## Description Unquarantines `Aspire.Cli.Tests.Backchannel.BackchannelJsonSerializerContextTests.RpcCancellationReachesServer` (#20666). #21430 fixed the timeout on 4 November by signalling from the server method itself instead of from a token callback that could be unregistered before it ran. The issue is closed, but the test was still quarantined. It meets the [21-day policy](https://github.com/microsoft/a",
+        "html_url": "https://github.com/microsoft/aspire/commit/41607c5acdeff7407214195fbd33084af47ede92",
+        "pull_request": {
+          "number": 23448,
+          "title": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer",
+          "url": "https://github.com/microsoft/aspire/pull/23448",
+          "merged_at": "2026-12-22T02:01:17Z"
+        }
+      },
+      {
+        "sha": "2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "message": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly (#23453) ## Description Unquarantines `Aspire.Acquisition.Tests.Scripts.PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly` (#18732). It failed with \"Text file busy\" when the mock `gh` script was started right after being written, while another test class was starting a process at the same moment. #21448 fixed how that script is written. (#22766, which the issue's closing comment names, fixed a separate `Aspire.Cli.Tests",
+        "html_url": "https://github.com/microsoft/aspire/commit/2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "pull_request": {
+          "number": 23453,
+          "title": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly",
+          "url": "https://github.com/microsoft/aspire/pull/23453",
+          "merged_at": "2026-12-22T02:03:37Z"
+        }
+      },
+      {
+        "sha": "f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "message": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground (#23449) ## Description Removes `OTEL_DOTNET_EXPERIMENTAL_METRICS_EMIT_OVERFLOW_ATTRIBUTE` from the Stress playground's `stress-apiservice` resource, along with the TODO that said to remove it once the OpenTelemetry libraries were updated. The variable no longer does anything: OpenTelemetry .NET 1.10.0 made the overflow attribute always on and [removed the variable](https://github.com/open-telemetry/opentelemetry-dotne",
+        "html_url": "https://github.com/microsoft/aspire/commit/f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "pull_request": {
+          "number": 23449,
+          "title": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground",
+          "url": "https://github.com/microsoft/aspire/pull/23449",
+          "merged_at": "2026-12-22T02:06:37Z"
+        }
+      },
+      {
+        "sha": "354f9bd456ae0b980c882790c352c063a28ced0c",
+        "message": "Load structured logs once when marking errors as viewed (#23451) ## Description Opening the Structured logs page while there are unread errors loads its data more than once. `StructuredLogs.GetData` loads the rows and then calls `MarkViewedErrorLogs`. If that clears any unread errors, the repository notifies every log subscription, including the page's own. The page then clears its data and loads and renders the same rows again. With several resources selected, errors are marked as viewed once p",
+        "html_url": "https://github.com/microsoft/aspire/commit/354f9bd456ae0b980c882790c352c063a28ced0c",
+        "pull_request": {
+          "number": 23451,
+          "title": "Load structured logs once when marking errors as viewed",
+          "url": "https://github.com/microsoft/aspire/pull/23451",
+          "merged_at": "2026-12-22T02:36:05Z"
+        }
+      },
+      {
+        "sha": "8c23889bc668af3e191255778172a466389470db",
+        "message": "fix(webpubsub): use the existing hub name in connection values (#23058) ## Description Fixes #23055 When a Web PubSub hub is marked existing under a different name (`PublishAsExisting` / `RunAsExisting`), the generated Bicep references the existing hub, but the connection string (`Hub=...`) and the `HubName` connection property still used `AzureWebPubSubHubResource.HubName`. Referencing apps therefore connected to the wrong hub. Both values now come from the name on `ExistingAzureResourceAnnotat",
+        "html_url": "https://github.com/microsoft/aspire/commit/8c23889bc668af3e191255778172a466389470db",
+        "pull_request": {
+          "number": 23058,
+          "title": "fix(webpubsub): use the existing hub name in connection values",
+          "url": "https://github.com/microsoft/aspire/pull/23058",
+          "merged_at": "2026-12-22T18:10:00Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "id": 157907444915,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51132295900/job/157907444915",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic assertion failure: ASPIRE009 not found in output, same on both OSes",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    },
+    {
+      "name": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
+      "id": 157907448085,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51132295900/job/157907448085",
+      "classification": "main-repository-breakage",
+      "reason": "Deterministic assertion failure: ASPIRE009 not found in output, same on both OSes",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    },
+    {
+      "name": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, azure-functions)",
+      "id": 157919008138,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51132295900/job/157919008138",
+      "classification": "transient-infra",
+      "reason": "Pinned VSIX download in prerequisites step failed with connection reset; E2E tests skipped",
+      "failed_steps": [
+        ".NET debugger E2E prerequisites"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest)",
+      "error": "Assert.Contains() Failure: Sub-string not found\nString:    \"  Determining projects to restore...\\n/home/runner/\"···\nNot found: \"ASPIRE009\"",
+      "stack_trace": "   at Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors() in /home/runner/work/aspire/aspire/tests/Aspire.Hosting.Tests/MSBuildTests.cs:line 768\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)",
+      "standard_output": "Temporary workspace created at: /tmp/Aspire.Hosting.TestUtilities/Workspace/pqhmlbyu.dw3\nDisposing temporary workspace at: /tmp/Aspire.Hosting.TestUtilities/Workspace/pqhmlbyu.dw3\n",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic assertion failure on main, reproduced on Linux and Windows",
+      "job_id": 157907444915,
+      "execution_id": "66550ba4-e638-4d65-b0b4-d75c066f0fd8",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    },
+    {
+      "name": "Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
+      "error": "Assert.Contains() Failure: Sub-string not found\nString:    \"  Determining projects to restore...\\r\\nD:\\\\a\\\\aspire\\\\\"···\nNot found: \"ASPIRE009\"",
+      "stack_trace": "   at Aspire.Hosting.Tests.MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors() in D:\\a\\aspire\\aspire\\tests\\Aspire.Hosting.Tests\\MSBuildTests.cs:line 768\n   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)\n   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)\n   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)",
+      "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\jo0wzk3g.xrx\nDisposing temporary workspace at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Hosting.TestUtilities\\Workspace\\jo0wzk3g.xrx\n",
+      "standard_error": "",
+      "classification": "code-issue",
+      "reason": "Deterministic assertion failure on main, reproduced on Linux and Windows",
+      "job_id": 157907448085,
+      "execution_id": "99c37ef5-fff3-4d54-b40d-54110a1012aa",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "msbuildtests-clibundle-setup-aspire009-missing",
+    "vscode-e2e-prereq-vsix-download-connection-reset"
+  ]
+}

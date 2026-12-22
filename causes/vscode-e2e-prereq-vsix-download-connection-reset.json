@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-prereq-vsix-download-connection-reset",
+  "type": "infra-failure",
+  "title": "VS Code extension E2E prerequisite pinned VSIX download fails with connection reset by peer",
+  "error_pattern": "connection: Connection reset by peer.)",
+  "occurrences": [
+    {
+      "run_id": 51132295900,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/51132295900",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Linux, azure-functions)",
+      "observed_at": "2026-12-22T18:45:29Z",
+      "pr_number": 0
+    }
+  ]
+}

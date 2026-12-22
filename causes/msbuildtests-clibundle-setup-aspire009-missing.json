@@ -1,0 +1,15 @@
+{
+  "id": "msbuildtests-clibundle-setup-aspire009-missing",
+  "type": "main-repository-breakage",
+  "title": "MSBuildTests.CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors fails: ASPIRE009 not found in output",
+  "error_pattern": "Assert.Contains() Failure: Sub-string not found",
+  "occurrences": [
+    {
+      "run_id": 51132295900,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/51132295900",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest), Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
+      "observed_at": "2026-12-22T18:45:29Z",
+      "pr_number": 0
+    }
+  ]
+}
