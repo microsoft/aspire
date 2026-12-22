@@ -55,6 +55,19 @@ public abstract class ResourceTests : TelemetryRepositoryTestBase
     }
 
     [Fact]
+    public async Task GetResourceByCompositeName_MultipleMatches_ReturnsNull()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+
+        await AddResource(repositoryContext.Repository, "api-a", instanceId: "1");
+        Assert.Equal("api-a", repositoryContext.Repository.GetResourceByCompositeName("api-a-1")?.ResourceName);
+
+        await AddResource(repositoryContext.Repository, "api", instanceId: "a-1");
+        Assert.Equal(2, repositoryContext.Repository.GetResources().Count);
+        Assert.Null(repositoryContext.Repository.GetResourceByCompositeName("api-a-1"));
+    }
+
+    [Fact]
     public async Task GetResources_WithNameAndNoKey()
     {
         // Arrange

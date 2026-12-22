@@ -144,10 +144,14 @@ public partial class ManageDataDialog : IAsyncDisposable
             }
         }
 
-        // Signals can be cleared outside this dialog. Remove selections that no longer
-        // correspond to a displayed row so hidden selections can't enable actions.
-        _selectedRows.RemoveWhere(selection => !IsSelectionAvailable(selection));
+        // Signals can be cleared outside this dialog.
+        RemoveUnavailableSelections();
     }
+
+    /// <summary>
+    /// Removes selections that no longer correspond to a displayed row so hidden selections can't enable or affect actions.
+    /// </summary>
+    private void RemoveUnavailableSelections() => _selectedRows.RemoveWhere(selection => !IsSelectionAvailable(selection));
 
     private async Task SubscribeResourcesAsync()
     {
@@ -181,6 +185,10 @@ public partial class ManageDataDialog : IAsyncDisposable
                             // Select all data types for new resources by default
                             SelectAllDataTypesForResource(resource.Name, _resourceDataRows[resource.Name].TelemetryData);
                         }
+
+                        // The new row can have fewer data types than the one it replaces, for example when a telemetry-only
+                        // row is replaced by an app resource whose telemetry is ambiguous.
+                        RemoveUnavailableSelections();
                     }
                     else if (changeType == ResourceViewModelChangeType.Delete)
                     {
@@ -669,10 +677,11 @@ public partial class ManageDataDialog : IAsyncDisposable
         }
 
         // If all available data types for a resource are selected, add the Resource flag
-        // to indicate the resource itself should be removed
+        // to indicate the resource itself should be removed. Without a telemetry resource there is nothing to remove, or the
+        // name is ambiguous. Removing by an ambiguous name would delete telemetry that the dialog doesn't show.
         foreach (var (resourceName, dataTypes) in result)
         {
-            if (_resourceDataRows.TryGetValue(resourceName, out var resourceRow))
+            if (_resourceDataRows.TryGetValue(resourceName, out var resourceRow) && resourceRow.OtlpResource is not null)
             {
                 var allAvailableSelected = resourceRow.TelemetryData.All(d => dataTypes.Contains(d.DataType));
                 if (allAvailableSelected)
