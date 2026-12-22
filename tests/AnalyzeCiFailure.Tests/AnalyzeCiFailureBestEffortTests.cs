@@ -9,7 +9,7 @@ using Xunit;
 namespace Infrastructure.Tests;
 
 /// <summary>Checks retained partial results and cumulative work budgets across failed acquisitions.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailurePreparationTests
 {
     [Theory]
     [InlineData(false)]

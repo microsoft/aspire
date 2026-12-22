@@ -29,8 +29,8 @@
         "lastTransitionTime": "2026-11-09T12:00:01Z",
         "message": "Done",
         "observedGeneration": 1,
-        "reason": "ExecutionExited",
-        "status": "True",
+        "reason": "Completed",
+        "status": "False",
         "type": "Ready"
       }
     ],

@@ -62,12 +62,25 @@ internal sealed class LogicalContainerExecStatus
     public LogSource? RuntimeLogs { get; set; }
 }
 
-internal static class ContainerExecPhase
+internal static class LogicalContainerExecPhase
 {
     public const string Pending = "Pending";
     public const string Running = "Running";
     public const string Exited = "Exited";
     public const string Failed = "Failed";
+    public const string Unknown = "Unknown";
+}
+
+internal static class LogicalContainerExecReason
+{
+    public const string Starting = "Starting";
+    public const string Running = "Running";
+    public const string Stopping = "Stopping";
+    public const string Completed = "Completed";
+    public const string Stopped = "Stopped";
+    public const string FailedToStart = "FailedToStart";
+    public const string Missing = "Missing";
+    public const string LookupFailed = "LookupFailed";
 }
 
 internal sealed class LogicalContainerExec(LogicalContainerExecSpec spec) : CustomResource<LogicalContainerExecSpec, LogicalContainerExecStatus>(spec), IKubernetesStaticMetadata

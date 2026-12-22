@@ -1,0 +1,179 @@
+﻿{
+  "spec": {
+    "process": {
+      "ports": [
+        {
+          "port": 0,
+          "name": "http",
+          "service": {
+            "name": "http",
+            "addressAllocationMode": "Proxyless"
+          }
+        }
+      ],
+      "executablePath": "/usr/bin/server",
+      "args": [
+        "--port",
+        "{{ portForServing \u0022http\u0022 }}"
+      ],
+      "workingDirectory": "/src",
+      "ambientEnvironment": {
+        "behavior": "DoNotInherit"
+      },
+      "env": [
+        {
+          "name": "VALUE",
+          "value": "application"
+        }
+      ]
+    },
+    "debugAdapter": {
+      "directory": "/adapters/host",
+      "args": [
+        "adapter",
+        "--port",
+        "{{port}}",
+        "--source",
+        "{{sourceDirectory}}"
+      ],
+      "mode": "tcp-connect-shared",
+      "env": [
+        {
+          "name": "ADAPTER_ONLY",
+          "value": "adapter"
+        }
+      ],
+      "connectionTimeout": "10s"
+    },
+    "rootDirectory": "/src",
+    "start": false,
+    "stop": true
+  },
+  "status": {
+    "effectiveArgs": [
+      "--port",
+      "8080"
+    ],
+    "effectiveEnv": [
+      {
+        "name": "VALUE",
+        "value": "application"
+      }
+    ],
+    "ports": [
+      {
+        "name": "http",
+        "serviceRef": "project-http",
+        "address": "localhost",
+        "port": 8080
+      }
+    ],
+    "debug": {
+      "executions": [
+        {
+          "id": "execution",
+          "phase": "Exited",
+          "pid": 4294967295,
+          "identityTimestamp": "2026-12-22T12:00:00.123456Z",
+          "finishedAt": "2026-12-22T12:00:01.000000Z",
+          "exitCode": 0,
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-12-22T12:00:01Z",
+              "message": "Exited",
+              "reason": "Completed",
+              "status": "False",
+              "type": "Ready"
+            }
+          ]
+        }
+      ],
+      "sessions": [
+        {
+          "id": "stream",
+          "clientSessionID": "client-1",
+          "executionID": "execution",
+          "progress": {
+            "phase": "Disconnected",
+            "streamsConnected": true,
+            "initializeRequested": true,
+            "launchRequested": true,
+            "launchSucceeded": true,
+            "attachRequested": true,
+            "attachSucceeded": true,
+            "adapterInitialized": true,
+            "processReported": true,
+            "clientTerminating": true,
+            "adapterTerminating": true,
+            "resourceTerminating": true,
+            "debuggeeExited": true,
+            "debuggeeExitCode": 0,
+            "clientDisconnected": true,
+            "adapterDisconnected": true,
+            "clientDisconnectMessage": "Client closed",
+            "adapterDisconnectMessage": "Adapter closed",
+            "message": "Disconnected"
+          },
+          "processes": [
+            {
+              "id": "target",
+              "name": "server",
+              "pid": 4294967294,
+              "attached": true,
+              "identityTimestamp": "2026-12-22T12:00:00.654321Z",
+              "trackingError": "Target unavailable",
+              "observation": {
+                "phase": "Exited",
+                "finishedAt": "2026-12-22T12:00:01.000000Z",
+                "message": "Exit observed"
+              }
+            }
+          ],
+          "processTrackingUnconfirmed": true,
+          "processTrackingMessage": "Target identity unavailable",
+          "phase": "Exited",
+          "finishedAt": "2026-12-22T12:00:01.000000Z",
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-12-22T12:00:01Z",
+              "message": "Closed",
+              "reason": "Completed",
+              "status": "False",
+              "type": "Ready"
+            }
+          ]
+        }
+      ],
+      "clientSessions": [
+        {
+          "clientSessionID": "",
+          "phase": "Exited",
+          "finishedAt": "2026-12-22T12:00:01.000000Z"
+        },
+        {
+          "clientSessionID": "client-1",
+          "phase": "Exited",
+          "finishedAt": "2026-12-22T12:00:01.000000Z"
+        }
+      ]
+    },
+    "phase": "Exited",
+    "finishedAt": "2026-12-22T12:00:01.000000Z",
+    "sourceDirectory": "/src",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T12:00:01Z",
+        "message": "Run ended",
+        "reason": "Completed",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  },
+  "metadata": {
+    "name": "resource",
+    "namespace": "app"
+  },
+  "apiVersion": "usvc-dev.developer.microsoft.com/v2",
+  "kind": "ProjectProcess"
+}

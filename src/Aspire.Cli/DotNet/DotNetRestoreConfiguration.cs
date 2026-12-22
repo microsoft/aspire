@@ -26,9 +26,10 @@ internal static class DotNetRestoreConfiguration
     internal static async Task<DotNetRestoreSettings> ReadAsync(
         IDotNetCliRunner runner,
         FileInfo projectFile,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environmentVariables = null)
     {
-        return await TryReadAsync(runner, projectFile, cancellationToken) ??
+        return await TryReadAsync(runner, projectFile, cancellationToken, environmentVariables) ??
             throw new ProjectUpdaterException(
                 string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedFetchItemsAndPropertiesFormat, projectFile.FullName));
     }
@@ -36,7 +37,8 @@ internal static class DotNetRestoreConfiguration
     internal static async Task<DotNetRestoreSettings?> TryReadAsync(
         IDotNetCliRunner runner,
         FileInfo projectFile,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environmentVariables = null)
     {
         var (exitCode, output) = await runner.GetProjectItemsAndPropertiesAsync(
             projectFile,
@@ -51,14 +53,15 @@ internal static class DotNetRestoreConfiguration
             // Restore targets collect package references and can run legacy SDK validation
             // before the updater has repaired the project. Inspect policy through evaluation only.
             targets: [],
-            new ProcessInvocationOptions
+            new DotNetCliOptions
             {
                 // File-based build otherwise performs implicit restore before property evaluation.
                 // A global property prevents project imports from overriding NuGet's
                 // restore-graph evaluation mode and loading stale generated package imports.
                 NoRestore = true,
                 ExcludeRestorePackageImports = true,
-                SuppressLogging = true
+                SuppressLogging = true,
+                EnvironmentVariables = environmentVariables
             },
             cancellationToken);
         if (exitCode != 0 || output is null)

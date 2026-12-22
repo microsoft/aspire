@@ -11,6 +11,7 @@ using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -54,7 +55,7 @@ public partial class NewCommandLocalTemplateTests
             {
                 prompts++;
                 Assert.False(json);
-                Assert.Equal(ConfigSourceStrings.UseSourcePrompt, prompt);
+                Assert.Equal(ConfigSourceStrings.TemplateSourceListUseSourcePrompt, prompt);
                 Assert.True(defaultValue);
                 return accept;
             }
@@ -224,7 +225,7 @@ public partial class NewCommandLocalTemplateTests
         var selections = 0;
         interaction.ConfirmCallback = (prompt, _) =>
         {
-            Assert.Equal(ConfigSourceStrings.UseSourcePrompt, prompt);
+            Assert.Equal(ConfigSourceStrings.NewUseSourcePrompt, prompt);
             Assert.Null(consent);
             Assert.Empty(git.Commands);
             Assert.Single(interaction.DisplayedMessages,
@@ -243,8 +244,8 @@ public partial class NewCommandLocalTemplateTests
             return Assert.Single(options, option => formatter(option) == label);
         };
         var services = CreateRealGitTemplateSourceServices(workspace, interaction, git, source);
-        services.AddSingleton<IProcessExecutionFactory>(
-            new ProcessExecutionFactory(new HostEnvironment(), NullLogger<ProcessExecutionFactory>.Instance));
+        services.AddSingleton<IChildProcessFactory>(
+            new CliChildProcessFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance));
         using var provider = services.BuildServiceProvider();
         _ = provider.GetRequiredService<IGitCommandRunner>();
         var run = Assert.IsType<Func<GitCommandInvocation, CancellationToken, Task<string>>>(git.RunCallback);
@@ -267,10 +268,9 @@ public partial class NewCommandLocalTemplateTests
         Assert.Equal(CliExitCodes.Success, result);
         Assert.Equal(1, selections);
         Assert.Empty(interaction.DisplayedErrors);
-        var warnings = interaction.DisplayedMessages.Where(
-            message => message.Message == $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]").ToArray();
-        Assert.Equal(2, warnings.Length);
-        Assert.All(warnings, warning => Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride));
+        var warning = Assert.Single(interaction.DisplayedMessages,
+            message => message.Message == $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]");
+        Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
         Assert.Equal(originalGlobal, await File.ReadAllTextAsync(globalPath));
         Assert.Equal(usesInheritedSource ? "Inherited: Hello" : "Personal: Hello",
             await File.ReadAllTextAsync(Path.Combine(workspace.Path, "out", "Demo.txt")));
@@ -325,7 +325,8 @@ public partial class NewCommandLocalTemplateTests
         await File.WriteAllTextAsync(path, RealGitTemplateSourceConfiguration);
         await GitTestHelper.RunGitAsync(repository.FullName, outputHelper, "commit", "-am", "Add proof template sources");
         await GitTestHelper.RunGitAsync(repository.FullName, outputHelper, "checkout", "main");
-        var runner = new GitCommandRunner(TestHelpers.CreateNonInteractiveHostEnvironment(), new TestInteractionService(), NullLogger<GitCommandRunner>.Instance);
+        var runner = new GitCommandRunner(TestHelpers.CreateNonInteractiveHostEnvironment(), new TestInteractionService(),
+            TestHelpers.CreateConsoleEnvironment(TextWriter.Null, TextWriter.Null), NullLogger<GitCommandRunner>.Instance);
         var commit = await runner.RunAsync(repository, ["rev-parse", source.Ref!], GitCommandMode.Captured, TestContext.Current.CancellationToken);
         var version = await runner.RunAsync(repository, ["rev-parse", $"{source.Ref}:{source.Path}"], GitCommandMode.Captured, TestContext.Current.CancellationToken);
 

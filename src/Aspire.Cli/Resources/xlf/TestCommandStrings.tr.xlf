@@ -1,0 +1,262 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.2" xsi:schemaLocation="urn:oasis:names:tc:xliff:document:1.2 xliff-core-1.2-transitional.xsd">
+  <file datatype="xml" source-language="en" target-language="tr" original="../TestCommandStrings.resx">
+    <body>
+      <trans-unit id="AppHost">
+        <source>AppHost</source>
+        <target state="translated">AppHost</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostExitedEarly">
+        <source>The AppHost exited before all test resources completed.</source>
+        <target state="translated">AppHost, tüm test kaynakları tamamlanmadan önce çıktı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostExitedWithCode">
+        <source>AppHost process exited with code {0}.</source>
+        <target state="translated">AppHost işlemi {0} koduyla sonlandırıldı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="AppHostIncompatible">
+        <source>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</source>
+        <target state="translated">Bu AppHost, aspire test'i desteklemiyor. Aspire.Hosting paketini, test kaynaklarının yaşam sürelerini destekleyen bir sürüme güncelleyin.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ArtifactFailure">
+        <source>Failed to create or write test run artifacts: {0}</source>
+        <target state="translated">Test çalıştırma yapıtları oluşturulamadı veya yazılamadı: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Cancelled">
+        <source>cancelled</source>
+        <target state="translated">iptal edildi</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="CommandTimedOut">
+        <source>The test command exceeded its {0}-second --timeout-seconds deadline.</source>
+        <target state="translated">Test komutu, {0} saniyelik --timeout-seconds süresini aştı.</target>
+        <note>Do not localize --timeout-seconds. It is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="ConnectingToAppHost">
+        <source>Connecting to AppHost...</source>
+        <target state="translated">AppHost'a bağlanılıyor...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Dashboard">
+        <source>Dashboard</source>
+        <target state="translated">Pano</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DashboardFailedToStart">
+        <source>Aspire Dashboard failed to start or is disabled.</source>
+        <target state="translated">Aspire Panosu başlatılamadı veya devre dışı bırakıldı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Description">
+        <source>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</source>
+        <target state="translated">WithTesting() ile işaretlenmiş tüm kaynaklar ve bunların toplayıcıları tamamlanana kadar bir AppHost çalıştırın (Önizleme)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Error">
+        <source>error</source>
+        <target state="translated">Hata</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ExitCode">
+        <source>Exit code</source>
+        <target state="translated">Çıkış kodu</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Failed">
+        <source>failed</source>
+        <target state="translated">başarısız</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="FormatDescription">
+        <source>Output format for test results (JSON or table; table renders log-style text)</source>
+        <target state="translated">Test sonuçlarının çıktı biçimi (JSON veya tablo; tablo günlük stili metin oluşturur)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="IncompatibleOptions">
+        <source>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</source>
+        <target state="translated">aspire test, ayrık yürütmeyi, profil yakalamayı veya uzantı tarafından yönetilen hata ayıklama oturumlarını desteklemez.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Incomplete">
+        <source>incomplete</source>
+        <target state="translated">tamamlanmadı</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Inconclusive">
+        <source>inconclusive</source>
+        <target state="translated">Sonuçsuz</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidStartupTimeout">
+        <source>{0} must be a positive integer number of seconds for test AppHost startup.</source>
+        <target state="translated">{0}, test AppHost'un başlatılması için saniye cinsinden pozitif bir tam sayı olmalıdır.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="InvalidTimeoutSeconds">
+        <source>--timeout-seconds must be an integer between 1 and {0}.</source>
+        <target state="translated">--timeout-seconds, 1 ile {0} arasında bir tamsayı olmalıdır.</target>
+        <note>Do not localize --timeout-seconds. It is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="IsolatedModeRunningInstanceWarning">
+        <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
+        <target state="translated">Bu AppHost'un çalışan bir örneği bulundu ve durdurulacak. Birden çok yalıtılmış örneği aynı anda çalıştırmak için git çalışma ağacı dizinleri gibi farklı dizinlerden çalıştırın.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="KeepAliveDescription">
+        <source>Keep the CLI and AppHost running after tests complete for dashboard inspection</source>
+        <target state="translated">Testler tamamlandıktan sonra panoyu inceleyebilmeniz için CLI ve AppHost'u çalışır durumda tutun</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="KeepAliveDisconnected">
+        <source>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</source>
+        <target state="translated">AppHost, test incelemesi için çalışır durumda tutulurken bağlantısı kesildi ve kapatma işlemini tamamlamadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="KeepAliveMessage">
+        <source>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</source>
+        <target state="translated">Testler tamamlandı. İnceleme yapabilmeniz için CLI ve AppHost hâlâ çalışıyor. Durdurmak için Ctrl+C tuşlarına basın.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="LogCaptureFailed">
+        <source>No longer receiving logs from the test AppHost.</source>
+        <target state="translated">Test AppHost'tan artık günlük alınmıyor.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Logs">
+        <source>Logs</source>
+        <target state="translated">Günlükler</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="NoBuildArgumentDescription">
+        <source>Do not build or restore the AppHost before testing</source>
+        <target state="translated">Testten önce AppHost'u derlemeyin veya geri yüklemeyin</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Outcome">
+        <source>Outcome</source>
+        <target state="translated">Sonuç</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="OutputDirectory">
+        <source>Test output: {0}</source>
+        <target state="translated">Test çıktısı: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PartialResourceResults">
+        <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
+        <target state="translated">Kaynak {0}: {1}; Şu ana kadar yayımlandı: {2} geçti, {3} başarısız oldu {4} diğer</target>
+        <note>Other counts published skipped test results. Partial counts do not imply collector completion.</note>
+      </trans-unit>
+      <trans-unit id="Passed">
+        <source>passed</source>
+        <target state="translated">başarılı</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Pending">
+        <source>pending</source>
+        <target state="translated">beklemede</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PublishedResult">
+        <source>Test {0} / {1}: {2}</source>
+        <target state="translated">Test {0} / {1}: {2}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="PublishedSummary">
+        <source>Published test results: {0} passed, {1} failed, {2} skipped</source>
+        <target state="translated">Yayımlanan test sonuçları: {0} başarılı, {1} başarısız {2} atlandı</target>
+        <note>Failed includes failed, inconclusive, error, timed out, and cancelled test results. Each published result is counted once.</note>
+      </trans-unit>
+      <trans-unit id="RecentAppHostStartupOutput">
+        <source>Recent AppHost startup output</source>
+        <target state="translated">AppHost'un son başlatma çıktısı</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Resource">
+        <source>Resource</source>
+        <target state="translated">Kaynak</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ResourceResults">
+        <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
+        <target state="translated">Kaynak {0}: {1}; {2} geçti, {3} başarısız oldu {4} diğer</target>
+        <note>Other counts published skipped test results. Counts are final after resources and collectors complete.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStatus">
+        <source>Resource {0}: {1}</source>
+        <target state="translated">Kaynak {0}: {1}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="RunningHeader">
+        <source>Tests are running</source>
+        <target state="translated">Testler çalışıyor</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="ShutdownTimeout">
+        <source>The test AppHost did not shut down within {0} seconds.</source>
+        <target state="translated">Test AppHost'u {0} saniye içinde kapatılamadı.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="Skipped">
+        <source>skipped</source>
+        <target state="translated">atlandı</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="StartingDashboard">
+        <source>Starting dashboard...</source>
+        <target state="translated">Pano başlatılıyor...</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="State">
+        <source>State</source>
+        <target state="translated">Durum</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SummaryFile">
+        <source>Summary JSON: {0}</source>
+        <target state="translated">Özet JSON: {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="SummaryHeader">
+        <source>Test run {0}</source>
+        <target state="translated">Test çalışması {0}</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TerminalResourceStatus">
+        <source>Resource {0}: {1} (exit code {2})</source>
+        <target state="translated">Kaynak {0}: {1} (çıkış kodu {2})</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimedOut">
+        <source>timed out</source>
+        <target state="translated">zaman aşımına uğradı</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutSecondsDescription">
+        <source>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</source>
+        <target state="translated">Derleme, başlatma, toplama ve canlı tutma incelemesi dahil olmak üzere test komutunun tamamını bu kadar saniye ile sınırlayın (varsayılan olarak sınır yoktur)</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="TimeoutWaitingForAppHost">
+        <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
+        <target state="translated">AppHost'un başlamasını beklerken {0} s sonra zaman aşımına uğradı. AppHost hâlâ derleniyor veya başlatılıyorsa {1} değerini daha yüksek bir değere ayarlayıp yeniden deneyin.</target>
+        <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="UnknownExitCode">
+        <source>unknown</source>
+        <target state="translated">bilinmiyor</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="UnrecognizedAppHost">
+        <source>The selected AppHost type is not supported for testing.</source>
+        <target state="translated">Seçilen AppHost türü test için desteklenmiyor.</target>
+        <note />
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

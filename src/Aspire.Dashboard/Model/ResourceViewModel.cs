@@ -36,6 +36,7 @@ public sealed class ResourceViewModel
     public required int ReplicaIndex { get; init; }
     public required string? State { get; init; }
     public required string? StateStyle { get; init; }
+    public bool IsStateInProgress { get; init; }
     public required DateTime? CreationTimeStamp { get; init; }
     public required DateTime? StartTimeStamp { get; init; }
     public required DateTime? StopTimeStamp { get; init; }
@@ -62,15 +63,10 @@ public sealed class ResourceViewModel
 
     internal IReadOnlyList<string> AppHostTags => GetTraitValues(KnownResourceTraits.Tag);
 
-    internal int? DefaultDashboardPosition
-    {
-        get
-        {
-            var values = GetTraitValues(KnownResourceTraits.DashboardPosition);
-
-            return values.Count > 0 && int.TryParse(values[^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var position) ? position : null;
-        }
-    }
+    internal int? DisplayOrder =>
+        Properties.TryGetValue(KnownProperties.Resource.DisplayOrder, out var property) &&
+        property.Value.HasStringValue &&
+        int.TryParse(property.Value.StringValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) ? order : null;
 
     /// <summary>
     /// A persistent key for the resource that takes into account replicas.
@@ -408,11 +404,11 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
     public bool IsTrait => _propertyViewModel.IsTrait;
 
     // The AppHost sends the raw trait name as the display name, e.g. "Aspire_Tag". Reserved Aspire
-    // traits get a readable, localized name instead.
+    // properties get a readable, localized name instead.
     public string DisplayName => _propertyViewModel.Name switch
     {
         KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Tag => _loc[nameof(Resources.Resources.ResourceTraitDashboardTags)],
-        KnownProperties.Resource.TraitPrefix + KnownResourceTraits.DashboardPosition => _loc[nameof(Resources.Resources.ResourceTraitDashboardPosition)],
+        KnownProperties.Resource.DisplayOrder => _loc[nameof(Resources.Resources.ResourceDisplayOrder)],
         _ => _propertyViewModel.DisplayName ?? _propertyViewModel.KnownProperty?.GetDisplayName(_loc) ?? _propertyViewModel.Name
     };
 
@@ -432,17 +428,15 @@ public sealed class DisplayedResourcePropertyViewModel : IPropertyGridItem
         // Known and unknown properties are displayed together. Avoid any duplicate keys.
         _key = propertyViewModel.KnownProperty != null ? propertyViewModel.KnownProperty.Key : GetUnknownKey(propertyViewModel.Name);
 
-        _tooltip = new(() => propertyViewModel.Value.HasStringValue ? propertyViewModel.Value.StringValue : GetTraitText(propertyViewModel) ?? propertyViewModel.Value.ToString());
+        _tooltip = new(() => propertyViewModel.Value.HasStringValue
+            ? (propertyViewModel.Name == KnownProperties.Parameter.ValueSource
+                ? ResourceSourceViewModel.GetParameterSourceDisplayName(propertyViewModel.Value.StringValue)
+                : propertyViewModel.Value.StringValue)
+            : GetTraitText(propertyViewModel) ?? propertyViewModel.Value.ToString());
 
         _displayValue = new(() =>
         {
-            var value = propertyViewModel.Value is { HasStringValue: true, StringValue: var stringValue }
-                ? stringValue
-                : GetTraitText(propertyViewModel) is { } traitText
-                ? traitText
-                // Complex values such as arrays and objects will be output as JSON.
-                // Consider how complex values are rendered in the future.
-                : propertyViewModel.Value.ToString();
+            var value = _tooltip.Value;
 
             if (propertyViewModel.Name == KnownProperties.Container.Id)
             {

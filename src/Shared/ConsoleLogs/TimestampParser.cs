@@ -14,7 +14,7 @@ internal static partial class TimestampParser
         // Regex is cached inside the method.
         var match = GenerateRfc3339RegEx().Match(text);
 
-        if (match.Success)
+        if (match.Success && DateTimeOffset.TryParse(match.ValueSpan, CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp))
         {
             var span = text.AsSpan();
 
@@ -34,7 +34,7 @@ internal static partial class TimestampParser
                 }
             }
 
-            result = new(content.ToString(), DateTimeOffset.Parse(match.ValueSpan, CultureInfo.InvariantCulture));
+            result = new(content.ToString(), timestamp);
             return true;
         }
 

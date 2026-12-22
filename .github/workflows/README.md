@@ -1,5 +1,44 @@
 # GitHub Workflows
 
+## Script inputs
+
+Pass GitHub expressions containing inputs, matrix values, or step outputs through
+step `env:` values, then reference quoted shell variables (or `process.env` in
+JavaScript). Do not interpolate them into executable `run:` or `script:` bodies.
+See [GitHub's script injection guidance](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#understanding-the-risk-of-script-injections).
+
+Reusable workflows accepting argument strings use `parse-command-line.py` to
+split them into argument arrays. The parser supports POSIX-style
+quoting, for example `--filter-trait "Partition=My Tests"`, on all platforms.
+The parser does not evaluate shell expressions, command substitution, variable
+expansion, or wildcard expansion. Malformed quoting fails the step. It uses the
+Python installation supplied by the GitHub-hosted runner (`python` on Windows,
+`python3` on Linux/macOS); callers must pass the resulting arrays without
+evaluating them as shell source.
+Changes to the parser trigger both the quarantine and outerloop PR workflows.
+
+On Windows, invoke `eng/build.ps1` through `pwsh -NoProfile -File` and call the
+SDK's `dotnet.exe` resolved by `InitializeDotNetCli` in `eng/common/tools.ps1`.
+Keep its SDK bootstrap and first-run settings, but bypass `build.cmd` and
+`dotnet.cmd`: those wrappers reparse arguments as PowerShell or CMD source.
+Array splatting before a batch wrapper is not sufficient to keep inputs literal.
+See [PowerShell native argument passing](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing?view=powershell-7.5#passing-arguments-that-contain-quote-characters).
+
+The child `pwsh` also preserves the build's external-process output boundary.
+Arcade launches native tools with inherited console handles, so calling its
+scripts in-process does not send their native output through PowerShell stream
+redirection. Capturing the child process preserves native output and host output
+in test-build logs.
+
+These changes remove workflow expression interpolation and batch-wrapper
+reparsing, not all downstream interpretation. Parsing is not general sanitization:
+downstream build scripts and tools may interpret values. This does not establish
+arbitrary Unicode or end-to-end safety.
+
+Large matrices must travel through files rather than executable here-strings or
+environment variables, which are subject to per-variable OS size limits.
+`enumerate-tests` writes `artifacts/github-test-matrix.json` for `tests.yml`.
+
 ## Agentic workflow maintenance
 
 Agentic workflows are authored in `.github/workflows/*.md`. Upgrade the active
@@ -42,7 +81,8 @@ CI. Two compilations in the same checkout can agree while still differing from C
 The explicit seed preserves the canonical schedule regardless of checkout context.
 
 `validate-agentic-workflows.yml` recompiles with the pinned gh-aw version, checks
-for generated-file drift, runs `gh aw lint --shellcheck` as a blocking lint gate,
+for generated-file drift, runs `gh aw lint --shellcheck` on the generated workflows
+as a blocking lint gate,
 and runs the `Category=AgenticWorkflow` contracts in `Infrastructure.Tests`.
 Class-level traits group generated-workflow, validation trigger/drift, and shared
 process-runner tests without including unrelated negative-test diagnostics.
@@ -239,6 +279,8 @@ contents stop reconciliation before the agent can propose a duplicate fix.
   Alert collection suppresses its own diagnostics. Pre-scrub error detection and
   secret-redaction parsers are withheld because they can re-emit private log data;
   their transcript-derived classifications are unavailable, not reported as zero.
+  The generated GitHub rate-limit loggers stay unchanged because they only report
+  API quota counters and read no agent-written data.
   GitHub still records actual execution failures and exit statuses. Unsupported
   execution layouts fail compilation rather than silently losing this boundary.
 
@@ -246,9 +288,6 @@ Prerequisites:
 - The `auto-sec` label must exist.
 - The Aspire bot App needs pull request write access, and contents write access to
   push the `auto-sec` branch.
-
-Because the compiler's Windows build mis-handles redaction paths, compile this
-workflow on Linux or WSL.
 
 After compiling `auto-sec`, run
 `node .github/workflows/auto-sec/publication-guard.js`. The pinned compiler emits
@@ -260,6 +299,43 @@ validated safe-output files and the two canonical patch filenames; no framework
 logs, prompts, telemetry, or opaque bundles are uploaded. Failed or skipped scrubbing blocks
 summaries, output ingestion, and both artifact uploads even when filesystem errors
 leave private files on disk. Do not replace this gate with best-effort deletion.
+
+## .NET servicing update
+
+`dotnet-servicing-update.md` opens the monthly .NET servicing PR (for example
+#23170). .NET ships servicing releases on the second Tuesday of each month; the
+workflow runs every Wednesday at 19:00 UTC and can also be started manually.
+
+- **Detect job (no AI).** `dotnet-servicing-update/detect.cs` reads the
+  servicing pins (`DotNetRuntimeNet<N>VersionForTesting` and
+  `DotNetSdkNet<N>VersionForTesting` in `eng/Versions.props`, and the SDK in
+  `global.json`) and compares them with
+  `https://builds.dotnet.microsoft.com/dotnet/release-metadata/<major>.0/releases.json`.
+  It runs before activation in its own `ubuntu-latest` job because gh-aw's
+  pre-activation runner has no .NET SDK. The agent starts only when a newer
+  stable runtime patch or SDK exists (the newest SDK the release ships, which
+  can be a newer feature band such as 11.0.2xx) and no open PR labeled
+  `dependencies` has a title containing "Update .NET servicing dependencies" (label
+  manual servicing PRs too). In practice it fires the day
+  after Patch Tuesday; a failed run retries the next week.
+- **Agent.** Read-only token, no GitHub tools, and a network allow-list limited
+  to the .NET download hosts and the dnceng feeds (not nuget.org). It reads the
+  validated targets from detection rather than raw release metadata, bumps the
+  pins, runs restore, and reports anything it cannot update in the PR body.
+- **Safe outputs.** The Aspire bot App opens the PR so CI runs. Before the handler
+  runs, `dotnet-servicing-update/patch-gate.cs` fails the job unless every change is
+  a forward version (same major.minor) edit of a .NET pin in one of the
+  servicing files, in a single commit whose message is the fixed PR title, based on
+  the commit the workflow checked out. The workflow's `allowed-files` is the only
+  list of servicing files: gh-aw's handler enforces it and the gate reads it from the
+  workflow source in the trusted checkout. `tests/patch-gate.tests.cs` checks that each
+  listed file exists. When a servicing pin moves to a new file, update that list.
+
+The helpers are C# file-based apps that take no packages. Like `pr-docs-check/`, the
+folder's `global.json` and `Directory.Build.*` files isolate them from the repository
+build, so the workflow runs them from that folder (`dotnet run detect.cs -- ...`). Their
+tests are file-based xUnit apps in `tests/`; run one with `dotnet run patch-gate.tests.cs`
+from that folder. `DotNetServicingUpdateAppTests` in Infrastructure.Tests runs them in CI.
 
 ## Quarantine/Disable Test Workflow
 

@@ -36,7 +36,7 @@ internal sealed class LogicalContainerSpec
     public bool Stop { get; set; }
 }
 
-internal sealed class LogicalContainerConfig
+internal class LogicalContainerConfig
 {
     [JsonPropertyName("imageRef")]
     public string? ImageRef { get; set; }
@@ -49,6 +49,10 @@ internal sealed class LogicalContainerConfig
 
     [JsonPropertyName("command")]
     public List<string>? Command { get; set; }
+
+    // Literal, ordered container runtime arguments before the image, not the entrypoint or command.
+    [JsonPropertyName("runArgs")]
+    public List<string>? RunArgs { get; set; }
 
     [JsonPropertyName("env")]
     public List<EnvVar>? Env { get; set; }
@@ -77,6 +81,17 @@ internal sealed class LogicalContainerNetworkConnectionConfig
 
 internal sealed class LogicalContainerStatus
 {
+    // Runtime-inspected snapshots keep command and entrypoint separate and include image
+    // and environment-file values, rather than just the evaluated logical configuration.
+    [JsonPropertyName("effectiveCommand")]
+    public List<string>? EffectiveCommand { get; set; }
+
+    [JsonPropertyName("effectiveEntrypoint")]
+    public List<string>? EffectiveEntrypoint { get; set; }
+
+    [JsonPropertyName("effectiveEnv")]
+    public List<EnvVar>? EffectiveEnv { get; set; }
+
     [JsonPropertyName("ports")]
     public List<LogicalPortStatus>? Ports { get; set; }
 
@@ -140,11 +155,22 @@ internal static class LogicalContainerPhase
 {
     public const string Pending = "Pending";
     public const string Running = "Running";
-    public const string Paused = "Paused";
-    public const string Stopping = "Stopping";
     public const string Exited = "Exited";
     public const string Unknown = "Unknown";
     public const string Failed = "Failed";
+}
+
+internal static class LogicalContainerReason
+{
+    public const string Starting = "Starting";
+    public const string Running = "Running";
+    public const string Paused = "Paused";
+    public const string Completed = "Completed";
+    public const string Stopping = "Stopping";
+    public const string Stopped = "Stopped";
+    public const string FailedToStart = "FailedToStart";
+    public const string Missing = "Missing";
+    public const string LookupFailed = "LookupFailed";
 }
 
 internal sealed class LogicalContainer(LogicalContainerSpec spec) : CustomResource<LogicalContainerSpec, LogicalContainerStatus>(spec), IKubernetesStaticMetadata

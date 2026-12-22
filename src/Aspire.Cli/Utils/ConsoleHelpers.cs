@@ -16,6 +16,17 @@ namespace Aspire.Cli.Utils;
 /// </summary>
 internal static class ConsoleHelpers
 {
+    public static void EnsureSelectionPromptAvailable(this IInteractionService interactionService, string promptText, string commandLineExample)
+    {
+        // Callers have already resolved CLI inputs and defaults. The example is diagnostic only.
+        if (!interactionService.SupportsSelectionPrompts)
+        {
+            var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText, commandLineExample);
+            interactionService.DisplayError(exception.Message);
+            throw exception;
+        }
+    }
+
     public static void DisplaySourceDetails(this IInteractionService interactionService, IEnumerable<IReadOnlyList<(string Label, string Value)>> sources)
     {
         var details = sources.Where(source => source.Count > 0).ToArray();
@@ -74,9 +85,7 @@ internal static class ConsoleHelpers
 
         interactionService.DisplayMessage(KnownEmojis.Information, NewCommandStrings.TemplateSourceExplanation);
         interactionService.DisplaySourceDetails(details);
-        // The inventory includes its warning; avoid repeating it during Git acquisition.
-        executionContext.TryMarkSourceTrustWarningDisplayed();
-        interactionService.DisplaySourceTrustWarning();
+        interactionService.DisplaySourceTrustWarning(executionContext);
     }
 
     public static void DisplayTemplateGitFetchNotice(this IInteractionService interactionService,
@@ -101,17 +110,16 @@ internal static class ConsoleHelpers
         // an ambiguous prompt could send a user's password to the wrong Git server,
         // where that server could log it.
         interactionService.DisplayGitFetchNotice(
-            string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.GitFetchTemplatesFromSource, source),
-            mayPromptForAuthentication);
+            SharedCommandStrings.GitFetchTemplates, source, mayPromptForAuthentication);
     }
 
-    public static void DisplayGitFetchNotice(this IInteractionService interactionService, string content, bool mayPromptForAuthentication)
+    public static void DisplayGitFetchNotice(this IInteractionService interactionService, string content, string source, bool mayPromptForAuthentication)
     {
         var message = mayPromptForAuthentication
             ? SharedCommandStrings.FetchingSourceWithAuthentication
             : SharedCommandStrings.FetchingSource;
         interactionService.DisplayMessage(KnownEmojis.InboxTray,
-            $"[blue]{string.Format(CultureInfo.CurrentCulture, message, content).EscapeMarkup()}[/]",
+            $"[blue]{string.Format(CultureInfo.CurrentCulture, message, content, source).EscapeMarkup()}[/]",
             allowMarkup: true,
             consoleOverride: ConsoleOutput.Error);
     }
@@ -129,28 +137,22 @@ internal static class ConsoleHelpers
         return label;
     }
 
-    public static void DisplaySourceTrustWarning(this IInteractionService interactionService, CliExecutionContext executionContext)
+    public static bool DisplaySourceTrustWarning(this IInteractionService interactionService, CliExecutionContext executionContext)
     {
-        // An init source can lead straight into Git template discovery in "aspire new".
-        // Share the warning across both paths for this invocation, without skipping either consent prompt.
         if (!executionContext.TryMarkSourceTrustWarningDisplayed())
         {
-            return;
+            return false;
         }
 
-        interactionService.DisplaySourceTrustWarning();
-    }
-
-    public static void DisplaySourceTrustWarning(this IInteractionService interactionService)
-    {
-        interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{SharedCommandStrings.SourceTrustWarning.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+        interactionService.DisplayWarning($"[yellow]{SharedCommandStrings.SourceTrustWarning.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+        return true;
     }
 
     public static void DisplayNuGetSearchLimitWarning(this IInteractionService interactionService)
     {
         var message = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NuGetSearchLimitWarning,
             NuGetSearchLimits.MaxResults);
-        interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+        interactionService.DisplayWarning($"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
     }
 
     public static void DisplayNuGetSearchFailureWarnings(this IInteractionService interactionService, IEnumerable<string> failedSources)
@@ -158,7 +160,7 @@ internal static class ConsoleHelpers
         foreach (var source in failedSources.Select(PackageSourceRedactor.RedactForDisplay).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
         {
             var message = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NuGetSearchSourceFailedWarning, source);
-            interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, $"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
+            interactionService.DisplayWarning($"[yellow]{message.EscapeMarkup()}[/]", allowMarkup: true, consoleOverride: ConsoleOutput.Error);
         }
     }
 

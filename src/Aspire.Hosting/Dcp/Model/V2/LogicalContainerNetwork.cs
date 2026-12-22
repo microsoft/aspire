@@ -87,6 +87,15 @@ internal static class LogicalContainerNetworkPhase
     public const string Failed = "Failed";
 }
 
+internal static class LogicalContainerNetworkReason
+{
+    public const string Starting = "Starting";
+    public const string Ready = "Ready";
+    public const string FailedToStart = "FailedToStart";
+    public const string Missing = "Missing";
+    public const string LookupFailed = "LookupFailed";
+}
+
 internal sealed class LogicalContainerNetwork(LogicalContainerNetworkSpec spec) : CustomResource<LogicalContainerNetworkSpec, LogicalContainerNetworkStatus>(spec), IKubernetesStaticMetadata
 {
     public static string ObjectKind => "LogicalContainerNetwork";

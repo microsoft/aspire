@@ -2,13 +2,50 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.OpenAI.Tests;
 
 public class OpenAIExtensionTests
 {
+    [Fact]
+    public async Task InitializationReportsMissingApiKeyOnParentAndModel()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var apiKey = builder.AddPendingSecretParameter("api-key");
+        var openAI = builder.AddOpenAI("openai").WithApiKey(apiKey);
+        IResource[] resources = [openAI.Resource, openAI.AddModel("model", "gpt-4o-mini").Resource];
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var notifications = app.ResourceNotifications;
+        var loggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        var initialization = resources.Select(resource => builder.Eventing.PublishAsync(
+            new InitializeResourceEvent(resource, builder.Eventing, loggerService, notifications, app.Services), cts.Token)).ToArray();
+
+        try
+        {
+            foreach (var resource in resources)
+            {
+                await notifications.AssertWaitingForParameterAsync(resource, apiKey.Resource, cts.Token);
+            }
+            Assert.All(initialization, task => Assert.False(task.IsCompleted));
+        }
+        finally
+        {
+            await apiKey.Resource.SetValueAsync("test-value").DefaultTimeout();
+            await Task.WhenAll(initialization).DefaultTimeout();
+        }
+
+        foreach (var resource in resources)
+        {
+            Assert.Equal(KnownResourceStates.Running, notifications.AssertParameterWaitCleared(resource)?.Text);
+        }
+    }
+
     [Fact]
     public async Task DefaultEndpointIsUsedInConnectionString()
     {
@@ -75,6 +112,33 @@ public class OpenAIExtensionTests
         Assert.True(parent.Resource.Key.Secret);
         // Model composes from parent; parent key exists
         Assert.NotNull(parent.Resource.Key);
+    }
+
+    [Theory]
+    [InlineData("Parameters:openai-openai-apikey", "configured-key", "in-memory-configuration")]
+    [InlineData("Parameters:openai_openai_apikey", "configured-key", "in-memory-configuration")]
+    [InlineData(null, "environment-key", "environment-variable")]
+    public async Task DefaultApiKeyPublishesValueSource(string? configurationKey, string expectedValue, string expectedSource)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        if (configurationKey is not null)
+        {
+            builder.Configuration.AddInMemoryCollection([KeyValuePair.Create<string, string?>(configurationKey, "configured-key")]);
+        }
+
+        var key = OpenAIExtensions.AddOpenAI(builder, "openai", static variable => variable == "OPENAI_API_KEY" ? "environment-key" : null).Resource.Key;
+        using var app = builder.Build();
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var processor = app.Services.GetRequiredService<ParameterProcessor>();
+
+        await processor.InitializeParametersAsync([key]).DefaultTimeout();
+        var resourceEvent = await app.ResourceNotifications.WaitForResourceAsync(
+            key.Name, e => e.Snapshot.State?.Text == KnownResourceStates.Running, cts.Token);
+
+        Assert.Equal(expectedValue, await key.GetValueAsync(cts.Token));
+        Assert.Equal(expectedSource, Assert.Single(resourceEvent.Snapshot.Properties, p => p.Name == "parameter.valueSource").Value);
+        Assert.Equal("Parameters:openai-openai-apikey",
+            Assert.Single(resourceEvent.Snapshot.Properties, p => p.Name == CustomResourceKnownProperties.Source).Value);
     }
 
     [Fact]

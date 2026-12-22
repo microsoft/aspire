@@ -23,6 +23,9 @@ public partial class KubernetesServiceTests
     [InlineData("LogicalContainerExec")]
     [InlineData("ServiceEndpoint")]
     [InlineData("PhysicalContainerVolume")]
+    [InlineData("LogicalContainerTunnelProxy")]
+    [InlineData("ProjectProcess")]
+    [InlineData("ProjectContainer")]
     [InlineData("V1Cluster")]
     [InlineData("V1Namespaced")]
     public Task ResourceOperationsUseTypeMetadata(string kind)
@@ -39,6 +42,9 @@ public partial class KubernetesServiceTests
             "LogicalContainerExec" => AssertResourceRoutesAsync(V2.LogicalContainerExec.Create("resource", "app", "container"), namespaced + "/logicalcontainerexecs", logs: true),
             "ServiceEndpoint" => AssertResourceRoutesAsync(V2.ServiceEndpoint.Create("resource", "app", "service"), namespaced + "/serviceendpoints", logs: false),
             "PhysicalContainerVolume" => AssertResourceRoutesAsync(V2.PhysicalContainerVolume.Create("resource", "app", "data"), namespaced + "/physicalcontainervolumes", logs: false),
+            "LogicalContainerTunnelProxy" => AssertResourceRoutesAsync(V2.LogicalContainerTunnelProxy.Create("resource", "app", "network"), namespaced + "/logicalcontainertunnelproxies", logs: true, logSource: V2.Logs.System),
+            "ProjectProcess" => AssertResourceRoutesAsync(V2.ProjectProcess.Create("resource", "app", "/src"), namespaced + "/projectprocesses", logs: true),
+            "ProjectContainer" => AssertResourceRoutesAsync(V2.ProjectContainer.Create("resource", "app", "/src"), namespaced + "/projectcontainers", logs: true, logSource: V2.Logs.StartupStdout),
             "V1Cluster" => AssertResourceRoutesAsync(Container.Create("resource", "image"), "/apis/usvc-dev.developer.microsoft.com/v1/containers", logs: true),
             "V1Namespaced" => AssertResourceRoutesAsync(CreateNamespacedV1Container(), "/apis/usvc-dev.developer.microsoft.com/v1/namespaces/app/containers", logs: true),
             _ => throw new InvalidOperationException(kind)
@@ -53,7 +59,7 @@ public partial class KubernetesServiceTests
         return container;
     }
 
-    private async Task AssertResourceRoutesAsync<T>(T resource, string collectionPath, bool logs)
+    private async Task AssertResourceRoutesAsync<T>(T resource, string collectionPath, bool logs, string logSource = "stdout")
         where T : CustomResource, IKubernetesStaticMetadata
     {
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
@@ -117,7 +123,7 @@ public partial class KubernetesServiceTests
 
         if (logs)
         {
-            await using var stream = await service.GetLogStreamAsync(resource, "stdout", cts.Token, follow: false, timestamps: true, lineNumbers: true, limit: 3, skip: 1);
+            await using var stream = await service.GetLogStreamAsync(resource, logSource, cts.Token, follow: false, timestamps: true, lineNumbers: true, limit: 3, skip: 1);
             using var reader = new StreamReader(stream);
             Assert.Equal("resource output\n", await reader.ReadToEndAsync(cts.Token));
         }
@@ -127,7 +133,7 @@ public partial class KubernetesServiceTests
         [
             $"POST {collectionPath}", $"GET {collectionPath}/resource", $"PATCH {collectionPath}/resource",
             $"GET {collectionPath}", $"GET {collectionPath}?watch=true",
-            .. logs ? new[] { $"GET {collectionPath}/resource/log?follow=false&timestamps=true&source=stdout&line_numbers=true&limit=3&skip=1" } : [],
+            .. logs ? new[] { $"GET {collectionPath}/resource/log?follow=false&timestamps=true&source={logSource}&line_numbers=true&limit=3&skip=1" } : [],
             $"DELETE {collectionPath}/resource"
         ];
         Assert.Equal(expected, requests.ToArray());

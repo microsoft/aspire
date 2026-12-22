@@ -14,7 +14,10 @@ namespace Aspire.Cli.Backchannel;
 
 internal interface IAppHostCliBackchannel
 {
-    Task RequestStopAsync(CancellationToken cancellationToken);
+    /// <returns>True if the AppHost acknowledged the request, or false if the connection closed before it replied.</returns>
+    Task<bool> RequestStopAsync(CancellationToken cancellationToken);
+    Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken);
+    IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken);
     Task NotifyAppHostReadyAsync(CancellationToken cancellationToken);
     Task<DashboardUrlsState> GetDashboardUrlsAsync(CancellationToken cancellationToken);
     IAsyncEnumerable<BackchannelLogEntry> GetAppHostLogEntriesAsync(CancellationToken cancellationToken);
@@ -67,7 +70,7 @@ internal sealed class AppHostCliBackchannel(
         await disconnectTask.WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task RequestStopAsync(CancellationToken cancellationToken)
+    public async Task<bool> RequestStopAsync(CancellationToken cancellationToken)
     {
         // This RPC call is required to allow the CLI to trigger a clean shutdown
         // of the AppHost process. The AppHost process will then trigger the shutdown
@@ -86,13 +89,14 @@ internal sealed class AppHostCliBackchannel(
                 "RequestStopAsync",
                 [],
                 cancellationToken);
+            return true;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
         {
-            // The AppHost stops its application before StreamJsonRpc writes the response, so shutdown
-            // can close the backchannel first. A closed backchannel means the AppHost is gone or exiting,
-            // which is the outcome the caller asked for. Callers observe the real result from the AppHost's exit code.
+            // StopApplication can close the channel before the reply is written. Only the
+            // caller observing the AppHost process can distinguish that race from a broken connection.
             logger.LogDebug(ex, "Backchannel closed before the AppHost acknowledged the stop request.");
+            return false;
         }
     }
 
@@ -115,6 +119,14 @@ internal sealed class AppHostCliBackchannel(
         {
             logger.LogDebug(ex, "NotifyAppHostReadyAsync RPC method not available on the remote AppHost. The AppHost may be running an older version.");
         }
+    }
+
+    public async Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken)
+    {
+        var rpc = await GetRpcTaskAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        return await rpc.InvokeWithProfilingAsync<bool>(
+            profilingTelemetry, "apphost", "WaitForTestCompletionAsync", [], cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DashboardUrlsState> GetDashboardUrlsAsync(CancellationToken cancellationToken)
@@ -155,6 +167,12 @@ internal sealed class AppHostCliBackchannel(
             "resource states",
             cancellationToken);
     }
+
+    public IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken) =>
+        InvokeStreamingRpcAsync<TestRunEvent>(
+            (rpc, ct) => rpc.InvokeStreamingWithProfilingAsync<TestRunEvent>(
+                profilingTelemetry, "apphost", "WatchTestRunAsync", [], ct),
+            "test resource states", cancellationToken);
 
     /// <summary>
     /// Invokes a streaming RPC method, handling reconnection when auto-reconnect is enabled.

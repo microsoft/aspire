@@ -8,7 +8,8 @@ namespace Aspire.Dashboard.Model;
 /// </summary>
 /// <remarks>
 /// Used as keys in the "properties" dictionary on resource snapshots and view models.
-/// Should be compared using <see cref="StringComparers.ResourcePropertyName"/>.
+/// Should be compared using <c>StringComparers.ResourcePropertyName</c>.
+/// The comparer is source-shared, so an assembly-specific documentation link can be ambiguous.
 /// </remarks>
 internal static class KnownProperties
 {
@@ -20,11 +21,13 @@ internal static class KnownProperties
         public const string ResourceTypeDisplayName = "resource.resourceTypeDisplayName";
         public const string DisplayName = "resource.displayName";
         public const string State = "resource.state";
+        public const string StateIsInProgress = "resource.stateIsInProgress";
         public const string ExitCode = "resource.exitCode";
         public const string CreateTime = "resource.createTime";
         public const string StartTime = "resource.startTime";
         public const string StopTime = "resource.stopTime";
         public const string Source = "resource.source";
+        public const string SourcePath = "resource.sourcePath";
         public const string HealthState = "resource.healthState";
         public const string ConnectionString = "resource.connectionString";
         public const string ConnectionProperties = "resource.connectionProperties";
@@ -34,7 +37,9 @@ internal static class KnownProperties
         public const string AppArgsSensitivity = "resource.appArgsSensitivity";
         public const string ExcludeFromMcp = "resource.excludeFromMcp";
         public const string WaitingFor = "resource.waitingFor";
+        public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
+        public const string DisplayOrder = "resource.displayOrder";
     }
 
     public static class Container
@@ -78,6 +83,9 @@ internal static class KnownProperties
     public static class Parameter
     {
         public const string Value = "Value";
+        public const string SavedToUserSecrets = "parameter.savedToUserSecrets";
+        public const string ValueSource = "parameter.valueSource";
+        public const string ValueSourcePath = "parameter.valueSourcePath";
     }
 
     public static class Tool
@@ -109,10 +117,24 @@ internal static class KnownResourcePropertySortOrder
     public static int GetProducerDefinedStart() => ConnectionString + 1;
 }
 
+// Stable wire values of KnownProperties.Parameter.ValueSource. Localize them only for display.
+internal static class ParameterValueSourceIds
+{
+    public const string Code = "code";
+    public const string CommandLine = "command-line";
+    public const string ConfigurationFile = "configuration-file";
+    public const string DefaultValue = "default-value";
+    public const string EnvironmentVariable = "environment-variable";
+    public const string Generated = "generated";
+    public const string InMemoryConfiguration = "in-memory-configuration";
+    public const string OtherConfigurationProvider = "other-configuration-provider";
+    public const string UserInput = "user-input";
+    public const string UserSecrets = "user-secrets";
+}
+
 internal static class KnownResourceTraits
 {
     // Tags are not dashboard-only: they also appear in `aspire describe` output and other tooling, so the
     // name has no "Dashboard" scope. The "Aspire_" prefix keeps it apart from user traits added with WithTrait.
     public const string Tag = "Aspire_Tag";
-    public const string DashboardPosition = "Aspire_Dashboard_Position";
 }

@@ -10,6 +10,7 @@ using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -71,7 +72,7 @@ public partial class NewCommandLocalTemplateTests
         {
             var source = pinned ? $"{repository} ({SharedCommandStrings.SourceRef}: {TestGitCommandRunner.DefaultCommitSha})" : repository;
             return $"[blue]{string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.FetchingSourceWithAuthentication,
-                string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.GitFetchTemplatesFromSource, source))}[/]";
+                SharedCommandStrings.GitFetchTemplates, source)}[/]";
         }), notices.Select(notice => notice.Message));
         Assert.All(notices, notice => Assert.Equal(ConsoleOutput.Error, notice.ConsoleOverride));
     }
@@ -99,7 +100,7 @@ public partial class NewCommandLocalTemplateTests
             Assert.Equal(
                 [NewCommandStrings.TemplateSourceExplanation, $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]",
                     $"[blue]{string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.FetchingSourceWithAuthentication,
-                        string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.GitFetchTemplatesFromSource, source))}[/]"],
+                        SharedCommandStrings.GitFetchTemplates, source)}[/]"],
                 interaction.DisplayedMessages.Select(message => message.Message));
             Assert.Single(interaction.DisplayedRenderables);
             Assert.Empty(interaction.DisplayedPlainText);
@@ -188,7 +189,7 @@ public partial class NewCommandLocalTemplateTests
     }
 
     [Fact]
-    public async Task ConfiguredGitSources_MixedSearchSelectsGitTemplateAndShowsAcquisitionStages()
+    public async Task ConfiguredGitSources_MixedSearchSelectsGitTemplateWithoutAcquisitionStatus()
     {
         const string repository = "https://example.test/templates.git";
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -210,9 +211,7 @@ public partial class NewCommandLocalTemplateTests
             Assert.Equal(
                 providerTemplates.Select(template => template.Description),
                 options.Select(formatter).SkipLast(2));
-            Assert.Equal(
-                [NewCommandStrings.ResolvingTemplateRepository, NewCommandStrings.CloningTemplateRepository],
-                interaction.ShownStatuses);
+            Assert.Empty(interaction.ShownStatuses);
             return options[^2];
         };
         var services = CreateServices(workspace, interaction, interactive: true);
@@ -518,8 +517,8 @@ public partial class NewCommandLocalTemplateTests
         };
         var git = new TestGitCommandRunner();
         var services = CreateServices(workspace, interaction, interactive: true);
-        services.AddSingleton<IProcessExecutionFactory>(
-            new ProcessExecutionFactory(new HostEnvironment(), NullLogger<ProcessExecutionFactory>.Instance));
+        services.AddSingleton<IChildProcessFactory>(
+            new CliChildProcessFactory(new HostEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance));
         services.AddSingleton<IGitCommandRunner>(git);
         using var provider = services.BuildServiceProvider();
         var realGit = ActivatorUtilities.CreateInstance<GitCommandRunner>(provider);

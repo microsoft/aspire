@@ -6,8 +6,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Aspire.Cli.Agents;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Git;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
@@ -19,6 +21,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.TemplateEngine.Abstractions;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
@@ -600,7 +603,7 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         var github = workspace.CreateDirectory(Path.Combine(templateDirectory, ".github"));
         await File.WriteAllTextAsync(Path.Combine(github.FullName, "content.txt"), "Keep GitHub content");
         var originalSource = ReadOutput(templatePath);
-        using var host = new TemplateEngineHost([]);
+        using var host = new TemplateEngineHost([], NullLoggerFactory.Instance);
         var fileSystem = ((ITemplateEngineHost)host).FileSystem;
         // Engine source defaults can also hide .git; verify the host's absolute-path filtering directly.
         Assert.False(fileSystem.FileExists(Path.Combine(templatePath, ".git")));
@@ -646,7 +649,7 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task LocalTemplate_WaitsForBundleExtractionOnlyAfterSuccessfulCreation(bool succeeds)
+    public async Task LocalTemplate_WaitsForBundleExtractionAfterValidationBeforeWritingFiles(bool succeeds)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         await CreateTemplateAsync(workspace, "template", requiredGreeting: !succeeds);
@@ -685,9 +688,34 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         var exitCode = await invocationTask.DefaultTimeout();
 
         Assert.Equal(succeeds ? CliExitCodes.Success : CliExitCodes.FailedToCreateNewProject, exitCode);
-        Assert.Equal(succeeds, outputCreated);
+        Assert.False(outputCreated);
         Assert.Equal(succeeds, extractionStarted.Task.IsCompletedSuccessfully);
         Assert.Equal(succeeds, waitsForExtraction);
+        Assert.Equal(succeeds, File.Exists(Path.Combine(workspace.Path, "out", "Demo.cs")));
+    }
+
+    [Fact]
+    public async Task LocalTemplate_PreservesFilesAddedDuringBundleExtraction()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var output = workspace.CreateDirectory("out");
+        var existingFile = Path.Combine(output.FullName, "Demo.cs");
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton<IBundleService>(new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = token => File.WriteAllTextAsync(existingFile, "Concurrent user content", token)
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(existingFile, Assert.Single(Directory.GetFileSystemEntries(output.FullName)));
+        Assert.Equal("Concurrent user content", await File.ReadAllTextAsync(existingFile));
     }
 
     [Theory]
@@ -1202,19 +1230,13 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
     [Theory]
     [InlineData("missing")]
     [InlineData("empty")]
-    [InlineData("malformed")]
     [InlineData("file")]
     public async Task LocalTemplate_InvalidDirectoryReportsError(string kind)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        if (kind is "empty" or "malformed")
+        if (kind == "empty")
         {
             workspace.CreateDirectory("template");
-        }
-        if (kind == "malformed")
-        {
-            workspace.CreateDirectory("template/.template.config");
-            await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", ".template.config", "template.json"), "{ not json");
         }
         if (kind == "file")
         {
@@ -1229,6 +1251,89 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         Assert.NotEqual(CliExitCodes.Success, exitCode);
         Assert.NotEmpty(interaction.DisplayedErrors);
         Assert.False(Directory.Exists(Path.Combine(workspace.Path, "out")));
+        if (kind == "empty")
+        {
+            Assert.Equal(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NoLocalTemplatesFound,
+                Path.Combine(workspace.Path, "template")), Assert.Single(interaction.DisplayedErrors));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_MalformedConfigurationReportsParserDiagnostic(bool appendedGarbage)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateTemplateAsync(workspace, "template");
+        var configPath = Path.Combine(workspace.Path, "template", ".template.config", "template.json");
+        if (appendedGarbage)
+        {
+            await File.AppendAllTextAsync(configPath, "\n{{{ not valid json");
+        }
+        else
+        {
+            await File.WriteAllTextAsync(configPath, "{ not json");
+        }
+        var expectedLine = (await File.ReadAllTextAsync(configPath)).Count(character => character == '\n');
+        var interaction = new TestInteractionService();
+        string error;
+        string logPath;
+        using (var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider())
+        {
+            var fileLogger = provider.GetRequiredService<FileLoggerProvider>();
+            logPath = fileLogger.LogFilePath;
+            provider.GetRequiredService<ILoggerFactory>().AddProvider(fileLogger);
+
+            var exitCode = await provider.GetRequiredService<RootCommand>()
+                .Parse("new --template-path template --name Demo --output out --suppress-agent-init")
+                .InvokeAsync().DefaultTimeout();
+
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            Assert.False(Directory.Exists(Path.Combine(workspace.Path, "out")));
+            error = Assert.Single(interaction.DisplayedErrors);
+            // Engine mount paths can mix directory separators on Windows.
+            Assert.Contains(configPath.Replace('\\', '/'), error.Replace('\\', '/'));
+            Assert.Contains($"LineNumber: {expectedLine} | BytePositionInLine: {(appendedGarbage ? 0 : 2)}.", error);
+            Assert.StartsWith(string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed, ""), error);
+        }
+
+        var diagnostic = error[string.Format(CultureInfo.CurrentCulture, NewCommandStrings.LocalTemplateLoadFailed, "").Length..];
+        // Engine diagnostics can embed CRLF even when console diagnostics use Unix line endings.
+        Assert.Contains(diagnostic.ReplaceLineEndings(), (await File.ReadAllTextAsync(logPath)).ReplaceLineEndings());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalTemplate_EngineSupportedJsonSyntaxStillRenders(bool invalidSibling)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var config = workspace.CreateDirectory("template/valid/.template.config");
+        await File.WriteAllTextAsync(Path.Combine(config.FullName, "template.json"), """
+            {
+              // Template engine JSON supports comments and trailing commas.
+              "identity": "Aspire.Local.JsonSyntax",
+              "name": "Supported JSON syntax",
+              "shortName": "json-syntax",
+              "sourceName": "TemplateApp",
+            }
+            """);
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "template", "valid", "name.txt"), "TemplateApp");
+        if (invalidSibling)
+        {
+            var invalidConfig = workspace.CreateDirectory("template/invalid/.template.config");
+            await File.WriteAllTextAsync(Path.Combine(invalidConfig.FullName, "template.json"), "{ not json");
+        }
+        var interaction = new TestInteractionService();
+        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        await Verify(ReadOutput(workspace)).UseParameters(invalidSibling);
     }
 
     [Theory]
@@ -1378,6 +1483,55 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
     }
 
     [Theory]
+    [InlineData(new[] { "apphost.cs" }, "apphost.cs")]
+    [InlineData(new[] { "src/AppHost/apphost.cs" }, "src/AppHost/apphost.cs")]
+    [InlineData(new[] { "first/apphost.cs", "second/apphost.cs" }, null)]
+    public async Task LocalTemplate_WithoutAspireConfigWritesAgentInstructionsForOnlyAppHost(string[] appHostFiles, string? expectedAppHost)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.CreateDirectory("template");
+        var config = root.CreateSubdirectory(".template.config");
+        await File.WriteAllTextAsync(Path.Combine(config.FullName, "template.json"), """
+            {
+              "identity": "Aspire.Local.CustomAppHost",
+              "name": "Custom AppHost template",
+              "shortName": "custom-apphost",
+              "sourceName": "TemplateApp"
+            }
+            """);
+        foreach (var appHostFile in appHostFiles)
+        {
+            var path = Path.Combine(root.FullName, appHostFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "#:sdk Aspire.AppHost.Sdk@13.0.0\n\nvar builder = DistributedApplication.CreateBuilder(args);\nbuilder.Build().Run();\n");
+        }
+
+        var interaction = new TestInteractionService();
+        using var provider = CreateServices(workspace, interaction, interactive: false).BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>().Parse(
+            ["new", "--template-path", root.FullName, "--name", "Demo", "--output", "out", "--agents", "none"])
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Empty(interaction.DisplayedErrors);
+        var outputDirectory = Path.Combine(workspace.Path, "out");
+        Assert.False(File.Exists(Path.Combine(outputDirectory, "aspire.config.json")));
+        var agentInstructionsPath = Path.Combine(outputDirectory, AgentInstructionsFile.FileName);
+        if (expectedAppHost is null)
+        {
+            Assert.False(File.Exists(agentInstructionsPath));
+        }
+        else
+        {
+            var newLine = Environment.NewLine;
+            Assert.Equal(
+                $"# Agent instructions{newLine}{newLine}{AgentInstructionsFile.CreateSection(expectedAppHost, aspireSkillsPluginRegistered: false, newLine)}{newLine}",
+                await File.ReadAllTextAsync(agentInstructionsPath));
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RepositoryTemplate_ClonesGitRepositoryAndRenders(bool specifyTemplatePath)
@@ -1450,7 +1604,7 @@ public partial class NewCommandLocalTemplateTests(ITestOutputHelper outputHelper
         var source = new TemplateSource("template", "-repository", pinnedCommit ? TestGitCommandRunner.DefaultCommitSha : "main");
         var fetchSource = $"-repository ({SharedCommandStrings.SourceGitPath}: template, {SharedCommandStrings.SourceRef}: {source.RepositoryRef})";
         var fetchMessage = $"[blue]{string.Format(interactive ? SharedCommandStrings.FetchingSourceWithAuthentication : SharedCommandStrings.FetchingSource,
-            string.Format(SharedCommandStrings.GitFetchTemplatesFromSource, fetchSource))}[/]";
+            SharedCommandStrings.GitFetchTemplates, fetchSource)}[/]";
         interaction.DisplayMessageCallback = (emoji, message, consoleOverride) =>
         {
             if (message == fetchMessage)

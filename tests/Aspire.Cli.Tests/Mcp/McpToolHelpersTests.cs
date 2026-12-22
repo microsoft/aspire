@@ -5,6 +5,7 @@ using System.Net;
 using Aspire.Cli.Mcp.Tools;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Dashboard.Utils;
+using Aspire.Otlp.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 
@@ -12,6 +13,47 @@ namespace Aspire.Cli.Tests.Mcp;
 
 public class McpToolHelpersTests
 {
+    private static readonly ResourceInfoJson[] s_telemetryResources =
+    [
+        new ResourceInfoJson { Name = "api", InstanceId = "abc" },
+        new ResourceInfoJson { Name = "api", InstanceId = "def" },
+        new ResourceInfoJson { Name = "secret" }
+    ];
+
+    [Fact]
+    public void GetTelemetryResourcesNotExcluded_ReturnsNull_WhenNoResourceWithTelemetryIsExcluded()
+    {
+        Assert.Null(McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, []));
+        Assert.Null(McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["other"]));
+    }
+
+    [Fact]
+    public void GetTelemetryResourcesNotExcluded_ReturnsOtherResourcesByUniqueName_WhenAResourceIsExcluded()
+    {
+        Assert.Equal(["api-abc", "api-def"], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["secret"]));
+        Assert.Equal(["secret"], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["api"]));
+    }
+
+    [Fact]
+    public void GetTelemetryResourcesNotExcluded_ReturnsEmpty_WhenEveryResourceIsExcluded()
+    {
+        Assert.Equal([], McpToolHelpers.GetTelemetryResourcesNotExcluded(s_telemetryResources, ["api", "secret"]));
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("null")]
+    [InlineData("NULL")]
+    public void GetTelemetryListQuery_FetchesEveryMatch_WhenDashboardIgnoresResourceName(string ignoredName)
+    {
+        // The dashboard treats these names as no filter, so they can't select the resource.
+        ResourceInfoJson[] resources = [.. s_telemetryResources, new ResourceInfoJson { Name = ignoredName }];
+
+        var query = McpToolHelpers.GetTelemetryListQuery(requestedResources: null, resources, ["secret"], limit: 5);
+
+        Assert.Equal(new TelemetryListQuery(Resources: null, Limit: null, IsResourceRequested: false), query);
+    }
+
     [Fact]
     public void GetBoundedExceptionDiagnostic_ReturnsOnlySafeTypeAndStatus()
     {

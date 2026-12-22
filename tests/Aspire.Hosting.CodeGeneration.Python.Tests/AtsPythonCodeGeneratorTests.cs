@@ -4,8 +4,10 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
+using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.RemoteHost;
+using Aspire.Hosting.RemoteHost.Ats;
 using Aspire.TestUtilities;
 using Aspire.TypeSystem;
 using Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes;
@@ -343,7 +345,7 @@ public class AtsPythonCodeGeneratorTests
             """,
             aspirePy);
         Assert.Contains(
-            "def with_nullable_unions(client: AspireClient, optional_union: int | None | str = None, nullable_union: int | None | str = typing.cast(int | None | str, _ASPIRE_UNSET), nullable_items: typing.Iterable[int | None] | None = None)",
+            "def with_nullable_unions(client: AspireClient, optional_union: int | None | str = None, nullable_union: int | None | str = typing.cast(int | None | str, _ASPIRE_UNSET), nullable_items: typing.Sequence[int | None] | None = None)",
             aspirePy);
         Assert.Contains(
             """
@@ -575,6 +577,64 @@ public class AtsPythonCodeGeneratorTests
     public Task GeneratedConstructor_PreservesFalsyOptionsOnWindows()
         => GeneratedConstructor_PreservesFalsyOptions("python");
 
+    [Theory]
+    [InlineData("tuple")]
+    [InlineData("readonly_mapping")]
+    [InlineData("callable_sequence")]
+    [InlineData("callable_mapping")]
+    [InlineData("hybrid_sequence")]
+    [InlineData("hybrid_mapping")]
+    [InlineData("collection_of_callable_dtos")]
+    [InlineData("collection_of_dtos_with_remote_lists")]
+    [InlineData("binary_values")]
+    [InlineData("mutable_collection_round_trip")]
+    [InlineData("dto_nested_collections")]
+    [InlineData("dto_remote_mapping")]
+    [InlineData("dto_nested_remote_collections")]
+    [InlineData("dto_nested_callable_collections")]
+    [InlineData("dto_constructor_nested")]
+    [InlineData("dto_constructor_invalid")]
+    [InlineData("dto_untyped_items")]
+    [InlineData("builder_options_callable_list")]
+    [InlineData("builder_options_without_dto")]
+    [InlineData("builder_options_without_dto_from_options")]
+    [InlineData("builder_options_remote_list")]
+    [InlineData("remote_list_as_array")]
+    [InlineData("handle_collection_references")]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedCollectionParameters_PreserveJsonShapeOnUnix(string scenario)
+        => GeneratedCollectionParameters_PreserveJsonShape("python3", scenario);
+
+    [Theory]
+    [InlineData("tuple")]
+    [InlineData("readonly_mapping")]
+    [InlineData("callable_sequence")]
+    [InlineData("callable_mapping")]
+    [InlineData("hybrid_sequence")]
+    [InlineData("hybrid_mapping")]
+    [InlineData("collection_of_callable_dtos")]
+    [InlineData("collection_of_dtos_with_remote_lists")]
+    [InlineData("binary_values")]
+    [InlineData("mutable_collection_round_trip")]
+    [InlineData("dto_nested_collections")]
+    [InlineData("dto_remote_mapping")]
+    [InlineData("dto_nested_remote_collections")]
+    [InlineData("dto_nested_callable_collections")]
+    [InlineData("dto_constructor_nested")]
+    [InlineData("dto_constructor_invalid")]
+    [InlineData("dto_untyped_items")]
+    [InlineData("builder_options_callable_list")]
+    [InlineData("builder_options_without_dto")]
+    [InlineData("builder_options_without_dto_from_options")]
+    [InlineData("builder_options_remote_list")]
+    [InlineData("remote_list_as_array")]
+    [InlineData("handle_collection_references")]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedCollectionParameters_PreserveJsonShapeOnWindows(string scenario)
+        => GeneratedCollectionParameters_PreserveJsonShape("python", scenario);
+
     [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
@@ -598,6 +658,287 @@ public class AtsPythonCodeGeneratorTests
     [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnWindows()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python");
+
+    private async Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
+    {
+        var withoutBuilderOptionsDto = scenario.StartsWith("builder_options_without_dto", StringComparison.Ordinal);
+        var context = withoutBuilderOptionsDto ? CreateContextFromTestAssembly() : CreateContextFromBothAssemblies();
+        var files = _generator.GenerateDistributedApplication(context);
+        await using var handles = new HandleRegistry();
+        var registeredList = handles.Marshal(new List<string> { "build", "restore" }, "Aspire.Hosting/List<String>");
+        var output = await ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            $"scenario = '{scenario}'{Environment.NewLine}" +
+            $"registered_list = r'{registeredList.ToJsonString()}'{Environment.NewLine}" +
+            """
+            import json
+            from collections import UserDict, UserList
+            from collections.abc import Mapping, Sequence
+            from types import MappingProxyType
+            import aspire_app
+
+            client = aspire_app.AspireClient("unused")
+            handle = aspire_app.Handle({
+                "$handle": "resource",
+                "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource",
+            })
+            calls = []
+
+            class Socket:
+                def sendall(self, message):
+                    # Stub the reply at the socket so the real client still encodes the request.
+                    header, payload = message.split(b"\r\n\r\n", 1)
+                    assert header == f"Content-Length: {len(payload)}".encode()
+                    request = json.loads(payload)
+                    assert request["method"] == "invokeCapability"
+                    capability, args = request["params"]
+                    calls.append((capability, args))
+                    match capability:
+                        case "Aspire.Hosting/List.toArray":
+                            result = [nested_dict_handle, handle.to_json()] if args["list"] == outer_list_handle else items
+                        case "Aspire.Hosting/Dict.keys":
+                            result = ["items"] if args["dict"] == nested_dict_handle else list(remote_options)
+                        case "Aspire.Hosting/Dict.get":
+                            result = nested_dict[args["key"]] if args["dict"] == nested_dict_handle else remote_options[args["key"]]
+                        case _:
+                            result = args.get("builder")
+                    client._pending_results[request["id"]] = (result, None)
+                    client._pending_requests[request["id"]].set()
+
+            client._socket = Socket()
+            client._connected = True
+            if not scenario.startswith("builder_options_without_dto"):
+                resource = aspire_app.ExecutableResource(handle, client)
+            items = ["build", "restore"]
+            options = {"build": "debug", "restore": "cached"}
+            remote_options = {"build": "debug", "restore": None}
+            outer_list_handle = {"$handle": "outer_list", "$type": "Aspire.Hosting/List<Object>"}
+            nested_dict_handle = {"$handle": "nested_dict", "$type": "Aspire.Hosting/Dict<String,Object>"}
+            nested_dict = {"items": json.loads(registered_list)}
+
+            class CallableSequence(UserList):
+                def __call__(self, context):
+                    return {"fileName": "test"}
+
+            class CallableMapping(UserDict):
+                def __call__(self):
+                    raise AssertionError("Mapping should not be invoked")
+
+            class HybridCollection(Sequence, Mapping):
+                def __getitem__(self, key):
+                    return items[key] if isinstance(key, int) else options[key]
+
+                def __iter__(self):
+                    return iter(items)
+
+                def __len__(self):
+                    return len(items)
+
+            if scenario in ("tuple", "callable_sequence", "hybrid_sequence"):
+                value = {
+                    "tuple": tuple(items),
+                    "callable_sequence": CallableSequence(items),
+                    "hybrid_sequence": HybridCollection(),
+                }[scenario]
+                aspire_app.ExecutableResource(handle, client, args=value)
+                assert calls == [("Aspire.Hosting/withArgs", {
+                    "builder": handle.to_json(), "args": items,
+                })], calls
+            elif scenario in ("readonly_mapping", "callable_mapping", "hybrid_mapping"):
+                command_service = aspire_app.ResourceCommandService(handle, client)
+                value = {
+                    "readonly_mapping": MappingProxyType(options),
+                    "callable_mapping": CallableMapping(options),
+                    "hybrid_mapping": HybridCollection(),
+                }[scenario]
+                command_service.execute_command("app", "restart", arguments=value)
+                assert calls == [("Aspire.Hosting/executeResourceCommand", {
+                    "resourceCommandService": handle.to_json(),
+                    "resource": "app",
+                    "commandName": "restart",
+                    "arguments": options,
+                })], calls
+            elif scenario == "collection_of_callable_dtos":
+                service = aspire_app.AbstractInteractionService(handle, client)
+                service.create_choice_input("environment", choices=[
+                    CallableMapping({"value": "dev", "label": "Development"}),
+                ])
+                assert calls == [("Aspire.Hosting/createChoiceInput", {
+                    "interactionService": handle.to_json(),
+                    "name": "environment",
+                    "choices": [{"value": "dev", "label": "Development"}],
+                })], calls
+            elif scenario == "collection_of_dtos_with_remote_lists":
+                tags_handle = aspire_app.Handle(json.loads(registered_list))
+                dto = {"id": "test", "tags": aspire_app.AspireList(tags_handle, client)}
+                client.invoke_capability("Tests/sendNestedOptions", {
+                    "options": aspire_app._as_collection_argument(
+                        [dto], sequence=True, item_type=aspire_app.TestNestedDto,
+                    ),
+                })
+                assert calls == [
+                    ("Aspire.Hosting/List.toArray", {"list": tags_handle.to_json()}),
+                    ("Tests/sendNestedOptions", {"options": [{"id": "test", "tags": items}]}),
+                ], calls
+            elif scenario == "binary_values":
+                client.invoke_capability("Tests/sendBinary", {"items": (b"a", bytearray(b"b"), None)})
+                assert calls == [("Tests/sendBinary", {"items": ["YQ==", "Yg==", None]})], calls
+            elif scenario == "dto_nested_collections":
+                resource.with_process_command("test", "Test", {
+                    "successExitCodes": CallableSequence(range(2)),
+                    "arguments": tuple(items),
+                    "createProcessSpec": CallableSequence(),
+                })
+                [(_, args)] = calls
+                callback_id = args["options"]["createProcessSpec"]
+                assert calls == [("Aspire.Hosting/withProcessCommand", {
+                    "builder": handle.to_json(),
+                    "commandName": "test",
+                    "displayName": "Test",
+                    "options": {
+                        "successExitCodes": [0, 1],
+                        "arguments": items,
+                        "createProcessSpec": callback_id,
+                    },
+                })], calls
+                assert client._callback_registry[callback_id]({"p0": None}, client) == {"fileName": "test"}
+            elif scenario == "dto_remote_mapping":
+                env_handle = aspire_app.Handle({"$handle": "env", "$type": "Aspire.Hosting/Dict<String,String>"})
+                resource.with_process_command("test", "Test", {
+                    "executablePath": "test",
+                    "environmentVariables": aspire_app.AspireDict(env_handle, client),
+                })
+                assert calls[-1] == ("Aspire.Hosting/withProcessCommand", {
+                    "builder": handle.to_json(),
+                    "commandName": "test",
+                    "displayName": "Test",
+                    "options": {"executablePath": "test", "environmentVariables": remote_options},
+                }), calls
+            elif scenario == "dto_nested_remote_collections":
+                outer_list = aspire_app.AspireList(aspire_app.Handle(outer_list_handle), client)
+                literal_dict = {"$handle": "literal", "$type": "Aspire.Hosting/List<String>"}
+                resource.with_command("test", "Test", lambda context: {"success": True}, command_options={
+                    "parameter": [outer_list, literal_dict],
+                })
+                capability, args = calls[-1]
+                assert capability == "Aspire.Hosting/withCommand", calls
+                assert args["commandOptions"]["parameter"] == [
+                    [{"items": items}, handle.to_json()],
+                    literal_dict,
+                ], calls
+            elif scenario == "builder_options_callable_list":
+                aspire_app._get_client = lambda **kwargs: client
+                builder = aspire_app.create_builder(args=CallableSequence(items), project_directory=".", app_host_file_path="apphost.py")
+                builder.__enter__()
+                assert calls == [("Aspire.Hosting/createBuilder", {
+                    "argsOrOptions": {"args": items, "projectDirectory": ".", "appHostFilePath": "apphost.py"},
+                })], calls
+            elif scenario.startswith("builder_options_without_dto"):
+                assert not hasattr(aspire_app, "CreateBuilderOptions")
+                aspire_app._get_client = lambda **kwargs: client
+                args = CallableSequence(items)
+                kwargs = {"options": {"args": args}} if scenario.endswith("_from_options") else {"args": args}
+                builder = aspire_app.create_builder(project_directory=".", app_host_file_path="apphost.py", **kwargs)
+                builder.__enter__()
+                assert calls == [("Aspire.Hosting/createBuilder", {
+                    "argsOrOptions": {"args": items, "projectDirectory": ".", "appHostFilePath": "apphost.py"},
+                })], calls
+            elif scenario == "dto_nested_callable_collections":
+                options = aspire_app._TransportArgument({
+                    "nestedData": {"test": CallableSequence([{"name": "sample"}])},
+                    "metadataArray": [CallableMapping({"key": "value"})],
+                }, copy_collections=True, dto_type=aspire_app.TestDeeplyNestedDto)
+                client.invoke_capability("Tests/sendNestedOptions", {"options": options})
+                assert calls == [("Tests/sendNestedOptions", {"options": {
+                    "nestedData": {"test": [{"name": "sample"}]},
+                    "metadataArray": [{"key": "value"}],
+                }})], calls
+            elif scenario == "dto_constructor_nested":
+                aspire_app.ExecutableResource(handle, client, nested_config={
+                    "config": {"name": "worker", "optionalField": None},
+                    "tags": CallableSequence(items),
+                    "counts": MappingProxyType({"one": 1}),
+                })
+                assert calls == [("Aspire.Hosting.CodeGeneration.Python.Tests/withNestedConfig", {
+                    "builder": handle.to_json(),
+                    "config": {
+                        "config": {"name": "worker", "optionalField": None},
+                        "tags": items,
+                        "counts": {"one": 1},
+                    },
+                })], calls
+            elif scenario == "dto_constructor_invalid":
+                try:
+                    aspire_app.ExecutableResource(handle, client, nested_config={"config": {"port": "not a port"}})
+                except TypeError as error:
+                    assert "nested_config" in str(error), error
+                else:
+                    raise AssertionError("Expected the constructor to reject an invalid DTO field")
+                assert not calls, calls
+            elif scenario == "dto_untyped_items":
+                options = {"options": [False, b"a", {"name": "worker"}, None]}
+                assert aspire_app._validate_type(options, aspire_app.InteractionInput)
+                assert not aspire_app._validate_type({"options": "not a sequence"}, aspire_app.InteractionInput)
+                assert not aspire_app._validate_type({"required": "not a bool"}, aspire_app.InteractionInput)
+            elif scenario == "builder_options_remote_list":
+                args_handle = aspire_app.Handle(json.loads(registered_list))
+                builder = aspire_app.DistributedApplicationBuilder(client, {
+                    "args": aspire_app.AspireList(args_handle, client),
+                })
+                builder.__enter__()
+                assert calls == [
+                    ("Aspire.Hosting/List.toArray", {"list": args_handle.to_json()}),
+                    ("Aspire.Hosting/createBuilder", {"argsOrOptions": {"args": items}}),
+                ], calls
+            elif scenario == "remote_list_as_array":
+                tags = aspire_app.AspireList(aspire_app.Handle(json.loads(registered_list)), client)
+                resource.with_args(tags)
+                capability, args = calls[-1]
+                assert capability == "Aspire.Hosting/withArgs", calls
+                print(json.dumps(args))
+            elif scenario == "handle_collection_references":
+                env_handle = aspire_app.Handle({"$handle": "env", "$type": "Aspire.Hosting/Dict<String,String>"})
+                env = aspire_app.AspireDict(env_handle, client)
+                aspire_app.ContainerResource(handle, client, env_vars=env)
+                # Reading a collection during validation or marshaling would add List/Dict calls.
+                assert calls == [
+                    ("Aspire.Hosting.CodeGeneration.Python.Tests/withEnvironmentVariables", {
+                        "builder": handle.to_json(), "variables": env_handle.to_json(),
+                    }),
+                ], calls
+            elif scenario == "mutable_collection_round_trip":
+                context = aspire_app.TestMutableCollectionContext(handle, client)
+                counts_handle = aspire_app.Handle({"$handle": "counts", "$type": "Aspire.Hosting/Dict<String,Int32>"})
+                tags_handle = aspire_app.Handle({"$handle": "tags", "$type": "Aspire.Hosting/List<String>"})
+                context.counts = aspire_app.AspireDict(counts_handle, client)
+                context.tags = aspire_app.AspireList(tags_handle, client)
+                setter_prefix = "Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes/TestMutableCollectionContext"
+                assert calls == [
+                    (f"{setter_prefix}.setCounts", {"context": handle.to_json(), "value": counts_handle.to_json()}),
+                    (f"{setter_prefix}.setTags", {"context": handle.to_json(), "value": tags_handle.to_json()}),
+                ], calls
+            else:
+                raise AssertionError(scenario)
+            """);
+
+        if (scenario == "remote_list_as_array")
+        {
+            using var cancellationTokens = new CancellationTokenRegistry();
+            var marshaller = new AtsMarshaller(handles, context, cancellationTokens,
+                new Lazy<AtsCallbackProxyFactory>(() => throw new InvalidOperationException("Callbacks are not used in this test.")));
+            var dispatcher = new CapabilityDispatcher(handles, marshaller, [typeof(DistributedApplication).Assembly]);
+            var builder = DistributedApplication.CreateBuilder();
+            var resource = builder.AddResource(new ExecutableResource("test", "myapp", "."));
+            var request = JsonNode.Parse(output)!.AsObject();
+            request["builder"] = handles.Marshal(resource, "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource");
+
+            dispatcher.Invoke("Aspire.Hosting/withArgs", request);
+
+            var annotation = Assert.Single(resource.Resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>());
+            List<object> arguments = [];
+            await annotation.Callback(new CommandLineArgsCallbackContext(arguments, resource.Resource));
+            Assert.Equal<object>(["build", "restore"], arguments);
+        }
+    }
 
     private Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding(string pythonExecutable)
     {
@@ -669,26 +1010,18 @@ public class AtsPythonCodeGeneratorTests
             client.invoke_capability = invoke_capability
             builder = aspire_app.DistributedApplicationBuilder(client, {})
 
-            for value in (False, True):
-                invocations.clear()
-                builder.add_parameter("api-key", required=value)
-                assert [call[0] for call in invocations] == [
-                    "Aspire.Hosting/addParameter",
-                    "Aspire.Hosting/withRequired",
-                ], invocations
-                assert invocations[1][1]["required"] is value, invocations
-
-            for options in ({}, {"required": None}, {"optional": None}, {"optional": False}):
+            for options in ({}, {"as_required": None}, {"as_required": False}, {"as_optional": None}, {"as_optional": False}):
                 invocations.clear()
                 builder.add_parameter("api-key", **options)
                 assert [call[0] for call in invocations] == ["Aspire.Hosting/addParameter"], invocations
 
-            invocations.clear()
-            builder.add_parameter("api-key", optional=True)
-            assert [call[0] for call in invocations] == [
-                "Aspire.Hosting/addParameter",
-                "Aspire.Hosting/withOptional",
-            ], invocations
+            for option, capability in (("as_optional", "Aspire.Hosting/asOptional"), ("as_required", "Aspire.Hosting/asRequired")):
+                invocations.clear()
+                builder.add_parameter("api-key", **{option: True})
+                assert [call[0] for call in invocations] == [
+                    "Aspire.Hosting/addParameter",
+                    capability,
+                ], invocations
 
             invocations.clear()
             builder.add_parameter("api-key", description="")
@@ -766,7 +1099,7 @@ public class AtsPythonCodeGeneratorTests
             """);
     }
 
-    private static async Task ExecuteGeneratedPythonAsync(string pythonExecutable, string module, string script, string? standardIoEncoding = null)
+    private static async Task<string> ExecuteGeneratedPythonAsync(string pythonExecutable, string module, string script, string? standardIoEncoding = null)
     {
         using var process = new Process();
         process.StartInfo = new ProcessStartInfo(pythonExecutable)
@@ -800,9 +1133,9 @@ public class AtsPythonCodeGeneratorTests
         process.StandardInput.Close();
         await process.WaitForExitAsync();
 
-        Assert.True(
-            process.ExitCode == 0,
-            $"Python validation failed.{Environment.NewLine}{await standardOutput}{await standardError}");
+        var output = await standardOutput;
+        Assert.True(process.ExitCode == 0, $"Python validation failed.{Environment.NewLine}{output}{await standardError}");
+        return output;
     }
 
     private static List<AtsCapabilityInfo> ScanCapabilitiesFromTestAssembly()

@@ -52,5 +52,8 @@ internal static class Dcp
         Schema.Add<V2.LogicalContainerExec>(V2.Dcp.GroupVersion, V2.LogicalContainerExec.ObjectKind, "logicalcontainerexecs", isNamespaced: true);
         Schema.Add<V2.ServiceEndpoint>(V2.Dcp.GroupVersion, V2.ServiceEndpoint.ObjectKind, "serviceendpoints", isNamespaced: true);
         Schema.Add<V2.PhysicalContainerVolume>(V2.Dcp.GroupVersion, V2.PhysicalContainerVolume.ObjectKind, "physicalcontainervolumes", isNamespaced: true);
+        Schema.Add<V2.LogicalContainerTunnelProxy>(V2.Dcp.GroupVersion, V2.LogicalContainerTunnelProxy.ObjectKind, "logicalcontainertunnelproxies", isNamespaced: true);
+        Schema.Add<V2.ProjectProcess>(V2.Dcp.GroupVersion, V2.ProjectProcess.ObjectKind, "projectprocesses", isNamespaced: true);
+        Schema.Add<V2.ProjectContainer>(V2.Dcp.GroupVersion, V2.ProjectContainer.ObjectKind, "projectcontainers", isNamespaced: true);
     }
 }

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Aspire.Hosting.Dcp.Model.V2;
 
-// These contracts follow https://github.com/microsoft/dcp/tree/c5edc40a38f023c1cb24a8a46c7eed1932c15798/api/v2.
+// These contracts follow https://github.com/microsoft/dcp/tree/1c584d4d03130ae3188956bc3bb75bd4514a2ce8/api/v2 (DCP 0.28.0).
 // Keep version-specific fragments separate from V1: their wire contracts evolve independently.
 internal static class Dcp
 {

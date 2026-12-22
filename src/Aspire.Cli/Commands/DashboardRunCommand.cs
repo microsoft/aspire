@@ -5,7 +5,6 @@ using System.CommandLine;
 using System.Globalization;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Resources;
@@ -368,19 +367,16 @@ internal sealed class DashboardRunCommand : BaseCommand
         grid.AddRow(
             new Align(new Markup($"[bold green]{dashboardLabel}[/]:"), HorizontalAlignment.Right),
             new Markup(MarkupHelpers.SafeLink(interactionService, info.DashboardUrl)));
-        grid.AddRow(Text.Empty, Text.Empty);
 
         // OTLP gRPC row
         grid.AddRow(
             new Align(new Markup($"[bold green]{otlpGrpcLabel}[/]:"), HorizontalAlignment.Right),
             new Text(info.OtlpGrpcUrl));
-        grid.AddRow(Text.Empty, Text.Empty);
 
         // OTLP HTTP row
         grid.AddRow(
             new Align(new Markup($"[bold green]{otlpHttpLabel}[/]:"), HorizontalAlignment.Right),
             new Text(info.OtlpHttpUrl));
-        grid.AddRow(Text.Empty, Text.Empty);
 
         // Logs row
         grid.AddRow(
@@ -398,7 +394,7 @@ internal sealed class DashboardRunCommand : BaseCommand
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.Dashboard);
         var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var options = new ProcessInvocationOptions
+        var options = new ChildProcessOptions
         {
             StandardOutputCallback = line =>
             {
@@ -415,7 +411,7 @@ internal sealed class DashboardRunCommand : BaseCommand
             StandardErrorCallback = outputCollector.AppendError,
         };
 
-        IProcessExecution process;
+        IChildProcess process;
         try
         {
             // Foreground `aspire dashboard run`: the dashboard is a child of this CLI and must not

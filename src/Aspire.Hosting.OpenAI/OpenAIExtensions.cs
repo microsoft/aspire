@@ -20,21 +20,36 @@ public static class OpenAIExtensions
     /// <param name="name">The name of the OpenAI resource.</param>
     /// <returns>The OpenAI resource builder.</returns>
     [AspireExport]
-    public static IResourceBuilder<OpenAIResource> AddOpenAI(this IDistributedApplicationBuilder builder, [ResourceName] string name)
+    public static IResourceBuilder<OpenAIResource> AddOpenAI(this IDistributedApplicationBuilder builder, [ResourceName] string name) =>
+        AddOpenAI(builder, name, Environment.GetEnvironmentVariable);
+
+    /// <summary>
+    /// Adds an OpenAI resource with a caller-supplied environment variable reader.
+    /// </summary>
+    internal static IResourceBuilder<OpenAIResource> AddOpenAI(IDistributedApplicationBuilder builder, string name, Func<string, string?> getEnvironmentVariable)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(getEnvironmentVariable);
 
-        var defaultApiKeyParameter = builder.AddParameter($"{name}-openai-apikey", () =>
+        var parameterName = $"{name}-openai-apikey";
+        var defaultApiKeyParameter = builder.AddParameter(new ParameterResource(parameterName, secret: true, parameterDefault =>
         {
-            var configKey = $"Parameters:{name}-openai-apikey";
-            var value = builder.Configuration.GetValueWithNormalizedKey(configKey);
-            
-            return value ??
-                Environment.GetEnvironmentVariable("OPENAI_API_KEY") ??
-                throw new MissingParameterValueException($"OpenAI API key parameter '{name}-openai-apikey' is missing and OPENAI_API_KEY environment variable is not set.");
-        },
-            secret: true);
+            if (parameterDefault is not null)
+            {
+                return new(parameterDefault.GetDefaultValue(), null, new(KnownParameterValueSources.DefaultValue));
+            }
+
+            var (value, provider) = ParameterValueSourceResolver.GetConfigurationValue(builder.Configuration, $"Parameters:{parameterName}", normalizeKey: true);
+            if (value is not null)
+            {
+                return new(value, provider, null);
+            }
+
+            var environmentValue = getEnvironmentVariable("OPENAI_API_KEY")
+                ?? throw new MissingParameterValueException($"OpenAI API key parameter '{parameterName}' is missing and OPENAI_API_KEY environment variable is not set.");
+            return new(environmentValue, null, new(KnownParameterValueSources.EnvironmentVariable));
+        }));
         defaultApiKeyParameter.Resource.Description = """
             The API key used to authenticate requests to the OpenAI API.
             You can obtain an API key from the [OpenAI API Keys page](https://platform.openai.com/api-keys).
@@ -77,7 +92,7 @@ public static class OpenAIExtensions
             {
                 // Connection string resolution is dependent on parameters being resolved
                 // We use this to wait for the parameters to be resolved before we can compute the connection string.
-                var cs = await r.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                var cs = await r.ConnectionStringExpression.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = r }, ct).ConfigureAwait(false);
 
                 // Publish the update with the connection string value and the state as running.
                 // This will allow health checks to start running.
@@ -125,7 +140,7 @@ public static class OpenAIExtensions
             .WithParentRelationship(builder)
             .OnInitializeResource(async (r, evt, ct) =>
             {
-                var cs = await r.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false);
+                var cs = await r.ConnectionStringExpression.GetValueAsync(new ValueProviderContext { ExecutionContext = builder.ApplicationBuilder.ExecutionContext, Caller = r }, ct).ConfigureAwait(false);
 
                 await evt.Notifications.PublishUpdateAsync(r, s => s with
                 {

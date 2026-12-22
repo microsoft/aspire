@@ -2,6 +2,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Hosting.Orchestrator;
 using Microsoft.Extensions.Hosting;
 using Xunit;
 
@@ -203,6 +204,12 @@ public class TestingPublicApiTests
     public async Task DefaultEndpointSelectionPrefersHttpsOverHttp()
     {
         var builder = DistributedApplicationTestingBuilder.Create();
+
+        // The testing APIs require a started host, but these preallocated endpoints don't need DCP.
+        var orchestrator = Assert.Single(builder.Services, descriptor =>
+            descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(OrchestratorHostService));
+        Assert.True(builder.Services.Remove(orchestrator));
+
         var resource = new TestResource("service");
         resource.Annotations.Add(CreateAllocatedEndpoint("http", 5000));
         resource.Annotations.Add(CreateAllocatedEndpoint("https", 5001));

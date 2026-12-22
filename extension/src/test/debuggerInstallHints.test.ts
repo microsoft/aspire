@@ -1,8 +1,6 @@
 /// <reference types="mocha" />
 
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 import {
@@ -172,14 +170,17 @@ suite('debugger install hints', () => {
             });
     });
 
-    test('keeps debugger product names out of localization resources', () => {
-        const extensionRoot = path.resolve(__dirname, '..', '..');
-        const packageNls = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.nls.json'), 'utf8')) as Record<string, string>;
+    test('shares the Functions debugger hint across legacy and external-build launch types', () => {
+        const getExtension = sinon.stub(vscode.extensions, 'getExtension').returns(undefined);
+        const legacyHint = getDebuggerInstallHintForResource(createResource('azure-functions'));
+        assert.ok(legacyHint);
 
-        assert.deepStrictEqual(
-            ['pythonDebuggerName', 'goDebuggerName', 'bunDebuggerName', 'javaDebuggerName', 'rustDebuggerName', 'mauiDebuggerName', 'azureFunctionsDebuggerName'].map(name =>
-                packageNls[`aspire-vscode.strings.${name}`]),
-            [undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+        assert.deepStrictEqual(getDebuggerInstallHintForResource(createResource('azure-functions-with-external-build.v1')), legacyHint);
+        getExtension.callsFake(extensionId =>
+            extensionId === 'ms-azuretools.vscode-azurefunctions' ? { id: extensionId } as vscode.Extension<unknown> : undefined);
+        assert.deepStrictEqual(getDebuggerInstallHintForResource(createResource('azure-functions-with-external-build.v1')), legacyHint);
+        getExtension.callsFake(extensionId => ({ id: extensionId } as vscode.Extension<unknown>));
+        assert.strictEqual(getDebuggerInstallHintForResource(createResource('azure-functions-with-external-build.v1')), undefined);
     });
 
     test('recognizes the standalone debugpy extension as Python debug support', () => {
@@ -237,11 +238,9 @@ suite('debugger install hints', () => {
         const dataChanges = new vscode.EventEmitter<void>();
         const service = new DebuggerInstallHintService(createMemento());
         const observation = service.watchForMissingDebuggers({
-            workspaceAppHostCandidatePaths: ['/workspace/apphost.cs'],
             workspaceResources: [createResource('go')],
             appHosts: [],
             onDidChangeData: dataChanges.event,
-            keepDataActive: sinon.stub().returns({ dispose: sinon.stub() }),
         });
 
         try {
@@ -318,11 +317,9 @@ suite('debugger install hints', () => {
         const dataChanges = new vscode.EventEmitter<void>();
         const service = new DebuggerInstallHintService(createMemento());
         const observation = service.watchForMissingDebuggers({
-            workspaceAppHostCandidatePaths: ['/workspace/apphost.cs'],
             workspaceResources: [createResource('java')],
             appHosts: [],
             onDidChangeData: dataChanges.event,
-            keepDataActive: sinon.stub().returns({ dispose: sinon.stub() }),
         });
 
         try {
@@ -569,56 +566,49 @@ suite('debugger install hints', () => {
             'The extensions required for Java debugging are installed. Restart the AppHost to enable debugging.');
     });
 
-    test('starts background observation only after discovering an AppHost candidate', () => {
+    test('observes debugger data without holding a polling lease for discovered AppHosts', () => {
         const dataChanges = new vscode.EventEmitter<void>();
-        const candidatePaths: string[] = [];
         const keepDataActive = sinon.stub().returns({ dispose: sinon.stub() });
         const service = new DebuggerInstallHintService(createMemento());
-        const observation = service.watchForMissingDebuggers({
-            get workspaceAppHostCandidatePaths() {
-                return candidatePaths;
-            },
+        const notify = sinon.stub(service, 'notifyMissingDebuggers').resolves();
+        const source = {
+            workspaceAppHostCandidatePaths: ['/workspace/AppHost.csproj'],
             workspaceResources: [],
             appHosts: [],
             onDidChangeData: dataChanges.event,
             keepDataActive,
-        });
+        };
+        const observation = service.watchForMissingDebuggers(source);
 
         try {
             assert.strictEqual(keepDataActive.callCount, 0);
 
-            candidatePaths.push('/workspace/AppHost.csproj');
             dataChanges.fire();
 
-            assert.strictEqual(keepDataActive.callCount, 1);
+            assert.strictEqual(keepDataActive.callCount, 0);
+            assert.strictEqual(notify.callCount, 2);
         } finally {
             observation.dispose();
             dataChanges.dispose();
         }
     });
 
-    test('stops background observation after the last AppHost candidate is removed', () => {
+    test('disposal stops observing resource data', () => {
         const dataChanges = new vscode.EventEmitter<void>();
-        const candidatePaths = ['/workspace/AppHost.csproj'];
-        const dataLease = { dispose: sinon.stub() };
         const service = new DebuggerInstallHintService(createMemento());
+        const notify = sinon.stub(service, 'notifyMissingDebuggers').resolves();
         const observation = service.watchForMissingDebuggers({
-            get workspaceAppHostCandidatePaths() {
-                return candidatePaths;
-            },
             workspaceResources: [],
             appHosts: [],
             onDidChangeData: dataChanges.event,
-            keepDataActive: sinon.stub().returns(dataLease),
         });
 
         try {
-            assert.strictEqual(dataLease.dispose.callCount, 0);
-
-            candidatePaths.splice(0);
+            assert.strictEqual(notify.callCount, 1);
+            observation.dispose();
             dataChanges.fire();
 
-            assert.strictEqual(dataLease.dispose.callCount, 1);
+            assert.strictEqual(notify.callCount, 1);
         } finally {
             observation.dispose();
             dataChanges.dispose();

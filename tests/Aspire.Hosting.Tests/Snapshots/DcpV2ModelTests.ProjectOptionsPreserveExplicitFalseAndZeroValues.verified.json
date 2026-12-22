@@ -1,0 +1,35 @@
+﻿{
+  "process": {
+    "process": {
+      "executablePath": "/app"
+    },
+    "debugAdapter": null,
+    "rootDirectory": "/src",
+    "start": false
+  },
+  "container": {
+    "container": {},
+    "debugAdapter": {
+      "umask": 0,
+      "tcp": {},
+      "directory": "/adapter",
+      "args": [
+        "adapter"
+      ],
+      "mode": "tcp-connect-shared",
+      "connectionTimeout": "0s"
+    },
+    "rootDirectory": "/src"
+  },
+  "debugOptions": {
+    "clientSessionID": "client-1.child",
+    "metadata": {}
+  },
+  "defaultClient": {
+    "clientSessionID": "",
+    "phase": "Running"
+  },
+  "omittedDebugOptions": {
+    "metadata": {}
+  }
+}

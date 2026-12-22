@@ -38,7 +38,7 @@
         "lastTransitionTime": "2026-11-09T12:00:00Z",
         "message": "Ready",
         "observedGeneration": 1,
-        "reason": "NetworkAvailable",
+        "reason": "Ready",
         "status": "True",
         "type": "Ready"
       }

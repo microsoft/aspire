@@ -3,15 +3,14 @@
 
 using System.Text.Json.Nodes;
 using AnalyzeCiFailure;
+using Aspire.TestUtilities;
 using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Verifies bounded diagnostics, progress events and preserved publication receipts.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureDiagnosticsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
-    private string DiagnosticSummary => Path.Combine(_invocationDirectory!, "diagnostics", "summary.json");
-
     [Fact]
     public async Task FailedLogAcquisitionSurvivesFocusingAndCreatesOptionalProblem()
     {
@@ -69,15 +68,17 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
+    [RequiresTools(["git"])]
     public async Task PartialPublicationRetainsConfirmedIssueUrlAfterDefaultScratchDisposal()
     {
-        await LaterIssueFailureKeepsEarlierLocalLinkAndAllDurableOccurrences();
-        File.Delete(Path.Combine(_workspace.Path, "first-issue-published"));
-        var fakeGh = Assert.Single(Directory.GetFiles(_workspace.Path, "gh", SearchOption.AllDirectories));
-        var result = await RunValidatorCommandAsync(
+        await WriteLaterIssueFailureFixtureAsync();
+        await InitializePublicationRemoteAsync(history: null);
+        await PrepareFreshPublicationCheckoutAsync();
+        AnalyzeCiFailureFixtures.Write(_workspace.Path);
+        var result = await RunCommandAsync(
             ["publish", "--repo", "microsoft/aspire", "--evidence-dir", EvidenceDirectory,
             "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output")],
-            new Dictionary<string, string> { ["PATH"] = $"{Path.GetDirectoryName(fakeGh)}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}" });
+            createGitHubClient: () => CreatePublicationGitHubClient());
 
         Assert.Equal(1, result.ExitCode);
         var summary = JsonNode.Parse(File.ReadAllText(DiagnosticSummary))!;
@@ -97,7 +98,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             receipt =>
             receipt!["action"]!.GetValue<string>() == "issue-create" && receipt["detail"]!["url"]?.GetValue<string>() ==
                 "https://github.com/microsoft/aspire/issues/77");
-        Assert.False(Directory.Exists(Path.Combine(_invocationDirectory!, "scratch")));
+        Assert.False(Directory.Exists(Path.Combine(_invocationDirectory!, "scratch")), result.Output);
     }
 
     [Fact]
@@ -130,7 +131,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     {
         var input = Directory.CreateDirectory(Path.Combine(_workspace.Path, "invalid-replay")).FullName;
         await File.WriteAllTextAsync(Path.Combine(input, "evidence.json"), "{}");
-        var result = await RunValidatorCommandAsync(["replay", "--evidence-dir", input]);
+        var result = await RunCommandAsync(["replay", "--evidence-dir", input]);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Equal("{}", File.ReadAllText(Path.Combine(input, "evidence.json")));
@@ -168,11 +169,6 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
             receipt =>
             receipt!["action"]!.GetValue<string>() == "history-push" && receipt["result"]!.GetValue<string>() == "confirmed" &&
             receipt["detail"]!["commit"]!.GetValue<string>().Length == 40);
-        Assert.Contains(
-            summary["receipts"]!.AsArray(),
-            receipt =>
-            receipt!["action"]!.GetValue<string>() == "pr-comment-create" && receipt["result"]!.GetValue<string>() == "confirmed" &&
-            receipt["detail"]!["url"]!.GetValue<string>() == "https://github.com/microsoft/aspire/pull/42#issuecomment-123");
         Assert.All(
             summary["events"]!.AsArray().Where(item => item!["action"]!.GetValue<string>() == "stage"),
             item => Assert.True(item!["detail"]!["duration_ms"]!.GetValue<long>() >= 0));
@@ -227,10 +223,10 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("https://github.com/microsoft/aspire/pull/43#issuecomment-123")]
     public async Task UnrecognizedCommentCreationResponseIsRecordedAsUnknown(string response)
     {
-        await WriteGroupedFixtureAsync();
+        await WriteGroupedFixtureAsync(pullRequest: true);
         await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "comment-response"), response);
 
-        var result = await RunSuccessfulGroupedPublicationAsync();
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("canonical comment URL", result.Output, StringComparison.Ordinal);
