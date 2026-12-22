@@ -19,8 +19,19 @@ internal sealed class SliceService(
     DistributedApplicationExecutionContext executionContext,
     ILogger<SliceService> logger)
 {
+    // The .NET build coordinator uses keyed delegates so Hosting doesn't need to expose a public API for build planning.
+    internal const string BuildPlanReporterKey = "Aspire.Hosting.Slices.BuildPlanReporter";
+    internal const string BuildPlanFinalizerKey = "Aspire.Hosting.Slices.BuildPlanFinalizer";
+    internal const string BuildPlanStartupKey = "Aspire.Hosting.Slices.BuildPlanStartup";
+    internal const string ModelUsesSlicesKey = "Aspire.Hosting.Slices.ModelUsesSlices";
+    internal const string HasSelectionKey = "Aspire.Hosting.Slices.HasSelection";
+
     private readonly Dictionary<IResource, ExplicitStartupAnnotation> _selectionAnnotations =
         new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IResource, ProjectBuild> _builds = new(ReferenceEqualityComparer.Instance);
+    private SliceSelection? _selection;
+
+    internal bool HasSelection => _selection is { Names.Count: > 0 };
     private readonly TaskCompletionSource _selectionApplied = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>
@@ -57,7 +68,9 @@ internal sealed class SliceService(
         }
 
         var selection = SliceMembership.Resolve(model, configuration);
+        ValidateBuildSelection(selection);
         ClearSelectionAnnotations();
+        _selection = selection;
         ConfigureDashboard(model, selection);
 
         if (selection.Names.Count == 0)
@@ -84,7 +97,119 @@ internal sealed class SliceService(
         }
 
         WarnAboutExcludedReferences(model.Resources, selection.Members);
+    }
+
+    internal void RecordBuild(IResource resource, bool isInitial, bool hasPersistentLifetime, bool isGeneratedBuild, string? sharedWith)
+    {
+        var timing = isInitial switch
+        {
+            false => SliceSnapshotAnnotation.BuildOnFirstStart,
+            true when !isGeneratedBuild && _selection is { Names.Count: > 0 } selection &&
+                (HasUserExplicitStart(resource) || IsExcluded(resource, selection.Members)) =>
+                hasPersistentLifetime ? SliceSnapshotAnnotation.BuildAtStartupPersistent : SliceSnapshotAnnotation.BuildAtStartupShared,
+            true => SliceSnapshotAnnotation.BuildAtStartup
+        };
+
+        _builds[resource] = new ProjectBuild(timing, timing == SliceSnapshotAnnotation.BuildAtStartupShared ? sharedWith : null, isGeneratedBuild);
+    }
+
+    internal void CompleteBuildPlan(DistributedApplicationModel model)
+    {
+        if (_selection is not { Names.Count: > 0 } selection)
+        {
+            return;
+        }
+
         LogStartupSummary(model.Resources, selection);
+
+        foreach (var resource in model.Resources)
+        {
+            if (!_builds.TryGetValue(resource, out var build))
+            {
+                continue;
+            }
+
+            // Build helpers can be added after slice selection. They are exempt, and their explicit start is coordinator-owned.
+            resource.TryGetLastAnnotation<SliceSnapshotAnnotation>(out var snapshot);
+            if (snapshot is not null)
+            {
+                resource.Annotations.Remove(snapshot);
+            }
+
+            resource.Annotations.Add(new SliceSnapshotAnnotation(
+                snapshot?.InheritedFrom,
+                !build.IsGenerated && snapshot?.ExplicitStart == true,
+                build.IsGenerated ? SliceSnapshotAnnotation.ExcludedFromSlices : snapshot?.Exclusion,
+                build.Timing,
+                build.SharedWith));
+        }
+
+        var projects = model.Resources
+            .Where(IsVisibleLocalExecutionResource)
+            .Where(resource => _builds.TryGetValue(resource, out var build) && !build.IsGenerated)
+            .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(resource => resource.Name, StringComparer.Ordinal)
+            .Select(resource => (resource.Name, Build: _builds[resource]))
+            .ToArray();
+
+        // Only report the plan when it differs from a normal run.
+        // Example: Project builds: at startup: api; at startup (shared build): worker (shared with api); on first start: web.
+        if (projects.Any(project => project.Build.Timing == SliceSnapshotAnnotation.BuildOnFirstStart))
+        {
+            var groups = string.Join("; ", new[]
+            {
+                FormatBuildGroup("at startup", SliceSnapshotAnnotation.BuildAtStartup),
+                FormatBuildGroup("at startup (persistent)", SliceSnapshotAnnotation.BuildAtStartupPersistent),
+                FormatBuildGroup("at startup (shared build)", SliceSnapshotAnnotation.BuildAtStartupShared),
+                FormatBuildGroup("on first start", SliceSnapshotAnnotation.BuildOnFirstStart)
+            }.OfType<string>());
+            logger.LogInformation("Project builds: {Builds}.", groups);
+        }
+
+        string? FormatBuildGroup(string label, string timing) => FormatGroup(label, projects
+            .Where(project => project.Build.Timing == timing)
+            .Select(project => project.Build.SharedWith is { Length: > 0 } sharedWith
+                ? $"{project.Name} (shared with {sharedWith})"
+                : project.Name));
+    }
+
+    private void ValidateBuildSelection(SliceSelection selection)
+    {
+        if (_builds.Count == 0)
+        {
+            return;
+        }
+
+        // Order and casing do not change membership.
+        var previousNames = _selection?.Names ?? [];
+        if (!previousNames.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(selection.Names))
+        {
+            throw new DistributedApplicationException(
+                "The slice selection changed after the coordinated .NET build plan was materialized. " +
+                "Set Aspire:Slice before the before-start pipeline runs.");
+        }
+
+        if (!HasSelection)
+        {
+            return;
+        }
+
+        foreach (var (resource, build) in _builds)
+        {
+            if (build.IsGenerated)
+            {
+                continue;
+            }
+
+            resource.TryGetLastAnnotation<SliceSnapshotAnnotation>(out var snapshot);
+            if ((snapshot?.ExplicitStart == true) != HasUserExplicitStart(resource) ||
+                snapshot?.Exclusion != GetExclusion(resource, selection))
+            {
+                throw new DistributedApplicationException(
+                    $"The launch eligibility for resource '{resource.Name}' changed after the coordinated .NET build plan was materialized. " +
+                    "Configure slices and explicit start before the before-start pipeline completes.");
+            }
+        }
     }
 
     private void ConfigureDashboard(DistributedApplicationModel model, SliceSelection selection)
@@ -106,14 +231,10 @@ internal sealed class SliceService(
             }
 
             var explicitStart = resource.HasAnnotationOfType<ExplicitStartupAnnotation>();
-            var exclusion = SliceMembership.IsExcludedFromSelection(resource)
-                ? SliceSnapshotAnnotation.ExcludedFromSlices
-                : selection.Names.Count > 0 && !selection.Members.Contains(resource)
-                    ? SliceSnapshotAnnotation.NotInSelectedSlices
-                    : null;
+            var exclusion = GetExclusion(resource, selection);
             if (membership.InheritedFrom is not null || explicitStart || exclusion is not null)
             {
-                resource.Annotations.Add(new SliceSnapshotAnnotation(membership.InheritedFrom, explicitStart, exclusion));
+                resource.Annotations.Add(new SliceSnapshotAnnotation(membership.InheritedFrom, explicitStart, exclusion, null, null));
             }
         }
 
@@ -156,10 +277,8 @@ internal sealed class SliceService(
     private void LogStartupSummary(IEnumerable<IResource> resources, SliceSelection selection)
     {
         var localResources = resources
-            .Where(IsLocalExecutionResource)
-            .Where(resource => resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource))
-            .Where(resource => !resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always) &&
-                !resource.Annotations.OfType<ResourceSnapshotAnnotation>().Any(annotation => annotation.InitialSnapshot.IsHidden))
+            .Where(IsVisibleLocalExecutionResource)
+            .Where(resource => !_builds.TryGetValue(resource, out var build) || !build.IsGenerated)
             .OrderBy(resource => resource.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(resource => resource.Name, StringComparer.Ordinal)
             .Select(resource => (resource.Name, ExplicitStart: HasUserExplicitStart(resource), Excluded: IsExcluded(resource, selection.Members)))
@@ -206,6 +325,19 @@ internal sealed class SliceService(
 
     private static bool IsExcluded(IResource resource, IReadOnlySet<IResource> members) =>
         !members.Contains(resource) && !SliceMembership.IsExcludedFromSelection(resource);
+
+    private static string? GetExclusion(IResource resource, SliceSelection selection) =>
+        SliceMembership.IsExcludedFromSelection(resource)
+            ? SliceSnapshotAnnotation.ExcludedFromSlices
+            : selection.Names.Count > 0 && !selection.Members.Contains(resource)
+                ? SliceSnapshotAnnotation.NotInSelectedSlices
+                : null;
+
+    private static bool IsVisibleLocalExecutionResource(IResource resource) =>
+        IsLocalExecutionResource(resource) &&
+        (resource is not IResourceWithParent || ApplicationOrchestrator.ResourceHasOwnLifetime(resource)) &&
+        !resource.Annotations.OfType<HiddenAnnotation>().Any(annotation => annotation.Behavior == HiddenBehavior.Always) &&
+        !resource.Annotations.OfType<ResourceSnapshotAnnotation>().Any(annotation => annotation.InitialSnapshot.IsHidden);
 
     private static bool DependsOnByWait(IResource resource, IResource dependency)
     {
@@ -258,4 +390,6 @@ internal sealed class SliceService(
     private static bool IsLocalExecutionResource(IResource resource) =>
         resource is not IResourceWithoutLifetime &&
         (resource.IsContainer() || resource is ProjectResource or ExecutableResource or ContainerExecutableResource);
+
+    private readonly record struct ProjectBuild(string Timing, string? SharedWith, bool IsGenerated);
 }

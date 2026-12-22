@@ -6,6 +6,7 @@
 #pragma warning disable ASPIRECOMMAND001 // Required-command annotations are removed to keep these launch-policy tests hermetic.
 #pragma warning disable ASPIREEXTENSION001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 #pragma warning disable ASPIRECERTIFICATES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIRESLICES001 // Exercise deferred starts in a sliced run.
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -24,6 +25,7 @@ using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.DevTunnels;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
@@ -11714,6 +11716,138 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             Assert.Equal(new[] { password.Resource.Name }, Assert.IsType<string[]>(unresolved.Value));
             Assert.Equal(KnownResourceStates.NotStarted, GetSnapshot(idleInstanceName).State?.Text);
         }
+    }
+
+    [Fact]
+    public async Task DeferredStartFailsWhenEndpointSetupFails()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        var cancellationToken = timeout.Token;
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var worker = builder.AddExecutable("worker", "command", "")
+            .WithExplicitStart()
+            .WithHttpEndpoint();
+        var serviceCreateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failServiceCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = new InvalidOperationException("Endpoint setup failed.");
+        builder.Services.AddSingleton<IKubernetesService>(new TestKubernetesService(beforeCreateAsync: async (resource, token) =>
+        {
+            if (resource is Service)
+            {
+                serviceCreateEntered.TrySetResult();
+                await failServiceCreate.Task.WaitAsync(token);
+                throw failure;
+            }
+        }));
+        builder.Services.AddSingleton<IDcpDependencyCheckService, TestDcpDependencyCheckService>();
+        await using var app = builder.Build();
+        await app.ExecuteBeforeStartHooksAsync(cancellationToken);
+
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        var startup = orchestrator.RunApplicationAsync(cancellationToken);
+        await serviceCreateEntered.Task.WaitAsync(cancellationToken);
+
+        var commandService = app.Services.GetRequiredService<ResourceCommandService>();
+        var start = commandService.ExecuteCommandAsync(worker.Resource, KnownResourceCommands.StartCommand, cancellationToken);
+        try
+        {
+            Assert.False(start.IsCompleted);
+        }
+        finally
+        {
+            failServiceCreate.TrySetResult();
+        }
+
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => startup.WaitAsync(cancellationToken)));
+        var result = await start.WaitAsync(cancellationToken);
+        Assert.False(result.Success);
+        Assert.Equal(failure.Message, result.Message);
+        var instanceName = DcpExecutor.GetDcpInstance(worker.Resource, instanceIndex: 0).Name;
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(instanceName, out var state));
+        Assert.Equal(KnownResourceStates.FailedToStart, state.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task CanceledRebuilderCreateReleasesOutputWriterGate()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectPath = Path.Combine(workspace.WorkspaceRoot.FullName, "Worker.csproj");
+        File.WriteAllText(projectPath, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+            </Project>
+            """);
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var slice = builder.AddSlice("selected");
+        builder.Configuration["Aspire:Slice"] = "selected";
+        builder.AddParameter("selected", "value").WithSlices(slice);
+        var worker = builder.AddDotnetProject("worker", projectPath, options => options.ExcludeLaunchProfile = true);
+        var firstCreateEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstCreate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ProjectRebuilderResource? rebuilder = null;
+        var attempts = 0;
+        var kubernetesService = new TestKubernetesService(beforeCreateAsync: async (resource, token) =>
+        {
+            if (resource is Executable { AppModelResourceName: { } name } &&
+                name == rebuilder?.Name &&
+                Interlocked.Increment(ref attempts) == 1)
+            {
+                firstCreateEntered.TrySetResult();
+                await releaseFirstCreate.Task.WaitAsync(token);
+            }
+        });
+        builder.Services.AddSingleton<IKubernetesService>(kubernetesService);
+        builder.Services.AddSingleton<IDcpDependencyCheckService, TestDcpDependencyCheckService>();
+        builder.Services.AddSingleton<IDotnetSdkVersionProvider>(new TestDotnetSdkVersionProvider("10.0.100"));
+        // This fixture skips DcpHost startup, which normally initializes build isolation on Windows.
+        var msBuildNodeReuseIsolation = new MsBuildNodeReuseIsolation();
+        msBuildNodeReuseIsolation.StartDcpRun([]);
+        builder.Services.AddSingleton(msBuildNodeReuseIsolation);
+        await using var app = builder.Build();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TestConstants.DefaultTimeoutTimeSpan);
+        await app.ExecuteBeforeStartHooksAsync(timeout.Token);
+        rebuilder = Assert.Single(builder.Resources.OfType<ProjectRebuilderResource>());
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        await orchestrator.RunApplicationAsync(timeout.Token);
+
+        // A project waiting to start does not need to be stopped before rebuilding.
+        await app.ResourceNotifications.PublishUpdateAsync(worker.Resource, snapshot => snapshot with { State = KnownResourceStates.Waiting });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var rebuild = app.Services.GetRequiredService<ResourceCommandService>()
+            .ExecuteCommandAsync(worker.Resource, KnownResourceCommands.RebuildCommand, cancellation.Token);
+        var firstCompleted = await Task.WhenAny(firstCreateEntered.Task, rebuild).WaitAsync(timeout.Token);
+        if (firstCompleted == rebuild)
+        {
+            Assert.Fail($"Rebuild completed before creating the rebuilder: {(await rebuild).Message}");
+        }
+        var rebuilderName = DcpExecutor.GetDcpInstance(rebuilder, instanceIndex: 0).Name;
+        using var queuedCancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var queuedStart = orchestrator.StartResourceAsync(rebuilderName, queuedCancellation.Token);
+        Assert.False(queuedStart.IsCompleted);
+        queuedCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queuedStart);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(rebuilderName, out var startingState));
+        Assert.Equal(KnownResourceStates.Starting, startingState.Snapshot.State?.Text);
+
+        cancellation.Cancel();
+        var result = await rebuild.WaitAsync(timeout.Token);
+        Assert.False(result.Success);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(rebuilderName, out var failedState));
+        Assert.Equal(KnownResourceStates.FailedToStart, failedState.Snapshot.State?.Text);
+
+        await orchestrator.StartResourceAsync(rebuilderName, timeout.Token);
+        Assert.Equal(2, Volatile.Read(ref attempts));
+        Assert.Single(GetCreatedExecutablesForResource(kubernetesService, rebuilder.Name));
+        await app.ResourceNotifications.PublishUpdateAsync(rebuilder, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Finished,
+            ExitCode = 0
+        });
+        await orchestrator.StopAsync(timeout.Token);
     }
 
     [Fact]

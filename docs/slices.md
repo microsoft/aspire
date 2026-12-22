@@ -105,6 +105,19 @@ Slice 'frontend': starts automatically: frontend; not in slice: backend; explici
 The selection remains in effect for the AppHost session, including resource
 restarts and watch rebuilds.
 
+### Project builds
+
+Unselected .NET projects normally build the first time you start them. Persistent
+resources and projects that share a build can still build at startup. The AppHost
+logs the plan:
+
+```text
+Project builds: at startup: frontend; on first start: backend.
+```
+
+MSBuild `ProjectReference` dependencies can still build with the AppHost or a
+selected project. Building them does not start their resources.
+
 ## Inspecting slices in the Dashboard
 
 The Resources page shows the selected slices and keeps unselected resources

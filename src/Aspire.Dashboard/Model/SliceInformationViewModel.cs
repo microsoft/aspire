@@ -92,10 +92,18 @@ internal sealed record ResourceSliceViewModel(
     ImmutableArray<string> Slices,
     string? InheritedFrom,
     bool ExplicitStart,
-    string? Exclusion)
+    string? Exclusion,
+    string? Build,
+    string? BuildSharedWith)
 {
     internal const string NotInSelectedSlices = "not-in-selected-slices";
     internal const string ExcludedFromSlices = "excluded-from-slices";
+
+    // Values of the resource.sliceBuild property. The AppHost only publishes it when slices are selected.
+    internal const string BuildAtStartup = "at-startup";
+    internal const string BuildAtStartupPersistent = "at-startup-persistent";
+    internal const string BuildAtStartupShared = "at-startup-shared";
+    internal const string BuildOnFirstStart = "on-first-start";
 
     internal static ResourceSliceViewModel? FromProperties(ImmutableDictionary<string, ResourcePropertyViewModel> properties)
     {
@@ -105,6 +113,8 @@ internal sealed record ResourceSliceViewModel(
                 : [];
         var inheritedFrom = GetString(properties, KnownProperties.Resource.SliceInheritedFrom);
         var exclusion = GetString(properties, KnownProperties.Resource.SliceExclusion);
+        var build = GetString(properties, KnownProperties.Resource.SliceBuild);
+        var buildSharedWith = GetString(properties, KnownProperties.Resource.SliceBuildSharedWith);
         // The AppHost converts a bool snapshot value to the string "True", so accept that as well as a proto bool.
         var explicitStart = properties.TryGetValue(KnownProperties.Resource.SliceExplicitStart, out var explicitStartProperty) &&
             explicitStartProperty.Value switch
@@ -114,12 +124,12 @@ internal sealed record ResourceSliceViewModel(
                 _ => false
             };
 
-        if (slices.IsEmpty && inheritedFrom is null && exclusion is null && !explicitStart)
+        if (slices.IsEmpty && inheritedFrom is null && exclusion is null && !explicitStart && build is null)
         {
             return null;
         }
 
-        return new ResourceSliceViewModel(slices, inheritedFrom, explicitStart, exclusion);
+        return new ResourceSliceViewModel(slices, inheritedFrom, explicitStart, exclusion, build, buildSharedWith);
 
         static string? GetString(ImmutableDictionary<string, ResourcePropertyViewModel> properties, string name) =>
             properties.TryGetValue(name, out var property) && property.Value is { HasStringValue: true, StringValue.Length: > 0 } value
@@ -137,7 +147,10 @@ internal static class SliceDisplayHelpers
         KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice or
         KnownProperties.Resource.SliceInheritedFrom or
         KnownProperties.Resource.SliceExplicitStart or
-        KnownProperties.Resource.SliceExclusion;
+        KnownProperties.Resource.SliceExclusion or
+        KnownProperties.Resource.SliceBuild or
+        KnownProperties.Resource.SliceBuildSharedWith or
+        KnownProperties.Resource.SliceBuildFailedIn;
 
     internal static string MembershipPropertyKey => KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice;
 
@@ -164,7 +177,26 @@ internal static class SliceDisplayHelpers
         {
             properties.Add(CreateProperty(KnownProperties.Resource.SliceExplicitStart, nameof(Resources.Resources.ResourceSlicesExplicitStart), loc[nameof(Resources.Resources.ResourceSlicesYes)], sortOrder++));
         }
+        if (GetBuildText(slice, loc) is { } build)
+        {
+            properties.Add(CreateProperty(KnownProperties.Resource.SliceBuild, nameof(Resources.Resources.ResourceSlicesBuild), build, sortOrder++));
+        }
         return properties;
+    }
+
+    internal static string? GetBuildText(ResourceSliceViewModel slice, IStringLocalizer<Resources.Resources> loc)
+    {
+        return slice.Build switch
+        {
+            ResourceSliceViewModel.BuildAtStartup => loc[nameof(Resources.Resources.ResourceSlicesBuildAtStartup)].Value,
+            ResourceSliceViewModel.BuildAtStartupPersistent => loc[nameof(Resources.Resources.ResourceSlicesBuildAtStartupPersistent)].Value,
+            ResourceSliceViewModel.BuildAtStartupShared when slice.BuildSharedWith is { Length: > 0 } sharedWith =>
+                loc[nameof(Resources.Resources.ResourceSlicesBuildAtStartupShared), sharedWith].Value,
+            ResourceSliceViewModel.BuildAtStartupShared => loc[nameof(Resources.Resources.ResourceSlicesBuildAtStartupSharedUnknown)].Value,
+            ResourceSliceViewModel.BuildOnFirstStart => loc[nameof(Resources.Resources.ResourceSlicesBuildOnFirstStart)].Value,
+            // Unknown values come from a newer AppHost. Leave the row out rather than show a raw value.
+            _ => null
+        };
     }
 
     private static ResourcePropertyViewModel CreateProperty(string key, string displayNameResourceName, string value, int sortOrder)

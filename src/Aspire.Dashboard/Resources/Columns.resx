@@ -125,6 +125,10 @@
     <value>{0} is no longer running.</value>
     <comment>{0} is a resource type</comment>
   </data>
+  <data name="StateColumnResourceBuildFailed" xml:space="preserve">
+    <value>Build failed. See {0} for compiler output.</value>
+    <comment>Tooltip for a resource that failed to start because its .NET project build failed. {0} is the name of the resource that ran the build and has the compiler output.</comment>
+  </data>
   <data name="StateColumnResourceFailedToStart" xml:space="preserve">
     <value>{0} failed to start.</value>
     <comment>{0} is a resource type</comment>

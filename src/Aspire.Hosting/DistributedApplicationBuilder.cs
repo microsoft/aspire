@@ -68,6 +68,8 @@ namespace Aspire.Hosting;
 /// </remarks>
 public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 {
+    internal const string ResourceStarterServiceKey = "Aspire.Hosting.ResourceStarter";
+
     private const string HostingDiagnosticListenerName = "Aspire.Hosting";
     private const string ApplicationBuildingEventName = "DistributedApplicationBuilding";
     private const string ApplicationBuiltEventName = "DistributedApplicationBuilt";
@@ -414,6 +416,19 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 
         _innerBuilder.Services.AddSingleton(sp => new DistributedApplicationModel(Resources));
         _innerBuilder.Services.AddSingleton<SliceService>();
+        _innerBuilder.Services.AddKeyedSingleton<Action<IResource, bool, bool, bool, string?>>(
+            SliceService.BuildPlanReporterKey,
+            (services, _) => services.GetRequiredService<SliceService>().RecordBuild);
+        _innerBuilder.Services.AddKeyedSingleton<Func<DistributedApplicationModel, bool>>(
+            SliceService.ModelUsesSlicesKey,
+            (_, _) => static model => System.Environment.GetEnvironmentVariable(KnownConfigNames.SliceSelection) is not null ||
+                model.Resources.OfType<SliceDefinitionResource>().Any());
+        _innerBuilder.Services.AddKeyedSingleton<Func<bool>>(
+            SliceService.HasSelectionKey,
+            (services, _) => () => services.GetRequiredService<SliceService>().HasSelection);
+        _innerBuilder.Services.AddKeyedSingleton<Func<IResource, Action>>(
+            HiddenBeforeStartAnnotation.AddServiceKey,
+            (_, _) => HiddenBeforeStartAnnotation.Add);
         _innerBuilder.Services.AddSingleton<PipelineExecutor>();
         _innerBuilder.Services.AddHostedService<PipelineExecutor>(sp => sp.GetRequiredService<PipelineExecutor>());
         _innerBuilder.Services.AddSingleton<DistributedApplicationLifecycle>();
@@ -612,6 +627,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         {
             // Orchestrator
             _innerBuilder.Services.AddSingleton<ApplicationOrchestrator>();
+            _innerBuilder.Services.AddKeyedSingleton<Func<IResource, CancellationToken, Task>>(
+                ResourceStarterServiceKey,
+                (sp, _) => sp.GetRequiredService<ApplicationOrchestrator>().StartResourceAsync);
             _innerBuilder.Services.AddHostedService<OrchestratorHostService>();
 
             // DCP stuff

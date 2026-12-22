@@ -1,6 +1,6 @@
 ---
 name: slices-testing
-description: Validate Aspire slice selection and manual dependency startup in a local AppHost. Use when testing named or multiple selected slices, slice diagnostics, or the Dashboard's Waiting for links.
+description: Validate Aspire slice selection, first-start .NET builds, and manual dependency startup in a local AppHost. Use when testing named or multiple selected slices, slice diagnostics, deferred builds, or the Dashboard's Waiting for links.
 ---
 
 # Test Aspire slices
@@ -41,4 +41,24 @@ space- or comma-separated string, and must not start the full application. For
 the control run, leave out the selector and use the unfiltered `https` launch
 profile.
 
-See [Slices](../../../docs/slices.md) for the selection and dependency rules.
+## Check first-start builds
+
+TestShop's AppHost references its projects with `ProjectReference`, so it builds
+them with the AppHost. Use a scratch AppHost with two .NET projects in separate
+slices and no AppHost `ProjectReference` (see the example in
+[Project builds](../../../docs/slices.md#project-builds)). Run it with one slice
+selected and check:
+
+- The Dashboard shows **On first start** for the unselected project and
+  **At startup** for the selected one, from `resource.sliceBuild`. The AppHost log
+  has a `Project builds:` line.
+- The build resource for the unselected project stays hidden until you start that
+  project. Starting it builds and then launches it.
+- With a compile error, the project goes to `FailedToStart`. Its console starts with
+  `Build failed. See <build resource> for compiler output:`, `describe` shows
+  `FailedToStart (build failed, see <build resource>)`, and the Dashboard state
+  tooltip names the build resource. After fixing the error, Start builds again and
+  `resource.sliceBuildFailedIn` goes away.
+- Named volumes for containers outside the selection still exist after startup.
+
+See [Slices](../../../docs/slices.md) for the selection, dependency, and build rules.
