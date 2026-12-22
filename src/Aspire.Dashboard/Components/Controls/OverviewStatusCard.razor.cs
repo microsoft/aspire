@@ -19,6 +19,7 @@ public partial class OverviewStatusCard
     private List<StatusProperty> _properties = [];
     private string? _resourceName;
     private string? _revealedSourcePropertyName;
+    private IReadOnlyList<string> _waitingFor = [];
 
     [Inject]
     public required IStringLocalizer<ResourceStrings> Loc { get; init; }
@@ -31,6 +32,9 @@ public partial class OverviewStatusCard
 
     [Inject]
     public required BrowserTimeProvider TimeProvider { get; init; }
+
+    [Inject]
+    public required IDashboardClient DashboardClient { get; init; }
 
     [Parameter]
     public ResourceViewModel? Resource { get; set; }
@@ -59,6 +63,7 @@ public partial class OverviewStatusCard
             case (null, { } sourceName):
                 _resourceName = null;
                 _revealedSourcePropertyName = null;
+                _waitingFor = [];
                 _properties =
                 [
                     CreateDisplayNameProperty(sourceName),
@@ -78,13 +83,18 @@ public partial class OverviewStatusCard
             _revealedSourcePropertyName = null;
         }
 
+        _waitingFor = resource.KnownState == KnownResourceState.Waiting && resource.TryGetWaitingForDependencies(out var dependencies) ? dependencies : [];
         _properties = [CreateDisplayNameProperty(resource.DisplayName)];
         if (!string.IsNullOrWhiteSpace(resource.State))
         {
             var stateText = ResourceStateViewModel.GetStateViewModel(resource, ColumnsLoc).Text;
             _properties.Add(new(KnownProperties.Resource.State, Loc[nameof(ResourceStrings.ResourcesDetailsStateProperty)], stateText, StatusPropertyKind.State));
-            var description = ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources);
-            if (!string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
+            if (_waitingFor.Count > 0)
+            {
+                _properties.Add(new(KnownProperties.Resource.WaitingFor, Loc[nameof(ResourceStrings.ResourceOverviewWaitingFor)], string.Join(", ", _waitingFor), StatusPropertyKind.WaitingFor));
+            }
+            else if (ResourceStateViewModel.GetResourceStateTooltip(resource, ColumnsLoc, Resources) is { } description &&
+                !string.IsNullOrWhiteSpace(description) && !string.Equals(description, stateText, StringComparison.Ordinal))
             {
                 _properties.Add(new(StateDescriptionPropertyKey, ControlsLoc[nameof(ControlsStrings.ResourceDetailsStateDescriptionHeader)], description));
             }
@@ -131,6 +141,16 @@ public partial class OverviewStatusCard
                     !string.Equals(_revealedSourcePropertyName, source.Property.Name, StringComparisons.ResourcePropertyName)
             });
         }
+        if (resource.Slice is { } slice)
+        {
+            foreach (var property in SliceDisplayHelpers.GetProperties(slice, DashboardClient.Slices, Loc))
+            {
+                var isMembership = property.Name == SliceDisplayHelpers.MembershipPropertyKey;
+                _properties.Add(new(property.Name, property.KnownProperty!.GetDisplayName(Loc), property.Value.StringValue,
+                    isMembership ? StatusPropertyKind.Slices : StatusPropertyKind.Text,
+                    Slices: isMembership ? slice.Slices : null));
+            }
+        }
     }
 
     // Live resource updates replace the property model, so keep the reveal choice on the card.
@@ -148,11 +168,29 @@ public partial class OverviewStatusCard
 
     private string FormatName(ResourceViewModel resource) => ResourceViewModel.GetResourceName(resource, Resources);
 
+    private (string Name, string? Label) GetWaitingForTarget(string name)
+    {
+        if (ResourcesLayout is not { } layout || !ResourceViewModel.TryGetResourceByName(name, layout.ResourceByName, out var resource))
+        {
+            return (name, null);
+        }
+
+        // Only label dependencies that haven't started. Once a dependency is running, the wait is for its
+        // health or completion, which its own state already shows.
+        var label = resource.KnownState != KnownResourceState.NotStarted
+            ? null
+            : SliceInformationViewModel.IsExcludedFromSelection(resource)
+                ? Loc[nameof(ResourceStrings.ResourceSlicesNotInSelected)].Value
+                : Loc[nameof(ResourceStrings.ResourceOverviewNotStarted)].Value;
+        return (FormatName(resource), label);
+    }
+
     private StatusProperty CreateDisplayNameProperty(string name) =>
         new(KnownProperties.Resource.DisplayName, Loc[nameof(ResourceStrings.ResourcesDetailsDisplayNameProperty)], name, StatusPropertyKind.DisplayName);
 
     private sealed record StatusProperty(string PropertyKey, string Name, string Text, StatusPropertyKind Kind = StatusPropertyKind.Text,
-        string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null) : IPropertyGridItem
+        string? Tooltip = null, string? RawValue = null, ResourcePropertyViewModel? SourceProperty = null,
+        IReadOnlyList<string>? Slices = null) : IPropertyGridItem
     {
         object IPropertyGridItem.Key => PropertyKey;
         string? IPropertyGridItem.Value => Kind == StatusPropertyKind.Text ? Text : null;
@@ -174,5 +212,7 @@ internal enum StatusPropertyKind
     HealthState,
     Lifetime,
     ExitError,
-    Source
+    Source,
+    Slices,
+    WaitingFor
 }

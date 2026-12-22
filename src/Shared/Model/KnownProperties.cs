@@ -37,6 +37,9 @@ internal static class KnownProperties
         public const string AppArgsSensitivity = "resource.appArgsSensitivity";
         public const string ExcludeFromMcp = "resource.excludeFromMcp";
         public const string WaitingFor = "resource.waitingFor";
+        public const string SliceInheritedFrom = "resource.sliceInheritedFrom";
+        public const string SliceExplicitStart = "resource.sliceExplicitStart";
+        public const string SliceExclusion = "resource.sliceExclusion";
         public const string UnresolvedParameters = "resource.unresolvedParameters";
         public const string TraitPrefix = "resource.trait.";
         public const string DisplayOrder = "resource.displayOrder";
@@ -137,4 +140,5 @@ internal static class KnownResourceTraits
     // Tags are not dashboard-only: they also appear in `aspire describe` output and other tooling, so the
     // name has no "Dashboard" scope. The "Aspire_" prefix keeps it apart from user traits added with WithTrait.
     public const string Tag = "Aspire_Tag";
+    public const string Slice = "Aspire_Slice";
 }

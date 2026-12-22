@@ -287,6 +287,8 @@ internal sealed class DashboardClient : IDashboardClient
 
     public DashboardConnectionState ConnectionState => _connectionState;
 
+    public SliceInformationViewModel? Slices { get; private set; }
+
     public event Action<DashboardConnectionState>? ConnectionStateChanged;
 
     public Task ReconnectAsync()
@@ -604,7 +606,7 @@ internal sealed class DashboardClient : IDashboardClient
 
     private async Task<RetryResult> WatchResourcesAsync(RetryContext retryContext, CancellationToken cancellationToken)
     {
-        var call = _client!.WatchResources(new WatchResourcesRequest { IsReconnect = retryContext.ErrorCount != 0 }, headers: _headers, cancellationToken: cancellationToken);
+        using var call = _client!.WatchResources(new WatchResourcesRequest { IsReconnect = retryContext.ErrorCount != 0 }, headers: _headers, cancellationToken: cancellationToken);
 
         await foreach (var response in call.ResponseStream.ReadAllAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
         {
@@ -627,6 +629,13 @@ internal sealed class DashboardClient : IDashboardClient
 
                 if (response.KindCase == WatchResourcesUpdate.KindOneofCase.InitialData)
                 {
+                    var initialData = response.InitialData;
+                    if (initialData.HasApplicationName)
+                    {
+                        _applicationName = initialData.ApplicationName;
+                    }
+                    Slices = initialData.Slices is { } slices ? SliceInformationViewModel.Create(slices) : null;
+
                     var resourcesWithLoadedConsoleLogs = _resourceByName.Values
                         .Where(resource => resource.ConsoleLogsLoaded)
                         .Select(resource => resource.Name)
@@ -637,7 +646,7 @@ internal sealed class DashboardClient : IDashboardClient
 
                     // TODO send a "clear" event via outgoing channels, in case consumers have extra items to be removed
 
-                    foreach (var resource in response.InitialData.Resources)
+                    foreach (var resource in initialData.Resources)
                     {
                         // Add to map.
                         var viewModel = resource.ToViewModel(CalculateReplicaIndex(resource.DisplayName), _knownPropertyLookup, _logger);
@@ -1350,6 +1359,12 @@ internal sealed class DashboardClient : IDashboardClient
 
     // Internal for testing.
     internal void SetConnectionStateForTesting(DashboardConnectionState state) => SetConnectionState(state);
+
+    // Internal for testing.
+    internal void SetSlicesForTesting(SliceInformation? slices)
+    {
+        Slices = slices is null ? null : SliceInformationViewModel.Create(slices);
+    }
 
     // Internal for testing.
     // TODO: Improve this in the future by making the client injected with DI and have it return data.

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Xml.Linq;
 using Aspire.Dashboard.Resources;
 using Microsoft.Extensions.Localization;
@@ -34,7 +35,7 @@ public static class ResourceGraphMapper
         HardCoreWarning: loc[nameof(Aspire.Dashboard.Resources.Resources.ResourceGraphGameHardCoreWarning)].Value,
         HardCoreStopped: loc[nameof(Aspire.Dashboard.Resources.Resources.ResourceGraphGameHardCoreStopped)].Value);
 
-    public static ResourceDto MapResource(ResourceViewModel r, IEnumerable<ResourceViewModel> graphResources, IDictionary<string, ResourceViewModel> resourcesByName, IStringLocalizer<Columns> columnsLoc, bool showHiddenResources, IconResolver iconResolver, IReadOnlyList<string> tags)
+    public static ResourceDto MapResource(ResourceViewModel r, IEnumerable<ResourceViewModel> graphResources, IDictionary<string, ResourceViewModel> resourcesByName, IStringLocalizer<Columns> columnsLoc, bool showHiddenResources, IconResolver iconResolver, IReadOnlyList<string> tags, SliceInformationViewModel? slices = null)
     {
         var resolvedNames = new List<string>();
 
@@ -84,6 +85,7 @@ public static class ResourceGraphMapper
             },
             ReferencedNames = resolvedNames.Distinct().OrderBy(n => n).ToImmutableArray(),
             Tags = [.. tags.Select(tag => new ResourceTagDto(tag, ColorGenerator.TagInstance.GetColorVariableByKey(tag)))],
+            Slices = GetSliceGroups(r, slices),
             EndpointUrl = r.IsParameter ? null : endpoint?.Url,
             EndpointText = resolvedEndpointText,
             // Resources marked hidden are included only while "Show hidden resources" is enabled.
@@ -92,6 +94,21 @@ public static class ResourceGraphMapper
         };
 
         return dto;
+    }
+
+    private static ImmutableArray<ResourceSliceDto> GetSliceGroups(ResourceViewModel resource, SliceInformationViewModel? slices)
+    {
+        if (slices is null || resource.Slice is not { Slices.IsEmpty: false } slice)
+        {
+            return [];
+        }
+
+        return [.. slice.Slices
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(name => slices.Metadata.GetValueOrDefault(name) ?? new SliceMetadataViewModel(name, $"slice:{name}", null, null))
+            .Select(metadata => new ResourceSliceDto(metadata.Id,
+                string.Format(CultureInfo.CurrentCulture, ControlsStrings.ResourceGraphSliceLabel, metadata.DisplayName ?? metadata.Name),
+                ColorGenerator.TagInstance.GetColorVariableByKey(metadata.Id), slices.IsSelected(metadata.Name)))];
     }
 
     private static string ResolvedEndpointText(DisplayedUrl? endpoint)

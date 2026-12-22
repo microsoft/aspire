@@ -444,16 +444,17 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task Render_GraphVisibilityChanges_UpdateHiddenNodesAndEdges()
+    public async Task Render_GraphShowsOutOfSliceResourcesButRespectsHiddenResources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources:
-            [
-                ModelTestHelpers.CreateResource("api", relationships: [new("worker", "Reference")]),
-                ModelTestHelpers.CreateResource("worker", hidden: true)
-            ],
-            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var client = new SliceTestDashboardClient(SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]),
+        [
+            SliceTestHelpers.CreateResource("api", slices: ["Web"], relationships: [new("cache", "Reference"), new("worker", "Reference")]),
+            SliceTestHelpers.CreateResource("cache", slices: ["Data"], state: KnownResourceState.NotStarted, exclusion: ResourceSliceViewModel.NotInSelectedSlices),
+            ModelTestHelpers.CreateResource("worker", hidden: true)
+        ], () => channel);
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, client);
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
         module.Mode = JSRuntimeMode.Loose;
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
@@ -469,16 +470,18 @@ public class ApplicationSummaryTests : DashboardTestContext
         cut.WaitForAssertion(() => AssertGraph(showHidden: true));
         await ResourceSetupHelpers.ToggleHiddenResourcesAsync(cut, show: false);
         cut.WaitForAssertion(() => AssertGraph(showHidden: false));
+        channel.Writer.Complete();
 
         void AssertGraph(bool showHidden)
         {
             var update = module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph");
             var nodes = Assert.IsType<List<ResourceDto>>(update.Arguments[0]);
-            Assert.Equal(showHidden ? ["api", "worker"] : ["api"], nodes.Select(node => node.Name));
-            Assert.Equal(showHidden ? ["worker"] : [], nodes[0].ReferencedNames);
+            Assert.Equal(showHidden ? ["api", "cache", "worker"] : ["api", "cache"], nodes.Select(node => node.Name));
+            Assert.Equal(showHidden ? ["cache", "worker"] : ["cache"], nodes[0].ReferencedNames);
+            Assert.False(nodes[1].IsHidden);
             if (showHidden)
             {
-                Assert.True(nodes[1].IsHidden);
+                Assert.True(nodes[2].IsHidden);
             }
         }
     }
@@ -488,18 +491,24 @@ public class ApplicationSummaryTests : DashboardTestContext
     {
         var module = JSInterop.SetupModule("/js/app-resourcegraph.js");
         module.Mode = JSRuntimeMode.Loose;
-        var cut = RenderSummary();
+        var worker = SliceTestHelpers.CreateResource("worker", slices: [], exclusion: ResourceSliceViewModel.NotInSelectedSlices, state: KnownResourceState.NotStarted);
+        var cut = RenderSummary(resources: [ModelTestHelpers.CreateResource("api"), worker]);
         await cut.InvokeAsync(() => Services.GetRequiredService<DashboardViewPreferences>().SetGroupOverviewAsync(GroupOverview.Graph));
         cut.WaitForAssertion(() => Assert.Contains(module.Invocations, invocation => invocation.Identifier == "updateResourcesGraph"));
 
         List<ResourceDto> GetGraphResources() =>
             Assert.IsType<List<ResourceDto>>(module.Invocations.Last(invocation => invocation.Identifier == "updateResourcesGraph").Arguments[0]);
 
-        await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["api"])));
-        cut.WaitForAssertion(() => Assert.Equal(["api"], GetGraphResources().Select(resource => resource.Name)));
+        await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, ["worker"])));
+        cut.WaitForAssertion(() =>
+        {
+            var node = Assert.Single(GetGraphResources());
+            Assert.Equal("worker", node.Name);
+            Assert.False(node.IsHidden);
+        });
 
         await cut.InvokeAsync(() => cut.Render(builder => builder.Add(p => p.ResourceNames, null)));
-        cut.WaitForAssertion(() => Assert.Equal(["api", "broken"], GetGraphResources().Select(resource => resource.Name).Order(StringComparer.Ordinal)));
+        cut.WaitForAssertion(() => Assert.Equal(["api", "worker"], GetGraphResources().Select(node => node.Name)));
     }
 
     [Theory]

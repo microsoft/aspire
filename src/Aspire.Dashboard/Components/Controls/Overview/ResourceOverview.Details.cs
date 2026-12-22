@@ -25,6 +25,7 @@ public sealed partial class ResourceOverview
         KnownProperties.Resource.StopTime,
         KnownProperties.Resource.ExitCode,
         KnownProperties.Resource.Source,
+        KnownProperties.Resource.WaitingFor,
     };
 
     // The status card shows the friendly type label. The technical type is only redundant when no custom label
@@ -36,7 +37,7 @@ public sealed partial class ResourceOverview
             return resource.ResourceTypeDisplayName == resource.ResourceType;
         }
 
-        return s_statusCardPropertyNames.Contains(propertyName);
+        return s_statusCardPropertyNames.Contains(propertyName) || SliceDisplayHelpers.IsSliceProperty(propertyName);
     }
 
     private readonly List<DisplayedResourcePropertyViewModel> _properties = new();

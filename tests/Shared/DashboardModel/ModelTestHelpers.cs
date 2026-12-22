@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Aspire.Dashboard.Model;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Aspire.Tests.Shared.DashboardModel;
@@ -60,5 +61,36 @@ public static class ModelTestHelpers
             IconName = iconName,
             IconVariant = iconVariant
         };
+    }
+
+    /// <summary>
+    /// Creates the per-resource slice properties that the AppHost publishes for resources it knew about at startup.
+    /// </summary>
+    public static Dictionary<string, ResourcePropertyViewModel> CreateSliceProperties(
+        IReadOnlyList<string>? slices = null,
+        string? inheritedFrom = null,
+        bool explicitStart = false,
+        string? exclusion = null)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>();
+        var traitName = KnownProperties.Resource.TraitPrefix + KnownResourceTraits.Slice;
+        properties[traitName] = CreateProperty(traitName, Value.ForList([.. (slices ?? []).Select(Value.ForString)]));
+        if (inheritedFrom is not null)
+        {
+            properties[KnownProperties.Resource.SliceInheritedFrom] = CreateProperty(KnownProperties.Resource.SliceInheritedFrom, Value.ForString(inheritedFrom));
+        }
+        if (explicitStart)
+        {
+            properties[KnownProperties.Resource.SliceExplicitStart] = CreateProperty(KnownProperties.Resource.SliceExplicitStart, Value.ForString("True"));
+        }
+        if (exclusion is not null)
+        {
+            properties[KnownProperties.Resource.SliceExclusion] = CreateProperty(KnownProperties.Resource.SliceExclusion, Value.ForString(exclusion));
+        }
+
+        return properties;
+
+        static ResourcePropertyViewModel CreateProperty(string name, Value value) =>
+            new(name, value, isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false);
     }
 }

@@ -421,7 +421,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
         await cut.FindAll(".resource-tag-link").Single(link => link.GetAttribute("href") == groupUrl).ClickAsync(click);
         cut.Render();
-        // A Ctrl or Cmd click on the selected group removes it from the selection. A shift-click selects the group
+        // A Ctrl or Cmd click on the selected slice removes it from the selection. A shift-click selects the group
         // again, and selecting what's already selected keeps it.
         string[] expected = modifier == "Shift" ? ["api", "worker"] : [];
         Assert.Equal(expected, cut.Instance.SelectedResourceNames);
@@ -2833,7 +2833,14 @@ public class ResourcesLayoutTests : DashboardTestContext
 
     private static List<IRenderedComponent<FluentCheckbox>> GetFilterCheckboxes(IRenderedComponent<ResourcePaneFilter> filter, string groupId)
     {
-        var target = groupId switch { "types" => 0, "states" => 1, "health" => 2, _ => 3 };
+        var target = groupId switch
+        {
+            "types" => 0,
+            "states" => 1,
+            "health" => 2,
+            "tags" => 3,
+            _ => 4
+        };
         // The "Show" section at the top lists kinds, not values, and doesn't collapse.
         var count = filter.FindAll("button.resource-filter-group-header").Count;
         for (var i = 0; i < count; i++)
@@ -2882,8 +2889,10 @@ public class ResourcesLayoutTests : DashboardTestContext
             boxes.Skip(1).Select(box => box.Instance.Label!).Zip(filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count").Select(count => count.TextContent.Trim())));
     }
 
-    [Fact]
-    public async Task FilterPopover_FiltersResourcesByTags()
+    [Theory]
+    [InlineData("Backend")]
+    [InlineData("all")]
+    public async Task FilterPopover_FiltersResourcesByTags(string tag)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2896,8 +2905,8 @@ public class ResourcesLayoutTests : DashboardTestContext
             ],
             resourceChannelProvider: () => channel));
         var tags = Services.GetRequiredService<ResourceTagStore>();
-        await tags.AddTagAsync("api", "Backend");
-        await tags.AddTagAsync("worker", "Backend");
+        await tags.AddTagAsync("api", tag);
+        await tags.AddTagAsync("worker", tag);
         await tags.AddTagAsync("worker", "Shared");
 
         // The docked list beside the overview of all resources. The default URL, "/", is the full-page table.
@@ -2909,11 +2918,11 @@ public class ResourcesLayoutTests : DashboardTestContext
         var boxes = GetFilterCheckboxes(filter, "tags");
 
         Assert.Equal(
-            [("(All)", (string?)null), ("Untagged", "1"), ("Backend", "2"), ("Shared", "1")],
+            [("(All)", (string?)null), ("Untagged", "1"), (tag, "2"), ("Shared", "1")],
             boxes.Select((box, index) => (box.Instance.Label!, index == 0 ? null : filter.FindAll(".resource-filter-group:not(.resource-filter-kinds) .filter-option .filter-count")[index - 1].TextContent.Trim())));
 
         await SetAllFilterValuesAsync(cut, filter, "tags", isVisible: false);
-        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "tags").Single(box => box.Instance.Label == "Backend").Instance.ValueChanged.InvokeAsync(true));
+        await cut.InvokeAsync(() => GetFilterCheckboxes(filter, "tags").Single(box => box.Instance.Label == tag).Instance.ValueChanged.InvokeAsync(true));
 
         cut.WaitForAssertion(() => Assert.Equal(
             ["api", "worker"],
@@ -2989,6 +2998,93 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.Find(".filter-popover-reset").Click();
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-resource-name]").Count));
         Assert.True(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public async Task SelectedSlices_ShowSelectedResourcesFirstWithoutChangingSavedOrder()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resources = new List<ResourceViewModel>
+        {
+            SliceTestHelpers.CreateResource("api", slices: ["Web"]),
+            SliceTestHelpers.CreateResource("worker", slices: ["data"], properties: new()
+            {
+                [KnownProperties.Resource.ParentName] = new(KnownProperties.Resource.ParentName, Value.ForString("worker-host"), false, null, 0, null, false)
+            }),
+            ModelTestHelpers.CreateResource("worker-host"),
+            SliceTestHelpers.CreateResource("mail", slices: ["Mail"], state: KnownResourceState.NotStarted, exclusion: ResourceSliceViewModel.NotInSelectedSlices),
+            ModelTestHelpers.CreateResource("setting", state: KnownResourceState.Running, resourceType: KnownResourceTypes.Parameter,
+                properties: ModelTestHelpers.CreateSliceProperties(exclusion: ResourceSliceViewModel.NotInSelectedSlices)),
+            ModelTestHelpers.CreateResource("added-later")
+        };
+        var information = SliceTestHelpers.CreateInformation(
+            selectedSlices: ["Web", "Data"],
+            metadata:
+            [
+                SliceTestHelpers.CreateMetadata("Web", displayName: "Web tier", description: "Frontend and API resources")
+            ]);
+        ResourceSetupHelpers.SetupResourcesLayout(
+            this,
+            viewport,
+            new SliceTestDashboardClient(information, resources, Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Services.GetRequiredService<ILocalStorage>();
+        var applicationName = Services.GetRequiredService<IOptions<DashboardOptions>>().Value.GetApplicationNameOrDefault();
+        var orderKey = BrowserStorageKeys.ResourceOrderKey(applicationName);
+        List<RelativeOrderMove> savedOrder = [new("added-later", PreviousKey: null, NextKey: "api", PreferNext: true)];
+        await storage.SetAsync(orderKey, savedOrder);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+
+        Render<FluentToastProvider>();
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api", "worker-host", "worker", "added-later", "mail", "setting"], GetVisibleResourceNames(cut));
+            Assert.Equal("Slices:", cut.Find(".resource-slice-banner .resource-slice-label").TextContent);
+            Assert.Equal("Web tier, Data", cut.Find(".resource-slice-banner .resource-slice-name").TextContent);
+            Assert.Empty(cut.FindAll(".resource-slice-banner .resource-slice-description"));
+            Assert.StartsWith("Not in slice;", cut.Find("[data-resource-name='mail'] .resource-row-link").GetAttribute("aria-description"));
+            Assert.Equal("Running; Parameter; Health state: Healthy", cut.Find("[data-resource-name='setting'] .resource-row-link").GetAttribute("aria-description"));
+        });
+
+        Assert.Empty(cut.FindAll("[data-resource-drag-handle]"));
+        Assert.False(await cut.InvokeAsync(() => cut.Instance.ReorderResourceAsync("mail", "api", after: false)));
+        Assert.Equal(["api", "worker-host", "worker", "added-later", "mail", "setting"], GetVisibleResourceNames(cut));
+        Assert.Equal(savedOrder, (await storage.GetAsync<List<RelativeOrderMove>>(orderKey)).Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectedSlice_BannerShowsDescription(bool isDesktop)
+    {
+        var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new SliceTestDashboardClient(
+            SliceTestHelpers.CreateInformation(
+                selectedSlices: ["Web"],
+                metadata: [SliceTestHelpers.CreateMetadata("Web", description: "Frontend and API resources")]),
+            [SliceTestHelpers.CreateResource("api", slices: ["Web"])],
+            Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() =>
+        {
+            var container = isDesktop ? ".resource-pane" : ".resource-content";
+            var banner = Assert.Single(cut.FindAll($"{container} .resource-slice-banner"));
+            Assert.Equal("Slice:", banner.QuerySelector(".resource-slice-label")!.TextContent);
+            Assert.Equal("Web", banner.QuerySelector(".resource-slice-name")!.TextContent);
+            Assert.Equal("Frontend and API resources", banner.QuerySelector(".resource-slice-description")!.TextContent);
+        });
+
+        if (!isDesktop)
+        {
+            await cut.Find(".resource-pane-open-button").ClickAsync(new MouseEventArgs());
+
+            Assert.Single(cut.FindAll(".resource-pane .resource-slice-banner"));
+            Assert.Single(cut.FindAll(".resource-slice-banner"));
+        }
     }
 
     [Fact]
@@ -3817,6 +3913,11 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal(["api", "worker"], cut.Instance.GetAllResourceNames());
         });
     }
+
+    private static List<string> GetVisibleResourceNames(IRenderedComponent<ResourcesLayout> cut) =>
+        cut.FindAll("[data-resource-name]")
+            .Select(element => element.GetAttribute("data-resource-name")!)
+            .ToList();
 
     [Theory]
     [InlineData(true, false)]

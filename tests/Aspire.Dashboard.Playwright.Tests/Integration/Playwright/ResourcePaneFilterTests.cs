@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
 using Aspire.TestUtilities;
@@ -114,9 +115,11 @@ public sealed class ResourcePaneFilterTests : PlaywrightTestsBase<ResourcePaneFi
             var filter = page.GetByRole(AriaRole.Group, new() { Name = Resources.ControlsStrings.ChartContainerFiltersHeader, Exact = true });
             await Assertions.Expect(filter).ToBeVisibleAsync();
             await AssertContainedAsync(page, filter);
-            await filter.GetByRole(AriaRole.Checkbox, new() { Name = KnownResourceTypes.Project, Exact = true }).UncheckAsync();
+            var project = filter.GetByRole(AriaRole.Checkbox, new() { Name = KnownResourceTypes.Project, Exact = true });
+            await project.UncheckAsync();
             await Assertions.Expect(page.Locator(".resource-pane .resource-row:not(.resource-row-all)")).ToHaveCountAsync(0);
             await filter.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneFilterReset, Exact = true }).ClickAsync();
+            await Assertions.Expect(project).ToBeCheckedAsync();
             await Assertions.Expect(page.Locator(".resource-pane .resource-row:not(.resource-row-all)")).ToHaveCountAsync(1);
             await filter.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneFilterDone, Exact = true }).ClickAsync();
             await Assertions.Expect(filter).ToBeHiddenAsync();
@@ -125,6 +128,11 @@ public sealed class ResourcePaneFilterTests : PlaywrightTestsBase<ResourcePaneFi
 
     internal static async Task OpenResourcePaneAsync(IPage page, string resourceName = "TestResource")
     {
+        // Match the browser's language to the resource strings used by the test.
+        await page.SetExtraHTTPHeadersAsync(new Dictionary<string, string>
+        {
+            ["Accept-Language"] = CultureInfo.CurrentUICulture.Name is { Length: > 0 } culture ? culture : "en-US"
+        });
         await page.GotoAsync($"/resources/{resourceName}");
         var title = page.Locator("h1.resource-title");
         await Assertions.Expect(title).ToHaveTextAsync(resourceName);

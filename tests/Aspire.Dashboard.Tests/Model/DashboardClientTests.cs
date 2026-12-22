@@ -660,6 +660,78 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         }
     }
 
+    [Theory]
+    [InlineData("BackendApp", "backend")]
+    [InlineData("BackendApp", null)]
+    [InlineData(null, null)]
+    public async Task WatchResources_ReconnectRefreshesSlices(string? applicationName, string? selectedSlice)
+    {
+        var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var subscriptionsStarted = Channel.CreateUnbounded<int>();
+        var subscriptionCount = 0;
+        var applicationInformationRequests = 0;
+        await using var client = CreateResourceServiceClient();
+        client.SetDashboardServiceClient(new MockDashboardServiceClient
+        {
+            ApplicationNameProvider = () =>
+            {
+                Interlocked.Increment(ref applicationInformationRequests);
+                return "FrontendApp";
+            },
+            ResourceUpdatesProvider = () =>
+            {
+                var attempt = Interlocked.Increment(ref subscriptionCount);
+                subscriptionsStarted.Writer.TryWrite(attempt);
+                return attempt == 1 ? first.Reader : second.Reader;
+            }
+        });
+        var ready = client.WhenResourcesReady;
+        Assert.Equal(1, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        await first.Writer.WriteAsync(CreateSnapshot("FrontendApp", "frontend"));
+        await ready.DefaultTimeout();
+        Assert.Equal("FrontendApp", client.ApplicationName);
+        Assert.Equal(["frontend"], client.Slices?.SelectedSlices);
+
+        first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
+        Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        await second.Writer.WriteAsync(CreateSnapshot(applicationName, selectedSlice));
+        await client.WhenResourcesReady.DefaultTimeout();
+
+        Assert.Equal(applicationName ?? "FrontendApp", client.ApplicationName);
+        if (selectedSlice is null)
+        {
+            Assert.Null(client.Slices);
+        }
+        else
+        {
+            Assert.Equal([selectedSlice], client.Slices?.SelectedSlices);
+            Assert.Equal([selectedSlice], client.Slices!.Metadata.Keys);
+        }
+        Assert.Equal(1, Volatile.Read(ref applicationInformationRequests));
+
+        static WatchResourcesUpdate CreateSnapshot(string? name, string? slice)
+        {
+            var data = new InitialResourceData
+            {
+                Resources = { new Resource { Name = "shell", DisplayName = "shell", CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow) } }
+            };
+            if (name is not null)
+            {
+                data.ApplicationName = name;
+            }
+            if (slice is not null)
+            {
+                data.Slices = new SliceInformation
+                {
+                    SelectedSlices = { slice },
+                    SliceMetadata = { new SliceMetadata { Name = slice, Id = $"slice:{slice}" } }
+                };
+            }
+            return new WatchResourcesUpdate { InitialData = data };
+        }
+    }
+
     [Fact]
     public async Task SubscribeInteractions_OnCancel_ChannelRemoved()
     {
@@ -1233,6 +1305,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         public bool FailOnExecuteResourceCommand { get; init; }
         public bool CancelExecuteResourceCommandOnCallCancellation { get; init; }
         public string ApplicationName { get; init; } = "TestApplication";
+        public Func<string>? ApplicationNameProvider { get; init; }
         public string MinDashboardVersion { get; init; } = "";
         public IReadOnlyList<WatchResourceConsoleLogsUpdate> ConsoleLogUpdates { get; init; } = [];
         public IReadOnlyList<WatchResourcesUpdate> ResourceUpdates { get; init; } = [];
@@ -1291,7 +1364,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
             return new AsyncUnaryCall<ApplicationInformationResponse>(
                 Task.FromResult(new ApplicationInformationResponse
                 {
-                    ApplicationName = ApplicationName,
+                    ApplicationName = ApplicationNameProvider?.Invoke() ?? ApplicationName,
                     MinDashboardVersion = MinDashboardVersion
                 }),
                 Task.FromResult(new Metadata()),

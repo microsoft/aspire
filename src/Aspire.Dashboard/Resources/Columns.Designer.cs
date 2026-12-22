@@ -143,6 +143,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Not in slice.
+        /// </summary>
+        public static string StateColumnResourceNotInSelectedSlices {
+            get {
+                return ResourceManager.GetString("StateColumnResourceNotInSelectedSlices", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Resource is waiting for dependencies..
         /// </summary>
         public static string StateColumnResourceWaiting {

@@ -2,9 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Internal use of slice membership annotations.
+#pragma warning disable ASPIRERESOURCETRAITS001 // Slice membership is exposed as a built-in trait.
 
 using System.Globalization;
 using Aspire.Dashboard.Model;
+using Aspire.DashboardService.Proto.V1;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Resources;
 using Microsoft.Extensions.Configuration;
@@ -30,6 +32,8 @@ internal sealed class SliceService(
     /// </remarks>
     internal Task SelectionApplied => _selectionApplied.Task;
 
+    internal SliceInformation? DashboardSliceInformation { get; private set; }
+
     public void Configure(DistributedApplicationModel model)
     {
         try
@@ -54,6 +58,7 @@ internal sealed class SliceService(
 
         var selection = SliceMembership.Resolve(model, configuration);
         ClearSelectionAnnotations();
+        ConfigureDashboard(model, selection);
 
         if (selection.Names.Count == 0)
         {
@@ -80,6 +85,55 @@ internal sealed class SliceService(
 
         WarnAboutExcludedReferences(model.Resources, selection.Members);
         LogStartupSummary(model.Resources, selection);
+    }
+
+    private void ConfigureDashboard(DistributedApplicationModel model, SliceSelection selection)
+    {
+        foreach (var resource in model.Resources)
+        {
+            var oldAnnotations = resource.Annotations
+                .Where(annotation => annotation is SliceSnapshotAnnotation or TraitAnnotation { Name: KnownResourceTraits.Slice })
+                .ToArray();
+            foreach (var annotation in oldAnnotations)
+            {
+                resource.Annotations.Remove(annotation);
+            }
+
+            var membership = selection.Memberships.GetValueOrDefault(resource) ?? SliceMembership.GetMembership(resource);
+            foreach (var slice in membership.Slices.OrderBy(slice => slice.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                resource.Annotations.Add(new TraitAnnotation(KnownResourceTraits.Slice, slice.Name));
+            }
+
+            var explicitStart = resource.HasAnnotationOfType<ExplicitStartupAnnotation>();
+            var exclusion = SliceMembership.IsExcludedFromSelection(resource)
+                ? SliceSnapshotAnnotation.ExcludedFromSlices
+                : selection.Names.Count > 0 && !selection.Members.Contains(resource)
+                    ? SliceSnapshotAnnotation.NotInSelectedSlices
+                    : null;
+            if (membership.InheritedFrom is not null || explicitStart || exclusion is not null)
+            {
+                resource.Annotations.Add(new SliceSnapshotAnnotation(membership.InheritedFrom, explicitStart, exclusion));
+            }
+        }
+
+        var information = new SliceInformation();
+        information.SelectedSlices.AddRange(selection.Names);
+        foreach (var resource in model.Resources.OfType<SliceDefinitionResource>())
+        {
+            var definition = resource.Definition;
+            var metadata = new SliceMetadata { Name = definition.Name, Id = definition.Id };
+            if (definition.DisplayName is { } displayName)
+            {
+                metadata.DisplayName = displayName;
+            }
+            if (definition.Description is { } description)
+            {
+                metadata.Description = description;
+            }
+            information.SliceMetadata.Add(metadata);
+        }
+        DashboardSliceInformation = information;
     }
 
     private void ClearSelectionAnnotations()

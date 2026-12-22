@@ -110,22 +110,68 @@ public class ResourceStateViewModelTests
     }
 
     [Fact]
-    public void WaitingResourceTooltipIncludesWaitingForDependenciesWhenPresent()
+    public void NotStartedResourceTooltipExplainsSliceExclusion()
     {
         var resource = ModelTestHelpers.CreateResource(
-            state: KnownResourceState.Waiting,
-            properties: new Dictionary<string, ResourcePropertyViewModel>
-            {
-                [KnownProperties.Resource.WaitingFor] = new(
-                    KnownProperties.Resource.WaitingFor,
-                    Value.ForList(Value.ForString("nginx"), Value.ForString("redis")),
-                    isValueSensitive: false,
-                    knownProperty: null,
-                    sortOrder: 0,
-                    displayName: null,
-                    isHighlighted: false)
-            });
+            state: KnownResourceState.NotStarted,
+            properties: ModelTestHelpers.CreateSliceProperties(slices: ["orders"], exclusion: ResourceSliceViewModel.NotInSelectedSlices));
 
+        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
+
+        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceNotInSelectedSlices)}", tooltip);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ResourceSliceViewModel.ExcludedFromSlices)]
+    public void NotStartedResourceTooltipWithoutActiveExclusionUsesDefaultDescription(string? exclusion)
+    {
+        var resource = ModelTestHelpers.CreateResource(
+            state: KnownResourceState.NotStarted,
+            properties: ModelTestHelpers.CreateSliceProperties(slices: ["orders"], explicitStart: true, exclusion: exclusion));
+
+        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, new TestStringLocalizer<Columns>());
+
+        Assert.Equal($"Localized:{nameof(Columns.StateColumnResourceNotStarted)}", tooltip);
+    }
+
+    [Theory]
+    [InlineData(KnownResourceState.Starting)]
+    [InlineData(KnownResourceState.Building)]
+    [InlineData(KnownResourceState.Running)]
+    [InlineData(KnownResourceState.Waiting)]
+    [InlineData(KnownResourceState.FailedToStart)]
+    [InlineData(KnownResourceState.Exited)]
+    [InlineData(KnownResourceState.RuntimeUnhealthy)]
+    public void ResourceTooltipAfterManualStartPreservesCurrentStateDescription(KnownResourceState state)
+    {
+        var localizer = new TestStringLocalizer<Columns>();
+        var expectedTooltip = ResourceStateViewModel.GetResourceStateTooltip(ModelTestHelpers.CreateResource(state: state), localizer);
+        var resource = ModelTestHelpers.CreateResource(
+            state: state,
+            properties: ModelTestHelpers.CreateSliceProperties(slices: ["orders"], exclusion: ResourceSliceViewModel.NotInSelectedSlices));
+
+        var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);
+
+        Assert.Equal(expectedTooltip, tooltip);
+    }
+
+    [Fact]
+    public void WaitingResourceTooltipIncludesWaitingForDependencies()
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>
+        {
+            [KnownProperties.Resource.WaitingFor] = new(
+                KnownProperties.Resource.WaitingFor,
+                Value.ForList(Value.ForString("nginx"), Value.ForString("redis")),
+                isValueSensitive: false,
+                knownProperty: null,
+                sortOrder: 0,
+                displayName: null,
+                isHighlighted: false)
+        };
+
+        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Waiting, properties: properties);
         var localizer = new TestStringLocalizer<Columns>();
 
         var tooltip = ResourceStateViewModel.GetResourceStateTooltip(resource, localizer);

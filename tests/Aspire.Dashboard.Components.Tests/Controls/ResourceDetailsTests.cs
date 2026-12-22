@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
@@ -448,6 +449,111 @@ public class ResourceDetailsTests : DashboardTestContext
         var resourcePropertyGrid = cut.FindAll(".property-grid")[0];
         Assert.Contains(ControlsStrings.ResourceDetailsStateDescriptionHeader, resourcePropertyGrid.TextContent);
         Assert.Contains(Columns.StateColumnResourceNotStarted, resourcePropertyGrid.TextContent);
+    }
+
+    [Fact]
+    public void Render_SliceMetadataShowsMembershipAndStateDetails()
+    {
+        ResourceSetupHelpers.SetupResourceDetails(this);
+        var resource = SliceTestHelpers.CreateResource(
+            "app1",
+            slices: ["Web", "Shared"],
+            inheritedFrom: "parent",
+            explicitStart: true,
+            exclusion: ResourceSliceViewModel.NotInSelectedSlices,
+            state: KnownResourceState.NotStarted);
+        var client = new SliceTestDashboardClient(
+            SliceTestHelpers.CreateInformation(selectedSlices: ["Data"],
+                metadata: [SliceTestHelpers.CreateMetadata("Web", displayName: "Web frontend")]),
+            [
+                resource,
+                SliceTestHelpers.CreateResource("worker", slices: ["Web"], inheritedFrom: "app1"),
+                SliceTestHelpers.CreateResource("app1-rebuilder", slices: ["Web"], inheritedFrom: "app1", hidden: true),
+                SliceTestHelpers.CreateResource("cache", slices: ["Shared"])
+            ],
+            Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
+        Services.AddSingleton<IDashboardClient>(client);
+
+        var cut = Render<ResourceDetails>(builder =>
+        {
+            builder.Add(component => component.Resource, resource);
+            builder.Add(component => component.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>(
+                [new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
+        });
+
+        var properties = cut.Instance.FilteredResourceProperties.ToDictionary(
+            property => property.DisplayName,
+            property => property.Value.StringValue);
+        Assert.Equal(
+            ["Explicit start", "Inherited from", "Slices", "State details"],
+            properties.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("Web frontend, Shared", properties["Slices"]);
+        Assert.Equal("parent", properties["Inherited from"]);
+        Assert.Equal("Yes", properties["Explicit start"]);
+        Assert.Equal("Not in slice", properties["State details"]);
+
+        cut.WaitForAssertion(() =>
+        {
+            var groupValues = cut.FindAll(".slice-value").Select(element =>
+            {
+                var members = element.GetAttribute("data-tooltip");
+                Assert.Equal("0", element.GetAttribute("tabindex"));
+                Assert.Equal(members, element.GetAttribute("aria-description"));
+                return (element.TextContent.Trim(), members);
+            });
+            Assert.Equal([("Web frontend", "Members: app1, worker"), ("Shared", "Members: app1, cache")], groupValues);
+        });
+
+        cut.Render(builder => builder.Add(component => component.ShowHiddenResources, true));
+
+        cut.WaitForAssertion(() =>
+        {
+            var groupValues = cut.FindAll(".slice-value")
+                .Select(element => (element.TextContent.Trim(), element.GetAttribute("data-tooltip")));
+            Assert.Equal([("Web frontend", "Members: app1, app1-rebuilder, worker"), ("Shared", "Members: app1, cache")], groupValues);
+        });
+
+        // Slice properties describe the initial selection. Once the resource is started, its state describes it.
+        var startedResource = SliceTestHelpers.CreateResource(
+            "app1",
+            slices: ["Web", "Shared"],
+            inheritedFrom: "parent",
+            explicitStart: true,
+            exclusion: ResourceSliceViewModel.NotInSelectedSlices,
+            state: KnownResourceState.FailedToStart);
+        cut.Render(builder => builder.Add(component => component.Resource, startedResource));
+
+        var updatedProperties = cut.Instance.FilteredResourceProperties.ToDictionary(
+            property => property.DisplayName,
+            property => property.Value.StringValue);
+        Assert.Equal(properties.Keys.Order(StringComparer.Ordinal), updatedProperties.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal($"{startedResource.ResourceTypeDisplayName} failed to start.", updatedProperties["State details"]);
+        Assert.Equal(["Web frontend", "Shared"], cut.FindAll(".slice-value").Select(element => element.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Render_RuntimeAddedResourceHasNoSliceProperties()
+    {
+        ResourceSetupHelpers.SetupResourceDetails(this);
+        var resource = ModelTestHelpers.CreateResource("added-later", state: KnownResourceState.NotStarted);
+        Services.AddSingleton<IDashboardClient>(new SliceTestDashboardClient(
+            SliceTestHelpers.CreateInformation(selectedSlices: ["Web"]),
+            [resource],
+            Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+
+        var cut = Render<ResourceDetails>(builder =>
+        {
+            builder.Add(component => component.Resource, resource);
+            builder.Add(component => component.ResourceByName, new ConcurrentDictionary<string, ResourceViewModel>(
+                [new KeyValuePair<string, ResourceViewModel>(resource.Name, resource)]));
+        });
+
+        var properties = cut.Instance.FilteredResourceProperties.ToDictionary(
+            property => property.DisplayName,
+            property => property.Value.StringValue);
+        Assert.Equal(["State details"], properties.Keys);
+        Assert.Equal(Columns.StateColumnResourceNotStarted, properties["State details"]);
+        Assert.Empty(cut.FindAll(".slice-value"));
     }
 
     [Fact]

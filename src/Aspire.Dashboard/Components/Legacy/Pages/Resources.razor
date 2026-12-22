@@ -89,7 +89,18 @@
                                 OnResize="@(r => _manager.SetWidthFraction(r.Orientation == Orientation.Horizontal ? r.Panel1Fraction : 1))">
                 <Summary>
                     <div class="resources-summary-layout">
-                        <div class="@(!_hideResourceGraph ? "resource-tabs" : string.Empty)">
+                        @if (DashboardClient.Slices is { SelectedSlices.Length: > 0 } slices)
+                        {
+                            <div class="resource-slice-banner">
+                                <span class="resource-slice-label">@Loc[slices.SelectedSlices.Length == 1 ? nameof(Dashboard.Resources.Resources.ResourceSlicesSelectedOne) : nameof(Dashboard.Resources.Resources.ResourceSlicesSelected)]</span>
+                                <span class="resource-slice-name">@string.Join(", ", slices.SelectedSliceDisplayNames)</span>
+                                @if (slices.SelectedSliceDescription is { Length: > 0 } description)
+                                {
+                                    <span class="resource-slice-description">@description</span>
+                                }
+                            </div>
+                        }
+                        <div class="resource-tabs">
                             @*
                                 Tab content isn't nested inside FluentTab elements. The tab control is just used to display the tabs.
                                 Content is located in manually created divs so they can be placed in their own CSS grid row.

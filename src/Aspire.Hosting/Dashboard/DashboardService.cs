@@ -23,6 +23,7 @@ using AppHostTerminalChange = Aspire.Hosting.ApplicationModel.TerminalChange;
 using AppHostTerminalChangeType = Aspire.Hosting.ApplicationModel.TerminalChangeType;
 using AppHostTerminalDescriptor = Aspire.Hosting.ApplicationModel.TerminalDescriptor;
 using AppHostTerminalSnapshot = Aspire.Hosting.ApplicationModel.TerminalSnapshot;
+using SliceService = Aspire.Hosting.Orchestrator.SliceService;
 using TerminalService = Aspire.Hosting.ApplicationModel.TerminalService;
 
 namespace Aspire.Hosting.Dashboard;
@@ -40,7 +41,7 @@ namespace Aspire.Hosting.Dashboard;
 /// counterparts, and importing both namespaces would make every bare use ambiguous.
 /// </remarks>
 [Authorize(Policy = ResourceServiceApiKeyAuthorization.PolicyName)]
-internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService)
+internal sealed partial class DashboardService(DashboardServiceData serviceData, IHostEnvironment hostEnvironment, IHostApplicationLifetime hostApplicationLifetime, IConfiguration configuration, ILogger<DashboardService> logger, IInteractionFileUploadStore fileUploadStore, TerminalService terminalService, SliceService sliceService)
     : Aspire.DashboardService.Proto.V1.DashboardService.DashboardServiceBase
 {
     // gRPC has a maximum receive size of 4MB. Force logs into batches to avoid exceeding receive size.
@@ -62,18 +63,18 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
     [GeneratedRegex("""^(?<name>.+?)\.?AppHost$""", RegexOptions.ExplicitCapture | RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex ApplicationNameRegex();
 
+    private string DashboardApplicationName => GetDashboardApplicationName(configuration["AppHost:DashboardApplicationName"] ?? hostEnvironment.ApplicationName);
+
     public override Task<ApplicationInformationResponse> GetApplicationInformation(
         ApplicationInformationRequest request,
         ServerCallContext context)
     {
-        // Read the application name from configuration if available, otherwise fall back to the environment
-        var applicationName = configuration["AppHost:DashboardApplicationName"] ?? hostEnvironment.ApplicationName;
-
-        return Task.FromResult(new ApplicationInformationResponse
+        var response = new ApplicationInformationResponse
         {
-            ApplicationName = GetDashboardApplicationName(applicationName),
+            ApplicationName = DashboardApplicationName,
             MinDashboardVersion = MinRequiredDashboardVersion
-        });
+        };
+        return Task.FromResult(response);
     }
 
     internal static string GetDashboardApplicationName(string applicationName)
@@ -327,7 +328,11 @@ internal sealed partial class DashboardService(DashboardServiceData serviceData,
         {
             var (initialData, updates) = serviceData.SubscribeResources();
 
-            var data = new InitialResourceData();
+            var data = new InitialResourceData
+            {
+                ApplicationName = DashboardApplicationName,
+                Slices = sliceService.DashboardSliceInformation
+            };
 
             foreach (var resource in initialData)
             {
