@@ -67,6 +67,7 @@ public sealed class ResourceOverviewEndpointTests : PlaywrightTestsBase<Resource
             await Assertions.Expect(tcp.Locator(".nameColumn .grid-value")).ToHaveTextAsync("tcp");
             await Assertions.Expect(tcp.Locator(".valueColumn .grid-value")).ToHaveAttributeAsync("data-tooltip", MaskedTcpUrl);
             await Assertions.Expect(tcp.GetByRole(AriaRole.Link)).ToHaveCountAsync(0);
+            await AssertKeyboardTooltipAfterScrollingAsync(tcp.GetByText("Cache connection", new() { Exact = true }), MaskedTcpUrl, scrollToEnd: false);
             var badge = tcp.Locator(".overview-badge");
             await Assertions.Expect(badge).ToHaveTextAsync("Internal");
             await AssertKeyboardTooltipAfterScrollingAsync(badge, Aspire.Dashboard.Resources.Resources.ResourceOverviewInternalEndpointTooltip, scrollToEnd: false);

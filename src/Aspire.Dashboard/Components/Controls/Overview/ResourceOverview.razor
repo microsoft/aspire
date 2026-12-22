@@ -82,7 +82,8 @@
                     }
                     else
                     {
-                        @endpoint.DisplayText
+                        @* Focusable like the link, so the URL tooltip can be shown with the keyboard. *@
+                        <span tabindex="0">@endpoint.DisplayText</span>
                     }
                 </ContentAfterValue>
                 <ContentInButtonArea Context="endpoint">

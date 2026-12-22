@@ -88,6 +88,8 @@ public class ResourceOverviewEndpointTests : DashboardTestContext
             else
             {
                 Assert.Empty(row.QuerySelectorAll("a"));
+                var text = Assert.Single(value.QuerySelectorAll("[tabindex='0']"));
+                Assert.Equal(expectedValue, text.TextContent);
             }
         }
     }
