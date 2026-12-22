@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.x'
 
@@ -134,8 +134,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            shardName: browser-debugger-1
+          - name: Windows-1
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -144,8 +144,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-2
+          - name: Windows-2
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -154,8 +154,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-3
+          - name: Windows-3
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -164,8 +164,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-4
+          - name: Windows-4
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -174,8 +174,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-5
+          - name: Windows-5
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -184,8 +184,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-6
+          - name: Windows-6
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -194,8 +194,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-7
+          - name: Windows-7
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -204,8 +204,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-8
+          - name: Windows-8
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -214,8 +214,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-9
+          - name: Windows-9
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -224,8 +224,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-10
+          - name: Windows-10
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -234,8 +234,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-11
+          - name: Windows-11
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -244,8 +244,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-12
+          - name: Windows-12
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -254,8 +254,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-13
+          - name: Windows-13
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -264,8 +264,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-14
+          - name: Windows-14
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -274,8 +274,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-15
+          - name: Windows-15
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -284,8 +284,8 @@ jobs:
             useXvfb: false
             browser: msedge
             installDotnetDebugger: true
-          - name: Windows
-            shardName: browser-debugger-16
+          - name: Windows-16
+            shardName: browser-debugger
             spec: out/test-e2e/test-e2e/browserDebugger.e2e.test.js
             runner: windows-latest
             rid: win-x64
@@ -317,7 +317,7 @@ jobs:
         run: ./eng/scripts/ci-resource-monitor.ps1 -Mode Start -OutputDirectory "${{ github.workspace }}/extension/.test-results/resource-monitor"
 
       - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22.x'
 
@@ -480,15 +480,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Current queue bindings require System.Memory.Data 10; 4.13 ships 8 and fails at host startup.
-          # https://github.com/Azure/azure-functions-core-tools/releases/tag/4.17.0
-          core_tools_version='4.17.0'
+          core_tools_version='4.12.1'
           core_tools_directory="$RUNNER_TEMP/azure-functions-core-tools"
           core_tools_archive="$RUNNER_TEMP/Azure.Functions.Cli.linux-x64.${core_tools_version}.zip"
           curl --fail --location --retry 3 --retry-all-errors \
             --output "$core_tools_archive" \
             "https://github.com/Azure/azure-functions-core-tools/releases/download/${core_tools_version}/Azure.Functions.Cli.linux-x64.${core_tools_version}.zip"
-          echo '39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3  '"$core_tools_archive" | sha256sum --check -
+          echo 'faf8fb8d50b5293df338bec70594b12f45730e9fe251805298859b2238cf627e  '"$core_tools_archive" | sha256sum --check -
           mkdir -p "$core_tools_directory"
           unzip -q "$core_tools_archive" -d "$core_tools_directory"
           chmod +x "$core_tools_directory/func"
@@ -944,7 +942,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.shardName }}-attempt${{ github.run_attempt }}
+          name: extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.name }}-${{ matrix.shardName }}-attempt${{ github.run_attempt }}
           # File selection belongs to the runner; these are prepared diagnostic directories.
           path: |
             extension/.test-results/**
@@ -960,7 +958,7 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.upload_e2e_diagnostics.outputs.artifact-url }}
         run: |
-          $artifactName = "extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.shardName }}-attempt${{ github.run_attempt }}"
+          $artifactName = "extension-e2e-diagnostics-${{ matrix.rid }}-${{ matrix.name }}-${{ matrix.shardName }}-attempt${{ github.run_attempt }}"
           $artifactUrl = $env:ARTIFACT_URL
           $uploadOutcome = "${{ steps.upload_e2e_diagnostics.outcome }}"
           if ([string]::IsNullOrWhiteSpace($artifactUrl)) {
