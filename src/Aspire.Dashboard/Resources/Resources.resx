@@ -600,9 +600,9 @@
   <data name="ResourceOverviewInternalEndpoint" xml:space="preserve">
     <value>Internal</value>
   </data>
-  <data name="ResourceOverviewEndpointAlsoAt" xml:space="preserve">
-    <value>{0}, also at {1}</value>
-    <comment>Tooltip of an endpoint's address on the resource overview. {0} is the address, {1} is the same endpoint's other address, such as its localhost address</comment>
+  <data name="ResourceOverviewInternalEndpointTooltip" xml:space="preserve">
+    <value>Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addresses, so they're only shown in the resource's details. Internal doesn't mean access is restricted.</value>
+    <comment>Tooltip of the "Internal" badge next to an endpoint on the resource overview. Explains what an internal endpoint is for compared with a public one. "Internal" means the app author or Aspire marked the endpoint as secondary, not that it is on a private network</comment>
   </data>
   <data name="ResourceOverviewCountOfTotal" xml:space="preserve">
     <value>{0} of {1}</value>
