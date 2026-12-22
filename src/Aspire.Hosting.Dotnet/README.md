@@ -77,26 +77,27 @@ handshake salt unchanged; workers are shared with other builds and can be stoppe
 `dotnet build-server shutdown --msbuild`.
 
 Outside IDE sessions, processes that Aspire starts through DCP, including coordinated builds and rebuilds, don't
-inherit `MSBuildSDKsPath` or `MSBuildExtensionsPath` from the AppHost process. The .NET CLI exports both to the
-processes it starts, such as an AppHost launched by `dotnet run` or `dotnet test`, and they point at that
-CLI's SDK. A `dotnet` started for a resource can resolve a different SDK, for example through another
-`global.json`, so each one derives both paths from the SDK it actually runs. Use `global.json` to select a
-project's SDK.
+inherit `MSBuildSDKsPath`, `MSBuildExtensionsPath`, or `MSBUILD_EXE_PATH` from the AppHost process. These variables
+point at the SDK of the tool that started the AppHost: the .NET CLI exports the first two to the processes it starts,
+such as an AppHost launched by `dotnet run` or `dotnet test`, and `dotnet watch` exports all three. A `dotnet` started
+for a resource can resolve a different SDK, for example through another `global.json`, so each one locates MSBuild and
+derives its paths from the SDK it actually runs. Use `global.json` to select a project's SDK.
 
-In an IDE session, Aspire removes both variables only when the IDE advertises the `build-environment-suppress.v1`
-capability, as the Aspire VS Code extension does. Its launch configurations for coordinated build output list the
-same names in the `build_environment_suppress` field, so the extension evaluates that output without them too.
-Other IDE sessions, including Visual Studio and versions of the Aspire VS Code extension that don't advertise the
-capability, evaluate build output with their own environment, which an AppHost they launch inherits. In those
-sessions, the processes that Aspire starts inherit both variables as well, so builds and the IDE's evaluation of
-their output use the same SDK paths.
+In an IDE session, Aspire removes these variables only when the IDE advertises the `build-environment-suppress.v1`
+capability, as the Aspire VS Code extension does, or when the session is the .NET SDK's `dotnet watch`, which builds
+the projects it launches itself. The extension's launch configurations for coordinated build output list the same
+names in the `build_environment_suppress` field, so it evaluates that output without them too. Other IDE sessions,
+including Visual Studio and versions of the Aspire VS Code extension that don't advertise the capability, evaluate
+build output with their own environment, which an AppHost they launch inherits. In those sessions, the processes that
+Aspire starts inherit these variables as well, so builds and the IDE's evaluation of their output use the same SDK
+paths.
 
 When you attach the VS Code debugger to a resource that is already running, there is no launch configuration,
 so the extension evaluates the project with its own environment. The extension also uses its own environment for
 a file-based app whose default launch profile is an `Executable` profile when it launches the app with launch
 profiles disabled or with another profile, because it starts that app with `dotnet run --file`. If VS Code was
-started with either variable pointing at a different SDK, restart it without them before attaching to a resource
-or launching such an app.
+started with any of these variables pointing at a different SDK, restart it without them before attaching to a
+resource or launching such an app.
 
 To pass explicit values to coordinated builds deliberately, use the
 [build environment](#configure-the-build-environment) APIs: `WithDotnetBuildEnvironment` for all project builds,
@@ -124,9 +125,10 @@ the Rebuild command after source changes. The watcher still launches and hot rel
 It also receives `AddCSharpApp` and path-based `AddProject` resources, and fails to start them with "not found in
 the project graph" unless the AppHost references their projects; use `AddDotnetProject` for those. The
 processes inherit the watcher's `DOTNET_WATCH`, `DOTNET_WATCH_ITERATION`, and `DOTNET_MODIFIABLE_ASSEMBLIES`
-variables, as the dashboard does. Because of `DOTNET_WATCH`, Blazor Web apps on ASP.NET Core 11 or later don't
-serve their hot reload settings in Development, so the browser's developer tools show a failed request for
-`/_framework/dotnet-browser-tools/hot-reload-settings.json`; the app works normally.
+variables, as the dashboard does. As outside an IDE, neither they nor their builds inherit the watcher's MSBuild
+path variables, so each project builds with the SDK it selects. Because of `DOTNET_WATCH`, Blazor Web apps on
+ASP.NET Core 11 or later don't serve their hot reload settings in Development, so the browser's developer tools
+show a failed request for `/_framework/dotnet-browser-tools/hot-reload-settings.json`; the app works normally.
 
 Endpoints, environment variables, and service discovery are configured from the project's
 `launchSettings.json` and Kestrel configuration. V2 VB services prefer

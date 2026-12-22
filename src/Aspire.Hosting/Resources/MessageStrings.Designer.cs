@@ -133,6 +133,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A {0} for the &apos;{1}&apos; command of resource &apos;{2}&apos; must return a command named &apos;{1}&apos;..
+        /// </summary>
+        internal static string LifecycleCommandOverrideMustKeepCommandNameExceptionMessage {
+            get {
+                return ResourceManager.GetString("LifecycleCommandOverrideMustKeepCommandNameExceptionMessage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Missing command.
         /// </summary>
         internal static string MissingCommandNotificationTitle {

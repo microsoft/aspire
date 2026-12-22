@@ -31,7 +31,7 @@ internal static class DcpEnvironmentVariables
             return true;
         }
 
-        // Callers decide whether to drop the MSBuild SDK paths (see MsBuildPathEnvironmentVariables.ShouldRemoveInherited).
+        // Callers decide whether to drop the MSBuild path variables (see MsBuildPathEnvironmentVariables.ShouldRemoveInherited).
         // Dropping them applies to every process DCP launches, not only Aspire's builds, because DCP can't remove a
         // variable for individual executables. A resource can still set explicit values for its process with
         // WithEnvironment, and for its coordinated .NET build with WithBuildEnvironment or WithDotnetBuildEnvironment.

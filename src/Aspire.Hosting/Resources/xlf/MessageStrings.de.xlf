@@ -42,6 +42,11 @@
         <target state="new">Ignoring '{1}' value '{0}': it must be '{2}', '{3}', or an integer. The AppHost's {4} option or the built-in default applies instead.</target>
         <note>Warning in the AppHost's log, which the Aspire CLI can show in the terminal, when the configuration value that sets whether resources are watched by default isn't valid. {0} is the configured value (for example, yes). {1} is the configuration key (for example, AppHost:Run:DefaultResourceWatchEnabled). {2} and {3} are the accepted values, true and false. {4} is the name of the option in AppHost code, DefaultResourceWatchEnabled.</note>
       </trans-unit>
+      <trans-unit id="LifecycleCommandOverrideMustKeepCommandNameExceptionMessage">
+        <source>A {0} for the '{1}' command of resource '{2}' must return a command named '{1}'.</source>
+        <target state="new">A {0} for the '{1}' command of resource '{2}' must return a command named '{1}'.</target>
+        <note>AppHost startup error when code that replaces one of a resource's built-in lifecycle commands (Start, Stop, Restart, or Rebuild) returns no command or a command with a different name. {0} is the name of the .NET type that declares the replacement, ResourceLifecycleCommandOverrideAnnotation; keep it unchanged. {1} is the name of the built-in command being replaced (for example, stop); keep it unchanged. {2} is the resource name (for example, api).</note>
+      </trans-unit>
       <trans-unit id="MissingCommandNotificationTitle">
         <source>Missing command</source>
         <target state="translated">Fehlender Befehl</target>

@@ -71,8 +71,8 @@ internal sealed class DcpApiClient : IAsyncDisposable
             start.ArgumentList.Add(argument);
         }
         // This server runs every DCP executable as a process, never through an IDE, so nothing evaluates build output
-        // with the AppHost's environment. Always drop the MSBuild SDK paths, which describe the AppHost's SDK rather
-        // than the SDK a child `dotnet` resolves (see MsBuildPathEnvironmentVariables).
+        // with the AppHost's environment. Always drop the MSBuild path variables, which describe the AppHost's SDK
+        // rather than the SDK a child `dotnet` resolves (see MsBuildPathEnvironmentVariables).
         foreach (var name in start.Environment.Keys.Where(name => DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true)).ToArray())
         {
             start.Environment.Remove(name);

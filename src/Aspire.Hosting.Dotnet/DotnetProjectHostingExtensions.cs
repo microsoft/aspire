@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 #pragma warning disable ASPIREEXTENSION001 // WithDebugSupport is experimental
@@ -489,8 +490,8 @@ public static class DotnetProjectHostingExtensions
     /// its build only when the IDE advertises <paramref name="externalBuildCapability"/>. Specialized IDE-built
     /// fallback resources are not build inputs, but wait for an existing coordinated initial-build batch before
     /// launching. An unrelated failed build can therefore block that fallback. Build-only environment values
-    /// are not automatically runtime settings. Coordinated builds don't inherit the MSBuild SDK path variables
-    /// from the AppHost process unless the IDE session's launcher hasn't advertised the
+    /// are not automatically runtime settings. Coordinated builds don't inherit the MSBuild path variables from the
+    /// AppHost process unless the IDE session, other than the .NET SDK's <c>dotnet watch</c>, hasn't advertised the
     /// <c>build-environment-suppress.v1</c> capability. The integration's launch payload should list them in a
     /// <c>build_environment_suppress</c> field, as <see cref="ProjectLaunchConfiguration.BuildEnvironmentSuppress"/>
     /// does, for launchers with that capability to suppress them too.
@@ -602,7 +603,8 @@ public static class DotnetProjectHostingExtensions
                             metadata.ProjectPath,
                             projectMetadata.BuildConfiguration,
                             projectMetadata.BuildEnvironment,
-                            DotnetProjectBuildCoordinator.ShouldRemoveInheritedMsBuildPaths(builder.Configuration),
+                            MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
+                                AppHostLaunchSession.FromConfiguration(builder.Configuration)),
                             buildWorkingDirectory,
                             ctx.ExecutionContext.Services.GetRequiredService<IFileSystemService>().TempDirectory,
                             ctx.Logger,

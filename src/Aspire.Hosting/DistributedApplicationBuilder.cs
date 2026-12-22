@@ -183,9 +183,9 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
         }
 
         // Configuration beats the code option, as for the developer-certificate settings. A value that is neither a
-        // boolean nor an integer is ignored, with a warning, rather than failing the run or silently turning watching
-        // off, so the code option or the built-in default applies.
-        if (configuration[ResourceWatch.DefaultEnabledConfigurationKey] is { Length: > 0 } configuredValue)
+        // boolean nor an integer, including an empty one, is ignored, with a warning, rather than failing the run or
+        // silently turning watching off, so the code option or the built-in default applies.
+        if (configuration[ResourceWatch.DefaultEnabledConfigurationKey] is { } configuredValue)
         {
             if (configuration.GetBool(ResourceWatch.DefaultEnabledConfigurationKey) is { } configured)
             {

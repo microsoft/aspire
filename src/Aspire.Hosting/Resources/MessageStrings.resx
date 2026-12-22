@@ -228,4 +228,8 @@
     <value>The application can't be run while it's already running or its previous run is still ending.</value>
     <comment>Exception message when AppHost code runs the application (RunAsync in C#, run() in other AppHost languages) while a run of the same application is in progress, including a run that has failed but is still ending.</comment>
   </data>
+  <data name="LifecycleCommandOverrideMustKeepCommandNameExceptionMessage" xml:space="preserve">
+    <value>A {0} for the '{1}' command of resource '{2}' must return a command named '{1}'.</value>
+    <comment>AppHost startup error when code that replaces one of a resource's built-in lifecycle commands (Start, Stop, Restart, or Rebuild) returns no command or a command with a different name. {0} is the name of the .NET type that declares the replacement, ResourceLifecycleCommandOverrideAnnotation; keep it unchanged. {1} is the name of the built-in command being replaced (for example, stop); keep it unchanged. {2} is the resource name (for example, api).</comment>
+  </data>
 </root>

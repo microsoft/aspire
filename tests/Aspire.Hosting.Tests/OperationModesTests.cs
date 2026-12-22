@@ -231,15 +231,16 @@ public class OperationModesTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    [InlineData(null)]
-    public async Task InvalidResourceWatchDefaultIsIgnoredWithOneWarning(bool? codeDefault)
+    [InlineData("yes", true)]
+    [InlineData("yes", false)]
+    [InlineData("yes", null)]
+    [InlineData("", true)]
+    public async Task InvalidResourceWatchDefaultIsIgnoredWithOneWarning(string value, bool? codeDefault)
     {
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DefaultResourceWatchEnabled = codeDefault,
             outputHelper,
-            "AppHost:Run:DefaultResourceWatchEnabled=yes");
+            $"AppHost:Run:DefaultResourceWatchEnabled={value}");
         builder.Services.AddLogging(logging => logging.AddFakeLogging());
         using var app = builder.Build();
 
@@ -251,7 +252,7 @@ public class OperationModesTests(ITestOutputHelper outputHelper)
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.Equal((int)ResourceWatchNotice.InvalidDefaultEnabled, warning.Id.Id);
         Assert.Equal(
-            "Ignoring 'AppHost:Run:DefaultResourceWatchEnabled' value 'yes': it must be 'true', 'false', or an integer. " +
+            $"Ignoring 'AppHost:Run:DefaultResourceWatchEnabled' value '{value}': it must be 'true', 'false', or an integer. " +
             "The AppHost's DefaultResourceWatchEnabled option or the built-in default applies instead.",
             warning.Message);
     }

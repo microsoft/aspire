@@ -214,9 +214,12 @@ internal static class CommandsConfigurationExtensions
             var replacement = lifecycleOverride.Factory(command);
             if (replacement is null || !string.Equals(replacement.Name, command.Name, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException(
-                    $"A {nameof(ResourceLifecycleCommandOverrideAnnotation)} for the '{command.Name}' command of resource " +
-                    $"'{resource.Name}' must return a command named '{command.Name}'.");
+                throw new InvalidOperationException(string.Format(
+                    CultureInfo.CurrentCulture,
+                    MessageStrings.LifecycleCommandOverrideMustKeepCommandNameExceptionMessage,
+                    nameof(ResourceLifecycleCommandOverrideAnnotation),
+                    command.Name,
+                    resource.Name));
             }
 
             command = replacement;

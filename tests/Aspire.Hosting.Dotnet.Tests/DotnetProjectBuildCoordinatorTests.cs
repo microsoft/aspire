@@ -4042,6 +4042,8 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
     [InlineData("ide-without-capabilities", false)]
     [InlineData("ide-without-suppress-capability", false)]
     [InlineData("ide-with-suppress-capability", true)]
+    [InlineData("dotnet-watch", true)]
+    [InlineData("dotnet-watch-with-capabilities", false)]
     public async Task RunPropertiesQueryRemovesInheritedMsBuildPathsOnlyWhenDcpBuildsDo(string session, bool expectRemoved)
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -4054,9 +4056,13 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         {
             builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
         }
+        if (session.StartsWith("dotnet-watch", StringComparison.Ordinal))
+        {
+            builder.Configuration["DOTNET_WATCH"] = "1";
+        }
         string[]? supportedLaunchConfigurations = session switch
         {
-            "ide-without-suppress-capability" => [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild],
+            "ide-without-suppress-capability" or "dotnet-watch-with-capabilities" => [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild],
             "ide-with-suppress-capability" => [KnownLaunchConfigurationTypes.Project, KnownLaunchConfigurationTypes.ProjectWithExternalBuild, "build-environment-suppress.v1"],
             _ => null
         };

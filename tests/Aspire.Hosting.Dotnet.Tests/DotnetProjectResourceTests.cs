@@ -666,7 +666,7 @@ public class DotnetProjectResourceTests(ITestOutputHelper outputHelper)
             launchConfig.BuildConfiguration);
         Assert.True(launchConfig.SuppressBuild);
         Assert.Equal(
-            """["MSBuildSDKsPath","MSBuildExtensionsPath"]""",
+            """["MSBuildSDKsPath","MSBuildExtensionsPath","MSBUILD_EXE_PATH"]""",
             JsonSerializer.SerializeToElement(launchConfig).GetProperty("build_environment_suppress").GetRawText());
     }
 
