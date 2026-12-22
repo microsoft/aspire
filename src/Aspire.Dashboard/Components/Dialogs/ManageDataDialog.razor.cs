@@ -172,35 +172,35 @@ public partial class ManageDataDialog : IAsyncDisposable
         {
             await foreach (var changes in subscription.WithCancellation(_cts.Token).ConfigureAwait(false))
             {
-                foreach (var (changeType, resource) in changes)
-                {
-                    if (changeType == ResourceViewModelChangeType.Upsert)
-                    {
-                        _resourceByName[resource.Name] = resource;
-                        var isNewResource = !_resourceDataRows.ContainsKey(resource.Name);
-                        _resourceDataRows[resource.Name] = CreateResourceDataRow(resource);
-
-                        if (isNewResource)
-                        {
-                            // Select all data types for new resources by default
-                            SelectAllDataTypesForResource(resource.Name, _resourceDataRows[resource.Name].TelemetryData);
-                        }
-
-                        // The new row can have fewer data types than the one it replaces, for example when a telemetry-only
-                        // row is replaced by an app resource whose telemetry is ambiguous.
-                        RemoveUnavailableSelections();
-                    }
-                    else if (changeType == ResourceViewModelChangeType.Delete)
-                    {
-                        _resourceByName.TryRemove(resource.Name, out _);
-                        _resourceDataRows.Remove(resource.Name);
-                        _expandedResourceNames.Remove(resource.Name);
-                        RemoveAllSelectionsForResource(resource.Name);
-                    }
-                }
-
+                // Rows and selections are also used by UI event handlers, so only change them on the UI thread.
                 await InvokeAsync(async () =>
                 {
+                    foreach (var (changeType, resource) in changes)
+                    {
+                        if (changeType == ResourceViewModelChangeType.Upsert)
+                        {
+                            _resourceByName[resource.Name] = resource;
+                            var isNewResource = !_resourceDataRows.ContainsKey(resource.Name);
+                            _resourceDataRows[resource.Name] = CreateResourceDataRow(resource);
+
+                            if (isNewResource)
+                            {
+                                // Select all data types for new resources by default
+                                SelectAllDataTypesForResource(resource.Name, _resourceDataRows[resource.Name].TelemetryData);
+                            }
+
+                            // The new row can have fewer data types than the one it replaces.
+                            RemoveUnavailableSelections();
+                        }
+                        else if (changeType == ResourceViewModelChangeType.Delete)
+                        {
+                            _resourceByName.TryRemove(resource.Name, out _);
+                            _resourceDataRows.Remove(resource.Name);
+                            _expandedResourceNames.Remove(resource.Name);
+                            RemoveAllSelectionsForResource(resource.Name);
+                        }
+                    }
+
                     StateHasChanged();
                     await _dataGrid.SafeRefreshDataAsync();
                 });
@@ -677,8 +677,8 @@ public partial class ManageDataDialog : IAsyncDisposable
         }
 
         // If all available data types for a resource are selected, add the Resource flag
-        // to indicate the resource itself should be removed. Without a telemetry resource there is nothing to remove, or the
-        // name is ambiguous. Removing by an ambiguous name would delete telemetry that the dialog doesn't show.
+        // to indicate the resource itself should be removed. Skip rows without a telemetry resource: the name
+        // can be ambiguous, and removing by it would delete telemetry that isn't shown.
         foreach (var (resourceName, dataTypes) in result)
         {
             if (_resourceDataRows.TryGetValue(resourceName, out var resourceRow) && resourceRow.OtlpResource is not null)
