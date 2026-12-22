@@ -1134,6 +1134,10 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
                 <AspireHostingSDKVersion>9.0.0</AspireHostingSDKVersion>
                 <SkipAddAspireDefaultReferences>true</SkipAddAspireDefaultReferences>
                 <_AspireUseTaskHostFactory>true</_AspireUseTaskHostFactory>
+                <!-- This project is outside the repo, so central package pins don't apply to its transitive
+                     dependencies. Without this, a newly published advisory fails restore with NU190x under
+                     -warnaserror before the Aspire targets being tested run. -->
+                <NuGetAudit>false</NuGetAudit>
                 {(optIntoCliBundle ? "<AspireUseCliBundle>true</AspireUseCliBundle>" : "")}
             {additionalProperties}
               </PropertyGroup>
