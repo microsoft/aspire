@@ -356,6 +356,7 @@ path_rules:
       - src/Aspire.Hosting.Dotnet/**
       - src/Aspire.Managed/**
       - .github/scripts/assert-extension-e2e-bridge-vsix.ps1
+      - .github/scripts/download-pinned-artifact.ps1
       - .github/workflows/extension-e2e-tests.yml
     targets: [job:extension-e2e]
     reason: extension e2e inputs, packaging checks, and runtime dependencies; path fallback when Layer 1 is unavailable
@@ -620,6 +621,7 @@ path_rules:
       - eng/Signing.props
       - eng/Publishing.props
       # Script behavior and packaging fixtures.
+      - .github/scripts/download-pinned-artifact.ps1
       - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1
