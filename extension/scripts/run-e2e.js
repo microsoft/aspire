@@ -18,9 +18,9 @@ const {
 } = require('./e2e-download-cache');
 const {
   markErrorNonRetryable,
-  runWithRetries,
   terminateOrphanedDescendants,
 } = require('./e2e-download-retry');
+const { downloadSetupArtifacts } = require('./e2e-setup-download');
 const { shouldAllowAdvisoryTestFailure } = require('./e2e-process-failure.cjs');
 const { runWithProcessTreeTimeout } = require('./e2e-process-runner.cjs');
 const { assertExecutedMochaTests } = require('./e2e-mocha-results.cjs');
@@ -261,33 +261,6 @@ function projectCommandSafeStagingDirectory(stagingDirectory) {
   removePathWithoutFollowingLinks(linkPath);
   fs.symlinkSync(stagingDirectory, linkPath, isWindows ? 'junction' : 'dir');
   return linkPath;
-}
-
-function getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory) {
-  return {
-    attempts: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS', 5),
-    retryDelayMs: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS', 15000),
-    // Doubling turns the 15s base into 15s, 30s, 60s and 120s waits. The ChromeDriver manifest fetch
-    // can answer HTTP 429 for longer than five attempts at a flat 15s cover (#23202).
-    backoffFactor: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_BACKOFF_FACTOR', 2),
-    // Keeps a single wait from growing without bound when the attempt count is raised. It does not
-    // limit the total setup time: attempts, per-attempt timeouts and waits add up.
-    maxRetryDelayMs: 120000,
-    beforeRetry: () => cleanPartialExtesterDownloads(stagingDirectory),
-    timeout: getPositiveIntegerEnvironmentVariable('ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS', 240000),
-    // Orphans are matched by the path ExTester was actually given, which is the projection rather
-    // than the candidate whenever the cache path is not inert to the command interpreter.
-    terminateOrphansUnder: downloadDirectory,
-  };
-}
-
-function getPositiveIntegerEnvironmentVariable(name, defaultValue) {
-  const configured = Number(process.env[name] || defaultValue);
-  if (!Number.isInteger(configured) || configured <= 0) {
-    throw new Error(`${name} must be a positive integer. Got '${process.env[name]}'.`);
-  }
-
-  return configured;
 }
 
 function redactStateFileForArtifacts() {
@@ -763,11 +736,17 @@ async function main() {
       architecture: process.arch,
       populate(stagingDirectory) {
         const downloadDirectory = projectCommandSafeStagingDirectory(stagingDirectory);
-        const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);
-        logStep('Downloading VS Code');
-        runWithRetry(process.execPath, [extesterCli, 'get-vscode', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
-        logStep('Downloading ChromeDriver');
-        runWithRetry(process.execPath, [extesterCli, 'get-chromedriver', '--storage', downloadDirectory, '--code_version', vscodeVersion], extestEnv, setupDownloadRetryOptions);
+        downloadSetupArtifacts({
+          env: process.env,
+          nodeExecutable: process.execPath,
+          extesterCli,
+          vscodeVersion,
+          downloadDirectory,
+          extestEnv,
+          beforeRetry: () => cleanPartialExtesterDownloads(stagingDirectory),
+          execute: run,
+          logStep,
+        });
       },
     });
     console.log(`Extension E2E download cache ${downloadCache.cacheHit ? 'hit' : 'populated'}: ${downloadCache.cacheDirectory}`);
@@ -2758,17 +2737,6 @@ function quoteWindowsShellArgument(value) {
   }
 
   return `"${value.replace(/(["^&<>|])/g, '^$1').replace(/%/g, '%%')}"`;
-}
-
-function runWithRetry(command, args, extraEnv = {}, options) {
-  runWithRetries(() => run(command, args, extraEnv, options), {
-    attempts: options.attempts,
-    retryDelayMs: options.retryDelayMs,
-    backoffFactor: options.backoffFactor,
-    maxRetryDelayMs: options.maxRetryDelayMs,
-    beforeRetry: options.beforeRetry,
-    description: `${command} ${args.join(' ')}`,
-  });
 }
 
 function assertWorkspaceRootSafeForDeletion() {

@@ -546,13 +546,11 @@ suite('E2E launch profile', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const runner = fs.readFileSync(path.join(extensionRoot, 'scripts', 'run-e2e.js'), 'utf8');
 
-        assert.ok(runner.includes("'get-vscode'"));
-        assert.ok(runner.includes("ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS', 5"));
-        assert.ok(runner.includes("ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS', 15000"));
-        assert.ok(runner.includes("ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS', 240000"));
-        assert.ok(runner.includes("'get-chromedriver'"));
-        assert.ok(runner.includes('const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);'));
-        assert.ok(runner.includes('runWithRetries(() => run(command, args, extraEnv, options), {'));
+        // The retry policy and the ExTester commands are exercised in e2eSetupDownload.test.ts; this
+        // only pins that the runner hands that module its real environment and process runner.
+        assert.ok(runner.includes('downloadSetupArtifacts({'));
+        assert.ok(runner.includes('env: process.env,'));
+        assert.ok(runner.includes('execute: run,'));
     });
 
     test('guards destructive E2E workspace cleanup', () => {
