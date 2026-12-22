@@ -912,9 +912,10 @@ public partial class StructuredLogsTests : DashboardTestContext
         Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
 
         await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
-        continueLoads.SetResult();
 
+        // The refresh runs in the background. Wait for its load before the first one finishes so the two always overlap.
         Assert.Equal(selectedResources.Length + 1, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        continueLoads.SetResult();
         cut.WaitForAssertion(() => Assert.Empty(repository.GetResourceUnviewedErrorLogsCount()));
     }
 
