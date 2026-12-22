@@ -760,10 +760,7 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         var result = RunDotNet(
             appHostDirectory,
-            // -warnaserror turns NuGet audit warnings (NU190x) into restore errors, so a newly published advisory
-            // would fail the build before ASPIRE009 is reported. Pass the property on the command line because the
-            // restore also covers the referenced repo projects, which a setting in the generated project wouldn't reach.
-            "build --disable-build-servers -warnaserror -p:NuGetAudit=false",
+            "build --disable-build-servers -warnaserror",
             timeoutMilliseconds: 180_000,
             new Dictionary<string, string> { ["ASPIRE_HOME"] = aspireHome });
 
