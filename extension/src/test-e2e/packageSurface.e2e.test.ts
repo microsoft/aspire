@@ -998,6 +998,7 @@ const expectedConfigurationKeys = [
     'aspire.enableAspireDcpDebugLogging',
     'aspire.enableAutoRestore',
     'aspire.enableCodeLens',
+    'aspire.enableContributedResourceDebuggers',
     'aspire.enableDebugConfigEnvironmentLogging',
     'aspire.enableGutterDecorations',
     'aspire.enableHotReloadNotification',
