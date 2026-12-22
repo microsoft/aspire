@@ -309,14 +309,14 @@ internal sealed class AzureAppServiceWebsiteContext(
 
             if (expr.Format == "{0}" && expr.ValueProviders.Count == 1)
             {
-                var val = ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
+                var (val, secret) = ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
 
                 if (expr.StringFormats[0] is string format)
                 {
-                    val = (BicepFormattingHelpers.FormatBicepExpression(val, format), secretType);
+                    val = new BicepValue<string>(BicepFormattingHelpers.FormatBicepExpression(val, format));
                 }
 
-                return val;
+                return (val, secret);
             }
 
             var args = new object[expr.ValueProviders.Count];
