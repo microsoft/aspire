@@ -91,7 +91,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private Task? _resourceSubscriptionTask;
     private Task? _ageRefreshTask;
-    private Subscription? _logsSubscription;
+    private Subscription? _unviewedErrorLogsSubscription;
     private Subscription? _telemetryResourcesSubscription;
     private Dictionary<ResourceKey, int>? _unviewedErrorCounts;
     private Dictionary<string, OtlpResource> _telemetryResourcesByName = new(StringComparers.ResourceName);
@@ -441,11 +441,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _unviewedErrorLogsSubscription = TelemetryRepository.OnUnviewedErrorLogsChanged(async () =>
         {
-            var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
             await InvokeAsync(() =>
             {
+                // Callbacks can overlap. Read the counts here so an earlier callback can't replace them with older ones.
+                var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
                 if (_isDisposed || (_unviewedErrorCounts is { } current && current.Count == counts.Count &&
                     counts.All(pair => current.TryGetValue(pair.Key, out var previous) && previous == pair.Value)))
                 {
@@ -456,6 +457,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 StateHasChanged();
             });
         });
+        // The counts could have changed after they were first read and before the subscription was added.
+        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 
         _telemetryResourcesSubscription = TelemetryRepository.OnNewResources(async () =>
         {
@@ -3187,7 +3190,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         TagStore.Changed -= OnTagsChanged;
         ViewPreferences.Changed -= OnViewPreferencesChanged;
         DisplayStore.Changed -= OnDisplayChanged;
-        _logsSubscription?.Dispose();
+        _unviewedErrorLogsSubscription?.Dispose();
         _telemetryResourcesSubscription?.Dispose();
         _paneActivitySubscription?.Dispose();
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);
