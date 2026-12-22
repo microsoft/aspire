@@ -532,11 +532,6 @@
         <target state="translated">{0}/{1}</target>
         <note />
       </trans-unit>
-      <trans-unit id="ResourceOverviewEndpointAlsoAt">
-        <source>{0}, also at {1}</source>
-        <target state="translated">{0}, {1}에도 있음</target>
-        <note>Tooltip of an endpoint's address on the resource overview. {0} is the address, {1} is the same endpoint's other address, such as its localhost address</note>
-      </trans-unit>
       <trans-unit id="ResourceOverviewEndpointsTitle">
         <source>Endpoints</source>
         <target state="translated">엔드포인트</target>
@@ -576,6 +571,11 @@
         <source>Internal</source>
         <target state="translated">내부</target>
         <note />
+      </trans-unit>
+      <trans-unit id="ResourceOverviewInternalEndpointTooltip">
+        <source>Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addresses, so they're only shown in the resource's details. Internal doesn't mean access is restricted.</source>
+        <target state="new">Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addresses, so they're only shown in the resource's details. Internal doesn't mean access is restricted.</target>
+        <note>Tooltip of the "Internal" badge next to an endpoint on the resource overview. Explains what an internal endpoint is for compared with a public one. "Internal" means the app author or Aspire marked the endpoint as secondary, not that it is on a private network</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewLogsTitle">
         <source>Structured logs</source>

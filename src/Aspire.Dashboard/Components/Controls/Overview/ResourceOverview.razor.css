@@ -22,54 +22,12 @@
     font-size: var(--aspire-font-size-secondary);
 }
 
-.overview-list.overview-endpoints {
-    display: grid;
-    grid-template-columns: fit-content(30%) minmax(0, 1fr);
-    gap: var(--aspire-space-1) var(--aspire-space-3);
-}
-
-.overview-endpoint .overview-list-label {
-    min-width: 0;
-    max-width: none;
-    color: var(--colorNeutralForeground3);
-}
-
-.overview-endpoint-value {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--aspire-space-2);
-    min-width: 0;
-}
-
-.overview-endpoint-addresses {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: var(--aspire-space-1);
-    min-width: 0;
-}
-
-.overview-endpoint-address {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.overview-endpoint-name {
-    color: var(--colorNeutralForeground1);
-    overflow-wrap: anywhere;
-}
-
-a.overview-endpoint-address,
-a.overview-endpoint-name,
-.overview-endpoint a.overview-list-label {
+.overview-endpoint-link {
     color: var(--colorBrandForegroundLink);
     text-decoration: none;
 }
 
-a.overview-endpoint-address:hover,
-a.overview-endpoint-name:hover,
-.overview-endpoint a.overview-list-label:hover {
+.overview-endpoint-link:hover {
     text-decoration: underline;
 }
 

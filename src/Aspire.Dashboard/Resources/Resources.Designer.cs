@@ -1015,15 +1015,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0}, also at {1}.
-        /// </summary>
-        public static string ResourceOverviewEndpointAlsoAt {
-            get {
-                return ResourceManager.GetString("ResourceOverviewEndpointAlsoAt", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Endpoints.
         /// </summary>
         public static string ResourceOverviewEndpointsTitle {
@@ -1092,6 +1083,15 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourceOverviewInternalEndpoint {
             get {
                 return ResourceManager.GetString("ResourceOverviewInternalEndpoint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addresses, so they&apos;re only shown in the resource&apos;s details. Internal doesn&apos;t mean access is restricted..
+        /// </summary>
+        public static string ResourceOverviewInternalEndpointTooltip {
+            get {
+                return ResourceManager.GetString("ResourceOverviewInternalEndpointTooltip", resourceCulture);
             }
         }
         
