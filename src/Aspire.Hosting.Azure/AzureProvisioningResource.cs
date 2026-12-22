@@ -74,7 +74,6 @@ public class AzureProvisioningResource(string name, Action<AzureResourceInfrastr
                     roleAssignmentContext.PrincipalId));
         }
     }
-
     private static RoleAssignment CreateRoleAssignment(string prefix, ProvisionableResource scope, string roleId, string roleName, BicepValue<RoleManagementPrincipalType> principalType, BicepValue<Guid> principalId)
     {
         var raName = Infrastructure.NormalizeBicepIdentifier($"{prefix}_{roleName}");

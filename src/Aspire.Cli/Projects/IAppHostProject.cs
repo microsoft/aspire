@@ -117,6 +117,8 @@ internal sealed class AddPackageContext
 /// </summary>
 internal sealed class PublishContext
 {
+    public bool RequiresSliceDeployment { get; init; }
+
     /// <summary>
     /// Gets the AppHost file to publish.
     /// </summary>

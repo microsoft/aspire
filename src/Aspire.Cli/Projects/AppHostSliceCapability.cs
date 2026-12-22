@@ -1,8 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using Aspire.Cli.Backchannel;
+using Aspire.Cli.Resources;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Projects;
@@ -11,8 +14,13 @@ internal static class AppHostSliceCapability
 {
     internal const string HostingAssemblyName = "Aspire.Hosting";
     internal const string HostingFileName = HostingAssemblyName + ".dll";
+    internal const int RunVersion = 1;
+    internal const int DeployVersion = 3;
 
-    internal static bool IsSupported(string? hostingAssemblyPath, ILogger logger)
+    internal static AppHostIncompatibleException CreateDeploymentNotSupportedException() =>
+        new(DeployCommandStrings.SliceDeploymentRequiresSupportedAppHost, "Aspire.Hosting.Slices");
+
+    internal static bool IsSupported(string? hostingAssemblyPath, ILogger logger, int requiredVersion)
     {
         if (string.IsNullOrEmpty(hostingAssemblyPath))
         {
@@ -60,7 +68,8 @@ internal static class AppHostSliceCapability
                 // Custom attribute blob: two-byte prolog (0x0001), then the key and value strings.
                 var value = metadata.GetBlobReader(attribute.Value);
                 if (value.ReadUInt16() == 1 && value.ReadSerializedString() == "Aspire.Hosting.Slices" &&
-                    value.ReadSerializedString() == "1")
+                    int.TryParse(value.ReadSerializedString(), NumberStyles.None, CultureInfo.InvariantCulture, out var version) &&
+                    version >= requiredVersion)
                 {
                     return true;
                 }

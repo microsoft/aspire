@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AssemblyMetadata Include="Aspire.Hosting.Slices" Value="1" />
+    <AssemblyMetadata Include="Aspire.Hosting.Slices" Value="3" />
     <None Include="buildTransitive\Aspire.Hosting.targets" Pack="true" PackagePath="buildTransitive\$(DefaultTargetFramework)" />
     <None Include="buildTransitive\Aspire.Hosting.Hex1b.targets" Pack="true" PackagePath="buildTransitive\$(DefaultTargetFramework)" />
   </ItemGroup>
@@ -132,6 +132,8 @@
     <InternalsVisibleTo Include="Aspire.Hosting.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.TestUtilities" />
     <InternalsVisibleTo Include="Aspire.Hosting.Yarp.Tests" />
+    <InternalsVisibleTo Include="Aspire.Hosting.Azure.AppContainers" />
+    <InternalsVisibleTo Include="Aspire.Hosting.Azure.AppService" />
     <InternalsVisibleTo Include="Aspire.Hosting.Blazor" />
     <InternalsVisibleTo Include="Aspire.Hosting.Blazor.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Dotnet.Tests" />

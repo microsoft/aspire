@@ -1,8 +1,8 @@
 # Slices
 
-Slices let you name parts of an AppHost and run only the part you are working on. A
-slice controls which resources start automatically. It does not automatically add
-referenced resources or dependencies.
+Slices let you name parts of an AppHost and run or deploy only the part you are
+working on. A slice controls which resources start automatically during a run. It
+does not automatically add referenced resources or dependencies.
 
 The public slice APIs are experimental. Suppress `ASPIRESLICES001` to use them from
 C#:
@@ -124,3 +124,29 @@ The Resources page shows the selected slices and keeps unselected resources
 visible with **Not in slice** status. A waiting resource's **Status** card lists
 its blockers under **Waiting for** and marks dependencies that need an explicit
 start.
+
+## Deploy a slice
+
+Use the same slice definitions for a scoped Azure deployment:
+
+```shell
+aspire deploy --slice catalog
+```
+
+Only the selected apps deploy. Aspire-generated infrastructure outside the slice
+can be reused when its saved deployment state is unchanged. Run a full
+`aspire deploy` first, and again whenever shared infrastructure or the Azure
+deployment scope changes. A full deploy refreshes the saved Bicep bindings,
+including when you remove a parameter override to use the template default.
+
+Scoped deploy prompts for parameters needed by the deployment, including
+parameters used only to select an Azure resource group or subscription.
+
+If a selected resource depends on raw Bicep added with `AddBicepTemplate` or
+`AddBicepTemplateString`, include that dependency in the slice or run a full
+`aspire deploy` instead. A prior full deploy does not make raw Bicep eligible for
+reuse outside the slice.
+
+If a scoped deploy would skip an app-wide pipeline step required by `Deploy`,
+it stops and names the step. Run a full `aspire deploy` instead. App-wide steps
+that a selected step already depends on still run.

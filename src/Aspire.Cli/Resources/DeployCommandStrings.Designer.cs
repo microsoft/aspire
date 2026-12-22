@@ -61,6 +61,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to --list-steps cannot be used with --slice..
+        /// </summary>
+        internal static string SliceCannotListSteps {
+            get {
+                return ResourceManager.GetString("SliceCannotListSteps", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Clear the deployment cache associated with the current environment and do not save deployment state.
         /// </summary>
         internal static string ClearCacheOptionDescription {
@@ -113,5 +122,51 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("OutputPathArgumentDescription", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A scoped deployment cannot use --clear-cache..
+        /// </summary>
+        internal static string SliceCannotClearCache {
+            get {
+                return ResourceManager.GetString("SliceCannotClearCache", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The pipeline step cannot be overridden during a scoped deployment..
+        /// </summary>
+        internal static string SliceCannotOverrideStep {
+            get {
+                return ResourceManager.GetString("SliceCannotOverrideStep", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This AppHost does not support scoped deployment. Update the AppHost's Aspire Hosting packages before using --slice..
+        /// </summary>
+        internal static string SliceDeploymentRequiresSupportedAppHost {
+            get {
+                return ResourceManager.GetString("SliceDeploymentRequiresSupportedAppHost", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Deploy only these slices to Azure. Separate names with spaces or commas.
+        /// </summary>
+        internal static string SliceOptionDescription {
+            get {
+                return ResourceManager.GetString("SliceOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Pass '{0}' directly to '{1}'..
+        /// </summary>
+        internal static string SliceOptionsRequireDeploy {
+            get {
+                return ResourceManager.GetString("SliceOptionsRequireDeploy", resourceCulture);
+            }
+        }
+
     }
 }

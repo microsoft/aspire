@@ -122,15 +122,16 @@ internal sealed class PrebuiltAppHostServer : IAppHostServerProject, IDisposable
 
     internal string? IntegrationProbeManifestPath => _integrationProbeManifestPath;
 
-    public bool SupportsSlices
+    public bool SupportsSlices => SupportsSliceVersion(AppHostSliceCapability.RunVersion);
+
+    public bool SupportsSliceDeployment => SupportsSliceVersion(AppHostSliceCapability.DeployVersion);
+
+    private bool SupportsSliceVersion(int requiredVersion)
     {
-        get
-        {
-            var assembly = IntegrationPackageProbeManifest.Load(_integrationProbeManifestPath).ManagedAssemblies
-                .FirstOrDefault(static assembly => assembly.Culture is null && string.Equals(assembly.Name, AppHostSliceCapability.HostingAssemblyName, StringComparison.OrdinalIgnoreCase));
-            var path = assembly?.Path ?? (_integrationLibsPath is not null ? Path.Combine(_integrationLibsPath, AppHostSliceCapability.HostingFileName) : null);
-            return AppHostSliceCapability.IsSupported(path, _logger);
-        }
+        var assembly = IntegrationPackageProbeManifest.Load(_integrationProbeManifestPath).ManagedAssemblies
+            .FirstOrDefault(static assembly => assembly.Culture is null && string.Equals(assembly.Name, AppHostSliceCapability.HostingAssemblyName, StringComparison.OrdinalIgnoreCase));
+        var path = assembly?.Path ?? (_integrationLibsPath is not null ? Path.Combine(_integrationLibsPath, AppHostSliceCapability.HostingFileName) : null);
+        return AppHostSliceCapability.IsSupported(path, _logger, requiredVersion);
     }
 
     /// <summary>

@@ -33,4 +33,9 @@ public sealed class ResourceDependencyDiscoveryOptions
     /// no effect because nothing is executed or newly cached.
     /// </remarks>
     internal bool PeekCachedCallbackResultsOnly { get; init; }
+
+    /// <summary>
+    /// Includes declared reference relationships and parameter inputs used by deployment steps.
+    /// </summary>
+    internal bool IncludeDeploymentReferences { get; init; }
 }
