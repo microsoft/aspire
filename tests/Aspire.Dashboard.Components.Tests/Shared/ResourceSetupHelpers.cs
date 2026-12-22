@@ -53,6 +53,7 @@ internal static class ResourceSetupHelpers
         context.Services.AddSingleton<IInstrumentUnitResolver, TestInstrumentUnitResolver>();
         context.Services.AddSingleton<ConsoleLogsManager>();
         SetupResourcesLayout(context, viewport, dashboardClient, configureServices);
+        context.JSInterop.SetupVoid("scrollToTop", _ => true).SetVoidResult();
         context.JSInterop.Setup<string>("Blazor._internal.PageTitle.getAndRemoveExistingTitle", _ => true).SetResult(string.Empty);
     }
 
