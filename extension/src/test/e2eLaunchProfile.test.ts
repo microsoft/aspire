@@ -621,11 +621,12 @@ suite('E2E launch profile', () => {
             loadCodeVersion(version: string): string;
         };
         const previousCodeVersion = process.env.CODE_VERSION;
-        const defaultVsCodeVersion = '1.130.0';
+        const defaultVsCodeVersion = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'scripts', 'e2e-vscode-version.json'), 'utf8')).defaultVersion as string;
         const macOsLegacyExecutableRemovalVersion = '1.131.0';
         const extesterMacOsExecutableFallbackVersion = '8.24.0';
 
-        assert.ok(runner.includes(`process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || '${defaultVsCodeVersion}'`));
+        assert.strictEqual(defaultVsCodeVersion, '1.130.0');
+        assert.ok(runner.includes('process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || defaultVsCodeVersion'));
         assert.strictEqual(installedPackageJson.version, '8.23.0');
         assert.ok(compareVersionStrings(defaultVsCodeVersion, macOsLegacyExecutableRemovalVersion) < 0);
         assert.ok(compareVersionStrings(installedPackageJson.version, extesterMacOsExecutableFallbackVersion) < 0);

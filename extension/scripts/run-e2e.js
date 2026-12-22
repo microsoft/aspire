@@ -92,7 +92,10 @@ const downloadCacheRoot = verifyExtesterFeedOnly ? '' : resolveDownloadCacheRoot
 // Contents/MacOS/Code plus an Electron -> Code compatibility symlink, but VS Code 1.131.0 removes
 // that legacy path and ExTester 8.23.0 only launches it. ExTester 8.24.0 adds the fallback, but its
 // tarball is not anonymously available from dotnet-public-npm yet.
-const vscodeVersion = resolveCachedVsCodeVersion(process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || '1.130.0');
+// The default lives in its own file so the Windows download-cache key in extension-e2e-tests.yml can
+// hash it: changing the version must produce a new key, while edits to this runner must not.
+const defaultVsCodeVersion = require('./e2e-vscode-version.json').defaultVersion;
+const vscodeVersion = resolveCachedVsCodeVersion(process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || defaultVsCodeVersion);
 assertVsCodeVersionCompatibleWithExtester(vscodeVersion, extesterVersion);
 if (!verifyExtesterFeedOnly) {
   fs.mkdirSync(requestedTempRoot, { recursive: true });

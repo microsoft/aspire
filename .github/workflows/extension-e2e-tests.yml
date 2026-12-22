@@ -1153,8 +1153,10 @@ jobs:
         with:
           # Persist Windows tool downloads, not sibling mutable shard NuGet state or Git metadata.
           # The runner validates restored entries; misses keep its bounded download retries.
+          # The key covers tool identity (default VS Code version, ExTester version via yarn.lock) and
+          # the cache layout (e2e-download-cache.js), not the runner, so retry-policy edits keep the cache.
           path: .git/aspire-extension-e2e-cache/v*/win32-x64
-          key: extension-e2e-download-v1-${{ matrix.rid }}-${{ hashFiles('extension/scripts/run-e2e.js', 'extension/scripts/e2e-download-cache.js', 'extension/yarn.lock') }}
+          key: extension-e2e-download-v1-${{ matrix.rid }}-${{ hashFiles('extension/scripts/e2e-vscode-version.json', 'extension/scripts/e2e-download-cache.js', 'extension/yarn.lock') }}
 
       - name: Run extension E2E tests
         working-directory: extension
