@@ -1221,6 +1221,29 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task AppService_EncodesSingleUriFormattedValue()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+        builder.AddAzureAppServiceEnvironment("env");
+
+        var plain = builder.AddParameter("plain");
+        var secret = builder.AddParameter("secret", secret: true);
+        var container = builder.AddDockerfile("api", "./myimage")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithEnvironment("PLAIN", ReferenceExpression.Create($"{plain.Resource:uri}"))
+            .WithEnvironment("SECRET", ReferenceExpression.Create($"{secret.Resource:uri}"));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(container.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Fact]
     public async Task AddAppServiceProjectWithoutTargetPortUsesContainerPort()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
