@@ -84,9 +84,11 @@ public static class AspireSeqExtensions
         {
             if (settings.ServerUrl is not null)
             {
+                // The factory runs on every probe, so share one instance and its HTTP client.
+                var healthCheck = new Lazy<SeqHealthCheck>(() => new SeqHealthCheck(settings.ServerUrl));
                 builder.TryAddHealthCheck(new HealthCheckRegistration(
                     "Seq",
-                    _ => new SeqHealthCheck(settings.ServerUrl),
+                    _ => healthCheck.Value,
                     failureStatus: default,
                     tags: default));
             }
