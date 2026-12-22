@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Test unquarantine",
+  "mergedAt": "2026-12-22T02:03:37Z",
+  "number": 23453,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "excluded",
+  "title": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly"
+}

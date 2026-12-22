@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI test fix",
+  "mergedAt": "2026-12-22T01:16:01Z",
+  "number": 23406,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "excluded",
+  "title": "[automated] Fix RemoteHost ChildProcessTests failure with write-result sharing violation on Windows"
+}

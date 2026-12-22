@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "The dashboard now preloads the Fluent UI CSS bundle so styles load sooner and first paint is faster.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🚀",
+  "firstMergedAt": "2026-12-22T00:41:28Z",
+  "lastMergedAt": "2026-12-22T00:41:28Z",
+  "name": "Dashboard CSS preload",
+  "owner": "JamesNK",
+  "prs": [
+    23452
+  ]
+}

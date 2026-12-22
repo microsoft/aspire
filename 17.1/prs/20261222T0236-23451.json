@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Dashboard improvement",
+  "mergedAt": "2026-12-22T02:36:05Z",
+  "number": 23451,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "included",
+  "title": "Load structured logs once when marking errors as viewed"
+}

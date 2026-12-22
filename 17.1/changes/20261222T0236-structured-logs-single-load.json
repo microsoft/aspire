@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Opening Structured logs with unread errors no longer loads the log data multiple times.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📜",
+  "firstMergedAt": "2026-12-22T02:36:05Z",
+  "lastMergedAt": "2026-12-22T02:36:05Z",
+  "name": "Fewer reloads of structured logs",
+  "owner": "JamesNK",
+  "prs": [
+    23451
+  ]
+}

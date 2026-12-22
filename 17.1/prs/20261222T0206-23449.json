@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Playground-only change",
+  "mergedAt": "2026-12-22T02:06:37Z",
+  "number": 23449,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "excluded",
+  "title": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground"
+}

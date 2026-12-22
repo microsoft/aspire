@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI test timeout change",
+  "mergedAt": "2026-12-22T01:16:39Z",
+  "number": 23337,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "excluded",
+  "title": "[automated] Give Kusto emulator tests more time for a slow cold image pull"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Dashboard improvement",
+  "mergedAt": "2026-12-22T00:41:28Z",
+  "number": 23452,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "included",
+  "title": "Preload the Fluent UI CSS bundle in the dashboard"
+}

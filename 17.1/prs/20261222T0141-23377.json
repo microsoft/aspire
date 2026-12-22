@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only fix",
+  "mergedAt": "2026-12-22T01:41:11Z",
+  "number": 23377,
+  "runDate": "2026-12-22T06:05:00Z",
+  "status": "excluded",
+  "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout"
+}
