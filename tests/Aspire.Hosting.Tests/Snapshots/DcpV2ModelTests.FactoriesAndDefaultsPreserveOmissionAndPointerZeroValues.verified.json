@@ -79,6 +79,45 @@
     "apiVersion": "usvc-dev.developer.microsoft.com/v2",
     "kind": "PhysicalContainerVolume"
   },
+  "LogicalContainerTunnelProxy": {
+    "spec": {
+      "networkRef": "network"
+    },
+    "metadata": {
+      "name": "proxy",
+      "namespace": "app"
+    },
+    "apiVersion": "usvc-dev.developer.microsoft.com/v2",
+    "kind": "LogicalContainerTunnelProxy"
+  },
+  "ProjectProcess": {
+    "spec": {
+      "process": {
+        "executablePath": ""
+      },
+      "debugAdapter": null,
+      "rootDirectory": "/src"
+    },
+    "metadata": {
+      "name": "project-process",
+      "namespace": "app"
+    },
+    "apiVersion": "usvc-dev.developer.microsoft.com/v2",
+    "kind": "ProjectProcess"
+  },
+  "ProjectContainer": {
+    "spec": {
+      "container": {},
+      "debugAdapter": null,
+      "rootDirectory": "/src"
+    },
+    "metadata": {
+      "name": "project-container",
+      "namespace": "app"
+    },
+    "apiVersion": "usvc-dev.developer.microsoft.com/v2",
+    "kind": "ProjectContainer"
+  },
   "pointerZeroes": {
     "container": {
       "image": {

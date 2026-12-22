@@ -6,7 +6,7 @@
     "addressAllocationMode": "IPv6ZeroOne"
   },
   "status": {
-    "phase": "Ready",
+    "phase": "Running",
     "effectiveAddresses": [
       {
         "address": "127.0.0.1",
@@ -23,7 +23,7 @@
         "lastTransitionTime": "2026-11-09T12:00:00Z",
         "message": "Ready",
         "observedGeneration": 1,
-        "reason": "ServiceReady",
+        "reason": "Ready",
         "status": "True",
         "type": "Ready"
       }

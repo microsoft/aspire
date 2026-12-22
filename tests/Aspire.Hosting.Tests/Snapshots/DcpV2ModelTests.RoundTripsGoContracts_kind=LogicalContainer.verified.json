@@ -56,6 +56,12 @@
         "--port",
         "{{ portForServing \u0022http\u0022 }}"
       ],
+      "runArgs": [
+        "--env-file",
+        "/config/runtime.env",
+        "--label",
+        "literal={{ portForServing \u0022http\u0022 }}"
+      ],
       "env": [
         {
           "name": "EMPTY",
@@ -151,6 +157,27 @@
     "stop": true
   },
   "status": {
+    "effectiveCommand": [
+      "--port",
+      "80"
+    ],
+    "effectiveEntrypoint": [
+      "/app/start"
+    ],
+    "effectiveEnv": [
+      {
+        "name": "IMAGE_DEFAULT",
+        "value": "image"
+      },
+      {
+        "name": "ENV_FILE_VALUE",
+        "value": "file"
+      },
+      {
+        "name": "EMPTY",
+        "value": ""
+      }
+    ],
     "ports": [
       {
         "name": "http",
@@ -198,7 +225,7 @@
         "lastTransitionTime": "2026-11-09T12:00:02Z",
         "message": "Exited",
         "observedGeneration": 1,
-        "reason": "ContainerExited",
+        "reason": "Completed",
         "status": "False",
         "type": "Ready"
       }

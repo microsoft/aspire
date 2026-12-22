@@ -41,9 +41,20 @@ internal sealed class LogicalServiceStatus
 internal static class LogicalServicePhase
 {
     public const string Pending = "Pending";
-    public const string Ready = "Ready";
+    // Running means addresses are allocated; inspect the Ready condition for backend readiness.
+    public const string Running = "Running";
     public const string Unknown = "Unknown";
     public const string Failed = "Failed";
+}
+
+internal static class LogicalServiceReason
+{
+    public const string Starting = "Starting";
+    public const string Allocated = "Allocated";
+    public const string Ready = "Ready";
+    public const string FailedToStart = "FailedToStart";
+    public const string Missing = "Missing";
+    public const string LookupFailed = "LookupFailed";
 }
 
 internal static class ServiceAddressAllocationMode
