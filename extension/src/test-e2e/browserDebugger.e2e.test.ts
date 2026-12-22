@@ -273,3 +273,4 @@ suite('Aspire Blazor browser debugger E2E', function () {
 function shouldRunBrowserDebuggerE2E(): boolean {
     return process.env.ASPIRE_EXTENSION_E2E_SHARD === 'browser-debugger';
 }
+// diagnostic
