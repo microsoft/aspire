@@ -218,11 +218,25 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        _directory.Delete(recursive: true);
-
-        return ValueTask.CompletedTask;
+        // On Windows a killed process keeps ProcessTestHost.dll mapped for a short time after
+        // Kill returns, and even after its exit is observed. Deleting the directory in that
+        // window fails with UnauthorizedAccessException, so retry until the image is released.
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                _directory.Delete(recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && stopwatch.Elapsed < TimeSpan.FromSeconds(15))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50));
+                _directory.Refresh();
+            }
+        }
     }
 
     private const string HostProgram = """
