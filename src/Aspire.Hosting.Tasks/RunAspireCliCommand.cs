@@ -122,12 +122,7 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
                 var outputCompleted = WaitForProcessOutput(standardOutputTask, standardErrorTask);
                 if (!terminated && outputCompleted)
                 {
-                    // taskkill reports a failure when any process in the tree exits before taskkill reaches it, even
-                    // though the whole tree is gone afterwards. Its output is localized and the exit code is the same
-                    // for other failures, so check the result instead: the root process exited, and no descendant still
-                    // holds the redirected output. Report a plain timeout then, because "could not be terminated" would
-                    // point at the wrong problem. A descendant that doesn't use the redirected output could still be
-                    // running, so keep the original message in the log.
+                    // taskkill fails if any process in the tree exits before it gets there. The tree is gone, so report a plain timeout.
                     Log.LogMessage(MessageImportance.Low, "{0}", FailureMessage);
                     FailureMessage = null;
                 }
