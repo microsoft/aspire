@@ -8,17 +8,19 @@ namespace Aspire.Hosting.Orleans;
 /// <summary>
 /// Configuration for an Orleans provider.
 /// </summary>
-internal sealed class ProviderConfiguration(string providerType, string? serviceKey = null, IResourceBuilder<IResourceWithConnectionString>? resource = null) : IProviderConfiguration
+internal sealed class ProviderConfiguration(string providerType, string? serviceKey = null, IReadOnlyDictionary<string, string>? options = null, IResourceBuilder<IResourceWithConnectionString>? resource = null) : IProviderConfiguration
 {
+    private const string AdoNetProviderType = "AdoNet";
     private readonly string _providerType = ValidateProviderType(providerType);
 
-    private static string GetProviderType(IResourceBuilder<IResourceWithConnectionString> resourceBuilder)
+    private static string GetProviderType(IResourceBuilder<IResourceWithConnectionString> resourceBuilder, out IReadOnlyDictionary<string, string>? options)
     {
         string providerType;
 
         if (resourceBuilder.Resource.TryGetAnnotationsOfType<OrleansProviderTypeAnnotation>(out var annotations) && annotations.FirstOrDefault() is OrleansProviderTypeAnnotation annotation)
         {
             providerType = annotation.ProviderType;
+            options = annotation.Options;
         }
         else
         {
@@ -27,6 +29,7 @@ internal sealed class ProviderConfiguration(string providerType, string? service
 
             // Use a simple transformation to get the provider type: remove the "Resource" suffix if it exists.
             providerType = resourceType.EndsWith(resource, StringComparison.Ordinal) ? resourceType[..^resource.Length] : resourceType;
+            options = null;
         }
 
         return providerType;
@@ -47,9 +50,9 @@ internal sealed class ProviderConfiguration(string providerType, string? service
     internal static ProviderConfiguration Create(IResourceBuilder<IResourceWithConnectionString> resourceBuilder)
     {
         var serviceKey = resourceBuilder.Resource.Name;
-        var providerType = GetProviderType(resourceBuilder);
+        var providerType = GetProviderType(resourceBuilder, out var options);
 
-        return new(providerType, serviceKey, resourceBuilder);
+        return new(providerType, serviceKey, options, resourceBuilder);
     }
 
     /// <summary>
@@ -64,12 +67,32 @@ internal sealed class ProviderConfiguration(string providerType, string? service
         resourceBuilder.WithEnvironment($"Orleans__{envVarPrefix}__ProviderType", _providerType);
         if (!string.IsNullOrEmpty(serviceKey))
         {
-            resourceBuilder.WithEnvironment($"Orleans__{envVarPrefix}__ServiceKey", serviceKey);
+            // The ADO.NET providers use ConnectionName instead of ServiceKey.
+            var key = _providerType.Equals(AdoNetProviderType, StringComparison.Ordinal)
+                ? "ConnectionName"
+                : "ServiceKey";
+
+            resourceBuilder.WithEnvironment($"Orleans__{envVarPrefix}__{key}", serviceKey);
+        }
+
+        if (options is not null)
+        {
+            foreach (var option in options)
+            {
+                resourceBuilder.WithEnvironment($"Orleans__{envVarPrefix}__{option.Key}", option.Value);
+            }
         }
 
         if (resource is not null)
         {
             resourceBuilder.WithReference(resource);
+            if (_providerType.Equals(AdoNetProviderType, StringComparison.Ordinal) &&
+                resource.Resource.ConnectionStringEnvironmentVariable is not null)
+            {
+                // Orleans resolves ConnectionName through GetConnectionString, even when
+                // the resource also injects its connection string under a custom name.
+                resourceBuilder.WithEnvironment($"ConnectionStrings__{serviceKey}", resource);
+            }
         }
     }
 }

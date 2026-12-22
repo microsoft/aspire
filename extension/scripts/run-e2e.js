@@ -6,6 +6,11 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const {
+  createBrowserDebuggerAppHostProject,
+  resolveAppHostSdkVersion: resolveAppHostSdkVersionFromResult,
+  selectCompanionPackageVersion,
+} = require('./e2e-apphost-sdk-version');
+const {
   ensureDownloadCache,
   projectDownloadCache,
   removePathWithoutFollowingLinks,
@@ -18,6 +23,7 @@ const {
 } = require('./e2e-download-retry');
 const { shouldAllowAdvisoryTestFailure } = require('./e2e-process-failure.cjs');
 const { runWithProcessTreeTimeout } = require('./e2e-process-runner.cjs');
+const { assertExecutedMochaTests } = require('./e2e-mocha-results.cjs');
 
 const extensionRoot = path.resolve(__dirname, '..');
 const extensionPackageJson = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
@@ -34,7 +40,9 @@ const requestedTempRoot = verifyExtesterFeedOnly ? '' : process.env.ASPIRE_EXTEN
 // `finally` that `main()` installs, so a throw once the root exists leaves an `aev-*` directory
 // behind with nothing alive to remove it; work that can fail belongs in `main()` instead, which is
 // why `prepareRunDirectories` is a function rather than a module-scope block.
-const testSpec = process.env.ASPIRE_EXTENSION_E2E_SPEC || 'out/test-e2e/**/*.e2e.test.js';
+// ExTester passes this to a glob matcher: `out\test-e2e\example.js` escapes its
+// separators there instead of selecting the same file that fs.existsSync sees.
+const testSpec = toPosixPath(process.env.ASPIRE_EXTENSION_E2E_SPEC || 'out/test-e2e/**/*.e2e.test.js');
 const matchedTestSpecs = verifyExtesterFeedOnly ? [] : findSpecMatches(testSpec);
 // Java specs need the Java language server and the Java debug adapter (neither of which Aspire
 // ships) and a Java workspace in place of the scaffolded C# one, so they cannot share a run with
@@ -789,6 +797,7 @@ async function main() {
         timeout: getRunTestsTimeoutMs(),
         useShell: shouldUseShellForCommand(process.execPath),
       });
+      assertExecutedMochaTests(readMochaResults());
     }
     catch (error) {
       testFailure = error;
@@ -920,6 +929,28 @@ function validateCliPath(resolvedCliPath) {
 }
 
 function prepareCliBundle(resolvedCliPath) {
+  const explicitBundlePath = process.env.AspireCliBundlePath;
+  if (explicitBundlePath) {
+    const bundleRoot = path.resolve(explicitBundlePath);
+    const executableSuffix = process.platform === 'win32' ? '.exe' : '';
+    const requiredAssets = [
+      path.join('dcp', `dcp${executableSuffix}`),
+      path.join('dashboard', `Aspire.Dashboard${executableSuffix}`),
+      path.join('managed', `aspire-managed${executableSuffix}`),
+      path.join('terminalhost', `Aspire.TerminalHost${executableSuffix}`),
+      path.join('apphost-server', `aspire-apphost-server${executableSuffix}`),
+    ];
+    const missingAssets = requiredAssets.filter(asset => !fs.existsSync(path.join(bundleRoot, asset)));
+    if (missingAssets.length > 0) {
+      throw new Error(`The explicit AspireCliBundlePath layout is incomplete: ${missingAssets.join(', ')}.`);
+    }
+
+    // Source-built CLIs do not register `setup` without an embedded payload.
+    // Keep using that fresh CLI while MSBuild and the CLI resolve this verified runtime layout.
+    console.log(`Using explicit runtime layout: ${bundleRoot}`);
+    return;
+  }
+
   // Each run has a fresh ASPIRE_HOME; direct dotnet fixture builds need its native bundle.
   const result = spawnSync(resolvedCliPath, ['setup', '--install-path', getAspireCliEnvironment().ASPIRE_HOME], {
     cwd: extensionRoot,
@@ -1426,19 +1457,22 @@ function resolveRequiredVsixPath(environmentVariable, selectingFeatureFlag) {
 }
 
 function validateAzureFunctionsCoreTools() {
-  // Node cannot launch .cmd files directly on Windows, so invoke the trusted, constant
-  // Core Tools command through ComSpec instead.
-  // https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
-  const displayName = isWindows ? 'func.cmd' : 'func';
-  const executable = isWindows ? (process.env.ComSpec || 'cmd.exe') : displayName;
-  const args = isWindows ? ['/d', '/s', '/c', 'func.cmd --version'] : ['--version'];
-  const result = spawnSync(executable, args, {
+  let displayName = isWindows ? 'func.exe' : 'func';
+  const options = {
     cwd: extensionRoot,
     env: getAspireCliEnvironment(),
     shell: false,
     encoding: 'utf8',
     timeout: 60000,
-  });
+  };
+  let result = spawnSync(displayName, ['--version'], options);
+  if (isWindows && result.error?.code === 'ENOENT') {
+    // Official Windows archives provide func.exe; npm installs instead expose func.cmd.
+    // Node cannot launch .cmd files directly, so use ComSpec only for that fallback.
+    // https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows
+    displayName = 'func.cmd';
+    result = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'func.cmd --version'], options);
+  }
 
   if (result.error) {
     throw new Error(`Unable to execute Azure Functions Core Tools (${displayName}): ${result.error.message}`);
@@ -1508,7 +1542,9 @@ function patchExtesterLaunchLocale() {
     "const args = ['--no-sandbox', '--disable-dev-shm-usage', '--lang=en-US', `--user-data-dir=${path.join(this.storagePath, 'settings')}`];",
     "const args = ['--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(this.storagePath, 'settings')}`];",
   ];
-  const replacement = `const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-telemetry', '--lang=en-US', '--disable-keytar', '--use-inmemory-secretstorage', '--password-store=basic', '--disable-extension', 'vscode.github-authentication', '--disable-extension', 'vscode.microsoft-authentication', \`--user-data-dir=\${path.join(this.storagePath, 'settings')}\`, ${workspaceArgument}];`;
+  // Disable updates before startup: the macOS updater can replace the app behind
+  // the cache projection before ExTester applies update.mode=none from settings.
+  const replacement = `const args = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-telemetry', '--disable-updates', '--lang=en-US', '--disable-keytar', '--use-inmemory-secretstorage', '--password-store=basic', '--disable-extension', 'vscode.github-authentication', '--disable-extension', 'vscode.microsoft-authentication', \`--user-data-dir=\${path.join(this.storagePath, 'settings')}\`, ${workspaceArgument}];`;
 
   if (source.includes(replacement)) {
     return;
@@ -1735,27 +1771,11 @@ function writeBrowserDebuggerAppHostProject(projectName, resolvedAppHostSdkVersi
   fs.mkdirSync(projectDirectory, { recursive: true });
   // The standalone client still consumes generated Projects metadata. Keep that SDK and
   // the browser fixtures' project-reference graph for restore/build prewarming.
-  fs.writeFileSync(path.join(projectDirectory, `${projectName}.csproj`), `<Project Sdk="Aspire.AppHost.Sdk/${resolvedAppHostSdkVersion}">
-
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="../StandaloneClient/StandaloneClient.csproj" />
-    <ProjectReference Include="../HostedGlobal/HostedGlobal/HostedGlobal.csproj" />
-    <ProjectReference Include="../HostedGlobal/HostedGlobal.Client/HostedGlobal.Client.csproj" />
-    <ProjectReference Include="../HostedPerPage/HostedPerPage/HostedPerPage.csproj" />
-    <ProjectReference Include="../HostedPerPage/HostedPerPage.Client/HostedPerPage.Client.csproj" />
-    <PackageReference Include="Aspire.Hosting.Blazor" Version="${resolvedAppHostSdkVersion}" />
-    <PackageReference Include="Aspire.Hosting.Dotnet" Version="${resolvedAppHostSdkVersion}" />
-  </ItemGroup>
-
-</Project>
-`);
+  const blazorPackageVersion = selectCompanionPackageVersion(resolvedAppHostSdkVersion, getAvailableCompanionPackageVersions(resolvedAppHostSdkVersion, 'Aspire.Hosting.Blazor'));
+  if (blazorPackageVersion !== resolvedAppHostSdkVersion) {
+    console.log(`Using local Aspire.Hosting.Blazor ${blazorPackageVersion} with Aspire.AppHost.Sdk ${resolvedAppHostSdkVersion} because Aspire.Hosting.Blazor is not stabilized with the other packages.`);
+  }
+  fs.writeFileSync(path.join(projectDirectory, `${projectName}.csproj`), createBrowserDebuggerAppHostProject(resolvedAppHostSdkVersion, blazorPackageVersion));
 
   fs.writeFileSync(path.join(projectDirectory, 'AppHost.cs'), `${csharpFileHeader}#pragma warning disable ASPIREBLAZOR001
 using Aspire.Hosting.ApplicationModel;
@@ -1784,12 +1804,36 @@ builder.Build().Run();
 
 function writeAppHostProject(projectName, resolvedAppHostSdkVersion, includeAzureFunctions, includeWinUi, includeResourceDebug) {
   const projectDirectory = path.join(workspaceRoot, projectName);
+  const includeLanguageSources = matchedTestSpecs.some(specPath => path.basename(specPath) === 'treeActions.e2e.test.js');
   fs.mkdirSync(projectDirectory, { recursive: true });
-  // Keep the Functions lane's SDK machinery; ordinary V2 resources no longer need generated metadata.
-  const projectSdk = includeAzureFunctions ? `Aspire.AppHost.Sdk/${resolvedAppHostSdkVersion}` : 'Microsoft.NET.Sdk';
-  const appHostPackageReference = includeAzureFunctions
+  fs.mkdirSync(path.join(projectDirectory, 'e2e-source-image'), { recursive: true });
+  fs.writeFileSync(path.join(projectDirectory, 'e2e-source-tool'), 'Non-filesystem source collision fixture.');
+  if (includeLanguageSources) {
+    const pythonDirectory = path.join(projectDirectory, 'e2e-python-source');
+    const pythonInterpreter = path.join(pythonDirectory, '.venv', isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python');
+    fs.mkdirSync(path.dirname(pythonInterpreter), { recursive: true });
+    fs.writeFileSync(pythonInterpreter, Buffer.from([0x4d, 0x5a, 0, 0]));
+    fs.writeFileSync(path.join(pythonDirectory, 'main.py'), 'print("Python source navigation fixture")\n');
+    const javaDirectory = path.join(projectDirectory, 'e2e-java-source');
+    const javaLauncher = path.join(projectDirectory, 'e2e-java-launcher', 'cmd.exe');
+    fs.mkdirSync(javaDirectory, { recursive: true });
+    fs.mkdirSync(path.dirname(javaLauncher), { recursive: true });
+    fs.writeFileSync(javaLauncher, Buffer.from([0x4d, 0x5a, 0, 0]));
+    fs.writeFileSync(path.join(javaDirectory, 'App.java'), 'class App {}\n');
+  }
+  const outsideWorkspaceSourcePath = path.join(shortRunRoot, 'e2e-outside-workspace-source');
+  fs.mkdirSync(outsideWorkspaceSourcePath, { recursive: true });
+  // Old-package compatibility must not compile the new factory or require its build contract.
+  const legacyFunctions = includeAzureFunctions && process.env.ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS === 'true';
+  const projectSdk = legacyFunctions ? `Aspire.AppHost.Sdk/${resolvedAppHostSdkVersion}` : 'Microsoft.NET.Sdk';
+  const appHostPackageReference = legacyFunctions
     ? ''
     : `    <PackageReference Include="Aspire.Hosting.AppHost" Version="${resolvedAppHostSdkVersion}" />\n`;
+  // Dotnet resources inherit configuration from the AppHost's AssemblyConfigurationAttribute.
+  // Build this AppHost in Release, retaining portable, unoptimized symbols for its breakpoint proof.
+  const appHostBuildProperties = includeAzureFunctions && !legacyFunctions
+    ? '    <Configuration>Release</Configuration>\n    <Optimize>false</Optimize>\n    <DebugType>portable</DebugType>\n'
+    : '';
   const azureFunctionsPackageReference = includeAzureFunctions
     ? `    <PackageReference Include="Aspire.Hosting.Azure.Functions" Version="${resolvedAppHostSdkVersion}" />\n`
     : '';
@@ -1803,7 +1847,7 @@ function writeAppHostProject(projectName, resolvedAppHostSdkVersion, includeAzur
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-  </PropertyGroup>
+${appHostBuildProperties}  </PropertyGroup>
 
   <ItemGroup>
 ${appHostPackageReference}${azureFunctionsPackageReference}    <PackageReference Include="Aspire.Hosting.Dotnet" Version="${resolvedAppHostSdkVersion}" />
@@ -1813,7 +1857,14 @@ ${goPackageReference}  </ItemGroup>
 `);
 
   const azureFunctionsResource = includeAzureFunctions
-    ? `builder.AddAzureFunctionsProject("e2e-functions", "../AspireE2E.Functions/AspireE2E.Functions.csproj");\n\n`
+    ? legacyFunctions
+      ? `builder.AddAzureFunctionsProject("e2e-functions", "../AspireE2E.Functions/AspireE2E.Functions.csproj");\n\n`
+      : `builder.AddDotnetAzureFunction("e2e-functions", "../AspireE2E.Functions/AspireE2E.Functions.csproj")
+    .WithReplicas(1)
+    .WithBuildEnvironment("ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR", "custom")
+    .WithEnvironment("ASPIRE_FUNCTIONS_E2E_RUNTIME_ONLY", "runtime-value");
+
+`
     : '';
   const goResource = includeResourceDebug
     ? `builder.AddGoApp("e2e-go", "../AspireE2E.Go", gcFlags: "all=-N -l")
@@ -1831,16 +1882,46 @@ ${goPackageReference}  </ItemGroup>
   const winUiResource = includeWinUi
     ? 'builder.AddDotnetProject("e2e-winui", "../AspireE2E.WinUI/AspireE2E.WinUI.csproj", options => options.LaunchProfileName = "E2E");\n\n'
     : '';
+  const languageSourceResources = includeLanguageSources
+    ? `// Match source metadata with existing binaries without installing or launching Python or Java.
+foreach (var (language, launcher) in new[]
+{
+    ("python", Path.Combine(builder.AppHostDirectory, "e2e-python-source", ".venv", ${isWindows ? '"Scripts", "python.exe"' : '"bin", "python"'})),
+    ("java", Path.Combine(builder.AppHostDirectory, "e2e-java-launcher", "cmd.exe"))
+})
+{
+    builder.AddResource(new NoCommandsResource($"e2e-{language}-source"))
+        .WithInitialState(new CustomResourceSnapshot
+        {
+            ResourceType = "Executable",
+            State = KnownResourceStates.Running,
+            Properties = [
+                new("resource.sourcePath", Path.Combine(builder.AppHostDirectory, $"e2e-{language}-source")),
+                new("executable.path", launcher),
+                new("executable.workDir", Path.Combine(builder.AppHostDirectory, $"e2e-{language}-source"))
+            ]
+        });
+}
+
+`
+    : '';
+  const appHostConfigurationProof = includeAzureFunctions && !legacyFunctions
+    ? `var appHostConfiguration = typeof(Program).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "<none>";
+File.WriteAllText(Path.Combine(builder.AppHostDirectory, "apphost-build-configuration.txt"), appHostConfiguration);
+
+`
+    : '';
   fs.writeFileSync(path.join(projectDirectory, 'AppHost.cs'), `${csharpFileHeader}#pragma warning disable ASPIREINTERACTION001
 #pragma warning disable ASPIREPIPELINES001 // Older published SDKs still mark pipeline APIs experimental.
 #pragma warning disable ASPIRETERMINAL001
 
+${includeAzureFunctions && !legacyFunctions ? 'using System.Reflection;\n' : ''}using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 
 // The E2E fixture intentionally covers interaction command arguments and terminal metadata while those APIs are still experimental.
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddDotnetProject("e2e-worker", "../AspireE2E.Worker/AspireE2E.Worker.csproj")
+${appHostConfigurationProof}var worker = builder.AddDotnetProject("e2e-worker", "../AspireE2E.Worker/AspireE2E.Worker.csproj")
     .WithHttpEndpoint(name: "http")
     .WithCommand(
         "echo-arguments",
@@ -1905,6 +1986,84 @@ builder.AddDotnetProject("e2e-worker", "../AspireE2E.Worker/AspireE2E.Worker.csp
         });
 
 builder.AddResource(new NoCommandsResource("e2e-no-commands"));
+
+var workerProjectPath = worker.Resource.GetProjectMetadata().ProjectPath;
+
+// Metadata-only resources cover image/package source collisions without downloading containers or tools.
+builder.AddResource(new NoCommandsResource("e2e-image-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Container",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new("container.image", "e2e-source-image"),
+            new(CustomResourceKnownProperties.Source, "e2e-source-image")
+        ]
+    });
+
+builder.AddResource(new NoCommandsResource("e2e-tool-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Tool",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new("tool.package", "e2e-source-tool"),
+            new("executable.path", Path.Combine(builder.AppHostDirectory, "e2e-source-tool")),
+            new(CustomResourceKnownProperties.Source, "e2e-source-tool")
+        ]
+    });
+
+builder.AddResource(new NoCommandsResource("e2e-suppressed-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Project",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new("project.path", workerProjectPath),
+            new(CustomResourceKnownProperties.Source, string.Empty)
+        ]
+    });
+
+builder.AddResource(new NoCommandsResource("e2e-directory-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Executable",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new("executable.path", "dotnet"),
+            new("executable.workDir", Path.GetDirectoryName(workerProjectPath))
+        ]
+    });
+
+${languageSourceResources}builder.AddResource(new NoCommandsResource("e2e-display-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Custom",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new(CustomResourceKnownProperties.Source, workerProjectPath)
+        ]
+    });
+
+builder.AddResource(new NoCommandsResource("e2e-missing-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Project",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new("project.path", Path.ChangeExtension(workerProjectPath, ".missing.csproj"))
+        ]
+    });
+
+builder.AddResource(new NoCommandsResource("e2e-outside-workspace-source"))
+    .WithInitialState(new CustomResourceSnapshot
+    {
+        ResourceType = "Project",
+        State = KnownResourceStates.Running,
+        Properties = [
+            new("project.path", ${JSON.stringify(outsideWorkspaceSourcePath)})
+        ]
+    });
 
 // e2e-terminal opts into WithTerminal so the real CLI surfaces terminal.enabled and
 // terminal.replicaIndex over the backchannel. The extension's Open terminal action reads
@@ -2021,7 +2180,11 @@ public partial class App : Application
     {
         var readyFile = Environment.GetEnvironmentVariable("ASPIRE_WINUI_E2E_READY_FILE")
             ?? throw new InvalidOperationException("ASPIRE_WINUI_E2E_READY_FILE is required.");
-        File.WriteAllText(readyFile, $"ready:{Environment.ProcessId}");
+        // Publish the marker atomically: the E2E test polls for this file and asserts on its
+        // first successful read, so it must never observe a created-but-empty file.
+        var pendingReadyFile = readyFile + ".tmp";
+        File.WriteAllText(pendingReadyFile, $"ready:{Environment.ProcessId}");
+        File.Move(pendingReadyFile, readyFile, overwrite: true);
 
         _window = new Window
         {
@@ -2064,7 +2227,12 @@ function writeAzureFunctionsProject(projectName) {
   const projectDirectory = path.join(workspaceRoot, projectName);
   const propertiesDirectory = path.join(projectDirectory, 'Properties');
   const certificatePath = path.join(projectDirectory, 'https-e2e.pfx');
-  const certificatePassword = String.raw`Aspire E2E p@ss'\word`;
+  const certificatePassword = String.raw`Aspire E2E p@ss'\"word`;
+  // Launch profiles contain CRT-serialized argument text, not shell syntax. Escape
+  // embedded quotes and their preceding backslashes before JSON adds its own escaping.
+  const serializeArgument = argument => `"${argument
+    .replace(/(\\*)"/g, (_match, backslashes) => `${backslashes}${backslashes}\\"`)
+    .replace(/(\\+)$/g, '$1$1')}"`;
   fs.mkdirSync(propertiesDirectory, { recursive: true });
   fs.writeFileSync(path.join(projectDirectory, `${projectName}.csproj`), `<Project Sdk="Microsoft.NET.Sdk">
 
@@ -2074,6 +2242,11 @@ function writeAzureFunctionsProject(projectName) {
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <Optimize>false</Optimize>
+    <DebugType>portable</DebugType>
+    <RunArguments>--cors https://aspire-functions-e2e.invalid</RunArguments>
+    <OutputPath Condition="'$(ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR)' == 'custom'">bin/custom/$(Configuration)/</OutputPath>
+    <OutputPath Condition="'$(ASPIRE_FUNCTIONS_E2E_RUNTIME_ONLY)' != ''">bin/wrong/$(Configuration)/</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -2081,6 +2254,7 @@ function writeAzureFunctionsProject(projectName) {
     <PackageReference Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.0" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.0.7" />
+    <AssemblyMetadata Include="E2EBuildFlavor" Value="$(ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -2088,6 +2262,10 @@ function writeAzureFunctionsProject(projectName) {
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <Target Name="RecordFunctionsE2EBuild" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <WriteLinesToFile File="$(MSBuildProjectDirectory)/build-invocations.txt" Lines="$(Configuration)|$(ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR)|$(TargetPath)" Overwrite="false" />
+  </Target>
 
 </Project>
 `);
@@ -2104,6 +2282,7 @@ builder.Build().Run();
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using System.Reflection;
 
 public sealed class HttpsFunction
 {
@@ -2111,6 +2290,19 @@ public sealed class HttpsFunction
     public IActionResult Run([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "https-proof")] HttpRequest request)
     {
         return new OkObjectResult("Aspire HTTPS Functions E2E");
+    }
+
+    [Function("BuildContextFunction")]
+    public IActionResult BuildContext([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "build-proof")] HttpRequest request)
+    {
+        var assembly = typeof(HttpsFunction).Assembly;
+        var configuration = assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
+        var flavor = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => attribute.Key == "E2EBuildFlavor").Value;
+        return new OkObjectResult(string.Join("|",
+            configuration, flavor,
+            Environment.GetEnvironmentVariable("ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR") ?? "<none>",
+            Environment.GetEnvironmentVariable("ASPIRE_FUNCTIONS_E2E_RUNTIME_ONLY") ?? "<none>",
+            assembly.Location, Environment.CurrentDirectory));
     }
 }
 `);
@@ -2123,7 +2315,7 @@ public sealed class HttpsFunction
     profiles: {
       [projectName]: {
         commandName: 'Project',
-        commandLineArgs: `--useHttps --cert "${certificatePath}" --password "${certificatePassword}"`,
+        commandLineArgs: ['--useHttps', '--cert', certificatePath, '--password', certificatePassword].map(serializeArgument).join(' '),
         launchBrowser: false,
       },
     },
@@ -2211,40 +2403,26 @@ func main() {
 }
 
 function resolveAppHostSdkVersion(resolvedCliPath) {
-  if (process.env.ASPIRE_EXTENSION_E2E_APPHOST_SDK_VERSION) {
-    return process.env.ASPIRE_EXTENSION_E2E_APPHOST_SDK_VERSION;
-  }
-
-  const availablePackageVersions = getAvailableAppHostSdkVersions();
   const versionResult = spawnSync(resolvedCliPath, ['--version'], {
     cwd: extensionRoot,
     env: getAspireCliEnvironment(),
     shell: false,
     encoding: 'utf8',
   });
-  if (versionResult.status === 0) {
-    const version = versionResult.stdout.trim().split('+')[0];
-    if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
-      if (availablePackageVersions.includes(version) || process.env.CI) {
-        return version;
-      }
-
-      const localVersion = availablePackageVersions[0];
-      if (localVersion) {
-        console.warn(`Using local Aspire.AppHost.Sdk ${localVersion} for E2E fixture restore because ${version} is not available in local package sources.`);
-        return localVersion;
-      }
-
-      return version;
-    }
+  const resolution = resolveAppHostSdkVersionFromResult(versionResult, getAvailableAppHostSdkVersions, () => {
+    const versionsProps = fs.readFileSync(path.join(repoRoot, 'eng', 'Versions.props'), 'utf8');
+    const major = getXmlProperty(versionsProps, 'MajorVersion');
+    const minor = getXmlProperty(versionsProps, 'MinorVersion');
+    const patch = getXmlProperty(versionsProps, 'PatchVersion');
+    const prerelease = getXmlProperty(versionsProps, 'PreReleaseVersionLabel');
+    return `${major}.${minor}.${patch}-${prerelease}`;
+  }, process.env);
+  if (resolution.usedLocalVersion) {
+    const cliVersion = versionResult.stdout.trim().split('+')[0];
+    console.warn(`Using local Aspire.AppHost.Sdk ${resolution.version} for E2E fixture restore because ${cliVersion} is not available in local package sources.`);
   }
 
-  const versionsProps = fs.readFileSync(path.join(repoRoot, 'eng', 'Versions.props'), 'utf8');
-  const major = getXmlProperty(versionsProps, 'MajorVersion');
-  const minor = getXmlProperty(versionsProps, 'MinorVersion');
-  const patch = getXmlProperty(versionsProps, 'PatchVersion');
-  const prerelease = getXmlProperty(versionsProps, 'PreReleaseVersionLabel');
-  return `${major}.${minor}.${patch}-${prerelease}`;
+  return resolution.version;
 }
 
 /**
@@ -2392,11 +2570,16 @@ function getApprovedFallbackPackageSources() {
   ];
 }
 
-function getAvailablePackageVersions(packageId) {
+// Discovery registers every directory containing packages as its own source, so read only the
+// files directly in each source. Recursing would attribute a nested source's packages to its
+// parent and let the companion fallback borrow from a different source than the SDK.
+function getAvailablePackageVersions(packageId, sourceDirectories = getLocalPackageSourceDirectories()) {
   const versions = [];
-  for (const sourceDirectory of getLocalPackageSourceDirectories()) {
-    for (const packagePath of getFilesRecursive(sourceDirectory)) {
-      const packageName = path.basename(packagePath);
+  for (const sourceDirectory of sourceDirectories) {
+    const packageNames = fs.readdirSync(sourceDirectory, { withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => entry.name);
+    for (const packageName of packageNames) {
       const escapedPackageId = packageId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const match = packageName.match(new RegExp(`^${escapedPackageId}\\.(.+)\\.nupkg$`));
       if (match) {
@@ -2406,6 +2589,22 @@ function getAvailablePackageVersions(packageId) {
   }
 
   return Array.from(new Set(versions)).sort(comparePackageVersionsDescending);
+}
+
+function getAvailableCompanionPackageVersions(appHostSdkVersion, packageId) {
+  const sourceDirectories = getLocalPackageSourceDirectories();
+  const versions = getAvailablePackageVersions(packageId, sourceDirectories);
+  if (versions.includes(appHostSdkVersion)) {
+    return [appHostSdkVersion];
+  }
+
+  // The E2E workflow and PR installer flatten a build's packages into a hive's packages
+  // directory; repo outputs are discovered before cached hives. Keep the source associated
+  // with the selected SDK instead of letting an unrelated hive's 17.0.1-pr.* outrank
+  // that source's 17.0.1-ci. If it has no companion, leave restore to report the missing pin.
+  const appHostSource = sourceDirectories.find(sourceDirectory =>
+    getAvailablePackageVersions('Aspire.AppHost.Sdk', [sourceDirectory]).includes(appHostSdkVersion));
+  return appHostSource ? getAvailablePackageVersions(packageId, [appHostSource]) : [];
 }
 
 function getAvailableAppHostSdkVersions() {
@@ -2832,6 +3031,8 @@ async function copyWorkspaceProjectSources(cleanupErrors) {
     await copyDiagnosticSource(path.join(sourceDirectory, 'App.xaml'), path.join(destinationDirectory, 'App.xaml'), cleanupErrors);
     await copyDiagnosticSource(path.join(sourceDirectory, 'App.xaml.cs'), path.join(destinationDirectory, 'App.xaml.cs'), cleanupErrors);
     await copyDiagnosticSource(path.join(sourceDirectory, 'AppHost.cs'), path.join(destinationDirectory, 'AppHost.cs'), cleanupErrors);
+    await copyDiagnosticSource(path.join(sourceDirectory, 'apphost-build-configuration.txt'), path.join(destinationDirectory, 'apphost-build-configuration.txt'), cleanupErrors);
+    await copyDiagnosticSource(path.join(sourceDirectory, 'build-invocations.txt'), path.join(destinationDirectory, 'build-invocations.txt'), cleanupErrors);
     await copyDiagnosticSource(path.join(sourceDirectory, 'Program.cs'), path.join(destinationDirectory, 'Program.cs'), cleanupErrors);
     await copyDiagnosticSource(path.join(sourceDirectory, 'app.manifest'), path.join(destinationDirectory, 'app.manifest'), cleanupErrors);
     await copyDiagnosticSource(path.join(sourceDirectory, 'Properties', 'launchSettings.json'), path.join(destinationDirectory, 'Properties', 'launchSettings.json'), cleanupErrors);
@@ -2869,9 +3070,13 @@ function isTextArtifact(file) {
 }
 
 function redactSensitiveArtifactText(value) {
+  // Dashboard login tokens end at whitespace, `"<>\` or `&`, as in src/testing/dashboardLoginTokenRedaction.ts,
+  // which explains the rule; a configured token can contain `'` and `)`. The /login?t= pattern also redacts any
+  // query parameters after the token:
+  //   https://localhost:17410/login?t=abc)def&x=1  becomes  https://localhost:17410/login?t=<redacted>
   return value
-    .replace(/\/login\?t=[^"'\s<>\\)]+/gi, '/login?t=<redacted>')
-    .replace(/([?&]t=)[^"'\s<>\\)&]+/gi, '$1<redacted>')
+    .replace(/\/login\?t=[^"\s<>\\]+/gi, '/login?t=<redacted>')
+    .replace(/([?&]t=)[^"\s<>\\&]+/gi, '$1<redacted>')
     .replace(/(Setting up RPC server with token: )[^\r\n]+/gi, '$1<redacted>')
     .replace(/(token["']?\s*[:=]\s*["']?)[A-Za-z0-9+/=._-]{16,}/gi, '$1<redacted>');
 }

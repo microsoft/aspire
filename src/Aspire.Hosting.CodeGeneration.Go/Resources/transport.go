@@ -3,6 +3,7 @@ package aspire
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,41 +95,82 @@ func (e *CapabilityError) Error() string      { return e.err.Error() }
 //	}
 //
 // Non-SDK errors are returned via err.Error() unchanged.
+//
+// Callers commonly add context with fmt.Errorf("...: %w", err); the joined
+// failures are still found underneath, and the added context is printed on its
+// own line before them.
 func FormatError(err error) string {
 	if err == nil {
 		return ""
 	}
 	var capErr *CapabilityError
-	if errors.As(err, &capErr) {
+	if !errors.As(err, &capErr) {
+		return err.Error()
+	}
+	if aggregate, joined := findJoinedErrors(err); joined != nil {
 		var b strings.Builder
-		b.WriteString("Capability Error: ")
-		b.WriteString(capErr.Message())
-		if code := capErr.Code(); code != "" {
-			b.WriteString("\n  Code: ")
-			b.WriteString(code)
+		// "building app: " + aggregate.Error() -> "building app"
+		if prefix, ok := strings.CutSuffix(err.Error(), aggregate.Error()); ok {
+			if prefix = strings.TrimSuffix(prefix, ": "); prefix != "" {
+				b.WriteString(prefix)
+			}
 		}
-		if cap := capErr.Capability(); cap != "" {
-			b.WriteString("\n  Capability: ")
-			b.WriteString(cap)
-		}
-		if capErr.err.Details != nil {
-			d := capErr.err.Details
-			if d.Parameter != nil {
-				b.WriteString("\n  Parameter: ")
-				b.WriteString(*d.Parameter)
+		for _, child := range joined {
+			formatted := FormatError(child)
+			if formatted == "" {
+				continue
 			}
-			if d.Expected != nil {
-				b.WriteString("\n  Expected: ")
-				b.WriteString(*d.Expected)
+			if b.Len() > 0 {
+				b.WriteByte('\n')
 			}
-			if d.Actual != nil {
-				b.WriteString("\n  Actual: ")
-				b.WriteString(*d.Actual)
-			}
+			b.WriteString(formatted)
 		}
 		return b.String()
 	}
-	return err.Error()
+	var b strings.Builder
+	b.WriteString("Capability Error: ")
+	b.WriteString(capErr.Message())
+	if code := capErr.Code(); code != "" {
+		b.WriteString("\n  Code: ")
+		b.WriteString(code)
+	}
+	if cap := capErr.Capability(); cap != "" {
+		b.WriteString("\n  Capability: ")
+		b.WriteString(cap)
+	}
+	if capErr.err.Details != nil {
+		d := capErr.err.Details
+		if d.Parameter != nil {
+			b.WriteString("\n  Parameter: ")
+			b.WriteString(*d.Parameter)
+		}
+		if d.Expected != nil {
+			b.WriteString("\n  Expected: ")
+			b.WriteString(*d.Expected)
+		}
+		if d.Actual != nil {
+			b.WriteString("\n  Actual: ")
+			b.WriteString(*d.Actual)
+		}
+	}
+	return b.String()
+}
+
+// findJoinedErrors walks single-error wrappers (fmt.Errorf with one %w) down to
+// the first error that wraps several, such as the result of errors.Join. It
+// returns that aggregate error and the errors it wraps.
+func findJoinedErrors(err error) (error, []error) {
+	for err != nil {
+		switch u := err.(type) {
+		case interface{ Unwrap() []error }:
+			return err, u.Unwrap()
+		case interface{ Unwrap() error }:
+			err = u.Unwrap()
+		default:
+			return nil, nil
+		}
+	}
+	return nil, nil
 }
 
 // CancellationToken wraps a context.Context to provide cooperative cancellation.
@@ -139,6 +181,13 @@ type CancellationToken struct {
 	cancel     context.CancelFunc
 	cancelOnce sync.Once
 	notify     func()
+	// remoteID is the host-issued ID of a token received in a callback. Forwarding
+	// the token to another capability reuses it so the host links the nested
+	// operation to the original cancellation source.
+	remoteID string
+	// remoteClient is the connection that issued remoteID; cancellation IDs are
+	// only meaningful on that connection.
+	remoteClient *client
 }
 
 // NewCancellationToken creates a new cancellation token backed by a cancellable
@@ -156,6 +205,8 @@ func newCancellationTokenFrom(parent context.Context) *CancellationToken {
 
 func newRemoteCancellationToken(c *client, id string) *CancellationToken {
 	token := newCancellationTokenFrom(context.Background())
+	token.remoteID = id
+	token.remoteClient = c
 	token.notify = func() {
 		go c.cancelToken(id)
 	}
@@ -598,6 +649,10 @@ type client struct {
 	cancellationsMu     sync.Mutex
 	cancellations       map[string]*cancellationRegistration
 	cancellationCounter atomic.Int64
+
+	// errMu guards errs.
+	errMu sync.Mutex
+	errs  []error
 }
 
 type cancellationRegistration struct {
@@ -613,6 +668,28 @@ func newClient(socketPath string) *client {
 		callbacks:     make(map[string]func(...any) any),
 		cancellations: make(map[string]*cancellationRegistration),
 	}
+}
+
+// recordErr remembers an error owned by a handle of this client, so the builder
+// can surface failures that only ever reached child handles.
+// It is safe to call concurrently and on a nil client.
+func (c *client) recordErr(err error) {
+	if c == nil || err == nil {
+		return
+	}
+	c.errMu.Lock()
+	defer c.errMu.Unlock()
+	c.errs = append(c.errs, err)
+}
+
+// combinedError returns every error passed to recordErr.
+func (c *client) combinedError() error {
+	if c == nil {
+		return nil
+	}
+	c.errMu.Lock()
+	defer c.errMu.Unlock()
+	return errors.Join(c.errs...)
 }
 
 // registerHandleWrapper registers a factory for wrapping handles of a specific
@@ -708,6 +785,12 @@ func (c *client) invokeCallback(callbackID string, args any) (any, error) {
 func (c *client) registerCancellation(token *CancellationToken) string {
 	if token == nil {
 		return ""
+	}
+	// The host already owns this ID on this connection, so there is nothing to register
+	// or watch locally: Cancel on the remote token notifies the host itself. A token
+	// forwarded through a different client takes the normal local registration below.
+	if token.remoteID != "" && token.remoteClient == c {
+		return token.remoteID
 	}
 	id := fmt.Sprintf("ct_%d_%d", c.cancellationCounter.Add(1), time.Now().UnixMilli())
 	c.cancellationsMu.Lock()
@@ -834,6 +917,11 @@ func (c *client) invokeCapability(ctx context.Context, capabilityID string, args
 	return wrapIfHandle(result, c)
 }
 
+// clientCallback is a callback shim that needs the registering client, for
+// example to build remote cancellation tokens. DTO ToMap methods have no client
+// in scope, so they emit this type and marshalTransportValue binds the client.
+type clientCallback func(c *client, args ...any) any
+
 func (c *client) marshalTransportValue(value any) any {
 	if callback, ok := value.(func(...any) any); ok {
 		return c.registerCallback(callback)
@@ -843,6 +931,8 @@ func (c *client) marshalTransportValue(value any) any {
 	switch v := serialized.(type) {
 	case func(...any) any:
 		return c.registerCallback(v)
+	case clientCallback:
+		return c.registerCallback(func(args ...any) any { return v(c, args...) })
 	case map[string]any:
 		result := make(map[string]any, len(v))
 		for key, nestedValue := range v {
@@ -947,9 +1037,13 @@ func extractResult(response map[string]any) (any, error) {
 	if errObj, hasErr := response["error"]; hasErr {
 		errMap, _ := errObj.(map[string]any)
 		rpcErr := &rpcError{message: getString(errMap, "message"), data: errMap["data"]}
-		// A decoded response carries the code as float64; the error that
+		// A decoded response carries the code as json.Number; the error that
 		// connection.close synthesizes for pending requests carries an int.
 		switch code := errMap["code"].(type) {
+		case json.Number:
+			if parsed, err := code.Int64(); err == nil {
+				rpcErr.code = int(parsed)
+			}
 		case float64:
 			rpcErr.code = int(code)
 		case int:
@@ -1039,8 +1133,19 @@ func readMessage(reader *bufio.Reader) (map[string]any, error) {
 		return nil, err
 	}
 
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	// Preserve integer tokens until decodeAs knows the generated target type. Decoding through float64
+	// first would lose precision for signed and unsigned 64-bit values above 2^53.
+	decoder.UseNumber()
 	var message map[string]any
-	if err := json.Unmarshal(body, &message); err != nil {
+	if err := decoder.Decode(&message); err != nil {
+		return nil, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("AppHost message body contains multiple JSON values")
+		}
 		return nil, err
 	}
 	return message, nil

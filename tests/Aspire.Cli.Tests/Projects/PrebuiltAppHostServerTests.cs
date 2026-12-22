@@ -29,6 +29,7 @@ namespace Aspire.Cli.Tests.Projects;
 public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
 {
     private const string NuGetOrgSource = "https://api.nuget.org/v3/index.json";
+    private const string StableIdentityVersion = "13.4.0";
     private static readonly byte[] s_sourceIdentityKey = new byte[NuGetSourceIdentity.KeySizeInBytes];
 
     [Fact]
@@ -261,11 +262,12 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var nuGetClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         var nuGetService = new BundleNuGetService(
             NullLogger<BundleNuGetService>.Instance,
             nuGetClient,
-            new TestConfigurationService { SettingsFilePath = Path.Combine(workspace.Path, "global.json") })
+            new TestConfigurationService { SettingsFilePath = Path.Combine(workspace.Path, "global.json") }, new Aspire.Shared.TemporaryStorage())
         {
             SourceIdentityKeyFactory = static () => s_sourceIdentityKey
         };
@@ -387,7 +389,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         };
         var nuGetService = new BundleNuGetService(
             NullLogger<BundleNuGetService>.Instance, NuGetTestHelper.CreateClient(),
-            new TestConfigurationService { SettingsFilePath = Path.Combine(workspace.Path, "global.json") })
+            new TestConfigurationService { SettingsFilePath = Path.Combine(workspace.Path, "global.json") }, new Aspire.Shared.TemporaryStorage())
         {
             SourceIdentityKeyFactory = static () => s_sourceIdentityKey
         };
@@ -1178,7 +1180,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var stableChannel = PackageChannel.CreateExplicitChannel(
             name: PackageChannelNames.Stable,
             quality: PackageChannelQuality.Stable,
-            mappings: [new PackageMapping("Aspire*", NuGetOrgSource)],
+            mappings: null,
             nuGetPackageCache: new FakeNuGetPackageCache(),
             features: new TestFeatures(),
             NullLogger.Instance);
@@ -1329,18 +1331,82 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         Assert.NotNull(result.PolicyOverlayFile);
     }
 
-    [Fact]
-    public async Task CreateRestoreOverlay_StableIdentity_StableRequested_ReturnsNull()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://integrations.example/v3/index.json")]
+    public async Task ResolveAsync_StableRequestedFromRealPackagingService_HonorsServiceIndexOnlyForAspirePackages(string? serviceIndexOverride)
     {
-        // Stable uses the same ambient NuGet source policy as an omitted channel.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string ambientSource = "https://mirror.example/v3/index.json";
+        const string teamSource = "https://team.example/v3/index.json";
+        await File.WriteAllTextAsync(Path.Combine(workspace.Path, "NuGet.Config"), $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="mirror" value="{ambientSource}" />
+                <add key="team" value="{teamSource}" />
+              </packageSources>
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="mirror"><package pattern="*" /></packageSource>
+                <packageSource key="team"><package pattern="Contoso.*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
 
-        var executionContext = CreateContextWithIdentityChannel("stable");
-        var server = CreateServerWithExplicitChannel(workspace, "stable", executionContext);
+        var resolver = CreateStableRestorePlanResolver(workspace, serviceIndexOverride);
+        var cancellationToken = TestContext.Current.CancellationToken;
 
-        using var result = await CreateRestoreOverlayAsync(server, "stable");
+        var plan = await resolver.ResolveAsync(workspace.Path, "test-apphost", StableIdentityVersion, PackageChannelNames.Stable,
+            packageSourceOverride: null, packageSourceOverridePattern: null, cancellationToken);
+        using var restoreConfiguration = await plan.CreatePackageRestoreConfigurationAsync(cancellationToken);
+        var projectConfiguration = plan.ApplyProjectRestoreConfiguration(workspace.CreateDirectory("project-policy"), cancellationToken);
 
-        Assert.Null(result.PolicyOverlayFile);
+        Assert.Null(restoreConfiguration.Sources);
+        Assert.Empty(projectConfiguration.RootAdditionalSources);
+        if (serviceIndexOverride is null)
+        {
+            Assert.Empty(plan.AdditionalSources);
+            Assert.Null(restoreConfiguration.PolicyOverlayFile);
+        }
+        else
+        {
+            Assert.Equal([serviceIndexOverride], plan.AdditionalSources);
+        }
+
+        foreach (var settings in new[]
+        {
+            global::NuGet.Configuration.Settings.LoadSettingsGivenConfigPaths(restoreConfiguration.ConfigPaths),
+            NuGetTestHelper.LoadSettings(projectConfiguration.RestoreRootConfigDirectory)
+        })
+        {
+            Assert.Equal([serviceIndexOverride ?? ambientSource], NuGetTestHelper.GetEligiblePackageSources(settings, "Aspire.Hosting.Redis"));
+            Assert.Equal([ambientSource], NuGetTestHelper.GetEligiblePackageSources(settings, "Other.Dependency"));
+            Assert.Equal([teamSource], NuGetTestHelper.GetEligiblePackageSources(settings, "Contoso.Widget"));
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PackageChannelNames.Stable)]
+    public async Task ResolveAsync_WithExactSourceOverride_UsesStableServiceIndexOnlyWhenRequested(string? requestedChannel)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string serviceIndex = "https://integrations.example/v3/index.json";
+        const string packageSource = "https://packages.example/v3/index.json";
+        const string selectedPackage = "Aspire.Hosting.Redis";
+        var resolver = CreateStableRestorePlanResolver(workspace, serviceIndex);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var plan = await resolver.ResolveAsync(workspace.Path, "test-apphost", StableIdentityVersion, requestedChannel,
+            packageSource, selectedPackage, cancellationToken);
+        using var configuration = await plan.CreatePackageRestoreConfigurationAsync(cancellationToken);
+        var settings = global::NuGet.Configuration.Settings.LoadSettingsGivenConfigPaths(configuration.ConfigPaths);
+
+        Assert.Equal([packageSource], NuGetTestHelper.GetEligiblePackageSources(settings, selectedPackage));
+        var dependencySource = requestedChannel is null ? NuGetOrgSource : serviceIndex;
+        Assert.Equal(new[] { dependencySource, packageSource }.Order(StringComparer.Ordinal),
+            NuGetTestHelper.GetEligiblePackageSources(settings, "Aspire.Hosting"));
     }
 
     [Fact]
@@ -1511,6 +1577,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var settingsClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
 
         PrebuiltAppHostServer CreateServer(string source)
@@ -2396,7 +2463,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var nugetService = new BundleNuGetService(
             NullLogger<BundleNuGetService>.Instance,
             nuGetClient,
-            new TestConfigurationService { SettingsFilePath = Path.Combine(workspace.Path, "global.json") })
+            new TestConfigurationService { SettingsFilePath = Path.Combine(workspace.Path, "global.json") }, new Aspire.Shared.TemporaryStorage())
         {
             SourceIdentityKeyFactory = static () => s_sourceIdentityKey
         };
@@ -2410,9 +2477,23 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
             new TestDotNetSdkInstaller(),
             packagingService ?? MockPackagingServiceFactory.Create(),
             executionContext,
-            new TestProcessExecutionFactory(),
+            new TestChildProcessFactory(),
             new TestEnvironment(),
             NullLogger.Instance);
+    }
+
+    private static IntegrationRestorePlanResolver CreateStableRestorePlanResolver(TemporaryWorkspace workspace, string? serviceIndexOverride)
+    {
+        var executionContext = workspace.CreateExecutionContext(
+            identityChannel: PackageChannelNames.Stable,
+            identityVersion: StableIdentityVersion,
+            nugetServiceIndexOverride: serviceIndexOverride);
+        var packagingService = new PackagingService(
+            executionContext, new FakeNuGetPackageCache(), new TestFeatures(),
+            new ConfigurationBuilder().Build(), NullLogger<PackagingService>.Instance);
+
+        return new IntegrationRestorePlanResolver(
+            packagingService, NuGetTestHelper.CreateService(), executionContext, NullLogger.Instance);
     }
 
     private static PrebuiltAppHostServer CreateServerWithExplicitChannel(
@@ -3164,8 +3245,9 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
 
         var dotNetCliRunner = new TestDotNetCliRunner
         {
-            BuildAsyncCallback = (projectFilePath, _, _, _) =>
+            BuildAsyncCallback = (projectFilePath, _, options, _) =>
             {
+                Assert.True(options.NoAutoResponse);
                 generatedProject = XDocument.Load(projectFilePath.FullName);
                 WriteClosureInputs(
                     projectFilePath.Directory!,
@@ -3225,7 +3307,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string channelSource = "https://pkgs.dev.azure.com/fake/v3/index.json";
         var noRestoreValues = new List<bool>();
-        var processOptions = new List<ProcessInvocationOptions>();
+        var processOptions = new List<DotNetCliOptions>();
         XDocument? generatedProject = null;
         XDocument? generatedPolicyOverlay = null;
         string? nugetConfigDiscoveryDirectory = null;
@@ -3292,6 +3374,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var settingsClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         var nuGetClient = new FakeNuGetClient
         {
@@ -3419,7 +3502,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var credentialMarker = $"credential-marker-{Guid.NewGuid():N}";
         var channelSource = $"https://packages.example.invalid/v3/index.json?opaque={credentialMarker}";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
 
         await File.WriteAllTextAsync(
             Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
@@ -3498,7 +3581,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string credentialBearingSource = "https://user:secret@packages.example.com/v3/index.json";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -3559,7 +3642,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         const string credentialMarker = "credential-marker";
         const string sourceAlias = $"https://user:{credentialMarker}@packages.example.com";
         const string source = "https://packages.example.com/v3/index.json";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -3918,7 +4001,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         const string derivedResource =
             "https://feed.blob.core.windows.net/packages/v3-flatcontainer/package/index.json?sig=secret-sig";
         var buildCalled = false;
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -3981,7 +4064,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string referencedProjectSource = "https://packages.example.com/v3/index.json?token=child-secret";
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
         var dotNetCliRunner = new TestDotNetCliRunner
         {
             BuildAsyncCallback = (projectFilePath, _, options, _) =>
@@ -4258,7 +4341,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
             "packages");
         XDocument? generatedProject = null;
         XDocument? restoreOverlay = null;
-        ProcessInvocationOptions? buildOptions = null;
+        DotNetCliOptions? buildOptions = null;
 
         var closureFiles = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -4588,6 +4671,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var settingsClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         var nuGetClient = new FakeNuGetClient
         {
@@ -5047,6 +5131,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var settingsClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         return new FakeNuGetClient
         {
@@ -5059,6 +5144,7 @@ public class PrebuiltAppHostServerTests(ITestOutputHelper outputHelper)
         var settingsClient = new NuGetClient(
             new TestFeatures(),
             new TestEnvironment(),
+            new Aspire.Shared.TemporaryStorage(),
             NullLogger<NuGetClient>.Instance);
         return new FakeNuGetClient
         {

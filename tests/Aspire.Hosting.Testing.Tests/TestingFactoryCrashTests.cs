@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Aspire.Hosting.Testing.Tests;
 
+[Collection(FactoryTimeoutEnvironmentCollection.Name)]
 // Tests that DistributedApplicationTestingBuilder throws exceptions at the right times when the app crashes.
 public class TestingFactoryCrashTests
 {
@@ -56,6 +57,37 @@ public class TestingFactoryCrashTests
         Assert.NotNull(app);
     }
 
+    [Fact]
+    public async Task OnBuiltExceptionIsReportedByStartAsync()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        await using var factory = new ThrowingOnBuiltFactory(["--crash-after-build"]);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => factory.StartAsync().WaitAsync(cts.Token));
+        Assert.Equal("OnBuilt failed.", exception.Message);
+    }
+
+    [Fact]
+    public async Task SlowOnBuiltCallbackDoesNotConsumeEntryPointTimeout()
+    {
+        const string timeoutEnvironmentVariable = "DOTNET_HOST_FACTORY_RESOLVER_DEFAULT_TIMEOUT_IN_SECONDS";
+        var originalTimeout = Environment.GetEnvironmentVariable(timeoutEnvironmentVariable);
+        Environment.SetEnvironmentVariable(timeoutEnvironmentVariable, "5");
+
+        try
+        {
+            await using var factory = new SlowOnBuiltFactory(["--crash-after-build"]);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => factory.StartAsync());
+
+            Assert.Contains("after-build", exception.Message);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(timeoutEnvironmentVariable, originalTimeout);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -88,4 +120,28 @@ public class TestingFactoryCrashTests
             _built.TrySetResult(buildProbe.IsBuildingOnCurrentThread);
         }
     }
+
+    private sealed class ThrowingOnBuiltFactory(string[] args)
+        : DistributedApplicationFactory(typeof(Projects.TestingAppHost1_AppHost), args)
+    {
+        protected override void OnBuilt(DistributedApplication application)
+        {
+            throw new InvalidOperationException("OnBuilt failed.");
+        }
+    }
+
+    private sealed class SlowOnBuiltFactory(string[] args)
+        : DistributedApplicationFactory(typeof(Projects.TestingAppHost1_AppHost), args)
+    {
+        protected override void OnBuilt(DistributedApplication application)
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(6));
+        }
+    }
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class FactoryTimeoutEnvironmentCollection
+{
+    public const string Name = nameof(FactoryTimeoutEnvironmentCollection);
 }

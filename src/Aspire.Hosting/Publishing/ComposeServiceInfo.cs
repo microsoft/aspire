@@ -29,6 +29,11 @@ public sealed class ComposeServiceInfo
 public sealed class ComposeServicePort
 {
     /// <summary>
+    /// Gets the host address on which the port is published, or <see langword="null"/> if unavailable.
+    /// </summary>
+    public string? HostAddress { get; init; }
+
+    /// <summary>
     /// Gets the port published on the host.
     /// </summary>
     public int? PublishedPort { get; init; }
@@ -37,4 +42,9 @@ public sealed class ComposeServicePort
     /// Gets the target port inside the container.
     /// </summary>
     public int? TargetPort { get; init; }
+
+    /// <summary>
+    /// Gets the transport protocol (for example, <c>tcp</c> or <c>udp</c>), or <see langword="null"/> if unavailable.
+    /// </summary>
+    public string? Protocol { get; init; }
 }

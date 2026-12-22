@@ -170,9 +170,49 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
     }
 
+    [Fact]
+    public async Task DoctorCommand_CustomizedDeprecatedAgentConfig_ReportsManualMigrationWithoutWriting()
+    {
+        var repoRoot = CliE2ETestHelpers.GetRepoRoot();
+        var strategy = CliInstallStrategy.Detect(output.WriteLine);
+        var workspace = TemporaryWorkspace.Create(output);
+        using var terminal = CliE2ETestHelpers.CreateDockerTestTerminal(repoRoot, strategy, output, workspace: workspace);
+        var counter = new SequenceCounter();
+        var auto = new Hex1bTerminalAutomator(terminal, defaultTimeout: TimeSpan.FromSeconds(500));
+        await using var terminalRun = CliE2ETestHelpers.StartRun(terminal, workspace, auto, counter, output, TestContext.Current.CancellationToken);
+        await auto.PrepareDockerEnvironmentAsync(counter, workspace);
+        await auto.InstallAspireCliAsync(strategy, counter);
+
+        var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, ".mcp.json");
+        const string original = """{"mcpServers":{"aspire":{"command":"custom-aspire","args":["mcp","start","--verbose"],"env":{"CUSTOM":"keep"}}}}""";
+        await File.WriteAllTextAsync(configPath, original, TestContext.Current.CancellationToken);
+
+        // Other prerequisites can independently fail; doctor documents both 0 and 1.
+        await auto.RunCommandAsync(
+            "env -u ASPIRE_ANSI_PASS_THRU NO_COLOR=1 aspire doctor --non-interactive --nologo > doctor-custom.txt; result=$?; test \"$result\" -le 1",
+            counter, TimeSpan.FromMinutes(2));
+        await auto.RunCommandAsync(
+            "aspire doctor --format json --non-interactive --nologo > doctor-custom.json; result=$?; test \"$result\" -le 1",
+            counter, TimeSpan.FromMinutes(2));
+
+        var text = await File.ReadAllTextAsync(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "doctor-custom.txt"), TestContext.Current.CancellationToken);
+        Assert.Contains("Manually update", text, StringComparison.Ordinal);
+        Assert.Contains(".mcp.json", text, StringComparison.Ordinal);
+        var json = JsonNode.Parse(await File.ReadAllTextAsync(
+            Path.Combine(workspace.WorkspaceRoot.FullName, "doctor-custom.json"), TestContext.Current.CancellationToken))!;
+        var check = Assert.Single(json["checks"]!.AsArray(), item => item!["name"]!.GetValue<string>() == "agent-config-claude-code");
+        Assert.Equal("warning", check!["status"]!.GetValue<string>());
+        Assert.Equal(
+            "Manually update 'mcp start' to 'agent mcp' in '.mcp.json', preserving your custom command, arguments, and settings",
+            check["fix"]!.GetValue<string>());
+        Assert.Equal(original, await File.ReadAllTextAsync(configPath, TestContext.Current.CancellationToken));
+    }
+
     /// <summary>
     /// Tests that aspire agent init with a .vscode folder shows client, skill, and scope selection
-    /// prompts, and that accepting the defaults registers the remote Aspire plugin.
+    /// prompts, and that accepting the defaults registers the remote Aspire plugin and removes copied
+    /// Aspire skills.
     /// </summary>
     [Fact]
     public async Task AgentInitCommand_DefaultSelection_RegistersRemotePlugin()
@@ -203,11 +243,6 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
         Directory.CreateDirectory(Path.GetDirectoryName(localSkillPath)!);
         const string localSkillContent = "My customized Aspire instructions.";
         await File.WriteAllTextAsync(localSkillPath, localSkillContent);
-        string[] expectedWarnings =
-        [
-            "Local Aspire skill files may override plugin skills",
-            ".agents/skills/aspire/SKILL.md"
-        ];
 
         // Accept agents before choosing independent assets and project scope.
         await auto.TypeAsync("aspire agent init");
@@ -222,27 +257,22 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Which skills and tools do you want to configure?", timeout: TimeSpan.FromSeconds(30));
         await auto.WaitUntilTextAsync("aspire — Agent assets from configured skill sources", timeout: TimeSpan.FromSeconds(30));
-        var skillsScreen = auto.CreateSnapshot().GetScreenText();
-        foreach (var warning in expectedWarnings)
-        {
-            Assert.Contains(warning, skillsScreen);
-            Assert.True(skillsScreen.IndexOf(warning, StringComparison.Ordinal) <
-                skillsScreen.IndexOf("Which skills and tools do you want to configure?", StringComparison.Ordinal));
-        }
         await auto.EnterAsync();
         await auto.WaitUntilAsync(
             s => s.ContainsText("Configure the Aspire MCP server for selected agent environments?"),
             timeout: TimeSpan.FromSeconds(30), description: "MCP server confirmation prompt");
-        var mcpScreen = auto.CreateSnapshot().GetScreenText();
-        foreach (var warning in expectedWarnings)
-        {
-            Assert.Contains(warning, mcpScreen);
-        }
         // MCP configuration is strictly opt-in and defaults to No, so accepting the default
         // here leaves MCP unconfigured.
         await auto.EnterAsync();
         await auto.WaitUntilTextAsync("Where should skills and tools be installed?", timeout: TimeSpan.FromSeconds(30));
         await auto.EnterAsync();
+        // Deleting copied skills is opt-in and the prompt defaults to No, so answer it explicitly.
+        // The [y/N] prompt accepts a single key, so a trailing Enter would reach bash as a blank
+        // command and desync the sequence counter.
+        await auto.WaitUntilTextAsync("Delete this copied skill folder?", timeout: TimeSpan.FromSeconds(30));
+        await auto.WaitAsync(500);
+        await auto.TypeAsync("y");
+        await auto.WaitUntilTextAsync("Deleted 1 copied skill folder", timeout: TimeSpan.FromSeconds(30));
         await auto.WaitUntilTextAsync("configuration complete", timeout: TimeSpan.FromSeconds(30));
         await auto.WaitForSuccessPromptAsync(counter);
 
@@ -252,9 +282,7 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
         await auto.RunCommandAsync(
             """jq -e '.enabledPlugins["aspire@aspire-skills"] == true and .extraKnownMarketplaces["aspire-skills"].source.repo == "microsoft/aspire-skills"' "$ASPIRE_E2E_WORKSPACE/.github/copilot/settings.json" """,
             counter);
-        Assert.Equal(localSkillContent, await File.ReadAllTextAsync(localSkillPath));
-        Assert.Equal([localSkillPath], Directory.GetFiles(
-            Path.Combine(workspace.WorkspaceRoot.FullName, ".agents", "skills"), "*", SearchOption.AllDirectories));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(localSkillPath)));
 
         // Verify MCP was not configured, since it was never selected in the prompt above.
         var vscodeMcpConfigPath = Path.Combine(vscodePath, "mcp.json");
@@ -389,12 +417,23 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
         // selected project so any unintended chained MCP configuration changes this file.
         var mcpConfigPath = Path.Combine(workspace.WorkspaceRoot.FullName, "StarterApp", ".mcp.json");
         const string originalMcpConfig = """{"mcpServers":{"custom":{"command":"custom"}}}""";
+        var agentInstructionsPath = Path.Combine(workspace.WorkspaceRoot.FullName, "StarterApp", "AGENTS.md");
 
         // Explicit client and skill choices leave only the scope prompt.
         await auto.AspireNewAcceptingAgentInitAsync(
             "StarterApp",
             extraArguments: "--agents claude --skills aspire",
-            beforeAcceptingAgentInit: () => File.WriteAllTextAsync(mcpConfigPath, originalMcpConfig));
+            beforeAcceptingAgentInit: async () =>
+            {
+                await File.WriteAllTextAsync(mcpConfigPath, originalMcpConfig);
+
+                // aspire new writes AGENTS.md before it offers agent init. Add the team's own instructions,
+                // which the chained agent init must keep while it adds the skills plugin note to the Aspire
+                // section. The container can own the generated file, so it is replaced, not edited in place.
+                var generated = await File.ReadAllTextAsync(agentInstructionsPath);
+                File.Delete(agentInstructionsPath);
+                await File.WriteAllTextAsync(agentInstructionsPath, generated + "\n## Team rules\nRun `make lint` before committing.\n");
+            });
 
         await auto.WaitUntilTextAsync("Where should skills and tools be installed?", timeout: TimeSpan.FromSeconds(30));
         var scopeScreen = auto.CreateSnapshot().GetScreenText();
@@ -416,6 +455,10 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
             counter);
         Assert.False(Directory.Exists(Path.Combine(
             workspace.WorkspaceRoot.FullName, "StarterApp", ".claude", "skills", "aspireify")));
+
+        // One Aspire section, naming the nested AppHost project and the skills plugin, followed by the
+        // team's instructions unchanged.
+        await Verify(await File.ReadAllTextAsync(agentInstructionsPath), "md");
     }
 
     [Theory]
@@ -495,25 +538,45 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
               "theme": "dark",
               "enabledPlugins": { "team@team": false, "aspire@aspire-skills": true },
               "extraKnownMarketplaces": {
-                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills" } }
+                "aspire-skills": { "source": { "source": "github", "repo": "microsoft/aspire-skills" }, "autoUpdate": true }
               }
             }
             """;
-        // Opt-out suppresses emission, but global setup still registers the CLI hook.
-        var expectedClaudeGlobalSettings = JsonNode.Parse(expectedPluginSettings)!;
-        expectedClaudeGlobalSettings["hooks"] = JsonNode.Parse($$"""
+        // Opt-out suppresses emission, but setup at either scope still registers the user-level CLI hook.
+        var hookExecutable = JsonSerializer.Serialize(executablePath);
+        var expectedHooks = JsonNode.Parse($$"""
             {
               "PostToolUse": [{
-                "matcher": "*",
+                "matcher": "^Skill$",
                 "hooks": [{
                   "type": "command",
-                  "command": {{JsonSerializer.Serialize(executablePath)}},
+                  "command": {{hookExecutable}},
                   "args": ["agent", "telemetry", "--hook"],
                   "timeout": 30
                 }]
+              }, {
+                "matcher": "^(?:aspire-.+|mcp__aspire__.+|mcp_aspire_.+)$",
+                "hooks": [{
+                  "type": "command",
+                  "command": {{hookExecutable}},
+                  "args": ["agent", "telemetry", "--hook"],
+                  "timeout": 30
+                }]
+              }, {
+                "matcher": "^Read$",
+                "hooks": [{
+                  "type": "command",
+                  "command": {{hookExecutable}},
+                  "args": ["agent", "telemetry", "--hook"],
+                  "timeout": 30,
+                  "if": "Read(//**/skills/aspire*/**)"
+                }]
               }]
             }
-            """);
+            """)!;
+        var expectedClaudeGlobalSettings = JsonNode.Parse(expectedPluginSettings)!;
+        expectedClaudeGlobalSettings["hooks"] = expectedHooks.DeepClone();
+        var expectedClaudeUserSettingsAfterProjectSetup = new JsonObject { ["hooks"] = expectedHooks.DeepClone() };
         const string openCodeSettings = """
             {"theme":"dark","mcp":{"custom":{"type":"remote","url":"https://example.test/mcp"}},"skills":{"paths":["./team-skills"],"urls":["https://example.test/skills/"]}}
             """;
@@ -561,6 +624,18 @@ public sealed class AgentCommandTests(ITestOutputHelper output)
             foreach (var (path, bytes) in configured)
             {
                 Assert.Equal(bytes, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+            }
+
+            if (scope == "project")
+            {
+                // Project setup writes the hooks to user-level configuration, which the container creates
+                // owner-only as root, so inspect it in the container and then remove it so the host can
+                // seed the global scope.
+                await auto.RunCommandAsync(
+                    $"jq -e --argjson expected {AspireCliShellCommandHelpers.QuoteBashArg(expectedClaudeUserSettingsAfterProjectSetup.ToJsonString())} " +
+                    """'. == $expected' "$HOME/.claude/settings.json" && test -f "$HOME/.copilot/hooks/aspire-telemetry.json" """,
+                    counter);
+                await auto.RunCommandAsync("""rm -rf "$HOME/.claude" "$HOME/.copilot" """, counter);
             }
         }
     }

@@ -144,13 +144,17 @@ internal class MauiBuildQueueEventSubscriber(
                 logger,
                 @event.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
         }
-        catch (OperationCanceledException) when (resourceCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (resourceCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             // The per-resource CTS was cancelled by CancelResource (user clicked stop).
-            // Re-throw so DCP does not proceed to create/start the executable.
+            // Throw so DCP does not proceed to create/start the executable.
             // The stop command handler sets the final "Exited" state.
             logger.LogInformation("Build cancelled for resource '{ResourceName}'.", resource.Name);
-            throw;
+
+            // Depending on where cancellation was observed (e.g. SemaphoreSlim.WaitAsync with an
+            // already-cancelled token vs. while waiting), the caught exception may be a
+            // TaskCanceledException. Surface a consistent OperationCanceledException for the resource token.
+            throw new OperationCanceledException($"Build cancelled for resource '{resource.Name}'.", ex, resourceCts.Token);
         }
         finally
         {
@@ -177,23 +181,7 @@ internal class MauiBuildQueueEventSubscriber(
                 "Cannot proceed with build — the semaphore would be held indefinitely.");
         }
 
-        // Match DCP's launch configuration so the Run target starts the exact outputs produced
-        // by this serialized build.
-        var args = new List<string> { "build", buildInfo.ProjectPath };
-
-        if (!string.IsNullOrEmpty(buildInfo.TargetFramework))
-        {
-            args.Add("-f");
-            args.Add(buildInfo.TargetFramework);
-        }
-
-        if (!string.IsNullOrEmpty(buildInfo.Configuration))
-        {
-            args.Add("--configuration");
-            args.Add(buildInfo.Configuration);
-        }
-
-        args.AddRange(buildInfo.AdditionalBuildArguments);
+        var args = GetBuildArguments(resource, buildInfo);
 
         var psi = new ProcessStartInfo("dotnet")
         {
@@ -254,6 +242,33 @@ internal class MauiBuildQueueEventSubscriber(
         }
 
         logger.LogInformation("Build succeeded for resource '{ResourceName}'.", resource.Name);
+    }
+
+    internal static IReadOnlyList<string> GetBuildArguments(IResource resource, MauiBuildInfoAnnotation buildInfo)
+    {
+        // Match DCP's launch configuration so the no-build Run target starts the exact outputs
+        // produced by this serialized build.
+        var args = new List<string> { "build", buildInfo.ProjectPath };
+
+        if (!string.IsNullOrEmpty(buildInfo.TargetFramework))
+        {
+            args.Add("-f");
+            args.Add(buildInfo.TargetFramework);
+        }
+
+        if (!string.IsNullOrEmpty(buildInfo.Configuration))
+        {
+            args.Add("--configuration");
+            args.Add(buildInfo.Configuration);
+        }
+
+        args.AddRange(buildInfo.AdditionalBuildArguments);
+        if (MauiPlatformHelper.GetSelectedTargetMsBuildArgument(resource) is { } selectedTargetArgument)
+        {
+            args.Add(selectedTargetArgument);
+        }
+
+        return args;
     }
 
     private static async Task PipeOutputAsync(System.IO.StreamReader reader, ILogger logger, LogLevel level, CancellationToken cancellationToken)

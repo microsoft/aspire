@@ -21,6 +21,58 @@ public class SocketConnectionListenerTests
                 TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(SocketError.OperationAborted, true, true)]
+    [InlineData(SocketError.OperationAborted, false, false)]
+    [InlineData(SocketError.ConnectionReset, true, false)]
+    public async Task AcceptErrorsAreIgnoredOnlyForAbortedShutdown(SocketError error, bool shutdown, bool expectedSuccess)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var cancellation = new CancellationTokenSource();
+        var accepting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingAccept = new TaskCompletionSource<Socket>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = SocketConnectionListener.RunAsync(listener, 1, (_, _) => Task.CompletedTask, cancellation.Token,
+            (_, _) =>
+            {
+                accepting.SetResult();
+                return new ValueTask<Socket>(pendingAccept.Task);
+            });
+
+        await accepting.Task.WaitAsync(timeout.Token);
+        if (shutdown)
+        {
+            await cancellation.CancelAsync();
+        }
+        pendingAccept.SetException(new SocketException((int)error));
+
+        if (expectedSuccess)
+        {
+            await run.WaitAsync(timeout.Token);
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<SocketException>(() => run.WaitAsync(timeout.Token));
+            Assert.Equal(error, exception.SocketErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task SynchronousAcceptAbortDuringShutdownStopsListener()
+    {
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        using var cancellation = new CancellationTokenSource();
+
+        await SocketConnectionListener.RunAsync(listener, 1, (_, _) => Task.CompletedTask, cancellation.Token,
+            (_, _) =>
+            {
+                cancellation.Cancel();
+                throw new SocketException((int)SocketError.OperationAborted);
+            });
+
+        Assert.True(cancellation.IsCancellationRequested);
+    }
+
     [Fact]
     public async Task ConnectionsRunIndependentlyAndShutdownDrainsAllHandlers()
     {
@@ -73,6 +125,28 @@ public class SocketConnectionListenerTests
         await connected.Task.WaitAsync(timeout.Token);
         using var excess = new NativeSocketTestClient(host.EndPoint);
         Assert.Equal(0, await excess.Socket.ReceiveAsync(new byte[1], SocketFlags.None, timeout.Token));
+        Assert.False(host.Completion.IsCompleted);
+    }
+
+    [Fact]
+    public async Task ClientThatObservedCloseCanReconnectAtCapacity()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using var host = new NativeSocketTestHost(async (stream, cancellationToken) =>
+        {
+            await stream.WriteAsync("x"u8.ToArray(), cancellationToken);
+            await stream.ReadExactlyAsync(new byte[1], cancellationToken);
+        }, 1);
+        var buffer = new byte[1];
+        // The handler completes on an I/O continuation, racing the accept loop that receives the reconnect.
+        for (var i = 0; i < 2000; i++)
+        {
+            using var client = new NativeSocketTestClient(host.EndPoint);
+            Assert.True(await client.Socket.ReceiveAsync(buffer, SocketFlags.None, timeout.Token) == 1,
+                $"Connection {i} was rejected after the previous connection's close was observed.");
+            await client.Socket.SendAsync(buffer, SocketFlags.None, timeout.Token);
+            Assert.Equal(0, await client.Socket.ReceiveAsync(buffer, SocketFlags.None, timeout.Token));
+        }
         Assert.False(host.Completion.IsCompleted);
     }
 

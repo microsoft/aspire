@@ -1,7 +1,5 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Text;
 using System.Text.Json.Nodes;
@@ -12,6 +10,7 @@ using Aspire.TestUtilities;
 using Azure.Messaging.EventHubs;
 using Azure.Messaging.EventHubs.Consumer;
 using Azure.Messaging.EventHubs.Producer;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -20,6 +19,18 @@ namespace Aspire.Hosting.Azure.Tests;
 
 public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 {
+    [Fact]
+    public void RunAsEmulatorWaitsForBackingStorage()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var eventHubs = builder.AddAzureEventHubs("eventhubs").RunAsEmulator();
+        var storage = Assert.Single(builder.Resources.OfType<AzureStorageResource>());
+        var wait = Assert.Single(eventHubs.Resource.Annotations.OfType<WaitAnnotation>());
+        Assert.Same(storage, wait.Resource);
+        Assert.Equal(WaitType.WaitUntilHealthy, wait.WaitType);
+        Assert.Empty(storage.Annotations.OfType<WaitAnnotation>());
+    }
+
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task VerifyWaitForOnEventHubsEmulatorBlocksDependentResources()
@@ -56,7 +67,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
 
         await pendingStart;
 
-        await app.StopAsync();
+        await app.StopAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
     }
 
     [Theory]
@@ -73,7 +84,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         var eventHub = eventHubns.AddHub(resourceName, hubName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync(eventHubns.Resource.Name, cts.Token);
 
@@ -93,7 +104,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         }
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var producerClient = host.Services.GetRequiredService<EventHubProducerClient>();
         var consumerClient = host.Services.GetRequiredService<EventHubConsumerClient>();
@@ -125,7 +136,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         var eventHub = eventHubns.AddHub(resourceName, hubName);
 
         using var app = builder.Build();
-        await app.StartAsync();
+        await app.StartAsync().DefaultTimeout(TestConstants.DefaultOrchestratorTestLongTimeout);
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync(eventHubns.Resource.Name, cts.Token);
 
@@ -145,7 +156,7 @@ public class AzureEventHubsExtensionsTests(ITestOutputHelper testOutputHelper)
         }
 
         using var host = hb.Build();
-        await host.StartAsync();
+        await host.StartAsync().DefaultTimeout();
 
         var healthCheckService = host.Services.GetRequiredService<HealthCheckService>();
         var healthCheckReport = await healthCheckService.CheckHealthAsync();

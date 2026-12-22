@@ -4,6 +4,7 @@
 using Microsoft.AspNetCore.InternalTesting;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
@@ -29,6 +30,10 @@ namespace Aspire.Cli.Tests.Interaction;
 
 public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 {
+    private const string UpdateNoticeVersion = "13.2.0-preview [beta]";
+    private const string UpdateNoticeCommand = "aspire update --channel [stable]";
+    private const string UpdateNoticeUrl = "https://aka.ms/aspire/update";
+
     private static readonly DirectoryInfo s_tempRoot = Directory.CreateTempSubdirectory();
     private static readonly DirectoryInfo s_runtimeDirectory = s_tempRoot.CreateSubdirectory("runtimes");
     private static readonly DirectoryInfo s_logsDirectory = s_tempRoot.CreateSubdirectory("logs");
@@ -36,11 +41,11 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     private static CliExecutionContext CreateExecutionContext(bool debugMode = false, LogLevel? consoleLogLevel = null, string? logFilePath = null) =>
         new(new DirectoryInfo("."), new DirectoryInfo("."), new DirectoryInfo("."), s_runtimeDirectory, s_logsDirectory, logFilePath ?? "test.log", identityChannel: "local", debugMode: debugMode, consoleLogLevel: consoleLogLevel);
 
-    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null)
+    private static ConsoleInteractionService CreateInteractionService(IAnsiConsole console, CliExecutionContext? executionContext = null, ICliHostEnvironment? hostEnvironment = null, ILoggerFactory? loggerFactory = null, FileLoggerProvider? fileLoggerProvider = null)
     {
         executionContext ??= CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(console, console, TextReader.Null);
-        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        return new ConsoleInteractionService(consoleEnvironment, executionContext, hostEnvironment ?? TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), loggerFactory ?? NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLoggerProvider ?? FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
     }
 
     [Theory]
@@ -102,7 +107,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             packages.Add(("postgres", new() { Id = "Aspire.Hosting.Postgres", Version = "2.0.0", Source = "https://example.test/other" }, implicitChannel));
         }
 
-        var selected = await new AddCommandPrompter(interaction).PromptForIntegrationAsync(packages, CancellationToken.None);
+        var selected = await new AddCommandPrompter(interaction, CreateExecutionContext()).PromptForIntegrationAsync(packages, CancellationToken.None);
 
         Assert.Equal("Aspire.Hosting.Redis", selected.Package.Id);
         await Verify(output.ToString(), "txt").UseParameters(customSource, multipleSources).ScrubLinesWithReplace(line => line.TrimEnd());
@@ -119,7 +124,6 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var console = CreateSelectionConsole(output, []);
         console.Profile.Width = width;
         var executionContext = CreateExecutionContext();
-        executionContext.TryMarkSourceTrustWarningDisplayed();
         var interaction = CreateInteractionService(console, executionContext);
         interaction.DisplayTemplateSources(
         [
@@ -156,8 +160,8 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         interaction.DisplayTemplateGitFetchNotice(repository, path, reference, mayPromptForAuthentication: true);
 
         var message = Assert.Single(interaction.DisplayedMessages);
-        var content = string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.GitFetchTemplatesFromSource, source);
-        var expected = string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.FetchingSourceWithAuthentication, content);
+        var expected = string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.FetchingSourceWithAuthentication,
+            SharedCommandStrings.GitFetchTemplates, source);
         Assert.Equal($"[blue]{expected.EscapeMarkup()}[/]", message.Message);
         Assert.Equal(KnownEmojis.InboxTray, message.Emoji);
         Assert.Equal(ConsoleOutput.Error, message.ConsoleOverride);
@@ -215,7 +219,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ("redis", new() { Id = "Aspire.Hosting.Redis", Version = "2.0.0", Source = source }, dailyChannel)
         ];
 
-        var selected = await new AddCommandPrompter(interaction).PromptForIntegrationVersionAsync(packages, "daily", CancellationToken.None);
+        var selected = await new AddCommandPrompter(interaction, CreateExecutionContext()).PromptForIntegrationVersionAsync(packages, "daily", CancellationToken.None);
 
         Assert.Same(dailyChannel, selected.Channel);
         Assert.Equal("2.0.0", selected.Package.Version);
@@ -252,7 +256,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var command = new RootCommand();
         command.Options.Add(ConfigSourceService.s_useSourceOption);
 
-        var source = await service.ResolveAndAcquireConfigSourceAsync(command.Parse("--use-config-source false"), CancellationToken.None);
+        var source = await service.ResolveAndAcquireConfigSourceAsync(command.Parse("--use-config-source false"), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None);
 
         Assert.True(Assert.IsType<ConfigSource>(source).OptOut);
         var rendered = output.ToString();
@@ -263,6 +267,31 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
         rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
         await Verify(rendered, "txt").UseParameters(ansi).ScrubLinesWithReplace(line => line.TrimEnd());
+    }
+
+    [Fact]
+    public async Task DisplayMarkupLine_WithoutEmojiExpansion_PreservesStylesAndLinks()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = new StringBuilder();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.Yes,
+            ColorSystem = ColorSystemSupport.Standard,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = 160;
+        console.Profile.Capabilities.Links = true;
+        var interaction = CreateInteractionService(console, workspace.CreateExecutionContext());
+        const string url = "https://example.test/docs";
+
+        interaction.DisplayMarkupLine($"[red]resource[/] [dim]timestamp[/] [link={url}]docs[/] :rocket:", expandEmoji: false);
+
+        var rendered = output.ToString();
+        TerminalLinkAssert.ContainsLink(rendered, url, "docs");
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt");
     }
 
     [Theory]
@@ -290,7 +319,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var command = new RootCommand();
         command.Options.Add(ConfigSourceService.s_useSourceOption);
 
-        var source = await service.ResolveAndAcquireConfigSourceAsync(command.Parse("--use-config-source"), CancellationToken.None);
+        var source = await service.ResolveAndAcquireConfigSourceAsync(command.Parse("--use-config-source"), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None);
 
         Assert.False(Assert.IsType<ConfigSource>(source).OptOut);
         await Verify(output.ToString(), "txt").UseParameters(interactive).ScrubLinesWithReplace(line => line.TrimEnd());
@@ -327,7 +356,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var command = new RootCommand();
         command.Options.Add(ConfigSourceService.s_useSourceOption);
 
-        var source = await service.ResolveAndAcquireConfigSourceAsync(command.Parse("--use-config-source false"), CancellationToken.None);
+        var source = await service.ResolveAndAcquireConfigSourceAsync(command.Parse("--use-config-source false"), ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None);
 
         Assert.True(Assert.IsType<ConfigSource>(source).OptOut);
         await Verify(output.ToString(), "txt").UseParameters(path, reference).ScrubLinesWithReplace(line => line.TrimEnd());
@@ -904,6 +933,59 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(statusText, outputString);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowDynamicStatusAsync_UsesConfiguredOutputStream(bool useStandardError)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var consoleEnvironment = TestHelpers.CreateConsoleEnvironment(stdout, stderr);
+        using var fileLogger = FileLoggerProvider.CreateDisabled("unused.log");
+        var interaction = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateNonInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), fileLogger, TimeProvider.System)
+        {
+            Console = useStandardError ? ConsoleOutput.Error : ConsoleOutput.Standard
+        };
+
+        await interaction.ShowDynamicStatusAsync("Downloading", (report, canRenderStyledStatus) =>
+        {
+            Assert.False(canRenderStyledStatus);
+            report("Downloaded [10 B]");
+            return Task.FromResult(0);
+        }).DefaultTimeout();
+
+        var progress = $"Downloading{Environment.NewLine}Downloaded [10 B]{Environment.NewLine}";
+        Assert.Equal(useStandardError ? string.Empty : progress, stdout.ToString());
+        Assert.Equal(useStandardError ? progress : string.Empty, stderr.ToString());
+    }
+
+    [Theory]
+    [InlineData(ColorSystem.NoColors, "Download 5 MB / 10 MB")]
+    [InlineData(ColorSystem.TrueColor, "Styled [download] progress")]
+    public async Task ShowDynamicStatusAsync_UsesStyledTextOnlyInColorTerminals(ColorSystem colorSystem, string expectedText)
+    {
+        var output = new StringBuilder();
+        var console = CreateSelectionConsole(output);
+        console.Profile.Capabilities.ColorSystem = colorSystem;
+        var interaction = CreateInteractionService(console);
+
+        await interaction.ShowDynamicStatusAsync("Downloading", (report, canRenderStyledStatus) =>
+        {
+            if (canRenderStyledStatus)
+            {
+                report("[#0078d4]Styled [[download]] progress[/]", allowMarkup: true);
+            }
+            else
+            {
+                report("Download 5 MB / 10 MB");
+            }
+            return Task.FromResult(0);
+        }).DefaultTimeout();
+
+        Assert.Contains(expectedText, output.ToString());
+    }
+
     [Fact]
     public async Task ShowDynamicStatusAsync_InDebugMode_DisplaysSubtleMessagesInsteadOfSpinner()
     {
@@ -917,7 +999,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var interactionService = CreateInteractionService(console, CreateExecutionContext(debugMode: true));
 
-        var statusValue = await interactionService.ShowDynamicStatusAsync("Processing request...", updateStatus =>
+        var statusValue = await interactionService.ShowDynamicStatusAsync("Processing request...", (updateStatus, _) =>
         {
             updateStatus("Still processing...");
             return Task.FromResult(GetInStatus(interactionService));
@@ -948,7 +1030,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var interactionService = CreateInteractionService(console, CreateExecutionContext(consoleLogLevel: consoleLogLevel), loggerFactory: loggerFactory);
 
         var asyncStatusValue = await interactionService.ShowStatusAsync("Working...", () => Task.FromResult(GetInStatus(interactionService))).DefaultTimeout();
-        var dynamicStatusValue = await interactionService.ShowDynamicStatusAsync("Working...", updateStatus =>
+        var dynamicStatusValue = await interactionService.ShowDynamicStatusAsync("Working...", (updateStatus, _) =>
         {
             updateStatus("Still working...");
             return Task.FromResult(GetInStatus(interactionService));
@@ -971,6 +1053,26 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var statusValue = await interactionService.ShowStatusAsync("Working...", () => Task.FromResult(GetInStatus(interactionService))).DefaultTimeout();
 
         Assert.Equal(1, statusValue);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShowDynamicStatusAsync_UpdatesWithoutVerticalPadding(bool showElapsedTime)
+    {
+        var output = new StringBuilder();
+        var interactionService = CreateInteractionService(CreateSelectionConsole(output, []));
+
+        var result = await interactionService.ShowDynamicStatusAsync("Working...", (update, _) =>
+        {
+            update("Still working [1]");
+            return Task.FromResult(42);
+        }, showElapsedTime: showElapsedTime).DefaultTimeout();
+
+        Assert.Equal(42, result);
+        var rendered = output.ToString();
+        Assert.Contains("Still working [1]", rendered);
+        Assert.Single(rendered.Split('\n'));
     }
 
     [Fact]
@@ -1011,30 +1113,39 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
     }
 
-    [Fact]
-    public async Task PromptForSelectionAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
+    [Theory]
+    [InlineData(true, InteractionSupport.No, AnsiSupport.Yes)]
+    [InlineData(true, InteractionSupport.Yes, AnsiSupport.No)]
+    [InlineData(false, InteractionSupport.Yes, AnsiSupport.Yes)]
+    public async Task SelectionPrompts_WhenUnavailable_ThrowActionableError(bool allowInput, InteractionSupport interactive, AnsiSupport ansi)
     {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
+        using var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = interactive,
+            Ansi = ansi,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(output),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
+        });
+        console.Profile.Width = int.MaxValue;
+        var interaction = CreateInteractionService(console, hostEnvironment: allowInput
+            ? TestHelpers.CreateInteractiveHostEnvironment()
+            : TestHelpers.CreateNonInteractiveHostEnvironment());
+        string[] choices = ["option1", "option2"];
 
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionAsync("Select an item:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
-    }
-
-    [Fact]
-    public async Task PromptForSelectionsAsync_WhenInteractiveInputNotSupported_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        var interactionService = CreateInteractionService(AnsiConsole.Console, hostEnvironment: TestHelpers.CreateNonInteractiveHostEnvironment());
-        var choices = new[] { "option1", "option2" };
-
-        // Act & Assert
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            interactionService.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: CancellationToken.None));
-        Assert.Contains(InteractionServiceStrings.InteractiveInputNotSupported, exception.Message);
+        Assert.False(interaction.SupportsSelectionPrompts);
+        var singleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionAsync("[bold]Select[/] an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        var multipleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
+            interaction.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("Cannot show the selection prompt: Select an item:\nRerun in an interactive terminal with ANSI support.", singleError.Message.ReplaceLineEndings("\n"));
+        Assert.Equal("Cannot show the selection prompt: Select items:\nRerun in an interactive terminal with ANSI support.", multipleError.Message.ReplaceLineEndings("\n"));
+        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Contains("Cannot show the selection prompt: Select an item:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line),
+            line => Assert.Contains("Cannot show the selection prompt: Select items:", line),
+            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line));
     }
 
     [Fact]
@@ -1154,7 +1265,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var executionContext = CreateExecutionContext(debugMode: true);
         var interactionService = CreateInteractionService(AnsiConsole.Console, executionContext);
 
-        await interactionService.ShowDynamicStatusAsync<int>("Working...", _ => Task.FromResult(0)).DefaultTimeout();
+        await interactionService.ShowDynamicStatusAsync<int>("Working...", (_, _) => Task.FromResult(0)).DefaultTimeout();
 
         Assert.Equal(0, GetInStatus(interactionService));
     }
@@ -1168,6 +1279,40 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         interactionService.ShowStatus("Working...", () => { });
 
         Assert.Equal(0, GetInStatus(interactionService));
+    }
+
+    [Fact]
+    public async Task StatusTextChanged_ReceivesPlainTextForEachStatus()
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+        var statuses = new List<string>();
+        var interactionService = new ConsoleInteractionService(
+            new ConsoleEnvironment(console, console, TextReader.Null),
+            CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance,
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System)
+        {
+            StatusTextChanged = statuses.Add
+        };
+
+        await interactionService.ShowStatusAsync("[bold]Building[/] AppHost...", () => Task.FromResult(0), allowMarkup: true).DefaultTimeout();
+        await interactionService.ShowDynamicStatusAsync("Starting [AppHost]...", (updateStatus, _) =>
+        {
+            updateStatus("Waiting for dashboard...");
+            return Task.FromResult(0);
+        }).DefaultTimeout();
+        interactionService.ShowStatus("Stopping...", () => { });
+
+        Assert.Equal(["Building AppHost...", "Starting [AppHost]...", "Waiting for dashboard...", "Stopping..."], statuses);
     }
 
     private static int GetInStatus(ConsoleInteractionService service)
@@ -1389,6 +1534,78 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Contains("Build failed for [Project Alpha].", output.ToString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DisplayVersionUpdateNotification_RendersStyledNotice(bool includeUpdateCommand)
+    {
+        var rendered = RenderVersionUpdateNotification(CultureInfo.InvariantCulture, includeUpdateCommand, ansi: true);
+
+        TerminalLinkAssert.ContainsLink(rendered, UpdateNoticeUrl, UpdateNoticeUrl);
+        // OSC 8 links include process-specific IDs, e.g. ESC]8;id=123;urlESC\.
+        rendered = Regex.Replace(rendered, @"(?<=\x1b]8;id=)\d+", "link-id");
+        await Verify(rendered, "txt").UseParameters(includeUpdateCommand);
+    }
+
+    [Theory]
+    [InlineData("es-ES", true)]
+    [InlineData("es-ES", false)]
+    [InlineData("pl-PL", true)]
+    [InlineData("pl-PL", false)]
+    [InlineData("de-DE", true)]
+    [InlineData("de-DE", false)]
+    [InlineData("pt-BR", true)]
+    [InlineData("pt-BR", false)]
+    public void DisplayVersionUpdateNotification_LocalizedNotice(string cultureName, bool includeUpdateCommand)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var rendered = RenderVersionUpdateNotification(culture, includeUpdateCommand, ansi: false);
+
+        // Compare with the resources for this culture, including fallback when translations are pending.
+        var expectedLines = new List<string> { "", FormatResource(nameof(InteractionServiceStrings.NewCliVersionAvailable), UpdateNoticeVersion) };
+        if (includeUpdateCommand)
+        {
+            expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.ToUpdateRunCommand), UpdateNoticeCommand));
+        }
+        expectedLines.Add(FormatResource(nameof(InteractionServiceStrings.MoreInfoNewCliVersion), UpdateNoticeUrl));
+        expectedLines.Add("");
+
+        Assert.Equal(string.Join(Environment.NewLine, expectedLines), rendered);
+
+        string FormatResource(string resourceName, string argument) =>
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ResourceManager.GetString(resourceName, culture)!, argument);
+    }
+
+    private static string RenderVersionUpdateNotification(CultureInfo culture, bool includeUpdateCommand, bool ansi)
+    {
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        var console = new ConsoleEnvironment(
+            CliServiceCollectionTestOptions.CreateAnsiConsole(output, ansi),
+            CliServiceCollectionTestOptions.CreateAnsiConsole(errors, ansi),
+            TextReader.Null);
+        console.Error.Profile.Capabilities.Links = ansi;
+        console.Error.Profile.Width = int.MaxValue;
+        var interactionService = new ConsoleInteractionService(console, CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance, new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = culture;
+            interactionService.DisplayVersionUpdateNotification(UpdateNoticeVersion, includeUpdateCommand ? UpdateNoticeCommand : null);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+
+        Assert.Empty(output.ToString());
+        return errors.ToString();
+    }
+
     [Fact]
     public void DisplayVersionUpdateNotification_WithMarkupCharactersInVersion_DoesNotThrow()
     {
@@ -1472,14 +1689,13 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, CreateExecutionContext(), TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
         ConsoleOutput? consoleOverride = useStderr ? ConsoleOutput.Error : null;
 
         interactionService.DisplayCancellationMessage(message, consoleOverride);
 
         var targetConsole = useStderr ? stderrConsole : stdoutConsole;
-        var expectedOutput = Environment.NewLine
-            + ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
+        var expectedOutput = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, targetConsole, replaceEmoji: true)
             + (message ?? InteractionServiceStrings.OperationCancelled)
             + Environment.NewLine;
         Assert.Equal(useStderr ? string.Empty : expectedOutput, stdoutOutput.ToString());
@@ -1506,7 +1722,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         // Console defaults to Standard (stdout), but errors should still go to stderr
         interactionService.DisplayError("Something went wrong");
@@ -1535,12 +1751,52 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         var executionContext = CreateExecutionContext();
         var consoleEnvironment = new ConsoleEnvironment(stdoutConsole, stderrConsole, TextReader.Null);
-        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext());
+        var interactionService = new ConsoleInteractionService(consoleEnvironment, executionContext, TestHelpers.CreateInteractiveHostEnvironment(), new EnvironmentProcessPathProvider(), NullLoggerFactory.Instance, new ConsoleLogBufferContext(), FileLoggerProvider.CreateDisabled("unused.log"), TimeProvider.System);
 
         interactionService.DisplayMessage(KnownEmojis.Information, "Status update");
 
         Assert.Contains("Status update", stdoutOutput.ToString());
         Assert.Empty(stderrOutput.ToString());
+    }
+
+    [Fact]
+    public void DisplayError_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayError("Something went wrong")));
+    }
+
+    [Fact]
+    public void DisplayWarning_RetainsAutomaticLogFile()
+    {
+        Assert.True(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayWarning("Check the configuration")));
+    }
+
+    [Fact]
+    public void DisplayMessage_DoesNotRetainAutomaticLogFile_BasedOnEmoji()
+    {
+        Assert.False(AutomaticLogFileSurvivesCleanExit(interactionService => interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, "Status update")));
+    }
+
+    private bool AutomaticLogFileSurvivesCleanExit(Action<ConsoleInteractionService> display)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var logFilePath = AutomaticLogFiles.GenerateLogFilePath(workspace.Path, TimeProvider.System);
+        var errorWriter = new TestStartupErrorWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+
+        using (var provider = new FileLoggerProvider(logFilePath, logsDirectory: null, errorWriter, isAutomaticLog: true))
+        {
+            display(CreateInteractionService(console, fileLoggerProvider: provider));
+            Program.FinalizeCliLog(provider, discardRequested: true, CancellationToken.None);
+        }
+
+        Assert.Empty(errorWriter.MarkupLines);
+        return File.Exists(logFilePath);
     }
 
     [Fact]
@@ -1582,13 +1838,33 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         var interactionService = CreateInteractionService(console);
 
         var executionContext = CreateExecutionContext();
-        interactionService.DisplaySourceTrustWarning(executionContext);
-        interactionService.DisplaySourceTrustWarning(executionContext);
+        Assert.True(interactionService.DisplaySourceTrustWarning(executionContext));
+        Assert.False(interactionService.DisplaySourceTrustWarning(executionContext));
 
         var expected = enableColor
             ? $"\u001b[91m\U0001F6A8\u001b[0m \u001b[93m{SharedCommandStrings.SourceTrustWarning}\u001b[0m"
             : $"\U0001F6A8 {SharedCommandStrings.SourceTrustWarning}";
         Assert.Equal(expected, output.ToString().TrimEnd());
+    }
+
+    [Fact]
+    public void DisplayTemplateSources_DoesNotRepeatSourceTrustWarning()
+    {
+        var interaction = new TestInteractionService();
+        var executionContext = CreateExecutionContext();
+
+        interaction.DisplaySourceTrustWarning(executionContext);
+        interaction.DisplayTemplateSources(
+            [("first", new TemplateSource(".", "https://example.test/first.git", null))], executionContext);
+        interaction.DisplayTemplateSources(
+            [("second", new TemplateSource(".", "https://example.test/second.git", null))], executionContext);
+        interaction.DisplaySourceTrustWarning(executionContext);
+
+        Assert.Equal(
+            [$"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]",
+                NewCommandStrings.TemplateSourceExplanation, NewCommandStrings.TemplateSourceExplanation],
+            interaction.DisplayedMessages.Select(message => message.Message));
+        Assert.Equal(2, interaction.DisplayedRenderables.Count);
     }
 
     [Fact]
@@ -2007,6 +2283,32 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("de", "j", "n", "J", true, true, "[J/n]", "J")]
+    [InlineData("fr", "o", "n", "y", false, true, "[o/N]", "y")]
+    [InlineData("fr", "o", "x", "N", true, false, "[O/x]", "N")]
+    [InlineData("tr", "i", "h", "İ", false, true, "[i/H]", "İ")]
+    [InlineData("tr", "i", "h", "\r", true, true, "[İ/h]", "İ")]
+    [InlineData("ja", "y", "n", "N", false, false, "[y/N]", "N")]
+    [InlineData("de", "n", "j", "Y", true, true, "[Y/n]", "Y")]
+    [InlineData("de", "j", "J", "n", true, false, "[Y/n]", "n")]
+    [InlineData("de", "ja", "n", "\r", false, false, "[y/N]", "N")]
+    public async Task ConfirmAsync_MatchesDisplayedKeysAndEnglishAliases(string cultureName, string yesKey, string noKey,
+        string input, bool defaultValue, bool expected, string hint, string echo)
+    {
+        var output = new StringBuilder();
+        var key = new ConsoleKeyInfo(input[0], input == "\r" ? ConsoleKey.Enter : default,
+            shift: char.IsUpper(input[0]), alt: false, control: false);
+        var console = new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), [key]);
+        var interactionService = CreateInteractionService(console);
+
+        var result = await interactionService.PromptConfirmWithSingleKeyAsync("Proceed?", yesKey, noKey,
+            CultureInfo.GetCultureInfo(cultureName), defaultValue, CancellationToken.None);
+
+        Assert.Equal(expected, result);
+        Assert.Equal($"Proceed? {hint}: {echo}\n", output.ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
     [InlineData(true, "y")]
     [InlineData(true, "Y")]
     [InlineData(false, "y")]
@@ -2038,6 +2340,101 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
 
         Assert.False(result);
         Assert.EndsWith($"{input}\n", output.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, false, "Enter value: ")]
+    [InlineData(true, false, "Proceed? [Y/n]: ")]
+    [InlineData(false, true, null)]
+    [InlineData(true, true, null)]
+    public async Task InlinePromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(bool confirm, bool cancelBeforePrompt, string? expectedPrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateInteractiveConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            if (confirm)
+            {
+                await interaction.PromptConfirmAsync("Proceed?", cancellationToken: cancellation.Token);
+            }
+            else
+            {
+                await interaction.PromptForStringAsync("Enter value:", cancellationToken: cancellation.Token);
+            }
+        });
+        interaction.DisplayCancellationMessage();
+
+        var prefix = ConsoleHelpers.FormatEmojiPrefix(KnownEmojis.StopSign, console, replaceEmoji: true);
+        var expected = expectedPrompt is null ? "" : expectedPrompt + Environment.NewLine;
+        Assert.Equal(expected + prefix + InteractionServiceStrings.OperationCancelled + Environment.NewLine, output.ToString());
+    }
+
+    [Theory]
+    [InlineData("single", false)]
+    [InlineData("grouped", false)]
+    [InlineData("multiple", false)]
+    [InlineData("single", true)]
+    [InlineData("grouped", true)]
+    [InlineData("multiple", true)]
+    public async Task SelectionPromptCancellation_OnlyTerminatesAnAlreadyDisplayedPrompt(string selectionKind, bool cancelBeforePrompt)
+    {
+        var output = new StringBuilder();
+        var console = CreateSelectionConsole(output);
+        using var cancellation = new CancellationTokenSource();
+        var interaction = CreateInteractionService(new TestAnsiConsoleWithInput(console, token =>
+        {
+            cancellation.Cancel();
+            return Task.FromCanceled<ConsoleKeyInfo?>(token);
+        }));
+
+        interaction.DisplayCancellationMessage();
+        var cancellationLine = output.ToString();
+        output.Clear();
+
+        if (cancelBeforePrompt)
+        {
+            cancellation.Cancel();
+        }
+
+        const string promptText = "Pick from the list:";
+        string[] choices = ["first", "second"];
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => selectionKind switch
+        {
+            "single" => interaction.PromptForSelectionAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            "grouped" => interaction.PromptForSelectionAsync(promptText, choices, c => c,
+                _ => new SelectionChoiceGroup("group", "Choices"), c => c, cancellationToken: cancellation.Token),
+            "multiple" => interaction.PromptForSelectionsAsync(promptText, choices, c => c, cancellationToken: cancellation.Token),
+            _ => throw new ArgumentOutOfRangeException(nameof(selectionKind))
+        });
+        interaction.DisplayCancellationMessage();
+
+        var rendered = output.ToString();
+        if (cancelBeforePrompt)
+        {
+            Assert.Equal(cancellationLine, rendered);
+        }
+        else
+        {
+            Assert.Contains(promptText, rendered, StringComparison.Ordinal);
+            // Ignore ANSI cursor and style sequences (e.g. ESC[?25h) when checking line breaks.
+            const string ansiSequence = @"\x1b\[[0-?]*[ -/]*[@-~]";
+            var lines = Regex.Replace(rendered, ansiSequence, "").Split(Environment.NewLine);
+            Assert.EndsWith(")", lines[^3].TrimEnd(), StringComparison.Ordinal);
+            Assert.Equal(Regex.Replace(cancellationLine, ansiSequence, "").TrimEnd('\r', '\n'), lines[^2]);
+            Assert.Empty(lines[^1]);
+        }
     }
 
     [Fact]
@@ -2688,6 +3085,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     private static IAnsiConsole CreateSelectionConsole(StringBuilder output, IEnumerable<ConsoleKeyInfo> keys)
+        => new TestAnsiConsoleWithInput(CreateSelectionConsole(output), keys);
+
+    private static IAnsiConsole CreateSelectionConsole(StringBuilder output)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
@@ -2699,7 +3099,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         });
         console.Profile.Width = 100;
         console.Profile.Height = 40;
-        return new TestAnsiConsoleWithInput(console, keys);
+        return console;
     }
 
     private static CallbackTemplate CreateSearchableTemplate(string id, string? description) =>
@@ -2709,6 +3109,9 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
         };
 
     private static IAnsiConsole CreateInteractiveConsoleWithInput(StringBuilder output, string input)
+        => new TestAnsiConsoleWithInput(CreateInteractiveConsole(output), new StringReader(input));
+
+    private static IAnsiConsole CreateInteractiveConsole(StringBuilder output)
     {
         var settings = new AnsiConsoleSettings
         {
@@ -2716,9 +3119,10 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             ColorSystem = ColorSystemSupport.NoColors,
             Interactive = InteractionSupport.Yes,
             Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         };
         var console = AnsiConsole.Create(settings);
         console.Profile.Width = int.MaxValue;
-        return new TestAnsiConsoleWithInput(console, new StringReader(input));
+        return console;
     }
 }

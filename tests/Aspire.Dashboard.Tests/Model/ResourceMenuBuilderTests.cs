@@ -82,6 +82,85 @@ public sealed class ResourceMenuBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateTagGroupMenuItems_CombinesCommandsAndOnlyExecutesForEnabledMembers()
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var builder = CreateResourceMenuBuilder(repositoryContext.Repository);
+        var disabled = ModelTestHelpers.CreateResource(resourceName: "disabled", commands: [
+            CreateCommand("Refresh", CommandViewModelState.Disabled),
+            CreateCommand("Unavailable", CommandViewModelState.Disabled)
+        ]);
+        var first = ModelTestHelpers.CreateResource(resourceName: "first", commands: [CreateCommand("Refresh", CommandViewModelState.Enabled)]);
+        var second = ModelTestHelpers.CreateResource(resourceName: "second", commands: [CreateCommand("Refresh", CommandViewModelState.Enabled)]);
+        var hidden = ModelTestHelpers.CreateResource(resourceName: "hidden", commands: [
+            CreateCommand("Refresh", CommandViewModelState.Hidden),
+            CreateCommand("Hidden", CommandViewModelState.Hidden)
+        ]);
+        var busy = ModelTestHelpers.CreateResource(resourceName: "busy", commands: [CreateCommand("Refresh", CommandViewModelState.Enabled)]);
+        var removed = ModelTestHelpers.CreateResource(resourceName: "removed", commands: [CreateCommand("Refresh", CommandViewModelState.Enabled)]);
+        var noCommands = ModelTestHelpers.CreateResource(resourceName: "no-commands");
+        IReadOnlyList<ResourceViewModel> members = [disabled, first, second, hidden, busy, removed, noCommands];
+        var executed = new List<(string ResourceName, CommandViewModel Command)>();
+        var commandsFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var items = builder.CreateTagGroupMenuItems("API", "tag-header", () => members, (resource, _) => resource == busy,
+            (resource, command) =>
+            {
+                executed.Add((resource.Name, command));
+                return commandsFinished.Task;
+            });
+
+        Assert.Collection(items,
+            header => { Assert.True(header.IsHeader); Assert.Equal("API", header.Text); },
+            refresh =>
+            {
+                Assert.Equal("Refresh", refresh.Text);
+                Assert.False(refresh.IsDisabled);
+                Assert.Equal("Localized:ResourceOverviewCountOfTotal:3+7", refresh.Description);
+            },
+            unavailable =>
+            {
+                Assert.Equal("Unavailable", unavailable.Text);
+                Assert.True(unavailable.IsDisabled);
+                Assert.Null(unavailable.Description);
+            });
+
+        var newlyAdded = ModelTestHelpers.CreateResource(resourceName: "new", commands: [CreateCommand("Refresh", CommandViewModelState.Enabled)]);
+        members = [disabled, first, second, hidden, busy, noCommands, newlyAdded];
+        var execution = items[1].OnClick!();
+        try
+        {
+            Assert.Equal([(first.Name, first.Commands[0]), (second.Name, second.Commands[0])], executed);
+            Assert.False(execution.IsCompleted);
+        }
+        finally
+        {
+            commandsFinished.SetResult();
+            await execution;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, CommandViewModelState.Enabled)]
+    [InlineData(false, CommandViewModelState.Disabled)]
+    public async Task CreateTagGroupMenuItems_RechecksAvailabilityOnClick(bool readOnly, CommandViewModelState latestState)
+    {
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var builder = CreateResourceMenuBuilder(repositoryContext.Repository, new TestDashboardClient(isReadOnly: readOnly));
+        var member = ModelTestHelpers.CreateResource(resourceName: "first", commands: [CreateCommand("Refresh", CommandViewModelState.Enabled)]);
+        var items = builder.CreateTagGroupMenuItems("API", "tag-header", () => [member], (_, _) => false,
+            (_, _) => throw new InvalidOperationException("The command should not run."));
+
+        Assert.Equal(readOnly, items[1].IsDisabled);
+        Assert.Null(items[1].Description);
+        member = ModelTestHelpers.CreateResource(resourceName: member.Name, commands: [CreateCommand("Refresh", latestState)]);
+        await items[1].OnClick!();
+    }
+
+    private static CommandViewModel CreateCommand(string name, CommandViewModelState state) =>
+        new(name, state, name, "", "", [], false, "", IconVariant.Regular);
+
+    [Fact]
     public void AddMenuItems_NoTelemetry_NoTelemetryItems()
     {
         // Arrange
@@ -107,8 +186,7 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         // Assert
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
-            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text));
+            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text));
     }
 
     [Fact]
@@ -160,7 +238,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text),
             e => Assert.True(e.IsDivider),
             e => Assert.Equal("Localized:ResourceActionTracesText", e.Text));
     }
@@ -197,7 +274,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             expectedItems.Add("Localized:TerminalTitle");
         }
         expectedItems.Add("Localized:ResourceActionConsoleLogsText");
-        expectedItems.Add("Localized:ViewJson");
         Assert.Equal(expectedItems, menuItems.Select(item => item.Text));
     }
 
@@ -248,7 +324,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text),
             e => Assert.True(e.IsDivider),
             e => Assert.Equal("Localized:ResourceActionStructuredLogsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionTracesText", e.Text),
@@ -286,7 +361,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
             e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text),
             e => Assert.Equal("Localized:ExportEnv", e.Text));
     }
 
@@ -320,8 +394,7 @@ public sealed class ResourceMenuBuilderTests : IDisposable
         // Assert - ExportEnv should NOT be in the menu
         Assert.Collection(menuItems,
             e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
-            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
-            e => Assert.Equal("Localized:ViewJson", e.Text));
+            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text));
     }
 
     [Fact]
@@ -366,8 +439,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e => Assert.Equal("Start", e.Text),
             e => Assert.Equal("Stop", e.Text));
     }
@@ -406,8 +477,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e =>
             {
                 Assert.Equal("Start", e.Text);
@@ -449,8 +518,6 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e =>
             {
                 Assert.Equal("Test Command", e.Text);
@@ -492,13 +559,82 @@ public sealed class ResourceMenuBuilderTests : IDisposable
             showUrls: false);
 
         Assert.Collection(menuItems,
-            e => Assert.Equal("Localized:ViewJson", e.Text),
-            e => Assert.True(e.IsDivider),
             e =>
             {
                 Assert.Equal("Test Command", e.Text);
                 Assert.Null(e.Icon);
             });
+    }
+
+    [Fact]
+    public void AddViewJsonMenuItem_AfterCommandsAndUrls_IsLastAfterDivider()
+    {
+        var command = new CommandViewModel(
+            CommandViewModel.StartCommand,
+            CommandViewModelState.Enabled,
+            "Start",
+            "Start the resource.",
+            confirmationMessage: "",
+            argumentInputs: [],
+            isHighlighted: true,
+            iconName: string.Empty,
+            iconVariant: IconVariant.Regular);
+        var resource = ModelTestHelpers.CreateResource(
+            commands: [command],
+            urls: [new UrlViewModel("http", new Uri("http://localhost:8080"), isInternal: false, isInactive: false, UrlDisplayPropertiesViewModel.Empty)]);
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var resourceMenuBuilder = CreateResourceMenuBuilder(repositoryContext.Repository);
+        var resourceByName = new Dictionary<string, ResourceViewModel>(StringComparer.OrdinalIgnoreCase) { [resource.Name] = resource };
+
+        var menuItems = new List<MenuButtonItem>();
+        resourceMenuBuilder.AddMenuItems(
+            menuItems,
+            resource,
+            resourceByName,
+            EventCallback.Empty,
+            EventCallback<CommandViewModel>.Empty,
+            (_, _) => false,
+            showViewDetails: true,
+            showTerminalItem: true,
+            showConsoleLogsItem: true,
+            showUrls: true);
+        resourceMenuBuilder.AddViewJsonMenuItem(menuItems, resource, resourceByName);
+
+        Assert.Collection(menuItems,
+            e => Assert.Equal("Localized:ActionViewDetailsText", e.Text),
+            e => Assert.Equal("Localized:ResourceActionConsoleLogsText", e.Text),
+            e => Assert.True(e.IsDivider),
+            e => Assert.Equal("Start", e.Text),
+            e => Assert.True(e.IsDivider),
+            e => Assert.Equal("http://localhost:8080", e.Text),
+            e => Assert.True(e.IsDivider),
+            e =>
+            {
+                Assert.Equal("Localized:ViewJson", e.Text);
+                Assert.NotNull(e.Icon);
+                Assert.NotNull(e.OnClick);
+            });
+    }
+
+    [Fact]
+    public void AddViewJsonMenuItem_EmptyOrDividerTerminatedMenu_DoesNotAddDivider()
+    {
+        var resource = ModelTestHelpers.CreateResource();
+        using var repositoryContext = SqliteRepositoryTestHelpers.CreateTemporaryTelemetryRepository();
+        var resourceMenuBuilder = CreateResourceMenuBuilder(repositoryContext.Repository);
+        var resourceByName = new Dictionary<string, ResourceViewModel>(StringComparer.OrdinalIgnoreCase) { [resource.Name] = resource };
+
+        var emptyMenu = new List<MenuButtonItem>();
+        resourceMenuBuilder.AddViewJsonMenuItem(emptyMenu, resource, resourceByName);
+        var dividerTerminatedMenu = new List<MenuButtonItem> { new() { Text = "Existing" }, new() { IsDivider = true } };
+        resourceMenuBuilder.AddViewJsonMenuItem(dividerTerminatedMenu, resource, resourceByName);
+
+        Assert.Collection(emptyMenu,
+            e => Assert.Equal("Localized:ViewJson", e.Text));
+        Assert.Collection(dividerTerminatedMenu,
+            e => Assert.Equal("Existing", e.Text),
+            e => Assert.True(e.IsDivider),
+            e => Assert.Equal("Localized:ViewJson", e.Text));
     }
 
     private sealed class TestNavigationManager : NavigationManager

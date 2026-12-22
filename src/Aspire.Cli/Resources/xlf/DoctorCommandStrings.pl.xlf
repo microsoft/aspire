@@ -28,13 +28,13 @@
         <note />
       </trans-unit>
       <trans-unit id="AspireSkillsFix">
-        <source>Delete these files, then run 'aspire agent init --skills aspire'.</source>
-        <target state="new">Delete these files, then run 'aspire agent init --skills aspire'.</target>
-        <note />
+        <source>Run 'aspire agent init' to configure skill sources and remove these copies.</source>
+        <target state="translated">Uruchom polecenie „ aspire agent init”, aby skonfigurować źródła umiejętności i usunąć te kopie.</target>
+        <note>'aspire agent init' is a command and is not localizable.</note>
       </trans-unit>
-      <trans-unit id="AspireSkillsInspectionFailedMessage">
-        <source>Could not inspect local Aspire skills</source>
-        <target state="new">Could not inspect local Aspire skills</target>
+      <trans-unit id="AspireSkillsMessage">
+        <source>Found static copies of Aspire skills.</source>
+        <target state="translated">Znaleziono statyczne kopie umiejętności w zakresie umiejętności łańcucha narzędzi Aspire.</target>
         <note />
       </trans-unit>
       <trans-unit id="ChannelSuffixFormat">
@@ -51,6 +51,36 @@
         <source>Aspire CLI version {0}</source>
         <target state="translated">Wersja interfejsu wiersza polecenia platformy Aspire {0}</target>
         <note>{0} is the current Aspire CLI version.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmExecutionFailedDetailsFormat">
+        <source>Could not run npm while resolving {0}.</source>
+        <target state="translated">Nie można uruchomić npm podczas rozpoznawania pakietu {0}.</target>
+        <note>{0} is an npm package specifier (e.g., "@microsoft/aspire-cli@latest").</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmExitedDetailsFormat">
+        <source>npm exited with code {0} while resolving {1}.</source>
+        <target state="translated">npm zakończył działanie z kodem {0} podczas rozpoznawania pakietu {1}.</target>
+        <note>{0} is the npm process exit code. {1} is an npm package specifier.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmIncompleteOutputDetailsFormat">
+        <source>npm returned incomplete or oversized output while resolving {0} (limit: {1} characters).</source>
+        <target state="translated">Menedżer npm zwrócił niekompletne lub zbyt duże dane wyjściowe podczas rozpoznawania {0} (limit: {1} znaków).</target>
+        <note>{0} is an npm package specifier. {1} is the maximum number of output characters.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmInvalidVersionDetailsFormat">
+        <source>npm returned an invalid version while resolving {0}; expected one version line but received {1}.</source>
+        <target state="translated">npm zwrócił nieprawidłową wersję podczas rozpoznawania pakietu {0}; oczekiwano jednego wiersza wersji, ale otrzymano {1}.</target>
+        <note>{0} is an npm package specifier. {1} is the number of non-empty output lines.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmNotFoundDetails">
+        <source>npm is not installed or not found in PATH.</source>
+        <target state="translated">npm nie jest zainstalowany lub nie znaleziono go w zmiennej środowiskowej PATH.</target>
+        <note>PATH is the environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="CliVersionNpmTimedOutDetailsFormat">
+        <source>Timed out after {0} seconds while resolving {1} through npm.</source>
+        <target state="translated">Upłynął limit czasu po {0} sekundach podczas rozpoznawania pakietu {1} za pomocą npm.</target>
+        <note>{0} is the timeout in seconds. {1} is an npm package specifier.</note>
       </trans-unit>
       <trans-unit id="CliVersionOutOfDateFixFormat">
         <source>Run '{0}' to update Aspire CLI.</source>
@@ -537,11 +567,6 @@
         <target state="translated">Sprawdzanie środowiska przekroczyło limit czasu po {0} sekundach.</target>
         <note>{0} is the total timeout in seconds.</note>
       </trans-unit>
-      <trans-unit id="FilesHeader">
-        <source>Files:</source>
-        <target state="new">Files:</target>
-        <note />
-      </trans-unit>
       <trans-unit id="HeaderInstallations">
         <source>Aspire CLI Installations</source>
         <target state="translated">Instalacje narzędzia Aspire CLI</target>
@@ -574,6 +599,21 @@ Starszy plik nadal działa — to ostrzeżenie nieblokujące.</target>
         <target state="translated">Wykryto starszy plik .aspire/settings.json w {0}</target>
         <note>{0} is the full path to the legacy settings file.</note>
       </trans-unit>
+      <trans-unit id="LegacyTelemetryHookFixFormat">
+        <source>Run 'aspire agent init --agents {0} --skills none --mcp=false' to update the hook to use the Aspire CLI directly.</source>
+        <target state="translated">Uruchom polecenie „aspire agent init --agents {0} --skills none --mcp=false”, aby zaktualizować hak tak, aby korzystał bezpośrednio z interfejsu wiersza polecenia Aspire.</target>
+        <note>{0} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
+      </trans-unit>
+      <trans-unit id="LegacyTelemetryHookMessageFormat">
+        <source>The {0} telemetry hook is out of date and still runs a legacy script.</source>
+        <target state="translated">Hak telemetryczny {0} jest nieaktualny i nadal uruchamia przestarzały skrypt.</target>
+        <note>{0} is the agent client display name, for example "GitHub Copilot" or "Claude Code".</note>
+      </trans-unit>
+      <trans-unit id="LegacyTelemetryHookSymlinkFixFormat">
+        <source>'{0}' is a symbolic link, which 'aspire agent init' does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run 'aspire agent init --agents {1} --skills none --mcp=false'.</source>
+        <target state="translated">„{0}” jest dowiązaniem symbolicznym, którego polecenie „aspire agent init” nie modyfikuje. Ręcznie zastąp przestarzały hak w wskazywanym przez nie pliku albo zastąp dowiązanie zwykłym plikiem i uruchom polecenie „aspire agent init --agents {1} --skills none --mcp=false”.</target>
+        <note>{0} is the path of the agent settings file. {1} is the non-localizable agent client ID, for example "copilot" or "claude".</note>
+      </trans-unit>
       <trans-unit id="LegacyTypeScriptAppHostMessageFormat">
         <source>Legacy 'apphost.ts' layout detected at {0}</source>
         <target state="translated">Wykryto starszy układ „apphost.ts” w {0}</target>
@@ -586,8 +626,7 @@ Starszy plik nadal działa — to ostrzeżenie nieblokujące.</target>
       </trans-unit>
       <trans-unit id="PendingMigrationFix">
         <source>Run 'aspire update --migrate' to apply the recommended migration.</source>
-        <target state="needs-review-translation">Uruchom polecenie 'aspire update --migrate', aby zastosować zalecaną migrację.
-Obecny układ nadal działa — to ostrzeżenie nieblokujące.</target>
+        <target state="translated">Uruchom polecenie „aspire update --migrate”, aby zastosować zalecaną migrację.</target>
         <note />
       </trans-unit>
       <trans-unit id="SdkCategoryHeader">

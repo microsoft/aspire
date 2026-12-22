@@ -1,5 +1,5 @@
 #pragma warning disable CS0618 // Retain legacy ProjectResource Azure publishing/provisioning contracts with synthetic metadata.
-#pragma warning disable ASPIREAZURE003 // ManagedIdentityRequiredAnnotation is experimental.
+#pragma warning disable ASPIREAZURE006 // ManagedIdentityRequiredAnnotation is experimental.
 
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
@@ -16,6 +16,151 @@ namespace Aspire.Hosting.Azure.Tests;
 
 public class AzureUserAssignedIdentityTests(ITestOutputHelper testOutputHelper)
 {
+    [Fact]
+    public async Task WithFederatedCredential_GeneratesSequentialCredentialsAndPreservesReferences()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("issuer");
+        var subject = builder.AddParameter("subject");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .WithFederatedCredential(
+                "azure-devops",
+                "https://login.microsoftonline.com/tenant/v2.0",
+                "/eid1/c/pub/t/org/sc/connection")
+            .WithFederatedCredential(
+                "github",
+                ReferenceExpression.Create($"{issuer.Resource}"),
+                ReferenceExpression.Create($"repo:{subject.Resource}"),
+                "custom-audience");
+
+        using var app = builder.Build();
+        var (_, bicep) = await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithFederatedCredential_UsesParameterNamesForParameterValues()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("service-connection-issuer");
+        var subject = builder.AddParameter("service-connection-subject", secret: true);
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .WithFederatedCredential("azure-devops", issuer, subject);
+
+        using var app = builder.Build();
+        var (_, bicep) = await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithFederatedCredential_DoesNotReuseExistingParameterNames()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("issuer");
+        var issuerExpression = ReferenceExpression.Create($"{issuer}");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .WithParameter("issuer_value", "unrelated")
+            .WithFederatedCredential("github", issuerExpression, ReferenceExpression.Create($"repo:{issuer}"));
+
+        using var app = builder.Build();
+        await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        Assert.Equal("unrelated", identity.Resource.Parameters["issuer_value"]);
+        Assert.Same(issuerExpression, identity.Resource.Parameters["issuer_value_2"]);
+    }
+
+    [Fact]
+    public async Task WithFederatedCredential_AvoidsIdentifiersUsedByParameters()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("federatedCredential0");
+        var subject = builder.AddParameter("subject");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .WithParameter("federatedCredential1", "unrelated")
+            .WithFederatedCredential("github", issuer, subject)
+            .WithFederatedCredential(
+                "azure-devops",
+                "https://login.microsoftonline.com/tenant/v2.0",
+                "/eid1/c/pub/t/org/sc/connection");
+
+        using var app = builder.Build();
+        var (_, bicep) = await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Theory]
+    [InlineData("issuer-value", "issuer_value_2", "repo_subject_value")]
+    [InlineData("repo-subject-value", "issuer_value", "repo_subject_value_2")]
+    public async Task WithFederatedCredential_DerivedParameterNamesAvoidIdentityIdentifier(string identityName, string expectedIssuerParameter, string expectedSubjectParameter)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("issuer");
+        var subject = builder.AddParameter("subject");
+        var issuerExpression = ReferenceExpression.Create($"{issuer}");
+        var subjectExpression = ReferenceExpression.Create($"repo:{subject}");
+        var identity = builder.AddAzureUserAssignedIdentity(identityName)
+            .WithFederatedCredential("github", issuerExpression, subjectExpression);
+
+        using var app = builder.Build();
+        await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        Assert.Equal(
+            new[] { expectedIssuerParameter, expectedSubjectParameter }.Order(StringComparer.Ordinal),
+            identity.Resource.Parameters.Keys.Order(StringComparer.Ordinal));
+        Assert.Same(issuerExpression, identity.Resource.Parameters[expectedIssuerParameter]);
+        Assert.Same(subjectExpression, identity.Resource.Parameters[expectedSubjectParameter]);
+    }
+
+    [Fact]
+    public async Task WithFederatedCredential_AddsCredentialToExistingIdentity()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var identityName = builder.AddParameter("existing-identity-name");
+        var resourceGroup = builder.AddParameter("existing-identity-rg");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .AsExisting(identityName, resourceGroup)
+            .WithFederatedCredential(
+                "azure-devops",
+                "https://login.microsoftonline.com/tenant/v2.0",
+                "/eid1/c/pub/t/org/sc/connection");
+
+        using var app = builder.Build();
+        var (_, bicep) = await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithFederatedCredentialForPolyglot_AcceptsParameterResources()
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+        var issuer = builder.AddParameter("service-connection-issuer");
+        var subject = builder.AddParameter("service-connection-subject");
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity")
+            .WithFederatedCredentialForPolyglot("azure-devops", issuer.Resource, subject.Resource);
+
+        using var app = builder.Build();
+        await GetManifestWithBicep(identity.Resource, skipPreparer: true);
+
+        Assert.Same(issuer.Resource, identity.Resource.Parameters["service_connection_issuer"]);
+        Assert.Same(subject.Resource, identity.Resource.Parameters["service_connection_subject"]);
+    }
+
+    [Fact]
+    public void WithFederatedCredential_RejectsUnsupportedValueTypes()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var identity = builder.AddAzureUserAssignedIdentity("myidentity");
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            identity.WithFederatedCredentialForPolyglot("credential", 42, "subject"));
+
+        Assert.Equal("issuer", exception.ParamName);
+    }
+
     [Fact]
     public async Task AddAzureUserAssignedIdentity_GeneratesExpectedResourcesAndBicep()
     {

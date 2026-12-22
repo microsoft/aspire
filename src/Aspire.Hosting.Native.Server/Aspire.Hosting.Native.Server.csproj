@@ -26,6 +26,7 @@
     <Compile Include="../Shared/BackchannelConstants.cs" Link="Auxiliary/BackchannelConstants.cs" />
     <Compile Include="../Shared/PathNormalizer.cs" Link="Auxiliary/PathNormalizer.cs" />
     <Compile Include="../Shared/SocketPermissionHelper.cs" Link="Auxiliary/SocketPermissionHelper.cs" />
+    <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
     <Compile Include="../Shared/SocketDirectoryNames.cs" Link="Auxiliary/SocketDirectoryNames.cs" />
     <Compile Include="../Shared/DirectoryHelper.cs" Link="Auxiliary/DirectoryHelper.cs" />
     <Compile Include="../Shared/StringComparers.cs" Link="Auxiliary/StringComparers.cs" />
@@ -37,6 +38,7 @@
     <Compile Include="../Shared/DcpKubeconfigData.cs" Link="Dcp/DcpKubeconfigData.cs" />
     <Compile Include="../Shared/DcpConnectionMaterial.cs" Link="Dcp/DcpConnectionMaterial.cs" />
     <Compile Include="../Shared/DcpEnvironmentVariables.cs" Link="Dcp/DcpEnvironmentVariables.cs" />
+    <Compile Include="../Shared/MsBuildPathEnvironmentVariables.cs" Link="Dcp/MsBuildPathEnvironmentVariables.cs" />
     <Compile Include="../Shared/KnownAspNetCoreConfigNames.cs" Link="Dcp/KnownAspNetCoreConfigNames.cs" />
     <Compile Include="../Shared/KnownConfigNames.cs" Link="Dcp/KnownConfigNames.cs" />
     <Protobuf Include="../Aspire.Hosting/Dashboard/proto/dashboard_service.proto" GrpcServices="Both" Access="Internal" />
@@ -60,9 +62,12 @@
              RemoveProperties="PublishAot;RuntimeIdentifier;SelfContained">
       <Output TaskParameter="TargetOutputs" ItemName="_NativeCodeGenerationPath" />
     </MSBuild>
-    <Exec Command="&quot;$(DotNetTool)&quot; exec &quot;@(_NativeCodeGenerationPath)&quot; &quot;$(NativeGeneratedDirectory)&quot;" />
+    <!-- Design-time builds don't build project references, so run generation only when the built tool is available. -->
+    <Exec Condition="'$(DesignTimeBuild)' != 'true' or Exists('@(_NativeCodeGenerationPath)')"
+          Command="&quot;$(DotNetTool)&quot; exec &quot;@(_NativeCodeGenerationPath)&quot; &quot;$(NativeGeneratedDirectory)&quot;" />
     <ItemGroup>
-      <Compile Include="$(NativeGeneratedDirectory)NativeDispatch.g.cs" />
+      <Compile Include="$(NativeGeneratedDirectory)NativeDispatch.g.cs"
+               Condition="'$(DesignTimeBuild)' != 'true' or Exists('$(NativeGeneratedDirectory)NativeDispatch.g.cs')" />
     </ItemGroup>
   </Target>
 </Project>

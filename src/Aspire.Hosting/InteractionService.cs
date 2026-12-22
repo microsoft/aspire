@@ -282,7 +282,7 @@ internal class InteractionService : IInteractionService
         {
             options ??= NotificationInteractionOptions.CreateDefault();
 
-            var newState = new Interaction(title, message, options, new Interaction.NotificationInteractionInfo(intent: options.Intent ?? MessageIntent.None, linkText: options.LinkText, linkUrl: options.LinkUrl, unresolvedParameterNames: options.UnresolvedParameterNames ?? []), interactionCts.Token);
+            var newState = new Interaction(title, message, options, new Interaction.NotificationInteractionInfo(intent: options.Intent ?? MessageIntent.None, linkText: options.LinkText, linkUrl: options.LinkUrl, relatedResourceNames: options.RelatedResourceNames ?? []), interactionCts.Token);
             AddInteractionUpdate(newState);
 
             using var _ = cancellationToken.Register(OnInteractionCancellation, state: newState);
@@ -531,32 +531,84 @@ internal class InteractionService : IInteractionService
             }
         }
 
-        var result = createResult(interactionState, _serviceProvider, _logger);
-
-        // Run validation for inputs interaction.
-        if (!await RunValidationAsync(interactionState, result, cancellationToken).ConfigureAwait(false))
+        var fileInputLock = (interactionState.InteractionInfo as Interaction.InputsInteractionInfo)?.FileInputLock;
+        if (fileInputLock is not null)
         {
-            // Interaction is not complete if there are validation errors.
-            result = new InteractionCompletionState { Complete = false, State = result.State };
+            await fileInputLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        lock (_onInteractionUpdatedLock)
+        try
         {
-            // Double check interaction is still in collection after awaiting the result creation.
-            if (!_interactionCollection.TryGetValue(interactionId, out interactionState))
+            if (fileInputLock is not null)
             {
-                return;
+                lock (_onInteractionUpdatedLock)
+                {
+                    if (!_interactionCollection.Contains(interactionId))
+                    {
+                        return;
+                    }
+                }
             }
 
-            if (result.Complete)
+            var result = createResult(interactionState, _serviceProvider, _logger);
+
+            // Run validation for inputs interaction.
+            if (!await RunValidationAsync(interactionState, result, cancellationToken).ConfigureAwait(false))
             {
-                CompleteInteractionCore(interactionState, result);
+                // Interaction is not complete if there are validation errors.
+                result = new InteractionCompletionState { Complete = false, State = result.State };
             }
-            else
+
+            lock (_onInteractionUpdatedLock)
             {
-                // Broadcast the updated interaction when validation failed or input state changed.
-                OnInteractionUpdated?.Invoke(interactionState);
+                // Double check interaction is still in collection after awaiting the result creation.
+                if (!_interactionCollection.TryGetValue(interactionId, out interactionState))
+                {
+                    return;
+                }
+
+                if (result.Complete)
+                {
+                    CompleteInteractionCore(interactionState, result);
+                }
+                else
+                {
+                    // Broadcast the updated interaction when validation failed or input state changed.
+                    OnInteractionUpdated?.Invoke(interactionState);
+                }
             }
+        }
+        finally
+        {
+            fileInputLock?.Release();
+        }
+    }
+
+    /// <summary>
+    /// Clears the selected input's uploads after any active submission finishes with them.
+    /// </summary>
+    internal async Task ClearInputFilesAsync(int interactionId, string inputName, CancellationToken cancellationToken)
+    {
+        SemaphoreSlim fileInputLock;
+        lock (_onInteractionUpdatedLock)
+        {
+            if (!_interactionCollection.TryGetValue(interactionId, out var interaction) ||
+                interaction.InteractionInfo is not Interaction.InputsInteractionInfo { FileInputLock: { } inputLock })
+            {
+                throw new InvalidOperationException($"Interaction '{interactionId}' is not accepting file uploads.");
+            }
+
+            fileInputLock = inputLock;
+        }
+
+        await fileInputLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _fileUploadStore.ClearInputFiles(interactionId, inputName);
+        }
+        finally
+        {
+            fileInputLock.Release();
         }
     }
 
@@ -800,18 +852,18 @@ internal class Interaction
 
     internal sealed class NotificationInteractionInfo : InteractionInfoBase
     {
-        public NotificationInteractionInfo(MessageIntent intent, string? linkText, string? linkUrl, IReadOnlyList<string> unresolvedParameterNames)
+        public NotificationInteractionInfo(MessageIntent intent, string? linkText, string? linkUrl, IReadOnlyList<string> relatedResourceNames)
         {
             Intent = intent;
             LinkText = linkText;
             LinkUrl = linkUrl;
-            UnresolvedParameterNames = unresolvedParameterNames;
+            RelatedResourceNames = relatedResourceNames;
         }
 
         public MessageIntent Intent { get; }
         public string? LinkText { get; }
         public string? LinkUrl { get; }
-        public IReadOnlyList<string> UnresolvedParameterNames { get; }
+        public IReadOnlyList<string> RelatedResourceNames { get; }
     }
 
     internal sealed class InputsInteractionInfo : InteractionInfoBase
@@ -819,9 +871,12 @@ internal class Interaction
         public InputsInteractionInfo(InteractionInputCollection inputs)
         {
             Inputs = inputs;
+            FileInputLock = inputs.Any(input => input.InputType == InputType.File) ? new SemaphoreSlim(1, 1) : null;
         }
 
         public InteractionInputCollection Inputs { get; }
+        // A submission must keep its files alive from ID resolution through validation and result completion.
+        public SemaphoreSlim? FileInputLock { get; }
     }
 
     internal sealed class ProgressInteractionInfo : InteractionInfoBase

@@ -1,6 +1,9 @@
 import * as assert from 'assert';
+import { X509Certificate } from 'crypto';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
+import * as http from 'http';
+import https = require('https');
 import * as os from 'os';
 import * as path from 'path';
 import * as sinon from 'sinon';
@@ -17,17 +20,22 @@ import type { ResourceDebugger } from '../debugger/resourceDebugContracts';
 import { csharpExtensionMissingForBlazorDebugging } from '../loc/strings';
 import { AppHostLaunchService } from '../services/AppHostLaunchService';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
-import { executeE2eControlCommand, isBrowserDebugSessionType } from '../testing/e2eStateFileBridge';
+import { cloneAppHostState } from '../extensionState';
+import { captureDebugAdapterOutput, executeE2eControlCommand, isBrowserDebugSessionType, withResourceTraffic } from '../testing/e2eStateFileBridge';
+import { DashboardLoginTokenStreamRedactor } from '../testing/dashboardLoginTokenRedaction';
 import { pipelineInteractionCapability } from '../types/configInfo';
 import { AspireExtensionE2EControlCommand } from '../types/extensionApi';
 import { AspireTerminalProvider } from '../utils/AspireTerminalProvider';
 import * as cliPathModule from '../utils/cliPath';
 import * as configInfoProvider from '../utils/configInfoProvider';
 import { workspaceFolderCliPathTarget } from '../utils/cliPathVariables';
+import { extensionLogOutputChannel } from '../utils/logging';
+import { createSelfSignedCertAsync } from '../utils/security';
 import * as workspaceModule from '../utils/workspace';
 import { AspireAppHostTreeProvider } from '../views/AspireAppHostTreeProvider';
 import { EndpointUrlItem, ResourceItem } from '../views/treeItems/resourceItems';
 
+import { withScopedFakeTimers } from './helpers/scopedFakeTimers';
 import { createMockExtension, createWorkspaceFolder, removeDirectorySafely } from './testHelpers';
 
 function createLaunchService(): AppHostLaunchService {
@@ -59,8 +67,7 @@ suite('E2E state file bridge', () => {
     });
 
     for (const debugType of ['coreclr', 'go'] as const) {
-        test(`waits for ${debugType} breakpoint removal and target progress before detaching`, async () => {
-            const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+        test(`waits for ${debugType} breakpoint removal and target progress before detaching`, () => withScopedFakeTimers(async clock => {
             const sourcePath = path.join(runRoot, 'source.txt');
             const appHostPath = path.join(runRoot, 'AppHost.csproj');
             fs.writeFileSync(sourcePath, 'breakpoint source');
@@ -96,6 +103,7 @@ suite('E2E state file bridge', () => {
                 }, 10);
             });
             sandbox.stub(vscode.debug, 'addBreakpoints');
+            const executeCommand = sandbox.stub(vscode.commands, 'executeCommand').resolves(undefined);
             const session = createDebugSession('attach-proof', debugType, 'Attached worker', { request: 'attach' });
             let continueAccepted = false;
             let targetResponded = false;
@@ -114,6 +122,10 @@ suite('E2E state file bridge', () => {
                 assert.strictEqual(stopped, session);
                 assert.strictEqual(removeBreakpoints.called, true);
                 assert.strictEqual(targetResponded, true, 'An accepted continue request is not proof of target progress.');
+                assert.deepStrictEqual(
+                    executeCommand.getCalls().map(call => call.args),
+                    [['workbench.view.extension.aspire-panel']],
+                    'The Aspire view must be shown before detaching.');
                 detached = true;
                 terminateListener?.(session);
             });
@@ -183,8 +195,127 @@ suite('E2E state file bridge', () => {
             assert.strictEqual(proof.sessionTerminated, true);
             assert.strictEqual(stopDebugging.callCount, 1);
             assert.strictEqual(customRequest.withArgs('continue').callCount, 1);
+        }));
+    }
+
+    test('validates HTTPS breakpoint traffic with the default trust store when no development certificate is exported', async () => {
+        delete process.env.ASPIRE_EXTENSION_E2E_DEV_CERT_PATH;
+        const request = new EventEmitter() as http.ClientRequest;
+        const response = new EventEmitter() as http.IncomingMessage;
+        response.statusCode = 200;
+        response.resume = () => {
+            queueMicrotask(() => response.emit('end'));
+            return response;
+        };
+        const get = sandbox.stub(https, 'get').callsFake((_url, _options, callback) => {
+            assert.ok(callback);
+            callback(response);
+            return request;
+        });
+        const fetch = sandbox.stub(globalThis, 'fetch');
+        const originalGlobalTls = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+
+        const hit = await withResourceTraffic('https://localhost:5001/base/proof', 'functions', async () => 'breakpoint');
+
+        assert.strictEqual(hit, 'breakpoint');
+        sinon.assert.calledOnce(get);
+        assert.strictEqual(get.firstCall.args[0], 'https://localhost:5001/base/proof');
+        const options = get.firstCall.args[1] as https.RequestOptions;
+        assert.strictEqual(options.ca, undefined);
+        assert.strictEqual(options.rejectUnauthorized, undefined);
+        assert.ok(options.signal instanceof AbortSignal);
+        sinon.assert.notCalled(fetch);
+        assert.strictEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, originalGlobalTls);
+    });
+
+    for (const presentsExportedCertificate of [true, false]) {
+        test(`pins HTTPS breakpoint traffic to the exported development certificate and ${presentsExportedCertificate ? 'accepts it' : 'rejects another certificate'}`, async () => {
+            const certificate = (await createSelfSignedCertAsync()).cert;
+            const certificatePath = path.join(runRoot, 'aspnetcore-dev-cert.pem');
+            fs.writeFileSync(certificatePath, certificate);
+            process.env.ASPIRE_EXTENSION_E2E_DEV_CERT_PATH = certificatePath;
+            const presentedFingerprint = presentsExportedCertificate ? new X509Certificate(certificate).fingerprint256 : 'AA:BB:CC';
+            const request = new EventEmitter() as http.ClientRequest;
+            const response = new EventEmitter() as http.IncomingMessage;
+            response.statusCode = 200;
+            (response as { socket: unknown }).socket = { getPeerCertificate: () => ({ fingerprint256: presentedFingerprint }) };
+            const resume = sinon.spy(() => {
+                queueMicrotask(() => response.emit('end'));
+                return response;
+            });
+            const destroy = sinon.spy(() => response);
+            response.resume = resume;
+            response.destroy = destroy;
+            const get = sandbox.stub(https, 'get').callsFake((_url, _options, callback) => {
+                assert.ok(callback);
+                callback(response);
+                return request;
+            });
+            const fetch = sandbox.stub(globalThis, 'fetch');
+            const log = sandbox.spy(extensionLogOutputChannel, 'info');
+            const originalGlobalTls = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+
+            const hit = await withResourceTraffic('https://localhost:5001/base/proof', 'functions', async () => 'breakpoint');
+
+            assert.strictEqual(hit, 'breakpoint');
+            sinon.assert.calledOnce(get);
+            assert.strictEqual(get.firstCall.args[0], 'https://localhost:5001/base/proof');
+            const options = get.firstCall.args[1] as https.RequestOptions;
+            assert.strictEqual(options.ca, undefined);
+            assert.strictEqual(options.rejectUnauthorized, false);
+            assert.ok(options.signal instanceof AbortSignal);
+            assert.strictEqual(resume.called, presentsExportedCertificate);
+            assert.strictEqual(destroy.called, !presentsExportedCertificate);
+            assert.strictEqual(
+                log.calledWith(`Resource debug E2E traffic attempt for resource 'functions' failed: ERR_E2E_UNEXPECTED_CERTIFICATE.`),
+                !presentsExportedCertificate);
+            sinon.assert.notCalled(fetch);
+            assert.strictEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, originalGlobalTls);
         });
     }
+
+    test('keeps ordinary HTTP breakpoint traffic on fetch', async () => {
+        const fetch = sandbox.stub(globalThis, 'fetch').resolves(new Response('proof'));
+        const get = sandbox.stub(https, 'get');
+
+        const hit = await withResourceTraffic('http://localhost:5000/proof', 'functions', async () => 'breakpoint');
+
+        assert.strictEqual(hit, 'breakpoint');
+        sinon.assert.calledOnce(fetch);
+        assert.strictEqual(fetch.firstCall.args[0], 'http://localhost:5000/proof');
+        sinon.assert.notCalled(get);
+    });
+
+    test('captures the Functions launch contract without copying build-only metadata into E2E state', () => {
+        const snapshot = cloneAppHostState({
+            appHostPath: '/workspace/AppHost/AppHost.csproj',
+            appHostPid: 123,
+            cliPid: 124,
+            dashboardUrl: null,
+            resources: [{
+                name: 'functions',
+                displayName: 'functions',
+                resourceType: 'Executable',
+                state: 'Running',
+                stateStyle: null,
+                healthStatus: null,
+                healthReports: null,
+                exitCode: null,
+                dashboardUrl: null,
+                urls: [],
+                commands: null,
+                properties: {
+                    'project.path': '/workspace/Functions/Functions.csproj',
+                    'resource.launchConfigurationType': 'azure-functions-with-external-build.v1',
+                    build_environment: '{"SECRET":"private-build-value"}',
+                },
+            }],
+        }, false);
+
+        assert.strictEqual(snapshot.resources?.[0].launchConfigurationType, 'azure-functions-with-external-build.v1');
+        assert.strictEqual(snapshot.resources?.[0].projectPath, '/workspace/Functions/Functions.csproj');
+        assert.strictEqual(JSON.stringify(snapshot).includes('private-build-value'), false);
+    });
 
     for (const route of [
         { invocation: 'vscode.lm.invokeTool', direct: false, canceled: false },
@@ -529,8 +660,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(isBrowserDebugSessionType('coreclr'), false);
     });
 
-    test('waits for the browser command to be enabled before starting the managed proof', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('waits for the browser command to be enabled before starting the managed proof', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox);
         harness.setBrowserCommandState('Disabled');
         const pending = dispatchControlCommand(
@@ -542,10 +672,9 @@ suite('E2E state file bridge', () => {
         await clock.tickAsync(500);
         await pending;
         assert.deepStrictEqual(harness.executedResourceCommands, ['debug-in-browser', 'stop-browser-debug']);
-    });
+    }));
 
-    test('reports an unavailable browser command instead of waiting for a nonexistent session', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('reports an unavailable browser command instead of waiting for a nonexistent session', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox);
         harness.setBrowserCommandState('Disabled');
         const pending = captureError(() => dispatchControlCommand(
@@ -554,7 +683,7 @@ suite('E2E state file bridge', () => {
 
         assert.match((await pending).message, /enabled 'debug-in-browser' command/);
         assert.deepStrictEqual(harness.executedResourceCommands, []);
-    });
+    }));
 
     test('isolates consecutive Blazor proofs from a profile lock left by the previous browser', async () => {
         const profiles: string[] = [];
@@ -805,26 +934,58 @@ suite('E2E state file bridge', () => {
         });
     }
 
-    test('accepts target disconnection during Page.close only after all proof sessions terminate', async () => {
+    // js-debug v1.117.0's CDP proxy forwards Page.close with sendOrDie. When the page session ends
+    // first, it replies with this error and keeps the client socket open.
+    const targetClosedReply = '{"id":1,"error":{"code":0,"message":"Connection is closed"}}';
+
+    for (const disconnection of ['socket close', 'target-closed reply'] as const) {
+        test(`accepts target disconnection (${disconnection}) during Page.close only after all proof sessions terminate`, async () => {
+            const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
+            harness.cdpSocket.send.callsFake(() => {
+                harness.terminateAllSessions();
+                if (disconnection === 'socket close') {
+                    harness.cdpSocket.readyState = WebSocket.CLOSED;
+                    harness.cdpSocket.emit('close');
+                }
+                else {
+                    harness.cdpSocket.emit('message', Buffer.from(targetClosedReply));
+                }
+            });
+
+            const proof = await dispatchControlCommand(
+                harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider) as Record<string, any>;
+
+            assert.strictEqual(proof.commandStateAfterStop.state, 'Enabled');
+            assert.strictEqual(harness.stopDebugging.called, false);
+            assert.strictEqual(harness.cdpSocket.terminate.called, disconnection === 'target-closed reply');
+            assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
+        });
+    }
+
+    test('rejects a target-closed Page.close reply while a proof session remains active', async () => {
+        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
         const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
         harness.cdpSocket.send.callsFake(() => {
-            harness.terminateAllSessions();
-            harness.cdpSocket.readyState = WebSocket.CLOSED;
-            harness.cdpSocket.emit('close');
+            harness.terminateSession('root');
+            harness.terminateSession('browser');
+            harness.setBrowserCommandState('Enabled');
+            harness.cdpSocket.emit('message', Buffer.from(targetClosedReply));
         });
 
-        const proof = await dispatchControlCommand(
-            harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider) as Record<string, any>;
+        const failure = captureError(() => dispatchControlCommand(
+            harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider));
+        await clock.tickAsync(1100);
+        const error = await failure;
+        const diagnostics = JSON.parse(error.message.split('\nDiagnostics:\n')[1]);
 
-        assert.strictEqual(proof.commandStateAfterStop.state, 'Enabled');
-        assert.strictEqual(harness.stopDebugging.called, false);
-        assert.strictEqual(harness.cdpSocket.terminate.called, false);
+        assert.match(error.message, /'debug-in-browser' to be enabled after natural browser close/);
+        assert.deepStrictEqual(diagnostics.activeSessionIds, ['managed']);
+        assert.strictEqual(harness.stopDebugging.callCount, 1);
         assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
     });
 
     for (const remainingSession of ['root', 'browser', 'managed']) {
-        test(`rejects acknowledged natural close while the ${remainingSession} session remains active`, async () => {
-            const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+        test(`rejects acknowledged natural close while the ${remainingSession} session remains active`, () => withScopedFakeTimers(async clock => {
             const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
             harness.cdpSocket.send.callsFake(() => {
                 for (const sessionId of ['root', 'browser', 'managed']) {
@@ -851,11 +1012,10 @@ suite('E2E state file bridge', () => {
             assert.strictEqual(harness.stopDebugging.firstCall.args[0]?.id, remainingSession);
             assert.strictEqual(harness.cdpSocket.terminate.calledOnce, true);
             assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
-        });
+        }));
     }
 
-    test('requires command reset even after every proof session terminates naturally', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('requires command reset even after every proof session terminates naturally', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
         harness.cdpSocket.send.callsFake(() => {
             harness.terminateAllSessions();
@@ -873,7 +1033,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(diagnostics.commandStateAfterClose.state, 'Disabled');
         assert.strictEqual(harness.stopDebugging.called, false);
         assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
-    });
+    }));
 
     for (const failureKind of ['cdp', 'transport', 'send', 'malformed'] as const) {
         test(`cleans up natural-close transport and sessions after a ${failureKind} failure`, async () => {
@@ -926,8 +1086,7 @@ suite('E2E state file bridge', () => {
     });
 
     for (const phase of ['connection', 'response'] as const) {
-        test(`bounds the natural-close ${phase} and releases its socket on timeout`, async () => {
-            const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+        test(`bounds the natural-close ${phase} and releases its socket on timeout`, () => withScopedFakeTimers(async clock => {
             const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
             if (phase === 'connection') {
                 harness.createCdpSocket.callsFake(() => harness.cdpSocket as unknown as WebSocket);
@@ -950,11 +1109,42 @@ suite('E2E state file bridge', () => {
             assert.deepStrictEqual(harness.cdpSocket.eventNames(), []);
             assert.strictEqual(harness.stopDebugging.callCount, 3);
             assert.strictEqual(clock.countTimers(), 0);
-        });
+        }));
     }
 
-    test('bounds the CDP proxy request without opening a socket after its deadline', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('does not count extension host timers scheduled while the natural-close connection times out', async () => {
+        // Bridge-level repro of the original flake in the natural-close connection test above; the helper's
+        // own isolation guarantees are covered in scopedFakeTimers.test.ts. The extension host runs other
+        // callbacks while clock.tickAsync() yields. On Windows CI one of them scheduled a timer that was
+        // still pending when the wait ended, and countTimers() reported it as the proof's own leaked timer.
+        // Model that with a host timer due after the ticked window.
+        let hostTimer: NodeJS.Timeout | undefined;
+        const hostCallbackRan = new Promise<void>(resolve => setImmediate(() => {
+            hostTimer = setTimeout(() => undefined, 5000);
+            resolve();
+        }));
+        try {
+            await withScopedFakeTimers(async clock => {
+                const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
+                harness.createCdpSocket.callsFake(() => harness.cdpSocket as unknown as WebSocket);
+
+                const failure = captureError(() => dispatchControlCommand(
+                    harness.command, harness.repository, harness.launchService, harness.provider, harness.terminalProvider));
+                await clock.tickAsync(1100);
+                const error = await failure;
+                await hostCallbackRan;
+
+                assert.match(error.message, /waiting for browser CDP connection/);
+                assert.strictEqual(harness.cdpSocket.terminate.calledOnce, true);
+                assert.strictEqual(clock.countTimers(), 0);
+            });
+        }
+        finally {
+            clearTimeout(hostTimer);
+        }
+    });
+
+    test('bounds the CDP proxy request without opening a socket after its deadline', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox, { closeMode: 'natural' });
         let resolveProxy!: (proxy: { host: string; port: number; path: string }) => void;
         harness.executeCommand.withArgs('extension.js-debug.requestCDPProxy', 'browser').returns(
@@ -971,7 +1161,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(harness.createCdpSocket.called, false);
         assert.strictEqual(harness.stopDebugging.callCount, 3);
         assert.strictEqual(clock.countTimers(), 0);
-    });
+    }));
 
     for (const proxy of [undefined, { host: '127.0.0.1', port: 9222 }, { host: '127.0.0.1', port: '9222', path: '/proxy' }]) {
         test(`rejects an incomplete CDP proxy endpoint ${JSON.stringify(proxy)}`, async () => {
@@ -1085,8 +1275,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(harness.stopDebugging.callCount, 3);
     });
 
-    test('finishes failed proof cleanup when an adapter never acknowledges stop', async () => {
-        const clock = sandbox.useFakeTimers({ shouldClearNativeTimers: true });
+    test('finishes failed proof cleanup when an adapter never acknowledges stop', () => withScopedFakeTimers(async clock => {
         const harness = createBlazorProofHarness(sandbox, { breakpointResponseSuccess: false });
         harness.stopDebugging.callsFake(() => new Promise<void>(() => undefined));
         let failure: Error | undefined;
@@ -1106,7 +1295,7 @@ suite('E2E state file bridge', () => {
         assert.strictEqual(harness.terminateListenerDispose.calledOnce, true);
         assert.strictEqual(harness.trackerDispose.calledOnce, true);
         await completion;
-    });
+    }));
 
     test('requires a breakpoint stopped event with a stack frame at the requested source and line', async () => {
         const harness = createBlazorProofHarness(sandbox, { stackSourcePath: '/repo/client/Pages/Other.razor' });
@@ -1127,19 +1316,26 @@ suite('E2E state file bridge', () => {
     for (const sessionKind of ['AppHost', 'child'] as const) {
         test(`fails the AppHost/resource proof immediately when the ${sessionKind} session terminates`, async () => {
             const harness = createAppHostAndResourceProofHarness(sandbox, runRoot);
+            const compileError = "Program.cs(2,15): error CS0103: The name 'DistributedApplication' does not exist in the current context";
             try {
                 harness.launch.callsFake(async () => {
                     const session = sessionKind === 'AppHost' ? harness.appHostSession : harness.childSession;
                     harness.startSession(session).onDidSendMessage?.({
                         type: 'event', event: 'output',
-                        body: { output: "Program.cs(2,15): error CS0103: The name 'DistributedApplication' does not exist in the current context" },
+                        body: { output: compileError },
                     });
                     harness.terminateSession(session);
                 });
                 const error = await captureError(harness.run);
                 assert.match(error.message, /terminated while waiting for breakpoint/);
-                assert.match(error.message, /CS0103/);
                 assert.match(error.message, /"terminatedSessions"/);
+                const diagnosticsMarker = '\nDiagnostics:\n';
+                const diagnostics = JSON.parse(error.message.slice(error.message.indexOf(diagnosticsMarker) + diagnosticsMarker.length)) as { outputEvents: { output: string }[] };
+                assert.deepStrictEqual(
+                    diagnostics.outputEvents.map(event => event.output),
+                    // The Aspire (AppHost) session's own output is captured, tagged by source and redacted, in
+                    // debugConsoleOutputs rather than in proof diagnostics.
+                    sessionKind === 'AppHost' ? [] : [compileError]);
                 harness.assertCleanedUp();
             }
             finally {
@@ -1215,6 +1411,37 @@ suite('E2E state file bridge', () => {
         finally {
             harness.provider.dispose();
         }
+    });
+});
+
+suite('E2E proof debug adapter output capture', () => {
+    test('redacts each debug session and category as a separate stream and skips the Aspire session', () => {
+        const redactor = new DashboardLoginTokenStreamRedactor();
+        const coreclr = { id: 'coreclr-1', type: 'coreclr' };
+
+        assert.deepStrictEqual(
+            [
+                captureDebugAdapterOutput(coreclr, { category: 'stdout', output: 'Login to the dashboard at https://localhost:17410/login?t=' }, redactor),
+                captureDebugAdapterOutput(coreclr, { category: 'console', output: 'Loaded module\n' }, redactor),
+                captureDebugAdapterOutput({ id: 'aspire-1', type: 'aspire' }, { category: 'stdout', output: 'Dashboard: https://localhost:17410/login?t=0123456789abcdef\n' }, redactor),
+                captureDebugAdapterOutput(coreclr, { category: 'stdout', output: '0123456789abcdef\n' }, redactor),
+            ],
+            [
+                { sessionId: 'coreclr-1', sessionType: 'coreclr', output: 'Login to the dashboard at https://localhost:17410/login?t=' },
+                { sessionId: 'coreclr-1', sessionType: 'coreclr', output: 'Loaded module\n' },
+                undefined,
+                { sessionId: 'coreclr-1', sessionType: 'coreclr', output: '<redacted>\n' },
+            ]);
+    });
+
+    test('trims captured output only after redacting it', () => {
+        assert.deepStrictEqual(
+            captureDebugAdapterOutput(
+                { id: 'coreclr-1', type: 'coreclr' },
+                { output: 'Login to the dashboard at https://localhost:17410/login?t=0123456789abcdef\n' },
+                new DashboardLoginTokenStreamRedactor(),
+                16),
+            { sessionId: 'coreclr-1', sessionType: 'coreclr', output: 'in?t=<redacted>\n' });
     });
 });
 

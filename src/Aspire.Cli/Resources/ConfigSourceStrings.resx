@@ -102,6 +102,10 @@
     <value>No configuration source is available. Set {0} to a Git repository address.</value>
     <comment>{0} is the environment variable name.</comment>
   </data>
+  <data name="FeatureDisabled" xml:space="preserve">
+    <value>Configuration sources are disabled. Set features.configSourceEnabled to true where it is configured, then retry.</value>
+    <comment>Do not translate "features.configSourceEnabled" or "true".</comment>
+  </data>
   <data name="ConfigurationFile" xml:space="preserve">
     <value>Configuration file</value>
   </data>
@@ -114,9 +118,20 @@
   <data name="ReadmeLink" xml:space="preserve">
     <value>Read more about this configuration source</value>
   </data>
+  <data name="AccessHelp" xml:space="preserve">
+    <value>For help accessing this configuration source, see {0}.</value>
+    <comment>{0} is a hyperlink to the configuration source README.</comment>
+  </data>
   <data name="InvalidReadmeUrl" xml:space="preserve">
     <value>{0} must be a nonempty absolute HTTP or HTTPS URL without control characters.</value>
     <comment>{0} is the environment variable name.</comment>
+  </data>
+  <data name="Candidate" xml:space="preserve">
+    <value>Configuration source: {0}
+Configuration file: {1}
+Configuration ref: {2}
+Source origin: {3}</value>
+    <comment>{0} is the Git repository address, {1} is the repository-relative configuration file path, {2} is the branch name, commit SHA, or default-branch label, and {3} is the source origin (an environment variable name or Microsoft employee default).</comment>
   </data>
   <data name="DefaultBranch" xml:space="preserve">
     <value>default branch</value>
@@ -124,11 +139,20 @@
   <data name="EmployeeOrigin" xml:space="preserve">
     <value>Microsoft employee default</value>
   </data>
-  <data name="UseSourcePrompt" xml:space="preserve">
-    <value>Use configuration from this source?</value>
+  <data name="NewUseSourcePrompt" xml:space="preserve">
+    <value>Create app using configuration from this source?</value>
+  </data>
+  <data name="InitUseSourcePrompt" xml:space="preserve">
+    <value>Initialize Aspire using configuration from this source?</value>
+  </data>
+  <data name="UpdateUseSourcePrompt" xml:space="preserve">
+    <value>Update app to use configuration from this source?</value>
+  </data>
+  <data name="TemplateSourceListUseSourcePrompt" xml:space="preserve">
+    <value>Include template sources from this configuration source?</value>
   </data>
   <data name="ConsentRequired" xml:space="preserve">
-    <value>A configuration source is available. Specify --use-config-source to accept it or --use-config-source false to use standard Aspire configuration in non-interactive mode.</value>
+    <value>A configuration source is available, but confirmation can't be requested in non-interactive mode. Specify --use-config-source to use it, or --use-config-source false to use the standard Aspire configuration.</value>
     <comment>Do not translate "--use-config-source" or "false".</comment>
   </data>
   <data name="NoBinding" xml:space="preserve">
@@ -144,6 +168,12 @@
   <data name="UpdateAvailable" xml:space="preserve">
     <value>A new version of the configuration source is available. Run `aspire update --config-source` to apply it.</value>
     <comment>Do not translate "aspire update --config-source".</comment>
+  </data>
+  <data name="Updated" xml:space="preserve">
+    <value>Configuration updated to the latest version from its source.</value>
+  </data>
+  <data name="AlreadyUpToDate" xml:space="preserve">
+    <value>Configuration is already up to date with its source.</value>
   </data>
   <data name="AppliedVersionMissing" xml:space="preserve">
     <value>A saved configuration source has no recorded applied version. Run `aspire update --config-source` to save its allowed settings and establish the applied version.</value>
@@ -163,7 +193,44 @@
     <value>The saved configuration source changed while fetching. No source settings were applied. Retry using the saved source binding.</value>
   </data>
   <data name="IncompatibleOptions" xml:space="preserve">
-    <value>--config-source cannot be combined with --self, --migrate, --channel, --quality, or --nuget-config-dir.</value>
+    <value>--config-source cannot be combined with --self, --migrate, --dry-run, --channel, --quality, or --nuget-config-dir.</value>
     <comment>Do not translate the command-line option names.</comment>
+  </data>
+  <data name="DoctorAvailable" xml:space="preserve">
+    <value>A configuration source is available on this machine.</value>
+  </data>
+  <data name="DoctorUnavailable" xml:space="preserve">
+    <value>No configuration source is available on this machine.</value>
+  </data>
+  <data name="DoctorCandidateFailed" xml:space="preserve">
+    <value>The machine configuration source could not be resolved.</value>
+  </data>
+  <data name="DoctorBound" xml:space="preserve">
+    <value>AppHost uses a saved configuration source.</value>
+  </data>
+  <data name="DoctorOptOut" xml:space="preserve">
+    <value>AppHost has explicitly opted out of configuration sources.</value>
+  </data>
+  <data name="DoctorUnbound" xml:space="preserve">
+    <value>A configuration source is available, but this AppHost has not selected a configuration source.</value>
+  </data>
+  <data name="DoctorAdoptFix" xml:space="preserve">
+    <value>Run 'aspire update' to choose whether this AppHost should use the available configuration source.</value>
+    <comment>Do not translate "aspire update".</comment>
+  </data>
+  <data name="DoctorBindingDetails" xml:space="preserve">
+    <value>Configuration source: {0}
+Configuration file: {1}
+Configuration ref: {2}
+Applied version: {3}</value>
+    <comment>{0} is the Git repository address, {1} is the repository-relative configuration path, {2} is the selected ref or default-branch label, and {3} is the version last applied.</comment>
+  </data>
+  <data name="DoctorProjectDetails" xml:space="preserve">
+    <value>AppHost: {0}
+Settings file: {1}</value>
+    <comment>{0} is the AppHost file path and {1} is its settings file path.</comment>
+  </data>
+  <data name="DoctorProjectFailed" xml:space="preserve">
+    <value>The AppHost configuration source could not be inspected.</value>
   </data>
 </root>

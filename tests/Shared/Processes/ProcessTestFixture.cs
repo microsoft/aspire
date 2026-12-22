@@ -50,13 +50,13 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         }
 
         var targetFramework = $"net{RuntimeMajor}.0";
-        // MTP's entry point cannot re-enter guardian mode without launching another test run.
+        // MTP's entry point cannot re-enter supervisor mode without launching another test run.
         // Compile the production primitives into a minimal executable for this test runtime.
         string[] sources =
         [
             "IChildProcess.cs", "ChildProcess.cs", "ChildProcessOptions.cs", "ProcessScope.cs",
             "ProcessSupervisor.cs", "ProcessSupervisorLogger.cs", "ProcessSupervisor.Windows.cs", "ParentProcessLivenessMonitor.cs",
-            "ProcessStartTimeHelper.cs", "ProcessSignaler.cs", "KnownConfigNames.cs"
+            "ProcessStartTimeHelper.cs", "ProcessSignaler.cs", "KnownConfigNames.cs", "TemporaryStorage.cs"
         ];
         var sourcePaths = sources.Select(source => Path.Combine(repository.FullName, "src", "Shared", source)).Concat(
         [
@@ -115,7 +115,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
     {
         var startInfo = ProcessSupervisor.CreateStartInfo(command, completionPath, terminationTimeout);
         // Keep the production command handoff and owner identity, replacing only MTP's
-        // executable/argv with the standalone guardian entry point.
+        // executable/argv with the standalone supervisor entry point.
         startInfo.FileName = "dotnet";
         startInfo.ArgumentList.Clear();
         startInfo.ArgumentList.Add(_assemblyPath);
@@ -230,6 +230,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         using System.Globalization;
         using System.IO.Pipes;
         using System.Runtime.InteropServices;
+        using System.Text;
         using System.Text.Json;
         using Aspire.Shared;
         using Microsoft.AspNetCore.InternalTesting;
@@ -265,6 +266,15 @@ public sealed class ProcessTestFixture : IAsyncLifetime
             await writer.WriteLineAsync(FormattableString.Invariant($"{pid}:{startTime}"));
         }
 
+        // Raw standard output. Console streams silently ignore a broken pipe, which would hide
+        // whether the parent still holds the read end.
+        Stream OpenStandardOutput() => new FileStream(
+            new Microsoft.Win32.SafeHandles.SafeFileHandle(OperatingSystem.IsWindows() ? GetStdHandle(-11) : 1, ownsHandle: false),
+            FileAccess.Write, bufferSize: 0);
+
+        [DllImport("kernel32.dll")]
+        static extern nint GetStdHandle(int nStdHandle);
+
         void Block()
         {
             // Deliberately block user code; cleanup must not depend on its event loop or a timer.
@@ -277,6 +287,76 @@ public sealed class ProcessTestFixture : IAsyncLifetime
             case "argv":
                 Console.WriteLine(JsonSerializer.Serialize(args[1..]));
                 break;
+            case "echo":
+                // Copy stdin to stdout byte for byte, then write stderr that line framing would alter.
+                using (var input = Console.OpenStandardInput())
+                using (var output = Console.OpenStandardOutput())
+                {
+                    await input.CopyToAsync(output);
+                }
+                using (var error = Console.OpenStandardError())
+                {
+                    error.Write("\0err\r\n\rtail"u8);
+                }
+                break;
+            case "hold-pipe":
+                // Leave a descendant holding the inherited stdout after this root exits.
+                using (Process.Start(Command("pipe-holder", args[1])))
+                {
+                }
+                await NotifyReady(args[1], "target", Environment.ProcessId);
+                break;
+            case "pipe-holder":
+                await NotifyReady(args[1], "worker", Environment.ProcessId);
+                using (var output = OpenStandardOutput())
+                {
+                    output.Write("holder:ready\n"u8);
+                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.InOut, PipeOptions.Asynchronous);
+                    await request.ConnectAsync(30_000);
+                    using var reader = new StreamReader(request);
+                    if (await reader.ReadLineAsync() != "write")
+                    {
+                        throw new InvalidOperationException("Expected a write request.");
+                    }
+                    string result;
+                    try
+                    {
+                        output.Write("late\n"u8);
+                        result = "written";
+                    }
+                    catch (IOException)
+                    {
+                        result = "broken";
+                    }
+                    // Report back over the control pipe. A result file polled by the test can still be
+                    // opened by another process on Windows, which fails the test's read with a sharing violation.
+                    request.Write(Encoding.UTF8.GetBytes($"{result}\n"));
+                    request.Flush();
+                }
+                break;
+            case "hold-stdin":
+                // Leave a descendant holding the inherited stdin after this root exits without reading.
+                using (Process.Start(Command("stdin-holder", args[1])))
+                {
+                }
+                await NotifyReady(args[1], "target", Environment.ProcessId);
+                Environment.ExitCode = int.Parse(args[2], CultureInfo.InvariantCulture);
+                break;
+            case "stdin-holder":
+                await NotifyReady(args[1], "worker", Environment.ProcessId);
+                Block();
+                break;
+            case "exit":
+                // Exit without reading stdin.
+                Environment.ExitCode = int.Parse(args[1], CultureInfo.InvariantCulture);
+                break;
+            case "utf8":
+                // Raw UTF-8 for "é", independent of this process's console encoding.
+                using (var output = Console.OpenStandardOutput())
+                {
+                    output.Write("\u00e9\n"u8);
+                }
+                break;
             case "output":
                 Console.WriteLine($"runtime:{Environment.Version.Major}");
                 Console.WriteLine($"stdin:{(await Console.In.ReadToEndAsync()).Length}");
@@ -288,7 +368,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 Environment.ExitCode = int.Parse(args[1], CultureInfo.InvariantCulture);
                 break;
             case "wait":
-                await NotifyReady(args[1], "runtime", Environment.ProcessId);
+                await NotifyReady(args[1], "target", Environment.ProcessId);
                 Block();
                 break;
             case "worker":
@@ -329,7 +409,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                     await started.WaitForConnectionAsync().DefaultTimeout();
                     using var reader = new StreamReader(started);
                     await reader.ReadLineAsync().DefaultTimeout();
-                    await NotifyReady(args[1], "runtime", Environment.ProcessId);
+                    await NotifyReady(args[1], "target", Environment.ProcessId);
                     if (args[0] == "tree-exit")
                     {
                         Environment.ExitCode = int.Parse(args[2], CultureInfo.InvariantCulture);
@@ -346,13 +426,13 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 }
                 break;
             case "owner":
-                await using (var guardian = new ChildProcess(
+                await using (var supervisor = new ChildProcess(
                     Command("tree", args[1]),
-                    NullLogger.Instance, new ChildProcessOptions { Lifetime = ChildProcessLifetime.OwnedTree }, OperatingSystem.IsWindows()))
+                    NullLogger.Instance, new ChildProcessOptions { Lifetime = ChildProcessLifetime.OwnedTree, TemporaryStorage = new TemporaryStorage() }, OperatingSystem.IsWindows()))
                 {
-                    await guardian.StartAsync(CancellationToken.None);
-                    await using var scope = new ProcessScope(guardian, NullLogger.Instance, "test owner");
-                    await NotifyReady(args[1], "guardian", scope.ProcessId);
+                    await supervisor.StartAsync(CancellationToken.None);
+                    await using var scope = new ProcessScope(supervisor, NullLogger.Instance, "test owner");
+                    await NotifyReady(args[1], "supervisor", scope.ProcessId);
                     Block();
                 }
                 break;
@@ -365,31 +445,34 @@ public sealed class ProcessTestFixture : IAsyncLifetime
 internal sealed class ProcessTestReadiness : IDisposable
 {
     internal string Name { get; } = $"asp-p-{Guid.NewGuid():N}"[..18];
-    private readonly NamedPipeServerStream _runtime;
+    private readonly NamedPipeServerStream _target;
     private readonly NamedPipeServerStream _worker;
-    private readonly NamedPipeServerStream _guardian;
+    private readonly NamedPipeServerStream _supervisor;
 
     internal ProcessTestReadiness()
     {
-        _runtime = CreatePipe("runtime");
+        _target = CreatePipe("target");
         _worker = CreatePipe("worker");
-        _guardian = CreatePipe("guardian");
+        _supervisor = CreatePipe("supervisor");
     }
 
-    internal Task<ProcessTestIdentity> ReadRuntimeAsync() => ReadIdentityAsync(_runtime);
+    internal Task<ProcessTestIdentity> ReadTargetAsync() => ReadIdentityAsync(_target, TestConstants.LongTimeoutTimeSpan);
 
-    internal Task<ProcessTestIdentity> ReadGuardianAsync() => ReadIdentityAsync(_guardian);
+    internal Task<ProcessTestIdentity> ReadSupervisorAsync() => ReadIdentityAsync(_supervisor, TestConstants.LongTimeoutTimeSpan);
 
-    internal Task<ProcessTestIdentity[]> ReadTreeAsync() => Task.WhenAll(ReadIdentityAsync(_runtime), ReadIdentityAsync(_worker));
+    internal Task<ProcessTestIdentity[]> ReadTreeAsync() => ReadTreeAsync(TestConstants.LongTimeoutTimeSpan);
+
+    internal Task<ProcessTestIdentity[]> ReadTreeAsync(TimeSpan readinessTimeout) =>
+        Task.WhenAll(ReadIdentityAsync(_target, readinessTimeout), ReadIdentityAsync(_worker, readinessTimeout));
 
     private NamedPipeServerStream CreatePipe(string role) =>
         new($"{Name}-{role}", PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-    private static async Task<ProcessTestIdentity> ReadIdentityAsync(NamedPipeServerStream pipe)
+    private static async Task<ProcessTestIdentity> ReadIdentityAsync(NamedPipeServerStream pipe, TimeSpan readinessTimeout)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        timeout.CancelAfter(readinessTimeout);
         await pipe.WaitForConnectionAsync(timeout.Token);
         using var reader = new StreamReader(pipe, leaveOpen: true);
         // Each connection sends "PID:stable-start-time\n", e.g. "12345:1760000000000\n".
@@ -409,9 +492,9 @@ internal sealed class ProcessTestReadiness : IDisposable
 
     public void Dispose()
     {
-        _runtime.Dispose();
+        _target.Dispose();
         _worker.Dispose();
-        _guardian.Dispose();
+        _supervisor.Dispose();
     }
 }
 

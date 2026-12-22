@@ -42,8 +42,9 @@ public static class KnownLaunchConfigurationTypes
     /// The .NET project launch configuration type.
     /// </summary>
     /// <remarks>
-    /// This type is reserved for resources that carry <see cref="IProjectMetadata"/>. Aspire hands the
-    /// project path and launch profile to the IDE, which owns building and launching the project.
+    /// This type is reserved for resources that carry <see cref="IProjectMetadata"/>. Aspire hands the project
+    /// path and launch profile to the IDE. The type indicates that the IDE can launch the resource; it does not
+    /// guarantee whether the IDE builds the project before launch.
     /// </remarks>
     public const string Project = "project";
 
@@ -52,7 +53,10 @@ public static class KnownLaunchConfigurationTypes
     /// </summary>
     /// <remarks>
     /// IDEs advertise this capability only when they honor the build environment, working directory, and build
-    /// suppression values carried by <see cref="ProjectLaunchConfiguration"/>.
+    /// suppression values carried by <see cref="ProjectLaunchConfiguration"/>. IDEs that also advertise the
+    /// <c>build-environment-suppress.v1</c> capability suppress the variables listed in
+    /// <see cref="ProjectLaunchConfiguration.BuildEnvironmentSuppress"/> in their own environment before evaluating the
+    /// build output.
     /// </remarks>
     public const string ProjectWithExternalBuild = "project-with-external-build.v1";
 
@@ -111,9 +115,10 @@ public class ExecutableLaunchConfiguration(string type)
 /// The launch configuration used for .NET projects and file-based C# apps.
 /// </summary>
 /// <remarks>
-/// By default, the IDE builds and launches the project itself. When <see cref="SuppressBuild"/> is
-/// <see langword="true"/>, the IDE launches output produced by an external or coordinated build.
-/// The resource must carry <see cref="IProjectMetadata"/>.
+/// The IDE launches the resource described by <see cref="IProjectMetadata"/>. When <see cref="SuppressBuild"/> is
+/// <see langword="true"/>, the IDE launches output produced by an external or coordinated build. When it is
+/// <see langword="false"/>, Aspire does not ask the IDE to suppress its normal build behavior, but Aspire may still
+/// prebuild the project before sending the launch request.
 /// </remarks>
 [Experimental("ASPIREEXTENSION001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class ProjectLaunchConfiguration() : ExecutableLaunchConfiguration(KnownLaunchConfigurationTypes.Project)
@@ -158,6 +163,22 @@ public sealed class ProjectLaunchConfiguration() : ExecutableLaunchConfiguration
     [JsonPropertyName("build_environment")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? BuildEnvironment { get; set; }
+
+    /// <summary>
+    /// Gets or sets the names of inherited environment variables that IDE launchers suppress before they evaluate or
+    /// rebuild the externally produced output.
+    /// </summary>
+    /// <remarks>
+    /// IDEs that advertise the <c>build-environment-suppress.v1</c> capability suppress these variables in their own
+    /// environment before evaluating build properties such as <c>TargetPath</c>, and then apply
+    /// <see cref="BuildEnvironment"/>, so they load the same SDK targets as the external build. Aspire runs that build
+    /// without these variables only outside IDE sessions or when the IDE advertises the capability; in other IDE
+    /// sessions the build inherits them, and launchers that don't advertise the capability ignore this list.
+    /// <see langword="null"/> means nothing is suppressed, and launchers keep the environment they inherited.
+    /// </remarks>
+    [JsonPropertyName("build_environment_suppress")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? BuildEnvironmentSuppress { get; set; }
 
     /// <summary>
     /// Gets or sets the working directory used by the externally produced build.

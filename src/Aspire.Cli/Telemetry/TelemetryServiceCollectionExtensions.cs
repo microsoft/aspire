@@ -1,9 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Aspire.Cli.DotNet;
 using Aspire.Shared.Telemetry;
+using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Telemetry;
@@ -28,14 +29,14 @@ internal static class TelemetryServiceCollectionExtensions
         services.AddSingleton<IInternalMicrosoftDetector>(sp =>
         {
             var context = sp.GetRequiredService<CliExecutionContext>();
-            var processFactory = sp.GetRequiredService<IProcessExecutionFactory>();
+            var processFactory = sp.GetRequiredService<IChildProcessFactory>();
             return new InternalMicrosoftDetector(context.HomeDirectory, context.WorkingDirectory, context.CacheDirectory,
                 sp.GetRequiredService<IEnvironment>(), sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<ILogger<InternalMicrosoftDetector>>(),
-                (startInfo, stdout, stderr) => processFactory.CreateExecution(startInfo,
-                    new ProcessInvocationOptions
+                (startInfo, stdout, stderr) => processFactory.Create(startInfo,
+                    new ChildProcessOptions
                     {
-                        SuppressLogging = true,
+                        Logger = NullLogger.Instance,
                         StandardOutputCallback = stdout,
                         StandardErrorCallback = stderr
                     }),

@@ -89,6 +89,11 @@ void main() throws Exception {
     accessRule.setDirection(NetworkSecurityPerimeterAccessRuleDirection.INBOUND);
     accessRule.setAddressPrefixes(java.util.List.of("203.0.113.0/24"));
     perimeter.withAccessRule(accessRule);
+    var serviceTagRule = new AzureNspAccessRule();
+    serviceTagRule.setName("allow-azure-monitor");
+    serviceTagRule.setDirection(NetworkSecurityPerimeterAccessRuleDirection.INBOUND);
+    serviceTagRule.setServiceTags(java.util.List.of(AzureServiceTags.AzureMonitor));
+    perimeter.withAccessRule(serviceTagRule);
 
     builder.build().run();
 }
