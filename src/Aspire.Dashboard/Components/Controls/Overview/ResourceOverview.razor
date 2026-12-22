@@ -277,14 +277,8 @@
             </span>
             <h2 id="overview-properties-title">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewPropertiesTitle)]</h2>
             <OverviewCardCount Shown="@Math.Min(properties.Count, _propertiesExpanded ? properties.Count : DetailsPreviewCount)" Total="@properties.Count" />
+            @* The eye sits above the rows' show/hide column and the last action above their Copy column. *@
             <div class="overview-card-actions">
-                @if (HasNonCoreProperties)
-                {
-                    @CardActionButton(
-                        _showAllProperties ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesFilterToggleShowSpecOnly)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesFilterToggleShowAll)],
-                        _showAllProperties ? new Icons.Regular.Size16.DocumentHeader() : new Icons.Regular.Size16.DocumentOnePage(),
-                        ToggleShowAllProperties)
-                }
                 @if (HasSensitiveProperties)
                 {
                     @CardActionButton(
@@ -292,24 +286,40 @@
                         _propertiesMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
                         TogglePropertiesMasked)
                 }
+                @if (HasNonCoreProperties)
+                {
+                    @CardActionButton(
+                        _showAllProperties ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesFilterToggleShowSpecOnly)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesFilterToggleShowAll)],
+                        _showAllProperties ? new Icons.Regular.Size16.DocumentHeader() : new Icons.Regular.Size16.DocumentOnePage(),
+                        ToggleShowAllProperties)
+                }
+                else if (HasSensitiveProperties)
+                {
+                    <span class="overview-card-action-spacer" aria-hidden="true"></span>
+                }
             </div>
+            @if (OverviewPropertyList<DisplayedResourcePropertyViewModel>.CanScroll(GetUnfilteredPropertyCount(), DetailsPreviewCount))
+            {
+                @* Reserves the same scrollbar gutter as the list below, so header actions stay aligned with the row actions. *@
+                <span class="overview-property-list-gutter" aria-hidden="true"></span>
+            }
         </div>
-        @if (properties.Count == 0)
-        {
-            <div class="overview-empty">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoProperties)]</div>
-        }
-        else
-        {
-            <PropertyGrid TItem="DisplayedResourcePropertyViewModel"
-                          Items="@(_propertiesExpanded ? properties : properties.Take(DetailsPreviewCount))"
-                          IsValueMaskedChanged="@OnPropertyMaskedChanged"
-                          GridTemplateColumns="1fr 2fr"
-                          GenerateHeader="DataGridGeneratedHeaderType.None"
-                          RowSize="DataGridRowSize.Small"
-                          ValueComponents="@_propertyValueComponents"
-                          Class="overview-property-grid" />
-            <OverviewShowMoreButton Total="@properties.Count" PreviewCount="DetailsPreviewCount" Expanded="@_propertiesExpanded" OnClick="@TogglePropertiesExpanded" />
-        }
+        <OverviewPropertyList TItem="DisplayedResourcePropertyViewModel"
+                              AllItems="@_properties"
+                              Items="@properties"
+                              UnfilteredCount="@GetUnfilteredPropertyCount()"
+                              PreviewCount="DetailsPreviewCount"
+                              @bind-Filter="_propertiesFilter"
+                              FilterLabel="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewFilterProperties)]"
+                              EmptyText="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoProperties)]"
+                              NoMatchesText="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoMatchingProperties)]"
+                              LabelledBy="overview-properties-title"
+                              Expanded="@_propertiesExpanded"
+                              OnToggleExpanded="@TogglePropertiesExpanded"
+                              CopyText="@(property => property.ToolTip)"
+                              IsValueMaskedChanged="@OnPropertyMaskedChanged"
+                              ValueComponents="@_propertyValueComponents"
+                              GridClass="overview-property-grid" />
     </section>
 
     <section class="overview-card" style="@cardLayout.Style(OverviewCard.Environment)" aria-labelledby="overview-environment-title" hidden="@hiddenCards.Contains(OverviewCard.Environment)">
@@ -321,19 +331,12 @@
             <OverviewCardCount Shown="@Math.Min(environmentVariables.Count, _environmentExpanded ? environmentVariables.Count : DetailsPreviewCount)" Total="@environmentVariables.Count" />
             @if (resource.Environment.Length > 0)
             {
+                @* The eye sits above the rows' show/hide column and the last action above their Copy column. *@
                 <div class="overview-card-actions">
-                    <FluentTextInput TextInputType="TextInputType.Search"
-                                     Size="TextInputSize.Small"
-                                     Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
-                                     aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewFilterEnvironmentVariables)]"
-                                     Immediate="true"
-                                     AutoComplete="off"
-                                     Class="overview-card-filter"
-                                     @bind-Value="_environmentFilter">
-                        <StartTemplate>
-                            <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
-                        </StartTemplate>
-                    </FluentTextInput>
+                    @CardActionButton(
+                        _environmentMask.IsAllMasked ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesShowVariableValues)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesHideVariableValues)],
+                        _environmentMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
+                        () => ToggleEnvironmentMasked(resource))
                     @if (resource.Environment.Any(e => !e.FromSpec))
                     {
                         @CardActionButton(
@@ -341,33 +344,33 @@
                             _showAllEnvironmentVariables ? new Icons.Regular.Size16.DocumentHeader() : new Icons.Regular.Size16.DocumentOnePage(),
                             ToggleShowAllEnvironmentVariables)
                     }
-                    @CardActionButton(
-                        _environmentMask.IsAllMasked ? ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesShowVariableValues)] : ControlsStringsLoc[nameof(ControlsStrings.EnvironmentVariablesHideVariableValues)],
-                        _environmentMask.IsAllMasked ? new Icons.Regular.Size16.Eye() : new Icons.Regular.Size16.EyeOff(),
-                        () => ToggleEnvironmentMasked(resource))
+                    else
+                    {
+                        <span class="overview-card-action-spacer" aria-hidden="true"></span>
+                    }
                 </div>
             }
+            @if (OverviewPropertyList<EnvironmentVariableViewModel>.CanScroll(GetUnfilteredEnvironmentVariableCount(resource), DetailsPreviewCount))
+            {
+                @* Reserves the same scrollbar gutter as the list below, so header actions stay aligned with the row actions. *@
+                <span class="overview-property-list-gutter" aria-hidden="true"></span>
+            }
         </div>
-        @if (resource.Environment.Length == 0)
-        {
-            <div class="overview-empty">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoEnvironmentVariables)]</div>
-        }
-        else if (environmentVariables.Count == 0)
-        {
-            <div class="overview-empty">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoMatchingEnvironmentVariables)]</div>
-        }
-        else
-        {
-            <PropertyGrid TItem="EnvironmentVariableViewModel"
-                          Items="@(_environmentExpanded ? environmentVariables : environmentVariables.Take(DetailsPreviewCount))"
-                          IsValueMaskedChanged="@(variable => OnEnvironmentVariableMaskedChanged(resource, variable))"
-                          HighlightText="@_environmentFilter"
-                          GridTemplateColumns="1fr 2fr"
-                          GenerateHeader="DataGridGeneratedHeaderType.None"
-                          RowSize="DataGridRowSize.Small"
-                          Class="overview-property-grid env-var-properties" />
-            <OverviewShowMoreButton Total="@environmentVariables.Count" PreviewCount="DetailsPreviewCount" Expanded="@_environmentExpanded" OnClick="@ToggleEnvironmentExpanded" />
-        }
+        <OverviewPropertyList TItem="EnvironmentVariableViewModel"
+                              AllItems="@resource.Environment"
+                              Items="@environmentVariables"
+                              UnfilteredCount="@GetUnfilteredEnvironmentVariableCount(resource)"
+                              PreviewCount="DetailsPreviewCount"
+                              @bind-Filter="_environmentFilter"
+                              FilterLabel="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewFilterEnvironmentVariables)]"
+                              EmptyText="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoEnvironmentVariables)]"
+                              NoMatchesText="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewNoMatchingEnvironmentVariables)]"
+                              LabelledBy="overview-environment-title"
+                              Expanded="@_environmentExpanded"
+                              OnToggleExpanded="@ToggleEnvironmentExpanded"
+                              CopyText="@(variable => variable.Value)"
+                              IsValueMaskedChanged="@(variable => OnEnvironmentVariableMaskedChanged(resource, variable))"
+                              GridClass="overview-property-grid env-var-properties" />
     </section>
 
     @if (hasVolumes)
