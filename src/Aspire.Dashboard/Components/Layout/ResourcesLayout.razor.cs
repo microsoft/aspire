@@ -2120,16 +2120,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 OnClick = () => EventCallback.Factory.Create(this, () => SelectResourceGroupAsync(new MouseEventArgs(), GetPaneGroupRowNames(groupKey), groupKey)).InvokeAsync()
             });
 
-    private List<string> GetPaneGroupRowNames(string groupKey) =>
-        GetPaneSections().FirstOrDefault(section => IsPaneSection(section, groupKey)) is { } section ? GetRowNames(section) : [];
+    private PaneSection? GetPaneSection(string key) => GetPaneSections().FirstOrDefault(section => IsPaneSection(section, key));
 
-    private IReadOnlyList<ResourceViewModel> GetPaneGroupMembers(string groupKey) => groupKey switch
-    {
-        ResourcesSectionKey => _grouping == ResourcePaneGrouping.None ? GetPaneRows().Select(row => row.Resource).ToList() : [],
-        ParametersSectionKey => _grouping != ResourcePaneGrouping.Tags ? GetParameterPaneRows() : [],
-        TelemetrySectionKey => [],
-        _ => GetResourceGroups().Find(group => StringComparer.OrdinalIgnoreCase.Equals(GetGroupKey(group), groupKey))?.Resources ?? []
-    };
+    private List<string> GetPaneGroupRowNames(string groupKey) => GetPaneSection(groupKey) is { } section ? GetRowNames(section) : [];
+
+    private IReadOnlyList<ResourceViewModel> GetPaneGroupMembers(string groupKey) => GetPaneSection(groupKey)?.Resources.ToList() ?? [];
 
     private List<MenuButtonItem> GetResourceMenuItems(ResourceViewModel resource)
     {
@@ -2791,16 +2786,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private async Task OnRowClickAsync(MouseEventArgs e, string resourceName, string sectionKey)
     {
         _isResourcePickerOpen &= e.ShiftKey || e.CtrlKey || e.MetaKey;
-        var anchor = GetSelectionAnchor();
 
         IReadOnlyList<string> selection;
-        if (e.ShiftKey && anchor is not null && GetVisibleRowNames() is var rowNames &&
-            rowNames.FindIndex(n => string.Equals(n, anchor.ResourceName, StringComparisons.ResourceName)) is var anchorIndex and >= 0 &&
-            rowNames.FindIndex(n => string.Equals(n, resourceName, StringComparisons.ResourceName)) is var clickedIndex and >= 0)
+        if (e.ShiftKey && ExtendSelection(sectionKey, resourceName) is { } range)
         {
-            var start = Math.Min(anchorIndex, clickedIndex);
-            selection = rowNames.GetRange(start, Math.Abs(anchorIndex - clickedIndex) + 1);
-            _selectionAnchor = anchor;
+            selection = range;
         }
         else if (e.CtrlKey || e.MetaKey)
         {
@@ -2821,13 +2811,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         await NavigateToSelectionAsync(selection);
     }
-
-    // The row that Shift+click ranges start at. The selection can also change by navigating, for example with a link to
-    // a resource. Ranges then start at the last selected resource, without knowing which of its rows was meant.
-    private SelectionAnchor? GetSelectionAnchor() =>
-        _selectionAnchor is not null && IsSelected(_selectionAnchor.ResourceName)
-            ? _selectionAnchor
-            : _selectedResourceNames is [.., var last] ? new(last, SectionKey: null) : null;
 
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
     private bool IsResourceGroupSelected(List<string> groupResourceNames) =>
@@ -2879,9 +2862,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        if (e.ShiftKey && groupKey is not null && GetSelectionAnchor() is { } anchor && GetRangeToGroup(anchor, groupKey) is { } range)
+        if (e.ShiftKey && groupKey is not null && ExtendSelection(groupKey) is { } range)
         {
-            _selectionAnchor = anchor;
             await NavigateToSelectionAsync(range);
             return;
         }
@@ -2907,10 +2889,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection = groupResourceNames;
         }
 
-        // After Ctrl+click removes the group, the last selected resource is outside it and its row isn't known.
-        _selectionAnchor = selection is [.., var last]
-            ? new(last, groupResourceNames.Contains(last, StringComparers.ResourceName) ? groupKey : null)
-            : null;
+        _selectionAnchor = selection is [.., var last] ? new(last, groupKey) : null;
         await NavigateToSelectionAsync(selection);
     }
 
@@ -3003,83 +2982,48 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private List<string> GetVisibleRowNames()
-    {
-        var names = new List<string>();
-        // A resource with several tags is listed several times. Ranges use its first visible position.
-        var groupedNames = new HashSet<string>(StringComparers.ResourceName);
-        foreach (var section in GetPaneSections().Where(section => !IsGroupCollapsed(section.Key)))
-        {
-            var rowNames = GetRowNames(section);
-            names.AddRange(section is GroupPaneSection ? rowNames.Where(groupedNames.Add) : rowNames);
-        }
-
-        return names;
-    }
-
     /// <summary>
-    /// Gets the rows from the anchor through all of a group's rows, or <see langword="null"/> when the anchor's row
-    /// isn't visible. The group's own rows are included even when it's collapsed, because its header stands for them.
+    /// Gets the names in the range from the last clicked row through the clicked row, or through all of the section's
+    /// rows when its header was clicked and <paramref name="resourceName"/> is <see langword="null"/>. The row the range
+    /// starts at is kept for the next Shift+click. Returns <see langword="null"/> when there's no visible row to start from.
     /// </summary>
-    private List<string>? GetRangeToGroup(SelectionAnchor anchor, string groupKey)
+    private List<string>? ExtendSelection(string sectionKey, string? resourceName = null)
     {
-        // Keep every occurrence of a resource with several tags while finding the range. Using only its first position
-        // would stretch the range to other groups that the resource is also in.
-        var names = new List<string>();
-        var groupStart = -1;
-        var groupEnd = -1;
-        var exactAnchorIndex = -1;
-        var groupAnchorIndex = -1;
-        var firstAnchorIndex = -1;
-        foreach (var section in GetPaneSections())
-        {
-            var isTarget = IsPaneSection(section, groupKey);
-            if (!isTarget && IsGroupCollapsed(section.Key))
-            {
-                continue;
-            }
+        // The selection can also change by navigating, for example with a link to a resource. Ranges then start at the
+        // last selected resource, without knowing which of its rows was meant.
+        var anchor = _selectionAnchor is not null && IsSelected(_selectionAnchor.ResourceName)
+            ? _selectionAnchor
+            : _selectedResourceNames is [.., var last] ? new(last, SectionKey: null) : null;
 
-            var rowNames = GetRowNames(section);
-            if (isTarget)
-            {
-                groupStart = names.Count;
-                groupEnd = groupStart + rowNames.Count - 1;
-            }
-
-            var rowIndex = rowNames.FindIndex(n => string.Equals(n, anchor.ResourceName, StringComparisons.ResourceName));
-            if (rowIndex >= 0)
-            {
-                var index = names.Count + rowIndex;
-                if (firstAnchorIndex < 0)
-                {
-                    firstAnchorIndex = index;
-                }
-
-                if (isTarget)
-                {
-                    groupAnchorIndex = index;
-                }
-
-                if (anchor.SectionKey is not null && IsPaneSection(section, anchor.SectionKey))
-                {
-                    exactAnchorIndex = index;
-                }
-            }
-
-            names.AddRange(rowNames);
-        }
+        // A resource with several tags has a row in each of their groups. A collapsed section's header stands for its rows.
+        var rows = GetPaneSections()
+            .Where(section => IsPaneSection(section, sectionKey) || !IsGroupCollapsed(section.Key))
+            .SelectMany(section => GetRowNames(section).Select(name => (Name: name, IsClicked: IsPaneSection(section, sectionKey), section.Key)))
+            .ToList();
 
         // The clicked row can be unknown, or no longer visible because its group was collapsed or the grouping changed.
-        // Then prefer the resource's row in the group, so the range doesn't include other groups, or else its first row.
-        var anchorIndex = exactAnchorIndex >= 0 ? exactAnchorIndex : groupAnchorIndex >= 0 ? groupAnchorIndex : firstAnchorIndex;
-        if (groupStart < 0 || anchorIndex < 0)
+        // Then prefer the resource's row in the clicked section, so the range doesn't include other groups, or else its first row.
+        int[] anchorIndexes =
+        [
+            rows.FindIndex(row => IsAnchor(row.Name) && StringComparer.OrdinalIgnoreCase.Equals(row.Key, anchor?.SectionKey)),
+            rows.FindIndex(row => IsAnchor(row.Name) && row.IsClicked),
+            rows.FindIndex(row => IsAnchor(row.Name))
+        ];
+        var anchorIndex = anchorIndexes.FirstOrDefault(index => index >= 0, -1);
+        var start = rows.FindIndex(IsTarget);
+        if (anchorIndex < 0 || start < 0)
         {
             return null;
         }
 
-        var start = Math.Min(anchorIndex, groupStart);
-        var end = Math.Max(anchorIndex, groupEnd);
-        return names.GetRange(start, end - start + 1).Distinct(StringComparers.ResourceName).ToList();
+        _selectionAnchor = anchor;
+        var end = Math.Max(anchorIndex, rows.FindLastIndex(IsTarget));
+        start = Math.Min(anchorIndex, start);
+        return rows[start..(end + 1)].Select(row => row.Name).Distinct(StringComparers.ResourceName).ToList();
+
+        bool IsAnchor(string name) => string.Equals(name, anchor?.ResourceName, StringComparisons.ResourceName);
+        bool IsTarget((string Name, bool IsClicked, string Key) row) =>
+            row.IsClicked && (resourceName is null || string.Equals(row.Name, resourceName, StringComparisons.ResourceName));
     }
 
     private static bool IsPaneSection(PaneSection section, string key) => StringComparer.OrdinalIgnoreCase.Equals(section.Key, key);

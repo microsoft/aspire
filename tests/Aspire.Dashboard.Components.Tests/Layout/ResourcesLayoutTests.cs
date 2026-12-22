@@ -1478,26 +1478,8 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("shared", "Beta", null, new[] { "cache", "shared" })]
     public async Task GroupHeader_ShiftClickExtendsSelectionThroughGroup(string selected, string clickedGroup, string? collapsedGroup, string[] expected)
     {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources:
-            [
-                ModelTestHelpers.CreateResource("api"),
-                ModelTestHelpers.CreateResource("cache"),
-                ModelTestHelpers.CreateResource("shared"),
-                ModelTestHelpers.CreateResource("worker")
-            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, nameof(ResourcePaneGrouping.Tags)) : (false, null);
-        var tags = Services.GetRequiredService<ResourceTagStore>();
-        await tags.AddTagAsync("api", "Alpha");
-        await tags.AddTagAsync("shared", "Alpha");
-        await tags.AddTagAsync("cache", "Beta");
-        await tags.AddTagAsync("shared", "Beta");
-        await tags.AddTagAsync("worker", "Gamma");
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl(selected));
-        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        var cut = await RenderTagGroupsAsync(selected,
+            ("api", "Alpha"), ("shared", "Alpha"), ("cache", "Beta"), ("shared", "Beta"), ("worker", "Gamma"));
         if (collapsedGroup is not null)
         {
             await cut.Find(GetHeader(collapsedGroup)).ClickAsync(new MouseEventArgs());
@@ -1518,36 +1500,18 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("Beta", "api", "Beta", null, new[] { "api", "cache", "web" })]
     [InlineData("Beta", "api", "Gamma", null, new[] { "api", "cache", "web", "db" })]
     [InlineData("Beta", "api", "Alpha", null, new[] { "api", "worker" })]
+    // Shift+click on a row ends at that row, not at the resource's other row.
+    [InlineData("Beta", "api", "Beta", null, new[] { "api", "cache", "web" }, "web")]
+    [InlineData("Alpha", "worker", "Gamma", null, new[] { "worker", "api", "cache", "web", "db" }, "web")]
     // Selecting all of a group starts from the group's last row.
     [InlineData("Gamma", null, "Alpha", null, new[] { "api", "worker", "cache", "web", "db" })]
     // When the clicked row is no longer visible, the range starts from the row that still is.
     [InlineData("Alpha", "api", "Beta", "Alpha", new[] { "api", "cache", "web" })]
     [InlineData("Alpha", "api", "Gamma", "Alpha", new[] { "api", "cache", "web", "db" })]
-    public async Task GroupHeader_ShiftClickStartsFromClickedRowOfResourceWithSeveralTags(string startGroup, string? startResource, string clickedGroup, string? collapsedGroup, string[] expected)
+    public async Task ShiftClick_UsesClickedRowsOfResourceWithSeveralTags(string startGroup, string? startResource, string clickedGroup, string? collapsedGroup, string[] expected, string? clickedResource = null)
     {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources:
-            [
-                ModelTestHelpers.CreateResource("api"),
-                ModelTestHelpers.CreateResource("cache"),
-                ModelTestHelpers.CreateResource("db"),
-                ModelTestHelpers.CreateResource("web"),
-                ModelTestHelpers.CreateResource("worker")
-            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, nameof(ResourcePaneGrouping.Tags)) : (false, null);
-        var tags = Services.GetRequiredService<ResourceTagStore>();
-        await tags.AddTagAsync("api", "Alpha");
-        await tags.AddTagAsync("worker", "Alpha");
-        await tags.AddTagAsync("api", "Beta");
-        await tags.AddTagAsync("cache", "Beta");
-        await tags.AddTagAsync("web", "Beta");
-        await tags.AddTagAsync("db", "Gamma");
-        await tags.AddTagAsync("web", "Gamma");
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("db"));
-        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        var cut = await RenderTagGroupsAsync(selected: "db",
+            ("api", "Alpha"), ("worker", "Alpha"), ("api", "Beta"), ("cache", "Beta"), ("web", "Beta"), ("db", "Gamma"), ("web", "Gamma"));
 
         if (startResource is null)
         {
@@ -1564,7 +1528,8 @@ public class ResourcesLayoutTests : DashboardTestContext
             await cut.Find($"{GetGroup(collapsedGroup)} .resource-tag-toggle").ClickAsync(new MouseEventArgs());
         }
 
-        await cut.Find($"{GetGroup(clickedGroup)} .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        var clicked = clickedResource is null ? ".resource-tag-toggle" : $".resource-row-link[aria-label='{clickedResource}']";
+        await cut.Find($"{GetGroup(clickedGroup)} {clicked}").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
 
         Assert.Equal(expected.Order(), cut.Instance.SelectedResourceNames.Order());
@@ -2931,8 +2896,26 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Terminal));
     }
 
-    // The filters are a popover that stays open while values change. Expands only the given group, so the checkboxes
-    // found are that group's: the first is "(All)", the rest are its values in order.
+    private async Task<IRenderedComponent<ResourcesLayout>> RenderTagGroupsAsync(string selected, params (string Resource, string Tag)[] resourceTags)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: resourceTags.Select(t => t.Resource).Distinct().Select(name => ModelTestHelpers.CreateResource(name)).ToList(),
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, nameof(ResourcePaneGrouping.Tags)) : (false, null);
+        var tags = Services.GetRequiredService<ResourceTagStore>();
+        foreach (var (resource, tag) in resourceTags)
+        {
+            await tags.AddTagAsync(resource, tag);
+        }
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl(selected));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        return cut;
+    }
+
     private static async Task SelectAllInGroupAsync(IRenderedComponent<ResourcesLayout> cut, string groupName)
     {
         var trigger = cut.Find($".resource-pane-group[aria-label='{groupName}'] .resource-tag-action");
@@ -2941,6 +2924,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         await cut.InvokeAsync(menu.Instance.Items.Single(item => item.Text == "Select all").OnClick!);
     }
 
+    // The filters are a popover that stays open while values change. Expands only the given group, so the checkboxes
+    // found are that group's: the first is "(All)", the rest are its values in order.
     private static async Task<IRenderedComponent<AspireMenuButton>> OpenGroupingMenuAsync(IRenderedComponent<ResourcesLayout> cut)
     {
         // Click() only queues the event while the renderer is busy, e.g. applying a resource update from the
