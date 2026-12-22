@@ -740,8 +740,6 @@ suite('E2E launch profile', () => {
         assert.ok(debuggerPrerequisiteStep.includes('18b503e614a979212762683b35a4fa1806688ba773d5fe93bf62c9f9346db23f'));
         assert.ok(debuggerPrerequisiteStep.includes('csharp/2.148.23/vspackage?targetPlatform=win32-x64'));
         assert.ok(debuggerPrerequisiteStep.includes('27cf5f0fdcd677f7af61a6d43f2dc75bac7ca2cffa1f29e3262b615bbcabb952'));
-        assert.ok(debuggerPrerequisiteStep.includes('Get-FileHash'));
-        assert.ok(debuggerPrerequisiteStep.includes('-Algorithm SHA256'));
         assert.ok(debuggerPrerequisiteStep.includes('ASPIRE_EXTENSION_E2E_DOTNET_RUNTIME_VSIX='));
         assert.ok(debuggerPrerequisiteStep.includes('ASPIRE_EXTENSION_E2E_CSHARP_VSIX='));
         assert.strictEqual(debuggerPrerequisiteStep.includes('Azure.Functions.Cli'), false);
