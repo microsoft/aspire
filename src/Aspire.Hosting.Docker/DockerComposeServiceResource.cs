@@ -190,8 +190,8 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         {
             foreach (var waitAnnotation in waitAnnotations)
             {
-                // We can only wait on other compose services
-                if (waitAnnotation.Resource.SupportsDotnetProgramPublishing() || waitAnnotation.Resource.IsContainer())
+                // We can only wait on other compose services, and compose rejects unknown ones
+                if (waitAnnotation.Resource.GetDeploymentTargetAnnotation(_composeEnvironmentResource)?.DeploymentTarget is DockerComposeServiceResource)
                 {
                     // https://docs.docker.com/compose/how-tos/startup-order/#control-startup
                     composeService.DependsOn[waitAnnotation.Resource.Name.ToLowerInvariant()] = new()
