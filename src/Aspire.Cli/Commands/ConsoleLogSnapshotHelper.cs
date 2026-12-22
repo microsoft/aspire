@@ -46,8 +46,8 @@ internal static class ConsoleLogSnapshotHelper
         }
         var url = $"{baseUrl.TrimEnd('/')}/api/telemetry/console-logs" +
             (parameters.Count == 0 ? string.Empty : "?" + string.Join("&", parameters));
-        using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+        using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: false, cancellationToken).ConfigureAwait(false);
         return await response.Content.ReadFromJsonAsync(LogsCommandJsonContext.Ndjson.LogsOutput, cancellationToken).ConfigureAwait(false)
             ?? throw new JsonException("Invalid console-log snapshot.");
     }

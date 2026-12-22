@@ -5,6 +5,7 @@ using System.Text;
 using Aspire.Dashboard.Api;
 using Aspire.Dashboard.Model.Otlp;
 using Aspire.Dashboard.Otlp.Model;
+using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Otlp.Serialization;
 using Google.Protobuf.Collections;

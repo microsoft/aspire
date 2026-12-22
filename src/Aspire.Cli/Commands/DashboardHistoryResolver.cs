@@ -199,7 +199,7 @@ internal sealed class DashboardHistoryResolver(
         {
             throw new HistoricalTelemetryException("run_history_not_supported", HttpStatusCode.NotFound);
         }
-        TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+        await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: false, cancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -244,6 +244,13 @@ internal sealed class HistoricalTelemetryHandler(HttpClient innerClient, string 
             }
         }
         var response = await innerClient.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        // The CLI validates the run ID and rejects follow before sending a request. Leave 400 bodies unread so
+        // callers can handle invalid searches and distinguish user queries from dashboard probes.
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return response;
+        }
+
         try
         {
             await DashboardHistoryResolver.EnsureResponseAsync(response, cancellationToken).ConfigureAwait(false);

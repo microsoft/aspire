@@ -85,9 +85,10 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TelemetryLogsCommand_WithSearchRejectedByDashboard_ShowsDashboardErrorAndReturnsInvalidCommand(bool follow)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, "before")]
+    public async Task TelemetryLogsCommand_WithSearchRejectedByDashboard_ShowsDashboardErrorAndReturnsInvalidCommand(bool follow, string? runId)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         const string detail = "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.";
@@ -96,6 +97,13 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
         var handler = new MockHttpMessageHandler(request =>
         {
             var url = request.RequestUri!.ToString();
+            if (request.RequestUri.AbsolutePath == "/api/telemetry/runs/before")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"runId":"before"}""", System.Text.Encoding.UTF8, "application/json")
+                };
+            }
             if (url.Contains("/api/telemetry/resources"))
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
@@ -120,14 +128,26 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        string[] args = ["otel", "logs", "--dashboard-url", "http://localhost:18888", "--search=severity:Warnng", .. follow ? ["--follow"] : Array.Empty<string>()];
-        var result = command.Parse(args);
+        var args = new List<string> { "otel", "logs", "--dashboard-url", "http://localhost:18888", "--search=severity:Warnng" };
+        if (follow)
+        {
+            args.Add("--follow");
+        }
+        if (runId is not null)
+        {
+            args.AddRange(["--run-id", runId]);
+        }
+        var result = command.Parse(args.ToArray());
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         // The CLI sends the search unchanged: the dashboard is the only place that checks it.
         Assert.NotNull(capturedUrl);
         Assert.Contains("search=severity%3AWarnng", capturedUrl);
+        if (runId is not null)
+        {
+            Assert.Contains($"runId={runId}", capturedUrl);
+        }
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         Assert.Equal(detail, Assert.Single(testInteractionService.DisplayedErrors));
     }

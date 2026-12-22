@@ -182,7 +182,7 @@ The response is problem details, and is returned instead of a stream when `follo
 }
 ```
 
-The CLI and MCP tools send the search unchanged and show the `detail` to the user.
+The CLI and MCP tools send the search unchanged and show the `detail` to the user. This also applies to CLI queries that select a retained run with `--run-id`.
 
 ### `GET /api/telemetry/spans`
 
