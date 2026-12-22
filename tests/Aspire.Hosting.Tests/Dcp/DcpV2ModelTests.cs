@@ -29,7 +29,7 @@ public class DcpV2ModelTests
 
             Assert.True(Aspire.Hosting.Dcp.Model.Dcp.Schema.TryGet<V2.Namespace>(out var v2));
             Assert.Equal("usvc-dev.developer.microsoft.com/v2", v2.GroupVersion.ToString());
-            Assert.False(v2.IsNamespaced);
+            Assert.Equal(ResourceScope.Cluster, v2.Scope);
             Assert.True(Aspire.Hosting.Dcp.Model.Dcp.Schema.TryGet<Container>(out var v1));
             Assert.Equal("usvc-dev.developer.microsoft.com/v1", v1.GroupVersion.ToString());
         }, v2First.ToString()).Dispose();
