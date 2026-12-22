@@ -590,35 +590,51 @@ public abstract class LogTests : TelemetryRepositoryTestBase
     }
 
     [Fact]
-    public async Task MarkViewedErrorLogs_OnlyUnviewedErrorLogsSubscriptionNotified()
+    public async Task OnUnviewedErrorLogsChanged_NotifiedOnlyWhenCountsChange()
     {
         using var repositoryContext = await CreateRepositoryAsync();
         var repository = repositoryContext.Repository;
-        await AddErrorLogAsync();
+        using var logsSubscription = repository.OnNewLogs(resourceKey: null, SubscriptionType.Other, () => Task.CompletedTask);
+        using var unviewedErrorLogsSubscription = repository.OnUnviewedErrorLogsChanged(() => Task.CompletedTask);
 
-        // The read subscription is for another resource, so it doesn't stop new errors from being counted.
-        using var readSubscription = Subscribe(new ResourceKey("OtherService", "1"), SubscriptionType.Read);
-        using var otherSubscription = Subscribe(resourceKey: null, SubscriptionType.Other);
-        using var unviewedErrorLogsSubscription = Subscribe(resourceKey: null, SubscriptionType.UnviewedErrorLogs);
+        await AddLogAsync(SeverityNumber.Info);
+        Assert.Equal((1, 0), GetNotificationCounts());
 
+        await AddLogAsync(SeverityNumber.Error);
+        Assert.Equal((2, 1), GetNotificationCounts());
+
+        // Marking errors as viewed doesn't change the logs.
+        repository.MarkViewedErrorLogs(new ResourceKey("OtherService", "1"));
+        Assert.Equal((2, 1), GetNotificationCounts());
+        repository.MarkViewedErrorLogs(new ResourceKey("TestService", "1"));
+        Assert.Equal((2, 2), GetNotificationCounts());
         repository.MarkViewedErrorLogs(key: null);
-        Assert.Equal((0, 0, 1), GetNotificationCounts());
+        Assert.Equal((2, 2), GetNotificationCounts());
 
-        // There are no unviewed errors left, so nothing changes.
-        repository.MarkViewedErrorLogs(key: null);
-        Assert.Equal((0, 0, 1), GetNotificationCounts());
+        // An error that's already being read isn't counted as unviewed.
+        using (repository.OnNewLogs(new ResourceKey("TestService", "1"), SubscriptionType.Read, () => Task.CompletedTask))
+        {
+            await AddLogAsync(SeverityNumber.Error);
+        }
+        Assert.Equal((3, 2), GetNotificationCounts());
 
-        // New logs notify every subscription.
-        await AddErrorLogAsync();
-        Assert.Equal((1, 1, 2), GetNotificationCounts());
+        await AddLogAsync(SeverityNumber.Error);
+        Assert.Equal((4, 3), GetNotificationCounts());
+        await repository.AsWriter().ClearStructuredLogsAsync();
+        Assert.Equal((5, 4), GetNotificationCounts());
 
-        Subscription Subscribe(ResourceKey? resourceKey, SubscriptionType subscriptionType) =>
-            repository.OnNewLogs(resourceKey, subscriptionType, () => Task.CompletedTask);
+        await AddLogAsync(SeverityNumber.Error);
+        Assert.Equal((6, 5), GetNotificationCounts());
+        await repository.AsWriter().ClearSelectedSignalsAsync(new Dictionary<string, HashSet<AspireDataType>>
+        {
+            ["TestService-1"] = [AspireDataType.StructuredLogs]
+        });
+        Assert.Equal((7, 6), GetNotificationCounts());
 
-        (int Read, int Other, int UnviewedErrorLogs) GetNotificationCounts() =>
-            (readSubscription.NotificationCount, otherSubscription.NotificationCount, unviewedErrorLogsSubscription.NotificationCount);
+        (int Logs, int UnviewedErrorLogs) GetNotificationCounts() =>
+            (logsSubscription.NotificationCount, unviewedErrorLogsSubscription.NotificationCount);
 
-        async Task AddErrorLogAsync()
+        async Task AddLogAsync(SeverityNumber severity)
         {
             var addContext = new AddContext();
             await repository.AsWriter().AddLogsAsync(addContext, new RepeatedField<ResourceLogs>()
@@ -631,7 +647,7 @@ public abstract class LogTests : TelemetryRepositoryTestBase
                         new ScopeLogs
                         {
                             Scope = CreateScope("TestLogger"),
-                            LogRecords = { CreateLogRecord(time: s_testTime.AddMinutes(1), message: "1", severity: SeverityNumber.Error) }
+                            LogRecords = { CreateLogRecord(time: s_testTime.AddMinutes(1), message: "1", severity: severity) }
                         }
                     }
                 }

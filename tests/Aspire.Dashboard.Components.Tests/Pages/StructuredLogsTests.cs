@@ -862,7 +862,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         await firstLoadStarted.Task.DefaultTimeout();
 
         var errorsViewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = repository.OnNewLogs(resourceKey: null, SubscriptionType.UnviewedErrorLogs, () =>
+        using var subscription = repository.OnUnviewedErrorLogsChanged(() =>
         {
             if (repository.GetResourceUnviewedErrorLogsCount().Count == 0)
             {
@@ -874,11 +874,10 @@ public partial class StructuredLogsTests : DashboardTestContext
         await errorsViewed.Task.DefaultTimeout();
         Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
 
-        // Marking the errors as viewed didn't notify the page's subscription. Check the notifications instead of only the
+        // Marking the errors as viewed didn't notify the log subscriptions. Check the notifications instead of only the
         // loads because a load they cause runs in the background and could start after this check.
-        var pageSubscriptions = logSubscriptions.Where(s => s.SubscriptionType != SubscriptionType.UnviewedErrorLogs).ToList();
-        Assert.NotEmpty(pageSubscriptions);
-        Assert.All(pageSubscriptions, s => Assert.Equal(0, s.NotificationCount));
+        Assert.NotEmpty(logSubscriptions);
+        Assert.All(logSubscriptions, s => Assert.Equal(0, s.NotificationCount));
         Assert.Equal(1, Volatile.Read(ref loadCount));
 
         // New logs still refresh the page.

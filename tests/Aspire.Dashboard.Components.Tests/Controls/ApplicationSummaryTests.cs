@@ -798,17 +798,14 @@ public class ApplicationSummaryTests : DashboardTestContext
     [Fact]
     public async Task Live_ErrorsMarkedViewed_ResourceNoLongerNeedsAttention()
     {
+        // Queued telemetry refreshes never finish, so the error state has to update without one.
         ComponentFactories.Add(() =>
         {
             var summary = Activator.CreateInstance<ApplicationSummary>();
-            summary.TelemetryRefreshDelayAsync = (_, _) => Task.CompletedTask;
+            summary.TelemetryRefreshDelayAsync = (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token);
             return summary;
         });
         var context = await RenderLiveSummaryAsync(GroupOverview.Summary);
-
-        // Wait for the initial load. If the error arrived during it, another refresh would be queued, and that refresh
-        // could clear the error state without a notification that the error was marked as viewed.
-        context.Summary.WaitForAssertion(() => Assert.Single(context.Summary.FindAll(".home-chart-bar")));
 
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
