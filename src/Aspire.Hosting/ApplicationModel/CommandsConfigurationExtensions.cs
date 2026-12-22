@@ -267,7 +267,8 @@ internal static class CommandsConfigurationExtensions
                 {
                     if (!replicasToStop.Contains(name))
                     {
-                        return RestoreIfStillBuilding(s, preRebuildStates[name]!);
+                        // The replica can have been started and ended while the others were stopped, so prefer that newer state.
+                        return RestoreIfStillBuilding(s, GetRestoredStateAfterRebuild(preRebuildStates[name]!, postStopStates.GetValueOrDefault(name)));
                     }
 
                     // A stopped replica can be started again while the build runs, so keep any newer state it has reached.

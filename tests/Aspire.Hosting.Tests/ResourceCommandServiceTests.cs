@@ -2228,6 +2228,14 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
             await orchestrator.StartResourceAsync(replicaNames[0], startCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
             await WaitForReplicaStateAsync(replicaNames[0], KnownResourceStates.Running);
 
+            // The replica is Running as soon as `dotnet run` starts, which still has to build the project. Breaking the
+            // source before that is done could make the replica itself exit, which leaves the rebuild nothing to stop.
+            using var appRunningCts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+            while (!File.Exists(keepAlivePath + AppRunningFileSuffix))
+            {
+                await Task.Delay(100, appRunningCts.Token);
+            }
+
             if (outcome == "BuildFails")
             {
                 File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "Program.cs"), "This does not compile.");
@@ -2237,8 +2245,14 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
             var stoppedReplicaStateTask = WaitForReplicaStateAsync(replicaNames[0], expectedStoppedReplicaState);
             var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand, rebuildCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
             Assert.False(result.Success);
+            Assert.Contains(outcome == "Canceled" ? "Rebuild was cancelled." : "Build failed with exit code", result.Message);
 
             await stoppedReplicaStateTask;
+
+            // Stopping the replica also publishes Finished, before the rebuild replaces it with Building. When Finished is the
+            // expected state, the wait above can complete on that one, so check that the rebuild didn't leave Building behind.
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[0], out var stoppedReplica));
+            Assert.NotEqual(KnownResourceStates.Building, stoppedReplica.Snapshot.State?.Text);
 
             // The replica that the rebuild didn't stop is unchanged, so its dependency wait isn't released.
             Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[1], out var waitingReplica));
