@@ -49,7 +49,6 @@
     <Compile Include="..\Shared\ParentProcessLivenessMonitor.cs" Link="Shared\ParentProcessLivenessMonitor.cs" />
     <Compile Include="..\Shared\ParentProcessWatchdog.cs" Link="Shared\ParentProcessWatchdog.cs" />
     <Compile Include="..\Shared\ProcessStartTimeHelper.cs" Link="Shared\ProcessStartTimeHelper.cs" />
-    <Compile Include="..\Shared\RequestIdTypeInfoResolver.cs" Link="Shared\RequestIdTypeInfoResolver.cs" />
     <Compile Include="..\Shared\SocketPermissionHelper.cs" Link="Shared\SocketPermissionHelper.cs" />
     <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
     <Compile Include="..\Shared\SocketDirectoryNames.cs" Link="Shared\SocketDirectoryNames.cs" />
