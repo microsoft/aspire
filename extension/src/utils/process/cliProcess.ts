@@ -7,6 +7,7 @@ import { CmdShimSpawnCommand, getCmdShimSpawnCommand, shouldWrapWithCmd } from "
 import * as readline from 'readline';
 import * as vscode from 'vscode';
 import { EnvironmentVariables } from "../../utils/environment";
+import { normalizeCliSpawnPaths } from "../../utils/paths/windowsDriveLetter";
 
 const processShutdownGracePeriodMs = 5_000;
 const processShutdownConfirmationIntervalMs = 50;
@@ -314,9 +315,11 @@ function execFileText(command: string, args: string[], env?: NodeJS.ProcessEnv):
 }
 
 export function spawnCliProcess(terminalProvider: AspireTerminalProvider, command: string, args?: string[], options?: SpawnProcessOptions): ChildProcessWithoutNullStreams {
-    const workingDirectory = options?.workingDirectory ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+    const { workingDirectory, args: normalizedArgs } = normalizeCliSpawnPaths(
+        options?.workingDirectory ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd(),
+        args);
     const env: Record<string, string | undefined> = {};
-    const spawnCommand = getCliSpawnCommand(command, args);
+    const spawnCommand = getCliSpawnCommand(command, normalizedArgs);
 
     Object.assign(env, terminalProvider.createEnvironment(options?.debugSessionId, options?.noDebug, options?.noExtensionVariables, command));
     mergeCliSpawnEnvironment(env, options?.env);
