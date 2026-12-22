@@ -318,8 +318,10 @@ internal static class ParseResultHelper
     /// Checks unmatched tokens for options that differ only by case from a known option,
     /// and returns an error message if found. Returns null when no near-miss is detected.
     /// Only inspects tokens that appear before the "--" double-dash separator.
+    /// When <paramref name="rejectUnknownOptions"/> is true, an option before "--" that is a prefix of
+    /// known options is also reported, so typos such as "--isol" are not silently forwarded to the AppHost.
     /// </summary>
-    internal static string? CheckForMiscasedOptions(Command command, ParseResult parseResult)
+    internal static string? CheckForUnrecognizedOptions(Command command, ParseResult parseResult, bool rejectUnknownOptions)
     {
         // Only relevant when TreatUnmatchedTokensAsErrors is false; when true,
         // System.CommandLine already rejects unrecognized options during parsing.
@@ -344,18 +346,20 @@ internal static class ParseResultHelper
         // recursive parent options. The dictionary maps case-insensitive option name
         // to its canonical (correctly-cased) form.
         var knownOptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        CollectOptionNames(command.Options, includeOnlyRecursive: false, knownOptions);
+        var visiblePrimaryOptionNames = new List<string>();
+        CollectOptionNames(command.Options, includeOnlyRecursive: false, knownOptions, visiblePrimaryOptionNames);
 
         var current = parseResult.CommandResult.Parent;
         while (current is System.CommandLine.Parsing.CommandResult parentCommandResult)
         {
-            CollectOptionNames(parentCommandResult.Command.Options, includeOnlyRecursive: true, knownOptions);
+            CollectOptionNames(parentCommandResult.Command.Options, includeOnlyRecursive: true, knownOptions, visiblePrimaryOptionNames);
             current = parentCommandResult.Parent;
         }
 
         foreach (var token in unmatchedTokens)
         {
-            if (!token.StartsWith('-'))
+            // A lone "-" is a common "stdin" placeholder, not an option.
+            if (!token.StartsWith('-') || token.Length == 1)
             {
                 continue;
             }
@@ -367,15 +371,41 @@ internal static class ParseResultHelper
                 continue;
             }
 
-            // Split off the "=value" suffix so that "--AppHost=somepath" is looked up
-            // as "--AppHost" against the known "--apphost" key.
-            var equalsIndex = token.IndexOf('=');
-            var optionName = equalsIndex >= 0 ? token[..equalsIndex] : token;
+            // Split off the "=value" or ":value" suffix (System.CommandLine accepts both delimiters)
+            // so that "--AppHost=somepath" is looked up as "--AppHost" against the known "--apphost" key.
+            var delimiterIndex = token.IndexOfAny(['=', ':']);
+            var optionName = delimiterIndex >= 0 ? token[..delimiterIndex] : token;
 
-            if (knownOptions.TryGetValue(optionName, out var correctName) &&
-                !string.Equals(optionName, correctName, StringComparison.Ordinal))
+            if (knownOptions.TryGetValue(optionName, out var correctName))
             {
-                return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionDidYouMeanFormat, optionName, correctName);
+                if (!string.Equals(optionName, correctName, StringComparison.Ordinal))
+                {
+                    return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionDidYouMeanFormat, optionName, correctName);
+                }
+
+                // An exact known option is not a typo.
+                continue;
+            }
+
+            if (rejectUnknownOptions)
+            {
+                // Reject only likely typos: a prefix of a known option, e.g. "--isol" -> "--isolated".
+                // Other unknown options (e.g. "--environment Staging") are still forwarded to the AppHost.
+                var prefixMatches = visiblePrimaryOptionNames
+                    .Where(name => name.StartsWith("--", StringComparison.Ordinal) && name.StartsWith(optionName, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.Ordinal)
+                    .Take(2)
+                    .ToList();
+
+                if (prefixMatches.Count == 1)
+                {
+                    return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionDidYouMeanFormat, optionName, prefixMatches[0]);
+                }
+
+                if (prefixMatches.Count > 1)
+                {
+                    return string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.UnrecognizedOptionFormat, optionName, command.Name);
+                }
             }
         }
 
@@ -388,6 +418,8 @@ internal static class ParseResultHelper
     /// </summary>
     private static HashSet<string>? GetTokensBeforeDoubleDash(ParseResult parseResult)
     {
+        // A value the CLI consumed (e.g. "--launch-profile=--isol") must not make an equal token after "--" look like a typo.
+        var cliOwnedTokens = GetCliOwnedTokens(parseResult);
         HashSet<string>? result = null;
 
         foreach (var token in parseResult.Tokens)
@@ -398,15 +430,18 @@ internal static class ParseResultHelper
                 return result ?? [];
             }
 
-            result ??= new HashSet<string>(StringComparer.Ordinal);
-            result.Add(token.Value);
+            if (!cliOwnedTokens.Contains(token))
+            {
+                result ??= new HashSet<string>(StringComparer.Ordinal);
+                result.Add(token.Value);
+            }
         }
 
         // No "--" found — return null to signal that all tokens are candidates.
         return null;
     }
 
-    private static void CollectOptionNames(IList<Option> options, bool includeOnlyRecursive, Dictionary<string, string> knownOptions)
+    private static void CollectOptionNames(IList<Option> options, bool includeOnlyRecursive, Dictionary<string, string> knownOptions, List<string> visiblePrimaryOptionNames)
     {
         foreach (var option in options)
         {
@@ -417,6 +452,11 @@ internal static class ParseResultHelper
 
             // TryAdd so the first (closest in hierarchy) definition wins.
             knownOptions.TryAdd(option.Name, option.Name);
+            if (!option.Hidden)
+            {
+                visiblePrimaryOptionNames.Add(option.Name);
+            }
+
             foreach (var alias in option.Aliases)
             {
                 knownOptions.TryAdd(alias, alias);
