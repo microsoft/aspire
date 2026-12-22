@@ -1,0 +1,15 @@
+{
+  "id": "vscode-e2e-debug-startup-timeout-never-completes",
+  "type": "main-repository-breakage",
+  "title": "VS Code debug startup timeout E2E: debug AppHost startup never completes within 240s",
+  "error_pattern": "Timed out after 240000ms waiting for debug AppHost startup.\nLast error: <none>",
+  "occurrences": [
+    {
+      "run_id": 51162546638,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/51162546638",
+      "job": "Tests / Run VS Code extension E2E tests / VS Code extension E2E (Windows, debug-startup-timeout)",
+      "observed_at": "2026-12-22T21:07:54Z",
+      "pr_number": 0
+    }
+  ]
+}
