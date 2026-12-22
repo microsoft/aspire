@@ -11,6 +11,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <summary>
 /// Represents a declared named slice.
 /// </summary>
+[AspireExport(ExposeMethods = true)]
 [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
 public sealed class SliceHandle
 {
@@ -29,6 +30,7 @@ public sealed class SliceHandle
     /// <summary>
     /// Gets the slice name.
     /// </summary>
+    [AspireExport]
     public string Name { get; }
 
     internal string Id => $"slice:{Name}";

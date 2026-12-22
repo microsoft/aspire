@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRESLICES001 // Internal use of the experimental slice API.
-#pragma warning disable ASPIREEXPORT008 // Slice extensions are only available to C# AppHosts.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -55,6 +54,7 @@ public static class SliceExtensions
     /// </code>
     /// </example>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "Polyglot hosts add members using WithSlices.")]
     public static SliceHandle AddSlice(
         this IDistributedApplicationBuilder builder,
         string name,
@@ -99,6 +99,21 @@ public static class SliceExtensions
     }
 
     /// <summary>
+    /// Declares a named slice for a polyglot AppHost.
+    /// </summary>
+    /// <param name="builder">The distributed application builder.</param>
+    /// <param name="name">The case-insensitive slice name.</param>
+    /// <returns>A handle for configuring slice metadata and assigning members.</returns>
+    [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport("addSlice")]
+    internal static SliceHandle AddSliceForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        string name)
+    {
+        return builder.AddSlice(name);
+    }
+
+    /// <summary>
     /// Adds a resource to one or more declared slices.
     /// </summary>
     /// <typeparam name="T">The resource type.</typeparam>
@@ -122,6 +137,7 @@ public static class SliceExtensions
     /// <exception cref="ArgumentNullException">The builder, slices array, or a slice handle is null.</exception>
     /// <exception cref="ArgumentException">A slice handle is not declared in the resource's application.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public static IResourceBuilder<T> WithSlices<T>(this IResourceBuilder<T> builder, params SliceHandle[] slices) where T : IResource
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -161,6 +177,11 @@ public static class SliceExtensions
     /// <see cref="ResourceBuilderExtensions.WithExplicitStart{T}(IResourceBuilder{T})"/>; a resource that is
     /// explicitly started still waits for a manual start.
     /// </remarks>
+    /// <ats-remarks>
+    /// Use this for support resources that every slice needs, such as shared infrastructure. A selected slice
+    /// does not defer the resource even when it is not a member. This does not override explicit start; a
+    /// resource that is explicitly started still waits for a manual start.
+    /// </ats-remarks>
     /// <example>
     /// <code lang="csharp">
     /// builder.AddContainer("otel-collector", "otel/opentelemetry-collector").ExcludeFromSlices();
@@ -168,6 +189,7 @@ public static class SliceExtensions
     /// </example>
     /// <exception cref="ArgumentNullException">The builder is null.</exception>
     [Experimental("ASPIRESLICES001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExport]
     public static IResourceBuilder<T> ExcludeFromSlices<T>(this IResourceBuilder<T> builder) where T : IResource
     {
         ArgumentNullException.ThrowIfNull(builder);

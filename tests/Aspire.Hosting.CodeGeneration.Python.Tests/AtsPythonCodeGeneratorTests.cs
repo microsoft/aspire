@@ -28,6 +28,19 @@ public class AtsPythonCodeGeneratorTests
     }
 
     [Fact]
+    public void GeneratedCode_IncludesSliceHandleApi()
+    {
+        var source = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies())["aspire_app.py"];
+
+        Assert.Contains("Aspire.Hosting/addSlice", source);
+        Assert.Contains("Aspire.Hosting/withSlices", source);
+        Assert.Contains("def with_slices(self, slices: typing.Sequence[SliceHandle])", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", source);
+        Assert.Contains("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", source);
+        Assert.Contains("Aspire.Hosting/excludeFromSlices", source);
+    }
+
+    [Fact]
     public async Task GenerateDistributedApplication_WithTestTypes_GeneratesCorrectOutput()
     {
         // Arrange
@@ -355,6 +368,65 @@ public class AtsPythonCodeGeneratorTests
                     rpc_args['nullableUnion'] = nullable_union
             """,
             aspirePy);
+    }
+
+    [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedSliceApi_SendsSliceHandlesOnUnix()
+        => GeneratedSliceApi_SendsSliceHandles("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedSliceApi_SendsSliceHandlesOnWindows()
+        => GeneratedSliceApi_SendsSliceHandles("python");
+
+    private Task GeneratedSliceApi_SendsSliceHandles(string pythonExecutable)
+    {
+        var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import json
+            import aspire_app
+
+            client = aspire_app.AspireClient("unused")
+            handle = aspire_app.Handle({"$handle": "resource", "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource"})
+            catalog_slice = aspire_app.SliceHandle(aspire_app.Handle({
+                "$handle": "slice-catalog",
+                "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle",
+            }), client)
+            basket_slice = aspire_app.SliceHandle(aspire_app.Handle({
+                "$handle": "slice-basket",
+                "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle",
+            }), client)
+            calls = []
+
+            class Socket:
+                def sendall(self, message):
+                    # Keep the real marshalling, JSON encoder, and request/response path.
+                    header, payload = message.split(b"\r\n\r\n", 1)
+                    assert header == f"Content-Length: {len(payload)}".encode()
+                    request = json.loads(payload)
+                    assert request["method"] == "invokeCapability"
+                    capability_id, args = request["params"]
+                    calls.append((capability_id, args))
+                    client._pending_results[request["id"]] = (args["builder"], None)
+                    client._pending_requests[request["id"]].set()
+
+            client._socket = Socket()
+            client._connected = True
+
+            expected = [catalog_slice.handle.to_json(), basket_slice.handle.to_json()]
+
+            resource = aspire_app.ExecutableResource(handle, client)
+            assert resource.with_slices([catalog_slice, basket_slice]) is resource
+            capability_id, args = calls.pop()
+            assert capability_id == "Aspire.Hosting/withSlices"
+            assert args["builder"] == handle.to_json()
+            assert args["slices"] == expected
+            assert calls == []
+            """);
     }
 
     [Fact]

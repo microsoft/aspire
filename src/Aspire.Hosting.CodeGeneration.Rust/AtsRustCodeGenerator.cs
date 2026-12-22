@@ -415,6 +415,7 @@ internal sealed class AtsRustCodeGenerator : ICodeGenerator
         foreach (var handleType in handleTypes.OrderBy(t => t.StructName, StringComparer.Ordinal))
         {
             WriteLine($"/// Wrapper for {handleType.TypeId}");
+            WriteLine("#[derive(Clone)]");
             WriteLine($"pub struct {handleType.StructName} {{");
             WriteLine("    handle: Handle,");
             WriteLine("    client: Arc<AspireClient>,");

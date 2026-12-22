@@ -2198,6 +2198,7 @@ pub mod well_known_pipeline_tags {
 // ============================================================================
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Publishing.AfterPublishEvent
+#[derive(Clone)]
 pub struct AfterPublishEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -2242,6 +2243,7 @@ impl AfterPublishEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.AfterResourcesCreatedEvent
+#[derive(Clone)]
 pub struct AfterResourcesCreatedEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -2286,6 +2288,7 @@ impl AfterResourcesCreatedEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Publishing.BeforePublishEvent
+#[derive(Clone)]
 pub struct BeforePublishEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -2330,6 +2333,7 @@ impl BeforePublishEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.BeforeResourceStartedEvent
+#[derive(Clone)]
 pub struct BeforeResourceStartedEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -2374,6 +2378,7 @@ impl BeforeResourceStartedEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.BeforeStartEvent
+#[derive(Clone)]
 pub struct BeforeStartEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -2418,6 +2423,7 @@ impl BeforeStartEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.CSharpAppResource
+#[derive(Clone)]
 pub struct CSharpAppResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -3325,6 +3331,26 @@ impl CSharpAppResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -3775,6 +3801,7 @@ impl CSharpAppResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.CommandLineArgsCallbackContext
+#[derive(Clone)]
 pub struct CommandLineArgsCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -3837,6 +3864,7 @@ impl CommandLineArgsCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.CommandLineArgsEditor
+#[derive(Clone)]
 pub struct CommandLineArgsEditor {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -3880,6 +3908,7 @@ impl CommandLineArgsEditor {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ConnectionStringAvailableEvent
+#[derive(Clone)]
 pub struct ConnectionStringAvailableEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -3924,6 +3953,7 @@ impl ConnectionStringAvailableEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerBuildOptionsCallbackContext
+#[derive(Clone)]
 pub struct ContainerBuildOptionsCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4103,6 +4133,7 @@ impl ContainerBuildOptionsCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerFileSystemCallbackContext
+#[derive(Clone)]
 pub struct ContainerFileSystemCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4224,6 +4255,7 @@ impl ContainerFileSystemCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerFileSystemItem
+#[derive(Clone)]
 pub struct ContainerFileSystemItem {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4250,6 +4282,7 @@ impl ContainerFileSystemItem {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImagePushOptions
+#[derive(Clone)]
 pub struct ContainerImagePushOptions {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4312,6 +4345,7 @@ impl ContainerImagePushOptions {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImagePushOptionsCallbackContext
+#[derive(Clone)]
 pub struct ContainerImagePushOptionsCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4365,6 +4399,7 @@ impl ContainerImagePushOptionsCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerImageReference
+#[derive(Clone)]
 pub struct ContainerImageReference {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4408,6 +4443,7 @@ impl ContainerImageReference {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerMountAnnotation
+#[derive(Clone)]
 pub struct ContainerMountAnnotation {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4466,6 +4502,7 @@ impl ContainerMountAnnotation {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerPortReference
+#[derive(Clone)]
 pub struct ContainerPortReference {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4509,6 +4546,7 @@ impl ContainerPortReference {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerRegistryResource
+#[derive(Clone)]
 pub struct ContainerRegistryResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -4886,6 +4924,26 @@ impl ContainerRegistryResource {
         args.insert("builder".to_string(), self.handle.to_json());
         args.insert("order".to_string(), serde_json::to_value(&order).unwrap_or(Value::Null));
         let result = self.client.invoke_capability("Aspire.Hosting/withDisplayOrder", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
         let handle: Handle = serde_json::from_value(result)?;
         Ok(IResource::new(handle, self.client.clone()))
     }
@@ -5283,6 +5341,7 @@ impl ContainerRegistryResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource
+#[derive(Clone)]
 pub struct ContainerResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -6399,6 +6458,26 @@ impl ContainerResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -6840,6 +6919,7 @@ impl ContainerResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.DistributedApplication
+#[derive(Clone)]
 pub struct DistributedApplication {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -6878,6 +6958,7 @@ impl DistributedApplication {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Eventing.DistributedApplicationEventSubscription
+#[derive(Clone)]
 pub struct DistributedApplicationEventSubscription {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -6904,6 +6985,7 @@ impl DistributedApplicationEventSubscription {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.DistributedApplicationExecutionContext
+#[derive(Clone)]
 pub struct DistributedApplicationExecutionContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -6998,6 +7080,7 @@ impl DistributedApplicationExecutionContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.DistributedApplicationExecutionContextOptions
+#[derive(Clone)]
 pub struct DistributedApplicationExecutionContextOptions {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7024,6 +7107,7 @@ impl DistributedApplicationExecutionContextOptions {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.DistributedApplicationModel
+#[derive(Clone)]
 pub struct DistributedApplicationModel {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7069,6 +7153,7 @@ impl DistributedApplicationModel {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Eventing.DistributedApplicationResourceEventSubscription
+#[derive(Clone)]
 pub struct DistributedApplicationResourceEventSubscription {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7095,6 +7180,7 @@ impl DistributedApplicationResourceEventSubscription {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.Docker.DockerfileBuilder
+#[derive(Clone)]
 pub struct DockerfileBuilder {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7160,6 +7246,7 @@ impl DockerfileBuilder {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.DockerfileBuilderCallbackContext
+#[derive(Clone)]
 pub struct DockerfileBuilderCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7222,6 +7309,7 @@ impl DockerfileBuilderCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.DockerfileFactoryContext
+#[derive(Clone)]
 pub struct DockerfileFactoryContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7257,6 +7345,7 @@ impl DockerfileFactoryContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.Docker.DockerfileStage
+#[derive(Clone)]
 pub struct DockerfileStage {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -7440,6 +7529,7 @@ impl DockerfileStage {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.DotnetToolResource
+#[derive(Clone)]
 pub struct DotnetToolResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -8411,6 +8501,26 @@ impl DotnetToolResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -8851,6 +8961,7 @@ impl DotnetToolResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointReference
+#[derive(Clone)]
 pub struct EndpointReference {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -9048,6 +9159,7 @@ impl EndpointReference {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointReferenceExpression
+#[derive(Clone)]
 pub struct EndpointReferenceExpression {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -9099,6 +9211,7 @@ impl EndpointReferenceExpression {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.EndpointUpdateContext
+#[derive(Clone)]
 pub struct EndpointUpdateContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -9313,6 +9426,7 @@ impl EndpointUpdateContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.EnvironmentCallbackContext
+#[derive(Clone)]
 pub struct EnvironmentCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -9375,6 +9489,7 @@ impl EnvironmentCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.EnvironmentEditor
+#[derive(Clone)]
 pub struct EnvironmentEditor {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -9411,6 +9526,7 @@ impl EnvironmentEditor {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.EventingSubscriberRegistrationContext
+#[derive(Clone)]
 pub struct EventingSubscriberRegistrationContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -9499,6 +9615,7 @@ impl EventingSubscriberRegistrationContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource
+#[derive(Clone)]
 pub struct ExecutableResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -10413,6 +10530,26 @@ impl ExecutableResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -10853,6 +10990,7 @@ impl ExecutableResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecuteCommandContext
+#[derive(Clone)]
 pub struct ExecuteCommandContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -10923,6 +11061,7 @@ impl ExecuteCommandContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ExternalServiceResource
+#[derive(Clone)]
 pub struct ExternalServiceResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -11322,6 +11461,26 @@ impl ExternalServiceResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -11715,6 +11874,7 @@ impl ExternalServiceResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpCommandPrepareRequestContext
+#[derive(Clone)]
 pub struct HttpCommandPrepareRequestContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -11776,6 +11936,7 @@ impl HttpCommandPrepareRequestContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsCertificateConfigurationCallbackAnnotationContext
+#[derive(Clone)]
 pub struct HttpsCertificateConfigurationCallbackAnnotationContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -11879,6 +12040,7 @@ impl HttpsCertificateConfigurationCallbackAnnotationContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.HttpsEndpointUpdateCallbackContext
+#[derive(Clone)]
 pub struct HttpsEndpointUpdateCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -11941,6 +12103,7 @@ impl HttpsEndpointUpdateCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IAspireStore
+#[derive(Clone)]
 pub struct IAspireStore {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -11985,6 +12148,7 @@ impl IAspireStore {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IComputeEnvironmentResource
+#[derive(Clone)]
 pub struct IComputeEnvironmentResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12011,6 +12175,7 @@ impl IComputeEnvironmentResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IComputeResource
+#[derive(Clone)]
 pub struct IComputeResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12037,6 +12202,7 @@ impl IComputeResource {
 }
 
 /// Wrapper for Microsoft.Extensions.Configuration.Abstractions/Microsoft.Extensions.Configuration.IConfiguration
+#[derive(Clone)]
 pub struct IConfiguration {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12109,6 +12275,7 @@ impl IConfiguration {
 }
 
 /// Wrapper for Microsoft.Extensions.Configuration.Abstractions/Microsoft.Extensions.Configuration.IConfigurationSection
+#[derive(Clone)]
 pub struct IConfigurationSection {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12169,6 +12336,7 @@ impl IConfigurationSection {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IContainerFilesDestinationResource
+#[derive(Clone)]
 pub struct IContainerFilesDestinationResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12195,6 +12363,7 @@ impl IContainerFilesDestinationResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.IDistributedApplicationBuilder
+#[derive(Clone)]
 pub struct IDistributedApplicationBuilder {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12505,6 +12674,16 @@ impl IDistributedApplicationBuilder {
         Ok(CSharpAppResource::new(handle, self.client.clone()))
     }
 
+    /// Declares a named slice for a polyglot AppHost.
+    pub fn add_slice(&self, name: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        args.insert("name".to_string(), serde_json::to_value(&name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting/addSlice", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
     /// Gets the application configuration.
     pub fn get_configuration(&self) -> Result<IConfiguration, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -12614,6 +12793,7 @@ impl IDistributedApplicationBuilder {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Eventing.IDistributedApplicationEvent
+#[derive(Clone)]
 pub struct IDistributedApplicationEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12640,6 +12820,7 @@ impl IDistributedApplicationEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Eventing.IDistributedApplicationEventing
+#[derive(Clone)]
 pub struct IDistributedApplicationEventing {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12675,6 +12856,7 @@ impl IDistributedApplicationEventing {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.IDistributedApplicationPipeline
+#[derive(Clone)]
 pub struct IDistributedApplicationPipeline {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12737,6 +12919,7 @@ impl IDistributedApplicationPipeline {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Eventing.IDistributedApplicationResourceEvent
+#[derive(Clone)]
 pub struct IDistributedApplicationResourceEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12763,6 +12946,7 @@ impl IDistributedApplicationResourceEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IDotnetProgramResource
+#[derive(Clone)]
 pub struct IDotnetProgramResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12789,6 +12973,7 @@ impl IDotnetProgramResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IExecutionConfigurationBuilder
+#[derive(Clone)]
 pub struct IExecutionConfigurationBuilder {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12872,6 +13057,7 @@ impl IExecutionConfigurationBuilder {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IExecutionConfigurationResult
+#[derive(Clone)]
 pub struct IExecutionConfigurationResult {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12914,6 +13100,7 @@ impl IExecutionConfigurationResult {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IExpressionValue
+#[derive(Clone)]
 pub struct IExpressionValue {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -12940,6 +13127,7 @@ impl IExpressionValue {
 }
 
 /// Wrapper for Microsoft.Extensions.Hosting.Abstractions/Microsoft.Extensions.Hosting.IHostEnvironment
+#[derive(Clone)]
 pub struct IHostEnvironment {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13053,6 +13241,7 @@ impl IHostEnvironment {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.IInteractionService
+#[derive(Clone)]
 pub struct IInteractionService {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13273,6 +13462,7 @@ impl IInteractionService {
 }
 
 /// Wrapper for Microsoft.Extensions.Logging.Abstractions/Microsoft.Extensions.Logging.ILogger
+#[derive(Clone)]
 pub struct ILogger {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13345,6 +13535,7 @@ impl ILogger {
 }
 
 /// Wrapper for Microsoft.Extensions.Logging.Abstractions/Microsoft.Extensions.Logging.ILoggerFactory
+#[derive(Clone)]
 pub struct ILoggerFactory {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13381,6 +13572,7 @@ impl ILoggerFactory {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.IReportingStep
+#[derive(Clone)]
 pub struct IReportingStep {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13487,6 +13679,7 @@ impl IReportingStep {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.IReportingTask
+#[derive(Clone)]
 pub struct IReportingTask {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13573,6 +13766,7 @@ impl IReportingTask {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource
+#[derive(Clone)]
 pub struct IResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13599,6 +13793,7 @@ impl IResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithArgs
+#[derive(Clone)]
 pub struct IResourceWithArgs {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13625,6 +13820,7 @@ impl IResourceWithArgs {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithConnectionString
+#[derive(Clone)]
 pub struct IResourceWithConnectionString {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13651,6 +13847,7 @@ impl IResourceWithConnectionString {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.IResourceWithContainerFiles
+#[derive(Clone)]
 pub struct IResourceWithContainerFiles {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13696,6 +13893,7 @@ impl IResourceWithContainerFiles {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithEndpoints
+#[derive(Clone)]
 pub struct IResourceWithEndpoints {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13722,6 +13920,7 @@ impl IResourceWithEndpoints {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithEnvironment
+#[derive(Clone)]
 pub struct IResourceWithEnvironment {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13748,6 +13947,7 @@ impl IResourceWithEnvironment {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithParent
+#[derive(Clone)]
 pub struct IResourceWithParent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13774,6 +13974,7 @@ impl IResourceWithParent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport
+#[derive(Clone)]
 pub struct IResourceWithWaitSupport {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13800,6 +14001,7 @@ impl IResourceWithWaitSupport {
 }
 
 /// Wrapper for System.ComponentModel/System.IServiceProvider
+#[derive(Clone)]
 pub struct IServiceProvider {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13907,6 +14109,7 @@ impl IServiceProvider {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResource
+#[derive(Clone)]
 pub struct ITestMutablePromiseCollisionResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13951,6 +14154,7 @@ impl ITestMutablePromiseCollisionResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResourcePromise
+#[derive(Clone)]
 pub struct ITestMutablePromiseCollisionResourcePromise {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -13977,6 +14181,7 @@ impl ITestMutablePromiseCollisionResourcePromise {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResource
+#[derive(Clone)]
 pub struct ITestPromiseCollisionResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14003,6 +14208,7 @@ impl ITestPromiseCollisionResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResourcePromise
+#[derive(Clone)]
 pub struct ITestPromiseCollisionResourcePromise {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14029,6 +14235,7 @@ impl ITestPromiseCollisionResourcePromise {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestVaultResource
+#[derive(Clone)]
 pub struct ITestVaultResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14055,6 +14262,7 @@ impl ITestVaultResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.IUserSecretsManager
+#[derive(Clone)]
 pub struct IUserSecretsManager {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14140,6 +14348,7 @@ impl IUserSecretsManager {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.InitializeResourceEvent
+#[derive(Clone)]
 pub struct InitializeResourceEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14211,6 +14420,7 @@ impl InitializeResourceEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.InputsDialogValidationContext
+#[derive(Clone)]
 pub struct InputsDialogValidationContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14274,6 +14484,7 @@ impl InputsDialogValidationContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InputsInteractionResult
+#[derive(Clone)]
 pub struct InputsInteractionResult {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14317,6 +14528,7 @@ impl InputsInteractionResult {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InteractionInputBuilder
+#[derive(Clone)]
 pub struct InteractionInputBuilder {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14385,6 +14597,7 @@ impl InteractionInputBuilder {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.InteractionInputCollection
+#[derive(Clone)]
 pub struct InteractionInputCollection {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14419,6 +14632,7 @@ impl InteractionInputCollection {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InteractionInputLoadContext
+#[derive(Clone)]
 pub struct InteractionInputLoadContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14463,6 +14677,7 @@ impl InteractionInputLoadContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Ats.InteractionLoadingInput
+#[derive(Clone)]
 pub struct InteractionLoadingInput {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14515,6 +14730,7 @@ impl InteractionLoadingInput {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.LogFacade
+#[derive(Clone)]
 pub struct LogFacade {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14577,6 +14793,7 @@ impl LogFacade {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ParameterResource
+#[derive(Clone)]
 pub struct ParameterResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -14999,6 +15216,26 @@ impl ParameterResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -15415,6 +15652,7 @@ impl ParameterResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineConfigurationContext
+#[derive(Clone)]
 pub struct PipelineConfigurationContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15469,6 +15707,7 @@ impl PipelineConfigurationContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineContext
+#[derive(Clone)]
 pub struct PipelineContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15562,6 +15801,7 @@ impl PipelineContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineEditor
+#[derive(Clone)]
 pub struct PipelineEditor {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15607,6 +15847,7 @@ impl PipelineEditor {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineStep
+#[derive(Clone)]
 pub struct PipelineStep {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15691,6 +15932,7 @@ impl PipelineStep {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineStepContext
+#[derive(Clone)]
 pub struct PipelineStepContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15789,6 +16031,7 @@ impl PipelineStepContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineStepFactoryContext
+#[derive(Clone)]
 pub struct PipelineStepFactoryContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15833,6 +16076,7 @@ impl PipelineStepFactoryContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.Pipelines.PipelineSummary
+#[derive(Clone)]
 pub struct PipelineSummary {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15879,6 +16123,7 @@ impl PipelineSummary {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ProgressContext
+#[derive(Clone)]
 pub struct ProgressContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -15914,6 +16159,7 @@ impl ProgressContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ProjectResource
+#[derive(Clone)]
 pub struct ProjectResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -16821,6 +17067,26 @@ impl ProjectResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -17271,6 +17537,7 @@ impl ProjectResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ProjectResourceOptions
+#[derive(Clone)]
 pub struct ProjectResourceOptions {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17351,6 +17618,7 @@ impl ProjectResourceOptions {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ReferenceExpressionBuilder
+#[derive(Clone)]
 pub struct ReferenceExpressionBuilder {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17426,6 +17694,7 @@ impl ReferenceExpressionBuilder {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationContext
+#[derive(Clone)]
 pub struct RequiredCommandValidationContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17497,6 +17766,7 @@ impl RequiredCommandValidationContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.RequiredCommandValidationResult
+#[derive(Clone)]
 pub struct RequiredCommandValidationResult {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17539,6 +17809,7 @@ impl RequiredCommandValidationResult {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceCommandService
+#[derive(Clone)]
 pub struct ResourceCommandService {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17582,6 +17853,7 @@ impl ResourceCommandService {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceEndpointsAllocatedEvent
+#[derive(Clone)]
 pub struct ResourceEndpointsAllocatedEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17626,6 +17898,7 @@ impl ResourceEndpointsAllocatedEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceLoggerService
+#[derive(Clone)]
 pub struct ResourceLoggerService {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17670,6 +17943,7 @@ impl ResourceLoggerService {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceNotificationService
+#[derive(Clone)]
 pub struct ResourceNotificationService {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17760,6 +18034,7 @@ impl ResourceNotificationService {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceReadyEvent
+#[derive(Clone)]
 pub struct ResourceReadyEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17804,6 +18079,7 @@ impl ResourceReadyEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceStoppedEvent
+#[derive(Clone)]
 pub struct ResourceStoppedEvent {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17848,6 +18124,7 @@ impl ResourceStoppedEvent {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceTestingContext
+#[derive(Clone)]
 pub struct ResourceTestingContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -17929,6 +18206,7 @@ impl ResourceTestingContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsCallbackContext
+#[derive(Clone)]
 pub struct ResourceUrlsCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -18001,6 +18279,7 @@ impl ResourceUrlsCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.ResourceUrlsEditor
+#[derive(Clone)]
 pub struct ResourceUrlsEditor {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -18060,7 +18339,63 @@ impl ResourceUrlsEditor {
     }
 }
 
+/// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle
+#[derive(Clone)]
+pub struct SliceHandle {
+    handle: Handle,
+    client: Arc<AspireClient>,
+}
+
+impl HasHandle for SliceHandle {
+    fn handle(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl SliceHandle {
+    pub fn new(handle: Handle, client: Arc<AspireClient>) -> Self {
+        Self { handle, client }
+    }
+
+    pub fn handle(&self) -> &Handle {
+        &self.handle
+    }
+
+    pub fn client(&self) -> &Arc<AspireClient> {
+        &self.client
+    }
+
+    /// Gets the slice name.
+    pub fn name(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.name", args)?;
+        Ok(serde_json::from_value(result)?)
+    }
+
+    /// Sets the display name.
+    pub fn with_display_name(&self, display_name: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("displayName".to_string(), serde_json::to_value(&display_name).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withDisplayName", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+
+    /// Sets the description.
+    pub fn with_description(&self, description: &str) -> Result<SliceHandle, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("context".to_string(), self.handle.to_json());
+        args.insert("description".to_string(), serde_json::to_value(&description).unwrap_or(Value::Null));
+        let result = self.client.invoke_capability("Aspire.Hosting.ApplicationModel/SliceHandle.withDescription", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(SliceHandle::new(handle, self.client.clone()))
+    }
+}
+
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext
+#[derive(Clone)]
 pub struct TestCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -18145,6 +18480,7 @@ impl TestCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext
+#[derive(Clone)]
 pub struct TestCollectionContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -18181,6 +18517,7 @@ impl TestCollectionContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestDatabaseResource
+#[derive(Clone)]
 pub struct TestDatabaseResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -19297,6 +19634,26 @@ impl TestDatabaseResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -19738,6 +20095,7 @@ impl TestDatabaseResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext
+#[derive(Clone)]
 pub struct TestEnvironmentContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -19818,6 +20176,7 @@ impl TestEnvironmentContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext
+#[derive(Clone)]
 pub struct TestMutableCollectionContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -19874,6 +20233,7 @@ impl TestMutableCollectionContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource
+#[derive(Clone)]
 pub struct TestRedisResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -21010,6 +21370,26 @@ impl TestRedisResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -21618,6 +21998,7 @@ impl TestRedisResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext
+#[derive(Clone)]
 pub struct TestResourceContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -21705,6 +22086,7 @@ impl TestResourceContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext
+#[derive(Clone)]
 pub struct TestReturnValueContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -21827,6 +22209,7 @@ impl TestReturnValueContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestVaultResource
+#[derive(Clone)]
 pub struct TestVaultResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -22943,6 +23326,26 @@ impl TestVaultResource {
         Ok(IResource::new(handle, self.client.clone()))
     }
 
+    /// Adds a resource to one or more declared slices.
+    pub fn with_slices(&self, slices: Vec<SliceHandle>) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let handles: Vec<Value> = slices.iter().map(|item| item.handle().to_json()).collect();
+        args.insert("slices".to_string(), Value::Array(handles));
+        let result = self.client.invoke_capability("Aspire.Hosting/withSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
+    /// Keeps a resource's normal startup behavior when a slice is selected.
+    pub fn exclude_from_slices(&self) -> Result<IResource, Box<dyn std::error::Error>> {
+        let mut args: HashMap<String, Value> = HashMap::new();
+        args.insert("builder".to_string(), self.handle.to_json());
+        let result = self.client.invoke_capability("Aspire.Hosting/excludeFromSlices", args)?;
+        let handle: Handle = serde_json::from_value(result)?;
+        Ok(IResource::new(handle, self.client.clone()))
+    }
+
     /// Adds an interactive terminal session to a resource with an optional callback to configure its initial dimensions.
     pub fn with_terminal(&self, configure: impl Fn(Vec<Value>) -> Value + Send + Sync + 'static) -> Result<IResource, Box<dyn std::error::Error>> {
         let mut args: HashMap<String, Value> = HashMap::new();
@@ -23394,6 +23797,7 @@ impl TestVaultResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.TestingContext
+#[derive(Clone)]
 pub struct TestingContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -23428,6 +23832,7 @@ impl TestingContext {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.UpdateCommandStateContext
+#[derive(Clone)]
 pub struct UpdateCommandStateContext {
     handle: Handle,
     client: Arc<AspireClient>,

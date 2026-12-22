@@ -507,6 +507,19 @@ public class AtsCapabilityScannerTests
     }
 
     [Fact]
+    public void ScanAssembly_SliceHandle_ExportsNameAndMetadataMethods()
+    {
+        var result = AtsCapabilityScanner.ScanAssembly(typeof(DistributedApplication).Assembly);
+        const string sliceHandleTypeId = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.SliceHandle";
+        var members = result.Capabilities
+            .Where(c => c.TargetTypeId == sliceHandleTypeId)
+            .Select(c => $"{c.CapabilityKind}:{c.MethodName}")
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(["InstanceMethod:withDescription", "InstanceMethod:withDisplayName", "PropertyGetter:name"], members);
+    }
+
+    [Fact]
     public void ScanAssembly_DtoNullableScalarProperties_SetTypeRefNullability()
     {
         var result = AtsCapabilityScanner.ScanAssembly(typeof(AtsCapabilityScannerTests).Assembly);

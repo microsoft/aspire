@@ -171,6 +171,7 @@ pub mod test_configs {
 // ============================================================================
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.IDistributedApplicationBuilder
+#[derive(Clone)]
 pub struct IDistributedApplicationBuilder {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -220,6 +221,7 @@ impl IDistributedApplicationBuilder {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource
+#[derive(Clone)]
 pub struct IResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -246,6 +248,7 @@ impl IResource {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithConnectionString
+#[derive(Clone)]
 pub struct IResourceWithConnectionString {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -272,6 +275,7 @@ impl IResourceWithConnectionString {
 }
 
 /// Wrapper for Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResourceWithEnvironment
+#[derive(Clone)]
 pub struct IResourceWithEnvironment {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -298,6 +302,7 @@ impl IResourceWithEnvironment {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResource
+#[derive(Clone)]
 pub struct ITestMutablePromiseCollisionResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -342,6 +347,7 @@ impl ITestMutablePromiseCollisionResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestMutablePromiseCollisionResourcePromise
+#[derive(Clone)]
 pub struct ITestMutablePromiseCollisionResourcePromise {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -368,6 +374,7 @@ impl ITestMutablePromiseCollisionResourcePromise {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResource
+#[derive(Clone)]
 pub struct ITestPromiseCollisionResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -394,6 +401,7 @@ impl ITestPromiseCollisionResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestPromiseCollisionResourcePromise
+#[derive(Clone)]
 pub struct ITestPromiseCollisionResourcePromise {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -420,6 +428,7 @@ impl ITestPromiseCollisionResourcePromise {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.ITestVaultResource
+#[derive(Clone)]
 pub struct ITestVaultResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -446,6 +455,7 @@ impl ITestVaultResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCallbackContext
+#[derive(Clone)]
 pub struct TestCallbackContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -530,6 +540,7 @@ impl TestCallbackContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestCollectionContext
+#[derive(Clone)]
 pub struct TestCollectionContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -566,6 +577,7 @@ impl TestCollectionContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestDatabaseResource
+#[derive(Clone)]
 pub struct TestDatabaseResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -877,6 +889,7 @@ impl TestDatabaseResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestEnvironmentContext
+#[derive(Clone)]
 pub struct TestEnvironmentContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -957,6 +970,7 @@ impl TestEnvironmentContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestMutableCollectionContext
+#[derive(Clone)]
 pub struct TestMutableCollectionContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -1013,6 +1027,7 @@ impl TestMutableCollectionContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource
+#[derive(Clone)]
 pub struct TestRedisResource {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -1468,6 +1483,7 @@ impl TestRedisResource {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestResourceContext
+#[derive(Clone)]
 pub struct TestResourceContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -1555,6 +1571,7 @@ impl TestResourceContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestReturnValueContext
+#[derive(Clone)]
 pub struct TestReturnValueContext {
     handle: Handle,
     client: Arc<AspireClient>,
@@ -1677,6 +1694,7 @@ impl TestReturnValueContext {
 }
 
 /// Wrapper for Aspire.Hosting.CodeGeneration.Rust.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestVaultResource
+#[derive(Clone)]
 pub struct TestVaultResource {
     handle: Handle,
     client: Arc<AspireClient>,
