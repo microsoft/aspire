@@ -10,6 +10,13 @@
       "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest), Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
       "observed_at": "2026-12-22T18:45:29Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 51137844113,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/51137844113",
+      "job": "Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (8-core-ubuntu-latest), Tests / No-package tests (collection, Aspire.Hosting.Tests, Hosting-6, Hosting-6, tests/Aspire.Hosting.Te... / Hosting-6 (windows-latest)",
+      "observed_at": "2026-12-22T19:39:52Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/23475"

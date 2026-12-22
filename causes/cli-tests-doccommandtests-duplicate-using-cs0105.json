@@ -1,0 +1,15 @@
+{
+  "id": "cli-tests-doccommandtests-duplicate-using-cs0105",
+  "type": "main-repository-breakage",
+  "title": "Aspire.Cli.Tests build fails with CS0105 duplicate using directive in DoCommandTests.cs",
+  "error_pattern": "error CS0105: The using directive for 'Aspire.Cli.Resources' appeared previously in this namespace",
+  "occurrences": [
+    {
+      "run_id": 51137844113,
+      "run_url": "https://github.com/microsoft/aspire/actions/runs/51137844113",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (ubuntu-latest), Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest), Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "observed_at": "2026-12-22T19:39:52Z",
+      "pr_number": 0
+    }
+  ]
+}
