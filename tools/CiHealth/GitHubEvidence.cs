@@ -184,6 +184,12 @@ internal static partial class GitHubEvidence
         _ => 2,
     };
 
+    private static bool IsInfrastructureArtifact(string? name) =>
+        string.Equals(name, "logs-enumerate-tests-linux", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, "logs-enumerate-tests-windows", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, "logs-enumerate-tests-macos", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, "logs-runsheet", StringComparison.OrdinalIgnoreCase);
+
     private static string ArtifactIdentity(JsonObject[] artifacts, AttemptWindow? window)
     {
         // GitHub workflow_run metadata uses ASCII field names and integer IDs. Both

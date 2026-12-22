@@ -217,6 +217,61 @@ public class GitHubEvidenceTests
         Assert.Empty(result["incomplete_reasons"]!.AsArray());
     }
 
+    [Theory]
+    [InlineData("logs-enumerate-tests-Linux")]
+    [InlineData("logs-enumerate-tests-Windows")]
+    [InlineData("logs-enumerate-tests-macOS")]
+    [InlineData("logs-runsheet")]
+    public async Task CompleteAggregateIgnoresInfrastructureArtifactsInEarlierMarkers(string infrastructureName)
+    {
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((2, "logs-test-ubuntu-latest", true), (3, infrastructureName, false))));
+        var downloaded = new List<long>();
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-test-ubuntu-latest"), Artifact(3, infrastructureName))),
+            async (id, path, _, token) =>
+            {
+                downloaded.Add(id);
+                await File.WriteAllBytesAsync(path, aggregate, token);
+                return aggregate.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal([1L], downloaded);
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData("logs-enumerate-tests-Linux")]
+    [InlineData("logs-runsheet")]
+    public async Task InfrastructureArtifactsAloneDoNotProvideTestEvidence(string name)
+    {
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, name))),
+            UnexpectedDownload, TestContext.Current.CancellationToken));
+
+        Assert.Equal("missing_artifact", result["reason"]!.GetValue<string>());
+        Assert.Equal("missing_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task SimilarlyNamedTestLogIsNotIgnored()
+    {
+        var log = Archive(("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-enumerate-tests-ubuntu-latest"))),
+            async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, log, token);
+                return log.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
     [Fact]
     public async Task AggregateGapDownloadsOnlyUncoveredSources()
     {
@@ -277,6 +332,32 @@ public class GitHubEvidenceTests
 
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
         Assert.Equal("unverifiable_provenance", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task UnknownInventoryFallsBackToLogsAndRemainsIncomplete()
+    {
+        var marker = JsonNode.Parse(Marker())!.AsObject();
+        marker["downloads"]!["ubuntu-latest"] = "unknown";
+        marker["downloads"]!["windows-latest"] = "unknown";
+        marker["downloads"]!["macos-latest"] = "unknown";
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", marker.ToJsonString()));
+        var downloaded = new List<long>();
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-test-ubuntu-latest"))),
+            async (id, path, _, token) =>
+            {
+                downloaded.Add(id);
+                await File.WriteAllBytesAsync(path, aggregate, token);
+                return aggregate.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal([1L, 2L], downloaded);
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal(["missing_artifact", "unverifiable_provenance"],
+            result["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
     }
 
     [Fact]

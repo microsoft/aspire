@@ -900,6 +900,7 @@ jobs:
       - name: Capture test artifact inventory
         id: test_artifact_inventory
         if: ${{ always() }}
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-before.json"
@@ -930,6 +931,7 @@ jobs:
 
       - name: Record test artifact coverage
         if: ${{ always() && steps.test_artifact_inventory.outcome == 'success' }}
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -950,7 +952,11 @@ jobs:
               latest = {}
               for artifact in artifacts:
                   name = artifact["name"]
-                  if name.startswith("logs-") and artifact["id"] > latest.get(name, 0):
+                  # These contain runsheet/enumeration logs and metadata, not test reports.
+                  if (name.startswith("logs-") and name.lower() not in
+                      {"logs-enumerate-tests-linux", "logs-enumerate-tests-windows",
+                       "logs-enumerate-tests-macos", "logs-runsheet"}
+                      and artifact["id"] > latest.get(name, 0)):
                       latest[name] = artifact["id"]
               return latest
 

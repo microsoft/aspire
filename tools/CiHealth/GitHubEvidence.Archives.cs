@@ -29,6 +29,12 @@ internal static partial class GitHubEvidence
             var reason = window is null ? "missing_attempt_window" : "missing_artifact";
             return WithCompleteness(Evidence(reason, 0), [reason]);
         }
+        // Keep these in the artifact digest for cache compatibility, but never
+        // inspect runsheet metadata as if it were a test-report archive.
+        if (artifacts.All(artifact => IsInfrastructureArtifact(Text(artifact["name"]))))
+        {
+            return WithCompleteness(Evidence("missing_artifact", 0), ["missing_artifact"]);
+        }
 
         using var deadline = new CancellationTokenSource(s_inspectionTime, timeProvider);
         using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
@@ -47,6 +53,10 @@ internal static partial class GitHubEvidence
             foreach (var artifact in artifacts)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (IsInfrastructureArtifact(Text(artifact["name"])))
+                {
+                    continue;
+                }
                 if (budget.TimedOut)
                 {
                     findings.Add("collection_time_limit");
@@ -395,6 +405,11 @@ internal static partial class GitHubEvidence
                     !ids.Add(artifactId) || !names.Add(name))
                 {
                     return null;
+                }
+                // Older version-1 markers included runsheet-only artifacts as gaps.
+                if (IsInfrastructureArtifact(name))
+                {
+                    continue;
                 }
                 if (outcome.GetBoolean())
                 {
