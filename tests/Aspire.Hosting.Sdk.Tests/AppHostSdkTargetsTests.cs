@@ -1984,7 +1984,7 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.Create(outputHelper);
         CopyFakeCommandHost(workspace.Path);
         var commandPath = Path.Combine(workspace.Path, OperatingSystem.IsWindows() ? "aspire.cmd" : "aspire");
-        // The trailing exit keeps the shell as the parent. Some shells replace themselves with the last command.
+        // The trailing exit stops the shell from replacing itself with the command.
         await File.WriteAllTextAsync(
             commandPath,
             OperatingSystem.IsWindows()
@@ -2010,7 +2010,7 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         {
             processes.Add(Process.GetProcessById(process.Id));
 
-            // Wait for the child, which inherits the output streams. The PID file can be observed before it is written.
+            // The PID file can exist before its content is written.
             var childProcessId = 0;
             Assert.True(SpinWait.SpinUntil(
                 () => File.Exists(childPidPath) && TryReadProcessId(childPidPath, out childProcessId),
@@ -2022,14 +2022,14 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
                 process.Kill(entireProcessTree: childExits);
             }
 
-            // Simulates taskkill, which can fail because a process in the tree exited before taskkill reached it.
+            // Simulates a taskkill failure.
             task.FailureMessage = TerminationFailure;
             return false;
         };
 
         try
         {
-            // Every wait in the task and in the callback is bounded, so this always completes before the cleanup.
+            // No timeout needed: every wait inside is bounded.
             Assert.True(await Task.Run(task.Execute));
 
             Assert.True(task.TimedOut);
