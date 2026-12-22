@@ -39,6 +39,17 @@ public class DurationFormatterTests
         Assert.Equal("10d 14h", DurationFormatter.FormatDuration(TimeSpan.FromTicks(input), CultureInfo.CurrentCulture));
     }
 
+    [Theory]
+    [InlineData("01:59:40", "2h")]
+    [InlineData("00:59:59.6", "1h")]
+    [InlineData("1.23:45:00", "2d")]
+    [InlineData("23:59:40", "1d")]
+    [InlineData("01:58:40", "1h 59m")]
+    public void RoundingCarriesIntoLargerUnit(string duration, string expected)
+    {
+        Assert.Equal(expected, DurationFormatter.FormatDuration(TimeSpan.Parse(duration, CultureInfo.InvariantCulture)));
+    }
+
     [Fact]
     public void SkipsUnitsThatAreEmpty()
     {
