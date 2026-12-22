@@ -67,6 +67,40 @@ public class DocsFetcherTests
         Assert.Equal("\"abc123\"", storedETag);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FetchDocsAsync_CanceledWhileSavingContent_DoesNotStoreNewETag(bool retry)
+    {
+        var cache = new MockDocsCache();
+        await cache.SetETagAsync(s_defaultCacheKey, "\"old\"");
+        if (!retry)
+        {
+            await cache.SetAsync(s_defaultCacheKey, "# Old");
+        }
+
+        using var cts = new CancellationTokenSource();
+        cache.CancelOnSet = cts;
+
+        // A 304 without cached content makes the fetcher download again.
+        var responses = new Queue<HttpResponseMessage>();
+        if (retry)
+        {
+            responses.Enqueue(new HttpResponseMessage(HttpStatusCode.NotModified));
+        }
+        var newResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("# New") };
+        newResponse.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"new\"");
+        responses.Enqueue(newResponse);
+
+        using var handler = new QueueHandler(responses);
+        using var httpClient = new HttpClient(handler);
+        var fetcher = CreateFetcher(httpClient, cache);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetcher.FetchDocsAsync(cts.Token));
+
+        Assert.Equal(retry ? null : "\"old\"", await cache.GetETagAsync(s_defaultCacheKey));
+    }
+
     [Fact]
     public async Task FetchDocsAsync_CachesContent()
     {
@@ -407,8 +441,16 @@ public class DocsFetcherTests
         }
     }
 
+    private sealed class QueueHandler(Queue<HttpResponseMessage> responses) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responses.Dequeue());
+    }
+
     private sealed class MockDocsCache : IDocsCache
     {
+        public CancellationTokenSource? CancelOnSet { get; set; }
+
         private readonly Dictionary<string, string> _content = [];
         private readonly Dictionary<string, string> _etags = [];
         private LlmsDocument[]? _index;
@@ -422,6 +464,8 @@ public class DocsFetcherTests
 
         public Task SetAsync(string key, string content, CancellationToken cancellationToken = default)
         {
+            CancelOnSet?.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
             _content[key] = content;
             return Task.CompletedTask;
         }

@@ -63,12 +63,12 @@ internal static class CachedHttpDocumentFetcher
 
                 var retryContent = await retryResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 var retryETag = retryResponse.Headers.ETag?.Tag;
+                await cache.SetAsync(storageKey, retryContent, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrEmpty(retryETag))
                 {
                     await cache.SetETagAsync(storageKey, retryETag, cancellationToken).ConfigureAwait(false);
                 }
 
-                await cache.SetAsync(storageKey, retryContent, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("Fetched content from {Url} after retry, length: {Length} chars", url, retryContent.Length);
                 return retryContent;
             }
@@ -77,13 +77,15 @@ internal static class CachedHttpDocumentFetcher
 
             var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var newETag = response.Headers.ETag?.Tag;
+
+            // Save the ETag last, so a cancellation in between can't leave old content under the new ETag.
+            await cache.SetAsync(storageKey, content, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(newETag))
             {
                 await cache.SetETagAsync(storageKey, newETag, cancellationToken).ConfigureAwait(false);
                 logger.LogDebug("Stored new ETag for {Url}: {ETag}", url, newETag);
             }
 
-            await cache.SetAsync(storageKey, content, cancellationToken).ConfigureAwait(false);
             logger.LogInformation("Fetched content from {Url}, length: {Length} chars", url, content.Length);
             return content;
         }
