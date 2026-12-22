@@ -413,13 +413,13 @@ public class ResourcesLayoutTests : DashboardTestContext
             ShiftKey = modifier == "Shift",
             MetaKey = modifier == "Meta"
         };
-        var groupUrl = DashboardUrls.AddResourceSelection(DashboardUrls.ResourceListUrl(), ["api", "worker"]);
-        await cut.FindAll(".resource-tag-link").Single(link => link.GetAttribute("href") == groupUrl).ClickAsync(click);
+        const string header = ".resource-picker-popover [data-resource-group-key='ResourceType:Project'] .resource-tag-toggle";
+        await cut.Find(header).ClickAsync(click);
         cut.Render();
 
         Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
         Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
-        await cut.FindAll(".resource-tag-link").Single(link => link.GetAttribute("href") == groupUrl).ClickAsync(click);
+        await cut.Find(header).ClickAsync(click);
         cut.Render();
         // A Ctrl or Cmd click on the selected group removes it from the selection. A shift-click selects the group
         // again, and selecting what's already selected keeps it.
@@ -445,13 +445,15 @@ public class ResourcesLayoutTests : DashboardTestContext
         await storage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, nameof(ResourcePaneGrouping.ResourceType));
         Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
 
-        const string toggle = ".resource-picker-popover [data-resource-group-key='ResourceType:Project'] .resource-row-toggle";
+        const string toggle = ".resource-picker-popover [data-resource-group-key='ResourceType:Project'] .resource-tag-toggle";
         const string api = ".resource-picker-popover .resource-row-link[aria-label='api']";
         const string cache = ".resource-picker-popover .resource-row-link[aria-label='cache']";
 
         var cut = await RenderPickerAsync();
         Assert.Single(cut.FindAll(api));
         await cut.Find(toggle).ClickAsync(new MouseEventArgs());
+        Assert.Equal("true", cut.Find("#resourcePanePickerButton").GetAttribute("aria-expanded"));
+        Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
         await DisposeOnRendererDispatcherAsync(DisposeComponentsAsync);
 
         var restored = await RenderPickerAsync();
@@ -546,7 +548,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
 
-        await cut.Find(".resource-tag-link").ClickAsync();
+        await SelectAllInGroupAsync(cut, "Project");
         cut.Render();
 
         Assert.Equal("/traces?resource=api&resource=worker", new Uri(navigation.Uri).PathAndQuery);
@@ -1345,7 +1347,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     [Theory]
     [InlineData("None")]
     [InlineData("ResourceType")]
-    public void ParametersSection_SelectsAllParametersIndependentlyOfCollapse(string grouping)
+    public async Task ParametersSection_SelectsAllParametersIndependentlyOfCollapse(string grouping)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -1361,8 +1363,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        const string toggle = ".resource-pane-section-header [role='button'][aria-label='Expand or collapse Parameters']";
-        const string link = ".resource-pane-section-header a[aria-label='Parameters, 2 parameters']";
+        const string toggle = ".resource-pane-section-header button[aria-label='Parameters, 2 parameters']";
 
         cut.WaitForAssertion(() => Assert.Equal("true", cut.Find(toggle).GetAttribute("aria-expanded")));
         cut.Find(toggle).Click();
@@ -1370,10 +1371,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".resource-row-kind-parameter"));
         Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
 
-        cut.Find(link).Click();
+        await SelectAllInGroupAsync(cut, "Parameters");
         cut.Render();
         Assert.Equal(["api-key", "theme"], cut.Instance.SelectedResourceNames);
-        Assert.Equal("true", cut.Find(link).GetAttribute("aria-current"));
+        Assert.Equal("true", cut.Find(toggle).GetAttribute("aria-current"));
         Assert.Equal("false", cut.Find(toggle).GetAttribute("aria-expanded"));
     }
 
@@ -1404,15 +1405,15 @@ public class ResourcesLayoutTests : DashboardTestContext
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        const string link = ".resource-pane-section-header a[aria-label='Parameters, 2 parameters']";
+        const string header = ".resource-pane-section-header button[aria-label='Parameters, 2 parameters']";
         cut.WaitForAssertion(() => Assert.Equal(["api"], cut.Instance.SelectedResourceNames));
 
-        await cut.Find(link).ClickAsync(new MouseEventArgs());
+        await SelectAllInGroupAsync(cut, "Parameters");
         cut.Render();
         cut.WaitForAssertion(() =>
             Assert.Equal(["api-key", "theme"], Assert.IsType<List<string>>(stored[BrowserStorageKeys.LastSelectedResources])));
 
-        await cut.Find(link).ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand });
+        await cut.Find(header).ClickAsync(new MouseEventArgs { CtrlKey = !useCommand, MetaKey = useCommand });
         cut.Render();
         cut.WaitForAssertion(() =>
         {
@@ -1444,19 +1445,69 @@ public class ResourcesLayoutTests : DashboardTestContext
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
 
-        await cut.Find(".resource-pane-section-header a[aria-label='Parameters, 2 parameters']").ClickAsync(new MouseEventArgs());
+        await SelectAllInGroupAsync(cut, "Parameters");
         cut.Render();
         Assert.Equal(["api-key", "theme"], cut.Instance.SelectedResourceNames);
 
         if (collapseParameters)
         {
-            await cut.Find(".resource-pane-section-header [role='button'][aria-label='Expand or collapse Parameters']").ClickAsync(new MouseEventArgs());
+            await cut.Find(".resource-pane-section-header button[aria-label='Parameters, 2 parameters']").ClickAsync(new MouseEventArgs());
             Assert.Empty(cut.FindAll(".resource-row-kind-parameter"));
         }
 
         await cut.Find(".resource-row-link[aria-label='api']").ClickAsync(new MouseEventArgs { ShiftKey = true });
         cut.Render();
         Assert.Equal(collapseParameters ? ["api"] : ["api", "worker", "api-key", "theme"], cut.Instance.SelectedResourceNames);
+    }
+
+    [Theory]
+    // From a row above, through the rest of its group and the whole clicked group.
+    [InlineData("api", "Gamma", null, new[] { "api", "shared", "cache", "worker" })]
+    // From a row below, back through the whole clicked group.
+    [InlineData("worker", "Alpha", null, new[] { "api", "shared", "cache", "worker" })]
+    // From a row in the clicked group.
+    [InlineData("api", "Alpha", null, new[] { "api", "shared" })]
+    // "shared" is also in Alpha, which is outside the range.
+    [InlineData("worker", "Beta", null, new[] { "cache", "shared", "worker" })]
+    // A collapsed header stands for its rows, but other collapsed groups are skipped.
+    [InlineData("api", "Gamma", "Gamma", new[] { "api", "shared", "cache", "worker" })]
+    [InlineData("api", "Gamma", "Beta", new[] { "api", "shared", "worker" })]
+    // Without a visible row to start from, only the group is selected.
+    [InlineData("api", "Gamma", "Alpha", new[] { "worker" })]
+    public async Task GroupHeader_ShiftClickExtendsSelectionThroughGroup(string selected, string clickedGroup, string? collapsedGroup, string[] expected)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api"),
+                ModelTestHelpers.CreateResource("cache"),
+                ModelTestHelpers.CreateResource("shared"),
+                ModelTestHelpers.CreateResource("worker")
+            ], resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneGrouping ? (true, nameof(ResourcePaneGrouping.Tags)) : (false, null);
+        var tags = Services.GetRequiredService<ResourceTagStore>();
+        await tags.AddTagAsync("api", "Alpha");
+        await tags.AddTagAsync("shared", "Alpha");
+        await tags.AddTagAsync("cache", "Beta");
+        await tags.AddTagAsync("shared", "Beta");
+        await tags.AddTagAsync("worker", "Gamma");
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl(selected));
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        if (collapsedGroup is not null)
+        {
+            await cut.Find(GetHeader(collapsedGroup)).ClickAsync(new MouseEventArgs());
+        }
+
+        await cut.Find(GetHeader(clickedGroup)).ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+
+        Assert.Equal(expected.Order(), cut.Instance.SelectedResourceNames.Order());
+        Assert.Equal(clickedGroup == collapsedGroup ? "false" : "true", cut.Find(GetHeader(clickedGroup)).GetAttribute("aria-expanded"));
+
+        static string GetHeader(string group) => $".resource-tag-group[aria-label='{group}'] .resource-tag-toggle";
     }
 
     [Theory]
@@ -1503,12 +1554,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(await cut.InvokeAsync(() => cut.Instance.ReorderGroupAsync(grouping, movedKey, targetKey, after: false)));
         Assert.Equal(expectedKeys, GetKeys());
 
-        GetGroup(movedKey).QuerySelector(".resource-row-toggle")!.Click();
+        GetGroup(movedKey).QuerySelector(".resource-tag-toggle")!.Click();
         Assert.True(await cut.InvokeAsync(() => cut.Instance.ReorderGroupAsync(grouping, movedKey, targetKey, after: true)));
         Assert.Empty(GetGroup(movedKey).QuerySelectorAll(".resource-row"));
-        Assert.Equal("false", GetGroup(movedKey).QuerySelector(".resource-row-toggle")!.GetAttribute("aria-expanded"));
+        Assert.Equal("false", GetGroup(movedKey).QuerySelector(".resource-tag-toggle")!.GetAttribute("aria-expanded"));
         Assert.True(await cut.InvokeAsync(() => cut.Instance.ReorderGroupAsync(grouping, movedKey, targetKey, after: false)));
-        GetGroup(movedKey).QuerySelector(".resource-row-toggle")!.Click();
+        GetGroup(movedKey).QuerySelector(".resource-tag-toggle")!.Click();
 
         var search = cut.FindComponent<FluentTextInput>();
         await cut.InvokeAsync(() => search.Instance.ValueChanged.InvokeAsync("api"));
@@ -2349,14 +2400,18 @@ public class ResourcesLayoutTests : DashboardTestContext
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
         Assert.Equal(["cache"], cut.Instance.SelectedResourceNames);
-        var command = Assert.Single(menu.Instance.Items, item => !item.IsHeader);
-        Assert.Equal("Stop", command.Text);
+        Assert.Collection(menu.Instance.Items,
+            item => Assert.True(item.IsHeader),
+            item => Assert.Equal("Select all", item.Text),
+            item => Assert.True(item.IsDivider),
+            item => Assert.Equal("Stop", item.Text));
+        var command = menu.Instance.Items[^1];
         Assert.Equal("1 of 3", command.Description);
         Assert.False(command.IsDisabled);
 
         await cut.InvokeAsync(() => tags.AddTagAsync("cache", "Backend"));
         cut.WaitForAssertion(() => Assert.Equal("4", cut.Find($"{backendGroup} .resource-tag-count").TextContent));
-        var openCommand = Assert.Single(menu.Instance.Items, item => !item.IsHeader);
+        var openCommand = Assert.Single(menu.Instance.Items, item => item.Text == "Stop");
         await cut.InvokeAsync(openCommand.OnClick!);
 
         Assert.Equal(["api"], executed);
@@ -2394,8 +2449,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.WaitForElement($".resource-pane-group[aria-label='{groupName}'] .resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
-        var action = Assert.Single(menu.Instance.Items, item => !item.IsHeader);
-        Assert.Equal("Refresh", action.Text);
+        var action = Assert.Single(menu.Instance.Items, item => item.Text == "Refresh");
         Assert.False(action.IsDisabled);
         await cut.InvokeAsync(action.OnClick!);
 
@@ -2425,7 +2479,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.Find(".resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
-        var action = Assert.Single(menu.Instance.Items, item => !item.IsHeader);
+        var action = Assert.Single(menu.Instance.Items, item => item.Text == "Refresh");
         Task execution = null!;
         await cut.InvokeAsync(() => { execution = action.OnClick!(); });
         try
@@ -2817,6 +2871,14 @@ public class ResourcesLayoutTests : DashboardTestContext
 
     // The filters are a popover that stays open while values change. Expands only the given group, so the checkboxes
     // found are that group's: the first is "(All)", the rest are its values in order.
+    private static async Task SelectAllInGroupAsync(IRenderedComponent<ResourcesLayout> cut, string groupName)
+    {
+        var trigger = cut.Find($".resource-pane-group[aria-label='{groupName}'] .resource-tag-action");
+        await trigger.ClickAsync(new MouseEventArgs());
+        var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
+        await cut.InvokeAsync(menu.Instance.Items.Single(item => item.Text == "Select all").OnClick!);
+    }
+
     private static async Task<IRenderedComponent<AspireMenuButton>> OpenGroupingMenuAsync(IRenderedComponent<ResourcesLayout> cut)
     {
         // Click() only queues the event while the renderer is busy, e.g. applying a resource update from the
@@ -3543,12 +3605,13 @@ public class ResourcesLayoutTests : DashboardTestContext
         var groupName = group.GetAttribute("aria-label");
         var resourceNames = group.QuerySelectorAll(".resource-row-name").Select(name => name.TextContent.Trim()).ToList();
         Assert.NotEmpty(resourceNames);
-        group.QuerySelector(".resource-row-toggle")!.Click();
+        group.QuerySelector(".resource-tag-toggle")!.Click();
         Assert.Empty(cut.FindAll(".resource-tag-group")[0].QuerySelectorAll(".resource-row"));
-        cut.FindAll(".resource-tag-group")[0].QuerySelector(".resource-row-toggle")!.Click();
+        Assert.Equal("http://localhost/structuredlogs/resource/api", navigation.Uri);
+        cut.FindAll(".resource-tag-group")[0].QuerySelector(".resource-tag-toggle")!.Click();
         Assert.Equal(resourceNames, cut.FindAll(".resource-tag-group")[0].QuerySelectorAll(".resource-row-name").Select(name => name.TextContent.Trim()));
 
-        cut.FindAll(".resource-tag-group")[0].QuerySelector(".resource-tag-link")!.Click();
+        await SelectAllInGroupAsync(cut, groupName!);
         cut.Render();
         Assert.Equal(resourceNames, cut.Instance.SelectedResourceNames);
         await cut.FindComponent<FluentTextInput>().InvokeAsync(() => cut.FindComponent<FluentTextInput>().Instance.ValueChanged.InvokeAsync(groupName));
@@ -3588,7 +3651,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         var click = new MouseEventArgs { CtrlKey = ctrlKey, MetaKey = metaKey };
 
-        await cut.Find(".resource-tag-group[aria-label='Backend'] .resource-tag-link").ClickAsync(click);
+        // A click on the pane's header without a modifier toggles the group, so its menu selects instead.
+        await (ctrlKey || metaKey
+            ? cut.Find(".resource-tag-group[aria-label='Backend'] .resource-tag-toggle").ClickAsync(click)
+            : SelectAllInGroupAsync(cut, "Backend"));
         cut.Render();
         string[] expectedSelection = ctrlKey || metaKey
             ? ["cache", "api-1", "api-2", "worker", "parameter"]
@@ -3787,10 +3853,11 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal(3, cut.FindAll(".resource-row").Count);
             Assert.Equal("2 telemetry sources", GetAllResourcesCountText(cut));
             var header = cut.Find(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-header");
-            Assert.NotNull(header.QuerySelector(".resource-tag-link"));
-            Assert.NotNull(header.QuerySelector(".resource-row-toggle"));
-            Assert.Empty(header.QuerySelectorAll(".resource-tag-action"));
+            Assert.NotNull(header.QuerySelector(".resource-tag-toggle"));
         });
+        await SelectAllInGroupAsync(cut, "Telemetry sources");
+        cut.Render();
+        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames);
         Assert.Equal(0, client.ResourceSubscriptionCount);
     }
 
@@ -4090,8 +4157,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             Assert.Equal(["api", "browser"], cut.Instance.GetSelectionTelemetryKeys(null)!.Select(key => key.Name));
             Assert.Equal([DashboardUrls.StructuredLogsUrl("api"), DashboardUrls.StructuredLogsUrl("browser")],
                 cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-link").Select(link => link.GetAttribute("href")));
-            var header = cut.Find(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-header");
-            Assert.Empty(header.QuerySelectorAll(".resource-tag-action"));
+            Assert.Single(cut.FindAll(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-action"));
             Assert.True(cut.Instance.IsTabAvailable(ResourceTab.Console));
         });
 

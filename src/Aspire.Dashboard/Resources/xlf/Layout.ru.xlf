@@ -422,6 +422,11 @@
         <target state="translated">Очистите поиск и фильтры и повторите попытку изменения порядка групп.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResourcePaneGroupSelectAll">
+        <source>Select all</source>
+        <target state="new">Select all</target>
+        <note>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</note>
+      </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
         <target state="translated">Группировать по</target>
@@ -556,11 +561,6 @@
         <source>{0}, {1}</source>
         <target state="translated">{0}, {1}</target>
         <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneTagGroupToggle">
-        <source>Expand or collapse {0}</source>
-        <target state="translated">Развернуть или свернуть {0}</target>
-        <note>{0} is the group name</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>

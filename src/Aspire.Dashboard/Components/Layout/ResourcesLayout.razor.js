@@ -863,7 +863,7 @@ export function registerResourceContextMenu(layoutElement, dotNetRef) {
         }
     };
     const onShiftPointerDown = event => {
-        const link = event.target.closest('.resource-row-link');
+        const link = event.target.closest('.resource-row-link, .resource-tag-toggle');
         if (event.button !== 0 || !event.shiftKey || !link) {
             return;
         }
@@ -876,7 +876,7 @@ export function registerResourceContextMenu(layoutElement, dotNetRef) {
     };
     const onClick = event => {
         const selectedLink = event.target.closest('.resource-row-link');
-        if (event.button === 0 && event.shiftKey && event.detail > 0 && selectedLink) {
+        if (event.button === 0 && event.shiftKey && event.detail > 0 && event.target.closest('.resource-row-link, .resource-tag-toggle')) {
             window.getSelection()?.removeAllRanges();
             queueMicrotask(() => window.getSelection()?.removeAllRanges());
         }

@@ -317,8 +317,9 @@ public sealed class ResourceMenuBuilder
         Func<IReadOnlyList<ResourceViewModel>> getMembers,
         Func<ResourceViewModel, CommandViewModel, bool> isCommandExecuting,
         Func<ResourceViewModel, CommandViewModel, Task> executeCommand) =>
-        CreateGroupMenuItems(tagName, headerId, s_tagIcon, getMembers, isCommandExecuting, executeCommand, showEmptyGroup: false);
+        CreateGroupMenuItems(tagName, headerId, s_tagIcon, getMembers, isCommandExecuting, executeCommand, selectAllItem: null);
 
+    // A group with a select all item always has a menu, even without members or commands.
     internal List<MenuButtonItem> CreateGroupMenuItems(
         string groupName,
         string headerId,
@@ -326,10 +327,10 @@ public sealed class ResourceMenuBuilder
         Func<IReadOnlyList<ResourceViewModel>> getMembers,
         Func<ResourceViewModel, CommandViewModel, bool> isCommandExecuting,
         Func<ResourceViewModel, CommandViewModel, Task> executeCommand,
-        bool showEmptyGroup)
+        MenuButtonItem? selectAllItem)
     {
         var members = getMembers();
-        if (members.Count == 0 && !showEmptyGroup)
+        if (members.Count == 0 && selectAllItem is null)
         {
             return [];
         }
@@ -339,6 +340,11 @@ public sealed class ResourceMenuBuilder
         {
             new() { Id = headerId, IsHeader = true, Text = groupName, Icon = headerIcon }
         };
+        if (selectAllItem is not null)
+        {
+            items.Add(selectAllItem);
+        }
+
         var commands = members
             // Parameter actions operate on individual rows. Count parameters in the group total, but don't offer their commands for bulk execution.
             .Where(resource => !resource.IsParameter)
@@ -351,7 +357,13 @@ public sealed class ResourceMenuBuilder
                 Highlighted: group.Any(pair => pair.Command.IsHighlighted),
                 EligibleCount: group.Count(pair => CanExecute(pair.Resource, pair.Command))))
             .OrderByDescending(entry => entry.Highlighted)
-            .ThenBy(entry => entry.Command.GetDisplayName(), StringComparer.CurrentCultureIgnoreCase);
+            .ThenBy(entry => entry.Command.GetDisplayName(), StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        if (selectAllItem is not null && commands.Count > 0)
+        {
+            AddSectionDivider(items);
+        }
 
         foreach (var (command, _, eligibleCount) in commands)
         {

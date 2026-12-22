@@ -46,7 +46,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             var pane = page.Locator(".resource-pane");
             await Assertions.Expect(page.GetByRole(AriaRole.Gridcell, new() { Name = "resource-a", Exact = true })).ToBeVisibleAsync();
             // Telemetry sources are listed by default.
-            var telemetrySection = pane.GetByRole(AriaRole.Button, new() { Name = "Expand or collapse Telemetry sources", Exact = true });
+            var telemetrySection = pane.Locator(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-toggle");
             await Assertions.Expect(telemetrySection.First).ToBeVisibleAsync();
             if (await telemetrySection.First.GetAttributeAsync("aria-expanded") == "false")
             {
@@ -288,7 +288,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             var title = page.Locator("h1.resource-title");
             await Assertions.Expect(page.GetByRole(AriaRole.Gridcell, new() { Name = "multi-a", Exact = true }).First).ToBeVisibleAsync();
             // Telemetry sources are listed by default.
-            var telemetrySection = pane.GetByRole(AriaRole.Button, new() { Name = "Expand or collapse Telemetry sources", Exact = true });
+            var telemetrySection = pane.Locator(".resource-pane-group[aria-label='Telemetry sources'] .resource-tag-toggle");
             if (await telemetrySection.CountAsync() > 0 &&
                 await telemetrySection.GetAttributeAsync("aria-expanded") == "false")
             {

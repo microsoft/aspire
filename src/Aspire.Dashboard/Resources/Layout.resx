@@ -461,9 +461,9 @@
   <data name="ResourcePaneTagGroupLabel" xml:space="preserve">
     <value>{0}, {1}</value>
   </data>
-  <data name="ResourcePaneTagGroupToggle" xml:space="preserve">
-    <value>Expand or collapse {0}</value>
-    <comment>{0} is the group name</comment>
+  <data name="ResourcePaneGroupSelectAll" xml:space="preserve">
+    <value>Select all</value>
+    <comment>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</comment>
   </data>
   <data name="PlaceholderPageComingSoon" xml:space="preserve">
     <value>Coming soon</value>

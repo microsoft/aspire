@@ -288,41 +288,34 @@
         var canReorder = !isSection && CanReorderGroups;
 
         <div class="resource-tag-header @(isSelected ? "selected" : null) @(isSection ? "resource-pane-section-header" : null)">
-            <a class="resource-tag-link"
-               href="@GetSelectionUrl(resourceNames)"
-               aria-current="@(isSelected ? "true" : null)"
-               aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
-               draggable="@(canReorder ? "true" : null)"
-               data-resource-group-drag-handle="@canReorder"
-               aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
-               @onclick="@(e => OnResourceGroupClick(e, resourceNames))"
-               @onclick:preventDefault="true">
+            @* The whole header expands and collapses its group. The menu button can't be nested in another button, so
+               it's a sibling that CSS places over this one, beside the chevron. *@
+            <button type="button"
+                    class="resource-tag-toggle"
+                    aria-current="@(isSelected ? "true" : null)"
+                    aria-expanded="@(isCollapsed ? "false" : "true")"
+                    aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
+                    draggable="@(canReorder ? "true" : null)"
+                    data-resource-group-drag-handle="@canReorder"
+                    aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
+                    @onclick="@(e => OnResourceGroupHeaderClickAsync(e, groupKey, resourceNames))">
                 @icon
                 <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
-            </a>
-            @if (groupKey != TelemetrySectionKey)
-            {
-                <div class="resource-tag-actions">
-                    <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
-                                      ButtonClass="resource-tag-header-button resource-tag-action"
-                                      Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
-                                      ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
-                                      RefreshItemsWhileOpen="false"
-                                      Title="@(actionTag is not null
-                                          ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
-                                          : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
-                </div>
-            }
-            <FluentButton Appearance="ButtonAppearance.Transparent"
-                          Class="@($"resource-tag-header-button resource-row-toggle {(isCollapsed ? "collapsed" : null)}")"
-                          IconOnly="true"
-                          role="button"
-                          aria-expanded="@((!isCollapsed).ToString().ToLowerInvariant())"
-                          aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupToggle)], groupName)"
-                          OnClick="@(() => ToggleCollapsedGroupAsync(groupKey))">
-                <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
-            </FluentButton>
+                <span class="resource-tag-chevron" aria-hidden="true">
+                    <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
+                </span>
+            </button>
+            <div class="resource-tag-actions">
+                <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
+                                  ButtonClass="resource-tag-header-button resource-tag-action"
+                                  Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
+                                  ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
+                                  RefreshItemsWhileOpen="false"
+                                  Title="@(actionTag is not null
+                                      ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
+                                      : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
+            </div>
         </div>
     };
 

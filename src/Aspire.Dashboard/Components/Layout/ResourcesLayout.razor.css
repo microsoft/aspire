@@ -401,9 +401,10 @@
 .resource-tag-header {
     display: flex;
     align-items: center;
+    --resource-tag-header-end: 2px;
     position: relative;
     margin-bottom: var(--resource-group-header-gap);
-    padding-inline-end: 2px;
+    padding-inline-end: var(--resource-tag-header-end);
     border-radius: var(--aspire-radius-medium);
 }
 
@@ -419,22 +420,27 @@
 }
 
 /* Matches the resource row link so the tag icon lines up with the resource icons below it. */
-.resource-tag-link {
+.resource-tag-toggle {
     display: flex;
     flex: 1 1 auto;
     align-items: center;
     gap: var(--aspire-space-1);
+    box-sizing: content-box;
     min-width: 0;
     min-height: 30px;
-    padding: 4px 8px;
+    padding: 4px 0 4px 8px;
+    border: 0;
     border-radius: var(--aspire-radius-medium);
+    background: transparent;
     color: var(--colorNeutralForeground1);
+    font-family: inherit;
     font-size: var(--aspire-font-size-body);
     font-weight: var(--aspire-font-weight-semibold);
-    text-decoration: none;
+    text-align: start;
+    cursor: pointer;
 }
 
-.resource-tag-link:focus-visible {
+.resource-tag-toggle:focus-visible {
     outline: 2px solid var(--colorStrokeFocus2);
     outline-offset: -2px;
 }
@@ -451,9 +457,20 @@
     font-weight: var(--aspire-font-weight-regular);
 }
 
+/* Keeps space before the chevron for the menu button, which is placed over the header's button. */
+.resource-tag-chevron {
+    display: flex;
+    flex: 0 0 28px;
+    justify-content: center;
+    box-sizing: content-box;
+    margin-inline-start: auto;
+    padding-inline-start: 36px;
+}
+
 .resource-tag-actions {
-    flex: 0 0 auto;
-    margin-inline-end: 4px;
+    position: absolute;
+    top: calc(50% - 14px);
+    inset-inline-end: calc(var(--resource-tag-header-end) + 32px);
 }
 
 .resource-tag-header ::deep .resource-tag-header-button,
@@ -724,7 +741,7 @@
     }
 }
 
-.resource-tag-header ::deep .resource-row-toggle.collapsed svg,
+.resource-tag-toggle[aria-expanded="false"] .resource-tag-chevron ::deep svg,
 .resource-row ::deep .resource-row-toggle-leading.collapsed svg {
     transform: rotate(-90deg);
 }
@@ -2369,10 +2386,10 @@
     /* At rest the rows' actions are hidden and their state dots form a column at the end of the list, so the group
        header's chevron is centered over that column instead of floating just past it. The compact row link ends 6px
        before the row and has 8px of end padding, so the 10px dot's center is 19px from the end; the header ends at the
-       same line, and the 28px button needs 5px after it to center there. The count badge before it moves with it.
+       same line, and the 28px chevron needs 5px after it to center there. The count badge before it moves with it.
        Touch screens keep the actions showing, so they have no dot column there and the chevron keeps its place. */
     .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-tag-header {
-        padding-inline-end: 5px;
+        --resource-tag-header-end: 5px;
     }
 }
 
