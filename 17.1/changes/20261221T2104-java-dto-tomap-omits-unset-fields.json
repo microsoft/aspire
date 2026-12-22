@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@pcbeingused33"
+  ],
+  "description": "Generated Java DTOs no longer send unset reference fields as explicit nulls, so host-side defaults apply and integrations no longer hit NullReferenceException.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "☕",
+  "firstMergedAt": "2026-12-21T21:04:13Z",
+  "lastMergedAt": "2026-12-21T21:04:13Z",
+  "name": "Java DTO toMap omits unset fields",
+  "owner": "adamint",
+  "prs": [
+    23136
+  ]
+}
