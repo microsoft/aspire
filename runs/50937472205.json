@@ -1,0 +1,69 @@
+{
+  "run_id": 50937472205,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50937472205",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-22T01:15:37Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23452,
+    "title": "Preload the Fluent UI CSS bundle in the dashboard",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "perf/preload-fluent-bundle-css",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23452",
+    "merged_at": "2026-12-22T00:41:28Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "7f60b2a593736b7cbfcc145838062f380dce1dae",
+    "failed_sha": "69712c3a6830cd8ee4e07c3e01e2a9e5294fd0ad",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "69712c3a6830cd8ee4e07c3e01e2a9e5294fd0ad",
+        "message": "Preload the Fluent UI CSS bundle in the dashboard (#23452) ## Description `Aspire.Dashboard.styles.css` pulls in Fluent UI's scoped CSS bundle with an `@import`: ```css @import '_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css'; ``` The browser only finds that request after `Aspire.Dashboard.styles.css` has downloaded. Scripts don't run until every pending stylesheet has loaded, including imported ones. So on a cold load, `blazor.web.js` s",
+        "html_url": "https://github.com/microsoft/aspire/commit/69712c3a6830cd8ee4e07c3e01e2a9e5294fd0ad",
+        "pull_request": {
+          "number": 23452,
+          "title": "Preload the Fluent UI CSS bundle in the dashboard",
+          "url": "https://github.com/microsoft/aspire/pull/23452",
+          "merged_at": "2026-12-22T00:41:28Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 157246194994,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50937472205/job/157246194994",
+      "classification": "flaky-test",
+      "reason": "One of twelve parameterized cases failed after SdkDumpCommand failed to clean up its temp directory on Windows; other cases passed and the merge changed only dashboard markup",
+      "failed_steps": [
+        "Run tests (Windows)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Cli.Tests.Commands.Sdk.SdkResponseFileTests.SdkCommands_IgnoreAutomaticResponseFiles(commandName: \"dump-directory\", parentDirectory: True)",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "error": "Assert.False() Failure\nExpected: False\nActual:   True",
+      "stack_trace": "   at Aspire.Cli.Tests.Commands.Sdk.SdkResponseFileTests.SdkCommands_IgnoreAutomaticResponseFiles(String commandName, Boolean parentDirectory) in D:\\a\\aspire\\aspire\\tests\\Aspire.Cli.Tests\\Commands\\Sdk\\SdkResponseFileTests.cs:line 120\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\qdxdes0s.e0m\n| [2026-12-22T00:47:53] Aspire.Cli.DotNet.CliChildProcessFactory Debug: Running dotnet in C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\qdxdes0s.e0m\\scanner with args: build --no-restore C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\qdxdes0s.e0m\\scanner\\Probe.proj\n| [2026-12-22T00:47:53] Aspire.Cli.DotNet.CliChildProcessFactory Debug: dotnet env overrides: ASPIRE_SUPPRESS_CLI_RUN_HOOK, ASPIRE_CLI_PID, ASPIRE_CLI_STARTED, ASPIRE_CLI_STARTED_STABLE, ASPIRE_CLI_LOG_FILE, MSBUILDTERMINALLOGGER, DOTNET_NOLOGO\n| [2026-12-22T00:47:53] Aspire.Cli.DotNet.CliChildProcessFactory Debug: dotnet(6972) started in C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\qdxdes0s.e0m\\scanner\n| [2026-12-22T00:47:53] Aspire.Cli.DotNet.CliChildProcessFactory Debug: dotnet(6972) waiting for exit\n| [2026-12-22T00:47:53] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: \n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\qdxdes0s.e0m\\scanner\\Probe.proj : error MSB4057: The target \"ResponseFileMustNotBeLoaded\" does not exist in the project.\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: \n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: Build FAILED.\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: \n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\Aspire.Cli.Tests\\Workspace\\qdxdes0s.e0m\\scanner\\Probe.proj : error MSB4057: The target \"ResponseFileMustNotBeLoaded\" does not exist in the project.\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout:     0 Warning(s)\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout:     1 Error(s)\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: \n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Trace: dotnet(6972) stdout: Time Elapsed 00:00:00.30\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Debug: dotnet(6972) exited with code: 1\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Debug: dotnet(6972) output drained\n| [2026-12-22T00:47:54] Aspire.Cli.DotNet.CliChildProcessFactory Debug: dotnet(6972) output drained\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature check: stagingChannelEnabled, ConfigKey: features:stagingChannelEnabled, Value: '(null)', DefaultValue: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature stagingChannelEnabled using default value: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature check: showAllTemplates, ConfigKey: features:showAllTemplates, Value: '(null)', DefaultValue: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature showAllTemplates using default value: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature check: experimentalPolyglotPython, ConfigKey: features:experimentalPolyglotPython, Value: '(null)', DefaultValue: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature experimentalPolyglotPython using default value: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature check: experimentalPolyglotJava, ConfigKey: features:experimentalPolyglotJava, Value: '(null)', DefaultValue: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature experimentalPolyglotJava using default value: False\n| [2026-12-22T00:47:54] Aspire.Cli.Configuration.Features Trace: Feature check: experimentalPolyglotRust, ConfigKey: features:experimen",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Scanner directory remained after a logged temp-directory cleanup failure, consistent with a transient Windows file lock; sibling cases passed",
+      "job_id": 157246194994,
+      "execution_id": "a6e43f1e-7d3a-4c98-ae21-6283f8e36f9e",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-sdk-scanner-temp-cleanup-failure-windows"
+  ]
+}
