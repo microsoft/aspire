@@ -2897,8 +2897,10 @@ cleanupTemporaryRunRoot();`, {
         // The storage path handed to ExTester is derived from the staging directory rather than
         // being it verbatim, because ExTester interpolates it unquoted into shell commands.
         assert.ok(populateBody.includes('projectCommandSafeStagingDirectory(stagingDirectory)'));
-        assert.ok(populateBody.includes("'get-vscode', '--storage', downloadDirectory"));
-        assert.ok(populateBody.includes("'get-chromedriver', '--storage', downloadDirectory"));
+        // The ExTester arguments are built in e2e-setup-download.js and checked in
+        // e2eSetupDownload.test.ts; here the runner only has to hand it the projected directory.
+        assert.ok(populateBody.includes('downloadSetupArtifacts({'));
+        assert.ok(populateBody.includes('downloadDirectory,'));
         assert.ok(!populateBody.includes('--storage\', storageDir'));
     });
 
@@ -3060,17 +3062,16 @@ cleanupTemporaryRunRoot();`, {
         // spawnSync's timeout signals only the process it started, so ExTester's shelled-out
         // `unzip` survives and keeps writing into a staging directory that is about to be
         // published as an immutable cache entry. The behaviour of the cleanup itself is covered
-        // functionally in e2eDownloadRetry.test.ts; this pins the wiring that reaches it.
+        // functionally in e2eDownloadRetry.test.ts, and e2eSetupDownload.test.ts checks that every
+        // download attempt is given the orphan directory and `beforeRetry`; this pins the runner side.
         assert.ok(runStart >= 0);
         assert.ok(runner.includes("} = require('./e2e-download-retry');"));
-        assert.ok(runner.includes('terminateOrphansUnder: downloadDirectory,'));
         assert.ok(runBody.includes("result.error?.code === 'ETIMEDOUT' && options.terminateOrphansUnder"));
         assert.ok(runBody.includes('terminateOrphanedDescendants(options.terminateOrphansUnder);'));
 
         // A cleanup that cannot account for the orphans must not fall through to another attempt,
         // because `beforeRetry` would then wipe a directory something may still be writing into.
         assert.ok(runBody.includes('throw markErrorNonRetryable(new Error('));
-        assert.ok(runner.includes('beforeRetry: options.beforeRetry,'));
     });
 
     test('keeps setup downloads in the terminal foreground process group', () => {
