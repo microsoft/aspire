@@ -130,6 +130,75 @@ internal static class TelemetryCommandHelpers
         Description = TelemetryCommandStrings.ApiKeyOptionDescription
     };
 
+    internal static Option<string?> CreateRunIdOption() => new("--run-id")
+    {
+        Description = TelemetryCommandStrings.RunIdOptionDescription
+    };
+
+    internal static string? ValidateHistoryOptions(string? runId, bool follow, FileInfo? appHost, string? dashboardUrl)
+    {
+        if (dashboardUrl is not null && appHost is not null)
+        {
+            return TelemetryCommandStrings.DashboardUrlAndAppHostExclusive;
+        }
+        if (runId is not null)
+        {
+            try
+            {
+                DashboardHistoryResolver.ValidateId(runId);
+            }
+            catch (HistoricalTelemetryException ex)
+            {
+                return ex.Message;
+            }
+            if (follow)
+            {
+                return string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.HistoricalError, "historical_streaming_not_supported");
+            }
+        }
+
+        return null;
+    }
+
+    internal static async Task<DashboardHistorySession?> ResolveHistoryAsync(
+        DashboardHistoryResolver resolver, AppHostConnectionResolver connectionResolver,
+        IInteractionService interactionService, IHttpClientFactory httpClientFactory, ILogger logger,
+        string runId, FileInfo? appHost, string? dashboardUrl, string? apiKey,
+        string workingDirectory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (dashboardUrl is null)
+            {
+                return await resolver.ResolveAsync(runId,
+                    appHost is null ? null : Path.GetFullPath(appHost.ToString(), workingDirectory),
+                    workingDirectory, cancellationToken).ConfigureAwait(false);
+            }
+
+            var api = await GetDashboardApiAsync(connectionResolver, interactionService, httpClientFactory, logger,
+                null, dashboardUrl, apiKey, requireDashboard: true, cancellationToken).ConfigureAwait(false);
+            if (!api.Success)
+            {
+                return null;
+            }
+            // An explicit --dashboard-url keeps its links even though the CLI cannot tell whether that
+            // Dashboard's current run is the queried one; the user chose that Dashboard directly.
+            var session = new DashboardHistorySession(api.BaseUrl!, api.ApiToken, displayUrl: api.BaseUrl);
+            await resolver.CheckSupportAsync(session, runId, cancellationToken).ConfigureAwait(false);
+            return session;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            interactionService.DisplayError(ex is HistoricalTelemetryException ? ex.Message : TelemetryCommandStrings.HistoricalQueryFailed);
+            logger.LogDebug(ex, "Could not resolve historical Dashboard telemetry.");
+            return null;
+        }
+    }
+
     #endregion
 
     /// <summary>
@@ -548,9 +617,10 @@ internal static class TelemetryCommandHelpers
     /// <summary>
     /// Creates an HTTP client configured for Dashboard API access.
     /// </summary>
-    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken)
+    public static HttpClient CreateApiClient(IHttpClientFactory factory, string? apiToken, string? runId = null)
     {
-        var client = factory.CreateClient();
+        var inner = factory.CreateClient();
+        var client = runId is null ? inner : new HttpClient(new HistoricalTelemetryHandler(inner, runId));
         if (!string.IsNullOrEmpty(apiToken))
         {
             client.DefaultRequestHeaders.Add(ApiKeyHeaderName, apiToken);
@@ -586,6 +656,11 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (ex is HistoricalTelemetryException)
+        {
+            return new TelemetryErrorInfo(ex.Message);
+        }
+
         if (TryGetInvalidRequestMessage(ex, out var invalidRequestMessage))
         {
             return new TelemetryErrorInfo(invalidRequestMessage);
@@ -713,6 +788,10 @@ internal static class TelemetryCommandHelpers
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        if (ex is HistoricalTelemetryException)
+        {
+            return ex.Message;
+        }
         var errorInfo = await GetDashboardApiErrorAsync(ex, dashboardBaseUrl, httpClientFactory, logger, cancellationToken);
         return errorInfo.Hints.Length > 0
             ? $"{errorInfo.Error} {string.Join(" ", errorInfo.Hints)}"
@@ -775,6 +854,10 @@ internal static class TelemetryCommandHelpers
 
     private static string GetBoundedHttpFailureReason(HttpRequestException exception)
     {
+        if (exception is HistoricalTelemetryException historicalException)
+        {
+            return historicalException.Message;
+        }
         if (exception is TelemetryApiResponseException telemetryApiException)
         {
             // Only diagnostics created from validated response metadata are trusted here.

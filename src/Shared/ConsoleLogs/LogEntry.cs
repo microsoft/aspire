@@ -44,6 +44,37 @@ internal sealed class LogEntry
         return _strippedRawContent ??= AnsiParser.StripControlSequences(RawContent);
     }
 
+    internal bool MatchesSearch(string[] fragments) =>
+        MatchesSearch(RawContent ?? string.Empty, ResourcePrefix, alternateName: null, fragments, ref _strippedRawContent);
+
+    internal static bool MatchesSearch(string content, string? name, string? alternateName, string[] fragments)
+    {
+        string? strippedContent = null;
+        return MatchesSearch(content, name, alternateName, fragments, ref strippedContent);
+    }
+
+    private static bool MatchesSearch(string content, string? name, string? alternateName, string[] fragments, ref string? strippedContent)
+    {
+        foreach (var fragment in fragments)
+        {
+            if (content.Contains(fragment, StringComparisons.FullTextSearch) ||
+                name?.Contains(fragment, StringComparisons.FullTextSearch) == true ||
+                alternateName?.Contains(fragment, StringComparisons.FullTextSearch) == true)
+            {
+                continue;
+            }
+
+            // A color code can split a visible word, e.g. "Re\u001b[31mady" still matches "Ready".
+            strippedContent ??= AnsiParser.StripControlSequences(content);
+            if (!strippedContent.Contains(fragment, StringComparisons.FullTextSearch))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// <see cref="RawContent"/> with the parsed timestamp and ANSI control sequences removed. This
     /// represents the rendered log message text without optional row adornments such as timestamps,

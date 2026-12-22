@@ -20,6 +20,7 @@ using System.Threading.Channels;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Backchannel;
+using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.DevTunnels;
@@ -27,6 +28,7 @@ using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using k8s.Models;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.DotNet.RemoteExecutor;
@@ -45,6 +47,142 @@ namespace Aspire.Hosting.Tests.Dcp;
 [Trait("Partition", "4")]
 public class DcpExecutorTests(ITestOutputHelper outputHelper)
 {
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, "incident-42")]
+    [InlineData(true, "incident-42")]
+    public async Task DashboardRun_ReservesRunBeforeCreatingResources(bool containerDashboard, string? requestedRunId)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration[DashboardConfigNames.DashboardRunIdName.EnvVarName] = requestedRunId;
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        IResourceBuilder<IResourceWithEnvironment> dashboard = containerDashboard
+            ? builder.AddContainer(KnownResourceNames.AspireDashboard, "dashboard")
+            : builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
+        dashboard.WithEnvironment(context =>
+        {
+            context.ExecutionContext.Services.GetRequiredService<DashboardRunState>().ConfigureEnvironment(context.EnvironmentVariables);
+        });
+        builder.AddExecutable("application", "application", builder.AppHostDirectory);
+        using var app = builder.Build();
+        using var runState = new DashboardRunState(builder.Configuration);
+        var dashboardEnvironments = new List<Dictionary<string, string?>>();
+        var kubernetesService = new TestKubernetesService(beforeCreateAsync: (resource, _) =>
+        {
+            var (name, env) = resource switch
+            {
+                Executable executable => (executable.Spec.ExecutablePath, executable.Spec.Env),
+                Container container => (container.Spec.Image, container.Spec.Env),
+                _ => (null, null)
+            };
+            if (name is not null)
+            {
+                var runDirectory = Path.Combine(dataDirectory, "runs", Assert.IsType<string>(runState.RunId));
+                Assert.True(Directory.Exists(runDirectory));
+                Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(runDirectory)));
+            }
+            if (name is "dashboard" or "dashboard:latest")
+            {
+                dashboardEnvironments.Add(env!.ToDictionary(e => e.Name!, e => e.Value));
+            }
+            return Task.CompletedTask;
+        });
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: builder.Configuration,
+            kubernetesService: kubernetesService,
+            dashboardRunState: runState);
+
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        var environment = Assert.Single(dashboardEnvironments);
+        Assert.Equal(requestedRunId ?? runState.RunId, runState.RunId);
+        Assert.Equal("Run", environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
+        Assert.Equal(runState.RunId, environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
+        Assert.Equal("true", environment[DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName]);
+        Assert.Equal(dataDirectory, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Contains(kubernetesService.CreatedResources.OfType<Executable>(), e => e.Spec.ExecutablePath == "application");
+    }
+
+    [Fact]
+    public async Task DashboardRun_NotReservedWithoutDashboardResource()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        builder.AddExecutable("application", "application", builder.AppHostDirectory);
+        using var app = builder.Build();
+        using var runState = new DashboardRunState(builder.Configuration);
+        var kubernetesService = new TestKubernetesService();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: builder.Configuration,
+            kubernetesService: kubernetesService,
+            dashboardRunState: runState);
+
+        await executor.RunApplicationAsync().DefaultTimeout();
+
+        Assert.Null(runState.RunId);
+        Assert.False(Directory.Exists(DashboardRunHistory.GetRunsDirectory(dataDirectory)));
+    }
+
+    [Fact]
+    public async Task DashboardRun_StopReleasesUnpublishedReservation()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
+        using var app = builder.Build();
+        using var runState = new DashboardRunState(builder.Configuration);
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: builder.Configuration,
+            kubernetesService: new TestKubernetesService(),
+            dashboardRunState: runState);
+        await executor.RunApplicationAsync().DefaultTimeout();
+        var runDirectory = Path.Combine(dataDirectory, "runs", Assert.IsType<string>(runState.RunId));
+        Assert.True(Directory.Exists(runDirectory));
+
+        await executor.StopAsync(CancellationToken.None).DefaultTimeout();
+
+        Assert.False(Directory.Exists(runDirectory));
+        using var runLock = FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(runDirectory));
+        Assert.NotNull(runLock);
+    }
+
+    [Fact]
+    public async Task NamedRun_DuplicateRunIdFailsBeforeCreatingResources()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
+        Directory.CreateDirectory(Path.Combine(dataDirectory, "runs", "INCIDENT-42"));
+        var builder = DistributedApplication.CreateBuilder();
+        builder.Configuration[DashboardConfigNames.DashboardRunIdName.EnvVarName] = "incident-42";
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
+        builder.AddExecutable("application", "application", builder.AppHostDirectory);
+        builder.AddContainer("database", "image");
+        using var app = builder.Build();
+        using var runState = new DashboardRunState(builder.Configuration);
+        var kubernetesService = new TestKubernetesService();
+        await using var executor = CreateAppExecutor(
+            app.Services.GetRequiredService<DistributedApplicationModel>(),
+            configuration: builder.Configuration,
+            kubernetesService: kubernetesService,
+            dashboardRunState: runState);
+
+        var exception = await Assert.ThrowsAsync<DashboardRunStartupException>(() => executor.RunApplicationAsync()).DefaultTimeout();
+
+        Assert.Equal("run_id_already_exists", exception.ErrorCode);
+        Assert.Empty(kubernetesService.CreatedResources);
+    }
+
     [Fact]
     public async Task ManagedBuildEnvironmentIsIsolatedOnCreationAndRestart()
     {
@@ -13323,7 +13461,8 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         DistributedApplicationOptions? distributedApplicationOptions = null,
         ProxylessEndpointPortAllocator? proxylessEndpointPortAllocator = null,
         IDcpDependencyCheckService? dcpDependencyCheckService = null,
-        DistributedApplicationExecutionContext? executionContext = null)
+        DistributedApplicationExecutionContext? executionContext = null,
+        DashboardRunState? dashboardRunState = null)
     {
         if (configuration == null)
         {
@@ -13344,14 +13483,22 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         var developerCertificateService = new TestDeveloperCertificateService(new List<X509Certificate2>(), false, false, false);
 
         var nameGenerator = new DcpNameGenerator(configuration, Options.Create(dcpOptions));
-        executionContext ??= new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
+        if (executionContext is null)
         {
-            Services = new TestServiceProvider(configuration)
+            var services = new TestServiceProvider(configuration)
                 .AddService<IDeveloperCertificateService>(developerCertificateService)
                 .AddService(distributedAppModel)
                 .AddService(Options.Create(dcpOptions))
-                .AddService(resourceLoggerService)
-        });
+                .AddService(resourceLoggerService);
+            if (dashboardRunState is not null)
+            {
+                services.AddService(dashboardRunState);
+            }
+            executionContext = new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
+            {
+                Services = services
+            });
+        }
         var ks = kubernetesService ?? new TestKubernetesService();
         var dcpEvts = events ?? new DcpExecutorEvents();
         var fileSystemService = new FileSystemService(configuration, new Aspire.Shared.TemporaryStorage());

@@ -6,17 +6,16 @@ using Microsoft.Extensions.Logging;
 namespace Aspire.Cli.Backchannel;
 
 /// <summary>
-/// Reads an AppHost's dashboard info for one-shot listings, which use it for dashboard links and the telemetry status.
+/// Reads an AppHost's dashboard info with a bounded wait for one-shot requests.
 /// </summary>
 internal static class DashboardInfoLookup
 {
     /// <summary>
-    /// The longest a listing waits for the dashboard info before it continues without dashboard links or telemetry status.
+    /// The longest a one-shot request waits for dashboard info from a single AppHost.
     /// </summary>
     /// <remarks>
     /// The AppHost replies only once the dashboard is healthy, so a dashboard that is still starting, or an AppHost that
-    /// stopped responding, would otherwise hold up <c>describe</c> and <c>list_resources</c>. This matches the budget
-    /// of the telemetry request that follows.
+    /// stopped responding, would otherwise hold up resource listings and retained-run discovery.
     /// </remarks>
     internal static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(5);
 
@@ -36,7 +35,7 @@ internal static class DashboardInfoLookup
         var infoTask = connection.GetDashboardInfoV2Async(timeoutCts.Token);
 
         // Canceling a StreamJsonRpc call only sends $/cancelRequest to the AppHost; the client keeps waiting for the
-        // reply. WaitAsync stops the local wait at the deadline so an AppHost that never replies can't hold the listing.
+        // reply. WaitAsync stops the local wait at the deadline even when an AppHost never replies.
         // The abandoned call is observed so its eventual failure isn't reported as an unobserved task exception. That
         // applies even when the call has already faulted, because WaitAsync then surfaces the cancellation instead.
         try
@@ -46,7 +45,7 @@ internal static class DashboardInfoLookup
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             ObserveFaults(infoTask);
-            logger.LogDebug("The AppHost didn't return dashboard info within {Timeout}; continuing without dashboard links or telemetry status.", timeout);
+            logger.LogDebug("The AppHost didn't return dashboard info within {Timeout}.", timeout);
             return null;
         }
         catch (OperationCanceledException)

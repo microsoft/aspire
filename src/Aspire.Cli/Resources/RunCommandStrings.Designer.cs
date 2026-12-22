@@ -151,11 +151,29 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Application.
+        /// </summary>
+        internal static string Application {
+            get {
+                return ResourceManager.GetString("Application", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Check logs for details: {0}.
         /// </summary>
         internal static string CheckLogsForDetails {
             get {
                 return ResourceManager.GetString("CheckLogsForDetails", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Compatible.
+        /// </summary>
+        internal static string Compatible {
+            get {
+                return ResourceManager.GetString("Compatible", resourceCulture);
             }
         }
 
@@ -304,11 +322,29 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Could not list retained Dashboard runs. Check the data directory, AppHost path, and CLI diagnostic log..
+        /// </summary>
+        internal static string ListRunsFailed {
+            get {
+                return ResourceManager.GetString("ListRunsFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Logs.
         /// </summary>
         internal static string Logs {
             get {
                 return ResourceManager.GetString("Logs", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No.
+        /// </summary>
+        internal static string No {
+            get {
+                return ResourceManager.GetString("No", resourceCulture);
             }
         }
 
@@ -327,6 +363,15 @@ namespace Aspire.Cli.Resources {
         internal static string NoBuildNotSupportedInExtensionTerminal {
             get {
                 return ResourceManager.GetString("NoBuildNotSupportedInExtensionTerminal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to No retained Dashboard runs found..
+        /// </summary>
+        internal static string NoRunsFound {
+            get {
+                return ResourceManager.GetString("NoRunsFound", resourceCulture);
             }
         }
 
@@ -385,6 +430,51 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Run ID.
+        /// </summary>
+        internal static string RunId {
+            get {
+                return ResourceManager.GetString("RunId", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Run ID &apos;{0}&apos; already exists or is reserved in &apos;{1}&apos;. Choose another {2} or omit {2} to generate a new ID..
+        /// </summary>
+        internal static string RunIdAlreadyExists {
+            get {
+                return ResourceManager.GetString("RunIdAlreadyExists", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The Dashboard did not confirm the requested run ID. Ensure the AppHost supports run history, the Dashboard is enabled, and persistence mode is Run. The newly launched AppHost has been stopped..
+        /// </summary>
+        internal static string RunIdNotConfirmed {
+            get {
+                return ResourceManager.GetString("RunIdNotConfirmed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Use this unique identifier for retained Dashboard telemetry (1-64 ASCII letters, digits, hyphens, or underscores).
+        /// </summary>
+        internal static string RunIdOptionDescription {
+            get {
+                return ResourceManager.GetString("RunIdOptionDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to unavailable.
+        /// </summary>
+        internal static string RunIdUnavailable {
+            get {
+                return ResourceManager.GetString("RunIdUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Running instance stopped successfully..
         /// </summary>
         internal static string RunningInstanceStopped {
@@ -394,11 +484,29 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to List retained Dashboard runs across AppHosts.
+        /// </summary>
+        internal static string RunsDescription {
+            get {
+                return ResourceManager.GetString("RunsDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Whether to start a debug session, if running in an Aspire Terminal.
         /// </summary>
         internal static string StartDebugSessionArgumentDescription {
             get {
                 return ResourceManager.GetString("StartDebugSessionArgumentDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Started UTC.
+        /// </summary>
+        internal static string StartedUtc {
+            get {
+                return ResourceManager.GetString("StartedUtc", resourceCulture);
             }
         }
 
@@ -489,6 +597,15 @@ namespace Aspire.Cli.Resources {
         internal static string WatchArgumentDescription {
             get {
                 return ResourceManager.GetString("WatchArgumentDescription", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Yes.
+        /// </summary>
+        internal static string Yes {
+            get {
+                return ResourceManager.GetString("Yes", resourceCulture);
             }
         }
     }

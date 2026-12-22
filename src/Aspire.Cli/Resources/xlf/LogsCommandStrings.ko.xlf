@@ -32,6 +32,11 @@
         <target state="translated">로그 시작부터 표시할 줄 수(기본값: 모두)</target>
         <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
+      <trans-unit id="HistoricalCaptureDescription">
+        <source>View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</source>
+        <target state="new">View resource console logs. Retained runs return only previously captured console output; querying history does not trigger capture.</target>
+        <note>Help description for the 'aspire logs' command, explaining the difference between live and retained console logs.</note>
+      </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
         <target state="translated">출력에 숨겨진 리소스 포함</target>

@@ -67,7 +67,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         }
         else
         {
-            AddDashboardResource(@event.Model);
+            AddDashboardResource(@event.Model, @event.Services);
         }
 
         // Stop watching logs from the dashboard when the app host is stopping. Part of the app host shutdown is tearing down the dashboard service.
@@ -115,7 +115,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         return originalRuntimeConfig;
     }
 
-    private void AddDashboardResource(DistributedApplicationModel model)
+    private void AddDashboardResource(DistributedApplicationModel model, IServiceProvider services)
     {
         if (dashboardOptions.Value.DashboardPath is not { } dashboardPath)
         {
@@ -124,6 +124,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
 
         var fullyQualifiedDashboardPath = Path.GetFullPath(dashboardPath);
         var dashboardWorkingDirectory = Path.GetDirectoryName(fullyQualifiedDashboardPath);
+
+        // The run is reserved before the Dashboard starts, so check now that this Dashboard can open it.
+        services.GetService<DashboardRunState>()?.SetDashboardPath(fullyQualifiedDashboardPath);
 
         ExecutableResource dashboardResource;
 
@@ -471,6 +474,7 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
             DashboardConfigNames.DashboardPersistenceModeName,
             "Aspire:Dashboard:PersistenceMode",
             defaultValue: "Run");
+        context.ExecutionContext.Services.GetService<DashboardRunState>()?.ConfigureEnvironment(context.EnvironmentVariables);
 
         PopulateDashboardUrls(context);
 
@@ -599,10 +603,9 @@ internal sealed class DashboardEventHandlers(IConfiguration configuration,
         {
             if (string.Equals(name, envVarName, StringComparison.OrdinalIgnoreCase) &&
                 context.EnvironmentVariables[name] is string dataDirectory &&
-                !string.IsNullOrWhiteSpace(dataDirectory) &&
-                !Path.IsPathFullyQualified(dataDirectory))
+                !string.IsNullOrWhiteSpace(dataDirectory))
             {
-                context.EnvironmentVariables[name] = Path.GetFullPath(dataDirectory, appHostDirectory);
+                context.EnvironmentVariables[name] = DashboardRunState.ResolveConfiguredDataDirectory(dataDirectory, appHostDirectory);
             }
         }
     }

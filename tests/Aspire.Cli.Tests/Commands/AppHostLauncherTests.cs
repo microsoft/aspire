@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
@@ -134,6 +135,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -166,6 +168,155 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("cli-requested-id")]
+    [InlineData("profile-id")]
+    [InlineData(null)]
+    public async Task LaunchDetachedAsync_ReportsPublishedIdIncludingLaunchProfileOverride(string? publishedRunId)
+    {
+        using var harness = AppHostLauncherHarness.Create(outputHelper);
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            DashboardUrlsState = new DashboardUrlsState
+            {
+                RunId = publishedRunId,
+                DashboardHealthy = true
+            },
+            WaitForAppHostReadyHandler = _ => Task.FromResult<WaitForAppHostReadyResponse?>(new WaitForAppHostReadyResponse { IsReady = true })
+        };
+        connection.GetDashboardUrlsHandler = _ =>
+        {
+            connection.AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = harness.AppHostFile.FullName,
+                ProcessId = harness.ProcessFactory.StartedProcess!.Id
+            };
+            return Task.FromResult<DashboardUrlsState?>(connection.DashboardUrlsState);
+        };
+        connection.StopAppHostHandler = _ =>
+        {
+            harness.ProcessFactory.StopStartedProcess();
+            return Task.FromResult(true);
+        };
+        harness.AddConnection(connection);
+
+        var result = await harness.Launcher.LaunchDetachedAsync(
+            harness.AppHostFile,
+            runId: "cli-requested-id",
+            format: OutputFormat.Json,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 120,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(publishedRunId is null ? CliExitCodes.FailedToDotnetRunAppHost : CliExitCodes.Success, result.ExitCode);
+        if (publishedRunId is null)
+        {
+            Assert.Empty(harness.InteractionService.DisplayedRawText);
+        }
+        else
+        {
+            using var output = JsonDocument.Parse(Assert.Single(harness.InteractionService.DisplayedRawText).Text);
+            Assert.Equal(publishedRunId, output.RootElement.GetProperty("runId").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData(null, "run_id_already_exists", CliExitCodes.RunIdAlreadyExists)]
+    [InlineData("incident-42", "run_id_already_exists", CliExitCodes.RunIdAlreadyExists)]
+    [InlineData(null, "dashboard_run_startup_failed", CliExitCodes.FailedToDotnetRunAppHost)]
+    public async Task LaunchDetachedAsync_RejectsDashboardRunFailure(string? runId, string errorCode, int expectedExitCode)
+    {
+        using var harness = AppHostLauncherHarness.Create(outputHelper);
+        var connection = new TestAppHostAuxiliaryBackchannel
+        {
+            SupportsV3 = true,
+            DashboardUrlsState = new DashboardUrlsState
+            {
+                DataDirectory = harness.AppHostFile.DirectoryName,
+                RunErrorCode = errorCode,
+                RunErrorMessage = "Dashboard rejected the run."
+            }
+        };
+        connection.GetDashboardUrlsHandler = _ =>
+        {
+            connection.AppHostInfo = new AppHostInformation
+            {
+                AppHostPath = harness.AppHostFile.FullName,
+                ProcessId = harness.ProcessFactory.StartedProcess!.Id
+            };
+            return Task.FromResult<DashboardUrlsState?>(connection.DashboardUrlsState);
+        };
+        connection.StopAppHostHandler = _ =>
+        {
+            harness.ProcessFactory.StopStartedProcess();
+            return Task.FromResult(true);
+        };
+        harness.AddConnection(connection);
+        harness.ProcessFactory.Mode = TestDetachedProcessFactory.ChildProcessMode.StayAlive;
+
+        var result = await harness.Launcher.LaunchDetachedAsync(
+            harness.AppHostFile,
+            runId,
+            format: null,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 120,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            CancellationToken.None).DefaultTimeout();
+
+        Assert.Equal(expectedExitCode, result.ExitCode);
+        Assert.True(harness.ProcessFactory.Started.Task.IsCompletedSuccessfully);
+        Assert.True(harness.ProcessFactory.StartedProcess!.HasExited);
+        Assert.Contains(errorCode, result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LaunchDetachedAsync_PreservesDuplicateRunExitCodeWhenChildExitsBeforeBackchannel()
+    {
+        using var harness = AppHostLauncherHarness.Create(outputHelper);
+        harness.ProcessFactory.StartHandler = async (fileName, arguments, _, _, _, cancellationToken) =>
+        {
+            var child = new TestChildProcess(fileName, arguments.ToArray(), null, new ChildProcessOptions(),
+                (_, _, _) => Task.FromResult((CliExitCodes.RunIdAlreadyExists, (string?)null)), () => 1)
+            {
+                ProcessId = int.MaxValue - 12345
+            };
+            await child.StartAsync(cancellationToken);
+            await child.WaitForExitAsync(cancellationToken);
+            return child;
+        };
+
+        var result = await harness.Launcher.LaunchDetachedAsync(
+            harness.AppHostFile,
+            runId: "incident-42",
+            format: null,
+            isolated: false,
+            launchProfile: null,
+            isExtensionHost: false,
+            waitForDebugger: false,
+            timeoutSeconds: 5,
+            globalArgs: [],
+            additionalArgs: [],
+            stopAfterLaunchDelay: null,
+            TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.RunIdAlreadyExists, result.ExitCode);
+        Assert.Collection(harness.InteractionService.DisplayedErrors,
+            error => Assert.Equal(RunCommandStrings.FailedToStartAppHost, error),
+            error => Assert.Equal(string.Format(CultureInfo.CurrentCulture, RunCommandStrings.AppHostExitedWithCode, CliExitCodes.RunIdAlreadyExists), error));
+    }
+
+    [Theory]
     [InlineData(false, null, false, "default-discovery")]
     [InlineData(false, "", false, "default-discovery")]
     [InlineData(true, null, false, null)]
@@ -190,6 +341,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             passedAppHost ? harness.AppHostFile : null,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -223,6 +375,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -252,6 +405,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: null,
             launchProfile: null,
@@ -291,6 +445,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.LocatedAppHostFile,
+            runId: null,
             format: null,
             isolated: null,
             launchProfile: null,
@@ -318,6 +473,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: true,
             launchProfile: null,
@@ -346,6 +502,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: null,
             launchProfile: null,
@@ -376,6 +533,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -414,6 +572,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -458,6 +617,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -561,6 +721,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -598,6 +759,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -656,6 +818,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         {
             var result = await harness.Launcher.LaunchDetachedAsync(
                 harness.AppHostFile,
+                runId: null,
                 format: null,
                 isolated: false,
                 launchProfile: null,
@@ -712,6 +875,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -742,6 +906,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var result = await harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -766,6 +931,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -814,6 +980,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -876,6 +1043,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,
@@ -918,6 +1086,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
+            runId: null,
             format: null,
             isolated: false,
             launchProfile: null,

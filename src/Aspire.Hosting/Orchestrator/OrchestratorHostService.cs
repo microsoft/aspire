@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.Dcp;
+using Aspire.Hosting.Dashboard;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -38,7 +39,33 @@ internal sealed class OrchestratorHostService : IHostedLifecycleService, IAsyncD
 
         await _dcpHost.StartAsync(cancellationToken).ConfigureAwait(false);
 
-        await _appOrchestrator.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _appOrchestrator.RunApplicationAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (ex is DashboardRunStartupException { ErrorCode: "run_id_already_exists" })
+            {
+                Environment.ExitCode = Aspire.Cli.CliExitCodes.RunIdAlreadyExists;
+            }
+
+            // Startup did not complete, so the host may not invoke our StopAsync, and AppHosts commonly
+            // call builder.Build().Run() without disposing the application. Stop here, with a separate
+            // cleanup budget, for every failure: once the Dashboard run is reserved, a later failure such
+            // as an AfterResourcesCreatedEvent subscriber throwing would otherwise leave the unpublished
+            // run directory behind and reject a retry with the same run ID. Stopping is idempotent.
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try
+            {
+                await _appOrchestrator.StopAsync(cleanup.Token).ConfigureAwait(false);
+            }
+            catch (Exception cleanupException)
+            {
+                _logger.LogError(cleanupException, "Failed to clean up after the application failed to start.");
+            }
+            throw;
+        }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken = default)

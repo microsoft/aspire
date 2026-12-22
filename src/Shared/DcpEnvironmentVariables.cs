@@ -17,10 +17,20 @@ internal static class DcpEnvironmentVariables
         KnownConfigNames.AspireLogLevel
     ];
 
+    // Invocation-specific Dashboard run settings (DashboardConfigNames.DashboardRunIdName and the
+    // DashboardRunMetadataName children, such as DASHBOARD__RUN__METADATA__appHostPath). The AppHost passes
+    // them to its Dashboard explicitly. If resources inherited them, a nested AppHost or testing builder
+    // launched as a resource would reuse the parent's run ID and record its runs under the parent's AppHost.
+    private const string DashboardRunIdName = "DASHBOARD__RUN__RUNID";
+    private const string DashboardRunMetadataPrefix = "DASHBOARD__RUN__METADATA__";
+
+    // An AppHost also reads configuration from ASPIRE_- and DOTNET_-prefixed environment variables.
+    private static readonly string[] s_configurationPrefixes = ["ASPIRE_", "DOTNET_"];
+
     /// <summary>Determines whether DCP must not inherit the named AppHost environment variable.</summary>
     public static bool IsExcluded(string name, bool excludeMsBuildPaths)
     {
-        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName))
+        if (s_excluded.Contains(name, StringComparers.EnvironmentVariableName) || IsDashboardRunSetting(name))
         {
             return true;
         }
@@ -30,5 +40,21 @@ internal static class DcpEnvironmentVariables
         // variable for individual executables. A resource can still set explicit values for its process with
         // WithEnvironment, and for its coordinated .NET build with WithBuildEnvironment or WithDotnetBuildEnvironment.
         return excludeMsBuildPaths && MsBuildPathEnvironmentVariables.IsName(name);
+    }
+
+    private static bool IsDashboardRunSetting(string name)
+    {
+        // .NET configuration keys are case-insensitive, so match names that differ only in case on every platform.
+        foreach (var prefix in s_configurationPrefixes)
+        {
+            if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                name = name[prefix.Length..];
+                break;
+            }
+        }
+
+        return name.Equals(DashboardRunIdName, StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith(DashboardRunMetadataPrefix, StringComparison.OrdinalIgnoreCase);
     }
 }

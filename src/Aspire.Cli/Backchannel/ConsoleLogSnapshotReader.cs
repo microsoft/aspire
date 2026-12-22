@@ -127,18 +127,7 @@ internal static class ConsoleLogSnapshotReader
     /// <summary>
     /// Returns whether every fragment of a search is found in a line's content or label.
     /// </summary>
-    public static bool MatchesSearch(LogEntry entry, string[] fragments)
-    {
-        // Console logs have no structured attributes, so all search text is treated as free-text fragments. The content is
-        // also matched without its ANSI control sequences, so a colored "Re\u001b[31mady" matches "Ready".
-        return fragments.Length == 0 || SearchTextParser.MatchesAllFragments(
-            fragments,
-            (entry.RawContent ?? string.Empty, entry.GetStrippedRawContent() ?? string.Empty, entry.ResourcePrefix ?? string.Empty),
-            static (state, fragment) =>
-                state.Item1.Contains(fragment, StringComparisons.FullTextSearch) ||
-                state.Item2.Contains(fragment, StringComparisons.FullTextSearch) ||
-                state.Item3.Contains(fragment, StringComparisons.FullTextSearch));
-    }
+    public static bool MatchesSearch(LogEntry entry, string[] fragments) => entry.MatchesSearch(fragments);
 }
 
 /// <summary>

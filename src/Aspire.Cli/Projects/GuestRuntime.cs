@@ -523,6 +523,7 @@ internal sealed class GuestRuntime
     /// keep today's force-kill behavior, so this is not passed there.
     /// </param>
     /// <param name="statusDisplay">When set, shows a status describing each pre-execution command while it runs.</param>
+    /// <param name="beforeAppHostLaunchAsync">Callback invoked after pre-execution preparation, before constructing the AppHost launch environment.</param>
     /// <returns>A tuple of the exit code and captured output (null when launched via extension).</returns>
     public async Task<(int ExitCode, OutputCollector? Output)> RunAsync(
         FileInfo appHostFile,
@@ -534,7 +535,8 @@ internal sealed class GuestRuntime
         bool noBuild = false,
         Func<Task>? afterAppHostLaunchedAsync = null,
         GuestLaunchOptions? appHostLaunchOptions = null,
-        IInteractionService? statusDisplay = null)
+        IInteractionService? statusDisplay = null,
+        Func<Task>? beforeAppHostLaunchAsync = null)
     {
         var useWatchCommand = watchMode && _spec.WatchExecute is not null;
         var commandSpec = useWatchCommand
@@ -549,6 +551,11 @@ internal sealed class GuestRuntime
             {
                 return preExecuteResult;
             }
+        }
+
+        if (beforeAppHostLaunchAsync is not null)
+        {
+            await beforeAppHostLaunchAsync();
         }
 
         var phase = useWatchCommand

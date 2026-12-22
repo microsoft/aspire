@@ -741,6 +741,22 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                 return CliExitCodes.FailedToBuildArtifacts;
             }
 
+            // Only the final server starts the Dashboard. Keep Git capture overlapped with server
+            // preparation and SDK bootstrap, but pass the metadata before this process starts.
+            var runMetadata = context.RunMetadataTask is { } metadataTask
+                ? await metadataTask.WaitAsync(cancellationToken)
+                : null;
+            if (runMetadata is not null)
+            {
+                foreach (var (key, value) in runMetadata)
+                {
+                    if (!launchSettingsEnvVars.Keys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        launchSettingsEnvVars.Add(key, value);
+                    }
+                }
+            }
+
             // Step 4: Start the AppHost server process. The linked stop CTS is the only termination
             // trigger we hand to the session; cancelling it (here or via the outer cancellationToken)
             // is how we ask the session to kill its child process. The outer cancellationToken IS
@@ -956,6 +972,27 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     return Task.CompletedTask;
                 }
 
+                Task PrepareGuestLaunchEnvironmentAsync()
+                {
+                    if (runMetadata is not null)
+                    {
+                        var metadataEnvironment = CreateGuestEnvironmentVariables(
+                            runMetadata,
+                            launchProfileEnvironmentVariables,
+                            certEnvVars,
+                            defaultEnvironment: AppHostEnvironmentDefaults.DevelopmentEnvironmentName,
+                            args: context.UnmatchedTokens);
+                        // Preserve profile precedence without resetting certificate bundles or other
+                        // runtime setup that has already modified the guest environment.
+                        foreach (var key in runMetadata.Keys)
+                        {
+                            environmentVariables[key] = metadataEnvironment[key];
+                        }
+                    }
+
+                    return Task.CompletedTask;
+                }
+
                 // Pass appHostSystemToken so a fatal backchannel failure (or user cancellation, since
                 // appHostSystemCts is linked to cancellationToken AND CCM.Token) tears down the guest
                 // process. The launcher will kill the guest's process tree when this token cancels.
@@ -966,7 +1003,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
                     GracefulShutdownSignaler: _gracefulShutdownSignaler,
                     ShutdownService: _shutdownService);
                 (guestExitCode, guestOutput) = await ExecuteGuestAppHostAsync(
-                    appHostFile, directory, environmentVariables, enableHotReload, context.NoBuild, rpcClient, launcher, StartBackchannelConnectionAfterGuestAppHostLaunchesAsync, guestLaunchOptions, appHostSystemToken);
+                    appHostFile, directory, environmentVariables, enableHotReload, context.NoBuild, rpcClient, launcher, PrepareGuestLaunchEnvironmentAsync, StartBackchannelConnectionAfterGuestAppHostLaunchesAsync, guestLaunchOptions, appHostSystemToken);
             }
 
             // If the user cancelled (Ctrl+C), surface that as cancellation instead of a "guest failed"
@@ -2792,6 +2829,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         bool noBuild,
         IAppHostRpcClient rpcClient,
         IGuestProcessLauncher launcher,
+        Func<Task>? beforeAppHostLaunchAsync,
         Func<Task>? afterAppHostLaunchedAsync,
         GuestLaunchOptions? appHostLaunchOptions,
         CancellationToken cancellationToken)
@@ -2804,7 +2842,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return (CliExitCodes.FailedToDotnetRunAppHost, new OutputCollector());
         }
 
-        return await _guestRuntime.RunAsync(appHostFile, directory, environmentVariables, watchMode, launcher, cancellationToken, noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, appHostLaunchOptions: appHostLaunchOptions, statusDisplay: _interactionService);
+        return await _guestRuntime.RunAsync(appHostFile, directory, environmentVariables, watchMode, launcher, cancellationToken, noBuild: noBuild, afterAppHostLaunchedAsync: afterAppHostLaunchedAsync, appHostLaunchOptions: appHostLaunchOptions, statusDisplay: _interactionService, beforeAppHostLaunchAsync: beforeAppHostLaunchAsync);
     }
 
     /// <summary>

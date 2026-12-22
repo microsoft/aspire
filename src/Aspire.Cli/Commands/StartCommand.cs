@@ -127,6 +127,7 @@ internal sealed class StartCommand : BaseCommand
 
         return await _appHostLauncher.LaunchDetachedAsync(
             passedAppHostProjectFile,
+            parseResult.GetValue(AppHostLauncher.s_runIdOption),
             format,
             explicitIsolated,
             launchProfile,

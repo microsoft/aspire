@@ -423,6 +423,7 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
 
         // Assert
         Assert.Equal("true", envVars.Single(e => e.Key == "ASPIRE_DASHBOARD_PURPLE_MONKEY_DISHWASHER").Value);
+        Assert.Equal("json", envVars["LOGGING__CONSOLE__FORMATTERNAME"]);
     }
 
     [Theory]
@@ -486,31 +487,16 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         string? configuredDataDirectoryEnvironmentAlias,
         string? expectedDataDirectory)
     {
-        var resourceLoggerService = new ResourceLoggerService();
-        var resourceNotificationService = ResourceNotificationServiceTestHelpers.Create();
+        var appHostDirectory = Path.GetFullPath("apphost-project");
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["AppHost:Directory"] = appHostDirectory,
                 [DashboardConfigNames.DashboardDataDirectoryName.ConfigKey] = configuredDataDirectory,
                 [DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = configuredDataDirectoryEnvironmentAlias
             })
             .Build();
-        var dashboardOptions = Options.Create(new DashboardOptions
-        {
-            DashboardPath = "test.dll",
-            DashboardUrl = "http://localhost:8080",
-            OtlpGrpcEndpointUrl = "http://localhost:4317",
-        });
-        var hook = CreateHook(resourceLoggerService, resourceNotificationService, configuration, dashboardOptions: dashboardOptions);
-        var environmentVariables = new Dictionary<string, object>();
-        var dashboardResource = new ExecutableResource("aspire-dashboard", "dashboard.exe", ".");
-        var model = new DistributedApplicationModel([dashboardResource]);
-        var context = new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
-        {
-            Services = new TestServiceProvider().AddService(model)
-        });
-
-        await hook.ConfigureEnvironmentVariables(new EnvironmentCallbackContext(context, environmentVariables: environmentVariables, resource: dashboardResource));
+        var (environmentVariables, dataDirectory) = await ConfigureDashboardEnvironmentVariablesAsync(configuration);
 
         if (expectedDataDirectory is null)
         {
@@ -518,7 +504,9 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         }
         else
         {
-            Assert.Equal(expectedDataDirectory, environmentVariables[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+            var expected = Path.Combine(appHostDirectory, expectedDataDirectory);
+            Assert.Equal(expected, environmentVariables[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+            Assert.Equal(expected, dataDirectory);
         }
     }
 
@@ -530,7 +518,7 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
     {
         // The dashboard process runs with its own install directory as the working directory, so a relative
         // data directory must be resolved against the AppHost before it's forwarded.
-        var appHostDirectory = Path.Combine(Path.GetTempPath(), "apphost-project");
+        var appHostDirectory = Path.GetFullPath("apphost-project");
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -538,30 +526,32 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
                 [dataDirectoryKey] = Path.Combine(".", "dashboard-data")
             })
             .Build();
-        var environmentVariables = await ConfigureDashboardEnvironmentVariablesAsync(configuration);
+        var (environmentVariables, dataDirectory) = await ConfigureDashboardEnvironmentVariablesAsync(configuration);
 
-        Assert.Equal(
-            Path.Combine(appHostDirectory, "dashboard-data"),
-            environmentVariables[forwardedEnvironmentVariable]);
+        var expected = Path.Combine(appHostDirectory, "dashboard-data");
+        Assert.Equal(expected, environmentVariables[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Equal(expected, environmentVariables[forwardedEnvironmentVariable]);
+        Assert.Equal(expected, dataDirectory);
     }
 
     [Fact]
     public async Task ConfigureEnvironmentVariables_PreservesAbsoluteDashboardDataDirectory()
     {
-        var absoluteDataDirectory = Path.Combine(Path.GetTempPath(), "shared-dashboard-data");
+        var absoluteDataDirectory = Path.GetFullPath("shared-dashboard-data");
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["AppHost:Directory"] = Path.Combine(Path.GetTempPath(), "apphost-project"),
+                ["AppHost:Directory"] = Path.GetFullPath("apphost-project"),
                 [DashboardConfigNames.DashboardDataDirectoryName.ConfigKey] = absoluteDataDirectory
             })
             .Build();
-        var environmentVariables = await ConfigureDashboardEnvironmentVariablesAsync(configuration);
+        var (environmentVariables, dataDirectory) = await ConfigureDashboardEnvironmentVariablesAsync(configuration);
 
         Assert.Equal(absoluteDataDirectory, environmentVariables[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Equal(absoluteDataDirectory, dataDirectory);
     }
 
-    private static async Task<Dictionary<string, object>> ConfigureDashboardEnvironmentVariablesAsync(IConfiguration configuration)
+    private static async Task<(Dictionary<string, object> EnvironmentVariables, string DataDirectory)> ConfigureDashboardEnvironmentVariablesAsync(IConfiguration configuration)
     {
         var dashboardOptions = Options.Create(new DashboardOptions
         {
@@ -573,14 +563,15 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         var environmentVariables = new Dictionary<string, object>();
         var dashboardResource = new ExecutableResource("aspire-dashboard", "dashboard.exe", ".");
         var model = new DistributedApplicationModel([dashboardResource]);
+        using var runState = new DashboardRunState(configuration);
         var context = new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
         {
-            Services = new TestServiceProvider().AddService(model)
+            Services = new TestServiceProvider().AddService(model).AddService(runState)
         });
 
         await hook.ConfigureEnvironmentVariables(new EnvironmentCallbackContext(context, environmentVariables: environmentVariables, resource: dashboardResource));
 
-        return environmentVariables;
+        return (environmentVariables, runState.DataDirectory);
     }
 
     [Theory]
@@ -1081,6 +1072,42 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
         finally
         {
             tempDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddDashboardResource_RecordsDashboardCapabilitiesForRunReservation(bool declaresHostReservedRun)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var dashboardDirectory = workspace.CreateDirectory("dashboard");
+        var dataDirectory = workspace.CreateDirectory("data");
+        var dashboardExecutable = Path.Combine(dashboardDirectory.FullName, "Aspire.Dashboard.exe");
+        File.WriteAllText(dashboardExecutable, "mock native executable");
+        if (declaresHostReservedRun)
+        {
+            File.WriteAllText(Path.Combine(dashboardDirectory.FullName, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "{{DashboardCapabilities.HostReservedRun}}" ] }""");
+        }
+        var runStateConfiguration = new ConfigurationManager();
+        runStateConfiguration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.FullName;
+        using var runState = new DashboardRunState(runStateConfiguration);
+        var dashboardOptions = Options.Create(new DashboardOptions { DashboardPath = dashboardExecutable });
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration, dashboardOptions: dashboardOptions);
+        var model = new DistributedApplicationModel(new ResourceCollection());
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider().AddService(runState), model), CancellationToken.None);
+
+        if (declaresHostReservedRun)
+        {
+            runState.ReserveRun();
+            Assert.NotNull(runState.RunId);
+        }
+        else
+        {
+            var exception = Assert.Throws<DashboardRunStartupException>(runState.ReserveRun);
+            Assert.Equal("dashboard_run_unsupported", exception.ErrorCode);
         }
     }
 

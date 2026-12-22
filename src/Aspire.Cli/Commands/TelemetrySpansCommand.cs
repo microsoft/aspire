@@ -27,6 +27,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ResourceColorMap _resourceColorMap;
     private readonly TimeProvider _timeProvider;
+    private readonly DashboardHistoryResolver _historyResolver;
 
     // Shared options from TelemetryCommandHelpers
     private static readonly Argument<string?> s_resourceArgument = TelemetryCommandHelpers.CreateResourceArgument();
@@ -39,6 +40,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
     private static readonly Option<string?> s_dashboardUrlOption = TelemetryCommandHelpers.CreateDashboardUrlOption();
     private static readonly Option<string?> s_apiKeyOption = TelemetryCommandHelpers.CreateApiKeyOption();
     private static readonly Option<string?> s_searchOption = TelemetryCommandHelpers.CreateSearchOption();
+    private static readonly Option<string?> s_runIdOption = TelemetryCommandHelpers.CreateRunIdOption();
 
     public TelemetrySpansCommand(
         AppHostConnectionResolver connectionResolver,
@@ -46,6 +48,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
         ResourceColorMap resourceColorMap,
         TimeProvider timeProvider,
         ILogger<TelemetrySpansCommand> logger,
+        DashboardHistoryResolver historyResolver,
         CommonCommandServices services)
         : base("spans", TelemetryCommandStrings.SpansDescription, services)
     {
@@ -54,6 +57,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
         _timeProvider = timeProvider;
         _logger = logger;
         _connectionResolver = connectionResolver;
+        _historyResolver = historyResolver;
 
         Arguments.Add(s_resourceArgument);
         Options.Add(s_appHostOption);
@@ -65,6 +69,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
         Options.Add(s_dashboardUrlOption);
         Options.Add(s_apiKeyOption);
         Options.Add(s_searchOption);
+        Options.Add(s_runIdOption);
     }
 
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
@@ -81,6 +86,11 @@ internal sealed class TelemetrySpansCommand : BaseCommand
         var dashboardUrl = parseResult.GetValue(s_dashboardUrlOption);
         var apiKey = parseResult.GetValue(s_apiKeyOption);
         var search = parseResult.GetValue(s_searchOption);
+        var runId = parseResult.GetValue(s_runIdOption);
+        if (TelemetryCommandHelpers.ValidateHistoryOptions(runId, follow, passedAppHostProjectFile, dashboardUrl) is { } validationError)
+        {
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, validationError);
+        }
 
         // Validate --limit value
         if (limit.HasValue && limit.Value < 1)
@@ -88,7 +98,16 @@ internal sealed class TelemetrySpansCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, TelemetryCommandStrings.LimitMustBePositive);
         }
 
-        await using var dashboardApi = await TelemetryCommandHelpers.GetDashboardApiAsync(
+        await using var history = runId is null ? null : await TelemetryCommandHelpers.ResolveHistoryAsync(
+            _historyResolver, _connectionResolver, InteractionService, _httpClientFactory, _logger,
+            runId, passedAppHostProjectFile, dashboardUrl, apiKey, ExecutionContext.WorkingDirectory.FullName, cancellationToken);
+        if (runId is not null && history is null)
+        {
+            return CommandResult.Failure(CliExitCodes.DashboardFailure);
+        }
+        await using var dashboardApi = history is not null
+            ? new DashboardApiResult(true, null, history.BaseUrl, history.ApiToken, history.DisplayUrl, 0)
+            : await TelemetryCommandHelpers.GetDashboardApiAsync(
             _connectionResolver, InteractionService, _httpClientFactory, _logger, passedAppHostProjectFile, dashboardUrl, apiKey, requireDashboard: true, cancellationToken);
 
         if (!dashboardApi.Success)
@@ -96,7 +115,7 @@ internal sealed class TelemetrySpansCommand : BaseCommand
             return CommandResult.FromExitCode(dashboardApi.ExitCode);
         }
 
-        return CommandResult.FromExitCode(await FetchSpansAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, resourceName, traceId, hasError, limit, follow, format, dashboardOnly: dashboardUrl is not null, dashboardApi.DashboardUrl!, search, cancellationToken));
+        return CommandResult.FromExitCode(await FetchSpansAsync(dashboardApi.BaseUrl!, dashboardApi.ApiToken!, resourceName, traceId, hasError, limit, follow, format, dashboardOnly: dashboardUrl is not null, dashboardApi.DashboardUrl!, search, history?.RunId, cancellationToken));
     }
 
     private async Task<int> FetchSpansAsync(
@@ -111,11 +130,12 @@ internal sealed class TelemetrySpansCommand : BaseCommand
         bool dashboardOnly,
         string dashboardUrl,
         string? search,
+        string? runId,
         CancellationToken cancellationToken)
     {
         try
         {
-            using var client = TelemetryCommandHelpers.CreateApiClient(_httpClientFactory, apiToken);
+            using var client = TelemetryCommandHelpers.CreateApiClient(_httpClientFactory, apiToken, runId);
 
             // Resolve resource name to specific instances (handles replicas)
             var resources = await TelemetryCommandHelpers.GetAllResourcesAsync(client, baseUrl, cancellationToken).ConfigureAwait(false);
@@ -127,7 +147,8 @@ internal sealed class TelemetrySpansCommand : BaseCommand
             // If a resource was specified but not found, return error
             if (!TelemetryCommandHelpers.TryResolveResourceNames(resource, resources, out var resolvedResources))
             {
-                InteractionService.DisplayError($"Resource '{resource}' not found.");
+                InteractionService.DisplayError(runId is null ? $"Resource '{resource}' not found." :
+                    string.Format(System.Globalization.CultureInfo.CurrentCulture, TelemetryCommandStrings.HistoricalError, "resource_not_found"));
                 return CliExitCodes.InvalidCommand;
             }
 
