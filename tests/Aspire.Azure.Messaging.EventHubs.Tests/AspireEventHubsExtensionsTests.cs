@@ -566,16 +566,15 @@ public class AspireEventHubsExtensionsTests
 
         using var host = builder.Build();
 
-        // Unkeyed services don't work with keyed services. See https://github.com/microsoft/aspire/issues/3890
-        //var client1 = RetrieveClient(key: null, clientIndex, host);
+        var client1 = RetrieveClient(key: null, clientIndex, host);
         var client2 = RetrieveClient(key: "eh2", clientIndex, host);
         var client3 = RetrieveClient(key: "eh3", clientIndex, host);
 
-        //Assert.NotSame(client1, client2);
-        //Assert.NotSame(client1, client3);
+        Assert.NotSame(client1, client2);
+        Assert.NotSame(client1, client3);
         Assert.NotSame(client2, client3);
 
-        //AssertFullyQualifiedNamespace("aspireeventhubstests.servicebus.windows.net", client1);
+        AssertFullyQualifiedNamespace("aspireeventhubstests.servicebus.windows.net", client1);
         AssertFullyQualifiedNamespace("aspireeventhubstests2.servicebus.windows.net", client2);
         AssertFullyQualifiedNamespace("aspireeventhubstests3.servicebus.windows.net", client3);
     }

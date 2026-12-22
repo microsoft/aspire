@@ -141,16 +141,15 @@ public class AspireQueueStorageExtensionsTests
 
         using var host = builder.Build();
 
-        // Unkeyed services don't work with keyed services. See https://github.com/microsoft/aspire/issues/3890
-        //var client1 = host.Services.GetRequiredService<QueueServiceClient>();
+        var client1 = host.Services.GetRequiredService<QueueServiceClient>();
         var client2 = host.Services.GetRequiredKeyedService<QueueServiceClient>("queue2");
         var client3 = host.Services.GetRequiredKeyedService<QueueServiceClient>("queue3");
 
-        //Assert.NotSame(client1, client2);
-        //Assert.NotSame(client1, client3);
+        Assert.NotSame(client1, client2);
+        Assert.NotSame(client1, client3);
         Assert.NotSame(client2, client3);
 
-        //Assert.Equal("aspirestoragetests", client1.AccountName);
+        Assert.Equal("aspirestoragetests", client1.AccountName);
         Assert.Equal("aspirestoragetests2", client2.AccountName);
         Assert.Equal("aspirestoragetests3", client3.AccountName);
     }
