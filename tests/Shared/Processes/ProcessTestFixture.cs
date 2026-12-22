@@ -230,6 +230,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         using System.Globalization;
         using System.IO.Pipes;
         using System.Runtime.InteropServices;
+        using System.Text;
         using System.Text.Json;
         using Aspire.Shared;
         using Microsoft.AspNetCore.InternalTesting;
@@ -300,7 +301,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 break;
             case "hold-pipe":
                 // Leave a descendant holding the inherited stdout after this root exits.
-                using (Process.Start(Command("pipe-holder", args[1], args[2])))
+                using (Process.Start(Command("pipe-holder", args[1])))
                 {
                 }
                 await NotifyReady(args[1], "target", Environment.ProcessId);
@@ -310,7 +311,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 using (var output = OpenStandardOutput())
                 {
                     output.Write("holder:ready\n"u8);
-                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.In, PipeOptions.Asynchronous);
+                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.InOut, PipeOptions.Asynchronous);
                     await request.ConnectAsync(30_000);
                     using var reader = new StreamReader(request);
                     if (await reader.ReadLineAsync() != "write")
@@ -327,7 +328,10 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                     {
                         result = "broken";
                     }
-                    await File.WriteAllTextAsync(args[2], result);
+                    // Report back over the control pipe. A result file polled by the test can still be
+                    // opened by another process on Windows, which fails the test's read with a sharing violation.
+                    request.Write(Encoding.UTF8.GetBytes($"{result}\n"));
+                    request.Flush();
                 }
                 break;
             case "hold-stdin":
