@@ -632,7 +632,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
 
         // The set of secret parameters a resource references is not fixed for the connection lifetime. DCP
         // clears and re-evaluates a resource's environment/argument callbacks when it restarts (see
-        // DcpExecutor.ForgetCachedCallbackResults), so a restart can make a resource reference a secret it
+        // DcpResourceLifecycle.ResetForRestart), so a restart can make a resource reference a secret it
         // did not reference before. Discovery is peek-only (it reads the callback results DCP cached on start
         // and never invokes a callback), so this test primes the cache like DCP does, then simulates a restart
         // between two snapshot calls on the same target — flipping the referenced secret, clearing the cached
@@ -684,7 +684,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.Null(Assert.Single(firstSnapshot.EnvironmentVariables, e => e.Name == "SECRET").Value);
 
         // Simulate a restart: the resource now references a different secret. Clear the previously cached
-        // callback result exactly as DcpExecutor.ForgetCachedCallbackResults does, then re-prime so the cache
+        // callback result exactly as DcpResourceLifecycle.ResetForRestart does, then re-prime so the cache
         // holds the new reference (secretB) as it would after DCP re-evaluates on restart.
         referencedSecret = secretB;
         var environmentCallback = owner.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Single();

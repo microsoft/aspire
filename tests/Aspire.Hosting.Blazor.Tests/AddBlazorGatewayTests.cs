@@ -554,12 +554,12 @@ public class AddBlazorGatewayTests(ITestOutputHelper testOutputHelper)
 
         Assert.Null(executionConfiguration.Exception);
 
-        var plan = await ExecutableCreator.ResolveLaunchPlanAsync(
+        var plan = await ExecutableLaunchPlanner.ResolveAsync(
             resource,
             executionConfiguration,
             builder.Configuration,
             new DistributedApplicationOptions(),
-            new ExecutableLaunchPolicy(builder.Configuration),
+            new ExecutableLaunchPolicy(builder.Configuration).Decide(resource),
             NullLogger.Instance,
             CancellationToken.None);
 

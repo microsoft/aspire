@@ -2279,12 +2279,12 @@ public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
         async Task<Executable> RenderBuildAsync(ExecutableResource resource, IExecutionConfigurationResult configuration)
         {
             Assert.Null(configuration.Exception);
-            var plan = await ExecutableCreator.ResolveLaunchPlanAsync(
+            var plan = await ExecutableLaunchPlanner.ResolveAsync(
                 resource,
                 configuration,
                 builder.Configuration,
                 app.Services.GetRequiredService<DistributedApplicationOptions>(),
-                new ExecutableLaunchPolicy(builder.Configuration),
+                new ExecutableLaunchPolicy(builder.Configuration).Decide(resource),
                 NullLogger.Instance,
                 TestContext.Current.CancellationToken);
             var executable = Executable.Create(resource.Name, resource.Command);
