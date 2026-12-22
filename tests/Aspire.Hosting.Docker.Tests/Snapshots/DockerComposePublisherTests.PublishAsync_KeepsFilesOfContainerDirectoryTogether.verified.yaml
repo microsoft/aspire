@@ -1,0 +1,30 @@
+﻿services:
+  app:
+    image: "image:latest"
+    networks:
+      - "aspire"
+    configs:
+      - source: "app__etc_app_conf_one.txt"
+        target: "/etc/app/conf/one.txt"
+        mode: 0644
+      - source: "app__etc_app_conf_nested_two.txt"
+        target: "/etc/app/conf/nested/two.txt"
+        mode: 0644
+      - source: "app__etc_app_conf_nested_three.txt"
+        target: "/etc/app/conf/nested/three.txt"
+        mode: 0644
+      - source: "app__etc_app_conf_four.txt"
+        target: "/etc/app/conf/four.txt"
+        mode: 0644
+networks:
+  aspire:
+    driver: "bridge"
+configs:
+  app__etc_app_conf_one.txt:
+    content: "1"
+  app__etc_app_conf_nested_two.txt:
+    content: "2"
+  app__etc_app_conf_nested_three.txt:
+    content: "3"
+  app__etc_app_conf_four.txt:
+    content: "4"
