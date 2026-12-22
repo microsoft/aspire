@@ -990,7 +990,10 @@ static class Tokens
         ("markup tags", new(@"(?<token></?(?:a|abbr|b|br|code|div|em|i|kbd|li|ol|p|pre|span|strong|sub|sup|u|ul)(?:\s+[\w-]+(?:=(?:""[^""]*""|'[^']*'|[^\s>]+))?)*\s*/?>)", RegexOptions.IgnoreCase)),
     ];
 
-    private const string CommandTrail = @"(?![\w-]|[ \t]+-{1,2}[A-Za-z])";
+    // Outside backticks, a literal must still stand on its own: neither config\aspire.config.json
+    // nor aspire.config.json.bak preserves aspire.config.json. A sentence-ending period is fine.
+    private const string LiteralPrefix = @"(?<![./\\$@])(?<![\w-][:+]+)";
+    private const string LiteralTrail = @"(?![.:+]*[\w/\\$@-]|[ \t]+-{1,2}[A-Za-z])";
     private const string CommandPrefix = @"(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+";
 
     // A span closes at a backtick run of the same length, so ``foo`bar`` is one span.
@@ -1009,16 +1012,17 @@ static class Tokens
     // accepted just because the source text is a substring of it.
     public static readonly (string Kind, Regex Pattern, string Lead, string Trail)[] Verbatim =
     [
-        ("code spans", CodeSpans, "(?<![A-Za-z0-9_-])", CommandTrail),
+        ("code spans", CodeSpans, "(?<![A-Za-z0-9_-])" + LiteralPrefix, LiteralTrail),
         // Match the complete option, including inline values like --all=false or --path="a b".
         // A colon followed by whitespace can be prose punctuation, not an inline value.
         ("flags", new("""(?<![\w-])(?<token>(?<flag>)--[A-Za-z][A-Za-z0-9_-]*(?:(?:=|:(?=\S))(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^\s`"'“”‘’«»‹›„‚「」『』<>()[\]]*))?)"""), "", ""),
-        // Sentence punctuation can follow a URL, but not when more URL text follows it. An '@'
-        // continues it too: in "https://aspire.dev@other.example" the host is other.example.
-        ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", "(?![A-Za-z0-9/_~%#?=&+(@-]|[.:,;!][A-Za-z0-9/_~%#?=&+-])"),
+        // Punctuation may end a sentence, but "https://aspire.dev..bak" and
+        // "https://aspire.dev$test" both continue the URL. See RFC 3986 section 2.2
+        // for delimiters that can appear in a URL: https://www.rfc-editor.org/rfc/rfc3986#section-2.2
+        ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", @"(?![.:,;!?)]*[A-Za-z0-9/_~%#=&+(@$*\\-])"),
         // Commands quoted in source text, for example 'aspire config list --all'. The target may
         // use language-specific quotes, so only the command itself is compared.
-        ("commands", new($$"""(?<q>['"])(?<token>{{CommandPrefix}}(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])", CommandTrail),
+        ("commands", new($$"""(?<q>['"])(?<token>{{CommandPrefix}}(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])" + LiteralPrefix, LiteralTrail),
     ];
 
     public const string IncompleteLink = " (incomplete link)";

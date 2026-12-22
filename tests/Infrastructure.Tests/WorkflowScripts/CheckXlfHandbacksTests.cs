@@ -53,7 +53,12 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Run `aspire init`", "Ejecuta 'aspire init --help'", "code spans")]
     [InlineData("Run `aspire init`", "Exécutez « aspire init -h »", "code spans")]
     [InlineData("Run `aspire init`", "Exécutez “aspire init example”", "code spans")]
+    [InlineData("Use `aspire.config.json`", "Usa 'aspire.config.json.bak'", "code spans")]
+    [InlineData("Use `aspire.config.json`", "Usa « old.aspire.config.json »", "code spans")]
+    [InlineData("Use `aspire.config.json`", "Usa config\\aspire.config.json", "code spans")]
+    [InlineData("Use `aspire.config.json`", "Usa aspire.config.json/backup", "code spans")]
     [InlineData("Run 'aspire init'", "Ejecuta 'aspire init example'", "commands")]
+    [InlineData("Run 'aspire init'", "Ejecuta aspire init.bak", "commands")]
     [InlineData("Run 'aspire init'", "Exécutez « aspire init example »", "commands")]
     [InlineData("Run 'aspire init'", "Ejecuta `aspire init example`", "commands")]
     [InlineData("Run 'aspire init'", "実行「aspire init example」", "commands")]
@@ -86,6 +91,10 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Use --app_host", "Usa --app_other", "flags")]
     [InlineData("Run 'aspire ps'", "Ejecuta 'aspire ps2'", "commands")]
     [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire.html", "URLs")]
+    [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire$broken", "URLs")]
+    [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire*broken", "URLs")]
+    [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire..bak", "URLs")]
+    [InlineData("See https://aka.ms/aspire.", "Ve https://aka.ms/aspire);$broken", "URLs")]
     [InlineData("See https://aspire.dev", "Ve https://aspire.dev:8443", "URLs")]
     [InlineData("See https://aspire.dev", "Vea https://aspire.dev@other.example", "URLs")]
     [InlineData("See https://aspire.dev", "Vea https://other.example/?url=https://aspire.dev", "URLs")]
@@ -443,7 +452,10 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("RequotedCommand", "Run `aspire init`.", "Exécutez « aspire init ».") +
             Unit("CommandInBackticks", "Run 'aspire init'.", "Ejecuta `aspire init`.") +
             Unit("NestedCommand", "Run \"dotnet run `pwd`\".", "Exécutez « dotnet run `pwd` ».") +
+            Unit("RequotedFilename", "Open `aspire.config.json`.", "Ouvrez «aspire.config.json».") +
+            Unit("BareFilename", "Open `aspire.config.json`.", "Aprite aspire.config.json. Fatto.") +
             Unit("Sentence", "See https://aka.ms/aspire. Then 'aspire ps'.", "Siehe https://aka.ms/aspire. Dann „aspire ps“.") +
+            Unit("UrlQuestion", "Did you see https://aka.ms/aspire?", "¿Viste https://aka.ms/aspire?") +
             Unit("Styles", "[bold]First[/] [yellow]second[/]", "[yellow]Segundo[/] [bold]primero[/]") +
             Unit("Labels", "[Refresh](command:aspire-vscode.refresh) [redacted]", "[Odśwież](command:aspire-vscode.refresh) [ocenzurowano]") +
             Unit("LiteralBrackets", "[[yellow]]", "[[amarillo]]") +
@@ -464,7 +476,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 22 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 25 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]
