@@ -678,11 +678,8 @@ jobs:
               [string] $ExpectedSha256
             )
 
-            Invoke-WebRequest -Uri $Uri -OutFile $OutFile -MaximumRetryCount 3 -RetryIntervalSec 5
-            $actualSha256 = (Get-FileHash -Path $OutFile -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actualSha256 -ne $ExpectedSha256) {
-              throw "Checksum verification failed for '$OutFile'. Expected '$ExpectedSha256', got '$actualSha256'."
-            }
+            & (Join-Path $env:GITHUB_WORKSPACE '.github/scripts/download-pinned-artifact.ps1') `
+              -Uri $Uri -OutFile $OutFile -ExpectedSha256 $ExpectedSha256
           }
 
           $dotnetRuntimeVsix = Join-Path $env:RUNNER_TEMP 'vscode-dotnet-runtime-3.1.0.vsix'
