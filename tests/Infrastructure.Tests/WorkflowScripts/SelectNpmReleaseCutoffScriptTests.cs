@@ -163,6 +163,8 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
     [InlineData("-5")]
     [InlineData("0 abc")]
     [InlineData("1.5")]
+    [InlineData("1000000")]
+    [InlineData("99999999999999999999")]
     [RequiresTools(["bash"])]
     public async Task RejectsInvalidCutoffOffsetsWithoutRunningNpm(string offsetsMinutes)
     {
@@ -175,6 +177,22 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         Assert.Empty(npm.ReadAttempts());
         Assert.Equal(string.Empty, result.Stdout.Trim());
         Assert.Contains("Invalid cutoff offset", result.Stderr);
+    }
+
+    [Theory]
+    [InlineData("010", "2026-12-02T17:09:44Z")]
+    [InlineData("08", "2026-12-02T17:11:44Z")]
+    [RequiresTools(["bash"])]
+    public async Task ReadsOffsetsWithLeadingZerosAsDecimalMinutes(string offsetsMinutes, string expectedCutoff)
+    {
+        var project = CreateProject("web");
+        var npm = await CreateNpmStubAsync(["ok"]);
+
+        var result = await RunAsync(npm, [project], offsetsMinutes, inheritedCutoff: "2026-12-02T17:19:44Z");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal([expectedCutoff], npm.ReadAttempts());
+        Assert.Equal(expectedCutoff, result.Stdout.Trim());
     }
 
     [Fact]
@@ -283,12 +301,9 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         {
             ["PATH"] = npm.BinDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH")
         };
-        // An empty value means unset to the script and shields the tests from the CI environment.
+        // An empty value means unset to the script and shields the tests from the host environment.
         environment["npm_config_before"] = inheritedCutoff ?? string.Empty;
-        if (offsetsMinutes is not null)
-        {
-            environment["NPM_RELEASE_CUTOFF_OFFSETS_MINUTES"] = offsetsMinutes;
-        }
+        environment["NPM_RELEASE_CUTOFF_OFFSETS_MINUTES"] = offsetsMinutes ?? string.Empty;
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var execution = await ProcessRunner.RunAsync(

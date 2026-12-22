@@ -53,9 +53,12 @@ else
 fi
 
 CUTOFF_OFFSETS_MINUTES="${NPM_RELEASE_CUTOFF_OFFSETS_MINUTES:-0 5 10 15 20 25 30 45 60 90 120 240 720 1440}"
+# Bash arithmetic reads a leading zero as octal ("010" is 8, "08" is an error) and wraps around on huge
+# values, which would move a cutoff forward. Limit offsets to six digits (under two years) and force
+# base 10 wherever an offset is used.
 for offset in $CUTOFF_OFFSETS_MINUTES; do
-    if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
-        echo "Invalid cutoff offset '$offset': offsets must be whole minutes, 0 or more." >&2
+    if ! [[ "$offset" =~ ^[0-9]{1,6}$ ]]; then
+        echo "Invalid cutoff offset '$offset': offsets must be whole minutes, from 0 to 999999." >&2
         exit 2
     fi
 done
@@ -88,7 +91,7 @@ done
 
 selected=""
 for offset in $CUTOFF_OFFSETS_MINUTES; do
-    cutoff="$(format_utc "$(( base_epoch - offset * 60 ))")"
+    cutoff="$(format_utc "$(( base_epoch - 10#$offset * 60 ))")"
     all_resolved=true
     for project in "$@"; do
         if resolves_with_cutoff "$project" "$cutoff"; then
