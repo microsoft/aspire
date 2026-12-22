@@ -124,15 +124,6 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Successfully rebuilt &apos;{0}&apos;. It remains stopped..
-        /// </summary>
-        internal static string ResourceRebuiltRemainsStopped {
-            get {
-                return ResourceManager.GetString("ResourceRebuiltRemainsStopped", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Successfully restarted &apos;{0}&apos;..
         /// </summary>
         internal static string ResourceRestarted {

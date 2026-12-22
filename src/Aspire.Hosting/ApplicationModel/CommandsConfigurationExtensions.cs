@@ -3,10 +3,8 @@
 
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
 
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
-using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Resources;
 using Microsoft.Extensions.DependencyInjection;
@@ -159,11 +157,7 @@ internal static class CommandsConfigurationExtensions
             {
                 lock (rebuildLock)
                 {
-                    if (activeRebuildTask is null or { IsCompleted: true })
-                    {
-                        activeRebuildTask = ExecuteRebuildAsync(context, projectResource);
-                    }
-
+                    activeRebuildTask ??= ExecuteRebuildAndResetAsync(context);
                     return activeRebuildTask;
                 }
             },
@@ -180,6 +174,21 @@ internal static class CommandsConfigurationExtensions
             iconName: "ArrowSync",
             iconVariant: IconVariant.Regular,
             isHighlighted: false));
+
+        async Task<ExecuteCommandResult> ExecuteRebuildAndResetAsync(ExecuteCommandContext context)
+        {
+            try
+            {
+                return await ExecuteRebuildAsync(context, projectResource).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (rebuildLock)
+                {
+                    activeRebuildTask = null;
+                }
+            }
+        }
     }
 
     private static async Task<ExecuteCommandResult> ExecuteRebuildAsync(ExecuteCommandContext context, IResource projectResource)
@@ -201,19 +210,35 @@ internal static class CommandsConfigurationExtensions
         using var buildOutput = new BuildOutputCollector();
 
         // Capture each replica's state before rebuild so we can restore inactive replicas.
-        var preRebuildStates = replicaNames.ToDictionary(name => name, name => GetCurrentState(resourceNotificationService, name), StringComparer.Ordinal);
+        var preRebuildStates = replicaNames.ToDictionary(
+            name => name,
+            name => resourceNotificationService.TryGetCurrentState(name, out var evt) ? evt.Snapshot.State?.Text : null,
+            StringComparer.Ordinal);
 
-        // Replicas without a process aren't stopped: one that was never started may not have a DCP executable yet.
-        // The same goes for replicas waiting for dependencies or parameters, which are still in their startup pipeline.
-        // Stopping one of those can also wait for its blocked startup operation.
         var replicasToStop = replicaNames.Where(name => IsActiveForRebuild(preRebuildStates[name])).ToArray();
         if (replicasToStop.Length > 0)
         {
             LogBuildInformation(mainLogger, buildOutput, "Stopping resource for rebuild...");
         }
 
-        // The snapshot of each replica when it was marked as Building.
-        var postStopSnapshots = new ConcurrentDictionary<string, CustomResourceSnapshot>(StringComparer.Ordinal);
+        await Task.WhenAll(replicasToStop.Select(name => orchestrator.StopResourceAsync(name, cancellationToken))).ConfigureAwait(false);
+
+        // Keep startup-waiting replicas unchanged: leaving Waiting would unblock dependency checks,
+        // and replacing UnresolvedParameters would discard the state restored when the parameter resolves.
+        // The state each replica reached after stopping is captured in the same update that replaces it with
+        // Building, so a terminal state published concurrently by the DCP watcher (e.g. Finished after Stopping)
+        // is the one later restored.
+        var postStopStates = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var name in replicaNames.Where(name => !IsWaitingForStartup(preRebuildStates[name])))
+        {
+            await resourceNotificationService.PublishUpdateAsync(projectResource, name, s =>
+            {
+                postStopStates[name] = s.State?.Text;
+                return IsWaitingForStartup(s.State?.Text)
+                    ? s
+                    : s with { State = new ResourceStateSnapshot(KnownResourceStates.Building, KnownResourceStateStyles.Info) };
+            }).ConfigureAwait(false);
+        }
 
         // Start forwarding logs from the rebuilder to the main resource's console.
         using var logCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -232,46 +257,29 @@ internal static class CommandsConfigurationExtensions
             return AttachBuildOutput(result, buildOutput.GetOutput());
         }
 
-        async Task<ExecuteCommandResult> FailAsync(string failureMessage)
+        // Only the replicas that the rebuild stopped take the unsuccessful state. Publishing it on a replica that waits for
+        // its dependencies would release that wait and start the replica early.
+        async Task PublishUnsuccessfulStateAsync(string state, string style)
         {
-            LogBuildError(mainLogger, buildOutput, failureMessage);
-            await PublishUnsuccessfulStateAsync(new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error)).ConfigureAwait(false);
-            return await FinishAsync(new ExecuteCommandResult { Success = false, Message = failureMessage }).ConfigureAwait(false);
-        }
-
-        async Task PublishUnsuccessfulStateAsync(ResourceStateSnapshot unsuccessfulState)
-        {
-            foreach (var (name, postStopSnapshot) in postStopSnapshots)
+            foreach (var name in replicaNames)
             {
-                await resourceNotificationService.PublishUpdateAsync(projectResource, name,
-                    s => GetSnapshotAfterUnsuccessfulRebuild(s, preRebuildStates[name], postStopSnapshot, unsuccessfulState)).ConfigureAwait(false);
+                await resourceNotificationService.PublishUpdateAsync(projectResource, name, s =>
+                {
+                    if (!replicasToStop.Contains(name))
+                    {
+                        return RestoreIfStillBuilding(s, preRebuildStates[name]!);
+                    }
+
+                    // A stopped replica can be started again while the build runs, and wait for its dependencies.
+                    return IsWaitingForStartup(s.State?.Text)
+                        ? s
+                        : s with { State = new ResourceStateSnapshot(state, style) };
+                }).ConfigureAwait(false);
             }
-        }
-
-        // Marks the replica as Building right after its own stop, without waiting for slower siblings. It can be started
-        // again in the meantime, and Building would hide that.
-        async Task StopAndMarkAsBuildingAsync(string name)
-        {
-            if (replicasToStop.Contains(name))
-            {
-                await orchestrator.StopResourceAsync(name, cancellationToken).ConfigureAwait(false);
-            }
-
-            await resourceNotificationService.PublishUpdateAsync(projectResource, name, s =>
-            {
-                // Captured in the same update that replaces the state with Building, so a terminal state published
-                // concurrently by the DCP watcher (e.g. Finished after Stopping) is the one later restored.
-                postStopSnapshots[name] = s;
-                return ShouldShowBuilding(preRebuildStates[name], s.State?.Text)
-                    ? s with { State = new ResourceStateSnapshot(KnownResourceStates.Building, KnownResourceStateStyles.Info) }
-                    : s;
-            }).ConfigureAwait(false);
         }
 
         try
         {
-            await Task.WhenAll(replicaNames.Where(name => !IsWaitingForStartup(preRebuildStates[name])).Select(StopAndMarkAsBuildingAsync)).ConfigureAwait(false);
-
             int? exitCode = null;
             using var buildTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             buildTimeoutCts.CancelAfter(TimeSpan.FromMinutes(10));
@@ -291,41 +299,81 @@ internal static class CommandsConfigurationExtensions
 
                 if (terminalEvent.Snapshot.State?.Text == KnownResourceStates.FailedToStart)
                 {
-                    return await FailAsync("Build failed to start.").ConfigureAwait(false);
+                    const string failureMessage = "Build failed to start.";
+                    LogBuildError(mainLogger, buildOutput, failureMessage);
+                    await PublishUnsuccessfulStateAsync(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
+                    return await FinishAsync(new ExecuteCommandResult { Success = false, Message = failureMessage }).ConfigureAwait(false);
                 }
 
                 exitCode = terminalEvent.Snapshot.ExitCode;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return await FailAsync("Build timed out.").ConfigureAwait(false);
+                // Build timed out.
+                LogBuildError(mainLogger, buildOutput, "Build timed out.");
+
+                await PublishUnsuccessfulStateAsync(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
+                return await FinishAsync(new ExecuteCommandResult { Success = false, Message = "Build timed out." }).ConfigureAwait(false);
             }
 
             if (exitCode == 0)
             {
-                var replicaActions = replicaNames
-                    .Select(name => (Name: name, Action: GetReplicaActionAfterRebuild(preRebuildStates[name])))
-                    .ToArray();
+                // Restart replicas that were Running or Starting before the rebuild.
+                // Startup-waiting replicas will launch the freshly-built binary automatically
+                // when their dependencies and parameters are ready.
+                var replicaActions = replicaNames.ToDictionary(name => name, name => GetReplicaActionAfterRebuild(preRebuildStates[name]), StringComparer.Ordinal);
 
-                // Restore first: the reported actions are based on the replicas' current states.
-                await RestoreStoppedReplicasAsync(resourceNotificationService, projectResource, replicaActions, preRebuildStates, postStopSnapshots).ConfigureAwait(false);
-
-                var reportedActions = GetReportedActions(resourceNotificationService, replicaActions, preRebuildStates);
-                foreach (var message in GetRebuildSucceededMessages(reportedActions))
+                // The messages say what the rebuild does with the replicas, rather than which state they end up in, because
+                // a replica can be started or stopped by something else while the build runs.
+                if (replicaActions.ContainsValue(RebuildReplicaAction.Restart))
                 {
-                    LogBuildInformation(mainLogger, buildOutput, message);
+                    LogBuildInformation(mainLogger, buildOutput, "Build succeeded. Restarting resource...");
                 }
 
-                await RestartReplicasAsync(orchestrator, resourceNotificationService, projectResource, replicaActions, postStopSnapshots, cancellationToken).ConfigureAwait(false);
+                if (replicaActions.ContainsValue(RebuildReplicaAction.LeaveWaiting))
+                {
+                    LogBuildInformation(mainLogger, buildOutput, "Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.");
+                }
 
-                var successMessageFormat = RemainsStoppedAfterRebuild(reportedActions)
-                    ? CommandStrings.ResourceRebuiltRemainsStopped
-                    : CommandStrings.ResourceRebuilt;
-                return await FinishAsync(new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, successMessageFormat, projectResource.Name) }).ConfigureAwait(false);
+                if (replicaActions.ContainsValue(RebuildReplicaAction.RestorePriorState))
+                {
+                    LogBuildInformation(mainLogger, buildOutput, "Build succeeded. Stopped instances were not restarted. Start them to run the updated binary.");
+                }
+
+                foreach (var (name, action) in replicaActions)
+                {
+                    switch (action)
+                    {
+                        case RebuildReplicaAction.Restart:
+                            await resourceNotificationService.PublishUpdateAsync(projectResource, name, s => s with
+                            {
+                                State = new ResourceStateSnapshot(KnownResourceStates.Starting, KnownResourceStateStyles.Info)
+                            }).ConfigureAwait(false);
+
+                            await orchestrator.StartResourceAsync(name, cancellationToken).ConfigureAwait(false);
+                            break;
+
+                        case RebuildReplicaAction.RestorePriorState:
+                            // The replica was not running before the rebuild (e.g. it was stopped). Restore its
+                            // state so it doesn't stay stuck in "Building", regardless of whether sibling replicas
+                            // were restarted.
+                            postStopStates.TryGetValue(name, out var postStopState);
+                            var restoredState = GetRestoredStateAfterRebuild(preRebuildStates[name]!, postStopState);
+                            await resourceNotificationService.PublishUpdateAsync(projectResource, name,
+                                s => RestoreIfStillBuilding(s, restoredState)).ConfigureAwait(false);
+                            break;
+                    }
+                }
+
+                return await FinishAsync(new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceRebuilt, projectResource.Name) }).ConfigureAwait(false);
             }
             else
             {
-                return await FailAsync($"Build failed with exit code {exitCode}.").ConfigureAwait(false);
+                var failureMessage = $"Build failed with exit code {exitCode}.";
+                buildOutput.Append(failureMessage);
+                mainLogger.LogError(BuildLogPrefix + "Build failed with exit code {ExitCode}.", exitCode);
+                await PublishUnsuccessfulStateAsync(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error).ConfigureAwait(false);
+                return await FinishAsync(new ExecuteCommandResult { Success = false, Message = failureMessage }).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -333,15 +381,8 @@ internal static class CommandsConfigurationExtensions
             // The command was cancelled (e.g. user navigated away or the dashboard closed).
             // The replicas that were stopped for the rebuild are not restarted, so set them to Finished.
             LogBuildWarning(mainLogger, buildOutput, "Rebuild was cancelled.");
-            await PublishUnsuccessfulStateAsync(new ResourceStateSnapshot(KnownResourceStates.Finished, KnownResourceStateStyles.Info)).ConfigureAwait(false);
-            return await FinishAsync(new ExecuteCommandResult { Success = false, Canceled = true, Message = "Rebuild was cancelled." }).ConfigureAwait(false);
-        }
-        catch
-        {
-            // E.g. DCP failed to start the rebuilder or a replica. Don't leave replicas in Building, where the dashboard
-            // offers no way to recover them.
-            await PublishUnsuccessfulStateAsync(new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error)).ConfigureAwait(false);
-            throw;
+            await PublishUnsuccessfulStateAsync(KnownResourceStates.Finished, KnownResourceStateStyles.Info).ConfigureAwait(false);
+            return await FinishAsync(new ExecuteCommandResult { Success = false, Message = "Rebuild was cancelled." }).ConfigureAwait(false);
         }
         finally
         {
@@ -352,71 +393,17 @@ internal static class CommandsConfigurationExtensions
         }
     }
 
-    // Moves the replicas that stay stopped out of "Building", whether or not sibling replicas are restarted.
-    private static async Task RestoreStoppedReplicasAsync(
-        ResourceNotificationService resourceNotificationService,
-        IResource projectResource,
-        (string Name, RebuildReplicaAction Action)[] replicaActions,
-        Dictionary<string, string?> preRebuildStates,
-        ConcurrentDictionary<string, CustomResourceSnapshot> postStopSnapshots)
-    {
-        foreach (var (name, _) in replicaActions.Where(r => r.Action == RebuildReplicaAction.RestorePriorState))
-        {
-            var restoredState = GetRestoredStateAfterRebuild(preRebuildStates[name]!, postStopSnapshots[name].State?.Text);
-            await resourceNotificationService.PublishUpdateAsync(projectResource, name,
-                s => RestoreIfStillBuilding(s, restoredState)).ConfigureAwait(false);
-        }
-    }
-
-    // A stopped or waiting replica can be started (e.g. by the start command) while the build runs, so only the
-    // actions that still match the replicas' current states are reported.
-    private static RebuildReplicaAction[] GetReportedActions(
-        ResourceNotificationService resourceNotificationService,
-        (string Name, RebuildReplicaAction Action)[] replicaActions,
-        Dictionary<string, string?> preRebuildStates)
-    {
-        return replicaActions
-            .Select(r => GetReportedActionAfterRebuild(r.Action, preRebuildStates[r.Name], GetCurrentState(resourceNotificationService, r.Name)))
-            .ToArray();
-    }
-
-    // Skips a replica that was started again while the build ran and now waits for startup: it launches the new binary by
-    // itself, and leaving Waiting would release its dependency wait.
-    private static async Task RestartReplicasAsync(
-        ApplicationOrchestrator orchestrator,
-        ResourceNotificationService resourceNotificationService,
-        IResource projectResource,
-        (string Name, RebuildReplicaAction Action)[] replicaActions,
-        ConcurrentDictionary<string, CustomResourceSnapshot> postStopSnapshots,
-        CancellationToken cancellationToken)
-    {
-        foreach (var (name, _) in replicaActions.Where(r => r.Action == RebuildReplicaAction.Restart))
-        {
-            var isWaiting = false;
-            await resourceNotificationService.PublishUpdateAsync(projectResource, name, s =>
-            {
-                isWaiting = IsWaitingForStartup(s.State?.Text);
-                return isWaiting
-                    ? s
-                    : s with { State = new ResourceStateSnapshot(KnownResourceStates.Starting, KnownResourceStateStyles.Info) };
-            }).ConfigureAwait(false);
-
-            if (!isWaiting)
-            {
-                await orchestrator.StartResourceAsync(name, cancellationToken).ConfigureAwait(false);
-
-                // The replica is no longer stopped for the rebuild. If restarting a sibling fails, this one keeps its
-                // state, even if it has already exited.
-                postStopSnapshots.TryRemove(name, out _);
-            }
-        }
-    }
-
-    private static string? GetCurrentState(ResourceNotificationService resourceNotificationService, string replicaName) =>
-        resourceNotificationService.TryGetCurrentState(replicaName, out var evt) ? evt.Snapshot.State?.Text : null;
-
     private static bool IsWaitingForStartup(string? state) =>
         state == KnownResourceStates.Waiting || state == KnownResourceStates.UnresolvedParameters;
+
+    // Whether the rebuild has to stop the replica. One that was never started may not have a DCP executable to stop yet.
+    // The same goes for replicas waiting for dependencies or parameters, which are still in their startup pipeline;
+    // stopping one can also wait for its blocked startup operation. Inactive states are listed, rather than active ones,
+    // because an AppHost can publish a custom state for a running project.
+    private static bool IsActiveForRebuild(string? preRebuildState) =>
+        !(IsWaitingForStartup(preRebuildState)
+            || preRebuildState == KnownResourceStates.NotStarted
+            || KnownResourceStates.TerminalStates.Contains(preRebuildState));
 
     // A replica that was starting (e.g. restarted by a previous rebuild moments ago) was stopped for this
     // rebuild just like a Running one, so it must be started again rather than restored to a stale state.
@@ -427,9 +414,8 @@ internal static class CommandsConfigurationExtensions
         || preRebuildState == KnownResourceStates.Starting
         || string.IsNullOrEmpty(preRebuildState);
 
-    // Running and starting replicas are restarted, waiting ones launch the new binary by themselves once their
-    // dependencies and parameters are ready, and stopped ones stay stopped. Each replica is handled independently so a
-    // restarted sibling never prevents an inactive replica from being restored out of "Building".
+    // Each replica is handled independently so a restarted sibling never prevents an inactive replica
+    // from being restored out of "Building".
     internal static RebuildReplicaAction GetReplicaActionAfterRebuild(string? preRebuildState)
     {
         if (IsWaitingForStartup(preRebuildState))
@@ -445,94 +431,10 @@ internal static class CommandsConfigurationExtensions
             : RebuildReplicaAction.RestorePriorState;
     }
 
-    // Whether stopping the replica for the rebuild may stop a live process. States known to have none are listed, rather
-    // than the active ones, because an AppHost can publish a custom state (e.g. "Degraded") for a running project.
-    internal static bool IsActiveForRebuild(string? preRebuildState) =>
-        !(HasNoProcess(preRebuildState)
-            || preRebuildState == KnownResourceStates.Building
-            || IsWaitingForStartup(preRebuildState));
-
-    // Keeps startup-waiting replicas unchanged: leaving Waiting would unblock dependency checks, and replacing
-    // UnresolvedParameters would discard the state restored when the parameter resolves. Also keeps a replica that the
-    // rebuild didn't stop, but that was started while its siblings were being stopped.
-    internal static bool ShouldShowBuilding(string? preRebuildState, string? currentState) =>
-        !IsWaitingForStartup(currentState)
-        && (IsActiveForRebuild(preRebuildState) || !IsActiveForRebuild(currentState));
-
-    // States of a replica that has no process. Terminated (killed by DCP) is passed through from DCP and isn't in
-    // KnownResourceStates.TerminalStates. Unknown isn't listed: DCP lost track of the process, so it may still run.
-    private static bool HasNoProcess(string? state) =>
-        KnownResourceStates.TerminalStates.Contains(state)
-        || state == KnownResourceStates.NotStarted
-        || state == KnownResourceStates.RuntimeUnhealthy
-        || state == ExecutableState.Terminated;
-
-    // Corrects an action that would be reported wrongly. A replica that waits for startup now, even if it was started
-    // while the build ran, will launch the new binary. "Remains stopped" needs the replica to be stopped both before and
-    // after the rebuild: one in a custom state (e.g. "Degraded") may have been running until the rebuild stopped it.
-    // The current state is checked, rather than whether "Building" was replaced, because the DCP watcher can publish the
-    // stop's terminal state late, over "Building".
-    internal static RebuildReplicaAction GetReportedActionAfterRebuild(RebuildReplicaAction action, string? preRebuildState, string? currentState) =>
-        action switch
-        {
-            _ when IsWaitingForStartup(currentState) => RebuildReplicaAction.LeaveWaiting,
-            RebuildReplicaAction.RestorePriorState when !WasStopped(preRebuildState) || !IsStoppedOrStopping(currentState) => RebuildReplicaAction.None,
-            RebuildReplicaAction.LeaveWaiting => RebuildReplicaAction.None,
-            _ => action
-        };
-
-    // The rebuild waits for a replica that is Stopping, so it is stopped even if its terminal state is still pending.
-    private static bool IsStoppedOrStopping(string? state) => HasNoProcess(state) || state == KnownResourceStates.Stopping;
-
-    // "Building" means that an earlier rebuild already stopped the replica.
-    private static bool WasStopped(string? preRebuildState) =>
-        IsStoppedOrStopping(preRebuildState) || preRebuildState == KnownResourceStates.Building;
-
-    // Messages logged after a successful build, one per outcome that applies to at least one replica.
-    // The whole-resource "remains stopped" wording is only used when every replica stays stopped; otherwise the
-    // stopped ones are named as replicas, so the message doesn't contradict a restart or a waiting replica.
-    // The wording doesn't say that nothing was running, because the rebuild may have stopped a replica it doesn't
-    // restart (e.g. one that was already Stopping).
-    internal static IReadOnlyList<string> GetRebuildSucceededMessages(IEnumerable<RebuildReplicaAction> replicaActions)
-    {
-        var actions = replicaActions.ToHashSet();
-        var messages = new List<string>();
-
-        if (actions.Contains(RebuildReplicaAction.Restart))
-        {
-            messages.Add("Build succeeded. Restarting resource...");
-        }
-
-        if (actions.Contains(RebuildReplicaAction.LeaveWaiting))
-        {
-            messages.Add("Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.");
-        }
-
-        if (actions.Contains(RebuildReplicaAction.RestorePriorState))
-        {
-            messages.Add(RemainsStoppedAfterRebuild(actions)
-                ? "Build succeeded. Resource remains stopped. Start it to run the updated binary."
-                : "Build succeeded. Some replicas remain stopped.");
-        }
-
-        // No replica has an outcome to report (e.g. each one was started while the build ran), but the build still
-        // succeeded.
-        if (messages.Count == 0)
-        {
-            messages.Add("Build succeeded.");
-        }
-
-        return messages;
-    }
-
-    // True when every replica stays stopped after the rebuild.
-    internal static bool RemainsStoppedAfterRebuild(IReadOnlyCollection<RebuildReplicaAction> replicaActions) =>
-        replicaActions.Count > 0 && replicaActions.All(action => action == RebuildReplicaAction.RestorePriorState);
-
-    // Prefer the stopped state a replica reached after being stopped for the rebuild over a transient
+    // Prefer the terminal state a replica reached after being stopped for the rebuild over a transient
     // pre-rebuild state such as Stopping.
     internal static string GetRestoredStateAfterRebuild(string preRebuildState, string? postStopState) =>
-        postStopState is not null && HasNoProcess(postStopState)
+        postStopState is not null && KnownResourceStates.TerminalStates.Contains(postStopState)
             ? postStopState
             : preRebuildState;
 
@@ -543,30 +445,8 @@ internal static class CommandsConfigurationExtensions
             ? snapshot with { State = new ResourceStateSnapshot(restoredState, restoredState == KnownResourceStates.FailedToStart ? KnownResourceStateStyles.Error : KnownResourceStateStyles.Info) }
             : snapshot;
 
-    // Replaces the state of a replica only if the rebuild stopped it and it is still stopped. A replica that was already
-    // stopped before gets its earlier state back, and one that has started in the meantime keeps its newer state.
-    internal static CustomResourceSnapshot GetSnapshotAfterUnsuccessfulRebuild(CustomResourceSnapshot snapshot, string? preRebuildState, CustomResourceSnapshot postStopSnapshot, ResourceStateSnapshot unsuccessfulState)
-    {
-        if (preRebuildState is not null && IsStoppedOrStopping(preRebuildState))
-        {
-            return RestoreIfStillBuilding(snapshot, GetRestoredStateAfterRebuild(preRebuildState, postStopSnapshot.State?.Text));
-        }
-
-        if (snapshot.State?.Text == KnownResourceStates.Building)
-        {
-            return snapshot with { State = unsuccessfulState };
-        }
-
-        // The DCP watcher can publish the stop's states late, over Building, so those count as still stopped too. A
-        // different creation time means that they belong to a process started since, which has already exited by itself.
-        return IsStoppedOrStopping(snapshot.State?.Text) && snapshot.CreationTimeStamp == postStopSnapshot.CreationTimeStamp
-            ? snapshot with { State = unsuccessfulState }
-            : snapshot;
-    }
-
     internal enum RebuildReplicaAction
     {
-        None,
         LeaveWaiting,
         Restart,
         RestorePriorState

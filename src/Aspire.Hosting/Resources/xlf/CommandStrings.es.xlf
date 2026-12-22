@@ -32,11 +32,6 @@
         <target state="translated">Se reconstruyó correctamente "{0}".</target>
         <note>{0} is the resource name.</note>
       </trans-unit>
-      <trans-unit id="ResourceRebuiltRemainsStopped">
-        <source>Successfully rebuilt '{0}'. It remains stopped.</source>
-        <target state="new">Successfully rebuilt '{0}'. It remains stopped.</target>
-        <note>Result message of the Rebuild command on a .NET project resource, shown in the dashboard and returned to the CLI, when the rebuild did not start the resource again because it was stopped or stopping beforehand. {0} is the resource name, for example 'api'.</note>
-      </trans-unit>
       <trans-unit id="ResourceRestarted">
         <source>Successfully restarted '{0}'.</source>
         <target state="translated">Se reinició correctamente "{0}".</target>
