@@ -293,5 +293,32 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("StoppingDashboard", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Telemetry to open: a recording directory from 'aspire otel record', an OTLP JSON Lines file (.jsonl)....
+        /// </summary>
+        internal static string FileOptionDescription {
+            get {
+                return ResourceManager.GetString("FileOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The telemetry file '{0}' wasn't found..
+        /// </summary>
+        internal static string ImportFileNotFound {
+            get {
+                return ResourceManager.GetString("ImportFileNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} can't be combined with {1}. Opened files are always loaded into a temporary dashboard session..
+        /// </summary>
+        internal static string ImportFileRequiresNoPersistence {
+            get {
+                return ResourceManager.GetString("ImportFileRequiresNoPersistence", resourceCulture);
+            }
+        }
     }
 }

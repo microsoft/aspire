@@ -29,6 +29,7 @@ public sealed partial class SqliteTelemetryRepository
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
+            var successCountBefore = context.SuccessCount;
             var incomingSpans = resourceSpans
                 .SelectMany(resource => resource.ScopeSpans)
                 .SelectMany(scope => scope.Spans)
@@ -89,6 +90,20 @@ public sealed partial class SqliteTelemetryRepository
 
                     foreach (var span in scopeSpans.Spans)
                     {
+                        // A stop-mode recording that is nearly full keeps completing the traces it already has, but
+                        // doesn't start new ones. ExistingTraces holds the incoming trace IDs already in the store.
+                        // The hard limit and finalization are checked again here, under the write lock: the check before
+                        // the lock can pass, then another write fills the store while this one waits.
+                        if (StorageBudget is { } budget &&
+                            (budget.RejectsAllTelemetry ||
+                             (budget.RejectsNewTelemetry && !ingestionState.ExistingTraces.ContainsKey(span.TraceId.ToHexString()))))
+                        {
+                            context.FailureCount++;
+                            context.DroppedCount++;
+                            budget.RecordDroppedSpans(1);
+                            continue;
+                        }
+
                         try
                         {
                             var pendingSpan = PrepareSpan(
@@ -108,6 +123,10 @@ public sealed partial class SqliteTelemetryRepository
                         catch (Exception exception)
                         {
                             context.FailureCount++;
+                            if (IsStoredSpan(ingestionState, traces, span))
+                            {
+                                context.DuplicateCount++;
+                            }
                             _otlpContext.Logger.LogInformation(exception, "Error adding span.");
                         }
                     }
@@ -122,10 +141,26 @@ public sealed partial class SqliteTelemetryRepository
             UpdateTraceResourceSummaries(connection, transaction, pendingSpans, traceResourceDeltas);
             MarkResourcesHaveTraces(connection, transaction, resourcesWithTraces);
             TrimTracesToCapacity(connection, transaction);
+            if (ExceedsStopModeLimit(connection, transaction))
+            {
+                RejectWriteOverLimit(transaction, context, successCountBefore, (budget, count) => budget.RecordDroppedSpans(count));
+                return [];
+            }
+
             transaction.Commit();
+            EnforceStorageBudget(connection);
         }
 
         return addedSpans;
+    }
+
+    // Whether the store or the write in progress already has a span with this ID.
+    private static bool IsStoredSpan(TraceIngestionState ingestionState, Dictionary<string, OtlpTrace> traces, Span span)
+    {
+        var traceId = span.TraceId.ToHexString();
+        var spanId = span.SpanId.ToHexString();
+        return ingestionState.ExistingSpans.ContainsKey((traceId, spanId)) ||
+            (traces.TryGetValue(traceId, out var trace) && trace.Spans.Contains(spanId));
     }
 
     private static TraceIngestionState LoadTraceIngestionState(

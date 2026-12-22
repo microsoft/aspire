@@ -288,6 +288,17 @@ public sealed class ParseResultHelperTests : IDisposable
         Assert.Equal("add Aspire.Hosting.Redis", ParseResultHelper.GetLoggableArguments(parseResult));
     }
 
+    [Theory]
+    [InlineData(new[] { "otel", "record", "--max-size", "5MB", "printf", "secret-token" }, "otel record --max-size 5MB <redacted> <redacted>")]
+    [InlineData(new[] { "otel", "record", "--max-size", "5MB", "--", "printf", "secret-token" }, "otel record --max-size 5MB -- <redacted> <redacted>")]
+    public void GetLoggableArguments_RedactsForwardedCommandWithOrWithoutSeparator(string[] args, string expected)
+    {
+        var parseResult = _command.Parse(args);
+
+        Assert.Empty(parseResult.Errors);
+        Assert.Equal(expected, ParseResultHelper.GetLoggableArguments(parseResult));
+    }
+
     [Fact]
     public void GetLoggableArguments_PreservesRecognizedOptionValues()
     {

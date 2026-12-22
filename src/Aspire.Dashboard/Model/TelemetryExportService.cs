@@ -163,7 +163,7 @@ public sealed class TelemetryExportService
             }
 
             var resourceName = OtlpHelpers.GetResourceName(resource, resources);
-            exportArchive.StructuredLogs[resourceName] = ConvertLogsToOtlpJson(logs.Items);
+            exportArchive.StructuredLogs[resourceName] = ConvertLogsToOtlpJson(logs.Items, includeLogIds: true);
         }
     }
 
@@ -223,11 +223,19 @@ public sealed class TelemetryExportService
         }
     }
 
-    internal static OtlpTelemetryDataJson ConvertLogsToOtlpJson(List<OtlpLogEntry> logs)
+    /// <summary>
+    /// Converts logs to OTLP JSON, grouped by resource and scope.
+    /// </summary>
+    /// <param name="logs">The logs to convert.</param>
+    /// <param name="includeLogIds">
+    /// <see langword="true"/> to add each log's dashboard ID as an <c>aspire.log_id</c> attribute, which dashboard
+    /// views and AI tools use to refer back to a log. Recordings meant for other tools leave it out.
+    /// </param>
+    internal static OtlpTelemetryDataJson ConvertLogsToOtlpJson(List<OtlpLogEntry> logs, bool includeLogIds)
     {
         // Group logs by resource and scope
         var resourceLogs = logs
-            .GroupBy(l => l.ResourceView.ResourceKey)
+            .GroupBy(l => l.ResourceView, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstLog = resourceGroup.First();
@@ -239,7 +247,7 @@ public sealed class TelemetryExportService
                         .Select(scopeGroup => new OtlpScopeLogsJson
                         {
                             Scope = ConvertScope(scopeGroup.Key),
-                            LogRecords = scopeGroup.Select(ConvertLogEntry).ToArray()
+                            LogRecords = scopeGroup.Select(log => ConvertLogEntry(log, includeLogIds)).ToArray()
                         }).ToArray()
                 };
             }).ToArray();
@@ -250,7 +258,7 @@ public sealed class TelemetryExportService
         };
     }
 
-    private static OtlpLogRecordJson ConvertLogEntry(OtlpLogEntry log)
+    private static OtlpLogRecordJson ConvertLogEntry(OtlpLogEntry log, bool includeLogId)
     {
         return new OtlpLogRecordJson
         {
@@ -258,10 +266,12 @@ public sealed class TelemetryExportService
             SeverityNumber = log.SeverityNumber,
             SeverityText = log.Severity.ToString(),
             Body = new OtlpAnyValueJson { StringValue = log.Message },
-            Attributes = ConvertAttributes(log.Attributes, () =>
-            [
-                new KeyValuePair<string, string>(OtlpHelpers.AspireLogIdAttribute, log.InternalId.ToString(CultureInfo.InvariantCulture))
-            ]),
+            Attributes = ConvertAttributes(log.Attributes, includeLogId
+                ? () =>
+                [
+                    new KeyValuePair<string, string>(OtlpHelpers.AspireLogIdAttribute, log.InternalId.ToString(CultureInfo.InvariantCulture))
+                ]
+                : null),
             TraceId = string.IsNullOrEmpty(log.TraceId) ? null : log.TraceId,
             SpanId = string.IsNullOrEmpty(log.SpanId) ? null : log.SpanId,
             Flags = log.Flags,
@@ -273,7 +283,7 @@ public sealed class TelemetryExportService
     {
         // Group spans by resource and scope
         var resourceSpans = spans
-            .GroupBy(s => s.Source.ResourceKey)
+            .GroupBy(s => s.Source, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstSpan = resourceGroup.First();
@@ -334,7 +344,7 @@ public sealed class TelemetryExportService
     {
         // Group spans by resource and scope
         var spansByResourceAndScope = trace.Spans
-            .GroupBy(s => s.Source.ResourceKey)
+            .GroupBy(s => s.Source, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstSpan = resourceGroup.First();
@@ -373,7 +383,7 @@ public sealed class TelemetryExportService
                         new OtlpScopeLogsJson
                         {
                             Scope = ConvertScope(logEntry.Scope),
-                            LogRecords = [ConvertLogEntry(logEntry)]
+                            LogRecords = [ConvertLogEntry(logEntry, includeLogId: true)]
                         }
                     ]
                 }
@@ -449,7 +459,7 @@ public sealed class TelemetryExportService
 
         // Group logs by resource and scope
         return logs
-            .GroupBy(l => l.ResourceView.ResourceKey)
+            .GroupBy(l => l.ResourceView, ResourceViewComparer.Instance)
             .Select(resourceGroup =>
             {
                 var firstLog = resourceGroup.First();
@@ -461,7 +471,7 @@ public sealed class TelemetryExportService
                         .Select(scopeGroup => new OtlpScopeLogsJson
                         {
                             Scope = ConvertScope(scopeGroup.Key),
-                            LogRecords = scopeGroup.Select(ConvertLogEntry).ToArray()
+                            LogRecords = scopeGroup.Select(log => ConvertLogEntry(log, includeLogId: true)).ToArray()
                         }).ToArray()
                 };
             }).ToArray();
@@ -510,7 +520,10 @@ public sealed class TelemetryExportService
                 metric.Sum = new OtlpSumJson
                 {
                     DataPoints = ConvertNumberDataPoints(instrumentData.Dimensions),
-                    AggregationTemporality = (int)summary.AggregationTemporality
+                    AggregationTemporality = (int)summary.AggregationTemporality,
+                    // Distinguishes counters from up-down counters, which tools reading exports need to aggregate
+                    // the values correctly (for example, rates are only meaningful for monotonic sums).
+                    IsMonotonic = summary.IsMonotonic
                 };
                 break;
             case OtlpInstrumentType.Histogram:
@@ -623,21 +636,28 @@ public sealed class TelemetryExportService
 
     private static OtlpResourceJson ConvertResource(OtlpResource resource)
     {
+        var serviceName = new OtlpKeyValueJson
+        {
+            Key = OtlpResource.SERVICE_NAME,
+            Value = new OtlpAnyValueJson { StringValue = resource.ResourceName }
+        };
+
+        // Only write service.instance.id when the resource has one, matching OtlpResource's own attributes. An
+        // attribute with no value would read back as an empty instance ID, a different resource identity, and tools
+        // that query exported files would see an empty attribute the app never sent.
         return new OtlpResourceJson
         {
-            Attributes =
-            [
-                new OtlpKeyValueJson
-                {
-                    Key = OtlpResource.SERVICE_NAME,
-                    Value = new OtlpAnyValueJson { StringValue = resource.ResourceName }
-                },
-                new OtlpKeyValueJson
-                {
-                    Key = OtlpResource.SERVICE_INSTANCE_ID,
-                    Value = new OtlpAnyValueJson { StringValue = resource.InstanceId }
-                }
-            ]
+            Attributes = resource.InstanceId is { Length: > 0 } instanceId
+                ?
+                [
+                    serviceName,
+                    new OtlpKeyValueJson
+                    {
+                        Key = OtlpResource.SERVICE_INSTANCE_ID,
+                        Value = new OtlpAnyValueJson { StringValue = instanceId }
+                    }
+                ]
+                : [serviceName]
         };
     }
 
@@ -834,5 +854,33 @@ public sealed class TelemetryExportService
     private static string? GetDestination(OtlpSpan span)
     {
         return span.GetDestination()?.ResourceKey.GetCompositeName() ?? span.Attributes.GetPeerAddress();
+    }
+
+    /// <summary>
+    /// Compares resource views by their full set of resource attributes.
+    /// </summary>
+    /// <remarks>
+    /// A resource key is only the service name and instance ID, and the instance ID is optional. Grouping by the key would
+    /// write several processes of a service under the first one's attributes, such as its host name and process ID.
+    /// </remarks>
+    private sealed class ResourceViewComparer : IEqualityComparer<OtlpResourceView>
+    {
+        public static readonly ResourceViewComparer Instance = new();
+
+        // Properties are sorted when a view is created, so equal sets have the same order.
+        public bool Equals(OtlpResourceView? x, OtlpResourceView? y) =>
+            ReferenceEquals(x, y) ||
+            (x is not null && y is not null && x.ResourceKey == y.ResourceKey && x.Properties.AsSpan().SequenceEqual(y.Properties));
+
+        public int GetHashCode(OtlpResourceView view)
+        {
+            var hash = new HashCode();
+            hash.Add(view.ResourceKey);
+            foreach (var property in view.Properties)
+            {
+                hash.Add(property);
+            }
+            return hash.ToHashCode();
+        }
     }
 }

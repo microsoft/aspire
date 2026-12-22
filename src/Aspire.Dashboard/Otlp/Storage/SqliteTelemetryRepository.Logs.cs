@@ -26,6 +26,13 @@ public sealed partial class SqliteTelemetryRepository
         var addedLogs = new List<OtlpLogEntry>();
         using (await _database.WriteLock.LockAsync().ConfigureAwait(false))
         {
+            if (DropsWaitingWrite(context, budget => budget.RejectsNewTelemetry, CountLogRecords(resourceLogs), (budget, count) => budget.RecordDroppedLogs(count)))
+            {
+                return addedLogs;
+            }
+
+            var successCountBefore = context.SuccessCount;
+
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
             var pendingLogs = new List<PendingLog>();
@@ -95,7 +102,14 @@ public sealed partial class SqliteTelemetryRepository
             context.SuccessCount += pendingLogs.Count;
             MarkResourcesHaveLogs(connection, transaction, resourcesWithLogs);
             TrimLogsToCapacity(connection, transaction);
+            if (ExceedsStopModeLimit(connection, transaction))
+            {
+                RejectWriteOverLimit(transaction, context, successCountBefore, (budget, count) => budget.RecordDroppedLogs(count));
+                return [];
+            }
+
             transaction.Commit();
+            EnforceStorageBudget(connection);
         }
 
         return addedLogs;

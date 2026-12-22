@@ -192,6 +192,263 @@
         <target state="translated">대시보드 원격 분석 API에서 구조적 로그 보기</target>
         <note />
       </trans-unit>
+      <trans-unit id="RecordBundleLayoutNotFound">
+        <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the recorder and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
+        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the recorder and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <note>Error shown by 'aspire otel record' when the CLI bundle is missing. {0} is the command 'aspire otel record'; {1} is the command 'aspire setup --force'.</note>
+      </trans-unit>
+      <trans-unit id="RecordCommandArgumentDescription">
+        <source>A command to run while recording, after '--'. Its OpenTelemetry exporters are pointed at the recorder, and the recording stops and is saved when the command exits.</source>
+        <target state="new">A command to run while recording, after '--'. Its OpenTelemetry exporters are pointed at the recorder, and the recording stops and is saved when the command exits.</target>
+        <note>Help text for the command argument of 'aspire otel record'. Keep '--' unchanged; it is a literal separator. OpenTelemetry is a product name.</note>
+      </trans-unit>
+      <trans-unit id="RecordCommandFailedToStart">
+        <source>The command '{0}' couldn't be started: {1}</source>
+        <target state="new">The command '{0}' couldn't be started: {1}</target>
+        <note>Error shown by 'aspire otel record -- &lt;command&gt;'. {0} is the name of the command's program, for example 'dotnet' (never its arguments); {1} is the error message, for example 'Permission denied'.</note>
+      </trans-unit>
+      <trans-unit id="RecordCommandNotFound">
+        <source>The command '{0}' wasn't found. Check that it's installed and on your PATH.</source>
+        <target state="new">The command '{0}' wasn't found. Check that it's installed and on your PATH.</target>
+        <note>Error shown by 'aspire otel record -- &lt;command&gt;' when the command can't be found. {0} is the command name the user gave, for example 'dotnet'. Keep PATH unchanged; it is an environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="RecordCommandWithDetach">
+        <source>A command can't be recorded with {0}.</source>
+        <target state="new">A command can't be recorded with {0}.</target>
+        <note>Error shown by 'aspire otel record' when a command is given together with the detach option. {0} is the option name '--detach'.</note>
+      </trans-unit>
+      <trans-unit id="RecordCommandWithoutSeparator">
+        <source>Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}</source>
+        <target state="new">Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}</target>
+        <note>Error shown by 'aspire otel record' when a command to record is given without the separator before it. {0} is the separator '--'; {1} is an example command line, 'aspire otel record -- dotnet test'.</note>
+      </trans-unit>
+      <trans-unit id="RecordDescription">
+        <source>Record OpenTelemetry data to a file with a headless OTLP collector, without the dashboard UI. Record until Ctrl+C, or pass a command after '--' to record it until it exits. Open the recording with 'aspire dashboard run --file'.</source>
+        <target state="new">Record OpenTelemetry data to a file with a headless OTLP collector, without the dashboard UI. Record until Ctrl+C, or pass a command after '--' to record it until it exits. Open the recording with 'aspire dashboard run --file'.</target>
+        <note>Help text for the 'aspire otel record' command. Keep 'aspire dashboard run --file' and '--' unchanged; they are a literal command and separator. Keep Ctrl+C unchanged; it is a key combination. OTLP and OpenTelemetry are product names.</note>
+      </trans-unit>
+      <trans-unit id="RecordDetachOptionDescription">
+        <source>Start the recording in the background and return. Stop it with 'aspire otel record stop'.</source>
+        <target state="new">Start the recording in the background and return. Stop it with 'aspire otel record stop'.</target>
+        <note>Help text for the --detach option of 'aspire otel record'. Keep 'aspire otel record stop' unchanged; it is a literal command.</note>
+      </trans-unit>
+      <trans-unit id="RecordFormatOptionDescription">
+        <source>Output format for the command's own output (Table or Json). Json is only supported with --detach.</source>
+        <target state="new">Output format for the command's own output (Table or Json). Json is only supported with --detach.</target>
+        <note>Help text for the --format option of 'aspire otel record'. Keep Table, Json and --detach unchanged; they are literal option values and an option name. This is not the format of the recording file.</note>
+      </trans-unit>
+      <trans-unit id="RecordFormatRequiresDetach">
+        <source>{0} Json can only be used with {1}.</source>
+        <target state="new">{0} Json can only be used with {1}.</target>
+        <note>Error shown by 'aspire otel record'. {0} is the option name '--format'; {1} is the option name '--detach'. Keep Json unchanged; it is a literal option value.</note>
+      </trans-unit>
+      <trans-unit id="RecordInvalidMaxSize">
+        <source>'{0}' isn't a valid maximum size. Use a size of at least 1MB, such as 50MB or 1GB.</source>
+        <target state="new">'{0}' isn't a valid maximum size. Use a size of at least 1MB, such as 50MB or 1GB.</target>
+        <note>Error shown by 'aspire otel record' for an invalid --max-size value. {0} is the value the user gave, for example '10XB'. Keep 1MB, 50MB and 1GB unchanged; they are literal example values.</note>
+      </trans-unit>
+      <trans-unit id="RecordMaxSizeOptionDescription">
+        <source>The maximum size of the recorded data, for example 50MB or 1GB. The size must be at least 1MB. Defaults to 200MB.</source>
+        <target state="new">The maximum size of the recorded data, for example 50MB or 1GB. The size must be at least 1MB. Defaults to 200MB.</target>
+        <note>Help text for the --max-size option of 'aspire otel record'. Keep 50MB, 1GB, 1MB and 200MB unchanged; they are literal example values the user types.</note>
+      </trans-unit>
+      <trans-unit id="RecordOtlpGrpcUrlOptionDescription">
+        <source>The URL of the OTLP/gRPC endpoint that apps send telemetry to. Defaults to http://localhost:4317.</source>
+        <target state="new">The URL of the OTLP/gRPC endpoint that apps send telemetry to. Defaults to http://localhost:4317.</target>
+        <note>Help text for the --otlp-grpc-url option of 'aspire otel record'. Keep OTLP/gRPC and the URL unchanged.</note>
+      </trans-unit>
+      <trans-unit id="RecordOtlpHttpUrlOptionDescription">
+        <source>The URL of the OTLP/HTTP endpoint that apps send telemetry to. Defaults to http://localhost:4318.</source>
+        <target state="new">The URL of the OTLP/HTTP endpoint that apps send telemetry to. Defaults to http://localhost:4318.</target>
+        <note>Help text for the --otlp-http-url option of 'aspire otel record'. Keep OTLP/HTTP and the URL unchanged.</note>
+      </trans-unit>
+      <trans-unit id="RecordOutputExists">
+        <source>'{0}' already exists. Choose a new or empty directory for the recording.</source>
+        <target state="new">'{0}' already exists. Choose a new or empty directory for the recording.</target>
+        <note>Error shown by 'aspire otel record' when the output path is a file or a directory that isn't empty. {0} is the full path, for example '/home/user/recording'.</note>
+      </trans-unit>
+      <trans-unit id="RecordOutputOptionDescription">
+        <source>The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Attribute values are written as strings. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</source>
+        <target state="new">The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, logs.jsonl, metrics.jsonl) that OTLP tools can read. Attribute values are written as strings. Defaults to aspire-recording-&lt;date&gt;-&lt;time&gt; in the current directory.</target>
+        <note>Help text for the --output option of 'aspire otel record'. Keep traces.jsonl, logs.jsonl, metrics.jsonl and aspire-recording-&lt;date&gt;-&lt;time&gt; unchanged; they are literal file and directory names. OTLP and JSON Lines are format names.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopAllOptionDescription">
+        <source>Stop all running recordings.</source>
+        <target state="new">Stop all running recordings.</target>
+        <note>Help text for the --all option of 'aspire otel record stop'.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopDescription">
+        <source>Stop recordings started with 'aspire otel record --detach' and save them.</source>
+        <target state="new">Stop recordings started with 'aspire otel record --detach' and save them.</target>
+        <note>Help text for the 'aspire otel record stop' command. Keep 'aspire otel record --detach' unchanged; it is a literal command.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopMultipleRunning">
+        <source>Several recordings are running. Use {0} to choose one, or {1} to stop them all:
+{2}</source>
+        <target state="new">Several recordings are running. Use {0} to choose one, or {1} to stop them all:
+{2}</target>
+        <note>Error shown by 'aspire otel record stop'. {0} is the option name '--output'; {1} is the option name '--all'; {2} is a list of recording file paths, one per line.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopNoneForOutput">
+        <source>No running recording is saving to {0}.</source>
+        <target state="new">No running recording is saving to {0}.</target>
+        <note>Shown by 'aspire otel record stop --output' when no recording writes to that file. {0} is the full path of the file, for example '/home/user/recording.zip'.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopNoneRunning">
+        <source>No recordings are running.</source>
+        <target state="new">No recordings are running.</target>
+        <note>Shown by 'aspire otel record stop' when there is nothing to stop.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopOutputOptionDescription">
+        <source>The recording file of the recording to stop, when several are running.</source>
+        <target state="new">The recording file of the recording to stop, when several are running.</target>
+        <note>Help text for the --output option of 'aspire otel record stop'.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopRejected">
+        <source>The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</source>
+        <target state="new">The recording to {0} refused the stop request (status {1}). It may belong to a different recorder.</target>
+        <note>Error shown by 'aspire otel record stop' when a recorder refuses to stop. {0} is the full path of the recording directory, for example '/home/user/recording'; {1} is an HTTP status code, for example 401, or '-' when there is none.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopStopping">
+        <source>Stopping the recording to {0}...</source>
+        <target state="new">Stopping the recording to {0}...</target>
+        <note>Status shown by 'aspire otel record stop' while a recording is saved. {0} is the full path of the recording file, for example '/home/user/recording.zip'.</note>
+      </trans-unit>
+      <trans-unit id="RecordStopTimedOut">
+        <source>The recording to {0} (process {1}) didn't stop in time.</source>
+        <target state="new">The recording to {0} (process {1}) didn't stop in time.</target>
+        <note>Error shown by 'aspire otel record stop'. {0} is the full path of the recording file, for example '/home/user/recording.zip'; {1} is a process ID, for example 12345.</note>
+      </trans-unit>
+      <trans-unit id="RecordWhenFullOptionDescription">
+        <source>What to do when the recording reaches its maximum size: rolling removes the oldest data to keep the most recent, stop keeps the beginning and drops new data. Defaults to rolling.</source>
+        <target state="new">What to do when the recording reaches its maximum size: rolling removes the oldest data to keep the most recent, stop keeps the beginning and drops new data. Defaults to rolling.</target>
+        <note>Help text for the --when-full option of 'aspire otel record'. Keep 'rolling' and 'stop' unchanged; they are literal option values.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedAddressInUse">
+        <source>The recorder could not start because a configured port is already in use. Use different OTLP ports or stop the conflicting process.</source>
+        <target state="new">The recorder could not start because a configured port is already in use. Use different OTLP ports or stop the conflicting process.</target>
+        <note>Error shown by 'aspire otel record' when the recorder's OTLP port is taken by another process. OTLP is a protocol name.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedUnexpectedError">
+        <source>The recorder exited unexpectedly due to an error. See logs for details.</source>
+        <target state="new">The recorder exited unexpectedly due to an error. See logs for details.</target>
+        <note>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) crashes while starting.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedValidationFailure">
+        <source>The recorder configuration is invalid. Check the provided options and try again.</source>
+        <target state="new">The recorder configuration is invalid. Check the provided options and try again.</target>
+        <note>Error shown by 'aspire otel record' when the background process that records telemetry (the recorder) rejects its configuration.</note>
+      </trans-unit>
+      <trans-unit id="RecorderExitedWithError">
+        <source>The recorder exited with exit code {0}.</source>
+        <target state="new">The recorder exited with exit code {0}.</target>
+        <note>Error shown by 'aspire otel record' when the recorder process exits early. {0} is the process exit code, for example 3.</note>
+      </trans-unit>
+      <trans-unit id="RecorderFailedToStart">
+        <source>Failed to start the recorder: {0}</source>
+        <target state="new">Failed to start the recorder: {0}</target>
+        <note>Error shown by 'aspire otel record' when the recorder process can't be launched. {0} is the error message, for example 'Permission denied'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingCommand">
+        <source>Recording telemetry from '{0}'. The recording is saved when it exits.</source>
+        <target state="new">Recording telemetry from '{0}'. The recording is saved when it exits.</target>
+        <note>Shown by 'aspire otel record -- &lt;command&gt;' before the command runs. {0} is the name of the command's program, for example 'dotnet' (never its arguments).</note>
+      </trans-unit>
+      <trans-unit id="RecordingDetached">
+        <source>Recording in the background. Run '{0}' to stop it and save the recording.</source>
+        <target state="new">Recording in the background. Run '{0}' to stop it and save the recording.</target>
+        <note>Shown by 'aspire otel record --detach' after the recording starts. {0} is the command 'aspire otel record stop'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingExitedWithoutOutput">
+        <source>The recorder stopped without saving the recording to {0}. See the log for details.</source>
+        <target state="new">The recorder stopped without saving the recording to {0}. See the log for details.</target>
+        <note>Error shown by 'aspire otel record' when its background process exits before writing the file. {0} is the full path of the file that wasn't written, for example '/home/user/recording.zip'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingFailed">
+        <source>The recording couldn't be saved to {0}: {1}</source>
+        <target state="new">The recording couldn't be saved to {0}: {1}</target>
+        <note>Error shown by 'aspire otel record' when writing the recording file fails. {0} is the full path of the file, for example '/home/user/recording.zip'; {1} is the error message, for example 'Disk full.'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingInProgress">
+        <source>Recording telemetry. Press Ctrl+C to stop and save the recording.</source>
+        <target state="new">Recording telemetry. Press Ctrl+C to stop and save the recording.</target>
+        <note>Shown by 'aspire otel record' while it records. Keep Ctrl+C unchanged; it is a key combination.</note>
+      </trans-unit>
+      <trans-unit id="RecordingLimitLabel">
+        <source>Size limit</source>
+        <target state="new">Size limit</target>
+        <note>Label in the 'aspire otel record' summary, followed by a colon and the maximum size of the recording, for example '200 MB, oldest data removed when full'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingLimitRolling">
+        <source>{0}, oldest data removed when full</source>
+        <target state="new">{0}, oldest data removed when full</target>
+        <note>Value in the 'aspire otel record' summary. {0} is the maximum size, for example '200 MB'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingLimitStop">
+        <source>{0}, new data dropped when full</source>
+        <target state="new">{0}, new data dropped when full</target>
+        <note>Value in the 'aspire otel record' summary. {0} is the maximum size, for example '200 MB'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingNoTelemetry">
+        <source>No telemetry was received. Send OTLP to the endpoints shown when the recording started.</source>
+        <target state="new">No telemetry was received. Send OTLP to the endpoints shown when the recording started.</target>
+        <note>Warning shown after 'aspire otel record' saved a recording that is empty. OTLP is a protocol name; the endpoints are URLs the command printed earlier.</note>
+      </trans-unit>
+      <trans-unit id="RecordingNoTelemetryFromCommand">
+        <source>No telemetry was received from '{0}'. Commands are recorded only when they use an OpenTelemetry SDK that reads the standard {1} environment variables, with telemetry export turned on.</source>
+        <target state="new">No telemetry was received from '{0}'. Commands are recorded only when they use an OpenTelemetry SDK that reads the standard {1} environment variables, with telemetry export turned on.</target>
+        <note>Warning shown after 'aspire otel record -- &lt;command&gt;' saved a recording that is empty. {0} is the name of the command's program, for example 'npm' (never its arguments); {1} is the environment variable name pattern 'OTEL_EXPORTER_OTLP_*'. OpenTelemetry is a product name.</note>
+      </trans-unit>
+      <trans-unit id="RecordingOutputLabel">
+        <source>Recording</source>
+        <target state="new">Recording</target>
+        <note>Label in the 'aspire otel record' summary, followed by a colon and the path of the recording file. Noun.</note>
+      </trans-unit>
+      <trans-unit id="RecordingRejected">
+        <source>{0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support.</source>
+        <target state="new">{0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support.</target>
+        <note>Warning shown after 'aspire otel record' saved a recording that some received data couldn't be added to. {0}, {1} and {2} are counts, for example 120. A span is one operation within a trace.</note>
+      </trans-unit>
+      <trans-unit id="RecordingSaved">
+        <source>Recording saved to {0} ({1}).</source>
+        <target state="new">Recording saved to {0} ({1}).</target>
+        <note>Shown when 'aspire otel record' has written the recording file. {0} is the full path of the file, for example '/home/user/recording.zip'; {1} is its size, for example '12.5 MB'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingSavedHint">
+        <source>Open it in the dashboard with {0}, or query its .jsonl files with OTLP tools such as the DuckDB otlp extension: {1}</source>
+        <target state="new">Open it in the dashboard with {0}, or query its .jsonl files with OTLP tools such as the DuckDB otlp extension: {1}</target>
+        <note>Shown after 'aspire otel record' saved a recording. {0} is a command that opens it, for example 'aspire dashboard run --file "/home/user/recording"'; {1} is a DuckDB SQL function call, for example "read_otlp_traces('/home/user/recording/traces.jsonl')". Keep .jsonl and DuckDB unchanged; they are a file extension and a product name.</note>
+      </trans-unit>
+      <trans-unit id="RecordingStartTimedOut">
+        <source>The recorder didn't start in time.</source>
+        <target state="new">The recorder didn't start in time.</target>
+        <note>Error shown by 'aspire otel record' when its OTLP collector doesn't start. Recorder means the background process that records telemetry.</note>
+      </trans-unit>
+      <trans-unit id="RecordingStarting">
+        <source>Starting the recorder...</source>
+        <target state="new">Starting the recorder...</target>
+        <note>Status shown while 'aspire otel record' starts its OTLP collector. Recorder means the background process that records telemetry.</note>
+      </trans-unit>
+      <trans-unit id="RecordingStopping">
+        <source>Stopping the recording...</source>
+        <target state="new">Stopping the recording...</target>
+        <note>Shown when the user presses Ctrl+C to stop 'aspire otel record'.</note>
+      </trans-unit>
+      <trans-unit id="RecordingTruncatedRolling">
+        <source>The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points were removed to make room for newer data.</source>
+        <target state="new">The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points were removed to make room for newer data.</target>
+        <note>Warning shown after 'aspire otel record' saved a recording that reached its size limit in rolling mode. {0} is the size limit, for example '200 MB'; {1}, {2}, {3} and {4} are counts, for example 120. {1} counts traces removed completely; {4} counts spans removed from traces that were otherwise kept. A span is one operation within a trace.</note>
+      </trans-unit>
+      <trans-unit id="RecordingTruncatedStop">
+        <source>The recording reached its {0} limit. {1} spans, {2} log entries and {3} metric points received after that weren't recorded.</source>
+        <target state="new">The recording reached its {0} limit. {1} spans, {2} log entries and {3} metric points received after that weren't recorded.</target>
+        <note>Warning shown after 'aspire otel record' saved a recording that reached its size limit in stop mode. {0} is the size limit, for example '200 MB'; {1}, {2} and {3} are counts, for example 120. A span is one operation within a trace.</note>
+      </trans-unit>
+      <trans-unit id="RecordingWritingOutput">
+        <source>Saving the recording...</source>
+        <target state="new">Saving the recording...</target>
+        <note>Status shown while 'aspire otel record' writes the recording file after the user stopped it.</note>
+      </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>Filter by resource name</source>
         <target state="translated">리소스 이름별 필터링</target>

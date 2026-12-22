@@ -22,6 +22,8 @@ public sealed class DashboardOptions
     public TelemetryLimitOptions TelemetryLimits { get; set; } = new();
     public UIOptions UI { get; set; } = new();
     public DashboardDataOptions Data { get; set; } = new();
+    public RecordingOptions Recording { get; set; } = new();
+    public ImportOptions Import { get; set; } = new();
 
     internal string GetApplicationNameOrDefault() => GetApplicationNameOrDefault(ApplicationName);
 
@@ -43,6 +45,74 @@ public enum DashboardPersistenceMode
     None,
     Run,
     Resume
+}
+
+/// <summary>
+/// Options for the headless recording mode used by <c>aspire otel record</c>.
+/// </summary>
+/// <remarks>
+/// In recording mode the dashboard runs without its UI. It ingests OTLP into a temporary SQLite store that
+/// enforces <see cref="MaxSizeBytes"/>, and when it stops writes the store to the <see cref="OutputPath"/> directory
+/// as OTLP JSON Lines files, one per signal.
+/// </remarks>
+public sealed class RecordingOptions
+{
+    public const long DefaultMaxSizeBytes = 200L * 1024 * 1024;
+
+    // Below this the fixed cost of the schema, indexes and resource metadata leaves little room for telemetry,
+    // so the rolling policy would evict almost everything it receives.
+    public const long MinimumMaxSizeBytes = 1024 * 1024;
+
+    public bool Enabled { get; set; }
+    /// <summary>
+    /// Gets or sets the directory the recording is written to. It must not exist, or be empty.
+    /// </summary>
+    public string? OutputPath { get; set; }
+    public long MaxSizeBytes { get; set; } = DefaultMaxSizeBytes;
+    public RecordingWhenFull WhenFull { get; set; } = RecordingWhenFull.Rolling;
+
+    /// <summary>
+    /// Gets or sets the key required by the recording stop endpoint.
+    /// </summary>
+    public string? ControlApiKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets the path of a JSON file that describes the running recorder: its process, resolved
+    /// endpoints and final status. The CLI reads it to report endpoints and to stop detached recordings.
+    /// </summary>
+    public string? StateFilePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the process ID of the attached <c>aspire otel record</c> that launched the recorder, or
+    /// <see langword="null"/> for a detached recorder. It's written to the state file so other CLI processes leave the
+    /// state file to that launcher, which reads it after the recorder exits.
+    /// </summary>
+    public int? LauncherProcessId { get; set; }
+}
+
+public enum RecordingWhenFull
+{
+    /// <summary>
+    /// Evict the oldest telemetry to make room, so the recording keeps the most recent data.
+    /// </summary>
+    Rolling,
+
+    /// <summary>
+    /// Drop new telemetry, so the recording keeps the beginning of the session.
+    /// </summary>
+    Stop
+}
+
+/// <summary>
+/// Options for importing a telemetry file when the dashboard starts.
+/// </summary>
+public sealed class ImportOptions
+{
+    /// <summary>
+    /// Gets or sets the path of telemetry to load at startup: a recording directory, an OTLP JSON Lines file
+    /// (<c>.jsonl</c>), or a dashboard export (<c>.zip</c> or <c>.json</c>).
+    /// </summary>
+    public string? FilePath { get; set; }
 }
 
 // Don't set values after validating/parsing options.

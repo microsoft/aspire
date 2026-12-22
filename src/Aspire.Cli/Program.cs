@@ -963,6 +963,8 @@ public class Program
         builder.Services.AddTransient<TelemetryLogsCommand>();
         builder.Services.AddTransient<TelemetrySpansCommand>();
         builder.Services.AddTransient<TelemetryTracesCommand>();
+        builder.Services.AddTransient<TelemetryRecordCommand>();
+        builder.Services.AddTransient<TelemetryRecordStopCommand>();
         builder.Services.AddTransient<ExportCommand>();
         builder.Services.AddTransient<ApiCommand>();
         builder.Services.AddTransient<ApiListCommand>();

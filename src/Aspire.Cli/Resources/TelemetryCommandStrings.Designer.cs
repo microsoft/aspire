@@ -554,5 +554,464 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TraceSummarySpanCountOne", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Record OpenTelemetry data to a file with a headless OTLP collector, without the dashboard UI. Open t....
+        /// </summary>
+        internal static string RecordDescription {
+            get {
+                return ResourceManager.GetString("RecordDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The directory to write the recording to. It gets one OTLP JSON Lines file per signal (traces.jsonl, ....
+        /// </summary>
+        internal static string RecordOutputOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordOutputOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The maximum size of the recorded data, for example 50MB or 1GB. The size must be at least 1MB. Defau....
+        /// </summary>
+        internal static string RecordMaxSizeOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordMaxSizeOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to What to do when the recording reaches its maximum size: rolling removes the oldest data to keep the ....
+        /// </summary>
+        internal static string RecordWhenFullOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordWhenFullOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The URL of the OTLP/gRPC endpoint that apps send telemetry to. Defaults to http://localhost:4317..
+        /// </summary>
+        internal static string RecordOtlpGrpcUrlOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordOtlpGrpcUrlOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The URL of the OTLP/HTTP endpoint that apps send telemetry to. Defaults to http://localhost:4318..
+        /// </summary>
+        internal static string RecordOtlpHttpUrlOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordOtlpHttpUrlOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Start the recording in the background and return. Stop it with 'aspire otel record stop'..
+        /// </summary>
+        internal static string RecordDetachOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordDetachOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Output format for the command's own output (Table or Json). Json is only supported with --detach..
+        /// </summary>
+        internal static string RecordFormatOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordFormatOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} Json can only be used with {1}..
+        /// </summary>
+        internal static string RecordFormatRequiresDetach {
+            get {
+                return ResourceManager.GetString("RecordFormatRequiresDetach", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' already exists. Choose a new or empty directory for the recording..
+        /// </summary>
+        internal static string RecordOutputExists {
+            get {
+                return ResourceManager.GetString("RecordOutputExists", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' isn't a valid maximum size. Use a size of at least 1MB, such as 50MB or 1GB..
+        /// </summary>
+        internal static string RecordInvalidMaxSize {
+            get {
+                return ResourceManager.GetString("RecordInvalidMaxSize", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Stopping the recording....
+        /// </summary>
+        internal static string RecordingStopping {
+            get {
+                return ResourceManager.GetString("RecordingStopping", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Starting the recorder....
+        /// </summary>
+        internal static string RecordingStarting {
+            get {
+                return ResourceManager.GetString("RecordingStarting", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder didn't start in time..
+        /// </summary>
+        internal static string RecordingStartTimedOut {
+            get {
+                return ResourceManager.GetString("RecordingStartTimedOut", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Recording telemetry. Press Ctrl+C to stop and save the recording..
+        /// </summary>
+        internal static string RecordingInProgress {
+            get {
+                return ResourceManager.GetString("RecordingInProgress", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Saving the recording....
+        /// </summary>
+        internal static string RecordingWritingOutput {
+            get {
+                return ResourceManager.GetString("RecordingWritingOutput", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Recording in the background. Run '{0}' to stop it and save the recording..
+        /// </summary>
+        internal static string RecordingDetached {
+            get {
+                return ResourceManager.GetString("RecordingDetached", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Recording.
+        /// </summary>
+        internal static string RecordingOutputLabel {
+            get {
+                return ResourceManager.GetString("RecordingOutputLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Size limit.
+        /// </summary>
+        internal static string RecordingLimitLabel {
+            get {
+                return ResourceManager.GetString("RecordingLimitLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, oldest data removed when full.
+        /// </summary>
+        internal static string RecordingLimitRolling {
+            get {
+                return ResourceManager.GetString("RecordingLimitRolling", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0}, new data dropped when full.
+        /// </summary>
+        internal static string RecordingLimitStop {
+            get {
+                return ResourceManager.GetString("RecordingLimitStop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Recording saved to {0} ({1})..
+        /// </summary>
+        internal static string RecordingSaved {
+            get {
+                return ResourceManager.GetString("RecordingSaved", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder stopped without saving the recording to {0}. See the log for details..
+        /// </summary>
+        internal static string RecordingExitedWithoutOutput {
+            get {
+                return ResourceManager.GetString("RecordingExitedWithoutOutput", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recording couldn't be saved to {0}: {1}.
+        /// </summary>
+        internal static string RecordingFailed {
+            get {
+                return ResourceManager.GetString("RecordingFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recording reached its {0} limit. The oldest {1} traces, {4} spans of other traces, {2} log entries and {3} metric points we....
+        /// </summary>
+        internal static string RecordingTruncatedRolling {
+            get {
+                return ResourceManager.GetString("RecordingTruncatedRolling", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recording reached its {0} limit. {1} spans, {2} log entries and {3} metric points received after....
+        /// </summary>
+        internal static string RecordingTruncatedStop {
+            get {
+                return ResourceManager.GetString("RecordingTruncatedStop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Stop recordings started with 'aspire otel record --detach' and save them..
+        /// </summary>
+        internal static string RecordStopDescription {
+            get {
+                return ResourceManager.GetString("RecordStopDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recording file of the recording to stop, when several are running..
+        /// </summary>
+        internal static string RecordStopOutputOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordStopOutputOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Stop all running recordings..
+        /// </summary>
+        internal static string RecordStopAllOptionDescription {
+            get {
+                return ResourceManager.GetString("RecordStopAllOptionDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No recordings are running..
+        /// </summary>
+        internal static string RecordStopNoneRunning {
+            get {
+                return ResourceManager.GetString("RecordStopNoneRunning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No running recording is saving to {0}..
+        /// </summary>
+        internal static string RecordStopNoneForOutput {
+            get {
+                return ResourceManager.GetString("RecordStopNoneForOutput", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Several recordings are running. Use {0} to choose one, or {1} to stop them all: {2}.
+        /// </summary>
+        internal static string RecordStopMultipleRunning {
+            get {
+                return ResourceManager.GetString("RecordStopMultipleRunning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Stopping the recording to {0}....
+        /// </summary>
+        internal static string RecordStopStopping {
+            get {
+                return ResourceManager.GetString("RecordStopStopping", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The recording to {0} (process {1}) didn't stop in time..
+        /// </summary>
+        internal static string RecordStopTimedOut {
+            get {
+                return ResourceManager.GetString("RecordStopTimedOut", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A command to run while recording, after '--'. Its OpenTelemetry exporters are pointed at the recorde....
+        /// </summary>
+        internal static string RecordCommandArgumentDescription {
+            get {
+                return ResourceManager.GetString("RecordCommandArgumentDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A command can't be recorded with {0}..
+        /// </summary>
+        internal static string RecordCommandWithDetach {
+            get {
+                return ResourceManager.GetString("RecordCommandWithDetach", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The command '{0}' wasn't found. Check that it's installed and on your PATH..
+        /// </summary>
+        internal static string RecordCommandNotFound {
+            get {
+                return ResourceManager.GetString("RecordCommandNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The command '{0}' couldn't be started: {1}.
+        /// </summary>
+        internal static string RecordCommandFailedToStart {
+            get {
+                return ResourceManager.GetString("RecordCommandFailedToStart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Recording telemetry from '{0}'. The recording is saved when it exits..
+        /// </summary>
+        internal static string RecordingCommand {
+            get {
+                return ResourceManager.GetString("RecordingCommand", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Open it in the dashboard with {0}, or query its .jsonl files with OTLP tools such as the DuckDB otlp....
+        /// </summary>
+        internal static string RecordingSavedHint {
+            get {
+                return ResourceManager.GetString("RecordingSavedHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No telemetry was received from '{0}'. Commands are recorded only when they use an OpenTelemetry SDK ....
+        /// </summary>
+        internal static string RecordingNoTelemetryFromCommand {
+            get {
+                return ResourceManager.GetString("RecordingNoTelemetryFromCommand", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No telemetry was received. Send OTLP to the endpoints shown when the recording started..
+        /// </summary>
+        internal static string RecordingNoTelemetry {
+            get {
+                return ResourceManager.GetString("RecordingNoTelemetry", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder exited unexpectedly due to an error. See logs for details..
+        /// </summary>
+        internal static string RecorderExitedUnexpectedError {
+            get {
+                return ResourceManager.GetString("RecorderExitedUnexpectedError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder configuration is invalid. Check the provided options and try again..
+        /// </summary>
+        internal static string RecorderExitedValidationFailure {
+            get {
+                return ResourceManager.GetString("RecorderExitedValidationFailure", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder could not start because a configured port is already in use. Use different OTLP ports o....
+        /// </summary>
+        internal static string RecorderExitedAddressInUse {
+            get {
+                return ResourceManager.GetString("RecorderExitedAddressInUse", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recorder exited with exit code {0}..
+        /// </summary>
+        internal static string RecorderExitedWithError {
+            get {
+                return ResourceManager.GetString("RecorderExitedWithError", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed to start the recorder: {0}.
+        /// </summary>
+        internal static string RecorderFailedToStart {
+            get {
+                return ResourceManager.GetString("RecorderFailedToStart", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the r....
+        /// </summary>
+        internal static string RecordBundleLayoutNotFound {
+            get {
+                return ResourceManager.GetString("RecordBundleLayoutNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recording to {0} refused the stop request (status {1}). It may belong to a different recorder..
+        /// </summary>
+        internal static string RecordStopRejected {
+            get {
+                return ResourceManager.GetString("RecordStopRejected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Put '{0}' before the command to record, so its options aren't read as options of the recorder. For example: {1}.
+        /// </summary>
+        internal static string RecordCommandWithoutSeparator {
+            get {
+                return ResourceManager.GetString("RecordCommandWithoutSeparator", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} spans, {1} log entries and {2} metric points aren't in the recording because they were invalid or of a kind the recorder doesn't support..
+        /// </summary>
+        internal static string RecordingRejected {
+            get {
+                return ResourceManager.GetString("RecordingRejected", resourceCulture);
+            }
+        }
     }
 }

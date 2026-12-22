@@ -190,7 +190,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
 
         var logs = result.Items;
 
-        var otlpData = TelemetryExportService.ConvertLogsToOtlpJson(logs);
+        var otlpData = TelemetryExportService.ConvertLogsToOtlpJson(logs, includeLogIds: true);
 
         return new TelemetryApiResponse
         {
@@ -294,7 +294,7 @@ internal sealed class TelemetryApiService(ITelemetryRepository telemetryReposito
         // Watch logs with filtering done inside the repository
         await foreach (var log in telemetryRepository.WatchLogsAsync(watchRequest, cancellationToken).ConfigureAwait(false))
         {
-            var otlpData = TelemetryExportService.ConvertLogsToOtlpJson([log]);
+            var otlpData = TelemetryExportService.ConvertLogsToOtlpJson([log], includeLogIds: true);
             yield return JsonSerializer.Serialize(otlpData, OtlpJsonSerializerContext.DefaultContext.OtlpTelemetryDataJson);
         }
     }
