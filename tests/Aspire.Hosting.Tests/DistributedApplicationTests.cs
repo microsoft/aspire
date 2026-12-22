@@ -220,17 +220,17 @@ public class DistributedApplicationTests
     [Fact]
     public async Task StartupFailureAfterDashboardRunReservation_ReleasesReservation()
     {
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
-        using var dataDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
+        using var workspace = TemporaryWorkspace.Create(_testOutputHelper);
+        var dataDirectory = workspace.Path;
         using var builder = TestDistributedApplicationBuilder.Create(_testOutputHelper);
-        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
 
         string? runDirectory = null;
         builder.Eventing.Subscribe<AfterResourcesCreatedEvent>((e, _) =>
         {
             var runId = Assert.IsType<string>(e.Services.GetRequiredService<DashboardRunState>().RunId);
-            runDirectory = Path.Combine(dataDirectory.Path, "runs", runId);
+            runDirectory = Path.Combine(dataDirectory, "runs", runId);
             Assert.True(Directory.Exists(runDirectory));
             throw new InvalidOperationException("Fail startup after the Dashboard run is reserved.");
         });

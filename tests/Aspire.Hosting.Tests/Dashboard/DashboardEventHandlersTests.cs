@@ -1081,40 +1081,33 @@ public class DashboardEventHandlersTests(ITestOutputHelper testOutputHelper)
     public async Task AddDashboardResource_RecordsDashboardCapabilitiesForRunReservation(bool declaresHostReservedRun)
     {
         var configuration = new ConfigurationBuilder().Build();
-        var dashboardDirectory = Directory.CreateTempSubdirectory();
-        var dataDirectory = Directory.CreateTempSubdirectory();
-        try
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var dashboardDirectory = workspace.CreateDirectory("dashboard");
+        var dataDirectory = workspace.CreateDirectory("data");
+        var dashboardExecutable = Path.Combine(dashboardDirectory.FullName, "Aspire.Dashboard.exe");
+        File.WriteAllText(dashboardExecutable, "mock native executable");
+        if (declaresHostReservedRun)
         {
-            var dashboardExecutable = Path.Combine(dashboardDirectory.FullName, "Aspire.Dashboard.exe");
-            File.WriteAllText(dashboardExecutable, "mock native executable");
-            if (declaresHostReservedRun)
-            {
-                File.WriteAllText(Path.Combine(dashboardDirectory.FullName, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "{{DashboardCapabilities.HostReservedRun}}" ] }""");
-            }
-            var runStateConfiguration = new ConfigurationManager();
-            runStateConfiguration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.FullName;
-            using var runState = new DashboardRunState(runStateConfiguration);
-            var dashboardOptions = Options.Create(new DashboardOptions { DashboardPath = dashboardExecutable });
-            var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration, dashboardOptions: dashboardOptions);
-            var model = new DistributedApplicationModel(new ResourceCollection());
-
-            await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider().AddService(runState), model), CancellationToken.None);
-
-            if (declaresHostReservedRun)
-            {
-                runState.ReserveRun();
-                Assert.NotNull(runState.RunId);
-            }
-            else
-            {
-                var exception = Assert.Throws<DashboardRunStartupException>(runState.ReserveRun);
-                Assert.Equal("dashboard_run_unsupported", exception.ErrorCode);
-            }
+            File.WriteAllText(Path.Combine(dashboardDirectory.FullName, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "{{DashboardCapabilities.HostReservedRun}}" ] }""");
         }
-        finally
+        var runStateConfiguration = new ConfigurationManager();
+        runStateConfiguration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.FullName;
+        using var runState = new DashboardRunState(runStateConfiguration);
+        var dashboardOptions = Options.Create(new DashboardOptions { DashboardPath = dashboardExecutable });
+        var hook = CreateHook(new ResourceLoggerService(), ResourceNotificationServiceTestHelpers.Create(), configuration, dashboardOptions: dashboardOptions);
+        var model = new DistributedApplicationModel(new ResourceCollection());
+
+        await hook.OnBeforeStartAsync(new BeforeStartEvent(new TestServiceProvider().AddService(runState), model), CancellationToken.None);
+
+        if (declaresHostReservedRun)
         {
-            dashboardDirectory.Delete(recursive: true);
-            dataDirectory.Delete(recursive: true);
+            runState.ReserveRun();
+            Assert.NotNull(runState.RunId);
+        }
+        else
+        {
+            var exception = Assert.Throws<DashboardRunStartupException>(runState.ReserveRun);
+            Assert.Equal("dashboard_run_unsupported", exception.ErrorCode);
         }
     }
 

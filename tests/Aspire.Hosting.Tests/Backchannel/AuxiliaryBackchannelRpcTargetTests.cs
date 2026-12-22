@@ -8,7 +8,6 @@ using System.Text.Json.Nodes;
 using Aspire.Hosting.Dashboard;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Utils;
-using Aspire.Shared;
 using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
@@ -2709,7 +2708,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     {
         var activities = new List<Activity>();
         using var listener = ActivityListenerHelper.Create(ProfilingTelemetry.ActivitySource, onActivityStopped: activities.Add);
-        using var dataDirectory = new FileSystemService(new ConfigurationBuilder().Build(), new TemporaryStorage()).TempDirectory.CreateTempSubdirectory("dashboard-data");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
         using var builder = TestDistributedApplicationBuilder.Create(
             options => options.DisableDashboard = false,
             outputHelper,
@@ -2718,7 +2717,7 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             $"{KnownConfigNames.DashboardUnsecuredAllowAnonymous}=true",
             $"{KnownConfigNames.ProfilingEnabled}=true",
             $"{DashboardConfigNames.DashboardRunIdName.EnvVarName}=test-run",
-            $"{DashboardConfigNames.DashboardDataDirectoryName.EnvVarName}={dataDirectory.Path}");
+            $"{DashboardConfigNames.DashboardDataDirectoryName.EnvVarName}={workspace.Path}");
 
         using var app = builder.Build();
         await app.ExecuteBeforeStartHooksAsync(default).DefaultTimeout();

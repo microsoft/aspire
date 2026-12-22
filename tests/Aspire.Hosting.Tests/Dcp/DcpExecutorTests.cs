@@ -54,11 +54,11 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     [InlineData(true, "incident-42")]
     public async Task DashboardRun_ReservesRunBeforeCreatingResources(bool containerDashboard, string? requestedRunId)
     {
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
-        using var dataDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var builder = DistributedApplication.CreateBuilder();
         builder.Configuration[DashboardConfigNames.DashboardRunIdName.EnvVarName] = requestedRunId;
-        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         IResourceBuilder<IResourceWithEnvironment> dashboard = containerDashboard
             ? builder.AddContainer(KnownResourceNames.AspireDashboard, "dashboard")
             : builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
@@ -80,7 +80,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             };
             if (name is not null)
             {
-                var runDirectory = Path.Combine(dataDirectory.Path, "runs", Assert.IsType<string>(runState.RunId));
+                var runDirectory = Path.Combine(dataDirectory, "runs", Assert.IsType<string>(runState.RunId));
                 Assert.True(Directory.Exists(runDirectory));
                 Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(runDirectory)));
             }
@@ -103,17 +103,17 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.Equal("Run", environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
         Assert.Equal(runState.RunId, environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
         Assert.Equal("true", environment[DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName]);
-        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Equal(dataDirectory, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
         Assert.Contains(kubernetesService.CreatedResources.OfType<Executable>(), e => e.Spec.ExecutablePath == "application");
     }
 
     [Fact]
     public async Task DashboardRun_NotReservedWithoutDashboardResource()
     {
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
-        using var dataDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var builder = DistributedApplication.CreateBuilder();
-        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         builder.AddExecutable("application", "application", builder.AppHostDirectory);
         using var app = builder.Build();
         using var runState = new DashboardRunState(builder.Configuration);
@@ -127,16 +127,16 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         await executor.RunApplicationAsync().DefaultTimeout();
 
         Assert.Null(runState.RunId);
-        Assert.False(Directory.Exists(DashboardRunHistory.GetRunsDirectory(dataDirectory.Path)));
+        Assert.False(Directory.Exists(DashboardRunHistory.GetRunsDirectory(dataDirectory)));
     }
 
     [Fact]
     public async Task DashboardRun_StopReleasesUnpublishedReservation()
     {
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
-        using var dataDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var builder = DistributedApplication.CreateBuilder();
-        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
         using var app = builder.Build();
         using var runState = new DashboardRunState(builder.Configuration);
@@ -146,7 +146,7 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
             kubernetesService: new TestKubernetesService(),
             dashboardRunState: runState);
         await executor.RunApplicationAsync().DefaultTimeout();
-        var runDirectory = Path.Combine(dataDirectory.Path, "runs", Assert.IsType<string>(runState.RunId));
+        var runDirectory = Path.Combine(dataDirectory, "runs", Assert.IsType<string>(runState.RunId));
         Assert.True(Directory.Exists(runDirectory));
 
         await executor.StopAsync(CancellationToken.None).DefaultTimeout();
@@ -159,12 +159,12 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task NamedRun_DuplicateRunIdFailsBeforeCreatingResources()
     {
-        using var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
-        using var dataDirectory = fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
-        Directory.CreateDirectory(Path.Combine(dataDirectory.Path, "runs", "INCIDENT-42"));
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
+        Directory.CreateDirectory(Path.Combine(dataDirectory, "runs", "INCIDENT-42"));
         var builder = DistributedApplication.CreateBuilder();
         builder.Configuration[DashboardConfigNames.DashboardRunIdName.EnvVarName] = "incident-42";
-        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        builder.Configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         builder.AddExecutable(KnownResourceNames.AspireDashboard, "dashboard", builder.AppHostDirectory);
         builder.AddExecutable("application", "application", builder.AppHostDirectory);
         builder.AddContainer("database", "image");

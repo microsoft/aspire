@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Aspire.Hosting.Tests.Dashboard;
 
 [Trait("Partition", "3")]
-public class DashboardRunStateTests
+public class DashboardRunStateTests(ITestOutputHelper outputHelper)
 {
     [Theory]
     [InlineData(false)]
@@ -92,9 +92,10 @@ public class DashboardRunStateTests
     [Fact]
     public void RequestedRunId_AcceptsRunPersistenceWithSurroundingWhitespace()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         configuration[DashboardConfigNames.DashboardPersistenceModeName.ConfigKey] = " Run ";
 
         DashboardRunState.ValidateConfiguration(configuration, isRunMode: true, dashboardEnabled: true);
@@ -130,9 +131,10 @@ public class DashboardRunStateTests
     [Fact]
     public void Environment_PreservesInitialProvenanceAndEntrypoint()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         var appHostPath = Path.Combine(Directory.GetCurrentDirectory(), "example", "apphost.mts");
         configuration[DashboardConfigNames.DashboardAppHostPathName.ConfigKey] = appHostPath;
         configuration[DashboardConfigNames.DashboardGitCommitName.ConfigKey] = "startup-commit";
@@ -149,7 +151,7 @@ public class DashboardRunStateTests
         Assert.Equal(appHostPath, environment[DashboardConfigNames.DashboardAppHostPathName.EnvVarName]);
         Assert.Equal("startup-commit", environment[DashboardConfigNames.DashboardGitCommitName.EnvVarName]);
         Assert.Equal("true", environment[DashboardConfigNames.DashboardGitIsDirtyName.EnvVarName]);
-        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Equal(dataDirectory, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
     }
 
     [Theory]
@@ -157,9 +159,10 @@ public class DashboardRunStateTests
     [InlineData("incident-42")]
     public void Environment_ReservedRunAlwaysOpensTheHostReservedRun(string? requestedId)
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration(requestedId);
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
         state.ReserveRun();
         var environment = new Dictionary<string, object>();
@@ -172,7 +175,7 @@ public class DashboardRunStateTests
         Assert.Equal("Run", environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
         Assert.Equal(state.RunId, environment[DashboardConfigNames.DashboardRunIdName.EnvVarName]);
         Assert.Equal("true", environment[DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName]);
-        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Equal(dataDirectory, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
     }
 
     [Theory]
@@ -180,9 +183,10 @@ public class DashboardRunStateTests
     [InlineData("Resume")]
     public void Environment_OtherPersistenceModesDoNotReserveARun(string mode)
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration(null);
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         configuration[DashboardConfigNames.DashboardPersistenceModeName.ConfigKey] = mode;
         using var state = new DashboardRunState(configuration);
         state.ReserveRun();
@@ -195,9 +199,9 @@ public class DashboardRunStateTests
         state.ConfigureEnvironment(environment);
 
         Assert.Null(state.RunId);
-        Assert.False(Directory.Exists(DashboardRunHistory.GetRunsDirectory(dataDirectory.Path)));
+        Assert.False(Directory.Exists(DashboardRunHistory.GetRunsDirectory(dataDirectory)));
         Assert.Equal(mode, environment[DashboardConfigNames.DashboardPersistenceModeName.EnvVarName]);
-        Assert.Equal(dataDirectory.Path, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
+        Assert.Equal(dataDirectory, environment[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName]);
         Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardRunIdName.EnvVarName));
         Assert.False(environment.ContainsKey(DashboardConfigNames.DashboardRunReservedByHostName.EnvVarName));
     }
@@ -272,9 +276,10 @@ public class DashboardRunStateTests
     [Fact]
     public async Task Reservation_ReportsRequestedIdentity()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
         var reservation = state.WaitForReservationAsync(TestContext.Current.CancellationToken);
         Assert.False(reservation.IsCompleted);
@@ -283,18 +288,19 @@ public class DashboardRunStateTests
         await reservation.DefaultTimeout();
 
         Assert.Equal("incident-42", state.RunId);
-        Assert.Equal(dataDirectory.Path, state.DataDirectory);
+        Assert.Equal(dataDirectory, state.DataDirectory);
         Assert.Null(state.ErrorCode);
-        Assert.True(Directory.Exists(Path.Combine(dataDirectory.Path, "runs", "incident-42")));
-        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", "incident-42"))));
+        Assert.True(Directory.Exists(Path.Combine(dataDirectory, "runs", "incident-42")));
+        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory, "runs", "incident-42"))));
     }
 
     [Fact]
     public void Reservation_GeneratesUniqueIdsWhenNoneRequested()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration(null);
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var first = new DashboardRunState(configuration);
         using var second = new DashboardRunState(configuration);
 
@@ -304,17 +310,18 @@ public class DashboardRunStateTests
         Assert.Matches(@"^\d{8}T\d{9}Z$", first.RunId);
         Assert.Matches(@"^\d{8}T\d{9}Z$", second.RunId);
         Assert.NotEqual(first.RunId, second.RunId);
-        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", first.RunId!))));
-        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", second.RunId!))));
+        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory, "runs", first.RunId!))));
+        Assert.Null(FileLock.TryAcquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory, "runs", second.RunId!))));
     }
 
     [Fact]
     public void Reservation_RejectsRunLockedByAnotherOwner()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
-        using var runLock = FileLock.Acquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory.Path, "runs", "incident-42")));
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        using var runLock = FileLock.Acquire(DashboardRunHistory.GetRunLockPath(Path.Combine(dataDirectory, "runs", "incident-42")));
         using var state = new DashboardRunState(configuration);
 
         var exception = Assert.Throws<DashboardRunStartupException>(state.ReserveRun);
@@ -330,16 +337,17 @@ public class DashboardRunStateTests
     [InlineData("not json")]
     public void Reservation_FailsWhenDashboardCannotOpenReservedRun(string? capabilitiesJson)
     {
-        using var dataDirectory = CreateTempDirectory();
-        using var dashboardDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.CreateDirectory("data").FullName;
+        var dashboardDirectory = workspace.CreateDirectory("dashboard").FullName;
         if (capabilitiesJson is not null)
         {
-            File.WriteAllText(Path.Combine(dashboardDirectory.Path, DashboardCapabilities.FileName), capabilitiesJson);
+            File.WriteAllText(Path.Combine(dashboardDirectory, DashboardCapabilities.FileName), capabilitiesJson);
         }
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
-        var dashboardPath = Path.Combine(dashboardDirectory.Path, "Aspire.Dashboard.exe");
+        var dashboardPath = Path.Combine(dashboardDirectory, "Aspire.Dashboard.exe");
         File.WriteAllText(dashboardPath, "");
         state.SetDashboardPath(dashboardPath);
 
@@ -348,8 +356,8 @@ public class DashboardRunStateTests
         Assert.Equal("dashboard_run_unsupported", exception.ErrorCode);
         Assert.Equal("dashboard_run_unsupported", state.ErrorCode);
         Assert.Null(state.RunId);
-        Assert.Contains(dashboardDirectory.Path, exception.Message);
-        Assert.False(Directory.Exists(Path.Combine(dataDirectory.Path, "runs")));
+        Assert.Contains(dashboardDirectory, exception.Message);
+        Assert.False(Directory.Exists(Path.Combine(dataDirectory, "runs")));
     }
 
     [Theory]
@@ -357,13 +365,14 @@ public class DashboardRunStateTests
     [InlineData("aspire-managed.exe", "dashboard")]
     public void Reservation_SucceedsWhenDashboardDeclaresHostReservedRun(string executableName, string dashboardSubdirectory)
     {
-        using var dataDirectory = CreateTempDirectory();
-        using var bundleDirectory = CreateTempDirectory();
-        var dashboardDirectory = Directory.CreateDirectory(Path.Combine(bundleDirectory.Path, dashboardSubdirectory)).FullName;
-        var executableDirectory = Directory.CreateDirectory(Path.Combine(bundleDirectory.Path, dashboardSubdirectory.Length > 0 ? "managed" : "")).FullName;
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.CreateDirectory("data").FullName;
+        var bundleDirectory = workspace.CreateDirectory("bundle").FullName;
+        var dashboardDirectory = Directory.CreateDirectory(Path.Combine(bundleDirectory, dashboardSubdirectory)).FullName;
+        var executableDirectory = Directory.CreateDirectory(Path.Combine(bundleDirectory, dashboardSubdirectory.Length > 0 ? "managed" : "")).FullName;
         File.WriteAllText(Path.Combine(dashboardDirectory, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "future-feature", "{{DashboardCapabilities.HostReservedRun}}" ] }""");
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
         var dashboardPath = Path.Combine(executableDirectory, executableName);
         File.WriteAllText(dashboardPath, "");
@@ -381,16 +390,17 @@ public class DashboardRunStateTests
         Assert.SkipWhen(OperatingSystem.IsWindows(),
             "Unix-only: unprivileged symlink creation is not reliable on Windows.");
 
-        using var dataDirectory = CreateTempDirectory();
-        using var dashboardDirectory = CreateTempDirectory();
-        using var linkDirectory = CreateTempDirectory();
-        File.WriteAllText(Path.Combine(dashboardDirectory.Path, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "{{DashboardCapabilities.HostReservedRun}}" ] }""");
-        var dashboardPath = Path.Combine(dashboardDirectory.Path, "Aspire.Dashboard.exe");
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.CreateDirectory("data").FullName;
+        var dashboardDirectory = workspace.CreateDirectory("dashboard").FullName;
+        var linkDirectory = workspace.CreateDirectory("link").FullName;
+        File.WriteAllText(Path.Combine(dashboardDirectory, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "{{DashboardCapabilities.HostReservedRun}}" ] }""");
+        var dashboardPath = Path.Combine(dashboardDirectory, "Aspire.Dashboard.exe");
         File.WriteAllText(dashboardPath, "");
-        var linkPath = Path.Combine(linkDirectory.Path, "Aspire.Dashboard.exe");
+        var linkPath = Path.Combine(linkDirectory, "Aspire.Dashboard.exe");
         File.CreateSymbolicLink(linkPath, dashboardPath);
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
         state.SetDashboardPath(linkPath);
 
@@ -403,12 +413,13 @@ public class DashboardRunStateTests
     [Fact]
     public void Reservation_MissingDashboardPathIsNotChecked()
     {
-        using var dataDirectory = CreateTempDirectory();
-        using var dashboardDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.CreateDirectory("data").FullName;
+        var dashboardDirectory = workspace.CreateDirectory("dashboard").FullName;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
-        state.SetDashboardPath(Path.Combine(dashboardDirectory.Path, "missing", "Aspire.Dashboard.exe"));
+        state.SetDashboardPath(Path.Combine(dashboardDirectory, "missing", "Aspire.Dashboard.exe"));
 
         state.ReserveRun();
 
@@ -420,10 +431,11 @@ public class DashboardRunStateTests
     [InlineData(true)]
     public void Dispose_RemovesOnlyAnUnpublishedReservation(bool published)
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
-        var runDirectory = Path.Combine(dataDirectory.Path, "runs", "incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        var runDirectory = Path.Combine(dataDirectory, "runs", "incident-42");
         var state = new DashboardRunState(configuration);
         state.ReserveRun();
         if (published)
@@ -441,10 +453,11 @@ public class DashboardRunStateTests
     [Fact]
     public async Task ReservationFailure_IsTypedAndReportedWithoutHealthyResource()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
-        Directory.CreateDirectory(Path.Combine(dataDirectory.Path, "runs", "INCIDENT-42"));
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
+        Directory.CreateDirectory(Path.Combine(dataDirectory, "runs", "INCIDENT-42"));
         using var state = new DashboardRunState(configuration);
         var model = new DistributedApplicationModel([new ExecutableResource(KnownResourceNames.AspireDashboard, "dashboard", Directory.GetCurrentDirectory())]);
         using var services = new ServiceCollection().AddSingleton(state).AddSingleton(model).BuildServiceProvider();
@@ -459,16 +472,17 @@ public class DashboardRunStateTests
         Assert.False(response.DashboardHealthy);
         Assert.Null(response.RunId);
         Assert.Equal("run_id_already_exists", response.RunErrorCode);
-        Assert.Equal($"Run ID 'incident-42' already exists or is reserved in Dashboard data directory '{dataDirectory.Path}'. Choose another run ID or omit it to generate a new ID.", response.RunErrorMessage);
+        Assert.Equal($"Run ID 'incident-42' already exists or is reserved in Dashboard data directory '{dataDirectory}'. Choose another run ID or omit it to generate a new ID.", response.RunErrorMessage);
         Assert.Equal(state.DataDirectory, response.DataDirectory);
     }
 
     [Fact]
     public async Task Reservation_WakesAllConcurrentWaiters()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration("incident-42");
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         using var state = new DashboardRunState(configuration);
         var first = state.WaitForReservationAsync(TestContext.Current.CancellationToken);
         var second = state.WaitForReservationAsync(TestContext.Current.CancellationToken);
@@ -485,9 +499,10 @@ public class DashboardRunStateTests
     [Fact]
     public async Task AppHostInformation_ReportsReservedIdentityAdditively()
     {
-        using var dataDirectory = CreateTempDirectory();
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var dataDirectory = workspace.Path;
         var configuration = CreateConfiguration(null);
-        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory;
         configuration["AppHost:Path"] = Path.Combine(Directory.GetCurrentDirectory(), "apphost.csproj");
         using var state = new DashboardRunState(configuration);
         state.ReserveRun();
@@ -518,12 +533,6 @@ public class DashboardRunStateTests
         Assert.Null(state.DataDirectory);
         Assert.Null(state.RunErrorCode);
         Assert.Null(state.RunErrorMessage);
-    }
-
-    private static TempDirectory CreateTempDirectory()
-    {
-        var fileSystemService = new FileSystemService(new ConfigurationBuilder().Build(), new TemporaryStorage());
-        return fileSystemService.TempDirectory.CreateTempSubdirectory("dashboard-data");
     }
 
     private static ConfigurationManager CreateConfiguration(string? runId)
