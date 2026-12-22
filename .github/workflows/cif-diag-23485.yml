@@ -1,0 +1,28 @@
+name: CIF diagnostic 23485
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build_packages:
+    name: Build packages
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    uses: ./.github/workflows/build-packages.yml
+
+  build_cli_archive_windows:
+    name: Build native CLI archive (Windows)
+    if: ${{ github.repository == 'microsoft/aspire' }}
+    uses: ./.github/workflows/build-cli-native-archives.yml
+    with:
+      targets: '[{"os": "windows-latest", "runner": "windows-latest", "rids": "win-x64"}]'
+
+  extension_e2e_tests:
+    name: Run VS Code extension E2E tests
+    needs: [build_packages, build_cli_archive_windows]
+    uses: ./.github/workflows/extension-e2e-tests.yml
