@@ -294,6 +294,11 @@
         <target state="translated">이제 Aspire 기술 플러그인에서 다음 기술을 제공합니다. 복사된 폴더를 삭제하면 폴더 안의 모든 항목이 삭제되며, 여기에는 여러분이 변경한 내용도 포함됩니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">선택한 모든 에이전트에 대해 선택한 범위에서 Aspire 기술 플러그 인이 구성되어 있고 이 작업 영역의 설정에서 사용하지 않도록 설정되어 있지 않은 경우에만 복사본이 제거됩니다.</target>
