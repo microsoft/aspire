@@ -21,6 +21,7 @@ using Azure.AI.Projects;
 using Azure.AI.Projects.Agents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Foundry.Tests;
 
@@ -856,6 +857,7 @@ public class HostedAgentExtensionTests
             },
             TimeSpan.FromMilliseconds(1),
             TimeSpan.FromMinutes(1),
+            TimeProvider.System,
             TestContext.Current.CancellationToken);
 
         Assert.Equal("created", result);
@@ -876,6 +878,7 @@ public class HostedAgentExtensionTests
             },
             TimeSpan.FromMilliseconds(1),
             TimeSpan.FromMinutes(1),
+            TimeProvider.System,
             TestContext.Current.CancellationToken));
 
         Assert.Same(badRequest, exception);
@@ -896,6 +899,7 @@ public class HostedAgentExtensionTests
             },
             TimeSpan.FromMilliseconds(1),
             TimeSpan.FromMinutes(1),
+            TimeProvider.System,
             TestContext.Current.CancellationToken));
 
         Assert.Same(notFound, exception);
@@ -916,7 +920,36 @@ public class HostedAgentExtensionTests
             },
             TimeSpan.FromMinutes(1),
             TimeSpan.FromMilliseconds(1),
+            TimeProvider.System,
             TestContext.Current.CancellationToken));
+
+        Assert.Same(notFound, exception);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task RetryWhileProjectNotVisibleAsync_DoesNotSendAnotherRequestWhenResumedAfterTimeout()
+    {
+        var notFound = await CreateClientResultExceptionAsync(HttpStatusCode.NotFound);
+        var timeProvider = new FakeTimeProvider();
+        var attempts = 0;
+
+        // The first attempt fails and the retry delay starts synchronously; nothing else can run until time advances.
+        var retryTask = AzureHostedAgentResource.RetryWhileProjectNotVisibleAsync<string>(
+            () =>
+            {
+                attempts++;
+                return Task.FromException<string>(notFound);
+            },
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMinutes(5),
+            timeProvider,
+            TestContext.Current.CancellationToken);
+
+        // Resume the continuation only after the whole budget has elapsed.
+        timeProvider.Advance(TimeSpan.FromMinutes(6));
+
+        var exception = await Assert.ThrowsAsync<ClientResultException>(() => retryTask);
 
         Assert.Same(notFound, exception);
         Assert.Equal(1, attempts);

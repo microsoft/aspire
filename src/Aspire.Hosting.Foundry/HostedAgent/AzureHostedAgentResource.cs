@@ -197,6 +197,7 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
                 cancellationToken: cancellationToken),
             ProjectVisibilityRetryDelay,
             s_projectVisibilityTimeout,
+            TimeProvider.System,
             cancellationToken).ConfigureAwait(false);
 
         // Creating a hosted-agent version does not update the endpoint's advertised protocols;
@@ -211,6 +212,7 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
                 cancellationToken),
             ProjectVisibilityRetryDelay,
             s_projectVisibilityTimeout,
+            TimeProvider.System,
             cancellationToken).ConfigureAwait(false);
 
         return result.Value;
@@ -226,9 +228,10 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
     /// (including a 404 for a different resource, such as a missing agent), or a not-visible error that
     /// outlasts the timeout, is thrown unchanged.
     /// </summary>
-    internal static async Task<T> RetryWhileProjectNotVisibleAsync<T>(Func<Task<T>> operation, TimeSpan delay, TimeSpan timeout, CancellationToken cancellationToken)
+    internal static async Task<T> RetryWhileProjectNotVisibleAsync<T>(Func<Task<T>> operation, TimeSpan delay, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        var deadline = DateTime.UtcNow + timeout;
+        // Monotonic time, so a wall-clock adjustment cannot extend or shorten the budget.
+        var startTimestamp = timeProvider.GetTimestamp();
 
         while (true)
         {
@@ -236,9 +239,22 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
             {
                 return await operation().ConfigureAwait(false);
             }
-            catch (ClientResultException ex) when (IsProjectNotVisible(ex) && DateTime.UtcNow + delay < deadline)
+            catch (ClientResultException ex) when (IsProjectNotVisible(ex))
             {
-                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                if (timeProvider.GetElapsedTime(startTimestamp) + delay >= timeout)
+                {
+                    throw;
+                }
+
+                await Task.Delay(delay, timeProvider, cancellationToken).ConfigureAwait(false);
+
+                // The continuation can resume well after the delay elapsed (for example when the
+                // thread pool is starved), so check the budget again instead of sending one more
+                // request after the deadline. Rethrow the last project-not-visible error.
+                if (timeProvider.GetElapsedTime(startTimestamp) >= timeout)
+                {
+                    throw;
+                }
             }
         }
     }
