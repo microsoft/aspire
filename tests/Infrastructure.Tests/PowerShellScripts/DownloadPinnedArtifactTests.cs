@@ -96,6 +96,19 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
 
     [Fact]
     [RequiresTools(["pwsh"])]
+    public async Task FailsWithoutRetryingWhenRetryAfterIsTooLong()
+    {
+        using var server = new FlakyDownloadServer(failingResponses: 1, failureStatusCode: 429, retryAfterSeconds: 3600);
+        var outFile = Path.Combine(_workspace.Path, "artifact.vsix");
+
+        var result = await RunScript(server, outFile, Sha256(s_payload), maxAttempts: 3);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(1, server.RequestCount);
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
     public async Task FailsAfterDefaultAttemptLimitWhenConnectionKeepsResetting()
     {
         using var server = new FlakyDownloadServer(failingResponses: int.MaxValue, failureStatusCode: null);

@@ -33,8 +33,11 @@ function Test-IsRetryableDownloadFailure {
   return $statusCode -lt 400 -or $statusCode -ge 500 -or $statusCode -in 408, 429
 }
 
-# Invoke-WebRequest honors Retry-After on 429 responses, so keep honoring it (and only there). The
-# wait is capped so a hostile or misconfigured server cannot stall the job for long.
+# Invoke-WebRequest honors Retry-After on 429 responses, so keep honoring it (and only there). A
+# longer wait than $MaxRetryAfterSeconds is not worth holding the job for, and retrying earlier than
+# the server asked would only burn attempts, so the caller fails instead.
+$MaxRetryAfterSeconds = 120
+
 function Get-RetryAfterSeconds {
   param([Parameter(Mandatory = $true)] $ErrorRecord)
 
@@ -53,7 +56,7 @@ function Get-RetryAfterSeconds {
     return $null
   }
 
-  return [int] [Math]::Min([Math]::Max([Math]::Ceiling($seconds), 0), 120)
+  return [int] [Math]::Max([Math]::Ceiling($seconds), 0)
 }
 
 for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
@@ -69,6 +72,11 @@ for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
     $delay = $attempt * $RetryDelaySeconds
     if ($null -ne $_.Exception.Response -and [int] $_.Exception.Response.StatusCode -eq 429) {
       $retryAfterSeconds = Get-RetryAfterSeconds -ErrorRecord $_
+      if ($retryAfterSeconds -gt $MaxRetryAfterSeconds) {
+        Write-Host "Download of '$Uri' was rate limited with Retry-After of ${retryAfterSeconds}s, which exceeds the ${MaxRetryAfterSeconds}s limit."
+        throw
+      }
+
       if ($null -ne $retryAfterSeconds -and $retryAfterSeconds -gt $delay) {
         $delay = $retryAfterSeconds
       }
