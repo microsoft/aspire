@@ -4,7 +4,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Resources;
-using System.Text.RegularExpressions;
+using System.Text;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Resources;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Aspire.Dashboard.Tests.Model;
 
-public partial class DashboardFluentLocalizerTests
+public class DashboardFluentLocalizerTests
 {
     // Fluent UI's own test string. No component renders it.
     private const string FluentTestKey = "Fake_Hello";
@@ -32,7 +32,7 @@ public partial class DashboardFluentLocalizerTests
         foreach (var (key, fluentValue) in fluentStrings)
         {
             Assert.True(
-                GetPlaceholders(fluentValue).SetEquals(GetPlaceholders(dashboardStrings[key])),
+                GetRenderedArguments(fluentValue).SequenceEqual(GetRenderedArguments(dashboardStrings[key])),
                 $"{key} must use the same placeholders as Fluent UI's \"{fluentValue}\", but is \"{dashboardStrings[key]}\".");
         }
     }
@@ -74,8 +74,11 @@ public partial class DashboardFluentLocalizerTests
         return resourceSet.Cast<DictionaryEntry>().ToDictionary(e => (string)e.Key, e => (string)e.Value!, StringComparer.Ordinal);
     }
 
-    private static HashSet<string> GetPlaceholders(string value) => PlaceholderRegex().Matches(value).Select(m => m.Groups[1].Value).ToHashSet();
-
-    [GeneratedRegex(@"\{(\d+)[^}]*\}")]
-    private static partial Regex PlaceholderRegex();
+    private static IEnumerable<object> GetRenderedArguments(string value)
+    {
+        var format = CompositeFormat.Parse(value);
+        var arguments = Enumerable.Range(0, format.MinimumArgumentCount).Select(i => (object)$"\u0001{i}\u0002").ToArray();
+        var rendered = string.Format(CultureInfo.InvariantCulture, format, arguments);
+        return arguments.Where(argument => rendered.Contains((string)argument, StringComparison.Ordinal));
+    }
 }

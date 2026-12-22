@@ -6,7 +6,6 @@ using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Resources;
-using Aspire.TestUtilities;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -133,8 +132,6 @@ public class SparklinePathTests
     }
 
     [Theory]
-    // The real localizer picks resources by UI culture, so pin it to get the English abbreviations.
-    [UseCulture("en-US")]
     [InlineData(0, "0")]
     [InlineData(0.0042, "0.004")]
     [InlineData(999.5, "999.5")]
@@ -148,9 +145,18 @@ public class SparklinePathTests
     [InlineData(double.NegativeInfinity, "-Infinity")]
     public void FormatCompactValue_FormatsWithSuffix(double value, string expected)
     {
-        var loc = new StringLocalizer<MetricUnits>(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            var loc = new StringLocalizer<MetricUnits>(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
 
-        Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture, loc));
+            Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture, loc));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
     }
 
     [Fact]

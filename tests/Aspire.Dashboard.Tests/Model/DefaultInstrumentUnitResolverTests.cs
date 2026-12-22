@@ -1,10 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Resources;
-using Aspire.TestUtilities;
 using Aspire.Tests.Shared.Telemetry;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +13,6 @@ using Xunit;
 
 namespace Aspire.Dashboard.Tests.Model;
 
-[UseCulture("en-US")]
 public sealed class DefaultInstrumentUnitResolverTests
 {
     [Theory]
@@ -31,6 +30,11 @@ public sealed class DefaultInstrumentUnitResolverTests
     [InlineData("mV{peak}", "instrument_name", true, true, "mV")]
     [InlineData("mV/s", "instrument_name", true, true, "mV per second")]
     [InlineData("By/MV", "instrument_name", true, true, "Bytes per MV")]
+    [InlineData("1/s", "instrument_name", false, true, "per second")]
+    [InlineData("1/s", "instrument_name", true, false, "Per second")]
+    [InlineData("1/s{total}", "instrument_name", false, false, "per second")]
+    [InlineData("/s", "instrument_name", false, false, "per second")]
+    [InlineData("1/MV", "instrument_name", false, false, "per MV")]
     [InlineData("1", "instrument_name", true, true, "")]
     [InlineData("s", "instrument_name", false, false, "second")]
     [InlineData("s", "instrument_name", false, true, "seconds")]
@@ -42,11 +46,37 @@ public sealed class DefaultInstrumentUnitResolverTests
     [InlineData("", "instrument_name.length", true, true, "Localized:PlotlyChartLength")]
     public void ResolveDisplayedUnit(string unit, string name, bool capitalize, bool pluralize, string expected)
     {
-        var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), CreateMetricUnitsLocalizer());
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), CreateMetricUnitsLocalizer());
 
-        var result = resolver.ResolveDisplayedUnit(CreateInstrument(unit, name), capitalize, pluralize);
+            Assert.Equal(expected, resolver.ResolveDisplayedUnit(CreateInstrument(unit, name), capitalize, pluralize));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
+    }
 
-        Assert.Equal(expected, result);
+    [Fact]
+    public void ResolveDisplayedUnit_KeepsAppCountLabelCasingInvariant()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), new TestStringLocalizer<MetricUnits>());
+
+            Assert.Equal("Items", resolver.ResolveDisplayedUnit(CreateInstrument("{item}", "instrument_name"), capitalize: true, pluralize: true));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     [Theory]
@@ -54,6 +84,7 @@ public sealed class DefaultInstrumentUnitResolverTests
     [InlineData("s", true, "sekundy")]
     [InlineData("By/s", true, "bajty na sekundę")]
     [InlineData("mV/s", true, "mV na sekundę")]
+    [InlineData("1/s", true, "na sekundę")]
     public void ResolveDisplayedUnit_UsesLocalizedUnitWords(string unit, bool pluralize, string expected)
     {
         var unitsLoc = new TestStringLocalizer<MetricUnits>();
@@ -62,6 +93,7 @@ public sealed class DefaultInstrumentUnitResolverTests
         unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOther)] = "bajty";
         unitsLoc.Overrides[nameof(MetricUnits.PerUnitSecond)] = "sekundę";
         unitsLoc.Overrides[nameof(MetricUnits.UnitRateFormat)] = "{0} na {1}";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitDimensionlessRateFormat)] = "na {0}";
         var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), unitsLoc);
 
         Assert.Equal(expected, resolver.ResolveDisplayedUnit(CreateInstrument(unit, "instrument_name"), capitalize: false, pluralize));

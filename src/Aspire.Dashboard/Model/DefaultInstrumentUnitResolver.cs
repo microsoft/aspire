@@ -39,7 +39,7 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
             // Only capitalize words, not symbols like "mV".
             if (capitalize && unit.Length > 0 && isWord)
             {
-                unit = char.ToUpper(unit[0], CultureInfo.CurrentCulture) + unit[1..];
+                unit = (isCountLabel ? char.ToUpperInvariant(unit[0]) : char.ToUpper(unit[0], CultureInfo.CurrentCulture)) + unit[1..];
             }
 
             return unit;
@@ -80,10 +80,15 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
         {
             // A rate such as "bytes per second" is never inflected by its value.
             var numerator = unit.AsSpan(0, slashIndex);
-            var numeratorName = OtlpUnits.GetUnitResourceName(numerator);
             var perName = OtlpUnits.GetPerUnitResourceName(unit.AsSpan(slashIndex + 1));
-            var numeratorText = numeratorName is not null ? unitsLoc[numeratorName + "Other"].Value : numerator.ToString();
             var perText = perName is not null ? unitsLoc[perName].Value : unit[(slashIndex + 1)..];
+            if (numerator is "1" or "")
+            {
+                return (string.Format(CultureInfo.CurrentCulture, unitsLoc[nameof(MetricUnits.UnitDimensionlessRateFormat)], perText), true);
+            }
+
+            var numeratorName = OtlpUnits.GetUnitResourceName(numerator);
+            var numeratorText = numeratorName is not null ? unitsLoc[numeratorName + "Other"].Value : numerator.ToString();
             return (string.Format(CultureInfo.CurrentCulture, unitsLoc[nameof(MetricUnits.UnitRateFormat)], numeratorText, perText), numeratorName is not null);
         }
 

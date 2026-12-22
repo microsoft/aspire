@@ -357,6 +357,10 @@
     <value>{0} per {1}</value>
     <comment>Metric rate unit shown in chart legends and table headers. {0} is the plural unit name (for example, "bytes"). {1} is the time unit (for example, "second"). Example: "bytes per second".</comment>
   </data>
+  <data name="UnitDimensionlessRateFormat" xml:space="preserve">
+    <value>per {0}</value>
+    <comment>Metric rate with no numerator unit, shown on metric cards, chart legends and table headers. {0} is the denominator unit (for example, "second"). The card places this text after a number, for example "5 per second".</comment>
+  </data>
   <data name="CompactNumberThousands" xml:space="preserve">
     <value>{0}K</value>
     <comment>Short form of a large number on metric cards, where space is limited. {0} is the value already divided by one thousand and formatted for the user's culture (for example, "12.5"). Keep it short, like the abbreviation for thousand in your language. Example: "12.5K".</comment>

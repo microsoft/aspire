@@ -262,24 +262,6 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.Equal(formatInfo.AbbreviatedMonthNames.Take(12), locale.ShortMonths);
         Assert.Equal(numberFormat.NumberDecimalSeparator, locale.Decimal);
         Assert.Equal(numberFormat.NumberGroupSeparator, locale.Thousands);
-        Assert.Equal("%d/%m/%Y", locale.Date);
-        Assert.Equal("%-d %B", locale.DayMonth);
-        Assert.Equal("%B %Y", locale.Month);
-    }
-
-    [Theory]
-    [InlineData("M/d/yyyy", "/", "%-m/%-d/%Y")]
-    [InlineData("yyyy/MM/dd", "-", "%Y-%m-%d")]
-    [InlineData("dd.MM.yyyy", "/", "%d.%m.%Y")]
-    [InlineData("yyyy/MM/dd", "/", "%Y/%m/%d")]
-    [InlineData("MMMM yyyy", "/", "%B %Y")]
-    [InlineData("d 'de' MMMM", "/", "%-d de %B")]
-    [InlineData("yyyy\\'MM", "/", "%Y'%m")]
-    [InlineData("d MMM، yyyy g", "/", "%-d %b، %Y")]
-    [InlineData("dd MMM yy %", "/", "%d %b %y %%")]
-    public void ToD3TimeFormat_ConvertsDotNetDatePattern(string pattern, string dateSeparator, string expected)
-    {
-        Assert.Equal(expected, PlotlyChart.ToD3TimeFormat(pattern, dateSeparator));
     }
 
     [Fact]

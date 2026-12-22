@@ -538,6 +538,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to per {0}.
+        /// </summary>
+        public static string UnitDimensionlessRateFormat {
+            get {
+                return ResourceManager.GetString("UnitDimensionlessRateFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0} per {1}.
         /// </summary>
         public static string UnitRateFormat {

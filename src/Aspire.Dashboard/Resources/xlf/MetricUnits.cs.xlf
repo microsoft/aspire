@@ -97,6 +97,11 @@
         <target state="new">degrees Celsius</target>
         <note>Metric unit name in lowercase, shown after values other than 1 and as a chart legend and table header, for example "12 degrees Celsius". Use the general plural form.</note>
       </trans-unit>
+      <trans-unit id="UnitDimensionlessRateFormat">
+        <source>per {0}</source>
+        <target state="new">per {0}</target>
+        <note>Metric rate with no numerator unit, shown on metric cards, chart legends and table headers. {0} is the denominator unit (for example, "second"). The card places this text after a number, for example "5 per second".</note>
+      </trans-unit>
       <trans-unit id="UnitDollarsOne">
         <source>dollar</source>
         <target state="new">dollar</target>
