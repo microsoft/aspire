@@ -376,6 +376,31 @@ public class DashboardRunStateTests
     }
 
     [Fact]
+    public void Reservation_SucceedsWhenDashboardPathIsSymlinkToDashboardDeclaringHostReservedRun()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(),
+            "Unix-only: unprivileged symlink creation is not reliable on Windows.");
+
+        using var dataDirectory = CreateTempDirectory();
+        using var dashboardDirectory = CreateTempDirectory();
+        using var linkDirectory = CreateTempDirectory();
+        File.WriteAllText(Path.Combine(dashboardDirectory.Path, DashboardCapabilities.FileName), $$"""{ "capabilities": [ "{{DashboardCapabilities.HostReservedRun}}" ] }""");
+        var dashboardPath = Path.Combine(dashboardDirectory.Path, "Aspire.Dashboard.exe");
+        File.WriteAllText(dashboardPath, "");
+        var linkPath = Path.Combine(linkDirectory.Path, "Aspire.Dashboard.exe");
+        File.CreateSymbolicLink(linkPath, dashboardPath);
+        var configuration = CreateConfiguration("incident-42");
+        configuration[DashboardConfigNames.DashboardDataDirectoryName.EnvVarName] = dataDirectory.Path;
+        using var state = new DashboardRunState(configuration);
+        state.SetDashboardPath(linkPath);
+
+        state.ReserveRun();
+
+        Assert.Equal("incident-42", state.RunId);
+        Assert.Null(state.ErrorCode);
+    }
+
+    [Fact]
     public void Reservation_MissingDashboardPathIsNotChecked()
     {
         using var dataDirectory = CreateTempDirectory();

@@ -31,13 +31,28 @@ internal static class DashboardCapabilities
     /// </summary>
     public static string GetDashboardDirectory(string dashboardPath)
     {
-        var fullPath = Path.GetFullPath(dashboardPath);
+        // The capabilities file is published next to the real Dashboard executable, so a symlinked path
+        // (for example ASPIRE_DASHBOARD_PATH pointing at a link in a bin directory) must be resolved first.
+        var fullPath = ResolveLinkTarget(Path.GetFullPath(dashboardPath));
         var directory = Path.GetDirectoryName(fullPath) ?? fullPath;
 
         // "aspire-managed dashboard" forwards to the native Dashboard in the bundle's sibling dashboard directory.
         return BundleDiscovery.IsAspireManagedBinary(fullPath)
             ? Path.GetFullPath(Path.Combine(directory, "..", BundleDiscovery.DashboardDirectoryName))
             : directory;
+    }
+
+    private static string ResolveLinkTarget(string path)
+    {
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An unreadable or broken link is checked as given; launching the Dashboard reports a broken link.
+            return path;
+        }
     }
 
     /// <summary>
