@@ -58,7 +58,26 @@ public class AzureWebPubSubHubResource : AzureProvisioningResource,
     /// <summary>
     /// Gets the connection string template for the manifest for Azure Web PubSub.
     /// </summary>
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{Parent.ServiceConnectionStringExpression};Hub={HubName}");
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"{Parent.ServiceConnectionStringExpression};Hub={HubNameExpression}");
+
+    // An existing hub can have a different name in Azure than HubName. The emulator is configured
+    // with HubName, so the existing name only applies to the Azure service.
+    private ReferenceExpression HubNameExpression =>
+        !Parent.IsEmulator && this.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existing)
+            ? existing.Name switch
+            {
+                ParameterResource parameter => ReferenceExpression.Create($"{parameter}"),
+                // Read an output-backed name from this hub's module instead of the module that produced it.
+                // Referencing the producer's output would make every consumer depend on that resource and
+                // receive its default role assignments. An existing hub can't have event handlers, so
+                // consumers can depend on the hub module without creating a deployment cycle. A hub that's
+                // excluded from publishing has no module to read from, so it keeps the producer's output.
+                BicepOutputReference output => this.IsExcludedFromPublish()
+                    ? ReferenceExpression.Create($"{output}")
+                    : ReferenceExpression.Create($"{new BicepOutputReference("name", this)}"),
+                _ => ReferenceExpression.Create($"{(string)existing.Name}")
+            }
+            : ReferenceExpression.Create($"{HubName}");
 
     // Event handler URLs that reference deployed compute endpoints are resolved to the deployed
     // addresses only when publishing.
@@ -68,6 +87,6 @@ public class AzureWebPubSubHubResource : AzureProvisioningResource,
 
     IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() =>
         Parent.CombineProperties([
-            new("HubName", ReferenceExpression.Create($"{HubName}")),
+            new("HubName", HubNameExpression),
         ]);
 }

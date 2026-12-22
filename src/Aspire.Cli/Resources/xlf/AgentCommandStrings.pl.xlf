@@ -294,6 +294,11 @@
         <target state="translated">Wtyczka umiejętności Aspire udostępnia teraz następujące umiejętności. Usunięcie skopiowanych folderów spowoduje też usunięcie całej ich zawartości, w tym wprowadzonych przez Ciebie zmian:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">Kopie są usuwane tylko wtedy, gdy wtyczka umiejętności Aspire jest skonfigurowana w wybranym zakresie dla każdego wybranego agenta i nie jest wyłączona przez ustawienia tego obszaru roboczego.</target>

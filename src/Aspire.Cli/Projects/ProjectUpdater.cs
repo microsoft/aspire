@@ -110,9 +110,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             : await nuGetService.CreateConfigurationPreviewAsync(
                 projectFile.Directory!, configuration, globalPackagesFolder: null, cancellationToken);
 
-        var updatePlan = await interactionService.ShowStatusAsync(
+        var updatePlan = await interactionService.ShowDynamicStatusAsync(
             UpdateCommandStrings.AnalyzingProjectStatus,
-            () => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, cancellationToken));
+            (report, _) => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, report, cancellationToken));
         var projectUpdateSteps = updatePlan.UpdateSteps.ToArray();
         var updateSteps = projectUpdateSteps.Concat(context.AdditionalUpdateSteps).ToArray();
         updatePlan.AmbientPolicies[projectFile.DirectoryName!] = ambientSettings.CacheIdentity;
@@ -322,11 +322,11 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 : null;
             if (sdkRepairStep is not null)
             {
-                await interactionService.ShowStatusAsync(
+                await interactionService.ShowDynamicStatusAsync(
                     context.DryRun ? UpdateCommandStrings.DryRunValidating : UpdateCommandStrings.ApplyingUpdates,
-                    async () =>
+                    async (report, _) =>
                     {
-                        interactionService.DisplaySubtleMessage(string.Format(
+                        report(string.Format(
                             CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, sdkRepairStep.Description));
                         await transaction.ApplyAsync(sdkRepairStep.Files, sdkRepairStep.Callback, cancellationToken);
                         return 0;
@@ -344,9 +344,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 : null;
 
             interactionService.DisplayEmptyLine();
-            await interactionService.ShowStatusAsync(
+            await interactionService.ShowDynamicStatusAsync(
                 context.DryRun ? UpdateCommandStrings.DryRunValidating : UpdateCommandStrings.ApplyingUpdates,
-                async () =>
+                async (report, _) =>
                 {
                     foreach (var updateStep in candidateSteps)
                     {
@@ -354,7 +354,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                         {
                             continue;
                         }
-                        interactionService.DisplaySubtleMessage(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, updateStep.Description));
+                        report(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, updateStep.Description));
                         await transaction.ApplyAsync(updateStep.Files, updateStep.Callback, cancellationToken);
                     }
                     return 0;
@@ -560,6 +560,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
         PackageChannel channel,
         NuGetPackageOperationConfiguration packageConfiguration,
         IReadOnlyDictionary<string, string>? updateEnvironmentVariables,
+        UpdateStatus report,
         CancellationToken cancellationToken)
     {
         var context = new UpdateContext(projectFile, channel)
@@ -573,6 +574,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
         while (context.AnalyzeSteps.TryDequeue(out var analyzeStep))
         {
+            report(analyzeStep.Description);
             await analyzeStep.Callback();
         }
 

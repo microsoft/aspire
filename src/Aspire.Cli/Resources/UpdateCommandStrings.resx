@@ -353,4 +353,24 @@
     <value>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</value>
     <comment>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</comment>
   </data>
+  <data name="ResolvingUpdateChannelFormat" xml:space="preserve">
+    <value>Resolving update channel {0}...</value>
+    <comment>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</comment>
+  </data>
+  <data name="DownloadingCliFileFormat" xml:space="preserve">
+    <value>Downloading {0}</value>
+    <comment>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</comment>
+  </data>
+  <data name="VerifyingCliChecksum" xml:space="preserve">
+    <value>Verifying CLI archive checksum...</value>
+    <comment>CLI progress while checking the integrity of the downloaded archive before installation.</comment>
+  </data>
+  <data name="DownloadSizesFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+    <comment>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</comment>
+  </data>
+  <data name="CheckingPackageFormat" xml:space="preserve">
+    <value>Checking package {0}...</value>
+    <comment>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</comment>
+  </data>
 </root>

@@ -18,6 +18,7 @@ public sealed partial class SqliteTelemetryRepository
     private readonly List<Subscription> _logSubscriptions = [];
     private readonly List<Subscription> _metricsSubscriptions = [];
     private readonly List<Subscription> _tracesSubscriptions = [];
+    private readonly List<Subscription> _unviewedErrorLogsSubscriptions = [];
     private readonly Dictionary<ResourceKey, int> _resourceUnviewedErrorLogs = [];
     private TimeSpan _subscriptionMinExecuteInterval = CallbackThrottler.DefaultMinExecuteInterval;
 
@@ -57,68 +58,37 @@ public sealed partial class SqliteTelemetryRepository
         }
     }
 
-    public void MarkViewedErrorLogs(ResourceKey? key)
+    // Only the unviewed counts change here, not the logs, so log subscriptions aren't notified. The structured logs page
+    // marks errors as viewed each time it loads logs, so notifying them would make the page load the same logs again.
+    public void MarkViewedErrorLogs(ResourceKey? key) => ClearUnviewedErrorCounts(key);
+
+    private void ClearUnviewedErrorCounts(ResourceKey? key) =>
+        ClearUnviewedErrorCounts(resourceKey => key switch
+        {
+            null => true,
+            { InstanceId: null } => string.Equals(resourceKey.Name, key.Value.Name, StringComparisons.ResourceName),
+            _ => resourceKey == key.Value
+        });
+
+    private void ClearUnviewedErrorCounts(Dictionary<string, HashSet<AspireDataType>> selectedResources) =>
+        ClearUnviewedErrorCounts(resourceKey =>
+            selectedResources.TryGetValue(resourceKey.GetCompositeName(), out var dataTypes) &&
+            (dataTypes.Contains(AspireDataType.StructuredLogs) || dataTypes.Contains(AspireDataType.Resource)));
+
+    private void ClearUnviewedErrorCounts(Func<ResourceKey, bool> predicate)
     {
         var changed = false;
         lock (_subscriptionLock)
         {
-            if (key is null)
+            foreach (var resourceKey in _resourceUnviewedErrorLogs.Keys.Where(predicate).ToList())
             {
-                changed = _resourceUnviewedErrorLogs.Count > 0;
-                _resourceUnviewedErrorLogs.Clear();
-            }
-            else if (key.Value.InstanceId is null)
-            {
-                changed = _resourceUnviewedErrorLogs.Keys
-                    .Where(resourceKey => string.Equals(resourceKey.Name, key.Value.Name, StringComparisons.ResourceName))
-                    .ToList()
-                    .Aggregate(false, (removed, resourceKey) => _resourceUnviewedErrorLogs.Remove(resourceKey) || removed);
-            }
-            else
-            {
-                changed = _resourceUnviewedErrorLogs.Remove(key.Value);
+                changed |= _resourceUnviewedErrorLogs.Remove(resourceKey);
             }
         }
 
         if (changed)
         {
-            RaiseSubscriptionChanged(_logSubscriptions);
-        }
-    }
-
-    private void ClearUnviewedErrorCounts(ResourceKey? key)
-    {
-        lock (_subscriptionLock)
-        {
-            if (key is null)
-            {
-                _resourceUnviewedErrorLogs.Clear();
-                return;
-            }
-
-            foreach (var resourceKey in _resourceUnviewedErrorLogs.Keys
-                .Where(resourceKey => key.Value.InstanceId is null
-                    ? string.Equals(resourceKey.Name, key.Value.Name, StringComparisons.ResourceName)
-                    : resourceKey == key.Value)
-                .ToList())
-            {
-                _resourceUnviewedErrorLogs.Remove(resourceKey);
-            }
-        }
-    }
-
-    private void ClearUnviewedErrorCounts(Dictionary<string, HashSet<AspireDataType>> selectedResources)
-    {
-        lock (_subscriptionLock)
-        {
-            foreach (var resourceKey in _resourceUnviewedErrorLogs.Keys.ToList())
-            {
-                if (selectedResources.TryGetValue(resourceKey.GetCompositeName(), out var dataTypes) &&
-                    (dataTypes.Contains(AspireDataType.StructuredLogs) || dataTypes.Contains(AspireDataType.Resource)))
-                {
-                    _resourceUnviewedErrorLogs.Remove(resourceKey);
-                }
-            }
+            RaiseSubscriptionChanged(_unviewedErrorLogsSubscriptions);
         }
     }
 
@@ -127,6 +97,9 @@ public sealed partial class SqliteTelemetryRepository
 
     public Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback) =>
         AddSubscription(nameof(OnNewLogs), resourceKey, subscriptionType, callback, _logSubscriptions);
+
+    public Subscription OnUnviewedErrorLogsChanged(Func<Task> callback) =>
+        AddSubscription(nameof(OnUnviewedErrorLogsChanged), null, SubscriptionType.Read, callback, _unviewedErrorLogsSubscriptions);
 
     public Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback) =>
         AddSubscription(nameof(OnNewMetrics), resourceKey, subscriptionType, callback, _metricsSubscriptions);
@@ -174,6 +147,7 @@ public sealed partial class SqliteTelemetryRepository
 
     private void NotifyLogsAdded(List<OtlpLogEntry> logs)
     {
+        var unviewedErrorLogsChanged = false;
         lock (_subscriptionLock)
         {
             foreach (var log in logs)
@@ -187,11 +161,16 @@ public sealed partial class SqliteTelemetryRepository
 
                 _resourceUnviewedErrorLogs.TryGetValue(log.ResourceView.ResourceKey, out var count);
                 _resourceUnviewedErrorLogs[log.ResourceView.ResourceKey] = count + 1;
+                unviewedErrorLogsChanged = true;
             }
         }
 
         PushLogsToWatchers(logs);
         RaiseSubscriptionChanged(_logSubscriptions);
+        if (unviewedErrorLogsChanged)
+        {
+            RaiseSubscriptionChanged(_unviewedErrorLogsSubscriptions);
+        }
         RaiseSubscriptionChanged(_resourceSubscriptions);
     }
 

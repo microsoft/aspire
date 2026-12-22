@@ -1153,7 +1153,7 @@ internal sealed class TestPromptBackchannel : IAppHostCliBackchannel
     }
 
     // Default implementations for other interface methods
-    public Task RequestStopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<bool> RequestStopAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     public Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task NotifyAppHostReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -1299,7 +1299,7 @@ internal sealed class TestConsoleInteractionServiceWithPromptTracking : IInterac
 
     // Default implementations for other interface methods
     public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false) => action();
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => action(_ => { });
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => action((_, _) => { }, false);
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false) => action();
     public int DisplayIncompatibleVersionError(AppHostIncompatibleException ex, string appHostHostingVersion) => 0;
     public void DisplayError(string errorMessage, bool allowMarkup = false) => DisplayedErrors.Add(errorMessage);

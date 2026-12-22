@@ -39,8 +39,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string GroupingButtonId = "resourcePaneGroupingButton";
     private const string ResourcePickerButtonId = "resourcePanePickerButton";
     // The list has layouts down to this width (see the resource-pane container queries in ResourcesLayout.razor.css):
-    // the type column narrows and the lowest-priority row actions give way first. It opens wider, at the default.
-    internal const int MinimumPaneWidthPx = 300;
+    // below 380px the type column goes, and names truncate with an ellipsis while the icon, the start of the name and
+    // the state stay visible. A row's action rail keeps its width, so on hover, focus or touch screens the names get
+    // the least room; any narrower and nested rows lose their names entirely. It opens wider, at the default.
+    internal const int MinimumPaneWidthPx = 240;
     internal const int MaximumPaneWidthPx = 560;
     // Target a 420px pane when the browser viewport spans a 1920px-wide display.
     internal const double DefaultPaneWidthFraction = 420d / 1920;
@@ -90,7 +92,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private Task? _resourceSubscriptionTask;
     private Task? _ageRefreshTask;
-    private Subscription? _logsSubscription;
+    private Subscription? _unviewedErrorLogsSubscription;
     private Subscription? _telemetryResourcesSubscription;
     private Dictionary<ResourceKey, int>? _unviewedErrorCounts;
     private Dictionary<string, OtlpResource> _telemetryResourcesByName = new(StringComparers.ResourceName);
@@ -449,11 +451,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _unviewedErrorLogsSubscription = TelemetryRepository.OnUnviewedErrorLogsChanged(async () =>
         {
-            var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
             await InvokeAsync(() =>
             {
+                // Callbacks can overlap. Read the counts here so an earlier callback can't replace them with older ones.
+                var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
                 if (_isDisposed || (_unviewedErrorCounts is { } current && current.Count == counts.Count &&
                     counts.All(pair => current.TryGetValue(pair.Key, out var previous) && previous == pair.Value)))
                 {
@@ -464,6 +467,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 StateHasChanged();
             });
         });
+        // The counts could have changed after they were first read and before the subscription was added.
+        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 
         _telemetryResourcesSubscription = TelemetryRepository.OnNewResources(async () =>
         {
@@ -3222,7 +3227,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         TagStore.Changed -= OnTagsChanged;
         ViewPreferences.Changed -= OnViewPreferencesChanged;
         DisplayStore.Changed -= OnDisplayChanged;
-        _logsSubscription?.Dispose();
+        _unviewedErrorLogsSubscription?.Dispose();
         _telemetryResourcesSubscription?.Dispose();
         _paneActivitySubscription?.Dispose();
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);

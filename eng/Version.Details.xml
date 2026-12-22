@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
   <ProductDependencies>
-    <Dependency Name="Microsoft.DeveloperControlPlane.darwin-amd64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.darwin-amd64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DeveloperControlPlane.darwin-arm64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.darwin-arm64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DeveloperControlPlane.linux-amd64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.linux-amd64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DeveloperControlPlane.linux-arm64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.linux-arm64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DeveloperControlPlane.linux-musl-amd64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.linux-musl-amd64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DeveloperControlPlane.windows-amd64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.windows-amd64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DeveloperControlPlane.windows-arm64" Version="0.27.5">
+    <Dependency Name="Microsoft.DeveloperControlPlane.windows-arm64" Version="0.28.0">
       <Uri>https://github.com/microsoft/dcp</Uri>
-      <Sha>600bc96061e534129bc93402658a365dac7049b5</Sha>
+      <Sha>1c584d4d03130ae3188956bc3bb75bd4514a2ce8</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>

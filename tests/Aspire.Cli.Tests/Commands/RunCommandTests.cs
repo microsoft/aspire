@@ -28,6 +28,7 @@ using Aspire.Cli.Telemetry;
 using Aspire.Cli.Tests.Telemetry;
 using Aspire.Shared.UserSecrets;
 using Aspire.Shared;
+using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -3283,11 +3284,19 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
     }
 
-    [Fact]
-    public async Task RunCommand_WithCaptureProfile_TreatsRequestedStopAsSuccess()
+    [Theory]
+    [InlineData(true, 137, CliExitCodes.Success, false)]
+    [InlineData(false, 137, CliExitCodes.Success, false)]
+    [InlineData(false, 42, 42, false)]
+    [InlineData(false, null, CliExitCodes.FailedToDotnetRunAppHost, false)]
+    [InlineData(false, null, CliExitCodes.Success, true)]
+    public async Task RunCommand_WithCaptureProfile_ObservesAppHostExitAfterStop(bool acknowledged, int? processExitCode, int expectedExitCode, bool cancel)
     {
-        var appHostExitCode = new TaskCompletionSource<int>();
-        var requestStopCalled = new TaskCompletionSource();
+        var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestStopCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+        var interaction = new TestInteractionService();
 
         var runnerFactory = (IServiceProvider sp) =>
         {
@@ -3299,7 +3308,15 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 var backchannel = sp.GetRequiredService<IAppHostCliBackchannel>();
                 backchannelCompletionSource!.SetResult(backchannel);
 
-                return await appHostExitCode.Task.WaitAsync(ct);
+                try
+                {
+                    return await appHostExitCode.Task.WaitAsync(ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    launchCancelled.TrySetResult();
+                    throw;
+                }
             };
 
             return runner;
@@ -3308,15 +3325,13 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.TimeProvider = clock;
+            options.InteractionServiceFactory = _ => interaction;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.AppHostBackchannelFactory = _ => new TestAppHostBackchannel
             {
                 RequestStopAsyncCalled = requestStopCalled,
-                RequestStopAsyncCallback = () =>
-                {
-                    appHostExitCode.SetResult(137);
-                    return Task.CompletedTask;
-                },
+                StopAcknowledged = acknowledged,
                 GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync
             };
             options.DotNetCliRunnerFactory = runnerFactory;
@@ -3324,14 +3339,53 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("run --capture-profile");
+        var result = command.Parse("run --capture-profile --capture-profile-delay 0");
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var invocation = result.InvokeAsync(cancellationToken: caller.Token);
+        try
+        {
+            await requestStopCalled.Task.DefaultTimeout();
+            if (!acknowledged)
+            {
+                await clock.TimerCreated.Task.DefaultTimeout();
+            }
 
-        Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.True(requestStopCalled.Task.IsCompleted, "Capture mode should stop the AppHost after startup.");
+            if (cancel)
+            {
+                await caller.CancelAsync();
+            }
+            else if (processExitCode is { } code)
+            {
+                appHostExitCode.SetResult(code);
+            }
+            else
+            {
+                clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+            }
+
+            Assert.Equal(expectedExitCode, await invocation.DefaultTimeout());
+            if (processExitCode is null)
+            {
+                // The AppHost never exited on its own, so the command must stop it rather than leak it.
+                Assert.True(launchCancelled.Task.IsCompleted);
+            }
+            if (cancel)
+            {
+                Assert.Empty(interaction.DisplayedErrors);
+            }
+            else if (processExitCode is null)
+            {
+                Assert.Equal(
+                    [string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, new ConnectionLostException().Message)],
+                    interaction.DisplayedErrors);
+            }
+        }
+        finally
+        {
+            appHostExitCode.TrySetResult(0);
+        }
     }
-
     [Fact]
     public async Task RunCommand_WithCaptureProfile_PreservesExitCodeWhenRunCompletesBeforeStop()
     {
@@ -3375,11 +3429,14 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         Assert.False(requestStopCalled.Task.IsCompleted, "Capture mode should not mask an AppHost exit before the stop request.");
     }
 
-    [Fact]
-    public async Task RunCommand_WithCaptureProfile_PropagatesFailureExitCodeAfterStop()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunCommand_WithCaptureProfile_PropagatesFailureExitCodeAfterStop(bool delayExit)
     {
-        var appHostExitCode = new TaskCompletionSource<int>();
+        var appHostExitCode = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var requestStopCalled = new TaskCompletionSource();
+        var lifetimeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var runnerFactory = (IServiceProvider sp) =>
         {
@@ -3408,21 +3465,48 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
                 {
                     // Simulate an AppHost that crashes during shutdown rather than terminating
                     // via a known teardown signal. Capture mode must surface that failure.
-                    appHostExitCode.SetResult(CliExitCodes.FailedToDotnetRunAppHost);
+                    if (!delayExit)
+                    {
+                        appHostExitCode.SetResult(CliExitCodes.FailedToDotnetRunAppHost);
+                    }
+
                     return Task.CompletedTask;
                 },
                 GetAppHostLogEntriesAsyncCallback = EmptyLogEntriesAsync
             };
             options.DotNetCliRunnerFactory = runnerFactory;
+            options.ConfigurationCallback += config => config[KnownConfigNames.ProfilingEnabled] = "true";
         });
 
         using var provider = services.BuildServiceProvider();
+        var profilingTelemetry = provider.GetRequiredService<ProfilingTelemetry>();
+        using var listener = ActivityListenerHelper.Create(profilingTelemetry.ActivitySource, onActivityStarted: activity =>
+        {
+            if (activity.OperationName == ProfilingTelemetry.Activities.RunAppHostLifetime)
+            {
+                lifetimeStarted.SetResult();
+            }
+        });
+
         var command = provider.GetRequiredService<RootCommand>();
-        var result = command.Parse("run --capture-profile");
+        var result = command.Parse("run --capture-profile --capture-profile-delay 0");
 
-        var exitCode = await result.InvokeAsync().DefaultTimeout(TestConstants.LongTimeoutDuration);
+        var invocation = result.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+        if (delayExit)
+        {
+            try
+            {
+                await lifetimeStarted.Task.DefaultTimeout();
+                Assert.True(requestStopCalled.Task.IsCompleted);
+                Assert.False(appHostExitCode.Task.IsCompleted);
+            }
+            finally
+            {
+                appHostExitCode.TrySetResult(CliExitCodes.FailedToDotnetRunAppHost);
+            }
+        }
 
-        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, exitCode);
+        Assert.Equal(CliExitCodes.FailedToDotnetRunAppHost, await invocation.DefaultTimeout(TestConstants.LongTimeoutDuration));
         Assert.True(requestStopCalled.Task.IsCompleted, "Capture mode should stop the AppHost after startup.");
     }
 

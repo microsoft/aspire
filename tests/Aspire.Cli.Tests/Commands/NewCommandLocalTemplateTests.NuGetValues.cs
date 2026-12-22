@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json.Nodes;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.NuGet;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Resources;
@@ -433,6 +434,37 @@ public partial class NewCommandLocalTemplateTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Assert.Single(templates).ApplyTemplateAsync(
             new TemplateInputs { Name = "Demo", Output = "out" }, parseResult, cancellation.Token));
 
+        Assert.False(Directory.Exists(Path.Combine(workspace.Path, "out")));
+        Assert.Empty(Directory.GetFileSystemEntries(workspace.Path, ".aspire-template-*"));
+    }
+
+    [Fact]
+    public async Task LocalTemplate_BundleExtractionFailureDiscardsStagedProject()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await CreateComputedVersionTemplateAsync(workspace, """
+            {"kind":"nugetPackageVersion","packageId":"Example","versionRange":"*"}
+            """);
+        var interaction = new TestInteractionService();
+        var services = CreateServices(workspace, interaction, interactive: false);
+        services.AddSingleton<INuGetClient>(new FakeNuGetClient
+        {
+            GetPackageVersionsCallback = (_, _, _) => Task.FromResult<IReadOnlyList<NuGetVersion>>([NuGetVersion.Parse("1.2.3")])
+        });
+        var failure = new BundleExtractionException(BundleExtractionPhase.Unpack, new IOException());
+        services.AddSingleton<IBundleService>(new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = _ => Task.FromException(failure)
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var exitCode = await provider.GetRequiredService<RootCommand>()
+            .Parse("new --template-path template --name Demo --output out --suppress-agent-init")
+            .InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(failure.Message, Assert.Single(interaction.DisplayedErrors));
+        Assert.Empty(interaction.DisplayedSuccess);
         Assert.False(Directory.Exists(Path.Combine(workspace.Path, "out")));
         Assert.Empty(Directory.GetFileSystemEntries(workspace.Path, ".aspire-template-*"));
     }
