@@ -1,0 +1,107 @@
+{
+  "run_id": 50955468865,
+  "run_attempt": 3,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/50955468865",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-22T05:38:10Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23451,
+    "title": "Load structured logs once when marking errors as viewed",
+    "author": "4dwaffle",
+    "state": "closed",
+    "head_branch": "fix/structured-logs-double-load",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23451",
+    "merged_at": "2026-12-22T02:36:05Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "64749558dd0b84ffcc22eec1fcdff9cce1ffbda4",
+    "failed_sha": "354f9bd456ae0b980c882790c352c063a28ced0c",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "message": "[automated] Give Kusto emulator tests more time for a slow cold image pull (#23337) Fixes #23333 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. The Kusto emulator tests now get an 8 minute budget on CI instead of the shared 6 minute budget, so a slow cold pull of the ~1.2 GB kustainer image no longer times out the first test. Local runs keep the existing budget, and the CI budget stays under the 10 minute test hang timeout. This is a mitigation for an occasio",
+        "html_url": "https://github.com/microsoft/aspire/commit/fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "pull_request": {
+          "number": 23337,
+          "title": "[automated] Give Kusto emulator tests more time for a slow cold image pull",
+          "url": "https://github.com/microsoft/aspire/pull/23337",
+          "merged_at": "2026-12-22T01:16:39Z"
+        }
+      },
+      {
+        "sha": "d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "message": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout (#23377) Fixes #23352 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description In the [Ubuntu CLI tests](https://github.com/microsoft/aspire/actions/runs/50132468729), `PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses` intermittently failed with `System.TimeoutException` after 30 seconds while waiting for the watcher to stop. The test signaled shutdown through a cancellation ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "pull_request": {
+          "number": 23377,
+          "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout",
+          "url": "https://github.com/microsoft/aspire/pull/23377",
+          "merged_at": "2026-12-22T01:41:11Z"
+        }
+      },
+      {
+        "sha": "41607c5acdeff7407214195fbd33084af47ede92",
+        "message": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer (#23448) ## Description Unquarantines `Aspire.Cli.Tests.Backchannel.BackchannelJsonSerializerContextTests.RpcCancellationReachesServer` (#20666). #21430 fixed the timeout on 4 November by signalling from the server method itself instead of from a token callback that could be unregistered before it ran. The issue is closed, but the test was still quarantined. It meets the [21-day policy](https://github.com/microsoft/a",
+        "html_url": "https://github.com/microsoft/aspire/commit/41607c5acdeff7407214195fbd33084af47ede92",
+        "pull_request": {
+          "number": 23448,
+          "title": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer",
+          "url": "https://github.com/microsoft/aspire/pull/23448",
+          "merged_at": "2026-12-22T02:01:17Z"
+        }
+      },
+      {
+        "sha": "2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "message": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly (#23453) ## Description Unquarantines `Aspire.Acquisition.Tests.Scripts.PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly` (#18732). It failed with \"Text file busy\" when the mock `gh` script was started right after being written, while another test class was starting a process at the same moment. #21448 fixed how that script is written. (#22766, which the issue's closing comment names, fixed a separate `Aspire.Cli.Tests",
+        "html_url": "https://github.com/microsoft/aspire/commit/2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "pull_request": {
+          "number": 23453,
+          "title": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly",
+          "url": "https://github.com/microsoft/aspire/pull/23453",
+          "merged_at": "2026-12-22T02:03:37Z"
+        }
+      },
+      {
+        "sha": "f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "message": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground (#23449) ## Description Removes `OTEL_DOTNET_EXPERIMENTAL_METRICS_EMIT_OVERFLOW_ATTRIBUTE` from the Stress playground's `stress-apiservice` resource, along with the TODO that said to remove it once the OpenTelemetry libraries were updated. The variable no longer does anything: OpenTelemetry .NET 1.10.0 made the overflow attribute always on and [removed the variable](https://github.com/open-telemetry/opentelemetry-dotne",
+        "html_url": "https://github.com/microsoft/aspire/commit/f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "pull_request": {
+          "number": 23449,
+          "title": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground",
+          "url": "https://github.com/microsoft/aspire/pull/23449",
+          "merged_at": "2026-12-22T02:06:37Z"
+        }
+      },
+      {
+        "sha": "354f9bd456ae0b980c882790c352c063a28ced0c",
+        "message": "Load structured logs once when marking errors as viewed (#23451) ## Description Opening the Structured logs page while there are unread errors loads its data more than once. `StructuredLogs.GetData` loads the rows and then calls `MarkViewedErrorLogs`. If that clears any unread errors, the repository notifies every log subscription, including the page's own. The page then clears its data and loads and renders the same rows again. With several resources selected, errors are marked as viewed once p",
+        "html_url": "https://github.com/microsoft/aspire/commit/354f9bd456ae0b980c882790c352c063a28ced0c",
+        "pull_request": {
+          "number": 23451,
+          "title": "Load structured logs once when marking errors as viewed",
+          "url": "https://github.com/microsoft/aspire/pull/23451",
+          "merged_at": "2026-12-22T02:36:05Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 157365665246,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/50955468865/job/157365665246",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted-runner loss annotation; no test failures observed",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
