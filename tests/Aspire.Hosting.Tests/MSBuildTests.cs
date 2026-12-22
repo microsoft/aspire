@@ -760,7 +760,10 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
 
         var result = RunDotNet(
             appHostDirectory,
-            "build --disable-build-servers -warnaserror",
+            // -warnaserror turns NuGet audit warnings (NU190x) into restore errors, so a newly published advisory
+            // would fail the build before ASPIRE009 is reported. Pass the property on the command line because the
+            // restore also covers the referenced repo projects, which a setting in the generated project wouldn't reach.
+            "build --disable-build-servers -warnaserror -p:NuGetAudit=false",
             timeoutMilliseconds: 180_000,
             new Dictionary<string, string> { ["ASPIRE_HOME"] = aspireHome });
 
@@ -1134,10 +1137,6 @@ public class MSBuildTests(ITestOutputHelper outputHelper)
                 <AspireHostingSDKVersion>9.0.0</AspireHostingSDKVersion>
                 <SkipAddAspireDefaultReferences>true</SkipAddAspireDefaultReferences>
                 <_AspireUseTaskHostFactory>true</_AspireUseTaskHostFactory>
-                <!-- This project is outside the repo, so central package pins don't apply to its transitive
-                     dependencies. Without this, a newly published advisory fails restore with NU190x under
-                     -warnaserror before the Aspire targets being tested run. -->
-                <NuGetAudit>false</NuGetAudit>
                 {(optIntoCliBundle ? "<AspireUseCliBundle>true</AspireUseCliBundle>" : "")}
             {additionalProperties}
               </PropertyGroup>
