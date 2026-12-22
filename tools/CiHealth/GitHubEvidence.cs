@@ -88,7 +88,7 @@ internal static partial class GitHubEvidence
             return reused;
         }
 
-        var evidence = await InspectArtifactsAsync(artifacts, window, downloadArtifact,
+        var evidence = await InspectArtifactsAsync(artifacts, window, runId, Integer(run["initial_attempt"]), downloadArtifact,
             timeProvider ?? TimeProvider.System, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var currentReasons = evidence["incomplete_reasons"]?.AsArray();

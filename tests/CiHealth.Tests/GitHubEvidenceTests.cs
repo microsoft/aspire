@@ -103,12 +103,13 @@ public class GitHubEvidenceTests
     }
 
     [Fact]
-    public async Task AggregateAndLogsDeduplicateWithinEachTierWithoutDoubleCounting()
+    public async Task CompleteAggregateDeduplicatesResultsAndSkipsCoveredLogs()
     {
         var zip = Archive(
             ("results.trx", $"""<TestRun xmlns="urn:trx"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
-            ("copy.xml", $"""<t:TestRun xmlns:t="urn:trx"><t:UnitTestResult outcome="Failed" startTime="{At}"></t:UnitTestResult></t:TestRun>"""));
-        var logs = Artifact(1, "logs-linux");
+            ("copy.xml", $"""<t:TestRun xmlns:t="urn:trx"><t:UnitTestResult outcome="Failed" startTime="{At}"></t:UnitTestResult></t:TestRun>"""),
+            ("ci-health-aggregate.json", Marker((1, "logs-linux-ubuntu-latest", true))));
+        var logs = Artifact(1, "logs-linux-ubuntu-latest");
         var aggregate = Artifact(2, "all-testresults");
         var downloaded = new List<long>();
 
@@ -120,7 +121,7 @@ public class GitHubEvidenceTests
                 return zip.LongLength;
             }, TestContext.Current.CancellationToken));
 
-        Assert.Equal([2L, 1L], downloaded);
+        Assert.Equal([2L], downloaded);
         Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
         Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
         Assert.Empty(result["incomplete_reasons"]!.AsArray());
@@ -129,7 +130,8 @@ public class GitHubEvidenceTests
     [Fact]
     public async Task PartialAggregateDoesNotHideMoreFailuresInLogs()
     {
-        var aggregate = Archive(("report.trx", $"""<TestRun id="aggregate"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var aggregate = Archive(("report.trx", $"""<TestRun id="aggregate"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((2, "logs-linux", false))));
         var log = Archive(("report.trx", $"""<TestRun id="logs"><UnitTestResult outcome="Failed" startTime="{At}"/><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
         var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
             (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-linux"))),
@@ -142,13 +144,15 @@ public class GitHubEvidenceTests
 
         Assert.Equal(2, result["failed_test_cases"]!.GetValue<int>());
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
-        Assert.Equal("missing_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(["missing_artifact", "unverifiable_provenance"],
+            result["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
     }
 
     [Fact]
     public async Task EqualFailureCountsFromDifferentReportsAreIncomplete()
     {
-        var aggregate = Archive(("report.trx", $"""<TestRun id="aggregate"><UnitTestResult testName="A" outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var aggregate = Archive(("report.trx", $"""<TestRun id="aggregate"><UnitTestResult testName="A" outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((2, "logs-linux", false))));
         var log = Archive(("report.trx", $"""<TestRun id="logs"><UnitTestResult testName="B" outcome="Failed" startTime="{At}"/></TestRun>"""));
         var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
             (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-linux"))),
@@ -161,7 +165,8 @@ public class GitHubEvidenceTests
 
         Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
-        Assert.Equal("missing_artifact", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(["missing_artifact", "unverifiable_provenance"],
+            result["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
     }
 
     [Fact]
@@ -182,6 +187,144 @@ public class GitHubEvidenceTests
 
         Assert.Equal(3, result["failed_test_cases"]!.GetValue<int>());
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal(["malformed_result", "unverifiable_provenance"],
+            result["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task CompleteAggregateSkipsLogsBeyondCompressedSizeLimit()
+    {
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((2, "logs-test-ubuntu-latest", true), (3, "logs-test-windows-latest", true))));
+        var firstLog = Artifact(2, "logs-test-ubuntu-latest");
+        var secondLog = Artifact(3, "logs-test-windows-latest");
+        firstLog["size_in_bytes"] = 200L * 1024 * 1024;
+        secondLog["size_in_bytes"] = 200L * 1024 * 1024;
+        var downloaded = new List<long>();
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), firstLog, secondLog)),
+            async (id, path, _, token) =>
+            {
+                downloaded.Add(id);
+                await File.WriteAllBytesAsync(path, aggregate, token);
+                return aggregate.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal([1L], downloaded);
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task AggregateGapDownloadsOnlyUncoveredSources()
+    {
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun id="a"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((2, "logs-a-ubuntu-latest", true), (3, "logs-b-windows-latest", false))));
+        var missing = Archive(("report.trx", $"""<TestRun id="b"><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var downloaded = new List<long>();
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-a-ubuntu-latest"), Artifact(3, "logs-b-windows-latest"))),
+            async (id, path, _, token) =>
+            {
+                downloaded.Add(id);
+                var data = id == 1 ? aggregate : missing;
+                await File.WriteAllBytesAsync(path, data, token);
+                return data.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal([1L, 3L], downloaded);
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal(["missing_artifact", "unverifiable_provenance"],
+            result["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task AggregateGapRemainsIncompleteWhenSourceIsNoLongerListed()
+    {
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((2, "logs-missing-windows-latest", false))));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"))),
+            async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, aggregate, token);
+                return aggregate.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("unverifiable_provenance", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task FailedDownloadWithNoListedSourceDoesNotCertifyAggregate()
+    {
+        var marker = JsonNode.Parse(Marker())!.AsObject();
+        marker["downloads"]!["windows-latest"] = "failure";
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", marker.ToJsonString()));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"))),
+            async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, aggregate, token);
+                return aggregate.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("unverifiable_provenance", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task LegacyAggregateRetriesAtMostThreeTimesWithoutDownloadingLogs()
+    {
+        var aggregate = Archive(("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var log = Artifact(2, "logs-large-ubuntu-latest");
+        log["size_in_bytes"] = 300L * 1024 * 1024;
+        var listings = new JsonArray(Artifact(1, "all-testresults"), log);
+        var downloaded = new List<long>();
+        JsonObject? result = null;
+        for (var retry = 1; retry <= 4; retry++)
+        {
+            result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), result, $"2026-12-14T17:0{retry}:00Z",
+                (_, _) => Task.FromResult(listings), async (id, path, _, token) =>
+                {
+                    downloaded.Add(id);
+                    await File.WriteAllBytesAsync(path, aggregate, token);
+                    return aggregate.LongLength;
+                }, TestContext.Current.CancellationToken));
+            Assert.Equal(Math.Min(retry, 3), result["retry_count"]!.GetValue<long>());
+            Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+            Assert.Equal("unverifiable_provenance", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+        }
+        Assert.Equal([1L, 1L, 1L], downloaded);
+        Assert.Equal("2026-12-14T17:03:00+00:00", result!["observed_at"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("""{"version":"1"}""")]
+    [InlineData("""{"version":2,"run_id":1,"attempt":1,"sources":[]}""")]
+    [InlineData("""{"version":1,"run_id":1,"attempt":2,"downloads":{"ubuntu-latest":"success","windows-latest":"success","macos-latest":"success"},"sources":[]}""")]
+    [InlineData("""{"version":1,"run_id":1,"attempt":1,"downloads":{"ubuntu-latest":"failure","windows-latest":"success","macos-latest":"success"},"sources":[{"id":2,"name":"logs-test-ubuntu-latest","covered":true}]}""")]
+    public async Task InvalidAggregateMarkerFallsBackToLogs(string marker)
+    {
+        var aggregate = Archive(
+            ("report.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", marker));
+        var downloaded = new List<long>();
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "all-testresults"), Artifact(2, "logs-test-ubuntu-latest"))),
+            async (id, path, _, token) =>
+            {
+                downloaded.Add(id);
+                await File.WriteAllBytesAsync(path, aggregate, token);
+                return aggregate.LongLength;
+            }, TestContext.Current.CancellationToken));
+        Assert.Equal([1L, 2L], downloaded);
         Assert.Equal("malformed_result", Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
     }
 
@@ -718,6 +861,19 @@ public class GitHubEvidenceTests
     {
         ["id"] = id, ["name"] = name, ["size_in_bytes"] = 100, ["created_at"] = createdAt, ["expired"] = false,
     };
+
+    private static string Marker(params (long Id, string Name, bool Covered)[] sources) => new JsonObject
+    {
+        ["version"] = 1, ["run_id"] = 1, ["attempt"] = 1,
+        ["downloads"] = new JsonObject
+        {
+            ["ubuntu-latest"] = "success", ["windows-latest"] = "success", ["macos-latest"] = "success",
+        },
+        ["sources"] = new JsonArray(sources.Select(source => (JsonNode?)new JsonObject
+        {
+            ["id"] = source.Id, ["name"] = source.Name, ["covered"] = source.Covered,
+        }).ToArray()),
+    }.ToJsonString();
 
     private static Task<long> UnexpectedDownload(long id, string path, long maximum, CancellationToken cancellationToken) =>
         throw new InvalidOperationException($"Unexpected download of artifact {id}.");

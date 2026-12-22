@@ -890,33 +890,106 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Create test results directory
+        if: ${{ always() }}
         shell: bash
-        run: mkdir -p "${{ github.workspace }}/testresults"
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/testresults"
+          # A failed inventory must not make a new aggregate look like a legacy one.
+          printf '{"version":1,"run_id":%s,"attempt":%s,"downloads":{"ubuntu-latest":"unknown","windows-latest":"unknown","macos-latest":"unknown"},"sources":[]}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$GITHUB_WORKSPACE/testresults/ci-health-aggregate.json"
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Capture test artifact inventory
+        id: test_artifact_inventory
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-before.json"
+
+      - name: Download Linux test results
+        id: download_linux_results
+        if: ${{ always() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: logs-*-ubuntu-latest
-          merge-multiple: true
           path: ${{ github.workspace }}/testresults/ubuntu-latest
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download Windows test results
+        id: download_windows_results
+        if: ${{ always() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: logs-*-windows-latest
-          merge-multiple: true
           path: ${{ github.workspace }}/testresults/windows-latest
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download macOS test results
+        id: download_macos_results
+        if: ${{ always() }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: logs-*-macos-latest
-          merge-multiple: true
           path: testresults/macos-latest
+
+      - name: Record test artifact coverage
+        if: ${{ always() && steps.test_artifact_inventory.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX_OUTCOME: ${{ steps.download_linux_results.outcome }}
+          WINDOWS_OUTCOME: ${{ steps.download_windows_results.outcome }}
+          MACOS_OUTCOME: ${{ steps.download_macos_results.outcome }}
+        run: |
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-after.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          def inventory(path):
+              pages = json.loads(Path(path).read_text())
+              artifacts = [artifact for page in pages for artifact in page["artifacts"]]
+              if not pages or len(artifacts) != pages[0]["total_count"] or len(artifacts) > 1000:
+                  raise ValueError("Incomplete or oversized artifact inventory")
+              latest = {}
+              for artifact in artifacts:
+                  name = artifact["name"]
+                  if name.startswith("logs-") and artifact["id"] > latest.get(name, 0):
+                      latest[name] = artifact["id"]
+              return latest
+
+          # A stable inventory brackets the actions' own artifact listings; a race
+          # invalidates coverage rather than certifying an unknown set of downloads.
+          before = inventory(os.environ["RUNNER_TEMP"] + "/test-artifacts-before.json")
+          after = inventory(os.environ["RUNNER_TEMP"] + "/test-artifacts-after.json")
+          stable = before == after
+          suffixes = {
+              "-ubuntu-latest": os.environ["LINUX_OUTCOME"],
+              "-windows-latest": os.environ["WINDOWS_OUTCOME"],
+              "-macos-latest": os.environ["MACOS_OUTCOME"],
+          }
+          sources = [
+              {"id": artifact_id, "name": name,
+               "covered": stable and any(name.endswith(suffix) and outcome == "success"
+                                         for suffix, outcome in suffixes.items())}
+              for name, artifact_id in sorted(before.items())
+          ]
+          marker = {"version": 1, "run_id": int(os.environ["GITHUB_RUN_ID"]),
+                    "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                    "downloads": {suffix[1:]: outcome for suffix, outcome in suffixes.items()},
+                    "sources": sources}
+          destination = Path(os.environ["GITHUB_WORKSPACE"], "testresults", "ci-health-aggregate.json")
+          temporary = destination.with_suffix(".tmp")
+          temporary.write_text(
+              json.dumps(marker, separators=(",", ":")) + "\n", encoding="utf-8")
+          temporary.replace(destination)
+          PY
 
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: All-TestResults
-          path: ${{ github.workspace }}/testresults/**/*.trx
+          path: |
+            ${{ github.workspace }}/testresults/**/*.[tT][rR][xX]
+            ${{ github.workspace }}/testresults/**/*.[xX][mM][lL]
+            ${{ github.workspace }}/testresults/ci-health-aggregate.json
 
       - name: Generate test results summary
         if: ${{ always() }}
