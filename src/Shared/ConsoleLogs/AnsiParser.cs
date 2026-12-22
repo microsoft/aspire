@@ -435,7 +435,7 @@ internal sealed class AnsiParser
 
         // Find the position where the url section ends
         var urlEndEscapePosition = SubIndexOfSpan(span, EscapeChar, 4);
-        if (urlEndEscapePosition < 0 || span.Length < urlEndEscapePosition + 1 || span[urlEndEscapePosition + 1] != '\\')
+        if (urlEndEscapePosition < 0 || span.Length <= urlEndEscapePosition + 1 || span[urlEndEscapePosition + 1] != '\\')
         {
             return false;
         }
@@ -449,7 +449,7 @@ internal sealed class AnsiParser
         }
 
         // If we didn't find the end of the url-text sequence return false
-        if (linkEndEscapePosition < 0 || span.Length < linkEndEscapePosition + 2 || span[linkEndEscapePosition + 2] != '8')
+        if (linkEndEscapePosition < 0 || span.Length <= linkEndEscapePosition + 2 || span[linkEndEscapePosition + 2] != '8')
         {
             return false;
         }
