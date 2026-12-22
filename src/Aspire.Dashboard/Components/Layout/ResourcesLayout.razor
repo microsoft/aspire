@@ -291,7 +291,7 @@
             @* The whole header expands and collapses its group. The menu button can't be nested in another button, so
                it's a sibling that CSS places over this one, beside the chevron. *@
             <button type="button"
-                    class="resource-tag-toggle"
+                    class="aspire-section-toggle resource-tag-toggle"
                     aria-current="@(isSelected ? "true" : null)"
                     aria-expanded="@(isCollapsed ? "false" : "true")"
                     aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
@@ -302,6 +302,7 @@
                 @icon
                 <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
+                <span class="aspire-section-rule" aria-hidden="true"></span>
                 <span class="resource-tag-chevron" aria-hidden="true">
                     <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
                 </span>

@@ -402,6 +402,7 @@
     display: flex;
     align-items: center;
     --resource-tag-header-end: 2px;
+    --resource-tag-menu-space: 36px;
     position: relative;
     margin-bottom: var(--resource-group-header-gap);
     padding-inline-end: var(--resource-tag-header-end);
@@ -421,27 +422,13 @@
 
 /* Matches the resource row link so the tag icon lines up with the resource icons below it. */
 .resource-tag-toggle {
-    display: flex;
     flex: 1 1 auto;
-    align-items: center;
-    gap: var(--aspire-space-1);
-    box-sizing: content-box;
-    min-width: 0;
     min-height: 30px;
     padding: 4px 0 4px 8px;
-    border: 0;
     border-radius: var(--aspire-radius-medium);
-    background: transparent;
-    color: var(--colorNeutralForeground1);
-    font-family: inherit;
-    font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
-    text-align: start;
-    cursor: pointer;
 }
 
 .resource-tag-toggle:focus-visible {
-    outline: 2px solid var(--colorStrokeFocus2);
     outline-offset: -2px;
 }
 
@@ -457,6 +444,15 @@
     font-weight: var(--aspire-font-weight-regular);
 }
 
+/* The rule fills the wide header of the full-page list. The sidebar's header is short enough to read without it. */
+.resource-tag-header .aspire-section-rule {
+    display: none;
+}
+
+.pane-full-canvas .resource-tag-header .aspire-section-rule {
+    display: block;
+}
+
 /* Keeps space before the chevron for the menu button, which is placed over the header's button. */
 .resource-tag-chevron {
     display: flex;
@@ -464,7 +460,8 @@
     justify-content: center;
     box-sizing: content-box;
     margin-inline-start: auto;
-    padding-inline-start: 36px;
+    padding-inline-start: var(--resource-tag-menu-space);
+    color: var(--colorNeutralForeground2);
 }
 
 .resource-tag-actions {
@@ -486,6 +483,11 @@
     .resource-tag-header:not(:hover, :has(:focus-visible, .resource-tag-action[aria-expanded="true"])) .resource-tag-actions ::deep .aspire-menu-button {
         opacity: 0;
         pointer-events: none;
+    }
+
+    /* While the menu button is hidden, the rule runs through its space to the chevron. */
+    .resource-tag-header:not(:hover, :has(:focus-visible, .resource-tag-action[aria-expanded="true"])) .aspire-section-rule {
+        margin-inline-end: calc(-1 * (var(--resource-tag-menu-space) + var(--aspire-space-2)));
     }
 }
 
