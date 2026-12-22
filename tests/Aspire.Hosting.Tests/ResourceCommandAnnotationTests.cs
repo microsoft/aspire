@@ -290,6 +290,27 @@ public class ResourceCommandAnnotationTests
         Assert.Equal(expected, CommandsConfigurationExtensions.IsActiveForRebuild(preRebuildState));
     }
 
+    [Fact]
+    public void GetSnapshotAfterUnsuccessfulRebuild_KeepsStateOfNewerProcessThatExited()
+    {
+        var stoppedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var postStopSnapshot = new CustomResourceSnapshot
+        {
+            ResourceType = KnownResourceTypes.Project,
+            CreationTimeStamp = stoppedAt,
+            State = KnownResourceStates.Finished,
+            Properties = []
+        };
+        var failedToStart = new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error);
+
+        var sameProcess = CommandsConfigurationExtensions.GetSnapshotAfterUnsuccessfulRebuild(postStopSnapshot, KnownResourceStates.Running, postStopSnapshot, failedToStart);
+        Assert.Equal(KnownResourceStates.FailedToStart, sameProcess.State?.Text);
+
+        var newerSnapshot = postStopSnapshot with { CreationTimeStamp = stoppedAt.AddSeconds(5) };
+        var newerProcess = CommandsConfigurationExtensions.GetSnapshotAfterUnsuccessfulRebuild(newerSnapshot, KnownResourceStates.Running, postStopSnapshot, failedToStart);
+        Assert.Equal(KnownResourceStates.Finished, newerProcess.State?.Text);
+    }
+
     [Theory]
     // Stopped by the rebuild. The DCP watcher can publish the terminal state late.
     [InlineData("Running", "Finished", true)]
@@ -464,7 +485,9 @@ public class ResourceCommandAnnotationTests
             Properties = []
         };
 
-        var updated = CommandsConfigurationExtensions.GetSnapshotAfterUnsuccessfulRebuild(snapshot, preRebuildState, postStopState, new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error));
+        var postStopSnapshot = snapshot with { State = postStopState is null ? null : new ResourceStateSnapshot(postStopState, null) };
+
+        var updated = CommandsConfigurationExtensions.GetSnapshotAfterUnsuccessfulRebuild(snapshot, preRebuildState, postStopSnapshot, new ResourceStateSnapshot(KnownResourceStates.FailedToStart, KnownResourceStateStyles.Error));
 
         Assert.Equal(expected, updated.State?.Text);
     }
