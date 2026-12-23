@@ -406,7 +406,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
 
     private async Task RefreshTraceAsync()
     {
-        if (_cts.IsCancellationRequested || _trace is not { } trace || trace.TraceId != TraceId)
+        if (_cts.IsCancellationRequested || _trace is not { } trace)
         {
             return;
         }
@@ -418,7 +418,7 @@ public partial class TraceDetail : ComponentBase, IComponentWithTelemetry, IDisp
         }
 
         await UpdateDetailViewDataAsync();
-        if (!_cts.IsCancellationRequested && trace.TraceId == TraceId)
+        if (!_cts.IsCancellationRequested)
         {
             StateHasChanged();
             await _dataGrid.SafeRefreshDataAsync();

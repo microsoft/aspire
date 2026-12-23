@@ -285,8 +285,11 @@ public partial class TraceDetailsTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
     }
 
-    [Fact]
-    public async Task SpansAddedDuringWaterfallLoads_CoalesceRefreshes()
+    [Theory]
+    [InlineData("6a6b6c2d7472616365")]
+    [InlineData("6a6b6c2")]
+    [InlineData("6A6B6C2D7472616365")]
+    public async Task SpansAddedDuringWaterfallLoads_CoalesceRefreshes(string routeTraceId)
     {
         SetupTraceDetailsServices();
         var initialReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -327,9 +330,10 @@ public partial class TraceDetailsTests : DashboardTestContext
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
-        const string traceId = "trace";
+        // Hex encodes to 6a6b6c2d7472616365. The letters let the route ID differ only by case.
+        const string traceId = "jkl-trace";
         await AddSpanAsync("root", parentId: null);
-        var cut = Render<TraceDetail>(p => p.Add(p => p.TraceId, Convert.ToHexString(Encoding.UTF8.GetBytes(traceId))).AddCascadingValue(viewport));
+        var cut = Render<TraceDetail>(p => p.Add(p => p.TraceId, routeTraceId).AddCascadingValue(viewport));
 
         try
         {
@@ -349,7 +353,8 @@ public partial class TraceDetailsTests : DashboardTestContext
 
             finishLiveRead.SetResult();
             await Task.WhenAll(refresh, nextRefresh).DefaultTimeout();
-            cut.WaitForAssertion(() => Assert.Equal(3, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
+            // Three spans plus the header row.
+            cut.WaitForAssertion(() => Assert.Equal(4, cut.FindComponent<FluentDataGrid<SpanWaterfallViewModel>>().FindAll(".fluent-data-grid-row").Count));
             Assert.Equal(3, Volatile.Read(ref reads));
         }
         finally
