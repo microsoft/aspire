@@ -45,6 +45,7 @@ public class DurationFormatterTests
     [InlineData("1.23:45:00", "2d")]
     [InlineData("23:59:40", "1d")]
     [InlineData("01:58:40", "1h 59m")]
+    [InlineData("10675199.02:48:05.4775807", "10675199d 3h")] // TimeSpan.MaxValue
     public void RoundingCarriesIntoLargerUnit(string duration, string expected)
     {
         Assert.Equal(expected, DurationFormatter.FormatDuration(TimeSpan.Parse(duration, CultureInfo.InvariantCulture)));

@@ -59,8 +59,8 @@ internal static class DurationFormatter
             return string.Format(culture, formatString, ticks / primaryUnit.Ticks);
         }
 
-        // Round before splitting into units, so 1:59:40 becomes "2h" and not "1h 60m".
-        var roundedTicks = (long)Math.Round(ticks / secondaryUnit.Ticks, MidpointRounding.AwayFromZero) * secondaryUnit.Ticks;
+        // Round before splitting into units, so 1:59:40 becomes "2h" and not "1h 60m". TimeSpan.MaxValue rounds up past long.
+        var roundedTicks = (Int128)Math.Round(ticks / secondaryUnit.Ticks, MidpointRounding.AwayFromZero) * secondaryUnit.Ticks;
         (primaryUnit, secondaryUnit) = ResolveUnits(roundedTicks);
 
         var primaryValue = roundedTicks / primaryUnit.Ticks;
@@ -81,7 +81,7 @@ internal static class DurationFormatter
         return secondaryUnit.Unit;
     }
 
-    private static (UnitStep, UnitStep) ResolveUnits(long ticks)
+    private static (UnitStep, UnitStep) ResolveUnits(Int128 ticks)
     {
         for (var i = 0; i < s_unitSteps.Count; i++)
         {
