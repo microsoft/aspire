@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Health;
 
-internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> logger, ResourceNotificationService resourceNotificationService, ResourceLoggerService resourceLoggerService, HealthCheckService healthCheckService, IServiceProvider services, IDistributedApplicationEventing eventing, TimeProvider timeProvider) : BackgroundService
+internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> logger, ResourceNotificationService resourceNotificationService, ResourceLoggerService resourceLoggerService, HealthCheckService healthCheckService, IServiceProvider services, IDistributedApplicationEventing eventing, TimeProvider timeProvider, DistributedApplicationOptions options) : BackgroundService
 {
     private readonly Dictionary<string, ResourceMonitorState> _resourceMonitoringStates = new();
 
@@ -19,6 +19,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
     internal TimeSpan HealthyHealthCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
     internal TimeSpan MinNonHealthyHealthCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
     internal TimeSpan MaxNonHealthyHealthCheckInterval { get; set; } = TimeSpan.FromSeconds(5);
+    internal TimeSpan NonHealthyLogDelay { get; set; } = TimeSpan.FromSeconds(10);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -138,6 +139,7 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         var lastDelayInterrupted = false;
         var resourceReadyEventFired = false;
         long? nonHealthyStartTimestamp = null;
+        var loggedReasons = new Dictionary<string, string>();
         ResourceEvent? currentEvent = null;
 
         while (!cancellationToken.IsCancellationRequested)
@@ -181,10 +183,19 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
                         FireResourceReadyEvent(resource, cancellationToken);
                     }
                     nonHealthyStartTimestamp = null;
+                    loggedReasons.Clear();
                 }
                 else
                 {
                     nonHealthyStartTimestamp ??= timeProvider.GetTimestamp();
+
+                    // Failed checks are expected while a resource starts, so only log them if it doesn't become healthy promptly.
+                    // The dashboard shows the reason, so don't log it as well when the dashboard is enabled.
+                    if (!options.DashboardEnabled &&
+                        (resourceReadyEventFired || timeProvider.GetElapsedTime(nonHealthyStartTimestamp.Value) >= NonHealthyLogDelay))
+                    {
+                        LogNonHealthyReasons(resource, report, loggedReasons);
+                    }
                 }
 
                 currentEvent = state.LatestEvent;
@@ -246,6 +257,30 @@ internal class ResourceHealthCheckService(ILogger<ResourceHealthCheckService> lo
         return delay < MinNonHealthyHealthCheckInterval ? MinNonHealthyHealthCheckInterval
             : delay > MaxNonHealthyHealthCheckInterval ? MaxNonHealthyHealthCheckInterval
             : delay;
+    }
+
+    /// <summary>
+    /// Logs why each health check isn't healthy, unless the same reason was the last one logged for that check.
+    /// </summary>
+    private void LogNonHealthyReasons(IResource resource, HealthReport report, Dictionary<string, string> loggedReasons)
+    {
+        foreach (var (name, entry) in report.Entries)
+        {
+            if (entry.Status == HealthStatus.Healthy)
+            {
+                loggedReasons.Remove(name);
+                continue;
+            }
+
+            var reason = $"{entry.Status}: {entry.Description ?? entry.Exception?.Message}";
+            if (loggedReasons.TryGetValue(name, out var loggedReason) && loggedReason == reason)
+            {
+                continue;
+            }
+
+            loggedReasons[name] = reason;
+            logger.LogWarning(entry.Exception, "Health check '{HealthCheckName}' for resource '{ResourceName}' is not healthy. {Reason}", name, resource.Name, reason);
+        }
     }
 
     private static bool ContainsAnyHealthReportChange(HealthReport report, ImmutableArray<HealthReportSnapshot> latestHealthReportSnapshots)

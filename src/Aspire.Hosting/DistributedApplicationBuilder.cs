@@ -247,12 +247,8 @@ public class DistributedApplicationBuilder : IDistributedApplicationBuilder
 
         // This is to reduce log noise when we activate health checks for resources which may not yet be
         // fully initialized. For example a database which is not yet created.
-        // Only suppress these logs when the dashboard is enabled, as the dashboard provides visibility into health check failures.
-        // When the dashboard is disabled (e.g., in tests), these logs are valuable for troubleshooting.
-        if (options.DashboardEnabled)
-        {
-            _innerBuilder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService", LogLevel.None);
-        }
+        // ResourceHealthCheckService logs the reason if a resource doesn't become healthy promptly and the dashboard is disabled.
+        _innerBuilder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService", LogLevel.None);
 
         // This is so that we can see certificate errors in the resource server in the console logs.
         // See: https://github.com/microsoft/aspire/issues/2914
