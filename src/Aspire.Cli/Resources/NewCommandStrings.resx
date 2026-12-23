@@ -108,108 +108,143 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Create a new app from an Aspire starter template</value>
+    <comment>Command summary in Aspire CLI help for aspire new, which creates a project from a starter rather than initializing an existing codebase.</comment>
   </data>
   <data name="NameArgumentDescription" xml:space="preserve">
     <value>The name of the project to create</value>
+    <comment>Help for aspire new --name; this becomes the name of the generated project, not the name of the selected template.</comment>
   </data>
   <data name="TemplatePathOptionDescription" xml:space="preserve">
     <value>Path to an unpacked .NET template package directory (relative to the repository when --template-repository is specified)</value>
+    <comment>Help for aspire new --template-path. A template package directory is an unpacked directory, not a package archive. Keep .NET and the option --template-repository unchanged.</comment>
   </data>
   <data name="TemplatePathConflictingOptions" xml:space="preserve">
     <value>--template-path and --template-repository require non-empty values and cannot be combined with a template subcommand, --source, --version, --channel, or --language.</value>
+    <comment>Validation error from aspire new when a local or repository template source is missing a value or is mixed with another way of picking a template. Keep --template-path, --template-repository, --source, --version, --channel, and --language unchanged.</comment>
   </data>
   <data name="TemplateRepositoryOptionDescription" xml:space="preserve">
     <value>Clone a Git repository containing templates; --template-path is relative to its root</value>
+    <comment>Help for aspire new --template-repository, which clones the Git source before discovering templates. Keep Git and the option --template-path unchanged.</comment>
   </data>
   <data name="TemplateRepositoryRefOptionDescription" xml:space="preserve">
     <value>Template repository branch, tag, or full commit SHA (requires --template-repository; defaults to the remote HEAD)</value>
+    <comment>Help for aspire new --template-repository-ref, which selects a Git revision to clone. Keep the option --template-repository, the Git ref HEAD, and the acronym SHA unchanged.</comment>
   </data>
   <data name="TemplateRepositoryRefRequiresRepository" xml:space="preserve">
     <value>--template-repository-ref requires --template-repository and a non-empty ref value.</value>
+    <comment>Validation error from aspire new when a repository revision is requested without the repository or with a blank ref. Keep --template-repository-ref and --template-repository unchanged.</comment>
   </data>
   <data name="TemplateRepositoryRefNotFound" xml:space="preserve">
     <value>Could not resolve template repository ref '{0}' to a commit SHA. Specify a branch, tag, or full commit SHA.</value>
+    <comment>Error when the template repository revision cannot be resolved. {0} is the requested Git ref (for example, HEAD or release/v2); keep it unchanged, and keep SHA as the Git hash acronym.</comment>
   </data>
   <data name="TemplateRepositoryGitFailed" xml:space="preserve">
     <value>Could not access the template repository: {0}</value>
+    <comment>Error for a failed Git template repository access attempt. {0} is the failure detail from Git (for example, 'fatal: repository not found'); leave the supplied diagnostic unchanged.</comment>
   </data>
   <data name="TemplateRepositoryGitExited" xml:space="preserve">
     <value>Git failed with exit code {0}: {1}</value>
+    <comment>Error when Git returns an exit code during template repository acquisition. {0} is the Git process exit code (for example, 128); {1} is the resulting exception message (for example, 'The Git repository could not be accessed. Check its address, network connectivity, and your access permissions.').</comment>
   </data>
   <data name="TemplateRepositoryGitUnavailable" xml:space="preserve">
     <value>Git could not be started. Install Git and ensure it is on PATH.</value>
+    <comment>Error when aspire new cannot start the tool needed to acquire templates from a repository. Keep Git as the product name and PATH as the environment variable name.</comment>
   </data>
   <data name="TemplateRepositoryPathInvalid" xml:space="preserve">
     <value>Template repository paths must be relative and stay within the repository without traversing symbolic links.</value>
+    <comment>Validation error during template source setup or discovery when a selected subdirectory would escape the Git checkout or traverse a symbolic link. Repository paths here are relative to the checkout root.</comment>
   </data>
   <data name="TemplateDirectoryNotFound" xml:space="preserve">
     <value>The template directory '{0}' does not exist.</value>
+    <comment>Error when template discovery cannot find the directory to scan. {0} is the resolved directory path (for example, C:\Work\Templates\web); keep it unchanged.</comment>
   </data>
   <data name="NoLocalTemplatesFound" xml:space="preserve">
     <value>No .NET templates were found in '{0}'. Expected a .template.config/template.json file in the directory or one of its subdirectories.</value>
+    <comment>Error when template discovery finds no .NET templates in the directory being searched. {0} is the directory path (for example, C:\Work\Templates). Keep the exact relative file path .template.config/template.json and the technology name .NET unchanged.</comment>
   </data>
   <data name="LocalTemplateLoadFailed" xml:space="preserve">
     <value>Could not load the local template: {0}</value>
+    <comment>Error in aspire new when the local template engine or file access cannot load templates. {0} is the diagnostic detail (for example, 'Access to the path is denied.'); it can include multiple messages or line breaks.</comment>
   </data>
   <data name="LocalTemplateCreationFailed" xml:space="preserve">
     <value>Could not create the local template ({0}): {1}</value>
+    <comment>Error when the template engine cannot generate the project from a local template. {0} is the engine status name (for example, InvalidParamValues); {1} is the detail, which may be a parameter name (for example, AspireVersion) and may be empty. Keep status identifiers and parameter names unchanged.</comment>
   </data>
   <data name="LocalTemplateSelectionRequiresInteraction" xml:space="preserve">
     <value>The directory contains multiple templates. Run interactively to select one, or point --template-path at a single template directory.</value>
+    <comment>Error from aspire new when more than one template is found and an interactive choice is unavailable. Keep --template-path unchanged as a CLI option.</comment>
   </data>
   <data name="OutputArgumentDescription" xml:space="preserve">
     <value>The output path for the project</value>
+    <comment>Help for aspire new --output, the destination directory for the new project's files.</comment>
   </data>
   <data name="SourceArgumentDescription" xml:space="preserve">
     <value>The NuGet source to use for the project templates</value>
+    <comment>Help for aspire new --source, the NuGet feed or local package directory used to resolve template packages. Keep NuGet unchanged as a product name.</comment>
   </data>
   <data name="SourceDirectoryNotFound" xml:space="preserve">
     <value>The local NuGet source directory '{0}' does not exist.</value>
+    <comment>Error when the local path given as the NuGet template source does not exist. {0} is the resolved source directory (for example, C:\Work\packages); keep it unchanged.</comment>
   </data>
   <data name="SourceWithCredentialsCannotBePersisted" xml:space="preserve">
     <value>The --source URL includes credentials, a query string, or a fragment and cannot be written to the project's NuGet.config. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</value>
+    <comment>Error before aspire new writes template feed settings into the generated project. Keep the literal option --source, filename NuGet.config, and the product name NuGet unchanged.</comment>
   </data>
   <data name="VersionArgumentDescription" xml:space="preserve">
     <value>The version of the project templates to use</value>
+    <comment>Help for aspire new --version; it selects the template package version, not the generated project's own version.</comment>
   </data>
   <data name="SelectATemplateVersion" xml:space="preserve">
     <value>Select a template version:</value>
+    <comment>Interactive menu prompt in aspire new for selecting the version of the template package, including menus opened for a specific package channel.</comment>
   </data>
   <data name="UsePrereleaseTemplates" xml:space="preserve">
     <value>(use pre-release templates)</value>
+    <comment>Former action in the aspire new template version menu. This parenthesized choice opened a submenu of pre-release template package versions, not a project setting.</comment>
   </data>
   <data name="EnterTheOutputPath" xml:space="preserve">
     <value>Enter the output path</value>
+    <comment>Interactive directory picker prompt in aspire new for the destination of generated project files.</comment>
   </data>
   <data name="EnterTheProjectName" xml:space="preserve">
     <value>Enter the project name</value>
+    <comment>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</comment>
   </data>
   <data name="SelectProjectCreationLocation" xml:space="preserve">
     <value>Where do you want the project to be created?</value>
+    <comment>VS Code Aspire new choice prompt asking whether to use the selected folder itself or create a subdirectory named after the project.</comment>
   </data>
   <data name="CreateProjectNameSubdirectoryChoice" xml:space="preserve">
     <value>In a subdirectory named '{0}' in the selected folder</value>
+    <comment>Option in the VS Code project location prompt that creates a child directory. {0} is the project name used verbatim as the new directory name (for example, Shop).</comment>
   </data>
   <data name="CreateProjectDirectlyInSelectedFolderChoice" xml:space="preserve">
     <value>Directly in the selected folder</value>
+    <comment>Option in the VS Code project location prompt that places files directly in the chosen folder rather than creating a project-named child directory.</comment>
   </data>
   <data name="InvalidProjectName" xml:space="preserve">
     <value>Invalid project name.</value>
+    <comment>Validation error shown at the aspire new project name prompt when the supplied name is not allowed; it is not a template lookup error.</comment>
   </data>
   <data name="SelectAProjectTemplate" xml:space="preserve">
     <value>Select a template:</value>
+    <comment>Interactive menu title in aspire new for choosing a specific project template. It can introduce a combined list of built-in and configured-source templates.</comment>
   </data>
   <data name="ChannelOptionDescription" xml:space="preserve">
     <value>Channel to use for templates (stable, daily)</value>
+    <comment>Help for aspire new --channel when the staging channel is unavailable. Keep the accepted channel IDs stable and daily unchanged.</comment>
   </data>
   <data name="ChannelOptionDescriptionWithStaging" xml:space="preserve">
     <value>Channel to use for templates (stable, staging, daily)</value>
+    <comment>Help for aspire new --channel when staging is available. Keep the accepted channel IDs stable, staging, and daily unchanged.</comment>
   </data>
   <data name="LanguageOptionDescription" xml:space="preserve">
     <value>The programming language for the AppHost</value>
+    <comment>Help for aspire new --language. This is the programming language for the generated AppHost, not the display language for Aspire.</comment>
   </data>
   <data name="ResolvingTemplateVersion" xml:space="preserve">
     <value>Resolving template version...</value>
+    <comment>Progress label while aspire new looks up template package channels and versions before generating project files.</comment>
   </data>
   <data name="NonInteractiveTemplateRequired" xml:space="preserve">
     <value>A template must be specified when running in non-interactive mode. Use '{0}'.</value>
@@ -217,42 +252,55 @@
   </data>
   <data name="OutputDirectoryNotEmptyNonInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</value>
+    <comment>Error when the output path is supplied without a prompt and resolves to an existing nonempty directory. {0} is the full destination path (for example, C:\Work\Shop). Keep --output unchanged as a CLI option.</comment>
   </data>
   <data name="OutputDirectoryNotEmptyInteractive" xml:space="preserve">
     <value>The output directory '{0}' already exists and is not empty. Specify a different location.</value>
+    <comment>Validation error while the user is choosing the output directory interactively. {0} is the full path of the nonempty directory (for example, C:\Work\Shop); keep it unchanged.</comment>
   </data>
   <data name="OutputPathContainsInvalidCharacters" xml:space="preserve">
     <value>The output path '{0}' contains invalid characters.</value>
+    <comment>Error while validating the output path in aspire new. {0} is the original path before resolution (for example, Shop|Demo on Windows); keep the input unchanged.</comment>
   </data>
   <data name="NoPackageChannelsAvailable" xml:space="preserve">
     <value>No package channels are available.</value>
+    <comment>Error when aspire new cannot find any configured package feed channels from which to select an Aspire template package.</comment>
   </data>
   <data name="NoChannelFoundMatching" xml:space="preserve">
     <value>No channel found matching '{0}'. Valid options are: {1}.</value>
+    <comment>Error during template package lookup when a requested channel does not exist. {0} is the requested channel name (for example, preview); {1} is a comma-separated list of valid channel names (for example, stable, daily). Keep channel IDs unchanged.</comment>
   </data>
   <data name="NoMatchingLocalTemplatePackage" xml:space="preserve">
     <value>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</value>
+    <comment>Error when a locally built Aspire CLI cannot find its own version of the template package. {0} is the CLI's SDK version (for example, 13.4.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</comment>
   </data>
   <data name="NoTemplateVersionsFoundInChannel" xml:space="preserve">
     <value>No template versions found in channel '{0}'.</value>
+    <comment>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</comment>
   </data>
   <data name="ConfiguredTemplateConflictingOptions" xml:space="preserve">
     <value>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</value>
+    <comment>Error when a selected template comes from a configured template source but feed, channel, version, or language overrides were also supplied. Keep --source, --version, --channel, and --language unchanged as CLI options.</comment>
   </data>
   <data name="TemplateSourceExplanation" xml:space="preserve">
     <value>One or more template sources are configured. A template source lets an organization share Aspire templates to customize your development experience.</value>
+    <comment>Informational notice before Aspire shows the configured sources it will search; a source provides templates, it is not generated project source code.</comment>
   </data>
   <data name="BuiltInTemplates" xml:space="preserve">
     <value>Built-in templates</value>
+    <comment>Group heading in the aspire new interactive template picker for templates shipped by Aspire rather than entries from configured template sources.</comment>
   </data>
   <data name="NoConfiguredTemplateSources" xml:space="preserve">
     <value>No usable template sources are configured. Use 'aspire template source add &lt;name&gt;' with '--path' or '--repository'. Sources are stored globally.</value>
+    <comment>Informational message when template search has no configured sources to query. Keep 'aspire template source add &lt;name&gt;', --path, and --repository unchanged as CLI syntax, including the argument angle brackets.</comment>
   </data>
   <data name="TemplateSourceSearchFailed" xml:space="preserve">
     <value>Could not search template source '{0}': {1}</value>
+    <comment>Warning when one template source cannot be searched and the CLI continues with the remaining sources. {0} is the configured source alias (for example, team); {1} is the failure reason (for example, 'The Git repository could not be accessed.').</comment>
   </data>
   <data name="TemplateSourcesMustBeObject" xml:space="preserve">
     <value>The global 'templateSources' setting must be an object containing named template sources.</value>
+    <comment>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</comment>
   </data>
   <data name="InvalidConfiguredTemplateSource" xml:space="preserve">
     <value>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</value>
@@ -260,24 +308,31 @@
   </data>
   <data name="TemplateSourceSettingInvalid" xml:space="preserve">
     <value>Invalid template setting '{0}': {1}</value>
+    <comment>Error wrapping a template source configuration problem. {0} is the dotted setting key (for example, templateSources.team.displayName; keep it unchanged); {1} is the validation reason (for example, 'Expected a display name string without control characters, or null to use the source alias.').</comment>
   </data>
   <data name="TemplateSourceUnknownField" xml:space="preserve">
     <value>Unknown source field. Use 'path', 'repository', 'ref', or 'displayName'.</value>
+    <comment>Validation error when editing a template source property that the configuration does not recognize. Keep the exact case and spelling of the property names 'path', 'repository', 'ref', and 'displayName'.</comment>
   </data>
   <data name="TemplateSourceDisplayNameInvalid" xml:space="preserve">
     <value>Expected a display name string without control characters, or null to use the source alias.</value>
+    <comment>Validation error for the display label of a configured template source. The alias is its configuration key, used as the label when the JSON literal null is supplied. Keep null unchanged.</comment>
   </data>
   <data name="TemplateSourceStringRequired" xml:space="preserve">
     <value>Expected a nonempty string without control characters.</value>
+    <comment>Validation detail when a template source setting requires text but the input is missing, empty, not text, or contains control characters. The setting name is shown separately.</comment>
   </data>
   <data name="TemplateSourceInvalidRepository" xml:space="preserve">
     <value>Expected an HTTPS or SSH Git repository URL without passwords, tokens, queries, or fragments. SSH usernames are allowed.</value>
+    <comment>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</comment>
   </data>
   <data name="TemplateSourceMissingLocation" xml:space="preserve">
     <value>Specify an absolute 'path' for a local source or 'repository' for a Git source. 'ref' requires 'repository'.</value>
+    <comment>Validation detail when a template source lacks a usable local directory or Git repository address. Keep the JSON property names 'path', 'repository', and 'ref', and the product name Git unchanged.</comment>
   </data>
   <data name="TemplateSourceNameRequired" xml:space="preserve">
     <value>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</value>
+    <comment>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</comment>
   </data>
   <data name="TemplateSourceCannotExtendStringWithDeleteCommand" xml:space="preserve">
     <value>This source is a string. Delete it with '{0}' before setting object fields.</value>
@@ -285,60 +340,79 @@
   </data>
   <data name="TemplateCommandDescription" xml:space="preserve">
     <value>Manage project templates.</value>
+    <comment>Help summary for the aspire template command group, which manages project templates rather than creating a project.</comment>
   </data>
   <data name="TemplateSourceCommandDescription" xml:space="preserve">
     <value>Manage global template sources.</value>
+    <comment>Help summary for aspire template source, which manages where templates are obtained for the current user's global Aspire configuration.</comment>
   </data>
   <data name="TemplateSourceAddDescription" xml:space="preserve">
     <value>Add a named template source to global configuration after confirming you trust it.</value>
+    <comment>Help summary for aspire template source add; the trust confirmation concerns the template source, before its definition is saved globally.</comment>
   </data>
   <data name="TemplateSourceTrustPrompt" xml:space="preserve">
     <value>Do you trust template source '{0}' ({1})?</value>
+    <comment>Yes/no confirmation before saving a template source globally. {0} is the source alias (for example, team); {1} is a local directory (for example, C:\Work\Templates) or a Git repository URL (for example, https://example.com/team/templates.git). Keep both values unchanged; the CLI escapes terminal markup in them.</comment>
   </data>
   <data name="TemplateSourceYesOptionDescription" xml:space="preserve">
     <value>Trust the template source and skip confirmation.</value>
+    <comment>Help for --yes on aspire template source add. It confirms trust without presenting the interactive prompt; it does not skip source validation.</comment>
   </data>
   <data name="TemplateSourceRemoveDescription" xml:space="preserve">
     <value>Remove a named template source from global configuration.</value>
+    <comment>Help summary for aspire template source remove. It deletes the source entry from global configuration, not the repository or its files.</comment>
   </data>
   <data name="TemplateSourceNameDescription" xml:space="preserve">
     <value>The name of the template source.</value>
+    <comment>Help for the name argument of aspire template source add and remove; this is the source alias used as a global configuration key.</comment>
   </data>
   <data name="TemplateSourcePathDescription" xml:space="preserve">
     <value>An absolute local template directory, or a repository-relative directory when --repository is specified.</value>
+    <comment>Help for --path on aspire template source add. An absolute path names a local source; a relative path is interpreted inside the Git checkout. Keep --repository unchanged.</comment>
   </data>
   <data name="TemplateSourceRepositoryDescription" xml:space="preserve">
     <value>An HTTPS or SSH Git repository URL containing templates.</value>
+    <comment>Help for --repository on aspire template source add. It expects a Git repository address, not a directory; preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</comment>
   </data>
   <data name="TemplateSourceRefDescription" xml:space="preserve">
     <value>A Git branch, tag, or full commit SHA (requires --repository; defaults to HEAD).</value>
+    <comment>Help for --ref on aspire template source add, which selects the Git revision to check out. Keep --repository, HEAD, Git, and SHA unchanged.</comment>
   </data>
   <data name="TemplateSourceAdded" xml:space="preserve">
     <value>Template source '{0}' added to global configuration.</value>
+    <comment>Success notice after aspire template source add writes the definition. {0} is the added alias (for example, team); keep it unchanged.</comment>
   </data>
   <data name="TemplateSourceRemoved" xml:space="preserve">
     <value>Template source '{0}' removed from global configuration.</value>
+    <comment>Success notice after aspire template source remove deletes the definition. {0} is the removed alias (for example, team); keep it unchanged.</comment>
   </data>
   <data name="TemplateSourceAlreadyExists" xml:space="preserve">
     <value>A template source with this name already exists. Remove it before adding a replacement.</value>
+    <comment>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</comment>
   </data>
   <data name="TemplateSourceNotFound" xml:space="preserve">
     <value>Template source '{0}' was not found in global configuration.</value>
+    <comment>Error from aspire template source remove when the alias is absent. {0} is the requested alias (for example, team); keep it unchanged.</comment>
   </data>
   <data name="TemplateSourceWriteFailed" xml:space="preserve">
     <value>Could not update global template sources. Check the configuration file's JSON format and file permissions.</value>
+    <comment>Error from aspire template source add or remove when global configuration cannot be written. Keep JSON as the file format name.</comment>
   </data>
   <data name="TemplateSourceListDescription" xml:space="preserve">
     <value>List named template sources without discovering templates.</value>
+    <comment>Help summary for aspire template source list. It lists source definitions without cloning repositories or discovering templates in them.</comment>
   </data>
   <data name="TemplateSourceListEmpty" xml:space="preserve">
     <value>No template sources are configured. Use 'aspire template source add' to add one.</value>
+    <comment>Informational output from aspire template source list when there are no entries. Keep the suggested command 'aspire template source add' unchanged.</comment>
   </data>
   <data name="TemplateSourceConfigurationHeader" xml:space="preserve">
     <value>Configuration</value>
+    <comment>Column heading in the human-readable aspire template source list table. The cells show stored configuration for each named source, not a file path for the global configuration itself.</comment>
   </data>
   <data name="TemplateSourceReadFailed" xml:space="preserve">
     <value>Could not read global template sources. Check the configuration file's JSON format and file permissions.</value>
+    <comment>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</comment>
   </data>
   <data name="TemplateSourceLegacyConfiguration" xml:space="preserve">
     <value>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</value>

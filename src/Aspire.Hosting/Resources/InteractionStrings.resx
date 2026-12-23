@@ -119,12 +119,15 @@
   </resheader>
   <data name="ParametersBarMessage" xml:space="preserve">
     <value>There are unresolved parameters that need to be set. Please provide values for them.</value>
+    <comment>Dashboard notification prompting the user to enter missing AppHost parameter values.</comment>
   </data>
   <data name="ParametersBarPrimaryButtonText" xml:space="preserve">
     <value>Enter values</value>
+    <comment>Button on the unresolved parameters notification that opens the parameter entry form.</comment>
   </data>
   <data name="ParametersBarTitle" xml:space="preserve">
     <value>Unresolved parameters</value>
+    <comment>Title of the dashboard notification for AppHost parameters that still lack values.</comment>
   </data>
   <data name="ParametersInputsMessage" xml:space="preserve">
     <value>Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use.</value>
@@ -132,15 +135,19 @@
   </data>
   <data name="ParametersInputsMessagePublishMode" xml:space="preserve">
     <value>Please provide values for the unresolved parameters.</value>
+    <comment>Instruction above the parameter entry fields during publishing; unlike the run-mode form, this text does not offer saving to user secrets.</comment>
   </data>
   <data name="ParametersInputsParameterPlaceholder" xml:space="preserve">
     <value>Enter value for {0}</value>
+    <comment>Placeholder inside a parameter entry field. {0} is the parameter name, such as database-password.</comment>
   </data>
   <data name="ParametersInputsPrimaryButtonText" xml:space="preserve">
     <value>Save</value>
+    <comment>Submit button on the parameter entry form. It applies the entered values; saving to user secrets is a separate choice.</comment>
   </data>
   <data name="ParametersInputsRememberLabel" xml:space="preserve">
     <value>Save to user secrets</value>
+    <comment>Checkbox in the parameter entry form for persisting the value in the AppHost's .NET user secrets.</comment>
   </data>
   <data name="ParametersInputsRememberDescriptionConfigured" xml:space="preserve">
     <value>Save value to [user secrets]({0}) for future use.</value>
@@ -152,39 +159,51 @@
   </data>
   <data name="ParametersInputsTitle" xml:space="preserve">
     <value>Set unresolved parameters</value>
+    <comment>Title of the form for entering missing AppHost parameter values.</comment>
   </data>
   <data name="VersionCheckLinkText" xml:space="preserve">
     <value>Upgrade instructions</value>
+    <comment>Link label in the Aspire update notification; opens documentation for upgrading to a newer version.</comment>
   </data>
   <data name="VersionCheckMessage" xml:space="preserve">
     <value>Aspire {0} is available.</value>
+    <comment>Body of the Aspire update notification. Keep the product name Aspire unchanged. {0} is the available version, such as 13.6.0.</comment>
   </data>
   <data name="VersionCheckPrimaryButtonText" xml:space="preserve">
     <value>Ignore</value>
+    <comment>Button that dismisses the Aspire update notification without following the upgrade link.</comment>
   </data>
   <data name="VersionCheckTitle" xml:space="preserve">
     <value>Update now</value>
+    <comment>Title of the notification that announces a newer version of Aspire, not an update progress indicator.</comment>
   </data>
   <data name="ContainerRuntimeUnhealthyTitle" xml:space="preserve">
     <value>Container runtime unhealthy</value>
+    <comment>AppHost startup notification title when a container runtime was found but did not pass its health check.</comment>
   </data>
   <data name="ContainerRuntimeUnhealthyMessage" xml:space="preserve">
     <value>Container runtime '{0}' was found but appears to be unhealthy. </value>
+    <comment>First sentence of the unhealthy container runtime notification. {0} is the runtime name, such as docker. Keep the trailing space before the separate troubleshooting advice.</comment>
   </data>
   <data name="ContainerRuntimeDockerAdvice" xml:space="preserve">
     <value>Ensure that Docker is running and that the Docker daemon is accessible. If Resource Saver mode is enabled, containers may not run.</value>
+    <comment>Troubleshooting advice appended to the unhealthy runtime notification for Docker. Keep Docker and its Resource Saver feature name unchanged.</comment>
   </data>
   <data name="ContainerRuntimePodmanAdvice" xml:space="preserve">
     <value>Ensure that Podman is running.</value>
+    <comment>Troubleshooting advice appended to the unhealthy runtime notification for Podman. Keep the product name Podman unchanged.</comment>
   </data>
   <data name="ContainerRuntimeGenericAdvice" xml:space="preserve">
     <value>Ensure that the container runtime is running.</value>
+    <comment>Generic troubleshooting advice appended when the selected container runtime has no runtime-specific advice.</comment>
   </data>
   <data name="ContainerRuntimeLinkText" xml:space="preserve">
     <value>Learn more</value>
+    <comment>Link label on an AppHost startup notification about a missing or unhealthy container runtime. Opens troubleshooting documentation.</comment>
   </data>
   <data name="ContainerRuntimeNotInstalledTitle" xml:space="preserve">
     <value>Container runtime not installed</value>
+    <comment>AppHost startup notification title when a required container runtime could not be found.</comment>
   </data>
   <data name="ContainerRuntimeNotInstalledMessage" xml:space="preserve">
     <value>Container runtime could not be found. See {0} for more details on supported container runtimes.</value>
@@ -192,6 +211,7 @@
   </data>
   <data name="DeveloperCertificateNotFullyTrustedTitle" xml:space="preserve">
     <value>Development certificate not fully trusted</value>
+    <comment>AppHost startup notification title when the latest HTTPS development certificate is not fully trusted.</comment>
   </data>
   <data name="DeveloperCertificateNotFullyTrustedMessage" xml:space="preserve">
     <value>The most recent development certificate isn't fully trusted. See {0} for more information.</value>
@@ -199,6 +219,7 @@
   </data>
   <data name="NoDeveloperCertificateTrustedTitle" xml:space="preserve">
     <value>No trusted development certificate</value>
+    <comment>AppHost startup notification title when it could not find a trusted HTTPS development certificate.</comment>
   </data>
   <data name="NoDeveloperCertificateTrustedMessage" xml:space="preserve">
     <value>No trusted development certificate was found. See {0} for more information.</value>
@@ -206,6 +227,7 @@
   </data>
   <data name="SetParameterTitle" xml:space="preserve">
     <value>Set parameter</value>
+    <comment>Title of the dashboard form for entering or changing one parameter's value. "Set" is an action.</comment>
   </data>
   <data name="SetParameterMessage" xml:space="preserve">
     <value>Please provide a value for the parameter. New parameter values may not be used until dependent resources are restarted.</value>
@@ -213,9 +235,11 @@
   </data>
   <data name="ParametersInputsDeleteLabel" xml:space="preserve">
     <value>Delete from user secrets</value>
+    <comment>Checkbox on the parameter form or delete confirmation that removes the saved value from the AppHost's .NET user secrets.</comment>
   </data>
   <data name="DeleteParameterTitle" xml:space="preserve">
     <value>Delete parameter value</value>
+    <comment>Dashboard confirmation title for clearing a parameter's value without deleting the resource.</comment>
   </data>
   <data name="DeleteParameterMessageWithName" xml:space="preserve">
     <value>Are you sure you want to delete the value for parameter {0}?</value>
@@ -227,8 +251,10 @@
   </data>
   <data name="DeleteParameterPrimaryButtonText" xml:space="preserve">
     <value>Delete</value>
+    <comment>Confirmation button that deletes a parameter value. Translate as an action.</comment>
   </data>
   <data name="CommandProgressCancelButtonText" xml:space="preserve">
     <value>Cancel</value>
+    <comment>Button in the resource command progress dialog that requests cancellation of the running command.</comment>
   </data>
 </root>

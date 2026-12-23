@@ -4,23 +4,23 @@
     <body>
       <trans-unit id="CommandProgressCancelButtonText">
         <source>Cancel</source>
-        <target state="translated">取消</target>
-        <note />
+        <target state="needs-review-translation">取消</target>
+        <note>Button in the resource command progress dialog that requests cancellation of the running command.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeDockerAdvice">
         <source>Ensure that Docker is running and that the Docker daemon is accessible. If Resource Saver mode is enabled, containers may not run.</source>
-        <target state="translated">確定 Docker 正在執行，且 Docker Daemon 可供存取。如果啟用資源節省模式，容器可能無法執行。</target>
-        <note />
+        <target state="needs-review-translation">確定 Docker 正在執行，且 Docker Daemon 可供存取。如果啟用資源節省模式，容器可能無法執行。</target>
+        <note>Troubleshooting advice appended to the unhealthy runtime notification for Docker. Keep Docker and its Resource Saver feature name unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeGenericAdvice">
         <source>Ensure that the container runtime is running.</source>
-        <target state="translated">請確保容器執行階段正在執行。</target>
-        <note />
+        <target state="needs-review-translation">請確保容器執行階段正在執行。</target>
+        <note>Generic troubleshooting advice appended when the selected container runtime has no runtime-specific advice.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeLinkText">
         <source>Learn more</source>
-        <target state="translated">深入了解</target>
-        <note />
+        <target state="needs-review-translation">深入了解</target>
+        <note>Link label on an AppHost startup notification about a missing or unhealthy container runtime. Opens troubleshooting documentation.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledMessage">
         <source>Container runtime could not be found. See {0} for more details on supported container runtimes.</source>
@@ -29,23 +29,23 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledTitle">
         <source>Container runtime not installed</source>
-        <target state="translated">未安裝容器執行階段</target>
-        <note />
+        <target state="needs-review-translation">未安裝容器執行階段</target>
+        <note>AppHost startup notification title when a required container runtime could not be found.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimePodmanAdvice">
         <source>Ensure that Podman is running.</source>
-        <target state="translated">確認 Podman 正在執行。</target>
-        <note />
+        <target state="needs-review-translation">確認 Podman 正在執行。</target>
+        <note>Troubleshooting advice appended to the unhealthy runtime notification for Podman. Keep the product name Podman unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUnhealthyMessage">
         <source>Container runtime '{0}' was found but appears to be unhealthy. </source>
-        <target state="translated">找到了容器執行階段 '{0}'，但似乎狀況不良。</target>
-        <note />
+        <target state="needs-review-translation">找到了容器執行階段 '{0}'，但似乎狀況不良。</target>
+        <note>First sentence of the unhealthy container runtime notification. {0} is the runtime name, such as docker. Keep the trailing space before the separate troubleshooting advice.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUnhealthyTitle">
         <source>Container runtime unhealthy</source>
-        <target state="translated">容器執行階段狀況不良</target>
-        <note />
+        <target state="needs-review-translation">容器執行階段狀況不良</target>
+        <note>AppHost startup notification title when a container runtime was found but did not pass its health check.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterMessageWithName">
         <source>Are you sure you want to delete the value for parameter {0}?</source>
@@ -54,13 +54,13 @@
       </trans-unit>
       <trans-unit id="DeleteParameterPrimaryButtonText">
         <source>Delete</source>
-        <target state="translated">刪除</target>
-        <note />
+        <target state="needs-review-translation">刪除</target>
+        <note>Confirmation button that deletes a parameter value. Translate as an action.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterTitle">
         <source>Delete parameter value</source>
-        <target state="translated">刪除參數值</target>
-        <note />
+        <target state="needs-review-translation">刪除參數值</target>
+        <note>Dashboard confirmation title for clearing a parameter's value without deleting the resource.</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedMessage">
         <source>The most recent development certificate isn't fully trusted. See {0} for more information.</source>
@@ -69,8 +69,8 @@
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedTitle">
         <source>Development certificate not fully trusted</source>
-        <target state="translated">開發憑證未完全受信任</target>
-        <note />
+        <target state="needs-review-translation">開發憑證未完全受信任</target>
+        <note>AppHost startup notification title when the latest HTTPS development certificate is not fully trusted.</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedMessage">
         <source>No trusted development certificate was found. See {0} for more information.</source>
@@ -79,23 +79,23 @@
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedTitle">
         <source>No trusted development certificate</source>
-        <target state="translated">沒有受信任的開發憑證</target>
-        <note />
+        <target state="needs-review-translation">沒有受信任的開發憑證</target>
+        <note>AppHost startup notification title when it could not find a trusted HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="ParametersBarMessage">
         <source>There are unresolved parameters that need to be set. Please provide values for them.</source>
-        <target state="translated">有些未解析的參數需要設定。請提供它們的值。</target>
-        <note />
+        <target state="needs-review-translation">有些未解析的參數需要設定。請提供它們的值。</target>
+        <note>Dashboard notification prompting the user to enter missing AppHost parameter values.</note>
       </trans-unit>
       <trans-unit id="ParametersBarPrimaryButtonText">
         <source>Enter values</source>
-        <target state="translated">輸入值</target>
-        <note />
+        <target state="needs-review-translation">輸入值</target>
+        <note>Button on the unresolved parameters notification that opens the parameter entry form.</note>
       </trans-unit>
       <trans-unit id="ParametersBarTitle">
         <source>Unresolved parameters</source>
-        <target state="translated">未解析的參數</target>
-        <note />
+        <target state="needs-review-translation">未解析的參數</target>
+        <note>Title of the dashboard notification for AppHost parameters that still lack values.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteDescription">
         <source>Delete a value that is saved in [user secrets]({0}).</source>
@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteLabel">
         <source>Delete from user secrets</source>
-        <target state="translated">從使用者祕密刪除</target>
-        <note />
+        <target state="needs-review-translation">從使用者祕密刪除</target>
+        <note>Checkbox on the parameter form or delete confirmation that removes the saved value from the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsMessage">
         <source>Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use.</source>
@@ -114,18 +114,18 @@
       </trans-unit>
       <trans-unit id="ParametersInputsMessagePublishMode">
         <source>Please provide values for the unresolved parameters.</source>
-        <target state="translated">請提供未解析參數的值。</target>
-        <note />
+        <target state="needs-review-translation">請提供未解析參數的值。</target>
+        <note>Instruction above the parameter entry fields during publishing; unlike the run-mode form, this text does not offer saving to user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsParameterPlaceholder">
         <source>Enter value for {0}</source>
-        <target state="translated">輸入 {0} 的值</target>
-        <note />
+        <target state="needs-review-translation">輸入 {0} 的值</target>
+        <note>Placeholder inside a parameter entry field. {0} is the parameter name, such as database-password.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsPrimaryButtonText">
         <source>Save</source>
-        <target state="translated">儲存</target>
-        <note />
+        <target state="needs-review-translation">儲存</target>
+        <note>Submit button on the parameter entry form. It applies the entered values; saving to user secrets is a separate choice.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionConfigured">
         <source>Save value to [user secrets]({0}) for future use.</source>
@@ -139,33 +139,33 @@
       </trans-unit>
       <trans-unit id="ParametersInputsRememberLabel">
         <source>Save to user secrets</source>
-        <target state="translated">儲存至使用者祕密</target>
-        <note />
+        <target state="needs-review-translation">儲存至使用者祕密</target>
+        <note>Checkbox in the parameter entry form for persisting the value in the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsTitle">
         <source>Set unresolved parameters</source>
-        <target state="translated">設定未解析的參數</target>
-        <note />
+        <target state="needs-review-translation">設定未解析的參數</target>
+        <note>Title of the form for entering missing AppHost parameter values.</note>
       </trans-unit>
       <trans-unit id="VersionCheckLinkText">
         <source>Upgrade instructions</source>
-        <target state="translated">升級指示</target>
-        <note />
+        <target state="needs-review-translation">升級指示</target>
+        <note>Link label in the Aspire update notification; opens documentation for upgrading to a newer version.</note>
       </trans-unit>
       <trans-unit id="VersionCheckMessage">
         <source>Aspire {0} is available.</source>
-        <target state="translated">Aspire {0} 可供使用。</target>
-        <note />
+        <target state="needs-review-translation">Aspire {0} 可供使用。</target>
+        <note>Body of the Aspire update notification. Keep the product name Aspire unchanged. {0} is the available version, such as 13.6.0.</note>
       </trans-unit>
       <trans-unit id="VersionCheckPrimaryButtonText">
         <source>Ignore</source>
-        <target state="translated">略過</target>
-        <note />
+        <target state="needs-review-translation">略過</target>
+        <note>Button that dismisses the Aspire update notification without following the upgrade link.</note>
       </trans-unit>
       <trans-unit id="VersionCheckTitle">
         <source>Update now</source>
-        <target state="translated">立即更新</target>
-        <note />
+        <target state="needs-review-translation">立即更新</target>
+        <note>Title of the notification that announces a newer version of Aspire, not an update progress indicator.</note>
       </trans-unit>
       <trans-unit id="SetParameterMessage">
         <source>Please provide a value for the parameter. New parameter values may not be used until dependent resources are restarted.</source>
@@ -174,8 +174,8 @@
       </trans-unit>
       <trans-unit id="SetParameterTitle">
         <source>Set parameter</source>
-        <target state="translated">設定參數</target>
-        <note />
+        <target state="needs-review-translation">設定參數</target>
+        <note>Title of the dashboard form for entering or changing one parameter's value. "Set" is an action.</note>
       </trans-unit>
     </body>
   </file>

@@ -231,9 +231,9 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 #### Find hardcoded text
 
-The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. This is separate from the **RESX Translator Notes** CI check, which checks notes on new or changed resource strings.
+The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. Separately, local and CI builds [check translator notes](#translator-notes) for all strings in eligible neutral resource files, including unchanged strings.
 
-Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either check.
+Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either hardcoded-text report.
 
 To fix a finding, add the English string to the relevant `Resources/*Strings.resx` and add a [translator note](#translator-notes). Use the generated resource property in the C# call, or a typed localizer lookup like `@Loc[nameof(ControlsStrings.SaveButton)]` in Razor. For JavaScript, pass localized text from the component, for example through a `data-` attribute, instead of falling back to English. For Fluent dialogs, pass localized labels rather than relying on library defaults. If the text isn't meant to be translated, explain why and use a narrow exclusion instead.
 
@@ -310,14 +310,6 @@ Use a `<comment>` on the English `.resx` entry:
 If a value contains markup or formatting, such as Markdown, Spectre.Console markup, or HTML, say so in the note and identify the syntax that must stay unchanged. Keep commands, flags, fixed URLs, and other text that must not be translated out of the `.resx` value. Leave them out of the message if they aren't needed. Otherwise, pass them from code as numbered placeholders, as `{1}` does in `FollowLogsHint` above, so translators can move them within the sentence.
 
 Every build of a project under `src/` checks translator notes, locally and in CI. A neutral `.resx` string (one with a matching `*.Designer.cs`) under `src/` needs a non-empty `<comment>` that mentions each `{N}` placeholder; otherwise `dotnet build` reports `RESXNOTE001` in the build output and the IDE error list, at the entry. The check verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
-
-Strings that had no usable note when the check was added are exempt through [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt). Each entry is a resource key and a hash of its English value. The file path in each entry is informational, so moving or renaming a `.resx` file keeps its exemptions. A string is exempt whenever its key and exact English value match any entry, in any file. That means:
-
-- A new string, or a changed English value, needs a note unless the new key and value happen to match another entry.
-- Reverting a value to its baselined text, or re-adding a deleted string with its original key and text, makes it exempt again.
-- Note-only edits never fail the check, as long as the note still mentions each placeholder.
-
-Don't add entries; add a note instead. Stale entries are ignored, so you don't need to remove an entry when you add a note to that string, but you can. [#23227](https://github.com/microsoft/aspire/issues/23227) tracks adding notes to the remaining strings and removing the baseline.
 
 For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
 

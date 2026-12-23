@@ -4,48 +4,48 @@
     <body>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
-        <target state="translated">Yerleşik şablonlar</target>
-        <note />
+        <target state="needs-review-translation">Yerleşik şablonlar</target>
+        <note>Group heading in the aspire new interactive template picker for templates shipped by Aspire rather than entries from configured template sources.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescription">
         <source>Channel to use for templates (stable, daily)</source>
-        <target state="translated">Şablonlar için kullanılacak kanal (kararlı, günlük)</target>
-        <note />
+        <target state="needs-review-translation">Şablonlar için kullanılacak kanal (kararlı, günlük)</target>
+        <note>Help for aspire new --channel when the staging channel is unavailable. Keep the accepted channel IDs stable and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescriptionWithStaging">
         <source>Channel to use for templates (stable, staging, daily)</source>
-        <target state="translated">Şablonlar için kullanılacak kanal (kararlı, hazırlama, günlük)</target>
-        <note />
+        <target state="needs-review-translation">Şablonlar için kullanılacak kanal (kararlı, hazırlama, günlük)</target>
+        <note>Help for aspire new --channel when staging is available. Keep the accepted channel IDs stable, staging, and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
-        <target state="translated">Yapılandırılmış kaynaklardaki şablonlar '--source', '--version', '--channel' veya '--language' ile birlikte kullanılamaz.</target>
-        <note />
+        <target state="needs-review-translation">Yapılandırılmış kaynaklardaki şablonlar '--source', '--version', '--channel' veya '--language' ile birlikte kullanılamaz.</target>
+        <note>Error when a selected template comes from a configured template source but feed, channel, version, or language overrides were also supplied. Keep --source, --version, --channel, and --language unchanged as CLI options.</note>
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
         <source>Directly in the selected folder</source>
-        <target state="translated">Doğrudan seçili klasöre</target>
-        <note />
+        <target state="needs-review-translation">Doğrudan seçili klasöre</target>
+        <note>Option in the VS Code project location prompt that places files directly in the chosen folder rather than creating a project-named child directory.</note>
       </trans-unit>
       <trans-unit id="CreateProjectNameSubdirectoryChoice">
         <source>In a subdirectory named '{0}' in the selected folder</source>
-        <target state="translated">Seçili klasördeki '{0}' adlı bir alt dizine</target>
-        <note />
+        <target state="needs-review-translation">Seçili klasördeki '{0}' adlı bir alt dizine</target>
+        <note>Option in the VS Code project location prompt that creates a child directory. {0} is the project name used verbatim as the new directory name (for example, Shop).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Create a new app from an Aspire starter template</source>
-        <target state="translated">Aspire başlangıç şablonundan yeni bir uygulama oluşturun</target>
-        <note />
+        <target state="needs-review-translation">Aspire başlangıç şablonundan yeni bir uygulama oluşturun</target>
+        <note>Command summary in Aspire CLI help for aspire new, which creates a project from a starter rather than initializing an existing codebase.</note>
       </trans-unit>
       <trans-unit id="EnterTheOutputPath">
         <source>Enter the output path</source>
-        <target state="translated">Çıkış yolunu girin</target>
-        <note />
+        <target state="needs-review-translation">Çıkış yolunu girin</target>
+        <note>Interactive directory picker prompt in aspire new for the destination of generated project files.</note>
       </trans-unit>
       <trans-unit id="EnterTheProjectName">
         <source>Enter the project name</source>
-        <target state="translated">Proje adını girin</target>
-        <note />
+        <target state="needs-review-translation">Proje adını girin</target>
+        <note>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
         <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
@@ -54,63 +54,63 @@
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
-        <target state="translated">Geçersiz proje adı.</target>
-        <note />
+        <target state="needs-review-translation">Geçersiz proje adı.</target>
+        <note>Validation error shown at the aspire new project name prompt when the supplied name is not allowed; it is not a template lookup error.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
-        <target state="translated">AppHost için programlama dili</target>
-        <note />
+        <target state="needs-review-translation">AppHost için programlama dili</target>
+        <note>Help for aspire new --language. This is the programming language for the generated AppHost, not the display language for Aspire.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateCreationFailed">
         <source>Could not create the local template ({0}): {1}</source>
-        <target state="translated">Yerel şablon ({0}) oluşturulamadı: {1}</target>
-        <note />
+        <target state="needs-review-translation">Yerel şablon ({0}) oluşturulamadı: {1}</target>
+        <note>Error when the template engine cannot generate the project from a local template. {0} is the engine status name (for example, InvalidParamValues); {1} is the detail, which may be a parameter name (for example, AspireVersion) and may be empty. Keep status identifiers and parameter names unchanged.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateLoadFailed">
         <source>Could not load the local template: {0}</source>
-        <target state="translated">Yerel şablon yüklenemedi: {0}</target>
-        <note />
+        <target state="needs-review-translation">Yerel şablon yüklenemedi: {0}</target>
+        <note>Error in aspire new when the local template engine or file access cannot load templates. {0} is the diagnostic detail (for example, 'Access to the path is denied.'); it can include multiple messages or line breaks.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateSelectionRequiresInteraction">
         <source>The directory contains multiple templates. Run interactively to select one, or point --template-path at a single template directory.</source>
-        <target state="translated">Dizin birden fazla şablon içeriyor. Şablonlardan birini seçmek için etkileşimli olarak çalıştırın veya --template-path ile tek bir şablon dizinine işaret edin.</target>
-        <note />
+        <target state="needs-review-translation">Dizin birden fazla şablon içeriyor. Şablonlardan birini seçmek için etkileşimli olarak çalıştırın veya --template-path ile tek bir şablon dizinine işaret edin.</target>
+        <note>Error from aspire new when more than one template is found and an interactive choice is unavailable. Keep --template-path unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="NameArgumentDescription">
         <source>The name of the project to create</source>
-        <target state="translated">Oluşturulacak projenin adı</target>
-        <note />
+        <target state="needs-review-translation">Oluşturulacak projenin adı</target>
+        <note>Help for aspire new --name; this becomes the name of the generated project, not the name of the selected template.</note>
       </trans-unit>
       <trans-unit id="NoChannelFoundMatching">
         <source>No channel found matching '{0}'. Valid options are: {1}.</source>
-        <target state="translated">'{0}' eşleşen kanal bulunamadı. Geçerli seçenekler şunlardır: {1}.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' eşleşen kanal bulunamadı. Geçerli seçenekler şunlardır: {1}.</target>
+        <note>Error during template package lookup when a requested channel does not exist. {0} is the requested channel name (for example, preview); {1} is a comma-separated list of valid channel names (for example, stable, daily). Keep channel IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="NoConfiguredTemplateSources">
         <source>No usable template sources are configured. Use 'aspire template source add &lt;name&gt;' with '--path' or '--repository'. Sources are stored globally.</source>
-        <target state="translated">Kullanılabilir şablon kaynağı yapılandırılmamış. 'aspire template source add &lt;name&gt;' komutunu '--path' veya '--repository' ile kullanın. Kaynaklar genel olarak depolanır.</target>
-        <note />
+        <target state="needs-review-translation">Kullanılabilir şablon kaynağı yapılandırılmamış. 'aspire template source add &lt;name&gt;' komutunu '--path' veya '--repository' ile kullanın. Kaynaklar genel olarak depolanır.</target>
+        <note>Informational message when template search has no configured sources to query. Keep 'aspire template source add &lt;name&gt;', --path, and --repository unchanged as CLI syntax, including the argument angle brackets.</note>
       </trans-unit>
       <trans-unit id="NoLocalTemplatesFound">
         <source>No .NET templates were found in '{0}'. Expected a .template.config/template.json file in the directory or one of its subdirectories.</source>
-        <target state="translated">'{0}' içinde .NET şablonu bulunamadı. Dizinde veya alt dizinlerinin birinde .template.config/template.json dosyası bekleniyor.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' içinde .NET şablonu bulunamadı. Dizinde veya alt dizinlerinin birinde .template.config/template.json dosyası bekleniyor.</target>
+        <note>Error when template discovery finds no .NET templates in the directory being searched. {0} is the directory path (for example, C:\Work\Templates). Keep the exact relative file path .template.config/template.json and the technology name .NET unchanged.</note>
       </trans-unit>
       <trans-unit id="NoMatchingLocalTemplatePackage">
         <source>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</source>
-        <target state="translated">Eşleşen yerel yok AspireAspire. Aspire CLI sürüm '{0}' için ProjectTemplates paketi bulundu. localhive.sh (macOS/Linux) veya localhive.ps1 (Windows) ile eşleşen paketler oluşturun ve hazırlayın, ASPIRE_CLI_PACKAGES paketi içeren bir dizine ayarlayın veya --channel, --source veya --version ile akış destekli şablonları açıkça seçin.</target>
-        <note />
+        <target state="needs-review-translation">Eşleşen yerel yok AspireAspire. Aspire CLI sürüm '{0}' için ProjectTemplates paketi bulundu. localhive.sh (macOS/Linux) veya localhive.ps1 (Windows) ile eşleşen paketler oluşturun ve hazırlayın, ASPIRE_CLI_PACKAGES paketi içeren bir dizine ayarlayın veya --channel, --source veya --version ile akış destekli şablonları açıkça seçin.</target>
+        <note>Error when a locally built Aspire CLI cannot find its own version of the template package. {0} is the CLI's SDK version (for example, 13.4.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</note>
       </trans-unit>
       <trans-unit id="NoPackageChannelsAvailable">
         <source>No package channels are available.</source>
-        <target state="translated">Kullanılabilir paket kanalı yok.</target>
-        <note />
+        <target state="needs-review-translation">Kullanılabilir paket kanalı yok.</target>
+        <note>Error when aspire new cannot find any configured package feed channels from which to select an Aspire template package.</note>
       </trans-unit>
       <trans-unit id="NoTemplateVersionsFoundInChannel">
         <source>No template versions found in channel '{0}'.</source>
-        <target state="translated">'{0}' kanalında şablon sürümü bulunamadı.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' kanalında şablon sürümü bulunamadı.</target>
+        <note>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
@@ -119,133 +119,133 @@
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
-        <target state="translated">Projenin çıkış yolu</target>
-        <note />
+        <target state="needs-review-translation">Projenin çıkış yolu</target>
+        <note>Help for aspire new --output, the destination directory for the new project's files.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyNonInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</source>
-        <target state="translated">Çıkış dizini '{0}' zaten var ve boş değil. Farklı bir konumla --output belirtin.</target>
-        <note />
+        <target state="needs-review-translation">Çıkış dizini '{0}' zaten var ve boş değil. Farklı bir konumla --output belirtin.</target>
+        <note>Error when the output path is supplied without a prompt and resolves to an existing nonempty directory. {0} is the full destination path (for example, C:\Work\Shop). Keep --output unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify a different location.</source>
-        <target state="translated">Çıkış dizini '{0}' zaten var ve boş değil. Farklı bir konum belirtin.</target>
-        <note />
+        <target state="needs-review-translation">Çıkış dizini '{0}' zaten var ve boş değil. Farklı bir konum belirtin.</target>
+        <note>Validation error while the user is choosing the output directory interactively. {0} is the full path of the nonempty directory (for example, C:\Work\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OutputPathContainsInvalidCharacters">
         <source>The output path '{0}' contains invalid characters.</source>
-        <target state="translated">'{0}' çıkış yolu geçersiz karakterler içeriyor.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' çıkış yolu geçersiz karakterler içeriyor.</target>
+        <note>Error while validating the output path in aspire new. {0} is the original path before resolution (for example, Shop|Demo on Windows); keep the input unchanged.</note>
       </trans-unit>
       <trans-unit id="ResolvingTemplateVersion">
         <source>Resolving template version...</source>
-        <target state="translated">Şablon sürümü çözümleniyor...</target>
-        <note />
+        <target state="needs-review-translation">Şablon sürümü çözümleniyor...</target>
+        <note>Progress label while aspire new looks up template package channels and versions before generating project files.</note>
       </trans-unit>
       <trans-unit id="SelectAProjectTemplate">
         <source>Select a template:</source>
-        <target state="translated">Bir şablon seçin:</target>
-        <note />
+        <target state="needs-review-translation">Bir şablon seçin:</target>
+        <note>Interactive menu title in aspire new for choosing a specific project template. It can introduce a combined list of built-in and configured-source templates.</note>
       </trans-unit>
       <trans-unit id="SelectATemplateVersion">
         <source>Select a template version:</source>
-        <target state="translated">Bir şablon sürümü seçin:</target>
-        <note />
+        <target state="needs-review-translation">Bir şablon sürümü seçin:</target>
+        <note>Interactive menu prompt in aspire new for selecting the version of the template package, including menus opened for a specific package channel.</note>
       </trans-unit>
       <trans-unit id="SelectProjectCreationLocation">
         <source>Where do you want the project to be created?</source>
-        <target state="translated">Projenin nerede oluşturulmasını istiyorsunuz?</target>
-        <note />
+        <target state="needs-review-translation">Projenin nerede oluşturulmasını istiyorsunuz?</target>
+        <note>VS Code Aspire new choice prompt asking whether to use the selected folder itself or create a subdirectory named after the project.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the project templates</source>
-        <target state="translated">Proje şablonları için kullanılacak NuGet kaynağı</target>
-        <note />
+        <target state="needs-review-translation">Proje şablonları için kullanılacak NuGet kaynağı</target>
+        <note>Help for aspire new --source, the NuGet feed or local package directory used to resolve template packages. Keep NuGet unchanged as a product name.</note>
       </trans-unit>
       <trans-unit id="SourceDirectoryNotFound">
         <source>The local NuGet source directory '{0}' does not exist.</source>
-        <target state="translated">Yerel NuGet kaynak dizini '{0}' mevcut değil.</target>
-        <note />
+        <target state="needs-review-translation">Yerel NuGet kaynak dizini '{0}' mevcut değil.</target>
+        <note>Error when the local path given as the NuGet template source does not exist. {0} is the resolved source directory (for example, C:\Work\packages); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsCannotBePersisted">
         <source>The --source URL includes credentials, a query string, or a fragment and cannot be written to the project's NuGet.config. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="translated">--source URL'si kimlik bilgileri, sorgu dizesi veya parça içerdiği için projenin NuGet.config dosyasına yazılamıyor. NuGet kimlik bilgisi sağlayıcıları veya kullanıcı düzeyinde NuGet yapılandırması kullanarak kimlik bilgilerini yapılandırın, ardından gizli bilgileri içermeyen besleme URL’sini aktarın.</target>
-        <note />
+        <target state="needs-review-translation">--source URL'si kimlik bilgileri, sorgu dizesi veya parça içerdiği için projenin NuGet.config dosyasına yazılamıyor. NuGet kimlik bilgisi sağlayıcıları veya kullanıcı düzeyinde NuGet yapılandırması kullanarak kimlik bilgilerini yapılandırın, ardından gizli bilgileri içermeyen besleme URL’sini aktarın.</target>
+        <note>Error before aspire new writes template feed settings into the generated project. Keep the literal option --source, filename NuGet.config, and the product name NuGet unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateCommandDescription">
         <source>Manage project templates.</source>
-        <target state="translated">Proje şablonlarını yönetin.</target>
-        <note />
+        <target state="needs-review-translation">Proje şablonlarını yönetin.</target>
+        <note>Help summary for the aspire template command group, which manages project templates rather than creating a project.</note>
       </trans-unit>
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
-        <target state="translated">'{0}' şablon dizini yok.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' şablon dizini yok.</target>
+        <note>Error when template discovery cannot find the directory to scan. {0} is the resolved directory path (for example, C:\Work\Templates\web); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">
         <source>--template-path and --template-repository require non-empty values and cannot be combined with a template subcommand, --source, --version, --channel, or --language.</source>
-        <target state="translated">--template-path ile --template-repository boş olmayan değerler gerektirir ve bir şablon alt komutuyla, --source, --version, --channel veya --language seçenekleriyle birlikte kullanılamaz.</target>
-        <note />
+        <target state="needs-review-translation">--template-path ile --template-repository boş olmayan değerler gerektirir ve bir şablon alt komutuyla, --source, --version, --channel veya --language seçenekleriyle birlikte kullanılamaz.</target>
+        <note>Validation error from aspire new when a local or repository template source is missing a value or is mixed with another way of picking a template. Keep --template-path, --template-repository, --source, --version, --channel, and --language unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathOptionDescription">
         <source>Path to an unpacked .NET template package directory (relative to the repository when --template-repository is specified)</source>
-        <target state="translated">Paketi açılmış .NET şablon paketi dizinine giden yol (--template-repository belirtildiğinde depoya görelidir)</target>
-        <note />
+        <target state="needs-review-translation">Paketi açılmış .NET şablon paketi dizinine giden yol (--template-repository belirtildiğinde depoya görelidir)</target>
+        <note>Help for aspire new --template-path. A template package directory is an unpacked directory, not a package archive. Keep .NET and the option --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitExited">
         <source>Git failed with exit code {0}: {1}</source>
-        <target state="translated">Git {0} çıkış koduyla başarısız oldu: {1}</target>
-        <note />
+        <target state="needs-review-translation">Git {0} çıkış koduyla başarısız oldu: {1}</target>
+        <note>Error when Git returns an exit code during template repository acquisition. {0} is the Git process exit code (for example, 128); {1} is the resulting exception message (for example, 'The Git repository could not be accessed. Check its address, network connectivity, and your access permissions.').</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitFailed">
         <source>Could not access the template repository: {0}</source>
-        <target state="translated">Şablon deposuna erişilemedi: {0}</target>
-        <note />
+        <target state="needs-review-translation">Şablon deposuna erişilemedi: {0}</target>
+        <note>Error for a failed Git template repository access attempt. {0} is the failure detail from Git (for example, 'fatal: repository not found'); leave the supplied diagnostic unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitUnavailable">
         <source>Git could not be started. Install Git and ensure it is on PATH.</source>
-        <target state="translated">Git başlatılamadı. Git'i yükleyin ve PATH üzerinde olduğundan emin olun.</target>
-        <note />
+        <target state="needs-review-translation">Git başlatılamadı. Git'i yükleyin ve PATH üzerinde olduğundan emin olun.</target>
+        <note>Error when aspire new cannot start the tool needed to acquire templates from a repository. Keep Git as the product name and PATH as the environment variable name.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryOptionDescription">
         <source>Clone a Git repository containing templates; --template-path is relative to its root</source>
-        <target state="translated">Şablon içeren bir Git deposunu klonlayın; --template-path, deponun kök dizine görelidir</target>
-        <note />
+        <target state="needs-review-translation">Şablon içeren bir Git deposunu klonlayın; --template-path, deponun kök dizine görelidir</target>
+        <note>Help for aspire new --template-repository, which clones the Git source before discovering templates. Keep Git and the option --template-path unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryPathInvalid">
         <source>Template repository paths must be relative and stay within the repository without traversing symbolic links.</source>
-        <target state="translated">Şablon deposu yolları göreli olmalı ve sembolik bağlantıları aşmadan deponun içinde kalmalıdır.</target>
-        <note />
+        <target state="needs-review-translation">Şablon deposu yolları göreli olmalı ve sembolik bağlantıları aşmadan deponun içinde kalmalıdır.</target>
+        <note>Validation error during template source setup or discovery when a selected subdirectory would escape the Git checkout or traverse a symbolic link. Repository paths here are relative to the checkout root.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefNotFound">
         <source>Could not resolve template repository ref '{0}' to a commit SHA. Specify a branch, tag, or full commit SHA.</source>
-        <target state="translated">'{0}' şablon deposu başvurusu bir commit SHA olarak çözümlenemedi. Bir dal, etiket veya tam commit SHA belirtin.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' şablon deposu başvurusu bir commit SHA olarak çözümlenemedi. Bir dal, etiket veya tam commit SHA belirtin.</target>
+        <note>Error when the template repository revision cannot be resolved. {0} is the requested Git ref (for example, HEAD or release/v2); keep it unchanged, and keep SHA as the Git hash acronym.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefOptionDescription">
         <source>Template repository branch, tag, or full commit SHA (requires --template-repository; defaults to the remote HEAD)</source>
-        <target state="translated">Şablon deposu dalı, etiketi veya tam commit SHA değeri (--template-repository gerektirir; varsayılan değer uzak HEAD'dir)</target>
-        <note />
+        <target state="needs-review-translation">Şablon deposu dalı, etiketi veya tam commit SHA değeri (--template-repository gerektirir; varsayılan değer uzak HEAD'dir)</target>
+        <note>Help for aspire new --template-repository-ref, which selects a Git revision to clone. Keep the option --template-repository, the Git ref HEAD, and the acronym SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefRequiresRepository">
         <source>--template-repository-ref requires --template-repository and a non-empty ref value.</source>
-        <target state="translated">--template-repository-ref için --template-repository ve boş olmayan bir başvuru değeri gerekir.</target>
-        <note />
+        <target state="needs-review-translation">--template-repository-ref için --template-repository ve boş olmayan bir başvuru değeri gerekir.</target>
+        <note>Validation error from aspire new when a repository revision is requested without the repository or with a blank ref. Keep --template-repository-ref and --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAddDescription">
         <source>Add a named template source to global configuration after confirming you trust it.</source>
-        <target state="translated">Güvendiğinizi doğruladıktan sonra adlandırılmış bir şablon kaynağını genel yapılandırmaya ekleyin.</target>
-        <note />
+        <target state="needs-review-translation">Güvendiğinizi doğruladıktan sonra adlandırılmış bir şablon kaynağını genel yapılandırmaya ekleyin.</target>
+        <note>Help summary for aspire template source add; the trust confirmation concerns the template source, before its definition is saved globally.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAdded">
         <source>Template source '{0}' added to global configuration.</source>
-        <target state="translated">'{0}' şablon kaynağı genel yapılandırmaya eklendi.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' şablon kaynağı genel yapılandırmaya eklendi.</target>
+        <note>Success notice after aspire template source add writes the definition. {0} is the added alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAlreadyExists">
         <source>A template source with this name already exists. Remove it before adding a replacement.</source>
-        <target state="translated">Bu ada sahip bir şablon kaynağı zaten var. Yenisini eklemeden önce bunu kaldırın.</target>
-        <note />
+        <target state="needs-review-translation">Bu ada sahip bir şablon kaynağı zaten var. Yenisini eklemeden önce bunu kaldırın.</target>
+        <note>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
         <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
@@ -254,28 +254,28 @@
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
-        <target state="translated">Genel şablon kaynaklarını yönetin.</target>
-        <note />
+        <target state="needs-review-translation">Genel şablon kaynaklarını yönetin.</target>
+        <note>Help summary for aspire template source, which manages where templates are obtained for the current user's global Aspire configuration.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceConfigurationHeader">
         <source>Configuration</source>
-        <target state="translated">Yapılandırma</target>
-        <note />
+        <target state="needs-review-translation">Yapılandırma</target>
+        <note>Column heading in the human-readable aspire template source list table. The cells show stored configuration for each named source, not a file path for the global configuration itself.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceDisplayNameInvalid">
         <source>Expected a display name string without control characters, or null to use the source alias.</source>
-        <target state="translated">Denetim karakterleri içermeyen bir görünen ad dizesi veya kaynak diğer adını kullanmak için null bekleniyordu.</target>
-        <note />
+        <target state="needs-review-translation">Denetim karakterleri içermeyen bir görünen ad dizesi veya kaynak diğer adını kullanmak için null bekleniyordu.</target>
+        <note>Validation error for the display label of a configured template source. The alias is its configuration key, used as the label when the JSON literal null is supplied. Keep null unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceExplanation">
         <source>One or more template sources are configured. A template source lets an organization share Aspire templates to customize your development experience.</source>
-        <target state="translated">Bir veya daha fazla şablon kaynağı yapılandırıldı. Şablon kaynağı, bir kuruluşun geliştirme deneyiminizi özelleştirmek için Aspire şablonları paylaşmasına olanak tanır.</target>
-        <note />
+        <target state="needs-review-translation">Bir veya daha fazla şablon kaynağı yapılandırıldı. Şablon kaynağı, bir kuruluşun geliştirme deneyiminizi özelleştirmek için Aspire şablonları paylaşmasına olanak tanır.</target>
+        <note>Informational notice before Aspire shows the configured sources it will search; a source provides templates, it is not generated project source code.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceInvalidRepository">
         <source>Expected an HTTPS or SSH Git repository URL without passwords, tokens, queries, or fragments. SSH usernames are allowed.</source>
-        <target state="translated">Parola, belirteç, sorgu veya parça içermeyen bir HTTPS veya SSH Git deposu URL'si bekleniyordu. SSH kullanıcı adlarına izin verilir.</target>
-        <note />
+        <target state="needs-review-translation">Parola, belirteç, sorgu veya parça içermeyen bir HTTPS veya SSH Git deposu URL'si bekleniyordu. SSH kullanıcı adlarına izin verilir.</target>
+        <note>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
         <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
@@ -284,113 +284,113 @@
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>
-        <target state="translated">Şablonları keşfetmeden adlandırılmış şablon kaynaklarını listeleyin.</target>
-        <note />
+        <target state="needs-review-translation">Şablonları keşfetmeden adlandırılmış şablon kaynaklarını listeleyin.</target>
+        <note>Help summary for aspire template source list. It lists source definitions without cloning repositories or discovering templates in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListEmpty">
         <source>No template sources are configured. Use 'aspire template source add' to add one.</source>
-        <target state="translated">Şablon kaynağı yapılandırılmamış. Bir kaynak eklemek için 'aspire template source add' kullanın.</target>
-        <note />
+        <target state="needs-review-translation">Şablon kaynağı yapılandırılmamış. Bir kaynak eklemek için 'aspire template source add' kullanın.</target>
+        <note>Informational output from aspire template source list when there are no entries. Keep the suggested command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceMissingLocation">
         <source>Specify an absolute 'path' for a local source or 'repository' for a Git source. 'ref' requires 'repository'.</source>
-        <target state="translated">Yerel kaynak için mutlak bir 'path', Git kaynağı için ise bir 'repository' belirtin. 'ref' için 'repository' belirtilmelidir.</target>
-        <note />
+        <target state="needs-review-translation">Yerel kaynak için mutlak bir 'path', Git kaynağı için ise bir 'repository' belirtin. 'ref' için 'repository' belirtilmelidir.</target>
+        <note>Validation detail when a template source lacks a usable local directory or Git repository address. Keep the JSON property names 'path', 'repository', and 'ref', and the product name Git unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameDescription">
         <source>The name of the template source.</source>
-        <target state="translated">Şablon kaynağının adı.</target>
-        <note />
+        <target state="needs-review-translation">Şablon kaynağının adı.</target>
+        <note>Help for the name argument of aspire template source add and remove; this is the source alias used as a global configuration key.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameRequired">
         <source>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</source>
-        <target state="translated">Şablon kaynak adları 1-64 ASCII harf, rakam, nokta, kısa çizgi veya alt çizgiden oluşmalı ve bir harf ya da rakamla başlamalıdır.</target>
-        <note />
+        <target state="needs-review-translation">Şablon kaynak adları 1-64 ASCII harf, rakam, nokta, kısa çizgi veya alt çizgiden oluşmalı ve bir harf ya da rakamla başlamalıdır.</target>
+        <note>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNotFound">
         <source>Template source '{0}' was not found in global configuration.</source>
-        <target state="translated">Şablon kaynağı '{0}' genel yapılandırmada bulunamadı.</target>
-        <note />
+        <target state="needs-review-translation">Şablon kaynağı '{0}' genel yapılandırmada bulunamadı.</target>
+        <note>Error from aspire template source remove when the alias is absent. {0} is the requested alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcePathDescription">
         <source>An absolute local template directory, or a repository-relative directory when --repository is specified.</source>
-        <target state="translated">Mutlak bir yerel şablon dizini veya '--repository' belirtildiğinde depoya göre belirtilen bir dizin.</target>
-        <note />
+        <target state="needs-review-translation">Mutlak bir yerel şablon dizini veya '--repository' belirtildiğinde depoya göre belirtilen bir dizin.</target>
+        <note>Help for --path on aspire template source add. An absolute path names a local source; a relative path is interpreted inside the Git checkout. Keep --repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceReadFailed">
         <source>Could not read global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="translated">Genel şablon kaynakları okunamadı. Yapılandırma dosyasının JSON biçimini ve dosya izinlerini denetleyin.</target>
-        <note />
+        <target state="needs-review-translation">Genel şablon kaynakları okunamadı. Yapılandırma dosyasının JSON biçimini ve dosya izinlerini denetleyin.</target>
+        <note>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRefDescription">
         <source>A Git branch, tag, or full commit SHA (requires --repository; defaults to HEAD).</source>
-        <target state="translated">Bir Git dalı, etiketi veya tam commit SHA (--repository gerektirir ve varsayılan değer HEAD'dir).</target>
-        <note />
+        <target state="needs-review-translation">Bir Git dalı, etiketi veya tam commit SHA (--repository gerektirir ve varsayılan değer HEAD'dir).</target>
+        <note>Help for --ref on aspire template source add, which selects the Git revision to check out. Keep --repository, HEAD, Git, and SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoveDescription">
         <source>Remove a named template source from global configuration.</source>
-        <target state="translated">Genel yapılandırmadan adlandırılmış bir şablon kaynağını kaldırın.</target>
-        <note />
+        <target state="needs-review-translation">Genel yapılandırmadan adlandırılmış bir şablon kaynağını kaldırın.</target>
+        <note>Help summary for aspire template source remove. It deletes the source entry from global configuration, not the repository or its files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoved">
         <source>Template source '{0}' removed from global configuration.</source>
-        <target state="translated">'{0}' şablon kaynağı genel yapılandırmadan kaldırıldı.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' şablon kaynağı genel yapılandırmadan kaldırıldı.</target>
+        <note>Success notice after aspire template source remove deletes the definition. {0} is the removed alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRepositoryDescription">
         <source>An HTTPS or SSH Git repository URL containing templates.</source>
-        <target state="translated">Şablonları içeren bir HTTPS veya SSH Git deposu URL'si.</target>
-        <note />
+        <target state="needs-review-translation">Şablonları içeren bir HTTPS veya SSH Git deposu URL'si.</target>
+        <note>Help for --repository on aspire template source add. It expects a Git repository address, not a directory; preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSearchFailed">
         <source>Could not search template source '{0}': {1}</source>
-        <target state="translated">'{0}' şablon kaynağı aranamadı: {1}</target>
-        <note />
+        <target state="needs-review-translation">'{0}' şablon kaynağı aranamadı: {1}</target>
+        <note>Warning when one template source cannot be searched and the CLI continues with the remaining sources. {0} is the configured source alias (for example, team); {1} is the failure reason (for example, 'The Git repository could not be accessed.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSettingInvalid">
         <source>Invalid template setting '{0}': {1}</source>
-        <target state="translated">'{0}' şablon ayarı geçersiz: {1}</target>
-        <note />
+        <target state="needs-review-translation">'{0}' şablon ayarı geçersiz: {1}</target>
+        <note>Error wrapping a template source configuration problem. {0} is the dotted setting key (for example, templateSources.team.displayName; keep it unchanged); {1} is the validation reason (for example, 'Expected a display name string without control characters, or null to use the source alias.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceStringRequired">
         <source>Expected a nonempty string without control characters.</source>
-        <target state="translated">Denetim karakterleri içermeyen ve boş olmayan bir dize bekleniyordu.</target>
-        <note />
+        <target state="needs-review-translation">Denetim karakterleri içermeyen ve boş olmayan bir dize bekleniyordu.</target>
+        <note>Validation detail when a template source setting requires text but the input is missing, empty, not text, or contains control characters. The setting name is shown separately.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceTrustPrompt">
         <source>Do you trust template source '{0}' ({1})?</source>
-        <target state="translated">'{0}' ({1}) şablon kaynağına güveniyor musunuz?</target>
-        <note />
+        <target state="needs-review-translation">'{0}' ({1}) şablon kaynağına güveniyor musunuz?</target>
+        <note>Yes/no confirmation before saving a template source globally. {0} is the source alias (for example, team); {1} is a local directory (for example, C:\Work\Templates) or a Git repository URL (for example, https://example.com/team/templates.git). Keep both values unchanged; the CLI escapes terminal markup in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceUnknownField">
         <source>Unknown source field. Use 'path', 'repository', 'ref', or 'displayName'.</source>
-        <target state="translated">Bilinmeyen kaynak alanı. 'path', 'repository', 'ref' veya 'displayName' kullanın.</target>
-        <note />
+        <target state="needs-review-translation">Bilinmeyen kaynak alanı. 'path', 'repository', 'ref' veya 'displayName' kullanın.</target>
+        <note>Validation error when editing a template source property that the configuration does not recognize. Keep the exact case and spelling of the property names 'path', 'repository', 'ref', and 'displayName'.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceWriteFailed">
         <source>Could not update global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="translated">Genel şablon kaynakları güncelleştirilemedi. Yapılandırma dosyasının JSON biçimini ve dosya izinlerini denetleyin.</target>
-        <note />
+        <target state="needs-review-translation">Genel şablon kaynakları güncelleştirilemedi. Yapılandırma dosyasının JSON biçimini ve dosya izinlerini denetleyin.</target>
+        <note>Error from aspire template source add or remove when global configuration cannot be written. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceYesOptionDescription">
         <source>Trust the template source and skip confirmation.</source>
-        <target state="translated">Şablon kaynağına güvenin ve onay istemini atlayın.</target>
-        <note />
+        <target state="needs-review-translation">Şablon kaynağına güvenin ve onay istemini atlayın.</target>
+        <note>Help for --yes on aspire template source add. It confirms trust without presenting the interactive prompt; it does not skip source validation.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcesMustBeObject">
         <source>The global 'templateSources' setting must be an object containing named template sources.</source>
-        <target state="translated">Genel 'templateSources' ayarı, adlandırılmış şablon kaynaklarını içeren bir nesne olmalıdır.</target>
-        <note />
+        <target state="needs-review-translation">Genel 'templateSources' ayarı, adlandırılmış şablon kaynaklarını içeren bir nesne olmalıdır.</target>
+        <note>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</note>
       </trans-unit>
       <trans-unit id="UsePrereleaseTemplates">
         <source>(use pre-release templates)</source>
-        <target state="translated">(ön sürüm şablonlarını kullanın)</target>
-        <note />
+        <target state="needs-review-translation">(ön sürüm şablonlarını kullanın)</target>
+        <note>Former action in the aspire new template version menu. This parenthesized choice opened a submenu of pre-release template package versions, not a project setting.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the project templates to use</source>
-        <target state="translated">Kullanılacak proje şablonlarının sürümü</target>
-        <note />
+        <target state="needs-review-translation">Kullanılacak proje şablonlarının sürümü</target>
+        <note>Help for aspire new --version; it selects the template package version, not the generated project's own version.</note>
       </trans-unit>
     </body>
   </file>

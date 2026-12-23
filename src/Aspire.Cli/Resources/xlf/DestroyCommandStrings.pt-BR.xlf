@@ -4,38 +4,38 @@
     <body>
       <trans-unit id="Description">
         <source>Destroy a previously deployed AppHost environment</source>
-        <target state="translated">Destruir um ambiente AppHost implantado anteriormente</target>
-        <note />
+        <target state="needs-review-translation">Destruir um ambiente AppHost implantado anteriormente</target>
+        <note>Description of aspire destroy in CLI help. It removes deployed resources from an environment, not the local AppHost project.</note>
       </trans-unit>
       <trans-unit id="DestroyCanceled">
         <source>The destroy operation was canceled.</source>
-        <target state="translated">A operação de destruição foi cancelada.</target>
-        <note />
+        <target state="needs-review-translation">A operação de destruição foi cancelada.</target>
+        <note>CLI cancellation message when removal of the deployed environment is interrupted.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresYes">
         <source>The destroy command requires --yes when the --non-interactive option is specified.</source>
-        <target state="translated">O comando destroy requer --yes quando a opção --non-interactive é especificada.</target>
-        <note />
+        <target state="needs-review-translation">O comando destroy requer --yes quando a opção --non-interactive é especificada.</target>
+        <note>CLI validation error for unattended destroy without explicit confirmation. Keep the destroy command name and the --yes and --non-interactive flags unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>Destroy completed</source>
-        <target state="translated">Destruição concluída</target>
-        <note />
+        <target state="needs-review-translation">Destruição concluída</target>
+        <note>Completion status prefix for the aspire destroy pipeline. It reports an outcome, not a prompt to take action.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>Destroy failed</source>
-        <target state="translated">Falha ao destruir</target>
-        <note />
+        <target state="needs-review-translation">Falha ao destruir</target>
+        <note>Failure status prefix for the aspire destroy pipeline. It reports an outcome, not a command.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The output path containing the deployment artifacts to destroy</source>
-        <target state="translated">O caminho de saída que contém os artefatos de implantação a serem destruídos</target>
-        <note />
+        <target state="needs-review-translation">O caminho de saída que contém os artefatos de implantação a serem destruídos</target>
+        <note>Help for aspire destroy --output-path. The directory is where the artifacts from the earlier deployment can be found, not a destination for new artifacts.</note>
       </trans-unit>
       <trans-unit id="YesOptionDescription">
         <source>Do not prompt for confirmation before destroying resources</source>
-        <target state="translated">Não solicite confirmação antes de destruir recursos</target>
-        <note />
+        <target state="needs-review-translation">Não solicite confirmação antes de destruir recursos</target>
+        <note>Help for aspire destroy --yes. The flag confirms resource removal in advance so no confirmation prompt is shown.</note>
       </trans-unit>
     </body>
   </file>

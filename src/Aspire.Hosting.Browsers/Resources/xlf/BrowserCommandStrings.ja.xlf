@@ -4,13 +4,13 @@
     <body>
       <trans-unit id="CaptureScreenshotDescription">
         <source>Capture a screenshot from the active tracked browser session and save it as a PNG artifact.</source>
-        <target state="translated">アクティブな追跡対象ブラウザー セッションからスクリーンショットをキャプチャし、PNG アーティファクトとして保存します。</target>
-        <note />
+        <target state="needs-review-translation">アクティブな追跡対象ブラウザー セッションからスクリーンショットをキャプチャし、PNG アーティファクトとして保存します。</target>
+        <note>Tooltip for the dashboard resource command that saves an image of the tracked browser. Keep the image format name PNG unchanged.</note>
       </trans-unit>
       <trans-unit id="CaptureScreenshotName">
         <source>Capture screenshot</source>
-        <target state="translated">スクリーンショットのキャプチャ</target>
-        <note />
+        <target state="needs-review-translation">スクリーンショットのキャプチャ</target>
+        <note>Dashboard command label that takes and saves a screenshot of the tracked browser session; translate as an action.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserApplied">
         <source>Applied tracked browser settings for {0}.</source>
@@ -19,73 +19,73 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserDescription">
         <source>Choose an installed Chromium-based browser or enter an executable path.</source>
-        <target state="translated">インストールされている Chromium ベースのブラウザーを選択するか、実行可能ファイルのパスを入力します。</target>
-        <note />
+        <target state="needs-review-translation">インストールされている Chromium ベースのブラウザーを選択するか、実行可能ファイルのパスを入力します。</target>
+        <note>Help text below the browser selection field. Keep the Chromium project name unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserLabel">
         <source>Browser</source>
-        <target state="translated">ブラウザー</target>
-        <note />
+        <target state="needs-review-translation">ブラウザー</target>
+        <note>Label of the tracked browser settings field used to select the browser executable.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserRequired">
         <source>Browser is required.</source>
-        <target state="translated">ブラウザーが必要です。</target>
-        <note />
+        <target state="needs-review-translation">ブラウザーが必要です。</target>
+        <note>Validation error below the browser field when the user has not selected or entered a browser.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserChromeOption">
         <source>Google Chrome (chrome)</source>
-        <target state="translated">Google Chrome (chrome)</target>
-        <note />
+        <target state="needs-review-translation">Google Chrome (chrome)</target>
+        <note>Browser picker option for Google Chrome. Keep the product name and executable identifier chrome unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserChromiumOption">
         <source>Chromium (chromium)</source>
-        <target state="translated">Chromium (chromium)</target>
-        <note />
+        <target state="needs-review-translation">Chromium (chromium)</target>
+        <note>Browser picker option for Chromium. Keep the product name and executable identifier chromium unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserDefaultProfileOption">
         <source>Browser default profile</source>
-        <target state="translated">ブラウザーの既定のプロファイル</target>
-        <note />
+        <target state="needs-review-translation">ブラウザーの既定のプロファイル</target>
+        <note>Profile picker option to let the browser choose its default user profile.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserDescription">
         <source>Choose the browser, profile, user data mode, and scope used by tracked browser sessions.</source>
-        <target state="translated">追跡対象のブラウザー セッションで使用されるブラウザー、プロファイル、ユーザー データ モード、スコープを選択します。</target>
-        <note />
+        <target state="needs-review-translation">追跡対象のブラウザー セッションで使用されるブラウザー、プロファイル、ユーザー データ モード、スコープを選択します。</target>
+        <note>Tooltip for the dashboard BrowserLogs resource command that opens the tracked browser settings form.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserEdgeOption">
         <source>Microsoft Edge (msedge)</source>
-        <target state="translated">Microsoft Edge (msedge)</target>
-        <note />
+        <target state="needs-review-translation">Microsoft Edge (msedge)</target>
+        <note>Browser picker option for Microsoft Edge. Keep the product name and executable identifier msedge unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserGlobalScopeOption">
         <source>All BrowserLogs resources</source>
-        <target state="translated">すべての BrowserLogs リソース</target>
-        <note />
+        <target state="needs-review-translation">すべての BrowserLogs リソース</target>
+        <note>Scope option in the tracked browser settings form. Keep the resource type name BrowserLogs unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserGlobalScopeResult">
         <source>all BrowserLogs resources</source>
-        <target state="translated">すべての BrowserLogs リソース</target>
-        <note />
+        <target state="needs-review-translation">すべての BrowserLogs リソース</target>
+        <note>Scope phrase inserted into a sentence such as 'Applied tracked browser settings for all BrowserLogs resources.' Keep the type name BrowserLogs unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserInteractionUnavailable">
         <source>Tracked browser settings cannot be configured because dashboard interactions are not available.</source>
-        <target state="translated">ダッシュボードの操作が利用できないため、追跡対象のブラウザー設定を構成できません。</target>
-        <note />
+        <target state="needs-review-translation">ダッシュボードの操作が利用できないため、追跡対象のブラウザー設定を構成できません。</target>
+        <note>Dashboard resource command failure if the tracked browser settings form cannot be displayed.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserName">
         <source>Configure tracked browser</source>
-        <target state="translated">追跡対象ブラウザーを構成する</target>
-        <note />
+        <target state="needs-review-translation">追跡対象ブラウザーを構成する</target>
+        <note>Dashboard BrowserLogs resource command and settings prompt title. Refers to the browser session that Aspire monitors for logs.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileDescription">
         <source>Choose a Chromium profile from the Aspire-managed browser hive, or enter a profile directory/name.</source>
-        <target state="translated">Aspire で管理されるブラウザー ハイブから Chromium プロファイルを選択するか、プロファイル ディレクトリまたは名前を入力します。</target>
-        <note />
+        <target state="needs-review-translation">Aspire で管理されるブラウザー ハイブから Chromium プロファイルを選択するか、プロファイル ディレクトリまたは名前を入力します。</target>
+        <note>Help text under the profile field. A browser hive is the browser data storage managed by Aspire. Keep the Chromium and Aspire product names unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileLabel">
         <source>Profile</source>
-        <target state="translated">プロファイル</target>
-        <note />
+        <target state="needs-review-translation">プロファイル</target>
+        <note>Tracked browser form label for choosing a Chromium user profile, not an Aspire launch profile.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileOptionWithDisplayName">
         <source>{0} ({1})</source>
@@ -94,13 +94,13 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileRequiresShared">
         <source>Profiles can only be selected when user data mode is Shared.</source>
-        <target state="translated">プロファイルは、ユーザー データ モードが共有の場合にのみ選択できます。</target>
-        <note />
+        <target state="needs-review-translation">プロファイルは、ユーザー データ モードが共有の場合にのみ選択できます。</target>
+        <note>Validation error below the profile field when the chosen data mode does not support selecting a browser profile. Shared is a mode identifier; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserPromptMessage">
         <source>Choose tracked browser settings. Resource-specific settings override global BrowserLogs settings.</source>
-        <target state="translated">追跡対象のブラウザー設定を選択します。リソース固有の設定は、グローバルな BrowserLogs 設定より優先されます。</target>
-        <note />
+        <target state="needs-review-translation">追跡対象のブラウザー設定を選択します。リソース固有の設定は、グローバルな BrowserLogs 設定より優先されます。</target>
+        <note>Instructions in the tracked browser settings form. Keep BrowserLogs, the resource type name, unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserResourceScopeOption">
         <source>This resource only ({0})</source>
@@ -109,8 +109,8 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveButton">
         <source>Apply</source>
-        <target state="translated">適用</target>
-        <note />
+        <target state="needs-review-translation">適用</target>
+        <note>Submit button that applies the tracked browser settings to the selected scope.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveFailed">
         <source>Tracked browser settings could not be saved to user secrets for key '{0}'.</source>
@@ -124,13 +124,13 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured">
         <source>User secrets are not configured for this AppHost, so settings can only apply to this running AppHost.</source>
-        <target state="translated">この AppHost にはユーザー シークレットが構成されていないため、設定は実行中のこの AppHost にのみ適用できます。</target>
-        <note />
+        <target state="needs-review-translation">この AppHost にはユーザー シークレットが構成されていないため、設定は実行中のこの AppHost にのみ適用できます。</target>
+        <note>Help for the disabled save checkbox in the tracked browser form; settings can still be applied to the current AppHost run.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsLabel">
         <source>Save to AppHost user secrets</source>
-        <target state="translated">AppHost ユーザー シークレットに保存します</target>
-        <note />
+        <target state="needs-review-translation">AppHost ユーザー シークレットに保存します</target>
+        <note>Checkbox in the tracked browser form to persist the settings in the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaved">
         <source>Saved tracked browser settings for {0}.</source>
@@ -139,33 +139,33 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserScopeLabel">
         <source>Scope</source>
-        <target state="translated">スコープ</target>
-        <note />
+        <target state="needs-review-translation">スコープ</target>
+        <note>Label for the tracked browser form field that controls whether settings apply to one resource or all BrowserLogs resources.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserDataModeLabel">
         <source>User data mode</source>
-        <target state="translated">ユーザー データ モード</target>
-        <note />
+        <target state="needs-review-translation">ユーザー データ モード</target>
+        <note>Tracked browser form label for choosing whether the browser's data directory is shared or isolated.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserDataModeRequired">
         <source>User data mode must be Shared or Isolated.</source>
-        <target state="translated">ユーザー データ モードは Shared または Isolated である必要があります。</target>
-        <note />
+        <target state="needs-review-translation">ユーザー データ モードは Shared または Isolated である必要があります。</target>
+        <note>Tracked browser form validation error for an invalid data directory mode. Shared and Isolated are mode identifiers; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserSecretsUnavailable">
         <source>Tracked browser settings cannot be saved because the AppHost does not have user secrets configured.</source>
-        <target state="translated">AppHost にユーザー シークレットが構成されていないため、追跡対象のブラウザー設定を保存できません。</target>
-        <note />
+        <target state="needs-review-translation">AppHost にユーザー シークレットが構成されていないため、追跡対象のブラウザー設定を保存できません。</target>
+        <note>Validation error on the tracked browser form when the user requests saving but the AppHost has no .NET user secrets store configured.</note>
       </trans-unit>
       <trans-unit id="OpenTrackedBrowserDescription">
         <source>Open the app in a tracked browser session and stream browser logs to this resource.</source>
-        <target state="translated">追跡対象のブラウザー セッションでアプリを開き、このリソースにブラウザー ログをストリーミングしてください。</target>
-        <note />
+        <target state="needs-review-translation">追跡対象のブラウザー セッションでアプリを開き、このリソースにブラウザー ログをストリーミングしてください。</target>
+        <note>Tooltip for the dashboard BrowserLogs resource command that opens the app in a browser monitored by Aspire.</note>
       </trans-unit>
       <trans-unit id="OpenTrackedBrowserName">
         <source>Open tracked browser</source>
-        <target state="translated">追跡対象ブラウザーを開く</target>
-        <note />
+        <target state="needs-review-translation">追跡対象ブラウザーを開く</target>
+        <note>Dashboard resource command label. Opens the app in a browser session that sends logs to Aspire; translate as an action.</note>
       </trans-unit>
     </body>
   </file>

@@ -4,13 +4,13 @@
     <body>
       <trans-unit id="CaptureScreenshotDescription">
         <source>Capture a screenshot from the active tracked browser session and save it as a PNG artifact.</source>
-        <target state="translated">從使用中追蹤的瀏覽器工作階段擷取螢幕擷取畫面，並將它儲存為 PNG 成品。</target>
-        <note />
+        <target state="needs-review-translation">從使用中追蹤的瀏覽器工作階段擷取螢幕擷取畫面，並將它儲存為 PNG 成品。</target>
+        <note>Tooltip for the dashboard resource command that saves an image of the tracked browser. Keep the image format name PNG unchanged.</note>
       </trans-unit>
       <trans-unit id="CaptureScreenshotName">
         <source>Capture screenshot</source>
-        <target state="translated">擷取螢幕擷取畫面</target>
-        <note />
+        <target state="needs-review-translation">擷取螢幕擷取畫面</target>
+        <note>Dashboard command label that takes and saves a screenshot of the tracked browser session; translate as an action.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserApplied">
         <source>Applied tracked browser settings for {0}.</source>
@@ -19,73 +19,73 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserDescription">
         <source>Choose an installed Chromium-based browser or enter an executable path.</source>
-        <target state="translated">選擇已安裝的 Chromium 型瀏覽器或輸入可執行檔路徑。</target>
-        <note />
+        <target state="needs-review-translation">選擇已安裝的 Chromium 型瀏覽器或輸入可執行檔路徑。</target>
+        <note>Help text below the browser selection field. Keep the Chromium project name unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserLabel">
         <source>Browser</source>
-        <target state="translated">瀏覽器</target>
-        <note />
+        <target state="needs-review-translation">瀏覽器</target>
+        <note>Label of the tracked browser settings field used to select the browser executable.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserRequired">
         <source>Browser is required.</source>
-        <target state="translated">需要瀏覽器。</target>
-        <note />
+        <target state="needs-review-translation">需要瀏覽器。</target>
+        <note>Validation error below the browser field when the user has not selected or entered a browser.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserChromeOption">
         <source>Google Chrome (chrome)</source>
-        <target state="translated">Google Chrome (chrome)</target>
-        <note />
+        <target state="needs-review-translation">Google Chrome (chrome)</target>
+        <note>Browser picker option for Google Chrome. Keep the product name and executable identifier chrome unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserChromiumOption">
         <source>Chromium (chromium)</source>
-        <target state="translated">Chromium (chromium)</target>
-        <note />
+        <target state="needs-review-translation">Chromium (chromium)</target>
+        <note>Browser picker option for Chromium. Keep the product name and executable identifier chromium unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserDefaultProfileOption">
         <source>Browser default profile</source>
-        <target state="translated">瀏覽器預設設定檔</target>
-        <note />
+        <target state="needs-review-translation">瀏覽器預設設定檔</target>
+        <note>Profile picker option to let the browser choose its default user profile.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserDescription">
         <source>Choose the browser, profile, user data mode, and scope used by tracked browser sessions.</source>
-        <target state="translated">選擇追蹤的瀏覽器工作階段所使用的瀏覽器、設定檔、使用者資料模式和範圍。</target>
-        <note />
+        <target state="needs-review-translation">選擇追蹤的瀏覽器工作階段所使用的瀏覽器、設定檔、使用者資料模式和範圍。</target>
+        <note>Tooltip for the dashboard BrowserLogs resource command that opens the tracked browser settings form.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserEdgeOption">
         <source>Microsoft Edge (msedge)</source>
-        <target state="translated">Microsoft Edge (msedge)</target>
-        <note />
+        <target state="needs-review-translation">Microsoft Edge (msedge)</target>
+        <note>Browser picker option for Microsoft Edge. Keep the product name and executable identifier msedge unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserGlobalScopeOption">
         <source>All BrowserLogs resources</source>
-        <target state="translated">所有 BrowserLogs 資源</target>
-        <note />
+        <target state="needs-review-translation">所有 BrowserLogs 資源</target>
+        <note>Scope option in the tracked browser settings form. Keep the resource type name BrowserLogs unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserGlobalScopeResult">
         <source>all BrowserLogs resources</source>
-        <target state="translated">所有 BrowserLogs 資源</target>
-        <note />
+        <target state="needs-review-translation">所有 BrowserLogs 資源</target>
+        <note>Scope phrase inserted into a sentence such as 'Applied tracked browser settings for all BrowserLogs resources.' Keep the type name BrowserLogs unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserInteractionUnavailable">
         <source>Tracked browser settings cannot be configured because dashboard interactions are not available.</source>
-        <target state="translated">無法設定追蹤的瀏覽器設定，因為無法使用儀表板互動。</target>
-        <note />
+        <target state="needs-review-translation">無法設定追蹤的瀏覽器設定，因為無法使用儀表板互動。</target>
+        <note>Dashboard resource command failure if the tracked browser settings form cannot be displayed.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserName">
         <source>Configure tracked browser</source>
-        <target state="translated">設定追蹤的瀏覽器</target>
-        <note />
+        <target state="needs-review-translation">設定追蹤的瀏覽器</target>
+        <note>Dashboard BrowserLogs resource command and settings prompt title. Refers to the browser session that Aspire monitors for logs.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileDescription">
         <source>Choose a Chromium profile from the Aspire-managed browser hive, or enter a profile directory/name.</source>
-        <target state="translated">從 Aspire 管理的瀏覽器登錄區選擇 Chromium 設定檔，或輸入設定檔目錄/名稱。</target>
-        <note />
+        <target state="needs-review-translation">從 Aspire 管理的瀏覽器登錄區選擇 Chromium 設定檔，或輸入設定檔目錄/名稱。</target>
+        <note>Help text under the profile field. A browser hive is the browser data storage managed by Aspire. Keep the Chromium and Aspire product names unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileLabel">
         <source>Profile</source>
-        <target state="translated">設定檔</target>
-        <note />
+        <target state="needs-review-translation">設定檔</target>
+        <note>Tracked browser form label for choosing a Chromium user profile, not an Aspire launch profile.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileOptionWithDisplayName">
         <source>{0} ({1})</source>
@@ -94,13 +94,13 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileRequiresShared">
         <source>Profiles can only be selected when user data mode is Shared.</source>
-        <target state="translated">只有當使用者資料模式為共用時，才能選取設定檔。</target>
-        <note />
+        <target state="needs-review-translation">只有當使用者資料模式為共用時，才能選取設定檔。</target>
+        <note>Validation error below the profile field when the chosen data mode does not support selecting a browser profile. Shared is a mode identifier; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserPromptMessage">
         <source>Choose tracked browser settings. Resource-specific settings override global BrowserLogs settings.</source>
-        <target state="translated">選擇追蹤的瀏覽器設定。資源特有設定會覆寫全域 BrowserLogs 設定。</target>
-        <note />
+        <target state="needs-review-translation">選擇追蹤的瀏覽器設定。資源特有設定會覆寫全域 BrowserLogs 設定。</target>
+        <note>Instructions in the tracked browser settings form. Keep BrowserLogs, the resource type name, unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserResourceScopeOption">
         <source>This resource only ({0})</source>
@@ -109,8 +109,8 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveButton">
         <source>Apply</source>
-        <target state="translated">套用</target>
-        <note />
+        <target state="needs-review-translation">套用</target>
+        <note>Submit button that applies the tracked browser settings to the selected scope.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveFailed">
         <source>Tracked browser settings could not be saved to user secrets for key '{0}'.</source>
@@ -124,13 +124,13 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured">
         <source>User secrets are not configured for this AppHost, so settings can only apply to this running AppHost.</source>
-        <target state="translated">未針對此 AppHost 設定使用者秘密，所以設定只能套用至這個執行中 AppHost。</target>
-        <note />
+        <target state="needs-review-translation">未針對此 AppHost 設定使用者秘密，所以設定只能套用至這個執行中 AppHost。</target>
+        <note>Help for the disabled save checkbox in the tracked browser form; settings can still be applied to the current AppHost run.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsLabel">
         <source>Save to AppHost user secrets</source>
-        <target state="translated">儲存至 AppHost 使用者秘密</target>
-        <note />
+        <target state="needs-review-translation">儲存至 AppHost 使用者秘密</target>
+        <note>Checkbox in the tracked browser form to persist the settings in the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaved">
         <source>Saved tracked browser settings for {0}.</source>
@@ -139,33 +139,33 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserScopeLabel">
         <source>Scope</source>
-        <target state="translated">範圍</target>
-        <note />
+        <target state="needs-review-translation">範圍</target>
+        <note>Label for the tracked browser form field that controls whether settings apply to one resource or all BrowserLogs resources.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserDataModeLabel">
         <source>User data mode</source>
-        <target state="translated">使用者資料模式</target>
-        <note />
+        <target state="needs-review-translation">使用者資料模式</target>
+        <note>Tracked browser form label for choosing whether the browser's data directory is shared or isolated.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserDataModeRequired">
         <source>User data mode must be Shared or Isolated.</source>
-        <target state="translated">使用者資料模式必須是共用或隔離。</target>
-        <note />
+        <target state="needs-review-translation">使用者資料模式必須是共用或隔離。</target>
+        <note>Tracked browser form validation error for an invalid data directory mode. Shared and Isolated are mode identifiers; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserSecretsUnavailable">
         <source>Tracked browser settings cannot be saved because the AppHost does not have user secrets configured.</source>
-        <target state="translated">無法儲存追蹤的瀏覽器設定，因為 AppHost 未設定使用者秘密。</target>
-        <note />
+        <target state="needs-review-translation">無法儲存追蹤的瀏覽器設定，因為 AppHost 未設定使用者秘密。</target>
+        <note>Validation error on the tracked browser form when the user requests saving but the AppHost has no .NET user secrets store configured.</note>
       </trans-unit>
       <trans-unit id="OpenTrackedBrowserDescription">
         <source>Open the app in a tracked browser session and stream browser logs to this resource.</source>
-        <target state="translated">在追蹤的瀏覽器工作階段中開啟應用程式，並將瀏覽器記錄串流至此資源。</target>
-        <note />
+        <target state="needs-review-translation">在追蹤的瀏覽器工作階段中開啟應用程式，並將瀏覽器記錄串流至此資源。</target>
+        <note>Tooltip for the dashboard BrowserLogs resource command that opens the app in a browser monitored by Aspire.</note>
       </trans-unit>
       <trans-unit id="OpenTrackedBrowserName">
         <source>Open tracked browser</source>
-        <target state="translated">開啟追蹤的瀏覽器</target>
-        <note />
+        <target state="needs-review-translation">開啟追蹤的瀏覽器</target>
+        <note>Dashboard resource command label. Opens the app in a browser session that sends logs to Aspire; translate as an action.</note>
       </trans-unit>
     </body>
   </file>

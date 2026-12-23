@@ -977,7 +977,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourcePaneParameterNoConsoleLogs", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Parameters do not produce metrics. Select to view this parameter&apos;s overview..
         /// </summary>

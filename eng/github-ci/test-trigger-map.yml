@@ -197,12 +197,11 @@ path_rules:
     targets: [ALL]
     reason: shared Arcade/build infrastructure can affect build, restore, and test execution across the repo
 
-  # The build-time RESX translator note check is imported by every project from the root
-  # Directory.Build.targets, so its task, targets, and baseline can fail any build.
+  # The build-time RESX translator note check is shared by all projects under src/.
   - paths:
       - eng/ResxTranslatorNotes/**
     targets: [ALL]
-    reason: build-time translator note check runs in every project build
+    reason: build-time translator note check runs in every src project build
 
   # RepoTesting is imported by all tests. Other evaluated shared inputs and imports belong to Layer 1;
   # runtime-only fixtures have narrow rules below, and unknown shared inputs still fall back to ALL.

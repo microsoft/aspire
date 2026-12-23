@@ -119,51 +119,63 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Run an Aspire AppHost interactively for development</value>
+    <comment>Description of `aspire run` in CLI help; the command normally stays in the foreground for development.</comment>
   </data>
   <data name="ForceArgumentDescription" xml:space="preserve">
     <value>Stop any running instance of the AppHost without prompting</value>
+    <comment>Help text for the `aspire run` force switch; it describes stopping an already running instance without an interactive confirmation.</comment>
   </data>
   <data name="ProjectArgumentDescription" xml:space="preserve">
     <value>The path to the Aspire AppHost project file or a directory to search</value>
+    <comment>Help text for selecting the AppHost for `aspire run`; the path can identify the project or a directory in which to discover it.</comment>
   </data>
   <data name="DetachArgumentDescription" xml:space="preserve">
     <value>Run the AppHost in the background and exit after it starts</value>
+    <comment>Help text for the `aspire run --detach` switch. The CLI exits after startup without stopping the background AppHost.</comment>
   </data>
   <data name="JsonArgumentDescription" xml:space="preserve">
     <value>Output format for detached AppHost results</value>
+    <comment>Help text for the detached `aspire run` output-format option. This describes the format of the startup result, not the format of AppHost logs.</comment>
   </data>
   <data name="WatchArgumentDescription" xml:space="preserve">
     <value>Start project resources in watch mode</value>
+    <comment>Help text for enabling watch mode for project resources when starting an AppHost; “watch” refers to monitoring source changes during development.</comment>
   </data>
   <data name="StartDebugSessionArgumentDescription" xml:space="preserve">
     <value>Whether to start a debug session, if running in an Aspire Terminal</value>
+    <comment>Global `--start-debug-session` help. It applies to a run or start requested inside an Aspire terminal in VS Code, not to attaching a debugger to the CLI.</comment>
   </data>
   <data name="IsCompatibleAppHostIsNull" xml:space="preserve">
     <value>IsCompatibleAppHost is null</value>
+    <comment>Internal `aspire run` diagnostic about a missing AppHost compatibility check. Keep the code identifier `IsCompatibleAppHost` and the literal `null` unchanged.</comment>
   </data>
   <data name="StartingAppHost" xml:space="preserve">
     <value>Starting Aspire AppHost...</value>
+    <comment>CLI progress text while starting the Aspire AppHost in the foreground.</comment>
   </data>
   <data name="StartingDashboard" xml:space="preserve">
     <value>Starting dashboard...</value>
+    <comment>CLI progress text while `aspire run` waits for the Aspire Dashboard after connecting to the AppHost.</comment>
   </data>
   <data name="Resource" xml:space="preserve">
     <value>Resource</value>
-    <comment>A column header (noun)</comment>
+    <comment>Noun used as a CLI resource table column header for the resource name, such as `api`.</comment>
   </data>
   <data name="Type" xml:space="preserve">
     <value>Type</value>
-    <comment>The type of the resource, eg Project</comment>
+    <comment>Noun used as a CLI resource table column header for the kind of resource, for example Project.</comment>
   </data>
   <data name="State" xml:space="preserve">
     <value>State</value>
-    <comment>The state of the resource, eg Running</comment>
+    <comment>Noun used as a CLI resource table column header for the current lifecycle state, for example Running.</comment>
   </data>
   <data name="Health" xml:space="preserve">
     <value>The health of the resource, eg Healthy</value>
+    <comment>Text describing the health of a resource in the `aspire run` resource display. Healthy is an example of a health status, not an action.</comment>
   </data>
   <data name="Endpoints" xml:space="preserve">
     <value>Endpoints</value>
+    <comment>Short noun heading above the links to resource endpoints discovered by `aspire run`.</comment>
   </data>
   <data name="PressCtrlCToStopAppHost" xml:space="preserve">
     <value>Press {0} to stop the AppHost and exit.</value>
@@ -171,21 +183,27 @@
   </data>
   <data name="ProjectCouldNotBeRun" xml:space="preserve">
     <value>The project could not be run. See logs at {0}</value>
+    <comment>CLI error for an AppHost project that could not be run. {0} is the location of the logs (for example, `/work/logs/aspire.log`).</comment>
   </data>
   <data name="Dashboard" xml:space="preserve">
     <value>Dashboard</value>
+    <comment>Noun label beside the Dashboard URL in the AppHost startup summary.</comment>
   </data>
   <data name="Logs" xml:space="preserve">
     <value>Logs</value>
+    <comment>Noun label beside the CLI log file link in the AppHost startup summary, not an instruction to log something.</comment>
   </data>
   <data name="ConnectingToAppHost" xml:space="preserve">
     <value>Connecting to AppHost...</value>
+    <comment>CLI progress text while foreground `aspire run` opens a connection to the launched AppHost.</comment>
   </data>
   <data name="DashboardFailedToStart" xml:space="preserve">
     <value>Aspire Dashboard failed to start or is disabled.</value>
+    <comment>Warning in `aspire run` when the Dashboard URL is unavailable because the Dashboard failed to start or is disabled.</comment>
   </data>
   <data name="AppHost" xml:space="preserve">
     <value>AppHost</value>
+    <comment>Noun label for the AppHost project path in the startup summary and the running AppHost column in `aspire ps`.</comment>
   </data>
   <data name="StartingDebugSessionInExtensionWithCommand" xml:space="preserve">
     <value>Detected {0} inside the Aspire extension, starting a debug session in VS Code...</value>
@@ -197,59 +215,75 @@
   </data>
   <data name="AgentConfigurationPrompt" xml:space="preserve">
     <value>Aspire has detected {0} agentic coding environment(s) to configure. Would you like to configure now?</value>
+    <comment>CLI confirmation prompt about configuring detected AI coding environments. {0} is the number of detected environments, for example `2`; the prompt can also appear for a count of one.</comment>
   </data>
   <data name="AgentConfigurationYes" xml:space="preserve">
     <value>Yes</value>
+    <comment>Affirmative response label in the CLI prompt to configure detected AI coding environments now.</comment>
   </data>
   <data name="AgentConfigurationNo" xml:space="preserve">
     <value>No</value>
+    <comment>Negative response label in the CLI prompt asking whether to configure detected AI coding environments.</comment>
   </data>
   <data name="AgentConfigurationMaybeLater" xml:space="preserve">
     <value>Maybe later</value>
+    <comment>Response label for deferring the CLI's agent-environment configuration prompt.</comment>
   </data>
   <data name="AgentConfigurationSelectPrompt" xml:space="preserve">
     <value>Select agent environments to configure:</value>
+    <comment>CLI selection prompt asking which detected AI coding environments to configure.</comment>
   </data>
   <data name="RunningInstanceStopped" xml:space="preserve">
     <value>Running instance stopped successfully.</value>
+    <comment>Success message when the CLI stops the previously running AppHost instance before starting another.</comment>
   </data>
   <data name="StartingAppHostInBackground" xml:space="preserve">
     <value>Starting Aspire AppHost in the background...</value>
+    <comment>CLI progress text while `aspire start` or `aspire run --detach` launches a background AppHost.</comment>
   </data>
   <data name="AppHostStartedSuccessfully" xml:space="preserve">
     <value>AppHost started successfully.</value>
+    <comment>Success message after `aspire start` or `aspire run --detach` confirms the background AppHost is running.</comment>
   </data>
   <data name="FailedToStartAppHost" xml:space="preserve">
     <value>Failed to start the AppHost.</value>
+    <comment>Main CLI error when a background AppHost fails to start. More detailed diagnostics may follow separately.</comment>
   </data>
   <data name="WaitingForAppHostToStart" xml:space="preserve">
     <value>Waiting for AppHost to start...</value>
+    <comment>CLI startup progress text while waiting for the launched AppHost to become ready.</comment>
   </data>
   <data name="AppHostExitedWithCode" xml:space="preserve">
     <value>AppHost process exited with code {0}.</value>
+    <comment>Failure detail when the AppHost child process exits before successful startup. {0} is the numerical process exit code, for example `1`.</comment>
   </data>
   <data name="AppHostFailedToBuild" xml:space="preserve">
     <value>AppHost failed to build.</value>
+    <comment>CLI startup failure detail when building the AppHost fails before the background process is ready.</comment>
   </data>
   <data name="TimeoutWaitingForAppHost" xml:space="preserve">
     <value>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</value>
-    <comment>Do not localize the {1} placeholder. It is an environment variable name.</comment>
+    <comment>Error when waiting for AppHost startup exceeds the configured timeout. {0} is the elapsed timeout in seconds (for example, `120`); the adjacent `s` is the unit abbreviation. {1} is the environment variable `ASPIRE_CLI_START_TIMEOUT`; keep the name unchanged.</comment>
   </data>
   <data name="InvalidAppHostStartupTimeoutEnvironmentVariable" xml:space="preserve">
     <value>The {0} environment variable must be a positive number of seconds.</value>
-    <comment>Do not localize the {0} placeholder. It is an environment variable name.</comment>
+    <comment>CLI error when the configured AppHost startup timeout is invalid. {0} is the literal environment variable name `ASPIRE_CLI_START_TIMEOUT`; keep it unchanged.</comment>
   </data>
   <data name="CheckLogsForDetails" xml:space="preserve">
     <value>Check logs for details: {0}</value>
+    <comment>CLI hint pointing to logs after a startup problem. {0} is the log location (for example, `/work/logs/aspire.log`).</comment>
   </data>
   <data name="RecentAppHostStartupOutput" xml:space="preserve">
     <value>Recent AppHost startup output</value>
+    <comment>Heading before the most recent AppHost output shown after a startup failure. The CLI adds a colon after this text.</comment>
   </data>
   <data name="AppHostConnectionLostWaitingForExit" xml:space="preserve">
     <value>The connection to the child AppHost was lost. Waiting for the AppHost process to exit. Press Ctrl+C to stop waiting.</value>
+    <comment>CLI status when the CLI loses its connection to the child AppHost and is still waiting for that process to exit. Keep the keyboard shortcut `Ctrl+C` unchanged.</comment>
   </data>
   <data name="ProcessId" xml:space="preserve">
     <value>PID</value>
+    <comment>Short noun label beside the AppHost process ID in the startup summary. “PID” is an abbreviation for process ID; use a short equivalent.</comment>
   </data>
   <data name="FormatRequiresDetach" xml:space="preserve">
     <value>The {0} option can only be used together with {1}.</value>
@@ -257,15 +291,19 @@
   </data>
   <data name="IsolatedArgumentDescription" xml:space="preserve">
     <value>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</value>
+    <comment>Help text for isolated AppHost startup. Isolation means randomized ports and a separate copy of the user secrets.</comment>
   </data>
   <data name="CopyingUserSecrets" xml:space="preserve">
     <value>Copying user secrets for isolated mode...</value>
+    <comment>CLI progress notice when copying .NET user secrets into the isolated AppHost's own store.</comment>
   </data>
   <data name="IsolatedModeRunningInstanceWarning" xml:space="preserve">
     <value>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</value>
+    <comment>Warning from `aspire run` in isolated mode when a previous instance in the same directory will be stopped. “Worktree” refers to a separate Git checkout directory.</comment>
   </data>
   <data name="NoBuildArgumentDescription" xml:space="preserve">
     <value>Do not build or restore the project before running</value>
+    <comment>Help text for `--no-build` on `aspire run` and `aspire start`; it skips pre-start build and restore.</comment>
   </data>
   <data name="NoBuildNotSupportedInExtensionTerminal" xml:space="preserve">
     <value>The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</value>

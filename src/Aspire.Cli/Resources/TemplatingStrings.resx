@@ -119,187 +119,235 @@
   </resheader>
   <data name="AtLeastOneTemplateFactoryMustBeProvided" xml:space="preserve">
     <value>At least one template factory must be provided.</value>
+    <comment>CLI template-provider initialization error when no factories are registered to supply choices for project scaffolding.</comment>
   </data>
   <data name="AspireStarter_Description" xml:space="preserve">
     <value>Starter App (ASP.NET Core/Blazor)</value>
+    <comment>Template picker description in aspire new for the C# starter with an ASP.NET Core API and a Blazor front end. Keep the product names ASP.NET Core and Blazor unchanged.</comment>
   </data>
   <data name="AspireJsFrontendStarter_Description" xml:space="preserve">
     <value>Starter App (ASP.NET Core/React, C# AppHost)</value>
+    <comment>Template picker description in aspire new for the starter with an ASP.NET Core back end, a React front end, and a C# AppHost. Keep ASP.NET Core, React, and C# unchanged.</comment>
   </data>
   <data name="AspireJavaStarter_Description" xml:space="preserve">
     <value>Starter App (Java AppHost/Express/React)</value>
+    <comment>Template picker description for the starter with a Java AppHost, Express back end, and React front end. Keep Java, Express, and React unchanged.</comment>
   </data>
   <data name="AspireEmpty_Description" xml:space="preserve">
     <value>AppHost and service defaults</value>
+    <comment>Template description for scaffolding just the AppHost and shared service-defaults project, not a sample application.</comment>
   </data>
   <data name="AspireEmptyDotNetTemplate_Description" xml:space="preserve">
     <value>Empty (C# AppHost, dotnet template)</value>
+    <comment>Template picker description in aspire new for the empty C# AppHost created by the .NET template engine. Keep C# and the executable name dotnet unchanged.</comment>
   </data>
   <data name="AspireAppHost_Description" xml:space="preserve">
     <value>AppHost</value>
+    <comment>Template picker label in aspire new for adding only a C# AppHost project. This is a template name, not a running AppHost's status.</comment>
   </data>
   <data name="AspireServiceDefaults_Description" xml:space="preserve">
     <value>Service defaults</value>
+    <comment>Template picker label in aspire new for the shared service-defaults project. It names a project template, not default settings in a menu.</comment>
   </data>
   <data name="AspireAppHostSingleFile_Description" xml:space="preserve">
     <value>Empty AppHost</value>
+    <comment>Template picker label in aspire new for a bare, single-file C# AppHost with no application resources.</comment>
   </data>
   <data name="AspireMSTest_Description" xml:space="preserve">
     <value>MSTest</value>
+    <comment>Choice in the aspire new integration-test template picker for an MSTest project. Keep the framework name MSTest unchanged.</comment>
   </data>
   <data name="AspireNUnit_Description" xml:space="preserve">
     <value>NUnit</value>
+    <comment>Choice in the aspire new integration-test template picker for an NUnit project. Keep the framework name NUnit unchanged.</comment>
   </data>
   <data name="AspireXUnit_Description" xml:space="preserve">
     <value>xUnit</value>
+    <comment>Choice in the aspire new integration-test template picker for an xUnit project. Keep the framework name xUnit unchanged.</comment>
   </data>
   <data name="IntegrationTestsTemplate_Description" xml:space="preserve">
     <value>Integration tests</value>
+    <comment>Template picker label in aspire new for adding an integration-test project. Choosing it opens a second picker for the test framework.</comment>
   </data>
   <data name="UseRedisCache_Prompt" xml:space="preserve">
     <value>Use Redis Cache</value>
+    <comment>Yes/no prompt in aspire new asking whether to add Redis caching to the generated starter application. Keep the product name Redis unchanged.</comment>
   </data>
   <data name="UseRedisCache_Description" xml:space="preserve">
     <value>Configures whether to setup the application to use Redis for caching.</value>
+    <comment>Help for the aspire new --use-redis-cache option, which enables Redis caching in the generated starter application. Keep Redis unchanged.</comment>
   </data>
   <data name="Yes" xml:space="preserve">
     <value>Yes</value>
+    <comment>Choice label in an aspire config Boolean-setting picker; selects the enabled value true, rather than describing the current setting.</comment>
   </data>
   <data name="No" xml:space="preserve">
     <value>No</value>
+    <comment>Choice label in an aspire config Boolean-setting picker; selects the disabled value false, rather than cancelling the prompt.</comment>
   </data>
   <data name="UseRedisCache_UnexpectedChoice" xml:space="preserve">
     <value>Unexpected choice for Redis Cache option</value>
+    <comment>Template option error for an unrecognized response to the Redis caching choice in aspire new. Keep Redis unchanged.</comment>
   </data>
   <data name="UseRedisCache_UsingRedisCache" xml:space="preserve">
     <value>Using Redis Cache for caching.</value>
+    <comment>Confirmation in aspire new after the Redis caching option is enabled for the generated application. Keep Redis unchanged.</comment>
   </data>
   <data name="PromptForTFMOptions_Prompt" xml:space="preserve">
     <value>Do you want to create a test project?</value>
+    <comment>Yes/no prompt in aspire new asking whether the generated starter should include an integration-test project.</comment>
   </data>
   <data name="PromptForTFMOptions_Description" xml:space="preserve">
     <value>Configures whether to create a project for integration tests using MSTest, NUnit, or xUnit.net.</value>
+    <comment>Help for the aspire new --test-framework option, which selects a framework and adds an integration-test project. Keep MSTest, NUnit, and xUnit.net unchanged.</comment>
   </data>
   <data name="PromptForTFM_Prompt" xml:space="preserve">
     <value>Select a test framework</value>
+    <comment>Picker prompt in aspire new after the user opts to create an integration-test project; asks which framework to use.</comment>
   </data>
   <data name="None" xml:space="preserve">
     <value>None</value>
+    <comment>Choice in the aspire new test-framework picker that generates no test project. This is a selectable option, not an unknown value.</comment>
   </data>
   <data name="Skip" xml:space="preserve">
     <value>Skip</value>
+    <comment>Action at the top of an optional single-choice template parameter picker in aspire new; leaves that parameter unset rather than skipping the template.</comment>
   </data>
   <data name="InvalidTemplateHostConfiguration" xml:space="preserve">
     <value>Could not load template host configuration '{0}': {1}</value>
-    <comment>{0} is the host configuration path; {1} is the validation error.</comment>
+    <comment>Error loading an Aspire template's host configuration in aspire new. {0} is the host configuration path (for example, .template.config/aspirecli.host.json); {1} is the underlying validation error (for example, Expected a JSON object.).</comment>
   </data>
   <data name="InvalidTemplateHostConfigurationFormat" xml:space="preserve">
     <value>Expected a JSON object. 'createNuGetConfig' must be a Boolean, and 'symbolInfo' must be an object. Symbol entries must be objects, 'isHidden' must be true or false, and 'displayName' must be a string.</value>
+    <comment>Validation detail when aspire new cannot read the template host configuration as the expected JSON object. Keep the JSON property names createNuGetConfig, symbolInfo, isHidden, and displayName and the JSON literals true and false unchanged.</comment>
   </data>
   <data name="InvalidTemplateValueSource" xml:space="preserve">
     <value>Computed value '{0}' must target a non-reserved string parameter and specify kind 'nugetPackageVersion', a valid 'packageId' and 'versionRange', an optional Boolean 'allowPrerelease', and an optional output-relative 'workingDirectory'.</value>
-    <comment>{0} is the template parameter name.</comment>
+    <comment>Template host configuration error in aspire new when a parameter's NuGet-based computed value declaration is invalid. {0} is the template parameter name (for example, hostingVersion); keep it, the kind nugetPackageVersion, and the JSON keys packageId, versionRange, allowPrerelease, and workingDirectory unchanged.</comment>
   </data>
   <data name="InvalidTemplatePromptDefault" xml:space="preserve">
     <value>Prompt default '{0}' must target an optional, empty-default string parameter and reference its native coalesce symbol, depending only on the project name and regex/coalesce symbols. It cannot also specify a computed value source.</value>
-    <comment>{0} is the template parameter name.</comment>
+    <comment>Template validation error in aspire new when a parameter's computed prompt default violates the supported symbol rules. {0} is the template parameter name (for example, appHostName). Keep the template symbol type names regex and coalesce unchanged.</comment>
   </data>
   <data name="ComputedTemplateParameterCondition" xml:space="preserve">
     <value>Parameter '{0}' uses a NuGet-computed value in a prompting condition. Computed values are resolved after prompting and cannot control parameter conditions.</value>
-    <comment>{0} is the template parameter name.</comment>
+    <comment>Template validation error in aspire new when a condition for prompting depends on a NuGet package version that is resolved too late. {0} is the parameter whose prompting condition is invalid (for example, enableFeature).</comment>
   </data>
   <data name="TemplatePackageVersionLookupFailed" xml:space="preserve">
     <value>Could not query the effective NuGet sources for package '{0}' to compute parameter '{1}'. Check the NuGet configuration, connectivity, and credentials.</value>
-    <comment>{0} is the package ID; {1} is the template parameter name.</comment>
+    <comment>Error in aspire new when querying NuGet feeds for a computed template parameter fails. {0} is the NuGet package ID (for example, Aspire.Hosting.Dotnet); {1} is the template parameter name (for example, hostingVersion). Keep both identifiers unchanged.</comment>
   </data>
   <data name="TemplatePackageVersionNotFound" xml:space="preserve">
     <value>No version of package '{0}' matches range '{1}' with allowPrerelease={2} in the effective NuGet sources for parameter '{3}'.</value>
-    <comment>{0} is the package ID; {1} is the version range; {2} is the prerelease Boolean; {3} is the template parameter name.</comment>
+    <comment>Error in aspire new when a computed template parameter has no matching NuGet package version. {0} is the package ID (for example, Aspire.Hosting.Dotnet); {1} is the version range (for example, [13.6.0,13.7.0)); {2} is the prerelease Boolean (for example, True); {3} is the template parameter name (for example, hostingVersion). Keep allowPrerelease= and the inserted values unchanged.</comment>
   </data>
   <data name="TemplateNuGetConfigurationChanged" xml:space="preserve">
     <value>A computed value changed the generated NuGet configuration. NuGet-computed values must not control configuration contents, locations, or whether configuration files are generated.</value>
+    <comment>Error in aspire new when rendering a staged template with resolved package versions produces a different NuGet configuration than the preliminary render.</comment>
   </data>
   <data name="TemplateValueSourceWorkingDirectoryInvalid" xml:space="preserve">
     <value>The computed value working directory '{0}' must name an existing directory within the generated output.</value>
-    <comment>{0} is the relative working directory.</comment>
+    <comment>Template error in aspire new when the directory used for computed package lookup is missing or outside the staged project. {0} is the working directory as specified relative to the generated output (for example, src/AppHost).</comment>
   </data>
   <data name="TemplateStagingLinkNotSupported" xml:space="preserve">
     <value>Templates with NuGet-computed values cannot generate symbolic links.</value>
+    <comment>Error in aspire new when a template that resolves a NuGet-computed parameter creates a symbolic link while generating staged files.</comment>
   </data>
   <data name="Unknown" xml:space="preserve">
     <value>Unknown</value>
+    <comment>Fallback label for an unavailable value in CLI template output. Describes an unknown value, not an action.</comment>
   </data>
   <data name="PromptForTFM_UsingForTesting" xml:space="preserve">
     <value>Using {0} for testing.</value>
+    <comment>Confirmation in aspire new after a test framework is selected for the generated test project. {0} is the framework name (for example, xUnit.net); keep it unchanged.</comment>
   </data>
   <data name="EnterXUnitVersion_Prompt" xml:space="preserve">
     <value>Enter the xUnit.net version to use</value>
+    <comment>Picker prompt in aspire new asking which xUnit.net variant to use for the test project. Keep xUnit.net unchanged.</comment>
   </data>
   <data name="EnterXUnitVersion_Description" xml:space="preserve">
     <value>The version of xUnit.net to use for the test project.</value>
+    <comment>Help for the aspire new --xunit-version option, which selects the xUnit.net variant used by the generated test project. Keep xUnit.net unchanged.</comment>
   </data>
   <data name="GettingTemplates" xml:space="preserve">
     <value>Getting templates...</value>
+    <comment>Progress message in aspire new while installing the selected .NET template package, before generating project files.</comment>
   </data>
   <data name="TemplateInstallationFailed" xml:space="preserve">
     <value>The template installation failed with exit code {0}.</value>
-    <comment>{0} is a number</comment>
+    <comment>Error in aspire new or aspire init when the .NET template installation command fails. {0} is the process exit code (for example, 1).</comment>
   </data>
   <data name="UsingProjectTemplatesVersion" xml:space="preserve">
     <value>Using project templates version: {0}</value>
+    <comment>Message in aspire new after template installation, identifying the selected project template package version. {0} is that version (for example, 13.6.0); keep it unchanged.</comment>
   </data>
   <data name="CreatingNewProject" xml:space="preserve">
     <value>Creating new Aspire project...</value>
+    <comment>Progress message in aspire new while generating the new project's files from the chosen template.</comment>
   </data>
   <data name="ProjectCreationFailed" xml:space="preserve">
     <value>Project creation failed with exit code {0}.</value>
-    <comment>{0} is a number</comment>
+    <comment>Error in aspire new when the .NET template instantiation fails. {0} is its process exit code (for example, 1).</comment>
   </data>
   <data name="ProjectCreatedSuccessfully" xml:space="preserve">
     <value>Project created successfully in {0}.</value>
-    <comment>{0} is a path</comment>
+    <comment>Success message in aspire new after files are generated. {0} is the output directory path (for example, C:/src/MyApp).</comment>
   </data>
   <data name="SearchingForAvailableTemplateVersions" xml:space="preserve">
     <value>Searching for available project template versions...</value>
+    <comment>Progress message in aspire new while searching package channels for versions of the project templates.</comment>
   </data>
   <data name="NoMatchingLocalTemplatePackage" xml:space="preserve">
     <value>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</value>
+    <comment>Error in aspire new when the locally built CLI cannot find a matching staged templates package. {0} is the CLI's expected SDK/package version (for example, 13.6.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</comment>
   </data>
   <data name="TemplateVersionNotFound" xml:space="preserve">
     <value>Template version '{0}' was not found.</value>
+    <comment>Error in aspire new when the requested template package version is absent from the queried sources. {0} is the requested version (for example, 13.6.0).</comment>
   </data>
   <data name="NoTemplateVersionsFound" xml:space="preserve">
     <value>No template versions were found. Please check your internet connection or NuGet source configuration.</value>
+    <comment>Error in aspire new when the template package search returns no versions to choose from.</comment>
   </data>
   <data name="ProjectAlreadyExists" xml:space="preserve">
     <value>The new project cannot be created because it would overwrite existing files in the output folder. Please remove or move the conflicting files, or choose a different location.</value>
+    <comment>Error in aspire new when scaffolding would overwrite files already in the target directory. This does not mean the directory itself must be removed.</comment>
   </data>
   <data name="CreateNugetConfigConfirmation" xml:space="preserve">
     <value>Create NuGet.config for selected channels?</value>
+    <comment>Yes/no prompt in aspire new before creating package source configuration for the selected channel. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="NuGetConfigCreatedConfirmationMessage" xml:space="preserve">
     <value>Created NuGet.config for the selected package channel.</value>
+    <comment>Confirmation in aspire new that package source configuration was created for the selected channel. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="UpdateNuGetConfigConfirmation" xml:space="preserve">
     <value>Update NuGet.config to add missing package sources for the selected channel?</value>
+    <comment>Scaffolding confirmation prompt before adding package sources to an existing configuration file. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="NuGetConfigUpdatedConfirmationMessage" xml:space="preserve">
     <value>Updated NuGet.config with required package sources.</value>
+    <comment>Scaffolding success message after adding required package sources to a configuration file. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="NuGetConfigCreatedOrUpdatedConfirmationMessage" xml:space="preserve">
     <value>Created or updated NuGet.config in the project directory with required package sources.</value>
+    <comment>Confirmation in aspire init or aspire add after writing the required package sources to the project directory. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="UseLocalhostTld_Prompt" xml:space="preserve">
     <value>Use *.dev.localhost URLs</value>
+    <comment>Yes/no prompt in aspire new asking whether to use named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</comment>
   </data>
   <data name="UseLocalhostTld_UnexpectedChoice" xml:space="preserve">
     <value>Unexpected choice for *.dev.localhost option</value>
+    <comment>Template option error for an unrecognized response to the local development hostname choice in aspire new. Keep *.dev.localhost unchanged.</comment>
   </data>
   <data name="UseLocalhostTld_UsingLocalhostTld" xml:space="preserve">
     <value>Using *.dev.localhost URLs for local development.</value>
+    <comment>Confirmation in aspire new that the generated project will use named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</comment>
   </data>
   <data name="UseLocalhostTld_Description" xml:space="preserve">
     <value>Configures whether to use *.dev.localhost URLs for local development.</value>
+    <comment>Help for the aspire new --localhost-tld option that opts in to named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</comment>
   </data>
   <data name="RunCdThenAspireRun" xml:space="preserve">
     <value>Run '{0}' and then '{1}' to start your AppHost.</value>

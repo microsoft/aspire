@@ -97,6 +97,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
+        /// </summary>
+        public static string HomeActivityBucketErrorTraceHint {
+            get {
+                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} · {1} requests, {2} failed.
         /// </summary>
         public static string HomeActivityBucketTooltip {
@@ -114,15 +123,6 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to View traces with error spans that started in this interval..
-        /// </summary>
-        public static string HomeActivityBucketErrorTraceHint {
-            get {
-                return ResourceManager.GetString("HomeActivityBucketErrorTraceHint", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to View traces with spans that started in this interval..
         /// </summary>
@@ -725,7 +725,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceCode", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Command line.
         /// </summary>
@@ -734,7 +734,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceCommandLine", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Configuration file.
         /// </summary>
@@ -743,7 +743,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceConfigurationFile", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Default value.
         /// </summary>
@@ -752,7 +752,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceDefaultValue", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Environment variable.
         /// </summary>
@@ -761,7 +761,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceEnvironmentVariable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Generated.
         /// </summary>
@@ -770,7 +770,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceGenerated", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to In-memory configuration.
         /// </summary>
@@ -779,7 +779,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceInMemoryConfiguration", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Other configuration provider.
         /// </summary>
@@ -788,7 +788,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceOtherConfigurationProvider", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to User input.
         /// </summary>
@@ -797,7 +797,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceUserInput", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to User secrets.
         /// </summary>
@@ -806,7 +806,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ParameterValueSourceUserSecrets", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Commands.
         /// </summary>

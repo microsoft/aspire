@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="Description">
         <source>Browse and search Aspire documentation and API reference from aspire.dev</source>
-        <target state="translated">瀏覽並搜尋來自 aspire.dev 的 Aspire 文件和 API 參考資料</target>
-        <note />
+        <target state="needs-review-translation">瀏覽並搜尋來自 aspire.dev 的 Aspire 文件和 API 參考資料</target>
+        <note>Description of the aspire docs command group in root CLI help. Keep aspire.dev unchanged; it identifies the source website.</note>
       </trans-unit>
       <trans-unit id="DocumentNotFound">
         <source>Documentation page '{0}' not found. Use '{1}' to see available pages.</source>
@@ -19,88 +19,88 @@
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">輸出格式 (資料表或 Json)</target>
-        <note />
+        <target state="needs-review-translation">輸出格式 (資料表或 Json)</target>
+        <note>Help for --format on aspire docs list, search and get. Table and Json are accepted format values; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="FoundDocumentationPages">
         <source>Found {0} documentation pages.</source>
-        <target state="translated">找到 {0} 文件頁面。</target>
-        <note />
+        <target state="needs-review-translation">找到 {0} 文件頁面。</target>
+        <note>Summary displayed above the aspire docs list table. {0} is the number of indexed pages being displayed, for example 125.</note>
       </trans-unit>
       <trans-unit id="FoundSearchResults">
         <source>Found {0} results for '{1}'.</source>
-        <target state="translated">找到 {0} 個 '{1}' 個結果。</target>
-        <note />
+        <target state="needs-review-translation">找到 {0} 個 '{1}' 個結果。</target>
+        <note>Summary displayed above the aspire docs search table. {0} is the number of returned matches, for example 5. {1} is the user's query, for example service discovery.</note>
       </trans-unit>
       <trans-unit id="GetDescription">
         <source>Get the full content of a documentation page by its slug</source>
-        <target state="translated">依據其動態資料欄位取得文件頁面的完整內容</target>
-        <note />
+        <target state="needs-review-translation">依據其動態資料欄位取得文件頁面的完整內容</target>
+        <note>Description of aspire docs get in CLI help. A slug is the path-like page identifier, for example fundamentals/app-host.</note>
       </trans-unit>
       <trans-unit id="HeaderScore">
         <source>Score</source>
-        <target state="translated">分數</target>
-        <note />
+        <target state="needs-review-translation">分數</target>
+        <note>Column heading for the numeric relevance score in the aspire docs search table, not the result's rank.</note>
       </trans-unit>
       <trans-unit id="HeaderSection">
         <source>Section</source>
-        <target state="translated">區段</target>
-        <note />
+        <target state="needs-review-translation">區段</target>
+        <note>Column heading for the matching heading within a documentation page in the aspire docs search table.</note>
       </trans-unit>
       <trans-unit id="HeaderSlug">
         <source>Slug</source>
-        <target state="translated">Slug</target>
-        <note />
+        <target state="needs-review-translation">Slug</target>
+        <note>Column heading for the page identifier used with aspire docs get, for example fundamentals/app-host, in the list and search tables.</note>
       </trans-unit>
       <trans-unit id="HeaderSummary">
         <source>Summary</source>
-        <target state="translated">摘要</target>
-        <note />
+        <target state="needs-review-translation">摘要</target>
+        <note>Column heading for the brief description of a documentation page in the aspire docs list table, not a summary of the search results.</note>
       </trans-unit>
       <trans-unit id="HeaderTitle">
         <source>Title</source>
-        <target state="translated">標題</target>
-        <note />
+        <target state="needs-review-translation">標題</target>
+        <note>Column heading for the human-readable documentation page title in the CLI list and search tables.</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of search results to return (default: 5, max: 10)</source>
-        <target state="translated">要傳回的搜尋結果數量上限 (預設值: 5，上限: 10)</target>
-        <note />
+        <target state="needs-review-translation">要傳回的搜尋結果數量上限 (預設值: 5，上限: 10)</target>
+        <note>Help for aspire docs search --limit. The numbers refer to returned results, not page size; the default is 5 and the maximum is 10.</note>
       </trans-unit>
       <trans-unit id="ListDescription">
         <source>List all available Aspire documentation pages</source>
-        <target state="translated">列出所有可用的 Aspire 文件頁面</target>
-        <note />
+        <target state="needs-review-translation">列出所有可用的 Aspire 文件頁面</target>
+        <note>Description of aspire docs list in CLI help. It lists indexed pages, not their full contents.</note>
       </trans-unit>
       <trans-unit id="LoadingDocumentation">
         <source>Loading documentation...</source>
-        <target state="translated">正在載入檔案...</target>
-        <note />
+        <target state="needs-review-translation">正在載入檔案...</target>
+        <note>CLI progress text shown while listing, searching or fetching pages from the Aspire documentation index.</note>
       </trans-unit>
       <trans-unit id="NoDocumentationAvailable">
         <source>No documentation available. The aspire.dev docs may not have loaded correctly.</source>
-        <target state="translated">沒有可用的文件。aspire.dev 文件可能未正確載入。</target>
-        <note />
+        <target state="needs-review-translation">沒有可用的文件。aspire.dev 文件可能未正確載入。</target>
+        <note>CLI error when aspire docs list has no pages to display, possibly because the index could not be loaded. Keep the domain aspire.dev unchanged.</note>
       </trans-unit>
       <trans-unit id="NoResultsFound">
         <source>No results found for '{0}'. Try different search terms.</source>
-        <target state="translated">找不到 '{0}' 的結果。請嘗試不同的搜尋字詞。</target>
-        <note />
+        <target state="needs-review-translation">找不到 '{0}' 的結果。請嘗試不同的搜尋字詞。</target>
+        <note>CLI message when aspire docs search returns no matches. {0} is the user's search query, for example service discovery.</note>
       </trans-unit>
       <trans-unit id="QueryArgumentDescription">
         <source>The search query</source>
-        <target state="translated">搜尋查詢</target>
-        <note />
+        <target state="needs-review-translation">搜尋查詢</target>
+        <note>Help for the query positional argument to aspire docs search; the user can supply a keyword or phrase, such as service discovery.</note>
       </trans-unit>
       <trans-unit id="SearchDescription">
         <source>Search Aspire documentation by keywords</source>
-        <target state="translated">依關鍵字搜尋 Aspire 文件</target>
-        <note />
+        <target state="needs-review-translation">依關鍵字搜尋 Aspire 文件</target>
+        <note>Description of aspire docs search in CLI help. It searches indexed documentation by user-supplied terms.</note>
       </trans-unit>
       <trans-unit id="SectionOptionDescription">
         <source>Return only the specified section of the page</source>
-        <target state="translated">僅回傳頁面指定的區段</target>
-        <note />
+        <target state="needs-review-translation">僅回傳頁面指定的區段</target>
+        <note>Help for aspire docs get --section. A section is a heading within the requested page, not a separate page.</note>
       </trans-unit>
       <trans-unit id="SlugArgumentDescription">
         <source>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</source>

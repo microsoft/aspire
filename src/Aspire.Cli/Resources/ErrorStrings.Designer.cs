@@ -482,7 +482,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("InvalidLocaleProvided", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Specify --log-file once with a file path. For a path that starts with a dash, use --log-file=PATH..
         /// </summary>
@@ -572,7 +572,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NpmAuditRetryHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to &apos;npm {0}&apos; did not complete within {1} minutes and was stopped. Check the npm output for package download, lifecycle script, or audit service problems..
         /// </summary>
@@ -581,7 +581,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NpmInstallTimedOut", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to NuGet source key &apos;{0}&apos; is already reserved by another source or its settings. Choose another integration source key or update the NuGet configuration manually..
         /// </summary>
