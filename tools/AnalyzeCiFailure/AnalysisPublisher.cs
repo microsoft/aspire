@@ -91,7 +91,7 @@ internal sealed partial class AnalysisPublisher
         }
 
         if (analysis.Bundle.Run.Event == "schedule" &&
-            AspireScheduledWorkflowConventions.IsSupportedPath(analysis.Bundle.Run.WorkflowPath))
+            ScheduledWorkflowCatalog.IsSupportedPath(analysis.Bundle.Run.WorkflowPath))
         {
             return await PublishScheduledAsync(analysis, cancellationToken);
         }

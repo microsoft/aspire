@@ -10,12 +10,14 @@ namespace Infrastructure.Tests;
 /// <summary>Checks workflow completion, output and rerun adapters against explicit environment inputs.</summary>
 public sealed class AnalyzeCiFailureWorkflowAdapterTests
 {
+    private static readonly IGitHubWorkflowConventions s_outerloop = ScheduledWorkflowCatalog.ForPath(".github/workflows/tests-outerloop.yml")!;
+
     [Theory]
     [InlineData("outerloop_tests / Cli / Cli (macos-latest)", "logs-Cli-macos-latest")]
     [InlineData("outerloop_tests / Hosting / Hosting (8-core-ubuntu-latest)", "logs-Hosting-8-core-ubuntu-latest")]
     public void OuterloopAdapterRecognizesTestProducers(string name, string artifact)
     {
-        var plan = Assert.Single(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(
+        var plan = Assert.Single(s_outerloop.DescribeTestArtifacts(
             new JsonObject { ["name"] = name }, runAttempt: 2));
         Assert.Equal(artifact, plan.ArtifactName);
         Assert.Equal(TestArtifactFormat.Trx, plan.Format);
@@ -32,7 +34,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         {
             ["name"] = uploadStep ? AspireCiWorkflowConventions.ResultsUploadStep : "Build",
         }) };
-        Assert.Empty(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        Assert.Empty(s_outerloop.DescribeTestArtifacts(job, runAttempt: 2));
     }
 
     [Fact]
@@ -42,7 +44,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         {
             ["name"] = AspireCiWorkflowConventions.ResultsUploadStep,
         }) };
-        Assert.Throws<ValidationException>(() => new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        Assert.Throws<ValidationException>(() => s_outerloop.DescribeTestArtifacts(job, runAttempt: 2));
     }
 
     [Theory]
@@ -52,8 +54,8 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
     [InlineData("quarantine_tests", true)]
     public void SpecializedAdapterKeepsIndependentAggregationFailures(string prefix, bool summaryFailed)
     {
-        IGitHubWorkflowConventions adapter = prefix == "outerloop_tests" ? new AspireOuterloopWorkflowConventions()
-            : new AspireScheduledWorkflowConventions(".github/workflows/tests-quarantine.yml");
+        IGitHubWorkflowConventions adapter = prefix == "outerloop_tests" ? s_outerloop
+            : ScheduledWorkflowCatalog.ForPath(".github/workflows/tests-quarantine.yml")!;
         var job = new JsonObject
         {
             ["name"] = $"{prefix} / Final Results",
@@ -142,7 +144,7 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
         Assert.Equal(expected, plan.EvidencePolicy.ToString());
 
         job["name"] = "outerloop_tests / Hosting / Hosting (windows-latest)";
-        var outerloop = Assert.Single(new AspireOuterloopWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+        var outerloop = Assert.Single(s_outerloop.DescribeTestArtifacts(job, runAttempt: 2));
         Assert.Equal("logs-Hosting-windows-latest", outerloop.ArtifactName);
         Assert.Equal(expected, outerloop.EvidencePolicy.ToString());
     }

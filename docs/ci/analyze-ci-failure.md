@@ -149,17 +149,28 @@ calls `DescribeTestArtifacts` once per actionable job. It returns one
 named artifacts. Each archive can also contain multiple TRX files, including
 different target frameworks. Selection and availability checks use every
 job/artifact expectation; finding one artifact cannot satisfy another.
-`AspireOuterloopWorkflowConventions` recognizes the scheduled Outerloop
-workflow's reusable test jobs, their `logs-<project>-<runner>` artifacts, and
-its final aggregation job. A runsheet upload or a CLI archive build is not a
-test job. Archives containing `ignore-test-failures.marker` leave test evidence
+Scheduled workflows are declared in the embedded catalogue
+[`Workflows/scheduled-workflows.json`](../../tools/AnalyzeCiFailure/Workflows/scheduled-workflows.json)
+rather than in per-workflow classes. Each entry gives the workflow path, its
+display name, optional non-gating jobs, and one of these test-job kinds:
+
+| `testJobs.kind` | Recognized job | Expected artifact |
+|---|---|---|
+| omitted | none; diagnosed from jobs and logs | none |
+| `reusable-run-tests` | `<jobPrefix> / <project> / <project> (<runner>)` from `run-tests.yml` | `logs-<project>-<runner>` |
+| `matrix-job-artifact` | `<jobName> (<key>)` whose `<testStepPrefix>…` step concluded | `<artifactPrefix><key>` |
+
+`AspireScheduledWorkflowConventions` applies an entry. Outerloop uses
+`reusable-run-tests`; a runsheet upload or a nested CLI archive build is not a
+test job, and logs are optional when every test-execution step was skipped.
+Archives containing `ignore-test-failures.marker` leave test evidence
 unavailable rather than attributing a failed job to non-blocking test outcomes.
-`AspireScheduledWorkflowConventions` also recognizes deployment and daily-smoke
-TRX producers, using `deployment-test-results-<shortname>` and
-`smoke-test-results-<quality>` only after their test step executes. Setup failures
-use job/log evidence instead. Quarantine failures use job/log evidence because
+Deployment and daily-smoke use `matrix-job-artifact`, so setup failures before
+the test step use job/log evidence instead. Quarantine has no `testJobs` because
 known quarantined test failures are deliberately non-gating; actionlint has no
-structured tests. Best-effort deployment subscription provisioning is excluded.
+structured tests. Best-effort deployment subscription provisioning is listed in
+`nonGatingJobs`. A malformed catalogue fails every invocation rather than
+silently dropping a workflow.
 
 Evidence policy is separate from the result format:
 
@@ -214,23 +225,34 @@ complete merely because no reports were read.
 Result-file names in diagnostics are generated safe extraction names, not
 original ZIP-entry paths; the artifact ID identifies the archive to inspect.
 
-To adapt collection to another GitHub workflow:
+To analyze another scheduled workflow whose jobs fit a catalogued kind:
 
-1. Implement `IGitHubWorkflowConventions` with its exact workflow path,
-   aggregation rules and artifact plans. Return an empty list only for jobs
-   without supported structured evidence; reject malformed recognized jobs with a
-   useful bounded diagnostic. Preserve the collected job name in every plan.
-2. Select that trusted implementation explicitly from verified workflow paths in
-   `WorkflowRunEvidenceCollector`. There is no runtime plugin discovery or
-   agent-controlled loading.
-3. If automatic execution is wanted, update the analyzer workflow trigger and
-   regenerate its lock. Neither is changed merely by adding a class.
-4. Review baseline attribution and publication for that workflow. CI supports
-   main-branch pushes and PR events; the five scheduled adapters support only runs on
-   main. Main history searches the failed run's workflow ID for successful runs
-   on main with the same event (`push` for CI and `schedule` for scheduled workflows).
-   Release-branch and dispatch events remain unsupported. Workflows share the
-   repository's cause-history branch.
+1. Add an entry to `scheduled-workflows.json`. Its `name` must equal the
+   workflow's `name:`.
+2. Add the same name to both lists in `.github/workflows/analyze-ci-failure.md`
+   (the `workflow_run.workflows` trigger and the scheduled admission
+   `contains(fromJSON(...))` condition), then regenerate the lock with the
+   repository-pinned gh-aw compiler. gh-aw frontmatter cannot read the catalogue;
+   `AnalyzeCiFailureScheduledWorkflowCatalogTests` fails when the catalogue, the
+   two lists, or the workflow display name disagree.
+3. Remove any in-pipeline failure reporter from the source workflow and mark its
+   watchdog entry `selfReports: true` in
+   `.github/workflows/monitor-scheduled-workflows.config.json`, so the analyzer
+   is the only issue filer and the watchdog backstops only startup failures and
+   timeouts.
+
+Scheduled entries support only `schedule` runs on main. Main history searches
+the failed run's workflow ID for successful runs on main with the same event
+(`push` for CI and `schedule` for scheduled workflows). Release-branch and
+dispatch-triggered source runs remain unsupported. Workflows share the
+repository's cause-history branch.
+
+A workflow whose jobs fit no catalogued kind needs a new kind, or its own
+`IGitHubWorkflowConventions` implementation selected explicitly from verified
+workflow paths in `WorkflowRunEvidenceCollector`. There is no runtime plugin
+discovery or agent-controlled loading. Return an empty list only for jobs
+without supported structured evidence; reject malformed recognized jobs with a
+useful bounded diagnostic, and preserve the collected job name in every plan.
 
 Automatic analysis listens for failed CI attempts 1–3 and all failed scheduled
 attempts of Outerloop, quarantine, daily CLI smoke, deployment E2E and actionlint
