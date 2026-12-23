@@ -4,392 +4,392 @@
     <body>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
-        <target state="needs-review-translation">기본 제공 템플릿</target>
+        <target state="translated">기본 제공 템플릿</target>
         <note>Group heading in the aspire new interactive template picker for templates shipped by Aspire rather than entries from configured template sources.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescription">
         <source>Channel to use for templates (stable, daily)</source>
-        <target state="needs-review-translation">템플릿에 사용할 채널(안정, 데일리)</target>
+        <target state="translated">템플릿에 사용할 채널(안정, 데일리)</target>
         <note>Help for aspire new --channel when the staging channel is unavailable. Keep the accepted channel IDs stable and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescriptionWithStaging">
         <source>Channel to use for templates (stable, staging, daily)</source>
-        <target state="needs-review-translation">템플릿에 사용할 채널(안정, 스테이징, 데일리)</target>
+        <target state="translated">템플릿에 사용할 채널(안정, 스테이징, 데일리)</target>
         <note>Help for aspire new --channel when staging is available. Keep the accepted channel IDs stable, staging, and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
-        <target state="needs-review-translation">구성된 원본의 템플릿은 --source, --version, --channel 또는 --language와 함께 사용할 수 없습니다.</target>
+        <target state="translated">구성된 원본의 템플릿은 --source, --version, --channel 또는 --language와 함께 사용할 수 없습니다.</target>
         <note>Error when a selected template comes from a configured template source but feed, channel, version, or language overrides were also supplied. Keep --source, --version, --channel, and --language unchanged as CLI options.</note>
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
         <source>Directly in the selected folder</source>
-        <target state="needs-review-translation">선택한 폴더에서 직접</target>
+        <target state="translated">선택한 폴더에서 직접</target>
         <note>Option in the VS Code project location prompt that places files directly in the chosen folder rather than creating a project-named child directory.</note>
       </trans-unit>
       <trans-unit id="CreateProjectNameSubdirectoryChoice">
         <source>In a subdirectory named '{0}' in the selected folder</source>
-        <target state="needs-review-translation">선택한 폴더의 '{0}' 하위 디렉터리에 있음</target>
+        <target state="translated">선택한 폴더의 '{0}' 하위 디렉터리에 있음</target>
         <note>Option in the VS Code project location prompt that creates a child directory. {0} is the project name used verbatim as the new directory name (for example, Shop).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Create a new app from an Aspire starter template</source>
-        <target state="needs-review-translation">Aspire 시작 템플릿에서 새 앱 만들기</target>
+        <target state="translated">Aspire 시작 템플릿에서 새 앱 만들기</target>
         <note>Command summary in Aspire CLI help for aspire new, which creates a project from a starter rather than initializing an existing codebase.</note>
       </trans-unit>
       <trans-unit id="EnterTheOutputPath">
         <source>Enter the output path</source>
-        <target state="needs-review-translation">출력 경로 입력</target>
+        <target state="translated">출력 경로 입력</target>
         <note>Interactive directory picker prompt in aspire new for the destination of generated project files.</note>
       </trans-unit>
       <trans-unit id="EnterTheProjectName">
         <source>Enter the project name</source>
-        <target state="needs-review-translation">프로젝트 이름 입력</target>
+        <target state="translated">프로젝트 이름 입력</target>
         <note>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
         <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="needs-review-translation">절대 'path'가 있는 원본 개체 또는 리포지토리와 선택적 'ref'/'path'가 있는 원본 개체가 필요합니다. 원본을 구성하려면 'aspire template source add'를 사용하세요.</target>
+        <target state="translated">절대 'path'가 있는 원본 개체 또는 리포지토리와 선택적 'ref'/'path'가 있는 원본 개체가 필요합니다. 원본을 구성하려면 'aspire template source add'를 사용하세요.</target>
         <note>Validation error for a malformed Aspire template source definition. Keep the JSON property names 'path', 'repository', and 'ref', and the command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
-        <target state="needs-review-translation">프로젝트 이름이 잘못되었습니다.</target>
+        <target state="translated">프로젝트 이름이 잘못되었습니다.</target>
         <note>Validation error shown at the aspire new project name prompt when the supplied name is not allowed; it is not a template lookup error.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
-        <target state="needs-review-translation">AppHost에 대한 프로그래밍 언어</target>
+        <target state="translated">AppHost에 대한 프로그래밍 언어</target>
         <note>Help for aspire new --language. This is the programming language for the generated AppHost, not the display language for Aspire.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateCreationFailed">
         <source>Could not create the local template ({0}): {1}</source>
-        <target state="needs-review-translation">로컬 템플릿을 만들 수 없습니다({0}). {1}</target>
+        <target state="translated">로컬 템플릿을 만들 수 없습니다({0}). {1}</target>
         <note>Error when the template engine cannot generate the project from a local template. {0} is the engine status name (for example, InvalidParamValues); {1} is the detail, which may be a parameter name (for example, AspireVersion) and may be empty. Keep status identifiers and parameter names unchanged.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateLoadFailed">
         <source>Could not load the local template: {0}</source>
-        <target state="needs-review-translation">로컬 템플릿을 로드할 수 없습니다. {0}</target>
+        <target state="translated">로컬 템플릿을 로드할 수 없습니다. {0}</target>
         <note>Error in aspire new when the local template engine or file access cannot load templates. {0} is the diagnostic detail (for example, 'Access to the path is denied.'); it can include multiple messages or line breaks.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateSelectionRequiresInteraction">
         <source>The directory contains multiple templates. Run interactively to select one, or point --template-path at a single template directory.</source>
-        <target state="needs-review-translation">디렉터리에 여러 템플릿이 포함되어 있습니다. 대화형으로 실행해 하나를 선택하거나, --template-path에 단일 템플릿 디렉터리의 경로를 지정하세요.</target>
+        <target state="translated">디렉터리에 여러 템플릿이 포함되어 있습니다. 대화형으로 실행해 하나를 선택하거나, --template-path에 단일 템플릿 디렉터리의 경로를 지정하세요.</target>
         <note>Error from aspire new when more than one template is found and an interactive choice is unavailable. Keep --template-path unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="NameArgumentDescription">
         <source>The name of the project to create</source>
-        <target state="needs-review-translation">만들 프로젝트의 이름입니다.</target>
+        <target state="translated">만들 프로젝트의 이름입니다.</target>
         <note>Help for aspire new --name; this becomes the name of the generated project, not the name of the selected template.</note>
       </trans-unit>
       <trans-unit id="NoChannelFoundMatching">
         <source>No channel found matching '{0}'. Valid options are: {1}.</source>
-        <target state="needs-review-translation">'{0}'과 일치하는 채널을 찾을 수 없습니다. 유효한 옵션은 {1}입니다.</target>
+        <target state="translated">'{0}'과 일치하는 채널을 찾을 수 없습니다. 유효한 옵션은 {1}입니다.</target>
         <note>Error during template package lookup when a requested channel does not exist. {0} is the requested channel name (for example, preview); {1} is a comma-separated list of valid channel names (for example, stable, daily). Keep channel IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="NoConfiguredTemplateSources">
         <source>No usable template sources are configured. Use 'aspire template source add &lt;name&gt;' with '--path' or '--repository'. Sources are stored globally.</source>
-        <target state="needs-review-translation">사용할 수 있는 템플릿 원본이 구성되지 않았습니다. '--path' 또는 '--repository'와 함께 'aspire template source add &lt;name&gt;'을 사용하세요. 원본은 전역으로 저장됩니다.</target>
+        <target state="translated">사용할 수 있는 템플릿 원본이 구성되지 않았습니다. '--path' 또는 '--repository'와 함께 'aspire template source add &lt;name&gt;'을 사용하세요. 원본은 전역으로 저장됩니다.</target>
         <note>Informational message when template search has no configured sources to query. Keep 'aspire template source add &lt;name&gt;', --path, and --repository unchanged as CLI syntax, including the argument angle brackets.</note>
       </trans-unit>
       <trans-unit id="NoLocalTemplatesFound">
         <source>No .NET templates were found in '{0}'. Expected a .template.config/template.json file in the directory or one of its subdirectories.</source>
-        <target state="needs-review-translation">'{0}'에서 .NET 템플릿을 찾을 수 없습니다. 디렉터리 또는 하위 디렉터리 중 하나에 .template.config/template.json 파일이 있어야 합니다.</target>
+        <target state="translated">'{0}'에서 .NET 템플릿을 찾을 수 없습니다. 디렉터리 또는 하위 디렉터리 중 하나에 .template.config/template.json 파일이 있어야 합니다.</target>
         <note>Error when template discovery finds no .NET templates in the directory being searched. {0} is the directory path (for example, C:\Work\Templates). Keep the exact relative file path .template.config/template.json and the technology name .NET unchanged.</note>
       </trans-unit>
       <trans-unit id="NoMatchingLocalTemplatePackage">
         <source>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</source>
-        <target state="needs-review-translation">Aspire CLI 버전 '{0}'와(과) 일치하는 로컬 Aspire.ProjectTemplates 패키지를 찾을 수 없습니다. localhive.sh(macOS/Linux) 또는 localhive.ps1(Windows)를 사용해 일치하는 패키지를 빌드하고 스테이징하세요. 또는 ASPIRE_CLI_PACKAGES를 패키지가 포함된 디렉터리로 설정하거나 --channel, --source 또는 --version을 사용해 피드 기반 템플릿을 명시적으로 선택하세요.</target>
+        <target state="translated">Aspire CLI 버전 '{0}'와(과) 일치하는 로컬 Aspire.ProjectTemplates 패키지를 찾을 수 없습니다. localhive.sh(macOS/Linux) 또는 localhive.ps1(Windows)를 사용해 일치하는 패키지를 빌드하고 스테이징하세요. 또는 ASPIRE_CLI_PACKAGES를 패키지가 포함된 디렉터리로 설정하거나 --channel, --source 또는 --version을 사용해 피드 기반 템플릿을 명시적으로 선택하세요.</target>
         <note>Error when a locally built Aspire CLI cannot find its own version of the template package. {0} is the CLI's SDK version (for example, 13.4.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</note>
       </trans-unit>
       <trans-unit id="NoPackageChannelsAvailable">
         <source>No package channels are available.</source>
-        <target state="needs-review-translation">사용할 수 있는 패키지 채널이 없습니다.</target>
+        <target state="translated">사용할 수 있는 패키지 채널이 없습니다.</target>
         <note>Error when aspire new cannot find any configured package feed channels from which to select an Aspire template package.</note>
       </trans-unit>
       <trans-unit id="NoTemplateVersionsFoundInChannel">
         <source>No template versions found in channel '{0}'.</source>
-        <target state="needs-review-translation">채널 '{0}'에서 템플릿 버전을 찾을 수 없습니다.</target>
+        <target state="translated">채널 '{0}'에서 템플릿 버전을 찾을 수 없습니다.</target>
         <note>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="needs-review-translation">비대화형 모드에서 실행할 때는 템플릿을 지정해야 합니다. 'new &lt;template&gt;'을 사용합니다.</target>
+        <target state="translated">비대화형 모드에서 실행할 때는 템플릿을 지정해야 합니다. 'new &lt;template&gt;'을 사용합니다.</target>
         <note>Error from aspire new when automation cannot show a template selection menu and no template was specified. Keep 'aspire new &lt;template&gt;' unchanged as command syntax, including the angle brackets around the argument placeholder.</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
-        <target state="needs-review-translation">프로젝트의 출력 경로</target>
+        <target state="translated">프로젝트의 출력 경로</target>
         <note>Help for aspire new --output, the destination directory for the new project's files.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyNonInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</source>
-        <target state="needs-review-translation">출력 디렉터리 '{0}'이(가) 이미 존재하며 비어 있지 않습니다. --output 옵션 다른 위치를 지정하세요.</target>
+        <target state="translated">출력 디렉터리 '{0}'이(가) 이미 존재하며 비어 있지 않습니다. --output 옵션 다른 위치를 지정하세요.</target>
         <note>Error when the output path is supplied without a prompt and resolves to an existing nonempty directory. {0} is the full destination path (for example, C:\Work\Shop). Keep --output unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify a different location.</source>
-        <target state="needs-review-translation">출력 디렉터리 '{0}'가 이미 있으며 비어 있지 않습니다. 다른 위치를 지정하십시오.</target>
+        <target state="translated">출력 디렉터리 '{0}'가 이미 있으며 비어 있지 않습니다. 다른 위치를 지정하십시오.</target>
         <note>Validation error while the user is choosing the output directory interactively. {0} is the full path of the nonempty directory (for example, C:\Work\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OutputPathContainsInvalidCharacters">
         <source>The output path '{0}' contains invalid characters.</source>
-        <target state="needs-review-translation">출력 경로 '{0}'에 잘못된 문자가 포함되어 있습니다.</target>
+        <target state="translated">출력 경로 '{0}'에 잘못된 문자가 포함되어 있습니다.</target>
         <note>Error while validating the output path in aspire new. {0} is the original path before resolution (for example, Shop|Demo on Windows); keep the input unchanged.</note>
       </trans-unit>
       <trans-unit id="ResolvingTemplateVersion">
         <source>Resolving template version...</source>
-        <target state="needs-review-translation">템플릿 버전을 확인하는 중...</target>
+        <target state="translated">템플릿 버전을 확인하는 중...</target>
         <note>Progress label while aspire new looks up template package channels and versions before generating project files.</note>
       </trans-unit>
       <trans-unit id="SelectAProjectTemplate">
         <source>Select a template:</source>
-        <target state="needs-review-translation">템플릿 선택:</target>
+        <target state="translated">템플릿 선택:</target>
         <note>Interactive menu title in aspire new for choosing a specific project template. It can introduce a combined list of built-in and configured-source templates.</note>
       </trans-unit>
       <trans-unit id="SelectATemplateVersion">
         <source>Select a template version:</source>
-        <target state="needs-review-translation">템플릿 버전 선택:</target>
+        <target state="translated">템플릿 버전 선택:</target>
         <note>Interactive menu prompt in aspire new for selecting the version of the template package, including menus opened for a specific package channel.</note>
       </trans-unit>
       <trans-unit id="SelectProjectCreationLocation">
         <source>Where do you want the project to be created?</source>
-        <target state="needs-review-translation">어디에 프로젝트를 만들까요?</target>
+        <target state="translated">어디에 프로젝트를 만들까요?</target>
         <note>VS Code Aspire new choice prompt asking whether to use the selected folder itself or create a subdirectory named after the project.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the project templates</source>
-        <target state="needs-review-translation">프로젝트 템플릿에 사용할 NuGet 원본</target>
+        <target state="translated">프로젝트 템플릿에 사용할 NuGet 원본</target>
         <note>Help for aspire new --source, the NuGet feed or local package directory used to resolve template packages. Keep NuGet unchanged as a product name.</note>
       </trans-unit>
       <trans-unit id="SourceDirectoryNotFound">
         <source>The local NuGet source directory '{0}' does not exist.</source>
-        <target state="needs-review-translation">로컬 NuGet 원본 디렉터리 '{0}'이(가) 없습니다.</target>
+        <target state="translated">로컬 NuGet 원본 디렉터리 '{0}'이(가) 없습니다.</target>
         <note>Error when the local path given as the NuGet template source does not exist. {0} is the resolved source directory (for example, C:\Work\packages); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsCannotBePersisted">
         <source>The --source URL includes credentials, a query string, or a fragment and cannot be written to the project's NuGet.config. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="needs-review-translation">--source URL에 자격 증명, 쿼리 문자열 또는 프래그먼트가 포함되어 있어 프로젝트의 NuGet.config에 기록할 수 없습니다. NuGet 자격 증명 공급자 또는 사용자 수준 NuGet 구성을 사용해 자격 증명을 구성한 다음, 비밀이 포함되지 않은 피드 URL을 전달하세요.</target>
+        <target state="translated">--source URL에 자격 증명, 쿼리 문자열 또는 프래그먼트가 포함되어 있어 프로젝트의 NuGet.config에 기록할 수 없습니다. NuGet 자격 증명 공급자 또는 사용자 수준 NuGet 구성을 사용해 자격 증명을 구성한 다음, 비밀이 포함되지 않은 피드 URL을 전달하세요.</target>
         <note>Error before aspire new writes template feed settings into the generated project. Keep the literal option --source, filename NuGet.config, and the product name NuGet unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateCommandDescription">
         <source>Manage project templates.</source>
-        <target state="needs-review-translation">프로젝트 템플릿 관리</target>
+        <target state="translated">프로젝트 템플릿 관리</target>
         <note>Help summary for the aspire template command group, which manages project templates rather than creating a project.</note>
       </trans-unit>
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
-        <target state="needs-review-translation">템플릿 디렉터리 '{0}'이(가) 없습니다.</target>
+        <target state="translated">템플릿 디렉터리 '{0}'이(가) 없습니다.</target>
         <note>Error when template discovery cannot find the directory to scan. {0} is the resolved directory path (for example, C:\Work\Templates\web); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">
         <source>--template-path and --template-repository require non-empty values and cannot be combined with a template subcommand, --source, --version, --channel, or --language.</source>
-        <target state="needs-review-translation">--template-path와 --template-repository에는 비어 있지 않은 값을 지정해야 합니다. 템플릿 하위 명령, --source, --version, --channel 또는 --language와 함께 사용할 수 없습니다.</target>
+        <target state="translated">--template-path와 --template-repository에는 비어 있지 않은 값을 지정해야 합니다. 템플릿 하위 명령, --source, --version, --channel 또는 --language와 함께 사용할 수 없습니다.</target>
         <note>Validation error from aspire new when a local or repository template source is missing a value or is mixed with another way of picking a template. Keep --template-path, --template-repository, --source, --version, --channel, and --language unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathOptionDescription">
         <source>Path to an unpacked .NET template package directory (relative to the repository when --template-repository is specified)</source>
-        <target state="needs-review-translation">압축을 푼 .NET 템플릿 패키지 디렉터리의 경로입니다. --template-repository를 지정한 경우 리포지토리를 기준으로 한 상대 경로입니다.</target>
+        <target state="translated">압축을 푼 .NET 템플릿 패키지 디렉터리의 경로입니다. --template-repository를 지정한 경우 리포지토리를 기준으로 한 상대 경로입니다.</target>
         <note>Help for aspire new --template-path. A template package directory is an unpacked directory, not a package archive. Keep .NET and the option --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitExited">
         <source>Git failed with exit code {0}: {1}</source>
-        <target state="needs-review-translation">종료 코드 {1}을(를) 반환하며 테스트 {0}에 실패했습니다.</target>
+        <target state="translated">종료 코드 {1}을(를) 반환하며 테스트 {0}에 실패했습니다.</target>
         <note>Error when Git returns an exit code during template repository acquisition. {0} is the Git process exit code (for example, 128); {1} is the resulting exception message (for example, 'The Git repository could not be accessed. Check its address, network connectivity, and your access permissions.').</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitFailed">
         <source>Could not access the template repository: {0}</source>
-        <target state="needs-review-translation">템플릿 리포지토리에 액세스할 수 없습니다: {0}</target>
+        <target state="translated">템플릿 리포지토리에 액세스할 수 없습니다: {0}</target>
         <note>Error for a failed Git template repository access attempt. {0} is the failure detail from Git (for example, 'fatal: repository not found'); leave the supplied diagnostic unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitUnavailable">
         <source>Git could not be started. Install Git and ensure it is on PATH.</source>
-        <target state="needs-review-translation">Git을 시작할 수 없습니다. Git을 설치하고 PATH에 포함되어 있는지 확인하세요.</target>
+        <target state="translated">Git을 시작할 수 없습니다. Git을 설치하고 PATH에 포함되어 있는지 확인하세요.</target>
         <note>Error when aspire new cannot start the tool needed to acquire templates from a repository. Keep Git as the product name and PATH as the environment variable name.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryOptionDescription">
         <source>Clone a Git repository containing templates; --template-path is relative to its root</source>
-        <target state="needs-review-translation">템플릿이 포함된 Git 리포지토리를 복제합니다. --template-path는 리포지토리 루트를 기준으로 한 상대 경로입니다.</target>
+        <target state="translated">템플릿이 포함된 Git 리포지토리를 복제합니다. --template-path는 리포지토리 루트를 기준으로 한 상대 경로입니다.</target>
         <note>Help for aspire new --template-repository, which clones the Git source before discovering templates. Keep Git and the option --template-path unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryPathInvalid">
         <source>Template repository paths must be relative and stay within the repository without traversing symbolic links.</source>
-        <target state="needs-review-translation">템플릿 리포지토리 경로는 상대 경로여야 하며 심볼릭 링크를 따라가지 않고 리포지토리 내부에 있어야 합니다.</target>
+        <target state="translated">템플릿 리포지토리 경로는 상대 경로여야 하며 심볼릭 링크를 따라가지 않고 리포지토리 내부에 있어야 합니다.</target>
         <note>Validation error during template source setup or discovery when a selected subdirectory would escape the Git checkout or traverse a symbolic link. Repository paths here are relative to the checkout root.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefNotFound">
         <source>Could not resolve template repository ref '{0}' to a commit SHA. Specify a branch, tag, or full commit SHA.</source>
-        <target state="needs-review-translation">템플릿 리포지토리 ref '{0}'을(를) 커밋 SHA로 확인할 수 없습니다. 브랜치, 태그 또는 전체 커밋 SHA를 지정하세요.</target>
+        <target state="translated">템플릿 리포지토리 ref '{0}'을(를) 커밋 SHA로 확인할 수 없습니다. 브랜치, 태그 또는 전체 커밋 SHA를 지정하세요.</target>
         <note>Error when the template repository revision cannot be resolved. {0} is the requested Git ref (for example, HEAD or release/v2); keep it unchanged, and keep SHA as the Git hash acronym.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefOptionDescription">
         <source>Template repository branch, tag, or full commit SHA (requires --template-repository; defaults to the remote HEAD)</source>
-        <target state="needs-review-translation">템플릿 리포지토리의 브랜치, 태그 또는 전체 커밋 SHA입니다. --template-repository가 필요하며, 기본값은 원격 HEAD입니다.</target>
+        <target state="translated">템플릿 리포지토리의 브랜치, 태그 또는 전체 커밋 SHA입니다. --template-repository가 필요하며, 기본값은 원격 HEAD입니다.</target>
         <note>Help for aspire new --template-repository-ref, which selects a Git revision to clone. Keep the option --template-repository, the Git ref HEAD, and the acronym SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefRequiresRepository">
         <source>--template-repository-ref requires --template-repository and a non-empty ref value.</source>
-        <target state="needs-review-translation">--template-repository-ref를 사용하려면 --template-repository와 비어 있지 않은 ref 값을 지정해야 합니다.</target>
+        <target state="translated">--template-repository-ref를 사용하려면 --template-repository와 비어 있지 않은 ref 값을 지정해야 합니다.</target>
         <note>Validation error from aspire new when a repository revision is requested without the repository or with a blank ref. Keep --template-repository-ref and --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAddDescription">
         <source>Add a named template source to global configuration after confirming you trust it.</source>
-        <target state="needs-review-translation">신뢰할 수 있는지 확인한 후 명명된 템플릿 원본을 전역 구성에 추가합니다.</target>
+        <target state="translated">신뢰할 수 있는지 확인한 후 명명된 템플릿 원본을 전역 구성에 추가합니다.</target>
         <note>Help summary for aspire template source add; the trust confirmation concerns the template source, before its definition is saved globally.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAdded">
         <source>Template source '{0}' added to global configuration.</source>
-        <target state="needs-review-translation">템플릿 원본 '{0}'이(가) 전역 구성에 추가되었습니다.</target>
+        <target state="translated">템플릿 원본 '{0}'이(가) 전역 구성에 추가되었습니다.</target>
         <note>Success notice after aspire template source add writes the definition. {0} is the added alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAlreadyExists">
         <source>A template source with this name already exists. Remove it before adding a replacement.</source>
-        <target state="needs-review-translation">이 이름의 템플릿 원본이 이미 있습니다. 대체 항목을 추가하기 전에 기존 항목을 제거하세요.</target>
+        <target state="translated">이 이름의 템플릿 원본이 이미 있습니다. 대체 항목을 추가하기 전에 기존 항목을 제거하세요.</target>
         <note>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCannotExtendString">
         <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="needs-review-translation">이 원본은 문자열입니다. 개체 필드를 설정하기 전에 'aspire config delete {0} --global'을 사용하여 삭제하세요.</target>
+        <target state="translated">이 원본은 문자열입니다. 개체 필드를 설정하기 전에 'aspire config delete {0} --global'을 사용하여 삭제하세요.</target>
         <note>Validation error when setting fields on a template source stored as a single string rather than an object. {0} is its complete setting key (for example, templateSources.team). Keep 'aspire config delete {0} --global' unchanged as runnable CLI syntax.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
-        <target state="needs-review-translation">전역 템플릿 원본을 관리합니다.</target>
+        <target state="translated">전역 템플릿 원본을 관리합니다.</target>
         <note>Help summary for aspire template source, which manages where templates are obtained for the current user's global Aspire configuration.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceConfigurationHeader">
         <source>Configuration</source>
-        <target state="needs-review-translation">구성</target>
+        <target state="translated">구성</target>
         <note>Column heading in the human-readable aspire template source list table. The cells show stored configuration for each named source, not a file path for the global configuration itself.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceDisplayNameInvalid">
         <source>Expected a display name string without control characters, or null to use the source alias.</source>
-        <target state="needs-review-translation">컨트롤 문자가 없는 표시 이름 문자열 또는 소스 별칭을 사용하는 null이 필요합니다.</target>
+        <target state="translated">컨트롤 문자가 없는 표시 이름 문자열 또는 소스 별칭을 사용하는 null이 필요합니다.</target>
         <note>Validation error for the display label of a configured template source. The alias is its configuration key, used as the label when the JSON literal null is supplied. Keep null unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceExplanation">
         <source>One or more template sources are configured. A template source lets an organization share Aspire templates to customize your development experience.</source>
-        <target state="needs-review-translation">하나 이상의 템플릿 원본이 구성되지 않았습니다. 템플릿 원본을 사용하면 조직에서 Aspire 템플릿을 공유하여 사용자의 개발 환경을 사용자 지정할 수 있습니다.</target>
+        <target state="translated">하나 이상의 템플릿 원본이 구성되지 않았습니다. 템플릿 원본을 사용하면 조직에서 Aspire 템플릿을 공유하여 사용자의 개발 환경을 사용자 지정할 수 있습니다.</target>
         <note>Informational notice before Aspire shows the configured sources it will search; a source provides templates, it is not generated project source code.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceInvalidRepository">
         <source>Expected an HTTPS or SSH Git repository URL without passwords, tokens, queries, or fragments. SSH usernames are allowed.</source>
-        <target state="needs-review-translation">암호, 토큰, 쿼리 또는 조각이 없는 HTTPS 또는 SSH Git 리포지토리 URL이 필요합니다. SSH 사용자 이름은 사용할 수 있습니다.</target>
+        <target state="translated">암호, 토큰, 쿼리 또는 조각이 없는 HTTPS 또는 SSH Git 리포지토리 URL이 필요합니다. SSH 사용자 이름은 사용할 수 있습니다.</target>
         <note>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
         <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="needs-review-translation">템플릿 원본을 사용하려면 aspire.config.json이 필요합니다. 레거시 전역 구성을 마이그레이션하려면 'aspire config info'를 실행한 후 다시 시도하세요.</target>
+        <target state="translated">템플릿 원본을 사용하려면 aspire.config.json이 필요합니다. 레거시 전역 구성을 마이그레이션하려면 'aspire config info'를 실행한 후 다시 시도하세요.</target>
         <note>Error when managing template sources with a legacy global configuration instead of the current file format. Keep the file name aspire.config.json and the command 'aspire config info' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>
-        <target state="needs-review-translation">템플릿을 검색하지 않고 이름이 지정된 템플릿 원본을 나열합니다.</target>
+        <target state="translated">템플릿을 검색하지 않고 이름이 지정된 템플릿 원본을 나열합니다.</target>
         <note>Help summary for aspire template source list. It lists source definitions without cloning repositories or discovering templates in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListEmpty">
         <source>No template sources are configured. Use 'aspire template source add' to add one.</source>
-        <target state="needs-review-translation">템플릿 원본이 구성되지 않았습니다. 추가하려면 'aspire template source add'를 사용하세요.</target>
+        <target state="translated">템플릿 원본이 구성되지 않았습니다. 추가하려면 'aspire template source add'를 사용하세요.</target>
         <note>Informational output from aspire template source list when there are no entries. Keep the suggested command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceMissingLocation">
         <source>Specify an absolute 'path' for a local source or 'repository' for a Git source. 'ref' requires 'repository'.</source>
-        <target state="needs-review-translation">로컬 원본에는 절대 'path'를, Git 원본에는 'repository'를 지정하세요. 'ref'를 사용하려면 'repository'가 필요합니다.</target>
+        <target state="translated">로컬 원본에는 절대 'path'를, Git 원본에는 'repository'를 지정하세요. 'ref'를 사용하려면 'repository'가 필요합니다.</target>
         <note>Validation detail when a template source lacks a usable local directory or Git repository address. Keep the JSON property names 'path', 'repository', and 'ref', and the product name Git unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameDescription">
         <source>The name of the template source.</source>
-        <target state="needs-review-translation">템플릿 원본의 이름입니다.</target>
+        <target state="translated">템플릿 원본의 이름입니다.</target>
         <note>Help for the name argument of aspire template source add and remove; this is the source alias used as a global configuration key.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameRequired">
         <source>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</source>
-        <target state="needs-review-translation">템플릿 원본 이름은 문자 또는 숫자로 시작하는 1-64개의 ASCII 문자, 숫자, 점, 하이픈 또는 밑줄이어야 합니다.</target>
+        <target state="translated">템플릿 원본 이름은 문자 또는 숫자로 시작하는 1-64개의 ASCII 문자, 숫자, 점, 하이픈 또는 밑줄이어야 합니다.</target>
         <note>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNotFound">
         <source>Template source '{0}' was not found in global configuration.</source>
-        <target state="needs-review-translation">전역 구성에서 '{0}' 템플릿 원본을 찾을 수 없습니다.</target>
+        <target state="translated">전역 구성에서 '{0}' 템플릿 원본을 찾을 수 없습니다.</target>
         <note>Error from aspire template source remove when the alias is absent. {0} is the requested alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcePathDescription">
         <source>An absolute local template directory, or a repository-relative directory when --repository is specified.</source>
-        <target state="needs-review-translation">절대 로컬 템플릿 디렉터리이거나, --repository가 지정된 경우 리포지토리 기준 디렉터리입니다.</target>
+        <target state="translated">절대 로컬 템플릿 디렉터리이거나, --repository가 지정된 경우 리포지토리 기준 디렉터리입니다.</target>
         <note>Help for --path on aspire template source add. An absolute path names a local source; a relative path is interpreted inside the Git checkout. Keep --repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceReadFailed">
         <source>Could not read global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="needs-review-translation">전역 템플릿 원본을 읽을 수 없습니다. 구성 파일의 JSON 형식 및 파일 권한을 확인하세요.</target>
+        <target state="translated">전역 템플릿 원본을 읽을 수 없습니다. 구성 파일의 JSON 형식 및 파일 권한을 확인하세요.</target>
         <note>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRefDescription">
         <source>A Git branch, tag, or full commit SHA (requires --repository; defaults to HEAD).</source>
-        <target state="needs-review-translation">Git 분기, 태그 또는 전체 커밋 SHA입니다. --repository가 필요하며 기본값은 HEAD입니다.</target>
+        <target state="translated">Git 분기, 태그 또는 전체 커밋 SHA입니다. --repository가 필요하며 기본값은 HEAD입니다.</target>
         <note>Help for --ref on aspire template source add, which selects the Git revision to check out. Keep --repository, HEAD, Git, and SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoveDescription">
         <source>Remove a named template source from global configuration.</source>
-        <target state="needs-review-translation">전역 구성에서 이름이 지정된 템플릿 원본을 제거합니다.</target>
+        <target state="translated">전역 구성에서 이름이 지정된 템플릿 원본을 제거합니다.</target>
         <note>Help summary for aspire template source remove. It deletes the source entry from global configuration, not the repository or its files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoved">
         <source>Template source '{0}' removed from global configuration.</source>
-        <target state="needs-review-translation">템플릿 원본 '{0}'이(가) 전역 구성에서 제거되었습니다.</target>
+        <target state="translated">템플릿 원본 '{0}'이(가) 전역 구성에서 제거되었습니다.</target>
         <note>Success notice after aspire template source remove deletes the definition. {0} is the removed alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRepositoryDescription">
         <source>An HTTPS or SSH Git repository URL containing templates.</source>
-        <target state="needs-review-translation">템플릿을 포함하는 HTTPS 또는 SSH Git 리포지토리 URL입니다.</target>
+        <target state="translated">템플릿을 포함하는 HTTPS 또는 SSH Git 리포지토리 URL입니다.</target>
         <note>Help for --repository on aspire template source add. It expects a Git repository address, not a directory; preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSearchFailed">
         <source>Could not search template source '{0}': {1}</source>
-        <target state="needs-review-translation">템플릿 원본 '{0}'을(를) 검색할 수 없음: {1}</target>
+        <target state="translated">템플릿 원본 '{0}'을(를) 검색할 수 없음: {1}</target>
         <note>Warning when one template source cannot be searched and the CLI continues with the remaining sources. {0} is the configured source alias (for example, team); {1} is the failure reason (for example, 'The Git repository could not be accessed.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSettingInvalid">
         <source>Invalid template setting '{0}': {1}</source>
-        <target state="needs-review-translation">'{0}'은(는) 잘못된 템플릿 요약임: {1}</target>
+        <target state="translated">'{0}'은(는) 잘못된 템플릿 요약임: {1}</target>
         <note>Error wrapping a template source configuration problem. {0} is the dotted setting key (for example, templateSources.team.displayName; keep it unchanged); {1} is the validation reason (for example, 'Expected a display name string without control characters, or null to use the source alias.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceStringRequired">
         <source>Expected a nonempty string without control characters.</source>
-        <target state="needs-review-translation">제어 문자가 없는 비어 있지 않은 문자열이 필요합니다.</target>
+        <target state="translated">제어 문자가 없는 비어 있지 않은 문자열이 필요합니다.</target>
         <note>Validation detail when a template source setting requires text but the input is missing, empty, not text, or contains control characters. The setting name is shown separately.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceTrustPrompt">
         <source>Do you trust template source '{0}' ({1})?</source>
-        <target state="needs-review-translation">템플릿 원본 '{0}'({1})을(를) 신뢰하시겠습니까?</target>
+        <target state="translated">템플릿 원본 '{0}'({1})을(를) 신뢰하시겠습니까?</target>
         <note>Yes/no confirmation before saving a template source globally. {0} is the source alias (for example, team); {1} is a local directory (for example, C:\Work\Templates) or a Git repository URL (for example, https://example.com/team/templates.git). Keep both values unchanged; the CLI escapes terminal markup in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceUnknownField">
         <source>Unknown source field. Use 'path', 'repository', 'ref', or 'displayName'.</source>
-        <target state="needs-review-translation">알 수 없는 원본 필드입니다. 'path', 'repository', 'ref' 또는 'displayName'을 사용합니다.</target>
+        <target state="translated">알 수 없는 원본 필드입니다. 'path', 'repository', 'ref' 또는 'displayName'을 사용합니다.</target>
         <note>Validation error when editing a template source property that the configuration does not recognize. Keep the exact case and spelling of the property names 'path', 'repository', 'ref', and 'displayName'.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceWriteFailed">
         <source>Could not update global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="needs-review-translation">전역 템플릿 소스를 업데이트할 수 없습니다. 구성 파일의 JSON 형식 및 파일 권한을 확인하세요.</target>
+        <target state="translated">전역 템플릿 소스를 업데이트할 수 없습니다. 구성 파일의 JSON 형식 및 파일 권한을 확인하세요.</target>
         <note>Error from aspire template source add or remove when global configuration cannot be written. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceYesOptionDescription">
         <source>Trust the template source and skip confirmation.</source>
-        <target state="needs-review-translation">템플릿 원본을 신뢰하고 확인을 건너뜁니다.</target>
+        <target state="translated">템플릿 원본을 신뢰하고 확인을 건너뜁니다.</target>
         <note>Help for --yes on aspire template source add. It confirms trust without presenting the interactive prompt; it does not skip source validation.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcesMustBeObject">
         <source>The global 'templateSources' setting must be an object containing named template sources.</source>
-        <target state="needs-review-translation">전역 'templateSources' 설정은 이름이 지정된 템플릿 원본을 포함하는 개체여야 합니다.</target>
+        <target state="translated">전역 'templateSources' 설정은 이름이 지정된 템플릿 원본을 포함하는 개체여야 합니다.</target>
         <note>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</note>
       </trans-unit>
       <trans-unit id="UsePrereleaseTemplates">
         <source>(use pre-release templates)</source>
-        <target state="needs-review-translation">(사전 릴리스 템플릿 사용)</target>
+        <target state="translated">(사전 릴리스 템플릿 사용)</target>
         <note>Former action in the aspire new template version menu. This parenthesized choice opened a submenu of pre-release template package versions, not a project setting.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the project templates to use</source>
-        <target state="needs-review-translation">사용할 프로젝트 템플릿의 버전</target>
+        <target state="translated">사용할 프로젝트 템플릿의 버전</target>
         <note>Help for aspire new --version; it selects the template package version, not the generated project's own version.</note>
       </trans-unit>
     </body>

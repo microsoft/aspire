@@ -4,102 +4,102 @@
     <body>
       <trans-unit id="CallCommand_Description">
         <source>Call an MCP tool on a running resource</source>
-        <target state="needs-review-translation">Appeler un outil MCP sur une ressource en cours d'exécution</target>
+        <target state="translated">Appeler un outil MCP sur une ressource en cours d'exécution</target>
         <note>Help summary for aspire mcp call, which invokes a tool provided by an already running resource. Keep MCP as the protocol acronym.</note>
       </trans-unit>
       <trans-unit id="CallCommand_InputOptionDescription">
         <source>JSON input to pass to the tool</source>
-        <target state="needs-review-translation">Entrée JSON à transmettre à l'outil</target>
+        <target state="translated">Entrée JSON à transmettre à l'outil</target>
         <note>Help for the aspire mcp call --input option. The value is the tool's serialized arguments; keep JSON as the format acronym.</note>
       </trans-unit>
       <trans-unit id="CallCommand_ResourceArgumentDescription">
         <source>The name of the resource that exposes the MCP tool</source>
-        <target state="needs-review-translation">Le nom de la ressource qui expose l'outil MCP</target>
+        <target state="translated">Le nom de la ressource qui expose l'outil MCP</target>
         <note>Help for the resource argument of aspire mcp call. The resource is the running Aspire service that provides the tool, not the tool itself. Keep MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="CallCommand_ToolArgumentDescription">
         <source>The name of the MCP tool to call</source>
-        <target state="needs-review-translation">Le nom de l'outil MCP à appeler</target>
+        <target state="translated">Le nom de l'outil MCP à appeler</target>
         <note>Help for the tool argument of aspire mcp call. The name identifies a tool on the selected resource; keep MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedCommandWarning">
         <source>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</source>
-        <target state="needs-review-translation">Avertissement : les commandes « aspire mcp » sont obsolètes et seront supprimées dans une prochaine version. Veuillez utiliser « aspire agent » à la place.</target>
+        <target state="translated">Avertissement : les commandes « aspire mcp » sont obsolètes et seront supprimées dans une prochaine version. Veuillez utiliser « aspire agent » à la place.</target>
         <note>Warning printed when someone invokes aspire mcp init or aspire mcp start. Keep the literal commands 'aspire mcp' and 'aspire agent' unchanged. The warning icon and terminal color are added by code, not part of this text.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Interact with MCP (Model Context Protocol) tools exposed by Aspire resources</source>
-        <target state="needs-review-translation">Interagissez avec les outils MCP (Model Context Protocol) exposés par les ressources Aspire</target>
+        <target state="translated">Interagissez avec les outils MCP (Model Context Protocol) exposés par les ressources Aspire</target>
         <note>Help summary for the aspire mcp command group. MCP is the Model Context Protocol; keep the acronym MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AdditionalOptionsSelectPrompt">
         <source>Which additional options do you want to enable?</source>
-        <target state="needs-review-translation">Quelles options supplémentaires souhaitez-vous activer ?</target>
+        <target state="translated">Quelles options supplémentaires souhaitez-vous activer ?</target>
         <note>Heading of the former agent init multi-selection prompt for optional setup tasks beyond choosing agent environments.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AgentConfigurationSelectPrompt">
         <source>Which agent environments do you want to configure?</source>
-        <target state="needs-review-translation">Quels environnements d’agent souhaitez-vous configurer ?</target>
+        <target state="translated">Quels environnements d’agent souhaitez-vous configurer ?</target>
         <note>Heading of the former agent init multi-selection prompt for detected coding-agent environments that can be configured, such as OpenCode.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurationComplete">
         <source>Agent environment configuration complete.</source>
-        <target state="needs-review-translation">Configuration de l’environnement d’agent terminée.</target>
+        <target state="translated">Configuration de l’environnement d’agent terminée.</target>
         <note>Success message at the end of aspire agent init when configuring the selected agent environments finished without errors.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurePlaywrightPrompt">
         <source>Install Playwright CLI for browser automation?</source>
-        <target state="needs-review-translation">Installer la CLI Playwright pour l’automatisation du navigateur ?</target>
+        <target state="translated">Installer la CLI Playwright pour l’automatisation du navigateur ?</target>
         <note>Former agent initialization prompt for whether to install browser automation tooling. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_CreateAgentInstructionsPrompt">
         <source>Create agent environment specific instruction files?</source>
-        <target state="needs-review-translation">Créer des fichiers d’instructions spécifiques à l’environnement de l’agent ?</target>
+        <target state="translated">Créer des fichiers d’instructions spécifiques à l’environnement de l’agent ?</target>
         <note>Former agent initialization prompt for whether to create instruction files tailored to the selected coding agent. Instructions are for the agent to read, not CLI usage instructions for the user.</note>
       </trans-unit>
       <trans-unit id="InitCommand_Description">
         <source>Initialize MCP server configuration for detected agent environments (deprecated, use 'agent init')</source>
-        <target state="needs-review-translation">Initialiser la configuration du serveur MCP pour les environnements d'agent détectés (obsolète ; utiliser « agent init »)</target>
+        <target state="translated">Initialiser la configuration du serveur MCP pour les environnements d'agent détectés (obsolète ; utiliser « agent init »)</target>
         <note>Help summary for the deprecated aspire mcp init command. Keep MCP and the replacement subcommand 'agent init' unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_DetectingAgentEnvironments">
         <source>Detecting agent environments...</source>
-        <target state="needs-review-translation">Détection des environnements d’agent...</target>
+        <target state="translated">Détection des environnements d’agent...</target>
         <note>Progress label while aspire agent init scans the selected workspace for coding-agent environments.</note>
       </trans-unit>
       <trans-unit id="InitCommand_NoAgentEnvironmentsDetected">
         <source>No agent environments were detected.</source>
-        <target state="needs-review-translation">Aucun environnement d’agent n’a été détecté.</target>
+        <target state="translated">Aucun environnement d’agent n’a été détecté.</target>
         <note>Informational message from the former agent initialization flow when discovery found no coding-agent environments with setup actions to apply.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootNotFound">
         <source>Directory not found: {0}</source>
-        <target state="needs-review-translation">Répertoire introuvable : {0}</target>
+        <target state="translated">Répertoire introuvable : {0}</target>
         <note>Validation text under the workspace root prompt when the directory does not exist. {0} is the path entered by the user (for example, C:\Projects\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootPrompt">
         <source>Enter the path to the root of your workspace:</source>
-        <target state="needs-review-translation">Entrez le chemin d’accès à la racine de votre espace de travail :</target>
+        <target state="translated">Entrez le chemin d’accès à la racine de votre espace de travail :</target>
         <note>Interactive text prompt in aspire agent init for the top-level workspace directory where agent configuration will be applied; expects a directory path.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootRequired">
         <source>Workspace root path is required.</source>
-        <target state="needs-review-translation">Le chemin racine de l’espace de travail est obligatoire.</target>
+        <target state="translated">Le chemin racine de l’espace de travail est obligatoire.</target>
         <note>Validation text under the workspace root prompt in aspire agent init when no directory path is entered.</note>
       </trans-unit>
       <trans-unit id="StartCommand_Description">
         <source>Start the MCP (Model Context Protocol) server (deprecated, use 'agent mcp')</source>
-        <target state="needs-review-translation">Démarrez le serveur MCP (Model Context Protocol) (obsolète ; utilisez 'agent mcp')</target>
+        <target state="translated">Démarrez le serveur MCP (Model Context Protocol) (obsolète ; utilisez 'agent mcp')</target>
         <note>Help summary for the deprecated aspire mcp start command. Keep MCP and the replacement subcommand 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="ToolsCommand_Description">
         <source>List MCP tools exposed by running resources</source>
-        <target state="needs-review-translation">Lister les outils MCP exposés par les ressources en cours d'exécution</target>
+        <target state="translated">Lister les outils MCP exposés par les ressources en cours d'exécution</target>
         <note>Help summary for aspire mcp tools, which discovers tools exposed by currently running resources. Keep MCP as the protocol acronym.</note>
       </trans-unit>
       <trans-unit id="ToolsCommand_FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Format de sortie (Table ou JSON)</target>
+        <target state="translated">Format de sortie (Table ou JSON)</target>
         <note>Help for aspire mcp tools --format. Keep Table and Json unchanged as the accepted output format values.</note>
       </trans-unit>
     </body>

@@ -4,52 +4,52 @@
     <body>
       <trans-unit id="AvailableMigrationsHeader">
         <source>The following migrations will be applied:</source>
-        <target state="needs-review-translation">将应用以下迁移:</target>
+        <target state="translated">将应用以下迁移:</target>
         <note>CLI heading above the list of proposed changes during Aspire update, before the user confirms whether to apply them.</note>
       </trans-unit>
       <trans-unit id="ConfirmApplyPrompt">
         <source>Apply these migrations?</source>
-        <target state="needs-review-translation">应用这些迁移?</target>
+        <target state="translated">应用这些迁移?</target>
         <note>Yes/no confirmation in the Aspire update migration flow after listing the proposed changes; confirmation permits edits to project files.</note>
       </trans-unit>
       <trans-unit id="MigratingStatus">
         <source>Migrating to apphost.mts</source>
-        <target state="needs-review-translation">正在迁移到 apphost.mts</target>
+        <target state="translated">正在迁移到 apphost.mts</target>
         <note>Progress label while the update migration rewrites the TypeScript AppHost and its configuration. Keep the exact destination file name apphost.mts unchanged.</note>
       </trans-unit>
       <trans-unit id="MigrationCancelled">
         <source>Migration cancelled. No changes were made.</source>
-        <target state="needs-review-translation">已取消迁移。未进行任何更改。</target>
+        <target state="translated">已取消迁移。未进行任何更改。</target>
         <note>Informational result after the user declines the Aspire update migration confirmation. It describes an outcome, not a cancel action.</note>
       </trans-unit>
       <trans-unit id="MigrationSucceededFormat">
         <source>Migrated '{0}' to '{1}'.</source>
-        <target state="needs-review-translation">已将“{0}”迁移到“{1}”。</target>
+        <target state="translated">已将“{0}”迁移到“{1}”。</target>
         <note>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name. Success message after applying the TypeScript AppHost file migration. Examples for {0} and {1} are apphost.ts and apphost.mts, respectively; keep these file names unchanged.</note>
       </trans-unit>
       <trans-unit id="NoAutomaticMigrationsAppHostSdkObsolete">
         <source>No automatic migrations apply. This AppHost still uses Aspire.AppHost.Sdk (ASPIRE012), which is obsolete. See https://aka.ms/aspire/diagnostics/aspire012 for how to migrate.</source>
-        <target state="needs-review-translation">没有适用的自动迁移。此 AppHost 仍使用已过时的 Aspire.AppHost.Sdk (ASPIRE012)。有关迁移方法，请参阅 https://aka.ms/aspire/diagnostics/aspire012。</target>
+        <target state="translated">没有适用的自动迁移。此 AppHost 仍使用已过时的 Aspire.AppHost.Sdk (ASPIRE012)。有关迁移方法，请参阅 https://aka.ms/aspire/diagnostics/aspire012。</target>
         <note>Warning from the Aspire update migration check when an obsolete SDK has no automatic migration. Keep the SDK name Aspire.AppHost.Sdk, diagnostic ID ASPIRE012, and URL https://aka.ms/aspire/diagnostics/aspire012 unchanged.</note>
       </trans-unit>
       <trans-unit id="NothingToMigrate">
         <source>Nothing to migrate. The current project is already using the latest recommended Aspire conventions.</source>
-        <target state="needs-review-translation">没有要迁移的内容。当前项目已在使用建议的最新 Aspire 约定。</target>
+        <target state="translated">没有要迁移的内容。当前项目已在使用建议的最新 Aspire 约定。</target>
         <note>Informational result when aspire update --migrate is requested but there are no applicable migrations and the AppHost does not use the obsolete SDK.</note>
       </trans-unit>
       <trans-unit id="RegenerateFailedWarning">
         <source>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</source>
-        <target state="needs-review-translation">迁移已完成，但重新生成 SDK 代码失败。运行 'aspire restore' 以重新生成它。</target>
+        <target state="translated">迁移已完成，但重新生成 SDK 代码失败。运行 'aspire restore' 以重新生成它。</target>
         <note>Warning when the TypeScript file migration succeeded but subsequent SDK code generation failed. Keep the recovery command 'aspire restore' unchanged.</note>
       </trans-unit>
       <trans-unit id="RegeneratingStatus">
         <source>Regenerating SDK code</source>
-        <target state="needs-review-translation">正在重新生成 SDK 代码</target>
+        <target state="translated">正在重新生成 SDK 代码</target>
         <note>Progress label after migrating the TypeScript AppHost while Aspire rebuilds the generated SDK code used by the app.</note>
       </trans-unit>
       <trans-unit id="TypeScriptMigrationTitleFormat">
         <source>Migrate '{0}' to '{1}' (rewrites SDK imports and updates aspire.config.json and tsconfig.apphost.json).</source>
-        <target state="needs-review-translation">将“{0}”迁移到“{1}”(重写 SDK 导入并更新 aspire.config.json 和tsconfig.apphost.json)。</target>
+        <target state="translated">将“{0}”迁移到“{1}”(重写 SDK 导入并更新 aspire.config.json 和tsconfig.apphost.json)。</target>
         <note>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name. A list item describing the available TypeScript AppHost migration; shown both when Aspire update reports pending migrations and before it asks to apply them. Keep apphost.ts, apphost.mts, aspire.config.json, and tsconfig.apphost.json unchanged as file names.</note>
       </trans-unit>
     </body>
