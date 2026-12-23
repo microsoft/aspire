@@ -4,92 +4,92 @@
     <body>
       <trans-unit id="MessageExceededLimitBody">
         <source>A maximum of {0} traces are stored. Old traces are automatically removed.</source>
-        <target state="needs-review-translation">Se almacena un máximo de {0} seguimientos. Los seguimientos antiguos se quitan automáticamente.</target>
+        <target state="translated">Se almacena un máximo de {0} seguimientos. Los seguimientos antiguos se quitan automáticamente.</target>
         <note>Warning banner text on the Traces page when the live telemetry store is full. {0} is the configured maximum number of retained traces, such as 100000.</note>
       </trans-unit>
       <trans-unit id="MessageExceededLimitTitle">
         <source>Exceeded trace limit</source>
-        <target state="needs-review-translation">Se superó el límite de seguimiento</target>
+        <target state="translated">Se superó el límite de seguimiento</target>
         <note>Heading of the warning banner on the Traces page when the dashboard reaches the trace storage limit.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Traces capture paused at {0}</source>
-        <target state="needs-review-translation">Captura de seguimientos pausada a las {0}</target>
+        <target state="translated">Captura de seguimientos pausada a las {0}</target>
         <note>Trace capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</note>
       </trans-unit>
       <trans-unit id="SpanTypeLabel">
         <source>Type</source>
-        <target state="needs-review-translation">Tipo</target>
+        <target state="translated">Tipo</target>
         <note>Label beside the span type filter on Traces and Trace detail. Type means a span's operation category, such as database or messaging.</note>
       </trans-unit>
       <trans-unit id="SpanTypeSelectSpanType">
         <source>Select span type</source>
-        <target state="needs-review-translation">Seleccionar tipo de intervalo</target>
+        <target state="translated">Seleccionar tipo de intervalo</target>
         <note>Accessible name of the selector on Traces and Trace detail that filters by a span's operation category, such as database or messaging.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterPluralText">
         <source>Showing &lt;strong&gt;{0} traces&lt;/strong&gt;</source>
-        <target state="needs-review-translation">Mostrando &lt;strong&gt;{0} seguimientos&lt;/strong&gt;</target>
+        <target state="translated">Mostrando &lt;strong&gt;{0} seguimientos&lt;/strong&gt;</target>
         <note>Footer of the Traces grid when zero or multiple traces match and the grid can show them all. {0} is the formatted count, such as 0 or 1,200. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterSingularText">
         <source>Showing &lt;strong&gt;{0} trace&lt;/strong&gt;</source>
-        <target state="needs-review-translation">Mostrando &lt;strong&gt;{0} seguimiento&lt;/strong&gt;</target>
+        <target state="translated">Mostrando &lt;strong&gt;{0} seguimiento&lt;/strong&gt;</target>
         <note>Footer of the Traces grid when exactly one trace matches. {0} is the formatted count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="TracesFullName">
         <source>Name: {0}</source>
-        <target state="needs-review-translation">Nombre: {0}</target>
+        <target state="translated">Nombre: {0}</target>
         <note>First line of the trace-name tooltip in the legacy Traces grid. {0} is the trace's full display name, such as checkout-api: GET /cart; keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="TracesHeader">
         <source>Traces</source>
-        <target state="needs-review-translation">Seguimientos</target>
+        <target state="translated">Seguimientos</target>
         <note>Page heading and grid region name for the list of distributed traces. Also labels the trace detail breadcrumb link back to the list and names the signal in pause indicators.</note>
       </trans-unit>
       <trans-unit id="TracesNameFilter">
         <source>Name filter</source>
-        <target state="needs-review-translation">Filtro de nombres</target>
+        <target state="translated">Filtro de nombres</target>
         <note>Tooltip on the search field that filters by trace name on the Traces page or by span name on the trace details page.</note>
       </trans-unit>
       <trans-unit id="TracesNoTraces">
         <source>No traces found</source>
-        <target state="needs-review-translation">No se encontraron seguimientos</target>
+        <target state="translated">No se encontraron seguimientos</target>
         <note>Empty-state message in the Traces grid when no traces match the current selection and filters.</note>
       </trans-unit>
       <trans-unit id="TracesPageTitle">
         <source>{0} traces</source>
-        <target state="needs-review-translation">Seguimientos de {0}</target>
+        <target state="translated">Seguimientos de {0}</target>
         <note>Browser tab title for the dashboard Traces page. {0} is the application name, such as Shop App; keep the application name as supplied.</note>
       </trans-unit>
       <trans-unit id="TracesResourceSpans">
         <source>{0} spans</source>
-        <target state="needs-review-translation">Intervalos de {0}</target>
+        <target state="translated">Intervalos de {0}</target>
         <note>First line in the legacy Traces grid tooltip for a resource's span summary tag. {0} is the resource's display name, such as checkout-api, not a span count.</note>
       </trans-unit>
       <trans-unit id="TracesSpansColumnHeader">
         <source>Spans</source>
-        <target state="needs-review-translation">Intervalos</target>
+        <target state="translated">Intervalos</target>
         <note>Column heading in the Traces grid for the resource tags that summarize spans in each trace.</note>
       </trans-unit>
       <trans-unit id="TracesTotalErroredTraces">
         <source>Errored: {0}</source>
-        <target state="needs-review-translation">Con errores: {0}</target>
+        <target state="translated">Con errores: {0}</target>
         <note>Line in a resource tag tooltip on the legacy Traces grid. {0} is the number of spans with error status from that resource within this trace, such as 2.</note>
       </trans-unit>
       <trans-unit id="TracesTotalTraces">
         <source>Total: {0}</source>
-        <target state="needs-review-translation">Total: {0}</target>
+        <target state="translated">Total: {0}</target>
         <note>Line in a resource tag tooltip on the legacy Traces grid. {0} is the total number of spans from that resource within this trace, such as 8, not the number of traces.</note>
       </trans-unit>
       <trans-unit id="TracesTraceId">
         <source>Trace Id: {0}</source>
-        <target state="needs-review-translation">Id. de seguimiento: {0}</target>
+        <target state="translated">Id. de seguimiento: {0}</target>
         <note>Line of the trace-name tooltip in the legacy Traces grid. {0} is the full trace ID, such as 4bf92f3577b34da6a3ce929d0e0e4736; keep the ID unchanged.</note>
       </trans-unit>
       <trans-unit id="VirtualizedLimitText">
         <source>Showing &lt;strong&gt;{0} of {1} traces&lt;/strong&gt;. Use filters to narrow the results</source>
-        <target state="needs-review-translation">Mostrando &lt;strong&gt;{0} de {1} seguimientos&lt;/strong&gt;. Usar filtros para restringir los resultados</target>
+        <target state="translated">Mostrando &lt;strong&gt;{0} de {1} seguimientos&lt;/strong&gt;. Usar filtros para restringir los resultados</target>
         <note>Footer of the Traces grid when it can show only part of the filtered results. {0} is the formatted count that can be shown, such as 200,000; {1} is the formatted total matching count, such as 235,000. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
     </body>
