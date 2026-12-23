@@ -1228,11 +1228,13 @@ public class AzureAppServiceTests(ITestOutputHelper outputHelper)
 
         var plain = builder.AddParameter("plain");
         var secret = builder.AddParameter("secret", secret: true);
+        var vault = builder.AddAzureKeyVault("vault");
         var container = builder.AddDockerfile("api", "./myimage")
             .WithHttpEndpoint(targetPort: 8080)
             .WithExternalHttpEndpoints()
             .WithEnvironment("PLAIN", ReferenceExpression.Create($"{plain.Resource:uri}"))
-            .WithEnvironment("SECRET", ReferenceExpression.Create($"{secret.Resource:uri}"));
+            .WithEnvironment("SECRET", ReferenceExpression.Create($"{secret.Resource:uri}"))
+            .WithEnvironment("VAULT_SECRET", ReferenceExpression.Create($"{vault.Resource.GetSecret("password"):uri}"));
 
         using var app = builder.Build();
         await ExecuteBeforeStartHooksAsync(app, default);

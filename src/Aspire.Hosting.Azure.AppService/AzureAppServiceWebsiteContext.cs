@@ -307,16 +307,10 @@ internal sealed class AzureAppServiceWebsiteContext(
                 return (new BicepValue<string>(conditional), finalSecret);
             }
 
-            if (expr.Format == "{0}" && expr.ValueProviders.Count == 1)
+            // Formatted values take the path below, which reads the content of a Key Vault secret instead of its URI.
+            if (expr.Format == "{0}" && expr.ValueProviders.Count == 1 && expr.StringFormats[0] is null)
             {
-                var (val, secret) = ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
-
-                if (expr.StringFormats[0] is string format)
-                {
-                    val = new BicepValue<string>(BicepFormattingHelpers.FormatBicepExpression(val, format));
-                }
-
-                return (val, secret);
+                return ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
             }
 
             var args = new object[expr.ValueProviders.Count];

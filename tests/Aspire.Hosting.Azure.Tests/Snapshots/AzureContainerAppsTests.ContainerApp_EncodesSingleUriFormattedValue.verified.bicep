@@ -5,10 +5,17 @@ param env_outputs_azure_container_apps_environment_default_domain string
 
 param env_outputs_azure_container_apps_environment_id string
 
+param api_identity_outputs_id string
+
 param plain_value string
 
 @secure()
 param secret_value string
+
+@secure()
+param vault_secrets_password string
+
+param api_identity_outputs_clientid string
 
 resource api 'Microsoft.App/containerApps@2026-07-01' = {
   name: 'api'
@@ -19,7 +26,11 @@ resource api 'Microsoft.App/containerApps@2026-07-01' = {
       secrets: [
         {
           name: 'secret'
-          value: uriComponent(secret_value)
+          value: '${uriComponent(secret_value)}'
+        }
+        {
+          name: 'vault-secret'
+          value: '${uriComponent(vault_secrets_password)}'
         }
       ]
       activeRevisionsMode: 'Single'
@@ -37,11 +48,23 @@ resource api 'Microsoft.App/containerApps@2026-07-01' = {
           env: [
             {
               name: 'PLAIN'
-              value: uriComponent(plain_value)
+              value: '${uriComponent(plain_value)}'
             }
             {
               name: 'SECRET'
               secretRef: 'secret'
+            }
+            {
+              name: 'VAULT_SECRET'
+              secretRef: 'vault-secret'
+            }
+            {
+              name: 'AZURE_CLIENT_ID'
+              value: api_identity_outputs_clientid
+            }
+            {
+              name: 'AZURE_TOKEN_CREDENTIALS'
+              value: 'ManagedIdentityCredential'
             }
           ]
         }
@@ -49,6 +72,12 @@ resource api 'Microsoft.App/containerApps@2026-07-01' = {
       scale: {
         minReplicas: 1
       }
+    }
+  }
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${api_identity_outputs_id}': { }
     }
   }
 }
