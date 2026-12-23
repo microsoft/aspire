@@ -4,77 +4,77 @@
     <body>
       <trans-unit id="AuthorizedUser">
         <source>Authorized User</source>
-        <target state="needs-review-translation">Autorisierter Benutzer</target>
+        <target state="translated">Autorisierter Benutzer</target>
         <note>Placeholder text for the name of the authorized user when no name claim exists. Shown in the dashboard header's user profile.</note>
       </trans-unit>
       <trans-unit id="Header">
         <source>{0} dashboard</source>
-        <target state="needs-review-translation">{0}-Dashboard</target>
+        <target state="translated">{0}-Dashboard</target>
         <note>Main heading on the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpScreenshotAltText">
         <source>Screenshot of example console output showing where to find the dashboard frontend token. A red box highlights the token at the end of a url. The token is the value of a query parameter named 't'.</source>
-        <target state="needs-review-translation">Screenshot der beispielhaften Konsolenausgabe, die zeigt, wo das Dashboard-Front-End-Token zu finden ist. Ein rotes Feld hebt das Token am Ende einer URL hervor. Das Token ist der Wert eines Abfrageparameters namens "t".</target>
+        <target state="translated">Screenshot der beispielhaften Konsolenausgabe, die zeigt, wo das Dashboard-Front-End-Token zu finden ist. Ein rotes Feld hebt das Token am Ende einer URL hervor. Das Token ist der Wert eines Abfrageparameters namens "t".</target>
         <note>Alternative text for the screenshot in the login token help. The "t" query parameter name is literal and must stay unchanged; the sentence explains where to find its value.</note>
       </trans-unit>
       <trans-unit id="InvalidTokenErrorMessage">
         <source>Invalid token. Please try again</source>
-        <target state="needs-review-translation">Ungültiges Token. Versuchen Sie es noch einmal</target>
+        <target state="translated">Ungültiges Token. Versuchen Sie es noch einmal</target>
         <note>Validation message beside the login token field after the dashboard rejects the submitted token. The user can correct it and resubmit.</note>
       </trans-unit>
       <trans-unit id="LogInButtonText">
         <source>Log in</source>
-        <target state="needs-review-translation">Anmelden</target>
+        <target state="translated">Anmelden</target>
         <note>Submit button on the dashboard login page. It attempts to sign in using the entered token; this is an action, not the page title.</note>
       </trans-unit>
       <trans-unit id="LoggedInAs">
         <source>Logged in as:</source>
-        <target state="needs-review-translation">Angemeldet als:</target>
+        <target state="translated">Angemeldet als:</target>
         <note>Label in the signed-in user menu, immediately before the displayed account name.</note>
       </trans-unit>
       <trans-unit id="MoreInfoLinkText">
         <source>More information</source>
-        <target state="needs-review-translation">Weitere Informationen</target>
+        <target state="translated">Weitere Informationen</target>
         <note>Link in the expanded login-token help to documentation about finding and using the login token.</note>
       </trans-unit>
       <trans-unit id="PageTitle">
         <source>{0} login</source>
-        <target state="needs-review-translation">Anmeldung bei {0}</target>
+        <target state="translated">Anmeldung bei {0}</target>
         <note>Browser tab title for the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="SignOut">
         <source>Sign out</source>
-        <target state="needs-review-translation">Abmelden</target>
+        <target state="translated">Abmelden</target>
         <note>Button in the user profile menu that ends the current dashboard sign-in session.</note>
       </trans-unit>
       <trans-unit id="TextFieldPlaceholder">
         <source>Enter token to log in...</source>
-        <target state="needs-review-translation">Token eingeben, um sich anzumelden...</target>
+        <target state="translated">Token eingeben, um sich anzumelden...</target>
         <note>Placeholder inside the dashboard login token input, prompting the user to enter the browser login token.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine1">
         <source>Copy the highlighted token from the console to the login page and log in.</source>
-        <target state="needs-review-translation">Kopieren Sie das hervorgehobene Token von der Konsole auf die Anmeldeseite, und melden Sie sich an.</target>
+        <target state="translated">Kopieren Sie das hervorgehobene Token von der Konsole auf die Anmeldeseite, und melden Sie sich an.</target>
         <note>First instruction under the help screenshot on the login page. The user copies the highlighted token from console output into the login form.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine2">
         <source>Alternatively, click on the console link to automatically log in. The address might not be correct when the dashboard is running in a container and the external port is mapped to a different value.</source>
-        <target state="needs-review-translation">Klicken Sie alternativ auf den Konsolenlink, um sich automatisch anzumelden. Die Adresse ist möglicherweise falsch, wenn das Dashboard in einem Container ausgeführt wird und der externe Port einem anderen Wert zugeordnet ist.</target>
+        <target state="translated">Klicken Sie alternativ auf den Konsolenlink, um sich automatisch anzumelden. Die Adresse ist möglicherweise falsch, wenn das Dashboard in einem Container ausgeführt wird und der externe Port einem anderen Wert zugeordnet ist.</target>
         <note>Second instruction under the help screenshot on the login page. It explains automatic sign-in via the link printed to the console and why the address may need a port correction when containerized.</note>
       </trans-unit>
       <trans-unit id="TokenRequiredErrorMessage">
         <source>Token is required</source>
-        <target state="needs-review-translation">Token ist erforderlich</target>
+        <target state="translated">Token ist erforderlich</target>
         <note>Form validation message beside the login token field when the user submits it empty.</note>
       </trans-unit>
       <trans-unit id="UnexpectedValidationError">
         <source>Unexpected error when validating the token</source>
-        <target state="needs-review-translation">Unerwarteter Fehler beim Überprüfen des Tokens.</target>
+        <target state="translated">Unerwarteter Fehler beim Überprüfen des Tokens.</target>
         <note>Validation message beside the login token field when the dashboard cannot complete token validation due to an unexpected error, distinct from rejecting a bad token.</note>
       </trans-unit>
       <trans-unit id="WhereIsMyTokenLinkText">
         <source>Where do I find the token?</source>
-        <target state="needs-review-translation">Wo finde ich das Token?</target>
+        <target state="translated">Wo finde ich das Token?</target>
         <note>Link next to the login form that reveals instructions and a screenshot showing where to find the dashboard login token.</note>
       </trans-unit>
     </body>

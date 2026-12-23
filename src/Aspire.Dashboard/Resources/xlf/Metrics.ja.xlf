@@ -4,237 +4,237 @@
     <body>
       <trans-unit id="MetricsAllInstrumentsTitle">
         <source>All instruments</source>
-        <target state="needs-review-translation">すべてのインストルメント</target>
+        <target state="translated">すべてのインストルメント</target>
         <note>Metrics sidebar selection and content heading for all instruments across meters in the current resource scope.</note>
       </trans-unit>
       <trans-unit id="MetricsFilterResultsTitle">
         <source>Metrics matching "{0}"</source>
-        <target state="needs-review-translation">"{0}" に一致するメトリック</target>
+        <target state="translated">"{0}" に一致するメトリック</target>
         <note>Heading above the Metrics cards that match the search. {0} is the search text the user entered, such as request.duration, with surrounding whitespace removed. Preserve the search text; the surrounding quotation marks may follow local conventions.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupByLabel">
         <source>Group by</source>
-        <target state="needs-review-translation">次でグループ化</target>
+        <target state="translated">次でグループ化</target>
         <note>Label for the control that chooses how to group metric instruments. The current Metrics toolbar uses a separate grouping button label.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupByTooltip">
         <source>Group instruments</source>
-        <target state="needs-review-translation">インストルメントをグループ化</target>
+        <target state="translated">インストルメントをグループ化</target>
         <note>Tooltip on the Metrics toolbar button that opens the menu for grouping instruments into sections.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupMenuTitle">
         <source>Group metrics</source>
-        <target state="needs-review-translation">グループ メトリックス</target>
+        <target state="translated">グループ メトリックス</target>
         <note>Heading inside the Metrics grouping menu, above the list of grouping choices.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupNone">
         <source>None</source>
-        <target state="needs-review-translation">なし</target>
+        <target state="translated">なし</target>
         <note>Option in the Metrics grouping menu that displays the instruments in a single ungrouped list.</note>
       </trans-unit>
       <trans-unit id="MetricsGroupsLabel">
         <source>Metric groups</source>
-        <target state="needs-review-translation">メトリック グループ</target>
+        <target state="translated">メトリック グループ</target>
         <note>Label and navigation landmark name of the Metrics sidebar or mobile selector that lists meter groups and pinned instruments.</note>
       </trans-unit>
       <trans-unit id="MetricsHeader">
         <source>Metrics</source>
-        <target state="needs-review-translation">メトリック</target>
+        <target state="translated">メトリック</target>
         <note>Visible heading on the dashboard Metrics page. Also names the signal in the capture-paused indicator.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentLimitReached">
         <source>Showing the first {0} of {1} instruments. Filter to narrow the list.</source>
-        <target state="needs-review-translation">最初の {0}/{1} 個のインストルメントを表示します。フィルター処理してリストを絞り込みます。</target>
+        <target state="translated">最初の {0}/{1} 個のインストルメントを表示します。フィルター処理してリストを絞り込みます。</target>
         <note>Status message beneath the Metrics instrument cards when rendering is capped. {0} is the number of instrument cards shown, such as 200; {1} is the total before the rendering cap, such as 280.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentNoDataTooltip">
         <source>No data has been recorded for this instrument yet</source>
-        <target state="needs-review-translation">このインストルメントのデータはまだ記録されていません</target>
+        <target state="translated">このインストルメントのデータはまだ記録されていません</target>
         <note>Tooltip text for an instrument with no recorded measurements. The current Metrics cards use a separate empty-state label instead.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentTypeCounter">
         <source>Counter</source>
-        <target state="needs-review-translation">カウンター</target>
+        <target state="translated">カウンター</target>
         <note>Instrument type label on a Metrics card for an additive measurement (an OpenTelemetry sum), not an action.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentTypeGauge">
         <source>Gauge</source>
-        <target state="needs-review-translation">ゲージ</target>
+        <target state="translated">ゲージ</target>
         <note>Instrument type label on a Metrics card for a current value measurement that can go up or down.</note>
       </trans-unit>
       <trans-unit id="MetricsInstrumentTypeHistogram">
         <source>Histogram</source>
-        <target state="needs-review-translation">ヒストグラム</target>
+        <target state="translated">ヒストグラム</target>
         <note>Instrument type label on a Metrics card for a distribution of measurements, not a chart selection action.</note>
       </trans-unit>
       <trans-unit id="MetricsInsturementDescriptionGridNameColumnHeader">
         <source>Description</source>
-        <target state="needs-review-translation">説明</target>
+        <target state="translated">説明</target>
         <note>Column heading in the legacy Metrics instrument table for the description reported by an instrument.</note>
       </trans-unit>
       <trans-unit id="MetricsInsturementNameGridNameColumnHeader">
         <source>Instrument</source>
-        <target state="needs-review-translation">インストルメント</target>
+        <target state="translated">インストルメント</target>
         <note>Column heading with the metric instrument's name in the legacy Metrics instrument table; also the label for the instrument selector.</note>
       </trans-unit>
       <trans-unit id="MetricsLastFifteenMinutes">
         <source>Last 15 minutes</source>
-        <target state="needs-review-translation">直近 15 分間</target>
+        <target state="translated">直近 15 分間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous fifteen minutes.</note>
       </trans-unit>
       <trans-unit id="MetricsLastFiveMinutes">
         <source>Last 5 minutes</source>
-        <target state="needs-review-translation">直近 5 分間</target>
+        <target state="translated">直近 5 分間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous five minutes.</note>
       </trans-unit>
       <trans-unit id="MetricsLastHour">
         <source>Last hour</source>
-        <target state="needs-review-translation">過去 1 時間</target>
+        <target state="translated">過去 1 時間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous one hour.</note>
       </trans-unit>
       <trans-unit id="MetricsLastOneMinute">
         <source>Last 1 minute</source>
-        <target state="needs-review-translation">過去 1 分間</target>
+        <target state="translated">過去 1 分間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous one minute.</note>
       </trans-unit>
       <trans-unit id="MetricsLastSixHours">
         <source>Last 6 hours</source>
-        <target state="needs-review-translation">過去 6 時間</target>
+        <target state="translated">過去 6 時間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous six hours.</note>
       </trans-unit>
       <trans-unit id="MetricsLastThirtyMinutes">
         <source>Last 30 minutes</source>
-        <target state="needs-review-translation">直近 30 分間</target>
+        <target state="translated">直近 30 分間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous thirty minutes.</note>
       </trans-unit>
       <trans-unit id="MetricsLastThreeHours">
         <source>Last 3 hours</source>
-        <target state="needs-review-translation">過去 3 時間</target>
+        <target state="translated">過去 3 時間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous three hours.</note>
       </trans-unit>
       <trans-unit id="MetricsLastTwelveHours">
         <source>Last 12 hours</source>
-        <target state="needs-review-translation">過去 12 時間</target>
+        <target state="translated">過去 12 時間</target>
         <note>Option in the Metrics duration selector that shows measurements from the previous twelve hours.</note>
       </trans-unit>
       <trans-unit id="MetricsNoMatchingInstruments">
         <source>No metrics found</source>
-        <target state="needs-review-translation">メトリックが見つかりません</target>
+        <target state="translated">メトリックが見つかりません</target>
         <note>Empty-state message in the Metrics groups pane or search results when no instruments match the current selection or filter.</note>
       </trans-unit>
       <trans-unit id="MetricsNoMetricsForResource">
         <source>No metrics for the selected resource</source>
-        <target state="needs-review-translation">選択したリソースのメトリックがありません</target>
+        <target state="translated">選択したリソースのメトリックがありません</target>
         <note>Empty-state message in the Metrics content pane when the selected resource has no instruments.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeInstrument">
         <source>Instrument</source>
-        <target state="needs-review-translation">インストルメント</target>
+        <target state="translated">インストルメント</target>
         <note>Option in the Metrics grouping menu that groups instruments with the same instrument name.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeLandmark">
         <source>Organize metrics</source>
-        <target state="needs-review-translation">メトリックを整理する</target>
+        <target state="translated">メトリックを整理する</target>
         <note>Accessible name of the Metrics toolbar group containing the grouping and sorting buttons.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeMeter">
         <source>Meter</source>
-        <target state="needs-review-translation">測定</target>
+        <target state="translated">測定</target>
         <note>Option in the Metrics grouping menu to group instruments by their OpenTelemetry meter, the named source that creates instruments.</note>
       </trans-unit>
       <trans-unit id="MetricsOrganizeResource">
         <source>Resource</source>
-        <target state="needs-review-translation">リソース</target>
+        <target state="translated">リソース</target>
         <note>Option in the Metrics grouping and sorting menus for a multi-resource view. It groups or sorts instruments by their originating resource.</note>
       </trans-unit>
       <trans-unit id="MetricsOverviewNoData">
         <source>No data</source>
-        <target state="needs-review-translation">データなし</target>
+        <target state="translated">データなし</target>
         <note>Empty state on a Metrics instrument card when it has no measurements to display in the chosen time range.</note>
       </trans-unit>
       <trans-unit id="MetricsPageTitle">
         <source>{0} metrics</source>
-        <target state="needs-review-translation">{0} のメトリック</target>
+        <target state="translated">{0} のメトリック</target>
         <note>Browser tab title for the dashboard Metrics page. {0} is the application name, such as Shop App; keep the application name as supplied.</note>
       </trans-unit>
       <trans-unit id="MetricsPinInstrument">
         <source>Pin metric</source>
-        <target state="needs-review-translation">メトリックをピン留め</target>
+        <target state="translated">メトリックをピン留め</target>
         <note>Tooltip and accessible name for the action on a metric card or chart that adds it to the saved pinned metrics group.</note>
       </trans-unit>
       <trans-unit id="MetricsPinLimitReached">
         <source>Can't pin this metric. The limit is {0} pins per application. Select fewer resources or unpin existing metrics.</source>
-        <target state="needs-review-translation">このメトリックはピン留めできません。アプリケーションごとのピン留め上限は {0} 個です。選択するリソースを減らすか、既存のメトリックのピン留めを解除してください。</target>
+        <target state="translated">このメトリックはピン留めできません。アプリケーションごとのピン留め上限は {0} 個です。選択するリソースを減らすか、既存のメトリックのピン留めを解除してください。</target>
         <note>Warning toast when pinning a metric for the current selection would exceed the per-application limit. {0} is the maximum number of saved metric pins, such as 50.</note>
       </trans-unit>
       <trans-unit id="MetricsPinnedEmpty">
         <source>No pinned metrics for this resource. Pin a metric from its card or chart to see it here.</source>
-        <target state="needs-review-translation">このリソースにはピン留めされたメトリックがありません。ここに表示するには、カードまたはグラフからメトリックをピン留めしてください。</target>
+        <target state="translated">このリソースにはピン留めされたメトリックがありません。ここに表示するには、カードまたはグラフからメトリックをピン留めしてください。</target>
         <note>Empty-state message in the Pinned metrics view when there are no pinned instruments for the selected resource.</note>
       </trans-unit>
       <trans-unit id="MetricsPinnedHeader">
         <source>Pinned</source>
-        <target state="needs-review-translation">ピン留め済み</target>
+        <target state="translated">ピン留め済み</target>
         <note>Name of the Metrics sidebar group for saved metric pins; also the heading above its cards. This describes the saved group, not a button action.</note>
       </trans-unit>
       <trans-unit id="MetricsSelectAResource">
         <source>Select a resource to view metrics</source>
-        <target state="needs-review-translation">メトリックを表示するリソースの選択</target>
+        <target state="translated">メトリックを表示するリソースの選択</target>
         <note>Prompt in the Metrics content pane when a resource must be chosen first. On mobile this is a link that opens the resource selector.</note>
       </trans-unit>
       <trans-unit id="MetricsSelectInstrument">
         <source>Select instrument.</source>
-        <target state="needs-review-translation">インストルメントを選択します。</target>
+        <target state="translated">インストルメントを選択します。</target>
         <note>Prompt in the Metrics content pane when no metric instrument has been chosen. On mobile it is a link that opens the selector. An instrument is the source of a metric, such as a counter.</note>
       </trans-unit>
       <trans-unit id="MetricsShowAllInstruments">
         <source>Show all instruments</source>
-        <target state="needs-review-translation">すべてのインストルメントを表示する</target>
+        <target state="translated">すべてのインストルメントを表示する</target>
         <note>Action label for opening the full list of metric instruments across meters. The current Metrics sidebar uses the separate All instruments label for this link.</note>
       </trans-unit>
       <trans-unit id="MetricsSortByLabel">
         <source>Sort by</source>
-        <target state="needs-review-translation">並べ替え基準</target>
+        <target state="translated">並べ替え基準</target>
         <note>Label for the control that chooses how to order metric instruments. The current Metrics toolbar uses a separate sorting button label.</note>
       </trans-unit>
       <trans-unit id="MetricsSortByTooltip">
         <source>Sort instruments</source>
-        <target state="needs-review-translation">インストルメントを並べ替えます</target>
+        <target state="translated">インストルメントを並べ替えます</target>
         <note>Tooltip on the Metrics toolbar button that opens the menu for changing instrument order.</note>
       </trans-unit>
       <trans-unit id="MetricsSortMenuTitle">
         <source>Sort metrics</source>
-        <target state="needs-review-translation">メトリックを並べ替え</target>
+        <target state="translated">メトリックを並べ替え</target>
         <note>Heading inside the Metrics sorting menu, above the list of sort choices.</note>
       </trans-unit>
       <trans-unit id="MetricsSortName">
         <source>Name</source>
-        <target state="needs-review-translation">名前</target>
+        <target state="translated">名前</target>
         <note>Option in the Metrics sorting menu that orders instruments by their names rather than their values.</note>
       </trans-unit>
       <trans-unit id="MetricsSortValueAscending">
         <source>Value (low to high)</source>
-        <target state="needs-review-translation">値 (低から高)</target>
+        <target state="translated">値 (低から高)</target>
         <note>Option in the Metrics sorting menu that places instrument cards with lower latest values first within a group.</note>
       </trans-unit>
       <trans-unit id="MetricsSortValueDescending">
         <source>Value (high to low)</source>
-        <target state="needs-review-translation">値 (高から低)</target>
+        <target state="translated">値 (高から低)</target>
         <note>Option in the Metrics sorting menu that places instrument cards with higher latest values first within a group.</note>
       </trans-unit>
       <trans-unit id="MetricsUnpinInstrument">
         <source>Unpin metric</source>
-        <target state="needs-review-translation">メトリックのピン留めを解除する</target>
+        <target state="translated">メトリックのピン留めを解除する</target>
         <note>Tooltip and accessible name for the action on a pinned metric card or chart that removes it from the pinned metrics group.</note>
       </trans-unit>
       <trans-unit id="MetricsViewAttributesToolbar">
         <source>View attributes</source>
-        <target state="needs-review-translation">属性の表示</target>
+        <target state="translated">属性の表示</target>
         <note>Button on narrow screens that opens the Metrics toolbar, which includes instrument selection, search, and the duration control.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Metrics capture paused at {0}</source>
-        <target state="needs-review-translation">{0} で一時停止されたメトリック キャプチャ</target>
+        <target state="translated">{0} で一時停止されたメトリック キャプチャ</target>
         <note>Metrics capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</note>
       </trans-unit>
     </body>
