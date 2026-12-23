@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The Endpoints card shows each endpoint's name and address side by side again, making it shorter and easier to scan.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📍",
+  "firstMergedAt": "2026-12-22T23:42:34Z",
+  "lastMergedAt": "2026-12-22T23:42:34Z",
+  "name": "Endpoints card layout on the resource overview",
+  "owner": "JamesNK",
+  "prs": [
+    23468
+  ]
+}

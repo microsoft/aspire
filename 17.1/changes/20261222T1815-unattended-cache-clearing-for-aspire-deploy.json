@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [
+    "@tanyaasingh1508"
+  ],
+  "description": "aspire deploy --clear-cache now works in non-interactive runs: it preserves state with actionable guidance unless --yes is passed.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🧹",
+  "firstMergedAt": "2026-12-22T18:15:55Z",
+  "lastMergedAt": "2026-12-22T18:15:55Z",
+  "name": "Unattended cache clearing for aspire deploy",
+  "owner": "adamint",
+  "prs": [
+    23128
+  ]
+}

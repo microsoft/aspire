@@ -1,0 +1,9 @@
+{
+  "author": "ROHIT8759",
+  "comment": "User-facing change",
+  "mergedAt": "2026-12-22T18:12:32Z",
+  "number": 23062,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "included",
+  "title": "Support YARP configuration on .NET project resources"
+}

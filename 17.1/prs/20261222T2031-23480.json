@@ -1,0 +1,9 @@
+{
+  "author": "sebastienros",
+  "comment": "Not user-facing (test, CI, or internal change)",
+  "mergedAt": "2026-12-22T20:31:15Z",
+  "number": 23480,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "excluded",
+  "title": "Fix Aspire.Cli.Tests build break from duplicate using"
+}

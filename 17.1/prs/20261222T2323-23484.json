@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Not user-facing (test, CI, or internal change)",
+  "mergedAt": "2026-12-22T23:23:30Z",
+  "number": 23484,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Fix VS Code extension E2E failing when a CLI log is deleted mid-read"
+}

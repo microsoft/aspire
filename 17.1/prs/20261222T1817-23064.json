@@ -1,0 +1,9 @@
+{
+  "author": "ROHIT8759",
+  "comment": "Not user-facing (test, CI, or internal change)",
+  "mergedAt": "2026-12-22T18:17:51Z",
+  "number": 23064,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "excluded",
+  "title": "Verify Web PubSub callback delivery in Azure deployment tests"
+}

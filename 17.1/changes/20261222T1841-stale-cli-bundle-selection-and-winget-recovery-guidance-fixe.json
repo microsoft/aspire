@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "The CLI no longer launches another version's bundle when installations share a directory, and gives clearer WinGet recovery guidance.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📦",
+  "firstMergedAt": "2026-12-22T18:41:05Z",
+  "lastMergedAt": "2026-12-22T18:41:05Z",
+  "name": "Stale CLI bundle selection and WinGet recovery guidance fixed",
+  "owner": "adamint",
+  "prs": [
+    23230
+  ]
+}

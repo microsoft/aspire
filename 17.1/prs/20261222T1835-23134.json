@@ -1,0 +1,9 @@
+{
+  "author": "pcbeingused33",
+  "comment": "User-facing change",
+  "mergedAt": "2026-12-22T18:35:26Z",
+  "number": 23134,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "included",
+  "title": "Serialize only the configured Kubernetes lifecycle handler type"
+}

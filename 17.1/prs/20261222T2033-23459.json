@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Not user-facing (test, CI, or internal change)",
+  "mergedAt": "2026-12-22T20:33:47Z",
+  "number": 23459,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Fix intermittent SdkResponseFileTests failure when SDK scanner temp directory cleanup times out on Windows"
+}

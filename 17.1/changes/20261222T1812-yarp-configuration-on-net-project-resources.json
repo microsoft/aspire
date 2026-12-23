@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "New features",
+  "communityContributors": [
+    "@ROHIT8759"
+  ],
+  "description": "A new WithYarp API lets a .NET project resource host the YARP proxy and configure routes and clusters from the AppHost.",
+  "docsPrs": [],
+  "docsRequired": true,
+  "emoji": "🛣️",
+  "firstMergedAt": "2026-12-22T18:12:32Z",
+  "lastMergedAt": "2026-12-22T18:12:32Z",
+  "name": "YARP configuration on .NET project resources",
+  "owner": "adamint",
+  "prs": [
+    23062
+  ]
+}

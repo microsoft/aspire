@@ -1,0 +1,9 @@
+{
+  "author": "tanyaasingh1508",
+  "comment": "User-facing change",
+  "mergedAt": "2026-12-22T18:15:55Z",
+  "number": 23128,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "included",
+  "title": "fix(deployment): support unattended cache clearing"
+}

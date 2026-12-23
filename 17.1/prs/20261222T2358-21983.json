@@ -1,0 +1,9 @@
+{
+  "author": "danegsta",
+  "comment": "Internal DCP V2 models and client routing; not user-facing yet",
+  "mergedAt": "2026-12-22T23:58:03Z",
+  "number": 21983,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "excluded",
+  "title": "Add DCP V2 resource models and version-aware client routing"
+}

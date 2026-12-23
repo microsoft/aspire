@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@pcbeingused33"
+  ],
+  "description": "Kubernetes manifests now publish only the configured lifecycle handler type, so the API server no longer rejects them.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "☸️",
+  "firstMergedAt": "2026-12-22T18:35:26Z",
+  "lastMergedAt": "2026-12-22T18:35:26Z",
+  "name": "Kubernetes lifecycle handlers serialize only the configured type",
+  "owner": "adamint",
+  "prs": [
+    23134
+  ]
+}

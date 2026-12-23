@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Not user-facing (test, CI, or internal change)",
+  "mergedAt": "2026-12-22T20:34:02Z",
+  "number": 23328,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Retry VS Code downloads when Windows extension unit-test setup fails"
+}

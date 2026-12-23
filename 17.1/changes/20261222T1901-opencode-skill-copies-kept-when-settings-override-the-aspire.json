@@ -1,0 +1,21 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "aspire agent init --remove-skill-copies no longer deletes user-edited OpenCode skills when the Aspire catalog is not active.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧰",
+  "firstMergedAt": "2026-12-22T19:01:16Z",
+  "lastMergedAt": "2026-12-22T19:01:16Z",
+  "name": "OpenCode skill copies kept when settings override the Aspire catalog",
+  "owner": "adamint",
+  "prs": [
+    23320
+  ]
+}

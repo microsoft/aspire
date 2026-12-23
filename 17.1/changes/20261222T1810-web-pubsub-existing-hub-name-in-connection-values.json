@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@pcbeingused33"
+  ],
+  "description": "Connection strings and the HubName property now use the existing hub's name when a Web PubSub hub is marked as existing under a different name.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🪝",
+  "firstMergedAt": "2026-12-22T18:10:00Z",
+  "lastMergedAt": "2026-12-22T18:10:00Z",
+  "name": "Web PubSub existing hub name in connection values",
+  "owner": "adamint",
+  "prs": [
+    23058
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "author": "pcbeingused33",
+  "comment": "User-facing change",
+  "mergedAt": "2026-12-22T18:10:00Z",
+  "number": 23058,
+  "runDate": "2026-12-23T00:10:00Z",
+  "status": "included",
+  "title": "fix(webpubsub): use the existing hub name in connection values"
+}
