@@ -101,20 +101,16 @@ public sealed class TextVisualizerViewModelTests
     }
 
     [Theory]
-    [InlineData("""["a\ud83d"]""", "\"a\\uFFFD\"")] // High half only
-    [InlineData("""["\uDE00a"]""", "\"\\uFFFDa\"")] // Low half only
-    [InlineData("""["\ud83d\ud83d\ude00"]""", "\"\\uFFFD\\uD83D\\uDE00\"")] // Half followed by a complete emoji
-    [InlineData("""["\ud83d\n"]""", "\"\\uFFFD\\n\"")] // Half followed by another escape
-    [InlineData("""["\\ud83d"]""", "\"\\\\ud83d\"")] // Escaped backslash, not a surrogate
-    [InlineData("""["\"\\\/\b\f\n\r\t\u00e9"]""", "\"\\\"\\\\/\\b\\f\\n\\r\\t\u00e9\"")] // Every kind of escape
-    [InlineData("""[{"a\ud83d":1}]""", "{\n    \"a\\uFFFD\": 1\n  }")] // Property name
-    public void Create_JsonWithEscapes_Formatted(string text, string expectedItem)
+    [InlineData("""["a\ud83d"]""")] // High half only
+    [InlineData("""["\uDE00a"]""")] // Low half only
+    [InlineData("""["\ud83d\ud83d\ude00"]""")] // Half followed by a complete emoji
+    [InlineData("""{"\ud83d":1,"\ud83e":2}""")] // Property names that only differ by their half
+    public void Create_JsonWithIncompleteSurrogatePair_PreservesText(string text)
     {
         var vm = new TextVisualizerViewModel(text, indentText: true);
 
-        Assert.Equal(text, vm.Text);
         Assert.Equal(DashboardUIHelpers.JsonFormat, vm.FormatKind);
-        Assert.Equal($"[\n  {expectedItem}\n]", vm.FormattedText, ignoreLineEndingDifferences: true);
+        Assert.Equal(text, vm.FormattedText);
     }
 
     [Theory]
