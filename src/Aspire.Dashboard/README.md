@@ -24,7 +24,8 @@ resources that do not report **Unhealthy**. Under **State**, degraded resources 
 **Running (Degraded)** and **Running (Unhealthy)** appear only when there are matching running
 resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching
 resources exist. The picker and Status card use the same labels for these states.
-Both non-zero states have a red status dot in the resource list; plain **Exited** and
+Degraded and unhealthy running resources have a warning-colored status dot in the resource list.
+Both non-zero states have a red one; plain **Exited** and
 **Finished** cover zero or unreported exit codes.
 **Need attention** selects these unhealthy and non-zero states along with **FailedToStart**,
 **RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that

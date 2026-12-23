@@ -3270,7 +3270,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             ? "state-warning"
             : resource.KnownState switch
             {
-                KnownResourceState.Running when resource.HealthStatus is HealthStatus.Unhealthy => "state-warning",
+                KnownResourceState.Running when resource.HealthStatus is HealthStatus.Unhealthy or HealthStatus.Degraded => "state-warning",
                 KnownResourceState.Running => "state-success",
                 KnownResourceState.UnresolvedParameters => "state-warning",
                 KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",

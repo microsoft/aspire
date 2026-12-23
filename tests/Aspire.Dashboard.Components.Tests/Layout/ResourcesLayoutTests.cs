@@ -64,6 +64,17 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(HealthStatus.Healthy, "state-success")]
+    [InlineData(HealthStatus.Degraded, "state-warning")]
+    [InlineData(HealthStatus.Unhealthy, "state-warning")]
+    public void RunningResourceState_UsesWarningStyleUnlessHealthy(HealthStatus healthStatus, string expected)
+    {
+        var resource = ModelTestHelpers.CreateResource(state: KnownResourceState.Running, reportHealthStatus: healthStatus);
+
+        Assert.Equal(expected, ResourcesLayout.GetStateClass(resource));
+    }
+
+    [Theory]
     [InlineData(KnownResourceState.Exited, -1, "state-error")]
     [InlineData(KnownResourceState.Finished, 1, "state-error")]
     [InlineData(KnownResourceState.Exited, 0, "state-neutral")]
