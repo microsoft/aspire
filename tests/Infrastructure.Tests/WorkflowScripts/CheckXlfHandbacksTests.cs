@@ -449,8 +449,28 @@ public sealed class CheckXlfHandbacksTests : IDisposable
         var result = await RunAsync("--base", baseline);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.StartsWith($"{catalog}:{id} [es]: formatted Markdown links differ from source;", Assert.Single(
+        Assert.StartsWith($"{catalog}:{id} [es]: formatted Markdown differs from source;", Assert.Single(
             result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReportsDashboardHelpCommandMovedOutOfItsCodeBlock()
+    {
+        const string catalog = "src/Aspire.Dashboard/Resources/xlf/Dialogs.es.xlf";
+        const string AppHost = "Run:\n\n```bash\n{2}\n```\n\nSee {3} and {4}.";
+        const string Standalone = "Run:\n\n```bash\n{0}\n```\n\nSee {3} and {4}.";
+        var baseline = Commit();
+        Write(catalog, Document(
+            Unit("AIAgentsDialogAppHostDescription", AppHost, "Ejecute {2}:\n\n```bash\nlisto\n```\n\nVea {3} y {4}.") +
+            Unit("AIAgentsDialogStandaloneDescription", Standalone, "Ejecute:\n\n```bash\n{0}\n```\n\nVea {3} y {4}.")));
+
+        var result = await RunAsync("--base", baseline);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(
+            $"{catalog}:AIAgentsDialogAppHostDescription [es]: formatted Markdown differs from source; expected ['```{{2}}```', '{{3}}', '{{4}}'], found ['{{3}}', '{{4}}'].",
+            result.StandardError.Trim());
     }
 
     [Fact]

@@ -439,8 +439,9 @@ static IEnumerable<string> Validate(string path, Entry entry)
         yield return "a link has no text.";
     }
 
-    // AIAgentsHelp.razor.cs substitutes whole Markdown links for {3} and {4} in both descriptions.
-    // A translation can keep those placeholders but hide a link inside code, e.g. ``{3}``.
+    // AIAgentsHelp.razor.cs substitutes whole Markdown links for {3} and {4} and a CLI command in
+    // a bash block in both descriptions. A translation can keep those placeholders but hide a link
+    // inside code, e.g. ``{3}``, or move the command out of its block.
     if (path.StartsWith("src/Aspire.Dashboard/Resources/xlf/Dialogs.", StringComparison.Ordinal) &&
         entry.Id is "AIAgentsDialogAppHostDescription" or "AIAgentsDialogStandaloneDescription" &&
         ValidFormat(translation) &&
@@ -452,7 +453,7 @@ static IEnumerable<string> Validate(string path, Entry entry)
         }
         else if (!sourceHelpLinks.SequenceEqual(targetHelpLinks, StringComparer.Ordinal))
         {
-            yield return $"formatted Markdown links differ from source; expected {Describe(sourceHelpLinks)}, found {Describe(targetHelpLinks)}.";
+            yield return $"formatted Markdown differs from source; expected {Describe(sourceHelpLinks)}, found {Describe(targetHelpLinks)}.";
         }
     }
 
@@ -597,9 +598,18 @@ static string[]? FormattedHelpLinks(string format, string id)
         return null;
     }
 
-    return Markdown.Parse(markdown, Tokens.DashboardHelpPipeline).Descendants<LinkInline>()
+    var command = standalone ? (string)args[0] : (string)args[2];
+    var document = Markdown.Parse(markdown, Tokens.DashboardHelpPipeline);
+    // The dashboard's copy button copies the fenced block, so the command placeholder must stay
+    // alone in it: "Ejecute {2}:\n```bash\nlisto\n```" keeps every token but copies prose.
+    var fencedCommand = document.Descendants<FencedCodeBlock>()
+        .Any(block => block.Lines.ToString().Trim() == command)
+        ? [standalone ? "```{0}```" : "```{2}```"]
+        : Array.Empty<string>();
+    return document.Descendants<LinkInline>()
         .Where(link => !link.IsImage && link.Url is Link3 or Link4)
-        .Select(link => link.Url == Link3 ? "{3}" : "{4}").Order(StringComparer.Ordinal).ToArray();
+        .Select(link => link.Url == Link3 ? "{3}" : "{4}")
+        .Concat(fencedCommand).Order(StringComparer.Ordinal).ToArray();
 }
 
 // Keep each finding on one line so CI can turn it into one annotation.

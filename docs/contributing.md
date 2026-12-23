@@ -357,7 +357,7 @@ The report flags a translation when it:
 
 - changes the set of placeholders such as `{0}` or `{name}`, or adds an invalid format item or stray brace;
 - changes Spectre styles such as `[yellow]...[/]`, or adds markup Spectre can't parse to an Aspire CLI string (option and argument help is written as plain text, so it's exempt);
-- changes or misnests HTML tags, changes inline XLIFF elements, or breaks a Markdown link, its target, its text, or a ``` code fence;
+- changes or misnests HTML tags, changes inline XLIFF elements, or breaks a Markdown link, its target, its text, or a ``` code fence, including moving a command argument out of its fence;
 - drops or alters the content of a code span, a `--flag`, a URL, or a quoted `aspire`/`dotnet`/`npm` command;
 - is an explicitly empty `<target>` for nonempty English. Leave the `<target>` out instead: `yarn run localize` rejects empty VS Code targets.
 
