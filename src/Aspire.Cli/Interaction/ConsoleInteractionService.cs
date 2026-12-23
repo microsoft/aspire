@@ -77,6 +77,7 @@ internal class ConsoleInteractionService : IInteractionService
     // valid handles) can still allow input while the console can't read keys.
     private bool CanReadConsoleInput => AllowsInteractiveInput && MessageConsole.Profile.Capabilities.Interactive;
 
+    public bool SupportsConfirmationPrompts => CanReadConsoleInput;
     public bool SupportsSelectionPrompts => CanReadConsoleInput && MessageConsole.Profile.Capabilities.Ansi;
 
     private bool UsesConsoleLogging => _executionContext.ConsoleLogLevel is not null and not LogLevel.None;
@@ -894,7 +895,7 @@ internal class ConsoleInteractionService : IInteractionService
             return value;
         }
 
-        if (!CanReadConsoleInput)
+        if (!SupportsConfirmationPrompts)
         {
             if (binding is { HasExplicitDefault: true })
             {

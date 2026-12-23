@@ -56,6 +56,9 @@ internal sealed class ConfigSourceService(
 
     internal bool IsEnabled => features.IsFeatureEnabled(KnownFeatures.ConfigSourceEnabled, defaultValue: true);
 
+    // The host can allow prompts even when the console cannot read an explicit response.
+    private bool CanRequestConsent => hostEnvironment.SupportsInteractiveInput && interaction.SupportsConfirmationPrompts;
+
     internal void ValidateOptIn(ParseResult parseResult)
     {
         if (parseResult.GetResult(s_useSourceOption)?.GetValueOrDefault<bool?>() is true)
@@ -229,7 +232,7 @@ internal sealed class ConfigSourceService(
         var accepted = parseResult.GetValue(s_useSourceOption);
         if (accepted is null)
         {
-            if (!allowInteractiveInput || !hostEnvironment.SupportsInteractiveInput)
+            if (!allowInteractiveInput || !CanRequestConsent)
             {
                 logger.LogDebug("Configuration source consent is required, but interactive input is disabled.");
                 throw new ConfigSourceException(ConfigSourceStrings.ConsentRequired);
@@ -368,7 +371,7 @@ internal sealed class ConfigSourceService(
 
         // Updating packages must not introduce a new consent requirement for unattended runs.
         // --yes authorizes package updates, not adoption of organization configuration.
-        if (!hostEnvironment.SupportsInteractiveInput && parseResult.GetValue(s_useSourceOption) is null)
+        if (!CanRequestConsent && parseResult.GetValue(s_useSourceOption) is null)
         {
             logger.LogDebug("Skipping configuration source adoption during unattended package update without explicit consent.");
             return;

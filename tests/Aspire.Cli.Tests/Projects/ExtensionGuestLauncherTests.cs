@@ -224,6 +224,7 @@ public class ExtensionGuestLauncherTests
         public void WriteConsoleLog(string message, int? lineNumber = null, string? type = null, bool isErrorMessage = false) => throw new NotImplementedException();
         public ConsoleOutput Console { get; set; }
         public bool SupportsLinks { get; set; }
+        public bool SupportsConfirmationPrompts => false;
         public bool SupportsSelectionPrompts => false;
         public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false) => throw new NotImplementedException();
         public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => throw new NotImplementedException();

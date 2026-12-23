@@ -1203,6 +1203,7 @@ internal sealed class TestConsoleInteractionServiceWithPromptTracking : IInterac
 
     public ConsoleOutput Console { get; set; }
     public bool SupportsLinks { get; set; }
+    public bool SupportsConfirmationPrompts => true;
     public bool SupportsSelectionPrompts => true;
     public List<StringPromptCall> StringPromptCalls { get; } = [];
     public List<object> SelectionPromptCalls { get; } = []; // Using object to handle generic types

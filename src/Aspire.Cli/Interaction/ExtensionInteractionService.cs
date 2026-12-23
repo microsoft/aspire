@@ -322,6 +322,8 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
+    public bool SupportsConfirmationPrompts => _extensionPromptEnabled || _consoleInteractionService.SupportsConfirmationPrompts;
+
     // VS Code run/debug sessions set ASPIRE_NON_INTERACTIVE=true to disable Spectre live output
     // while still routing prompts through the extension backchannel, so console interactivity
     // must not gate extension selection prompts (matching the string, file, and confirm prompts).

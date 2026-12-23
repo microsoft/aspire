@@ -74,6 +74,7 @@ internal interface IInteractionService
     /// Gets a value indicating whether the current console supports clickable hyperlinks.
     /// </summary>
     bool SupportsLinks { get; }
+    bool SupportsConfirmationPrompts { get; }
     bool SupportsSelectionPrompts { get; }
 
     void DisplayVersionUpdateNotification(string newerVersion, string? updateCommand = null);

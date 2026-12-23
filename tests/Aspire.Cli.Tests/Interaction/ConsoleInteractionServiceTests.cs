@@ -326,6 +326,51 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("new")]
+    [InlineData("init")]
+    [InlineData("template source list")]
+    [InlineData("update")]
+    public async Task ConfigSource_DoesNotAdoptWhenConsoleCannotReadConsent(string commandName)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Interactive = InteractionSupport.No,
+            Out = new AnsiConsoleOutput(TextWriter.Null)
+        });
+        var context = workspace.CreateExecutionContext();
+        var interaction = CreateInteractionService(console, context);
+        var git = new TestConfigSourceRepository();
+        using var service = TestConfigSourceServices.Create(context, git: git, interaction: interaction, interactive: true,
+            environment: new TestEnvironment(new Dictionary<string, string?>
+            {
+                [CliConfigNames.InitSourceUrl] = "https://git.example/configuration"
+            }));
+        var command = new RootCommand();
+        command.Options.Add(ConfigSourceService.s_useSourceOption);
+        var parseResult = command.Parse([]);
+
+        if (commandName == "update")
+        {
+            await service.SelectForUpdateAsync(workspace.WorkspaceRoot, parseResult, CancellationToken.None);
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<ConfigSourceException>(() => commandName switch
+            {
+                "new" => service.ResolveAndAcquireConfigSourceAsync(parseResult, ConfigSourceStrings.NewUseSourcePrompt, CancellationToken.None),
+                "init" => service.SelectForInitializationAsync(workspace.WorkspaceRoot, parseResult, CancellationToken.None),
+                _ => service.ResolveAndAcquireConfigSourceAsync(parseResult, ConfigSourceStrings.TemplateSourceListUseSourcePrompt,
+                    allowInteractiveInput: true, CancellationToken.None)
+            });
+            Assert.Equal(ConfigSourceStrings.ConsentRequired, exception.Message);
+        }
+
+        Assert.Equal(0, git.Calls);
+        Assert.False(File.Exists(Path.Combine(workspace.Path, AspireConfigFile.FileName)));
+    }
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData("aspire.config.json", null)]
     [InlineData("teams/platform.json", null)]
