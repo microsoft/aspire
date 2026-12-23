@@ -4,22 +4,22 @@
     <body>
       <trans-unit id="CommandProgressCancelButtonText">
         <source>Cancel</source>
-        <target state="needs-review-translation">Отменить</target>
+        <target state="translated">Отменить</target>
         <note>Button in the resource command progress dialog that requests cancellation of the running command.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeDockerAdvice">
         <source>Ensure that Docker is running and that the Docker daemon is accessible. If Resource Saver mode is enabled, containers may not run.</source>
-        <target state="needs-review-translation">Убедитесь, что Docker запущен и управляющая программа Docker доступна. Если включен режим экономии ресурсов, контейнеры могут не запускаться.</target>
+        <target state="translated">Убедитесь, что Docker запущен и управляющая программа Docker доступна. Если включен режим экономии ресурсов, контейнеры могут не запускаться.</target>
         <note>Troubleshooting advice appended to the unhealthy runtime notification for Docker. Keep Docker and its Resource Saver feature name unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeGenericAdvice">
         <source>Ensure that the container runtime is running.</source>
-        <target state="needs-review-translation">Убедитесь, что среда выполнения контейнера запущена.</target>
+        <target state="translated">Убедитесь, что среда выполнения контейнера запущена.</target>
         <note>Generic troubleshooting advice appended when the selected container runtime has no runtime-specific advice.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeLinkText">
         <source>Learn more</source>
-        <target state="needs-review-translation">Подробнее</target>
+        <target state="translated">Подробнее</target>
         <note>Link label on an AppHost startup notification about a missing or unhealthy container runtime. Opens troubleshooting documentation.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledMessage">
@@ -29,22 +29,22 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledTitle">
         <source>Container runtime not installed</source>
-        <target state="needs-review-translation">Среда выполнения контейнера не установлена</target>
+        <target state="translated">Среда выполнения контейнера не установлена</target>
         <note>AppHost startup notification title when a required container runtime could not be found.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimePodmanAdvice">
         <source>Ensure that Podman is running.</source>
-        <target state="needs-review-translation">Убедитесь, что Podman запущен.</target>
+        <target state="translated">Убедитесь, что Podman запущен.</target>
         <note>Troubleshooting advice appended to the unhealthy runtime notification for Podman. Keep the product name Podman unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUnhealthyMessage">
         <source>Container runtime '{0}' was found but appears to be unhealthy. </source>
-        <target state="needs-review-translation">Обнаружена среда выполнения контейнера "{0}", но, судя по всему, неработоспособная. </target>
+        <target state="translated">Обнаружена среда выполнения контейнера "{0}", но, судя по всему, неработоспособная. </target>
         <note>First sentence of the unhealthy container runtime notification. {0} is the runtime name, such as docker. Keep the trailing space before the separate troubleshooting advice.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUnhealthyTitle">
         <source>Container runtime unhealthy</source>
-        <target state="needs-review-translation">Неработоспособная среда выполнения контейнера</target>
+        <target state="translated">Неработоспособная среда выполнения контейнера</target>
         <note>AppHost startup notification title when a container runtime was found but did not pass its health check.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterMessageWithName">
@@ -54,12 +54,12 @@
       </trans-unit>
       <trans-unit id="DeleteParameterPrimaryButtonText">
         <source>Delete</source>
-        <target state="needs-review-translation">Удалить</target>
+        <target state="translated">Удалить</target>
         <note>Confirmation button that deletes a parameter value. Translate as an action.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterTitle">
         <source>Delete parameter value</source>
-        <target state="needs-review-translation">Удалить значение параметра</target>
+        <target state="translated">Удалить значение параметра</target>
         <note>Dashboard confirmation title for clearing a parameter's value without deleting the resource.</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedMessage">
@@ -69,7 +69,7 @@
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedTitle">
         <source>Development certificate not fully trusted</source>
-        <target state="needs-review-translation">Сертификат разработки не является полностью доверенным</target>
+        <target state="translated">Сертификат разработки не является полностью доверенным</target>
         <note>AppHost startup notification title when the latest HTTPS development certificate is not fully trusted.</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedMessage">
@@ -79,22 +79,22 @@
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedTitle">
         <source>No trusted development certificate</source>
-        <target state="needs-review-translation">Отсутствует доверенный сертификат разработки</target>
+        <target state="translated">Отсутствует доверенный сертификат разработки</target>
         <note>AppHost startup notification title when it could not find a trusted HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="ParametersBarMessage">
         <source>There are unresolved parameters that need to be set. Please provide values for them.</source>
-        <target state="needs-review-translation">Существуют неразрешенные параметры, которые необходимо настроить. Укажите значения для них.</target>
+        <target state="translated">Существуют неразрешенные параметры, которые необходимо настроить. Укажите значения для них.</target>
         <note>Dashboard notification prompting the user to enter missing AppHost parameter values.</note>
       </trans-unit>
       <trans-unit id="ParametersBarPrimaryButtonText">
         <source>Enter values</source>
-        <target state="needs-review-translation">Ввести значения</target>
+        <target state="translated">Ввести значения</target>
         <note>Button on the unresolved parameters notification that opens the parameter entry form.</note>
       </trans-unit>
       <trans-unit id="ParametersBarTitle">
         <source>Unresolved parameters</source>
-        <target state="needs-review-translation">Неразрешенные параметры</target>
+        <target state="translated">Неразрешенные параметры</target>
         <note>Title of the dashboard notification for AppHost parameters that still lack values.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteDescription">
@@ -104,7 +104,7 @@
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteLabel">
         <source>Delete from user secrets</source>
-        <target state="needs-review-translation">Удалить из пользовательских секретов</target>
+        <target state="translated">Удалить из пользовательских секретов</target>
         <note>Checkbox on the parameter form or delete confirmation that removes the saved value from the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsMessage">
@@ -114,17 +114,17 @@
       </trans-unit>
       <trans-unit id="ParametersInputsMessagePublishMode">
         <source>Please provide values for the unresolved parameters.</source>
-        <target state="needs-review-translation">Укажите значения для неразрешенных параметров.</target>
+        <target state="translated">Укажите значения для неразрешенных параметров.</target>
         <note>Instruction above the parameter entry fields during publishing; unlike the run-mode form, this text does not offer saving to user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsParameterPlaceholder">
         <source>Enter value for {0}</source>
-        <target state="needs-review-translation">Введите значение для {0}</target>
+        <target state="translated">Введите значение для {0}</target>
         <note>Placeholder inside a parameter entry field. {0} is the parameter name, such as database-password.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsPrimaryButtonText">
         <source>Save</source>
-        <target state="needs-review-translation">Сохранить</target>
+        <target state="translated">Сохранить</target>
         <note>Submit button on the parameter entry form. It applies the entered values; saving to user secrets is a separate choice.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionConfigured">
@@ -139,32 +139,32 @@
       </trans-unit>
       <trans-unit id="ParametersInputsRememberLabel">
         <source>Save to user secrets</source>
-        <target state="needs-review-translation">Сохранить в пользовательских секретах</target>
+        <target state="translated">Сохранить в пользовательских секретах</target>
         <note>Checkbox in the parameter entry form for persisting the value in the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsTitle">
         <source>Set unresolved parameters</source>
-        <target state="needs-review-translation">Настроить неразрешенные параметры</target>
+        <target state="translated">Настроить неразрешенные параметры</target>
         <note>Title of the form for entering missing AppHost parameter values.</note>
       </trans-unit>
       <trans-unit id="VersionCheckLinkText">
         <source>Upgrade instructions</source>
-        <target state="needs-review-translation">Инструкции по обновлению</target>
+        <target state="translated">Инструкции по обновлению</target>
         <note>Link label in the Aspire update notification; opens documentation for upgrading to a newer version.</note>
       </trans-unit>
       <trans-unit id="VersionCheckMessage">
         <source>Aspire {0} is available.</source>
-        <target state="needs-review-translation">Aspire {0} доступно.</target>
+        <target state="translated">Aspire {0} доступно.</target>
         <note>Body of the Aspire update notification. Keep the product name Aspire unchanged. {0} is the available version, such as 13.6.0.</note>
       </trans-unit>
       <trans-unit id="VersionCheckPrimaryButtonText">
         <source>Ignore</source>
-        <target state="needs-review-translation">Игнорировать</target>
+        <target state="translated">Игнорировать</target>
         <note>Button that dismisses the Aspire update notification without following the upgrade link.</note>
       </trans-unit>
       <trans-unit id="VersionCheckTitle">
         <source>Update now</source>
-        <target state="needs-review-translation">Обновить сейчас</target>
+        <target state="translated">Обновить сейчас</target>
         <note>Title of the notification that announces a newer version of Aspire, not an update progress indicator.</note>
       </trans-unit>
       <trans-unit id="SetParameterMessage">
@@ -174,7 +174,7 @@
       </trans-unit>
       <trans-unit id="SetParameterTitle">
         <source>Set parameter</source>
-        <target state="needs-review-translation">Настройка параметра</target>
+        <target state="translated">Настройка параметра</target>
         <note>Title of the dashboard form for entering or changing one parameter's value. "Set" is an action.</note>
       </trans-unit>
     </body>

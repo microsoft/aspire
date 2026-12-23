@@ -4,27 +4,27 @@
     <body>
       <trans-unit id="AddingAspireIntegration">
         <source>Adding Aspire hosting integration...</source>
-        <target state="needs-review-translation">Aspire 호스팅 통합을 추가하는 중...</target>
+        <target state="translated">Aspire 호스팅 통합을 추가하는 중...</target>
         <note>Progress status while aspire add modifies the AppHost to include the selected integration.</note>
       </trans-unit>
       <trans-unit id="AllArgumentDescription">
         <source>Include all integrations, even those not marked compatible with the AppHost language</source>
-        <target state="needs-review-translation">AppHost 언어와 호환되는 것으로 표시되지 않은 통합까지 모든 통합 포함</target>
+        <target state="translated">AppHost 언어와 호환되는 것으로 표시되지 않은 통합까지 모든 통합 포함</target>
         <note>Help for --all in aspire add and aspire integration list/search; this bypasses the AppHost-language compatibility filter.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Add a hosting integration to the AppHost</source>
-        <target state="needs-review-translation">AppHost에 호스팅 통합 추가</target>
+        <target state="translated">AppHost에 호스팅 통합 추가</target>
         <note>Command description in CLI help for aspire add; a hosting integration is an AppHost package, not a package dependency of an individual service.</note>
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileAddingPackage">
         <source>An error occurred while adding the package: {0}</source>
-        <target state="needs-review-translation">패키지를 추가하는 동안 오류가 발생했습니다({0}).</target>
+        <target state="translated">패키지를 추가하는 동안 오류가 발생했습니다({0}).</target>
         <note>Error in aspire add when the operation throws. {0} is the underlying exception message (for example, Access to the path was denied.).</note>
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileSearchingIntegrations">
         <source>An error occurred while searching integrations: {0}</source>
-        <target state="needs-review-translation">통합을 검색하는 중 오류가 발생했습니다: {0}</target>
+        <target state="translated">통합을 검색하는 중 오류가 발생했습니다: {0}</target>
         <note>Error in aspire integration list/search when package discovery throws. {0} is the underlying exception message (for example, The operation timed out.).</note>
       </trans-unit>
       <trans-unit id="ExactPackageMatchSearchIncomplete">
@@ -34,7 +34,7 @@
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">출력 형식(테이블 또는 Json)</target>
+        <target state="translated">출력 형식(테이블 또는 Json)</target>
         <note>Help for --format in aspire integration list/search. Keep the accepted option values Table and Json unchanged.</note>
       </trans-unit>
       <trans-unit id="FoundIntegrationPackages">
@@ -49,32 +49,32 @@
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">이름</target>
+        <target state="translated">이름</target>
         <note>Column heading in the integration list/search results; the human-friendly integration name, such as redis, not the NuGet package ID.</note>
       </trans-unit>
       <trans-unit id="HeaderPackage">
         <source>Package</source>
-        <target state="needs-review-translation">패키지</target>
+        <target state="translated">패키지</target>
         <note>Column heading in the integration list/search results; the NuGet package ID, such as Aspire.Hosting.Redis.</note>
       </trans-unit>
       <trans-unit id="HeaderVersion">
         <source>Version</source>
-        <target state="needs-review-translation">버전</target>
+        <target state="translated">버전</target>
         <note>Column heading in the integration list/search results; the version of each NuGet package, not the CLI version.</note>
       </trans-unit>
       <trans-unit id="IntegrationArgumentDescription">
         <source>The name of the integration to add (e.g. redis, postgres)</source>
-        <target state="needs-review-translation">추가할 통합 이름(예: redis, postgres)</target>
+        <target state="translated">추가할 통합 이름(예: redis, postgres)</target>
         <note>Help for the positional package or friendly name in aspire add. Keep the example integration names redis and postgres unchanged.</note>
       </trans-unit>
       <trans-unit id="IntegrationCommandDescription">
         <source>Manage Aspire hosting integrations</source>
-        <target state="needs-review-translation">Aspire 호스팅 통합 관리</target>
+        <target state="translated">Aspire 호스팅 통합 관리</target>
         <note>CLI help for the aspire integration command group, which contains list and search.</note>
       </trans-unit>
       <trans-unit id="IntegrationListDescription">
         <source>List available Aspire hosting integrations</source>
-        <target state="needs-review-translation">사용 가능한 Aspire 호스팅 통합 나열</target>
+        <target state="translated">사용 가능한 Aspire 호스팅 통합 나열</target>
         <note>CLI help for aspire integration list, which shows available packages without a search query.</note>
       </trans-unit>
       <trans-unit id="IntegrationNotPolyglotCompatible">
@@ -84,12 +84,12 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchAppHostOptionDescription">
         <source>The Aspire AppHost project file, or a directory to search, for channel-aware integration discovery</source>
-        <target state="needs-review-translation">채널을 인식하는 통합 검색을 위한 Aspire AppHost 프로젝트 파일 또는 디렉터리</target>
+        <target state="translated">채널을 인식하는 통합 검색을 위한 Aspire AppHost 프로젝트 파일 또는 디렉터리</target>
         <note>Help for --apphost (also --project) in aspire integration list/search; the path helps select the package channel and language, not an installation target.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchDescription">
         <source>Search available Aspire hosting integrations</source>
-        <target state="needs-review-translation">사용 가능한 Aspire 호스팅 통합 검색</target>
+        <target state="translated">사용 가능한 Aspire 호스팅 통합 검색</target>
         <note>CLI help for aspire integration search, which filters available packages by a search query.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchIncomplete">
@@ -99,12 +99,12 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
-        <target state="needs-review-translation">통합 검색 쿼리입니다.</target>
+        <target state="translated">통합 검색 쿼리입니다.</target>
         <note>Help for the positional query in aspire integration search; the user can enter a term such as redis.</note>
       </trans-unit>
       <trans-unit id="IntegrationSourceExplanation">
         <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
-        <target state="needs-review-translation">하나 이상의 통합 원본이 구성되었습니다. 통합 소스를 사용하면 organization에서 통합을 공유하여 개발 환경을 사용자 지정할 수 있습니다.</target>
+        <target state="translated">하나 이상의 통합 원본이 구성되었습니다. 통합 소스를 사용하면 organization에서 통합을 공유하여 개발 환경을 사용자 지정할 수 있습니다.</target>
         <note>Information shown with configured integration sources during aspire add; an integration source supplies available hosting integration packages.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
@@ -119,7 +119,7 @@
       </trans-unit>
       <trans-unit id="NoPackagesFound">
         <source>No packages found.</source>
-        <target state="needs-review-translation">패키지를 찾을 수 없습니다.</target>
+        <target state="translated">패키지를 찾을 수 없습니다.</target>
         <note>Error when the chosen package filters return no packages to add or list.</note>
       </trans-unit>
       <trans-unit id="NoPackagesMatchedSearchTerm">
@@ -129,7 +129,7 @@
       </trans-unit>
       <trans-unit id="NoPolyglotCompatibleIntegrationsFound">
         <source>No integrations compatible with this AppHost language were found. Use --all to list all integrations.</source>
-        <target state="needs-review-translation">이 AppHost 언어와 호환되는 통합을 찾을 수 없습니다. 모든 통합을 나열하려면 --all을 사용합니다.</target>
+        <target state="translated">이 AppHost 언어와 호환되는 통합을 찾을 수 없습니다. 모든 통합을 나열하려면 --all을 사용합니다.</target>
         <note>Error in aspire add or aspire integration list/search when the AppHost-language filter leaves no results. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresExactPackageMatch">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresIntegrationName">
         <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
-        <target state="needs-review-translation">비대화형 모드에서는 통합 이름이 필요합니다. 'aspire add redis'와 같은 정확한 패키지 ID 또는 알기 쉬운 이름을 지정하세요.</target>
+        <target state="translated">비대화형 모드에서는 통합 이름이 필요합니다. 'aspire add redis'와 같은 정확한 패키지 ID 또는 알기 쉬운 이름을 지정하세요.</target>
         <note>Error when aspire add cannot ask the user to select an integration because it is running non-interactively. Keep the runnable example aspire add redis unchanged.</note>
       </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
@@ -159,12 +159,12 @@
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The Aspire AppHost project file, or a directory to search, to add the integration to</source>
-        <target state="needs-review-translation">통합을 추가할 Aspire AppHost 프로젝트 파일 또는 검색할 디렉터리</target>
+        <target state="translated">통합을 추가할 Aspire AppHost 프로젝트 파일 또는 검색할 디렉터리</target>
         <note>Help for --apphost (also --project) in aspire add; the path identifies the AppHost that receives the new package.</note>
       </trans-unit>
       <trans-unit id="SearchingForAspirePackages">
         <source>Searching for Aspire integrations...</source>
-        <target state="needs-review-translation">Aspire 통합을 검색하는 중...</target>
+        <target state="translated">Aspire 통합을 검색하는 중...</target>
         <note>Progress status during package discovery in aspire add or aspire integration list/search.</note>
       </trans-unit>
       <trans-unit id="SearchingForSpecifiedPackageVersion">
@@ -179,17 +179,17 @@
       </trans-unit>
       <trans-unit id="SelectAnIntegrationToAdd">
         <source>Select an integration to add:</source>
-        <target state="needs-review-translation">추가할 통합 선택:</target>
+        <target state="translated">추가할 통합 선택:</target>
         <note>Interactive aspire add selection prompt above the list of matching integrations.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the integration</source>
-        <target state="needs-review-translation">통합에 사용할 NuGet 원본</target>
+        <target state="translated">통합에 사용할 NuGet 원본</target>
         <note>Help for --source in aspire add; this identifies the NuGet package feed to search.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsNotSupported">
         <source>The --source URL includes credentials, a query string, or a fragment. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="needs-review-translation">--source URL에 자격 증명, 쿼리 문자열 또는 프래그먼트가 포함되어 있습니다. NuGet 자격 증명 공급자 또는 사용자 수준 NuGet 구성을 사용해 자격 증명을 구성한 다음, 비밀이 포함되지 않은 피드 URL을 전달하세요.</target>
+        <target state="translated">--source URL에 자격 증명, 쿼리 문자열 또는 프래그먼트가 포함되어 있습니다. NuGet 자격 증명 공급자 또는 사용자 수준 NuGet 구성을 사용해 자격 증명을 구성한 다음, 비밀이 포함되지 않은 피드 URL을 전달하세요.</target>
         <note>Error when aspire add rejects a feed URL with embedded credentials, a query, or a fragment. Keep the --source option name unchanged.</note>
       </trans-unit>
       <trans-unit id="SpecifiedVersionNotFoundForPackage">
@@ -209,26 +209,26 @@
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>
-          <target state="needs-review-translation">패키지 수정을 허용하기 위해 실행 중인 Aspire AppHost 인스턴스를 중지했습니다.</target><note>Information from aspire add after it stops a running AppHost so the package can be changed.</note>
+          <target state="translated">패키지 수정을 허용하기 위해 실행 중인 Aspire AppHost 인스턴스를 중지했습니다.</target><note>Information from aspire add after it stops a running AppHost so the package can be changed.</note>
         </trans-unit>
       <trans-unit id="UnableToStopRunningInstances">
         <source>Unable to stop one or more running Aspire AppHost instances. Please stop the application and try again.</source>
-        <target state="needs-review-translation">실행 중인 Aspire AppHost 인스턴스 중 하나 이상을 중지할 수 없습니다. 애플리케이션을 종료하고 다시 시도하세요.</target>
+        <target state="translated">실행 중인 Aspire AppHost 인스턴스 중 하나 이상을 중지할 수 없습니다. 애플리케이션을 종료하고 다시 시도하세요.</target>
         <note>Error in aspire add when it cannot stop one or more running AppHost instances before modifying the package.</note>
       </trans-unit>
       <trans-unit id="UnexpectedNumberOfPackagesFound">
         <source>Unexpected number of packages found.</source>
-        <target state="needs-review-translation">예기치 않은 수의 패키지를 발견했습니다.</target>
+        <target state="translated">예기치 않은 수의 패키지를 발견했습니다.</target>
         <note>Internal aspire add error when the package selection flow has no distinct candidates to choose from.</note>
       </trans-unit>
       <trans-unit id="UsePrereleasePackages">
         <source>Use pre-release packages</source>
-        <target state="needs-review-translation">시험판 패키지 사용</target>
+        <target state="translated">시험판 패키지 사용</target>
         <note>Action choice in the aspire add package picker that switches to pre-release packages, not a status or a package name.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the integration to add</source>
-        <target state="needs-review-translation">추가할 통합 버전</target>
+        <target state="translated">추가할 통합 버전</target>
         <note>Help for --version in aspire add; this refers to the version of the integration package, not the Aspire CLI version.</note>
       </trans-unit>
     </body>

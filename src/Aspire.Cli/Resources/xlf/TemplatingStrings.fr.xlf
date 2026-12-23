@@ -4,292 +4,292 @@
     <body>
       <trans-unit id="AspireAppHost_Description">
         <source>AppHost</source>
-        <target state="needs-review-translation">AppHost</target>
+        <target state="translated">AppHost</target>
         <note>Template picker label in aspire new for adding only a C# AppHost project. This is a template name, not a running AppHost's status.</note>
       </trans-unit>
       <trans-unit id="AspireEmptyDotNetTemplate_Description">
         <source>Empty (C# AppHost, dotnet template)</source>
-        <target state="needs-review-translation">Vide (C# AppHost, modèle dotnet)</target>
+        <target state="translated">Vide (C# AppHost, modèle dotnet)</target>
         <note>Template picker description in aspire new for the empty C# AppHost created by the .NET template engine. Keep C# and the executable name dotnet unchanged.</note>
       </trans-unit>
       <trans-unit id="AspireEmpty_Description">
         <source>AppHost and service defaults</source>
-        <target state="needs-review-translation">AppHost et les paramètres par défaut du service</target>
+        <target state="translated">AppHost et les paramètres par défaut du service</target>
         <note>Template description for scaffolding just the AppHost and shared service-defaults project, not a sample application.</note>
       </trans-unit>
       <trans-unit id="AspireJavaStarter_Description">
         <source>Starter App (Java AppHost/Express/React)</source>
-        <target state="needs-review-translation">Application de démarrage (Java AppHost/Express/React)</target>
+        <target state="translated">Application de démarrage (Java AppHost/Express/React)</target>
         <note>Template picker description for the starter with a Java AppHost, Express back end, and React front end. Keep Java, Express, and React unchanged.</note>
       </trans-unit>
       <trans-unit id="AspireJsFrontendStarter_Description">
         <source>Starter App (ASP.NET Core/React, C# AppHost)</source>
-        <target state="needs-review-translation">Application de démarrage (ASP.NET Core/React, C# AppHost)</target>
+        <target state="translated">Application de démarrage (ASP.NET Core/React, C# AppHost)</target>
         <note>Template picker description in aspire new for the starter with an ASP.NET Core back end, a React front end, and a C# AppHost. Keep ASP.NET Core, React, and C# unchanged.</note>
       </trans-unit>
       <trans-unit id="AspireMSTest_Description">
         <source>MSTest</source>
-        <target state="needs-review-translation">MSTest</target>
+        <target state="translated">MSTest</target>
         <note>Choice in the aspire new integration-test template picker for an MSTest project. Keep the framework name MSTest unchanged.</note>
       </trans-unit>
       <trans-unit id="AspireNUnit_Description">
         <source>NUnit</source>
-        <target state="needs-review-translation">NUnit</target>
+        <target state="translated">NUnit</target>
         <note>Choice in the aspire new integration-test template picker for an NUnit project. Keep the framework name NUnit unchanged.</note>
       </trans-unit>
       <trans-unit id="AspireServiceDefaults_Description">
         <source>Service defaults</source>
-        <target state="needs-review-translation">Paramètres par défaut du service</target>
+        <target state="translated">Paramètres par défaut du service</target>
         <note>Template picker label in aspire new for the shared service-defaults project. It names a project template, not default settings in a menu.</note>
       </trans-unit>
       <trans-unit id="AspireAppHostSingleFile_Description">
         <source>Empty AppHost</source>
-        <target state="needs-review-translation">AppHost vide</target>
+        <target state="translated">AppHost vide</target>
         <note>Template picker label in aspire new for a bare, single-file C# AppHost with no application resources.</note>
       </trans-unit>
       <trans-unit id="AspireStarter_Description">
         <source>Starter App (ASP.NET Core/Blazor)</source>
-        <target state="needs-review-translation">Application de démarrage (ASP.NET Core/Blazor)</target>
+        <target state="translated">Application de démarrage (ASP.NET Core/Blazor)</target>
         <note>Template picker description in aspire new for the C# starter with an ASP.NET Core API and a Blazor front end. Keep the product names ASP.NET Core and Blazor unchanged.</note>
       </trans-unit>
       <trans-unit id="AspireXUnit_Description">
         <source>xUnit</source>
-        <target state="needs-review-translation">xUnit</target>
+        <target state="translated">xUnit</target>
         <note>Choice in the aspire new integration-test template picker for an xUnit project. Keep the framework name xUnit unchanged.</note>
       </trans-unit>
       <trans-unit id="AtLeastOneTemplateFactoryMustBeProvided">
         <source>At least one template factory must be provided.</source>
-        <target state="needs-review-translation">Au moins une fabrique de modèles doit être fournie.</target>
+        <target state="translated">Au moins une fabrique de modèles doit être fournie.</target>
         <note>CLI template-provider initialization error when no factories are registered to supply choices for project scaffolding.</note>
       </trans-unit>
       <trans-unit id="ComputedTemplateParameterCondition">
         <source>Parameter '{0}' uses a NuGet-computed value in a prompting condition. Computed values are resolved after prompting and cannot control parameter conditions.</source>
-        <target state="needs-review-translation">Le paramètre « {0} » utilise une valeur calculée par NuGet dans une condition de requête. Les valeurs calculées sont résolues après la requête et ne peuvent pas contrôler les conditions des paramètres.</target>
+        <target state="translated">Le paramètre « {0} » utilise une valeur calculée par NuGet dans une condition de requête. Les valeurs calculées sont résolues après la requête et ne peuvent pas contrôler les conditions des paramètres.</target>
         <note>Template validation error in aspire new when a condition for prompting depends on a NuGet package version that is resolved too late. {0} is the parameter whose prompting condition is invalid (for example, enableFeature).</note>
       </trans-unit>
       <trans-unit id="CreateNugetConfigConfirmation">
         <source>Create NuGet.config for selected channels?</source>
-        <target state="needs-review-translation">Voulez-vous créer un fichier NuGet.config pour les canaux sélectionnés ?</target>
+        <target state="translated">Voulez-vous créer un fichier NuGet.config pour les canaux sélectionnés ?</target>
         <note>Yes/no prompt in aspire new before creating package source configuration for the selected channel. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="CreatingNewProject">
         <source>Creating new Aspire project...</source>
-        <target state="needs-review-translation">Création d’un nouveau projet Aspire...</target>
+        <target state="translated">Création d’un nouveau projet Aspire...</target>
         <note>Progress message in aspire new while generating the new project's files from the chosen template.</note>
       </trans-unit>
       <trans-unit id="EnterXUnitVersion_Description">
         <source>The version of xUnit.net to use for the test project.</source>
-        <target state="needs-review-translation">Version de xUnit.net à utiliser pour le projet de test.</target>
+        <target state="translated">Version de xUnit.net à utiliser pour le projet de test.</target>
         <note>Help for the aspire new --xunit-version option, which selects the xUnit.net variant used by the generated test project. Keep xUnit.net unchanged.</note>
       </trans-unit>
       <trans-unit id="EnterXUnitVersion_Prompt">
         <source>Enter the xUnit.net version to use</source>
-        <target state="needs-review-translation">Entrez la version de xUnit.net à utiliser</target>
+        <target state="translated">Entrez la version de xUnit.net à utiliser</target>
         <note>Picker prompt in aspire new asking which xUnit.net variant to use for the test project. Keep xUnit.net unchanged.</note>
       </trans-unit>
       <trans-unit id="GettingTemplates">
         <source>Getting templates...</source>
-        <target state="needs-review-translation">Obtention des modèles...</target>
+        <target state="translated">Obtention des modèles...</target>
         <note>Progress message in aspire new while installing the selected .NET template package, before generating project files.</note>
       </trans-unit>
       <trans-unit id="IntegrationTestsTemplate_Description">
         <source>Integration tests</source>
-        <target state="needs-review-translation">Tests d'intégration</target>
+        <target state="translated">Tests d'intégration</target>
         <note>Template picker label in aspire new for adding an integration-test project. Choosing it opens a second picker for the test framework.</note>
       </trans-unit>
       <trans-unit id="InvalidTemplateHostConfiguration">
         <source>Could not load template host configuration '{0}': {1}</source>
-        <target state="needs-review-translation">Impossible de charger la configuration de l’hôte de modèle '{0}' : {1}</target>
+        <target state="translated">Impossible de charger la configuration de l’hôte de modèle '{0}' : {1}</target>
         <note>Error loading an Aspire template's host configuration in aspire new. {0} is the host configuration path (for example, .template.config/aspirecli.host.json); {1} is the underlying validation error (for example, Expected a JSON object.).</note>
       </trans-unit>
       <trans-unit id="InvalidTemplateHostConfigurationFormat">
         <source>Expected a JSON object. 'createNuGetConfig' must be a Boolean, and 'symbolInfo' must be an object. Symbol entries must be objects, 'isHidden' must be true or false, and 'displayName' must be a string.</source>
-        <target state="needs-review-translation">Un objet JSON est attendu. « createNuGetConfig » doit être une valeur booléenne et « symbolInfo » doit être un objet. Les entrées de symbole doivent être des objets, « isHidden » doit être défini sur true ou false et « displayName » doit être une chaîne.</target>
+        <target state="translated">Un objet JSON est attendu. « createNuGetConfig » doit être une valeur booléenne et « symbolInfo » doit être un objet. Les entrées de symbole doivent être des objets, « isHidden » doit être défini sur true ou false et « displayName » doit être une chaîne.</target>
         <note>Validation detail when aspire new cannot read the template host configuration as the expected JSON object. Keep the JSON property names createNuGetConfig, symbolInfo, isHidden, and displayName and the JSON literals true and false unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidTemplatePromptDefault">
         <source>Prompt default '{0}' must target an optional, empty-default string parameter and reference its native coalesce symbol, depending only on the project name and regex/coalesce symbols. It cannot also specify a computed value source.</source>
-        <target state="needs-review-translation">La valeur par défaut de la requête « {0} » doit cibler un paramètre de chaîne facultatif vide et faire référence à son symbole de fusion natif, en fonction uniquement du nom du projet et des symboles regex/coalesce. Elle ne peut pas également spécifier une source de valeur calculée.</target>
+        <target state="translated">La valeur par défaut de la requête « {0} » doit cibler un paramètre de chaîne facultatif vide et faire référence à son symbole de fusion natif, en fonction uniquement du nom du projet et des symboles regex/coalesce. Elle ne peut pas également spécifier une source de valeur calculée.</target>
         <note>Template validation error in aspire new when a parameter's computed prompt default violates the supported symbol rules. {0} is the template parameter name (for example, appHostName). Keep the template symbol type names regex and coalesce unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidTemplateValueSource">
         <source>Computed value '{0}' must target a non-reserved string parameter and specify kind 'nugetPackageVersion', a valid 'packageId' and 'versionRange', an optional Boolean 'allowPrerelease', and an optional output-relative 'workingDirectory'.</source>
-        <target state="needs-review-translation">La valeur calculée « {0} » doit cibler un paramètre de chaîne non réservé et spécifier le type « nugetPackageVersion », un « packageId » et un « versionRange » valides, une valeur booléenne « allowPrerelease » facultative et un « workingDirectory » facultatif relatif au dossier de sortie.</target>
+        <target state="translated">La valeur calculée « {0} » doit cibler un paramètre de chaîne non réservé et spécifier le type « nugetPackageVersion », un « packageId » et un « versionRange » valides, une valeur booléenne « allowPrerelease » facultative et un « workingDirectory » facultatif relatif au dossier de sortie.</target>
         <note>Template host configuration error in aspire new when a parameter's NuGet-based computed value declaration is invalid. {0} is the template parameter name (for example, hostingVersion); keep it, the kind nugetPackageVersion, and the JSON keys packageId, versionRange, allowPrerelease, and workingDirectory unchanged.</note>
       </trans-unit>
       <trans-unit id="No">
         <source>No</source>
-        <target state="needs-review-translation">Non</target>
+        <target state="translated">Non</target>
         <note>Choice label in an aspire config Boolean-setting picker; selects the disabled value false, rather than cancelling the prompt.</note>
       </trans-unit>
       <trans-unit id="NoMatchingLocalTemplatePackage">
         <source>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</source>
-        <target state="needs-review-translation">Aucun Aspire local correspondant. Le package ProjectTemplates a été trouvé pour Aspire version CLI '{0}'. Générez et effectuez une copie intermédiaire des packages correspondants avec localhive.sh (macOS/Linux) ou localhive.ps1 (Windows), définissez ASPIRE_CLI_PACKAGES sur un répertoire contenant le package ou choisissez explicitement des modèles de flux avec --channel, --source ou --version.</target>
+        <target state="translated">Aucun Aspire local correspondant. Le package ProjectTemplates a été trouvé pour Aspire version CLI '{0}'. Générez et effectuez une copie intermédiaire des packages correspondants avec localhive.sh (macOS/Linux) ou localhive.ps1 (Windows), définissez ASPIRE_CLI_PACKAGES sur un répertoire contenant le package ou choisissez explicitement des modèles de flux avec --channel, --source ou --version.</target>
         <note>Error in aspire new when the locally built CLI cannot find a matching staged templates package. {0} is the CLI's expected SDK/package version (for example, 13.6.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</note>
       </trans-unit>
       <trans-unit id="NoTemplateVersionsFound">
         <source>No template versions were found. Please check your internet connection or NuGet source configuration.</source>
-        <target state="needs-review-translation">Aucune version de modèle n’a été trouvée. Veuillez vérifier votre connexion Internet ou la configuration de la source NuGet.</target>
+        <target state="translated">Aucune version de modèle n’a été trouvée. Veuillez vérifier votre connexion Internet ou la configuration de la source NuGet.</target>
         <note>Error in aspire new when the template package search returns no versions to choose from.</note>
       </trans-unit>
       <trans-unit id="None">
         <source>None</source>
-        <target state="needs-review-translation">Aucun</target>
+        <target state="translated">Aucun</target>
         <note>Choice in the aspire new test-framework picker that generates no test project. This is a selectable option, not an unknown value.</note>
       </trans-unit>
       <trans-unit id="NuGetConfigCreatedConfirmationMessage">
         <source>Created NuGet.config for the selected package channel.</source>
-        <target state="needs-review-translation">Le fichier NuGet.config a été créé pour le canal de packages sélectionné.</target>
+        <target state="translated">Le fichier NuGet.config a été créé pour le canal de packages sélectionné.</target>
         <note>Confirmation in aspire new that package source configuration was created for the selected channel. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="NuGetConfigCreatedOrUpdatedConfirmationMessage">
         <source>Created or updated NuGet.config in the project directory with required package sources.</source>
-        <target state="needs-review-translation">Création ou mise à jour NuGet.config dans le répertoire du projet avec les sources de package requises.</target>
+        <target state="translated">Création ou mise à jour NuGet.config dans le répertoire du projet avec les sources de package requises.</target>
         <note>Confirmation in aspire init or aspire add after writing the required package sources to the project directory. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="NuGetConfigUpdatedConfirmationMessage">
         <source>Updated NuGet.config with required package sources.</source>
-        <target state="needs-review-translation">NuGet.config a été mis à jour à l’aide des sources de packages requises.</target>
+        <target state="translated">NuGet.config a été mis à jour à l’aide des sources de packages requises.</target>
         <note>Scaffolding success message after adding required package sources to a configuration file. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectAlreadyExists">
         <source>The new project cannot be created because it would overwrite existing files in the output folder. Please remove or move the conflicting files, or choose a different location.</source>
-        <target state="needs-review-translation">Nous ne pouvons pas créer le nouveau projet, car il écraserait les fichiers existants dans le dossier de sortie. Veuillez supprimer ou déplacer les fichiers en conflit, ou choisir un autre emplacement.</target>
+        <target state="translated">Nous ne pouvons pas créer le nouveau projet, car il écraserait les fichiers existants dans le dossier de sortie. Veuillez supprimer ou déplacer les fichiers en conflit, ou choisir un autre emplacement.</target>
         <note>Error in aspire new when scaffolding would overwrite files already in the target directory. This does not mean the directory itself must be removed.</note>
       </trans-unit>
       <trans-unit id="ProjectCreatedSuccessfully">
         <source>Project created successfully in {0}.</source>
-        <target state="needs-review-translation">Projet créé avec succès dans {0}.</target>
+        <target state="translated">Projet créé avec succès dans {0}.</target>
         <note>Success message in aspire new after files are generated. {0} is the output directory path (for example, C:/src/MyApp).</note>
       </trans-unit>
       <trans-unit id="ProjectCreationFailed">
         <source>Project creation failed with exit code {0}.</source>
-        <target state="needs-review-translation">Échec de la création du projet avec le code de sortie {0}.</target>
+        <target state="translated">Échec de la création du projet avec le code de sortie {0}.</target>
         <note>Error in aspire new when the .NET template instantiation fails. {0} is its process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="PromptForTFMOptions_Description">
         <source>Configures whether to create a project for integration tests using MSTest, NUnit, or xUnit.net.</source>
-        <target state="needs-review-translation">Configure s’il faut créer un projet pour les tests d’intégration à l’aide de MSTest, NUnit ou xUnit.net.</target>
+        <target state="translated">Configure s’il faut créer un projet pour les tests d’intégration à l’aide de MSTest, NUnit ou xUnit.net.</target>
         <note>Help for the aspire new --test-framework option, which selects a framework and adds an integration-test project. Keep MSTest, NUnit, and xUnit.net unchanged.</note>
       </trans-unit>
       <trans-unit id="PromptForTFMOptions_Prompt">
         <source>Do you want to create a test project?</source>
-        <target state="needs-review-translation">Voulez-vous créer un projet de test ?</target>
+        <target state="translated">Voulez-vous créer un projet de test ?</target>
         <note>Yes/no prompt in aspire new asking whether the generated starter should include an integration-test project.</note>
       </trans-unit>
       <trans-unit id="PromptForTFM_Prompt">
         <source>Select a test framework</source>
-        <target state="needs-review-translation">Sélectionnez un cadre de test</target>
+        <target state="translated">Sélectionnez un cadre de test</target>
         <note>Picker prompt in aspire new after the user opts to create an integration-test project; asks which framework to use.</note>
       </trans-unit>
       <trans-unit id="PromptForTFM_UsingForTesting">
         <source>Using {0} for testing.</source>
-        <target state="needs-review-translation">Utilisation de {0} pour les tests.</target>
+        <target state="translated">Utilisation de {0} pour les tests.</target>
         <note>Confirmation in aspire new after a test framework is selected for the generated test project. {0} is the framework name (for example, xUnit.net); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SearchingForAvailableTemplateVersions">
         <source>Searching for available project template versions...</source>
-        <target state="needs-review-translation">Recherche des versions de modèles de projet disponibles...</target>
+        <target state="translated">Recherche des versions de modèles de projet disponibles...</target>
         <note>Progress message in aspire new while searching package channels for versions of the project templates.</note>
       </trans-unit>
       <trans-unit id="Skip">
         <source>Skip</source>
-        <target state="needs-review-translation">Ignorer</target>
+        <target state="translated">Ignorer</target>
         <note>Action at the top of an optional single-choice template parameter picker in aspire new; leaves that parameter unset rather than skipping the template.</note>
       </trans-unit>
       <trans-unit id="TemplateInstallationFailed">
         <source>The template installation failed with exit code {0}.</source>
-        <target state="needs-review-translation">L’installation du modèle a échoué avec le code de sortie {0}.</target>
+        <target state="translated">L’installation du modèle a échoué avec le code de sortie {0}.</target>
         <note>Error in aspire new or aspire init when the .NET template installation command fails. {0} is the process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="TemplateNuGetConfigurationChanged">
         <source>A computed value changed the generated NuGet configuration. NuGet-computed values must not control configuration contents, locations, or whether configuration files are generated.</source>
-        <target state="needs-review-translation">Une valeur calculée a modifié la configuration NuGet générée. Les valeurs calculées par NuGet ne doivent pas contrôler le contenu ou les emplacements de la configuration, ni la génération des fichiers de configuration.</target>
+        <target state="translated">Une valeur calculée a modifié la configuration NuGet générée. Les valeurs calculées par NuGet ne doivent pas contrôler le contenu ou les emplacements de la configuration, ni la génération des fichiers de configuration.</target>
         <note>Error in aspire new when rendering a staged template with resolved package versions produces a different NuGet configuration than the preliminary render.</note>
       </trans-unit>
       <trans-unit id="TemplatePackageVersionLookupFailed">
         <source>Could not query the effective NuGet sources for package '{0}' to compute parameter '{1}'. Check the NuGet configuration, connectivity, and credentials.</source>
-        <target state="needs-review-translation">Impossible d’interroger les sources NuGet effectives pour le '{0}' de package afin de calculer le paramètre '{1}'. Vérifiez la configuration, la connectivité et les informations d’identification de NuGet.</target>
+        <target state="translated">Impossible d’interroger les sources NuGet effectives pour le '{0}' de package afin de calculer le paramètre '{1}'. Vérifiez la configuration, la connectivité et les informations d’identification de NuGet.</target>
         <note>Error in aspire new when querying NuGet feeds for a computed template parameter fails. {0} is the NuGet package ID (for example, Aspire.Hosting.Dotnet); {1} is the template parameter name (for example, hostingVersion). Keep both identifiers unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePackageVersionNotFound">
         <source>No version of package '{0}' matches range '{1}' with allowPrerelease={2} in the effective NuGet sources for parameter '{3}'.</source>
-        <target state="needs-review-translation">Aucune version du package '{0}' ne correspond à la plage '{1}' avec allowPrerelease={2} dans les sources NuGet effectives pour le paramètre '{3}'.</target>
+        <target state="translated">Aucune version du package '{0}' ne correspond à la plage '{1}' avec allowPrerelease={2} dans les sources NuGet effectives pour le paramètre '{3}'.</target>
         <note>Error in aspire new when a computed template parameter has no matching NuGet package version. {0} is the package ID (for example, Aspire.Hosting.Dotnet); {1} is the version range (for example, [13.6.0,13.7.0)); {2} is the prerelease Boolean (for example, True); {3} is the template parameter name (for example, hostingVersion). Keep allowPrerelease= and the inserted values unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateStagingLinkNotSupported">
         <source>Templates with NuGet-computed values cannot generate symbolic links.</source>
-        <target state="needs-review-translation">Les modèles avec des valeurs calculées par NuGet ne peuvent pas générer de liens symboliques.</target>
+        <target state="translated">Les modèles avec des valeurs calculées par NuGet ne peuvent pas générer de liens symboliques.</target>
         <note>Error in aspire new when a template that resolves a NuGet-computed parameter creates a symbolic link while generating staged files.</note>
       </trans-unit>
       <trans-unit id="TemplateValueSourceWorkingDirectoryInvalid">
         <source>The computed value working directory '{0}' must name an existing directory within the generated output.</source>
-        <target state="needs-review-translation">Le répertoire de travail de la valeur calculée '{0}' doit nommer un répertoire existant dans la sortie générée.</target>
+        <target state="translated">Le répertoire de travail de la valeur calculée '{0}' doit nommer un répertoire existant dans la sortie générée.</target>
         <note>Template error in aspire new when the directory used for computed package lookup is missing or outside the staged project. {0} is the working directory as specified relative to the generated output (for example, src/AppHost).</note>
       </trans-unit>
       <trans-unit id="TemplateVersionNotFound">
         <source>Template version '{0}' was not found.</source>
-        <target state="needs-review-translation">La version de modèle « {0} » est introuvable.</target>
+        <target state="translated">La version de modèle « {0} » est introuvable.</target>
         <note>Error in aspire new when the requested template package version is absent from the queried sources. {0} is the requested version (for example, 13.6.0).</note>
       </trans-unit>
       <trans-unit id="Unknown">
         <source>Unknown</source>
-        <target state="needs-review-translation">Inconnue</target>
+        <target state="translated">Inconnue</target>
         <note>Fallback label for an unavailable value in CLI template output. Describes an unknown value, not an action.</note>
       </trans-unit>
       <trans-unit id="UpdateNuGetConfigConfirmation">
         <source>Update NuGet.config to add missing package sources for the selected channel?</source>
-        <target state="needs-review-translation">Voulez-vous mettre à jour NuGet.config pour ajouter les sources de packages manquantes pour le canal sélectionné ?</target>
+        <target state="translated">Voulez-vous mettre à jour NuGet.config pour ajouter les sources de packages manquantes pour le canal sélectionné ?</target>
         <note>Scaffolding confirmation prompt before adding package sources to an existing configuration file. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="UseLocalhostTld_Description">
         <source>Configures whether to use *.dev.localhost URLs for local development.</source>
-        <target state="needs-review-translation">Configure si les URL *.dev.localhost doivent être utilisées pour le développement local.</target>
+        <target state="translated">Configure si les URL *.dev.localhost doivent être utilisées pour le développement local.</target>
         <note>Help for the aspire new --localhost-tld option that opts in to named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</note>
       </trans-unit>
       <trans-unit id="UseLocalhostTld_Prompt">
         <source>Use *.dev.localhost URLs</source>
-        <target state="needs-review-translation">Utiliser des URL *.dev.localhost</target>
+        <target state="translated">Utiliser des URL *.dev.localhost</target>
         <note>Yes/no prompt in aspire new asking whether to use named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</note>
       </trans-unit>
       <trans-unit id="UseLocalhostTld_UnexpectedChoice">
         <source>Unexpected choice for *.dev.localhost option</source>
-        <target state="needs-review-translation">Choix inattendu pour l’option *.dev.localhost</target>
+        <target state="translated">Choix inattendu pour l’option *.dev.localhost</target>
         <note>Template option error for an unrecognized response to the local development hostname choice in aspire new. Keep *.dev.localhost unchanged.</note>
       </trans-unit>
       <trans-unit id="UseLocalhostTld_UsingLocalhostTld">
         <source>Using *.dev.localhost URLs for local development.</source>
-        <target state="needs-review-translation">Utilisation des URL *.dev.localhost pour le développement local.</target>
+        <target state="translated">Utilisation des URL *.dev.localhost pour le développement local.</target>
         <note>Confirmation in aspire new that the generated project will use named local development hosts. Keep the wildcard hostname *.dev.localhost unchanged.</note>
       </trans-unit>
       <trans-unit id="UseRedisCache_Description">
         <source>Configures whether to setup the application to use Redis for caching.</source>
-        <target state="needs-review-translation">Permet la configuration s’il faut configurer l’application afin qu’elle utilise Redis pour la mise en cache.</target>
+        <target state="translated">Permet la configuration s’il faut configurer l’application afin qu’elle utilise Redis pour la mise en cache.</target>
         <note>Help for the aspire new --use-redis-cache option, which enables Redis caching in the generated starter application. Keep Redis unchanged.</note>
       </trans-unit>
       <trans-unit id="UseRedisCache_Prompt">
         <source>Use Redis Cache</source>
-        <target state="needs-review-translation">Utiliser le cache Redis</target>
+        <target state="translated">Utiliser le cache Redis</target>
         <note>Yes/no prompt in aspire new asking whether to add Redis caching to the generated starter application. Keep the product name Redis unchanged.</note>
       </trans-unit>
       <trans-unit id="UseRedisCache_UnexpectedChoice">
         <source>Unexpected choice for Redis Cache option</source>
-        <target state="needs-review-translation">Choix inattendu pour l’option de cache Redis</target>
+        <target state="translated">Choix inattendu pour l’option de cache Redis</target>
         <note>Template option error for an unrecognized response to the Redis caching choice in aspire new. Keep Redis unchanged.</note>
       </trans-unit>
       <trans-unit id="UseRedisCache_UsingRedisCache">
         <source>Using Redis Cache for caching.</source>
-        <target state="needs-review-translation">Utilisation de Redis Cache pour la mise en cache.</target>
+        <target state="translated">Utilisation de Redis Cache pour la mise en cache.</target>
         <note>Confirmation in aspire new after the Redis caching option is enabled for the generated application. Keep Redis unchanged.</note>
       </trans-unit>
       <trans-unit id="UsingProjectTemplatesVersion">
         <source>Using project templates version: {0}</source>
-        <target state="needs-review-translation">Utilisation de la version des modèles de projet : {0}</target>
+        <target state="translated">Utilisation de la version des modèles de projet : {0}</target>
         <note>Message in aspire new after template installation, identifying the selected project template package version. {0} is that version (for example, 13.6.0); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="Yes">
         <source>Yes</source>
-        <target state="needs-review-translation">Oui</target>
+        <target state="translated">Oui</target>
         <note>Choice label in an aspire config Boolean-setting picker; selects the enabled value true, rather than describing the current setting.</note>
       </trans-unit>
       <trans-unit id="RunAspireRun">

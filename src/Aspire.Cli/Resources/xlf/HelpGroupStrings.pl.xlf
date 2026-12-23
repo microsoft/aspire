@@ -4,12 +4,12 @@
     <body>
       <trans-unit id="AppCommands">
         <source>App commands:</source>
-        <target state="needs-review-translation">Polecenia aplikacji:</target>
+        <target state="translated">Polecenia aplikacji:</target>
         <note>Section heading in root CLI help for commands that create, start, stop or update apps, such as new and run.</note>
       </trans-unit>
       <trans-unit id="Deployment">
         <source>Deployment:</source>
-        <target state="needs-review-translation">Wdrażanie:</target>
+        <target state="translated">Wdrażanie:</target>
         <note>Section heading in root CLI help for pipeline commands such as publish, deploy and destroy. It names a category, not an action or status.</note>
       </trans-unit>
       <trans-unit id="HelpHint">
@@ -19,37 +19,37 @@
       </trans-unit>
       <trans-unit id="Monitoring">
         <source>Monitoring:</source>
-        <target state="needs-review-translation">Monitorowanie:</target>
+        <target state="translated">Monitorowanie:</target>
         <note>Section heading in root CLI help for commands that inspect running apps and telemetry, such as logs and describe.</note>
       </trans-unit>
       <trans-unit id="Options">
         <source>Options:</source>
-        <target state="needs-review-translation">Opcje:</target>
+        <target state="translated">Opcje:</target>
         <note>Heading above the available CLI flags in root and resource command help. It introduces a list of options, not a choice to select.</note>
       </trans-unit>
       <trans-unit id="OtherCommands">
         <source>Other commands:</source>
-        <target state="needs-review-translation">Inne polecenia:</target>
+        <target state="translated">Inne polecenia:</target>
         <note>Fallback section heading for visible root commands with no assigned category.</note>
       </trans-unit>
       <trans-unit id="ResourceManagement">
         <source>Resource management:</source>
-        <target state="needs-review-translation">Zarządzanie zasobami:</target>
+        <target state="translated">Zarządzanie zasobami:</target>
         <note>Section heading in root CLI help for commands that operate on an app's individual resources, such as resource and wait.</note>
       </trans-unit>
       <trans-unit id="ToolsAndConfiguration">
         <source>Tools &amp; configuration:</source>
-        <target state="needs-review-translation">Narzędzia i konfiguracja:</target>
+        <target state="translated">Narzędzia i konfiguracja:</target>
         <note>Section heading in root CLI help for setup, troubleshooting and CLI configuration commands, such as doctor and config.</note>
       </trans-unit>
       <trans-unit id="Usage">
         <source>Usage:</source>
-        <target state="needs-review-translation">Użycie:</target>
+        <target state="translated">Użycie:</target>
         <note>Heading preceding the command syntax examples in CLI help. It introduces how to invoke a command, not a measure of consumption.</note>
       </trans-unit>
       <trans-unit id="UsageSyntax">
         <source>aspire &lt;command&gt; [options]</source>
-        <target state="needs-review-translation">aspire &lt;command&gt; [opcje]</target>
+        <target state="translated">aspire &lt;command&gt; [opcje]</target>
         <note>Syntax line in root CLI help. Keep the executable name aspire, the angle brackets around the required command, and the square brackets around optional options. The bracketed words are syntax metavariables, not literal arguments.</note>
       </trans-unit>
     </body>

@@ -4,27 +4,27 @@
     <body>
       <trans-unit id="AddingAspireIntegration">
         <source>Adding Aspire hosting integration...</source>
-        <target state="needs-review-translation">Ajout de l’intégration d’hébergement Aspire...</target>
+        <target state="translated">Ajout de l’intégration d’hébergement Aspire...</target>
         <note>Progress status while aspire add modifies the AppHost to include the selected integration.</note>
       </trans-unit>
       <trans-unit id="AllArgumentDescription">
         <source>Include all integrations, even those not marked compatible with the AppHost language</source>
-        <target state="needs-review-translation">Inclure toutes les intégrations, même celles qui ne sont pas marquées comme compatibles avec le langage de l’AppHost</target>
+        <target state="translated">Inclure toutes les intégrations, même celles qui ne sont pas marquées comme compatibles avec le langage de l’AppHost</target>
         <note>Help for --all in aspire add and aspire integration list/search; this bypasses the AppHost-language compatibility filter.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Add a hosting integration to the AppHost</source>
-        <target state="needs-review-translation">Ajouter une intégration d'hébergement à l’AppHost</target>
+        <target state="translated">Ajouter une intégration d'hébergement à l’AppHost</target>
         <note>Command description in CLI help for aspire add; a hosting integration is an AppHost package, not a package dependency of an individual service.</note>
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileAddingPackage">
         <source>An error occurred while adding the package: {0}</source>
-        <target state="needs-review-translation">Une erreur s’est produite durant l’ajout du package : {0}</target>
+        <target state="translated">Une erreur s’est produite durant l’ajout du package : {0}</target>
         <note>Error in aspire add when the operation throws. {0} is the underlying exception message (for example, Access to the path was denied.).</note>
       </trans-unit>
       <trans-unit id="ErrorOccurredWhileSearchingIntegrations">
         <source>An error occurred while searching integrations: {0}</source>
-        <target state="needs-review-translation">Une erreur s’est produite lors de la recherche des intégrations : {0}</target>
+        <target state="translated">Une erreur s’est produite lors de la recherche des intégrations : {0}</target>
         <note>Error in aspire integration list/search when package discovery throws. {0} is the underlying exception message (for example, The operation timed out.).</note>
       </trans-unit>
       <trans-unit id="ExactPackageMatchSearchIncomplete">
@@ -34,7 +34,7 @@
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Format de sortie (Table ou JSON)</target>
+        <target state="translated">Format de sortie (Table ou JSON)</target>
         <note>Help for --format in aspire integration list/search. Keep the accepted option values Table and Json unchanged.</note>
       </trans-unit>
       <trans-unit id="FoundIntegrationPackages">
@@ -49,32 +49,32 @@
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">Nom</target>
+        <target state="translated">Nom</target>
         <note>Column heading in the integration list/search results; the human-friendly integration name, such as redis, not the NuGet package ID.</note>
       </trans-unit>
       <trans-unit id="HeaderPackage">
         <source>Package</source>
-        <target state="needs-review-translation">Package</target>
+        <target state="translated">Package</target>
         <note>Column heading in the integration list/search results; the NuGet package ID, such as Aspire.Hosting.Redis.</note>
       </trans-unit>
       <trans-unit id="HeaderVersion">
         <source>Version</source>
-        <target state="needs-review-translation">Version</target>
+        <target state="translated">Version</target>
         <note>Column heading in the integration list/search results; the version of each NuGet package, not the CLI version.</note>
       </trans-unit>
       <trans-unit id="IntegrationArgumentDescription">
         <source>The name of the integration to add (e.g. redis, postgres)</source>
-        <target state="needs-review-translation">Le nom de l'intégration à ajouter (par ex. redis, postgres)</target>
+        <target state="translated">Le nom de l'intégration à ajouter (par ex. redis, postgres)</target>
         <note>Help for the positional package or friendly name in aspire add. Keep the example integration names redis and postgres unchanged.</note>
       </trans-unit>
       <trans-unit id="IntegrationCommandDescription">
         <source>Manage Aspire hosting integrations</source>
-        <target state="needs-review-translation">Gérer les intégrations d’hébergement Aspire</target>
+        <target state="translated">Gérer les intégrations d’hébergement Aspire</target>
         <note>CLI help for the aspire integration command group, which contains list and search.</note>
       </trans-unit>
       <trans-unit id="IntegrationListDescription">
         <source>List available Aspire hosting integrations</source>
-        <target state="needs-review-translation">Répertorier les intégrations d’hébergement Aspire disponibles</target>
+        <target state="translated">Répertorier les intégrations d’hébergement Aspire disponibles</target>
         <note>CLI help for aspire integration list, which shows available packages without a search query.</note>
       </trans-unit>
       <trans-unit id="IntegrationNotPolyglotCompatible">
@@ -84,12 +84,12 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchAppHostOptionDescription">
         <source>The Aspire AppHost project file, or a directory to search, for channel-aware integration discovery</source>
-        <target state="needs-review-translation">Fichier de projet Aspire AppHost ou répertoire dans lequel effectuer la recherche, pour découvrir les intégrations compatibles avec le canal</target>
+        <target state="translated">Fichier de projet Aspire AppHost ou répertoire dans lequel effectuer la recherche, pour découvrir les intégrations compatibles avec le canal</target>
         <note>Help for --apphost (also --project) in aspire integration list/search; the path helps select the package channel and language, not an installation target.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchDescription">
         <source>Search available Aspire hosting integrations</source>
-        <target state="needs-review-translation">Rechercher les intégrations d’hébergement Aspire disponibles</target>
+        <target state="translated">Rechercher les intégrations d’hébergement Aspire disponibles</target>
         <note>CLI help for aspire integration search, which filters available packages by a search query.</note>
       </trans-unit>
       <trans-unit id="IntegrationSearchIncomplete">
@@ -99,12 +99,12 @@
       </trans-unit>
       <trans-unit id="IntegrationSearchQueryArgumentDescription">
         <source>The integration search query.</source>
-        <target state="needs-review-translation">Requête de recherche d’intégration.</target>
+        <target state="translated">Requête de recherche d’intégration.</target>
         <note>Help for the positional query in aspire integration search; the user can enter a term such as redis.</note>
       </trans-unit>
       <trans-unit id="IntegrationSourceExplanation">
         <source>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</source>
-        <target state="needs-review-translation">Une ou plusieurs sources d’intégration sont configurées. Une source d’intégration permet à une organization de partager des intégrations pour personnaliser votre expérience de développement.</target>
+        <target state="translated">Une ou plusieurs sources d’intégration sont configurées. Une source d’intégration permet à une organization de partager des intégrations pour personnaliser votre expérience de développement.</target>
         <note>Information shown with configured integration sources during aspire add; an integration source supplies available hosting integration packages.</note>
       </trans-unit>
       <trans-unit id="NoIntegrationPackagesFound">
@@ -119,7 +119,7 @@
       </trans-unit>
       <trans-unit id="NoPackagesFound">
         <source>No packages found.</source>
-        <target state="needs-review-translation">Packages introuvables.</target>
+        <target state="translated">Packages introuvables.</target>
         <note>Error when the chosen package filters return no packages to add or list.</note>
       </trans-unit>
       <trans-unit id="NoPackagesMatchedSearchTerm">
@@ -129,7 +129,7 @@
       </trans-unit>
       <trans-unit id="NoPolyglotCompatibleIntegrationsFound">
         <source>No integrations compatible with this AppHost language were found. Use --all to list all integrations.</source>
-        <target state="needs-review-translation">Nous n’avons trouvé aucune intégration compatible avec le langage de cet AppHost. Utilisez --all pour répertorier toutes les intégrations.</target>
+        <target state="translated">Nous n’avons trouvé aucune intégration compatible avec le langage de cet AppHost. Utilisez --all pour répertorier toutes les intégrations.</target>
         <note>Error in aspire add or aspire integration list/search when the AppHost-language filter leaves no results. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresExactPackageMatch">
@@ -139,7 +139,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresIntegrationName">
         <source>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</source>
-        <target state="needs-review-translation">Un nom d’intégration est requis en mode non interactif. Spécifiez l’ID exact du package ou son nom convivial, par exemple « aspire add redis ».</target>
+        <target state="translated">Un nom d’intégration est requis en mode non interactif. Spécifiez l’ID exact du package ou son nom convivial, par exemple « aspire add redis ».</target>
         <note>Error when aspire add cannot ask the user to select an integration because it is running non-interactively. Keep the runnable example aspire add redis unchanged.</note>
       </trans-unit>
       <trans-unit id="PackageAddedSuccessfully">
@@ -159,12 +159,12 @@
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The Aspire AppHost project file, or a directory to search, to add the integration to</source>
-        <target state="needs-review-translation">Fichier de projet Aspire AppHost ou répertoire dans lequel effectuer la recherche, afin d’y ajouter l’intégration</target>
+        <target state="translated">Fichier de projet Aspire AppHost ou répertoire dans lequel effectuer la recherche, afin d’y ajouter l’intégration</target>
         <note>Help for --apphost (also --project) in aspire add; the path identifies the AppHost that receives the new package.</note>
       </trans-unit>
       <trans-unit id="SearchingForAspirePackages">
         <source>Searching for Aspire integrations...</source>
-        <target state="needs-review-translation">Recherche des intégrations Aspire...</target>
+        <target state="translated">Recherche des intégrations Aspire...</target>
         <note>Progress status during package discovery in aspire add or aspire integration list/search.</note>
       </trans-unit>
       <trans-unit id="SearchingForSpecifiedPackageVersion">
@@ -179,17 +179,17 @@
       </trans-unit>
       <trans-unit id="SelectAnIntegrationToAdd">
         <source>Select an integration to add:</source>
-        <target state="needs-review-translation">Sélectionnez une intégration à ajouter :</target>
+        <target state="translated">Sélectionnez une intégration à ajouter :</target>
         <note>Interactive aspire add selection prompt above the list of matching integrations.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the integration</source>
-        <target state="needs-review-translation">La source NuGet à utiliser pour l'intégration</target>
+        <target state="translated">La source NuGet à utiliser pour l'intégration</target>
         <note>Help for --source in aspire add; this identifies the NuGet package feed to search.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsNotSupported">
         <source>The --source URL includes credentials, a query string, or a fragment. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="needs-review-translation">L’URL --source contient des informations d’identification, une chaîne de requête ou un fragment. Configurez les informations d’identification à l’aide de fournisseurs d’informations d’identification NuGet ou de la configuration NuGet au niveau de l’utilisateur, puis transmettez l’URL du flux sans secrets incorporés.</target>
+        <target state="translated">L’URL --source contient des informations d’identification, une chaîne de requête ou un fragment. Configurez les informations d’identification à l’aide de fournisseurs d’informations d’identification NuGet ou de la configuration NuGet au niveau de l’utilisateur, puis transmettez l’URL du flux sans secrets incorporés.</target>
         <note>Error when aspire add rejects a feed URL with embedded credentials, a query, or a fragment. Keep the --source option name unchanged.</note>
       </trans-unit>
       <trans-unit id="SpecifiedVersionNotFoundForPackage">
@@ -209,26 +209,26 @@
       </trans-unit>
       <trans-unit id="StoppedRunningInstance" translate="yes" xml:space="preserve">
           <source>Stopped a running Aspire AppHost instance to allow package modification.</source>
-          <target state="needs-review-translation">Arrêt d’une instance AppHost Aspire en cours d’exécution pour permettre la modification du package.</target><note>Information from aspire add after it stops a running AppHost so the package can be changed.</note>
+          <target state="translated">Arrêt d’une instance AppHost Aspire en cours d’exécution pour permettre la modification du package.</target><note>Information from aspire add after it stops a running AppHost so the package can be changed.</note>
         </trans-unit>
       <trans-unit id="UnableToStopRunningInstances">
         <source>Unable to stop one or more running Aspire AppHost instances. Please stop the application and try again.</source>
-        <target state="needs-review-translation">Impossible d’arrêter une ou plusieurs instances AppHost Aspire en cours d’exécution. Veuillez arrêter l’application puis réessayez.</target>
+        <target state="translated">Impossible d’arrêter une ou plusieurs instances AppHost Aspire en cours d’exécution. Veuillez arrêter l’application puis réessayez.</target>
         <note>Error in aspire add when it cannot stop one or more running AppHost instances before modifying the package.</note>
       </trans-unit>
       <trans-unit id="UnexpectedNumberOfPackagesFound">
         <source>Unexpected number of packages found.</source>
-        <target state="needs-review-translation">Nombre inattendu de packages trouvés.</target>
+        <target state="translated">Nombre inattendu de packages trouvés.</target>
         <note>Internal aspire add error when the package selection flow has no distinct candidates to choose from.</note>
       </trans-unit>
       <trans-unit id="UsePrereleasePackages">
         <source>Use pre-release packages</source>
-        <target state="needs-review-translation">Utiliser les paquets en préversion</target>
+        <target state="translated">Utiliser les paquets en préversion</target>
         <note>Action choice in the aspire add package picker that switches to pre-release packages, not a status or a package name.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the integration to add</source>
-        <target state="needs-review-translation">La version de l'intégration à ajouter</target>
+        <target state="translated">La version de l'intégration à ajouter</target>
         <note>Help for --version in aspire add; this refers to the version of the integration package, not the Aspire CLI version.</note>
       </trans-unit>
     </body>

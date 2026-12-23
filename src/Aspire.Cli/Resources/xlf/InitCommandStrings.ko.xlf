@@ -4,82 +4,82 @@
     <body>
       <trans-unit id="AddingAppHostProjectToSolution">
         <source>Adding AppHost project to solution...</source>
-        <target state="needs-review-translation">솔루션에 AppHost 프로젝트를 추가하는 중...</target>
+        <target state="translated">솔루션에 AppHost 프로젝트를 추가하는 중...</target>
         <note>Progress label while solution-based init runs the .NET command to register the generated AppHost project in the solution; the project already exists.</note>
       </trans-unit>
       <trans-unit id="AddingProjectsToSolution">
         <source>Adding projects to solution...</source>
-        <target state="needs-review-translation">솔루션에 프로젝트를 추가하는 중...</target>
+        <target state="translated">솔루션에 프로젝트를 추가하는 중...</target>
         <note>Progress label from solution-based init while registering the generated projects in the existing .NET solution.</note>
       </trans-unit>
       <trans-unit id="AddingServiceDefaultsProjectToSolution">
         <source>Adding ServiceDefaults project to solution...</source>
-        <target state="needs-review-translation">솔루션에 ServiceDefaults 프로젝트를 추가하는 중...</target>
+        <target state="translated">솔루션에 ServiceDefaults 프로젝트를 추가하는 중...</target>
         <note>Progress label while solution-based init registers the generated shared project in the solution. Keep the conventional project name ServiceDefaults unchanged.</note>
       </trans-unit>
       <trans-unit id="AppHostCreatedRunOne">
         <source>Aspire AppHost created! To complete setup, run:</source>
-        <target state="needs-review-translation">Aspire AppHost를 만들었습니다. 설정을 완료하려면 다음을 실행하세요.</target>
+        <target state="translated">Aspire AppHost를 만들었습니다. 설정을 완료하려면 다음을 실행하세요.</target>
         <note>Success message after aspire init has created an AppHost and configured an agent with the Aspireify skill. One shell command for invoking the skill follows on a separate line.</note>
       </trans-unit>
       <trans-unit id="AppHostCreatedRunOneOf">
         <source>Aspire AppHost created! To complete setup, run one of:</source>
-        <target state="needs-review-translation">Aspire AppHost를 만들었습니다. 설정을 완료하려면 다음 중 하나를 실행하세요.</target>
+        <target state="translated">Aspire AppHost를 만들었습니다. 설정을 완료하려면 다음 중 하나를 실행하세요.</target>
         <note>Success message after aspire init has created an AppHost and configured more than one agent with the Aspireify skill. Alternative shell commands follow; the user should choose one, not run all of them.</note>
       </trans-unit>
       <trans-unit id="AspireInitializationComplete">
         <source>Aspire initialization complete!</source>
-        <target state="needs-review-translation">Aspire 초기화 완료</target>
+        <target state="translated">Aspire 초기화 완료</target>
         <note>Success message at the end of the former init flow; initialization finished, but the application has not been started.</note>
       </trans-unit>
       <trans-unit id="CreatedFile">
         <source>Created {0}</source>
-        <target state="needs-review-translation">{0}을(를) 만듦</target>
+        <target state="translated">{0}을(를) 만듦</target>
         <note>Success message for an individual file or directory written by aspire init. {0} is the displayed path (for example, aspire-apphost/apphost.mts or aspire.config.json); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="CreatingAppHostFromTemplate">
         <source>Creating AppHost from template...</source>
-        <target state="needs-review-translation">템플릿에서 AppHost를 만드는 중...</target>
+        <target state="translated">템플릿에서 AppHost를 만드는 중...</target>
         <note>Progress label while aspire init runs the installed template to scaffold the AppHost.</note>
       </trans-unit>
       <trans-unit id="CreatingAppHostProject">
         <source>Creating AppHost project...</source>
-        <target state="needs-review-translation">AppHost 프로젝트를 만드는 중...</target>
+        <target state="translated">AppHost 프로젝트를 만드는 중...</target>
         <note>Progress label from solution-based init while scaffolding the .NET AppHost project; not an instruction to the user.</note>
       </trans-unit>
       <trans-unit id="CreatingServiceDefaultsProject">
         <source>Creating ServiceDefaults project...</source>
-        <target state="needs-review-translation">ServiceDefaults 프로젝트를 만드는 중...</target>
+        <target state="translated">ServiceDefaults 프로젝트를 만드는 중...</target>
         <note>Progress label from solution-based init while scaffolding the shared ServiceDefaults project. Keep the conventional project name ServiceDefaults unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedOptionWarning">
         <source>`aspire init {0}` is deprecated and no longer affects generated AppHosts. It is accepted for compatibility and will be removed in a future version.</source>
-        <target state="needs-review-translation">`aspire init {0}`은(는) 사용되지 않으며 생성된 AppHost에 더 이상 영향을 주지 않습니다. 호환성을 위해 허용되지만 향후 버전에서 제거될 예정입니다.</target>
+        <target state="translated">`aspire init {0}`은(는) 사용되지 않으며 생성된 AppHost에 더 이상 영향을 주지 않습니다. 호환성을 위해 허용되지만 향후 버전에서 제거될 예정입니다.</target>
         <note>Warning from aspire init when a deprecated option was supplied. {0} is the literal option name (for example, --source). Keep the entire `aspire init {0}` command and its backticks unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Initialize Aspire in an existing codebase</source>
-        <target state="needs-review-translation">기존 코드베이스에서 Aspire를 초기화합니다.</target>
+        <target state="translated">기존 코드베이스에서 Aspire를 초기화합니다.</target>
         <note>Command summary shown in Aspire CLI help for initializing an existing codebase, as opposed to creating a new app.</note>
       </trans-unit>
       <trans-unit id="FailedToCreateAppHostFromTemplate">
         <source>Failed to create AppHost from template (exit code {0}).</source>
-        <target state="needs-review-translation">템플릿에서 AppHost를 만들지 못했습니다(종료 코드 {0}).</target>
+        <target state="translated">템플릿에서 AppHost를 만들지 못했습니다(종료 코드 {0}).</target>
         <note>Error from aspire init when the template creation command returns a nonzero result. {0} is the process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="FailedToParseExistingConfig">
         <source>Failed to parse existing {0} at '{1}': {2}</source>
-        <target state="needs-review-translation">'{1}'에서 기존 {0}을(를) 구문 분석하지 못함: {2}</target>
+        <target state="translated">'{1}'에서 기존 {0}을(를) 구문 분석하지 못함: {2}</target>
         <note>Error from aspire init when it cannot read the existing Aspire JSON configuration. {0} is its exact file name (aspire.config.json); {1} is the full path (for example, C:\Shop\aspire.config.json); {2} is the parser exception message (for example, Expected depth to be zero at the end of the JSON payload).</note>
       </trans-unit>
       <trans-unit id="FileAlreadyExistsSkipping">
         <source>{0} already exists — skipping.</source>
-        <target state="needs-review-translation">{0}이(가) 이미 있습니다. 건너뛰는 중입니다.</target>
+        <target state="translated">{0}이(가) 이미 있습니다. 건너뛰는 중입니다.</target>
         <note>Informational message from aspire init when it leaves an existing file or directory untouched. {0} is the displayed file or directory name (for example, apphost.cs or aspire-apphost/); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="FileBasedOptionDescription">
         <source>Create apphost.cs in the current directory, skipping .NET solution discovery. Requires C#.</source>
-        <target state="needs-review-translation">.NET 솔루션 검색을 건너뛰고 현재 디렉터리에 apphost.cs 만듭니다. C#이 필요합니다.</target>
+        <target state="translated">.NET 솔루션 검색을 건너뛰고 현재 디렉터리에 apphost.cs 만듭니다. C#이 필요합니다.</target>
         <note>Help for the --file-based option of aspire init. Keep apphost.cs as the exact file name and .NET and C# as technology names.</note>
       </trans-unit>
       <trans-unit id="FileBasedRequiresCSharp">
@@ -89,57 +89,57 @@
       </trans-unit>
       <trans-unit id="FixOrRemoveConfigAndRerun">
         <source>Fix or remove {0} and re-run `aspire init`.</source>
-        <target state="needs-review-translation">{0}을(를) 수정하거나 제거하고 `aspire init`을 다시 실행하세요.</target>
+        <target state="translated">{0}을(를) 수정하거나 제거하고 `aspire init`을 다시 실행하세요.</target>
         <note>Warning immediately after the aspire init configuration parsing error. {0} is the exact configuration file name (aspire.config.json). Keep the `aspire init` command and its backticks unchanged.</note>
       </trans-unit>
       <trans-unit id="InstallingAspireProjectTemplates">
         <source>Installing Aspire project templates...</source>
-        <target state="needs-review-translation">Aspire 프로젝트 템플릿을 설치하는 중...</target>
+        <target state="translated">Aspire 프로젝트 템플릿을 설치하는 중...</target>
         <note>Progress label while aspire init installs the template package needed to scaffold the AppHost, before it creates any project files.</note>
       </trans-unit>
       <trans-unit id="LanguageNotEnabled">
         <source>The '{0}' language is experimental and not enabled. Run 'aspire config set features.{1} true' to enable it.</source>
-        <target state="needs-review-translation">'{0}' 언어는 실험적 기능이므로 사용하도록 설정되어 있지 않습니다. 사용하려면 'aspire config set features.{1} true'를 실행하세요.</target>
+        <target state="translated">'{0}' 언어는 실험적 기능이므로 사용하도록 설정되어 있지 않습니다. 사용하려면 'aspire config set features.{1} true'를 실행하세요.</target>
         <note>{0} is the language provided by the user, {1} is the feature flag name. Do not translate the command. Error before scaffolding when aspire init receives a disabled experimental --language. For example, {0} may be java and {1} may be experimentalPolyglotJava. Keep the language ID and the features.{1} true command syntax unchanged.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
-        <target state="needs-review-translation">AppHost에 대한 프로그래밍 언어</target>
+        <target state="translated">AppHost에 대한 프로그래밍 언어</target>
         <note>Help for the --language option of aspire init. The language is for the generated AppHost, not for localization or the existing application.</note>
       </trans-unit>
       <trans-unit id="MultipleSolutionsFound">
         <source>Multiple solution files found. Please select which one to add the Aspire projects to:</source>
-        <target state="needs-review-translation">여러 솔루션 파일을 찾았습니다. Aspire 프로젝트를 추가할 항목을 선택하세요.</target>
+        <target state="translated">여러 솔루션 파일을 찾았습니다. Aspire 프로젝트를 추가할 항목을 선택하세요.</target>
         <note>Interactive selection prompt when solution discovery finds more than one .NET solution file. A list of candidate solutions follows.</note>
       </trans-unit>
       <trans-unit id="NoSolutionFoundCreatingSingleFileAppHost">
         <source>No solution file found. Creating single-file AppHost...</source>
-        <target state="needs-review-translation">솔루션 파일을 찾을 수 없습니다. 단일 파일 AppHost를 만드는 중...</target>
+        <target state="translated">솔루션 파일을 찾을 수 없습니다. 단일 파일 AppHost를 만드는 중...</target>
         <note>Informational message from the former init flow when no .NET solution file was detected and it fell back to a file-based AppHost rather than a project.</note>
       </trans-unit>
       <trans-unit id="ResolvingTemplateVersion">
         <source>Resolving template version...</source>
-        <target state="needs-review-translation">템플릿 버전을 확인하는 중...</target>
+        <target state="translated">템플릿 버전을 확인하는 중...</target>
         <note>Progress label from the former init flow while looking up package channels to choose an Aspire project template version.</note>
       </trans-unit>
       <trans-unit id="SolutionDetected">
         <source>Solution detected: {0}</source>
-        <target state="needs-review-translation">솔루션 검색됨: {0}</target>
+        <target state="translated">솔루션 검색됨: {0}</target>
         <note>Informational message from the former solution-based init flow after choosing a solution. {0} is the solution file name without its directory (for example, Shop.sln).</note>
       </trans-unit>
       <trans-unit id="SolutionAlreadyInitialized">
         <source>Solution has already been initialized with Aspire.</source>
-        <target state="needs-review-translation">솔루션이 이미 Aspire로 초기화되었습니다.</target>
+        <target state="translated">솔루션이 이미 Aspire로 초기화되었습니다.</target>
         <note>Informational result from solution-based init when the solution already contains an Aspire AppHost and no new projects need to be created.</note>
       </trans-unit>
       <trans-unit id="SolutionAndProjectInSameDirectory">
         <source>The solution file '{0}' and project file '{1}' are in the same directory. The AppHost and ServiceDefaults projects cannot be created inside an existing project directory. Move the solution file to a parent directory or the project file to a subdirectory.</source>
-        <target state="needs-review-translation">솔루션 파일 '{0}' 및 프로젝트 파일 '{1}'이(가) 동일한 디렉터리에 있습니다. AppHost 및 ServiceDefaults 프로젝트는 기존 프로젝트 디렉터리 내에 만들 수 없습니다. 솔루션 파일을 부모 디렉터리 또는 프로젝트 파일을 하위 디렉터리로 이동합니다.</target>
+        <target state="translated">솔루션 파일 '{0}' 및 프로젝트 파일 '{1}'이(가) 동일한 디렉터리에 있습니다. AppHost 및 ServiceDefaults 프로젝트는 기존 프로젝트 디렉터리 내에 만들 수 없습니다. 솔루션 파일을 부모 디렉터리 또는 프로젝트 파일을 하위 디렉터리로 이동합니다.</target>
         <note>Error from solution-based init before generating projects into a directory that already contains a .NET project. {0} is the solution file name (for example, Shop.sln); {1} is the existing project file name (for example, Shop.Web.csproj). Keep ServiceDefaults unchanged as the conventional project name.</note>
       </trans-unit>
       <trans-unit id="UnknownLanguage">
         <source>Unknown language '{0}'. Supported languages: {1}.</source>
-        <target state="needs-review-translation">'{0}'(은)는 알 수 없는 언어입니다. 지원되는 언어는 {1}입니다.</target>
+        <target state="translated">'{0}'(은)는 알 수 없는 언어입니다. 지원되는 언어는 {1}입니다.</target>
         <note>{0} is the language provided by the user, {1} is a comma-separated list of supported language IDs. Error before scaffolding when aspire init receives an unrecognized --language. For example, {0} may be ruby and {1} may be csharp, typescript. Do not translate the language IDs.</note>
       </trans-unit>
     </body>

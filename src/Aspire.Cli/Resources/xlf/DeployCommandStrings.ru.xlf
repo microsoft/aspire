@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="ClearCacheOptionDescription">
         <source>Clear the deployment cache associated with the current environment and do not save deployment state</source>
-        <target state="needs-review-translation">Очистить кэш развертывания, связанный с текущей средой, и не сохранять состояние развертывания</target>
+        <target state="translated">Очистить кэш развертывания, связанный с текущей средой, и не сохранять состояние развертывания</target>
         <note>Help for aspire deploy --clear-cache. The scope is the selected deployment environment; this both clears existing state and prevents saving state for this deploy.</note>
       </trans-unit>
       <trans-unit id="ClearCacheRequiresNewerAppHost">
@@ -14,27 +14,27 @@
       </trans-unit>
       <trans-unit id="DeploymentCanceled">
         <source>The deployment was canceled.</source>
-        <target state="needs-review-translation">Развертывание было отменено.</target>
+        <target state="translated">Развертывание было отменено.</target>
         <note>CLI cancellation message when the deployment pipeline is interrupted before it finishes.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Deploy an AppHost to its deployment targets</source>
-        <target state="needs-review-translation">Развернуть узел приложений в целевых объектах развертывания</target>
+        <target state="translated">Развернуть узел приложений в целевых объектах развертывания</target>
         <note>Description of aspire deploy in CLI help. Deployment applies an AppHost's model to configured targets, rather than starting it locally.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>DEPLOYMENT COMPLETED</source>
-        <target state="needs-review-translation">РАЗВЕРТЫВАНИЕ ЗАВЕРШЕНО</target>
+        <target state="translated">РАЗВЕРТЫВАНИЕ ЗАВЕРШЕНО</target>
         <note>Status prefix for completed aspire deploy pipeline output, not a command. Uppercase is used to distinguish the status from the following details.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>DEPLOYMENT FAILED</source>
-        <target state="needs-review-translation">СБОЙ РАЗВЕРТЫВАНИЯ</target>
+        <target state="translated">СБОЙ РАЗВЕРТЫВАНИЯ</target>
         <note>Failure status prefix for aspire deploy pipeline output, not a command. Uppercase is used to distinguish the status from the following details.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The optional output path for deployment artifacts</source>
-        <target state="needs-review-translation">Необязательный путь вывода для артефактов развертывания</target>
+        <target state="translated">Необязательный путь вывода для артефактов развертывания</target>
         <note>Help for aspire deploy --output-path. This is the optional directory for files produced by the deployment pipeline.</note>
       </trans-unit>
       <trans-unit id="YesOptionDescription">

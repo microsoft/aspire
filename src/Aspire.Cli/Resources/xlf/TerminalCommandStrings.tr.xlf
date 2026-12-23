@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="DiscoveringSessions">
         <source>Discovering terminal sessions...</source>
-        <target state="needs-review-translation">Terminal oturumları bulunuyor...</target>
+        <target state="translated">Terminal oturumları bulunuyor...</target>
         <note>Progress message in aspire terminal attach and aspire terminal tape play while querying the matched resource for live terminal endpoints.</note>
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
@@ -14,17 +14,17 @@
       </trans-unit>
       <trans-unit id="LookingUpResource">
         <source>Looking up resource...</source>
-        <target state="needs-review-translation">Kaynak ayarlanıyor...</target>
+        <target state="translated">Kaynak ayarlanıyor...</target>
         <note>Progress message in aspire terminal attach and aspire terminal tape play while querying the AppHost for the requested resource or instance.</note>
       </trans-unit>
       <trans-unit id="ReplicaNotFound">
         <source>Replica index {0} is not available for resource '{1}'. Available indices: {2}.</source>
-        <target state="needs-review-translation">Çoğaltma dizini {0} kaynak '{1}' için kullanılamıyor. Mevcut endeksler: {2}.</target>
+        <target state="translated">Çoğaltma dizini {0} kaynak '{1}' için kullanılamıyor. Mevcut endeksler: {2}.</target>
         <note>Error in aspire terminal attach or aspire terminal tape play for an unavailable numeric replica. {0} is the requested replica index (for example, 4); {1} is the resource name (for example, shell); {2} is the comma-separated list of available indices (for example, 0, 1, 2).</note>
       </trans-unit>
       <trans-unit id="ResourceAmbiguous">
         <source>Resource '{0}' matches multiple instances. Specify an exact instance ID. Available instance IDs: {1}.</source>
-        <target state="needs-review-translation">Kaynak '{0}' birden çok örnekle eşleşiyor. Tam bir örnek kimliği belirtin. Kullanılabilir örnek kimlikleri: {1}.</target>
+        <target state="translated">Kaynak '{0}' birden çok örnekle eşleşiyor. Tam bir örnek kimliği belirtin. Kullanılabilir örnek kimlikleri: {1}.</target>
         <note>Error in aspire terminal attach or aspire terminal tape play when a name matches multiple running instances. {0} is the requested name (for example, shell); {1} is a comma-separated list of exact instance IDs (for example, shell-abc123, shell-def456). Keep the IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
@@ -39,72 +39,72 @@
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="needs-review-translation">'{0}' kaynağı bulunamadı.</target>
+        <target state="translated">'{0}' kaynağı bulunamadı.</target>
         <note>Error in aspire terminal attach or aspire terminal tape play when no resource matches the input. {0} is the resource name or instance ID entered by the user (for example, shell).</note>
       </trans-unit>
       <trans-unit id="ResourceRequired">
         <source>A resource name is required.</source>
-        <target state="needs-review-translation">Kaynak adı gereklidir.</target>
+        <target state="translated">Kaynak adı gereklidir.</target>
         <note>Argument validation error in aspire terminal attach or aspire terminal tape play when the resource name was omitted or blank.</note>
       </trans-unit>
       <trans-unit id="TapeConnectionClosed">
         <source>The terminal connection closed before tape playback completed.</source>
-        <target state="needs-review-translation">Kaset oynatma tamamlanmadan önce terminal bağlantısı kapandı.</target>
+        <target state="translated">Kaset oynatma tamamlanmadan önce terminal bağlantısı kapandı.</target>
         <note>Error in aspire terminal tape play when the shared terminal connection closes before the script finishes.</note>
       </trans-unit>
       <trans-unit id="TapeDescription">
         <source>Run VHS tape scripts against resource terminals.</source>
-        <target state="needs-review-translation">VHS kaset betiklerini kaynak terminallerinde çalıştırın.</target>
+        <target state="translated">VHS kaset betiklerini kaynak terminallerinde çalıştırın.</target>
         <note>Help summary for aspire terminal tape, the subcommand group for automating resource terminal sessions. VHS is the script tool and format name; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TapeFileDescription">
         <source>The path to the VHS .tape file to play.</source>
-        <target state="needs-review-translation">Oynatılacak VHS .tape dosyasının yolu.</target>
+        <target state="translated">Oynatılacak VHS .tape dosyasının yolu.</target>
         <note>Help for aspire terminal tape play --tape-file. Keep the script format name VHS and the extension .tape unchanged.</note>
       </trans-unit>
       <trans-unit id="TapeFileReadFailed">
         <source>Could not read tape file '{0}': {1}</source>
-        <target state="needs-review-translation">'{0}' kaset dosyası okunamadı: {1}</target>
+        <target state="translated">'{0}' kaset dosyası okunamadı: {1}</target>
         <note>Error in aspire terminal tape play when the requested tape cannot be read. {0} is the tape file path (for example, scripts/smoke.tape); {1} is the underlying read error (for example, Access to the path was denied.).</note>
       </trans-unit>
       <trans-unit id="TapePlayDescription">
         <source>Play a VHS tape against a running resource terminal and print its final screen.</source>
-        <target state="needs-review-translation">Çalışan bir kaynağın terminalinde bir VHS kaseti oynatın ve son ekranı yazdırın.</target>
+        <target state="translated">Çalışan bir kaynağın terminalinde bir VHS kaseti oynatın ve son ekranı yazdırın.</target>
         <note>Help summary for aspire terminal tape play, which runs a script against a live resource terminal and prints its final screen. VHS is the script format name; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TapePlaybackFailed">
         <source>Tape playback failed: {0}</source>
-        <target state="needs-review-translation">Kaset oynatma başarısız oldu: {0}</target>
+        <target state="translated">Kaset oynatma başarısız oldu: {0}</target>
         <note>Error in aspire terminal tape play when a connection, I/O, or transport timeout error interrupts setup or playback. {0} is the underlying error text (for example, Connection refused.).</note>
       </trans-unit>
       <trans-unit id="TapeSelectAppHostAction">
         <source>play a terminal tape</source>
-        <target state="needs-review-translation">bir terminal kasetini oynat</target>
+        <target state="translated">bir terminal kasetini oynat</target>
         <note>Action phrase inserted into the running AppHost picker for aspire terminal tape play. It must fit after the equivalent of 'Select an AppHost to' and should not include terminal punctuation.</note>
       </trans-unit>
       <trans-unit id="TapeTimeout">
         <source>Terminal tape playback did not finish within {0} seconds.</source>
-        <target state="needs-review-translation">Terminalde kaset oynatma işlemi {0} saniye içinde tamamlanmadı.</target>
+        <target state="translated">Terminalde kaset oynatma işlemi {0} saniye içinde tamamlanmadı.</target>
         <note>Error in aspire terminal tape play when its connection-and-playback time limit expires. {0} is the configured timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="TapeTimeoutDescription">
         <source>Maximum time in seconds to connect and play the tape. Defaults to 120 seconds.</source>
-        <target state="needs-review-translation">Bağlanmak ve kaseti oynatmak için saniye cinsinden en uzun süre. Varsayılan değer 120 saniyedir.</target>
+        <target state="translated">Bağlanmak ve kaseti oynatmak için saniye cinsinden en uzun süre. Varsayılan değer 120 saniyedir.</target>
         <note>Help for aspire terminal tape play --timeout. The duration is a single budget for both connecting to the running resource terminal and playing the tape.</note>
       </trans-unit>
       <trans-unit id="TapeTimeoutInvalid">
         <source>The timeout must be between 1 and {0} seconds.</source>
-        <target state="needs-review-translation">Zaman aşımı 1 ile {0} saniye arasında olmalıdır.</target>
+        <target state="translated">Zaman aşımı 1 ile {0} saniye arasında olmalıdır.</target>
         <note>Argument validation error for aspire terminal tape play --timeout. {0} is the inclusive upper bound in seconds (for example, 4294967).</note>
       </trans-unit>
       <trans-unit id="TerminalIncompatible">
         <source>The connected AppHost does not support 'aspire terminal'. Update Aspire.Hosting to 13.4 or later.</source>
-        <target state="needs-review-translation">Bağlı AppHost, 'aspire terminal' özelliğini desteklemiyor. Aspire.Hosting'i 13.4 veya sonraki bir sürüme güncelleştirin.</target>
+        <target state="translated">Bağlı AppHost, 'aspire terminal' özelliğini desteklemiyor. Aspire.Hosting'i 13.4 veya sonraki bir sürüme güncelleştirin.</target>
         <note>Error in aspire terminal tape play when the connected AppHost lacks terminal support. Keep the command aspire terminal and the package ID Aspire.Hosting unchanged; 13.4 is the minimum version.</note>
       </trans-unit>
       <trans-unit id="TerminalUnavailable">
         <source>Resource '{0}' is not available for terminal attachment. Make sure the resource was registered with '.WithTerminal()' and that the terminal host has started.</source>
-        <target state="needs-review-translation">Kaynak '{0}' terminal eki için kullanılamıyor. Kaynağın ' ile kaydedildiğinden emin olun. WithTerminal()' ve terminal ana bilgisayarının başlatıldığından emin olun.</target>
+        <target state="translated">Kaynak '{0}' terminal eki için kullanılamıyor. Kaynağın ' ile kaydedildiğinden emin olun. WithTerminal()' ve terminal ana bilgisayarının başlatıldığından emin olun.</target>
         <note>Error in aspire terminal attach or aspire terminal tape play when the matched resource exposes no usable terminal session. {0} is the resource's canonical name (for example, shell). Keep the API call .WithTerminal() unchanged.</note>
       </trans-unit>
     </body>

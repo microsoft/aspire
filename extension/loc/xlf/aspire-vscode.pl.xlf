@@ -60,7 +60,7 @@
       </trans-unit>
       <trans-unit id="++CODE++9069311cfc690f8e4ddd448552d6f939c5d1653c47bec33b78b6fddf71207c81">
         <source xml:lang="en">Aspire Extension</source>
-        <target state="translated">Rozszerzenie aplikacji Aspire</target>
+        <target state="translated">Rozszerzenie platformy Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++db2bd7ae4599c368dd1644205e62b62c9bc4e18214eddd164fbd90851ada5adc">
         <source xml:lang="en">Aspire Hosting SDK Version: {0}.</source>
@@ -72,7 +72,7 @@
       </trans-unit>
       <trans-unit id="++CODE++5a8b4f2105eee1e055623643a34c408fb487620bf0e74b35023acab223a9d130">
         <source xml:lang="en">Aspire restore completed</source>
-        <target state="translated">Przywracanie środowiska Aspire zakończone</target>
+        <target state="translated">Ukończono przywracanie platformy Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++28605b8a36c1eb2e6213e06fd540ceee1d550260dceb474e93cd0af38cc8406f">
         <source xml:lang="en">Aspire restore completed for {0}.</source>
@@ -260,7 +260,7 @@
       </trans-unit>
       <trans-unit id="++CODE++92a71738206155074d30202f050026f083bc1d8baf553aee9bc2648a0ecdd2fb">
         <source xml:lang="en">Debug AppHost</source>
-        <target state="translated">Debuguj host aplikacji</target>
+        <target state="translated">Debuguj plik AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++9a1f21b2996d31e7ce7bbe490200944620a38fa71a5ff9475a0060b1eef0a69f">
         <source xml:lang="en">Debug pipeline step</source>
@@ -305,7 +305,7 @@
       </trans-unit>
       <trans-unit id="++CODE++aaf57f215261bbfa18cceeb58359dbf779fa84461025340cd0d08f7ce4d53523">
         <source xml:lang="en">Deploy AppHost</source>
-        <target state="translated">Wdróż host aplikacji</target>
+        <target state="translated">Wdróż plik AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++80113aa5faa090ceb017aa9d19761517e45f4ae8477f865323dbfca43318d778">
         <source xml:lang="en">Deploying...</source>
@@ -321,7 +321,7 @@
       </trans-unit>
       <trans-unit id="++CODE++c580e3f7a9af2ff592956e9003311a75de3aa425fa242b1a244ac0eb0a726694">
         <source xml:lang="en">Discovering AppHosts...</source>
-        <target state="translated">Trwa Wyszukiwanie hostów aplikacji...</target>
+        <target state="translated">Trwa odnajdowanie plików AppHost...</target>
       </trans-unit>
       <trans-unit id="++CODE++48845bff334a50a59aaecf499f28a7a24c3b4b891b8b18a9f1169ad8e8a6b261">
         <source xml:lang="en">Dismiss</source>
@@ -426,6 +426,7 @@
       <trans-unit id="++CODE++34cd0d4639b3ebc71dbee5411992f6e8d6f50d3394e166f433d41df228935824">
         <source xml:lang="en">Failed to start</source>
         <note>CodeLens status shown next to a resource that failed to start.</note>
+        <target state="translated">Nie można uruchomić</target>
       </trans-unit>
       <trans-unit id="++CODE++81323027cc5d25096deded3f8b89109e4ab21a0a0b702b7105d5f4e3f305bbf0">
         <source xml:lang="en">Failed to start Python program: {0}.</source>
@@ -534,6 +535,7 @@
       <trans-unit id="++CODE++6606e6d214c6dce1ee67bdbac7bf5222140e4c120d45dcc2dcf50fb375315609">
         <source xml:lang="en">Logs</source>
         <note>CodeLens action that shows a resource's logs.</note>
+        <target state="translated">Dzienniki</target>
       </trans-unit>
       <trans-unit id="++CODE++4d87a0e7e7fa5cdbcfc1ac9014aa2c02581fe9cbc66dca9c2a5c55ea695fe549">
         <source xml:lang="en">Multiple AppHosts were found. Select the one to launch</source>
@@ -590,6 +592,7 @@
       <trans-unit id="++CODE++5684931efc88c43325454fd5e41e7a6721cf5f583098b77d86d6e60cf04d5349">
         <source xml:lang="en">Not Started</source>
         <note>CodeLens status shown next to a resource that hasn't started.</note>
+        <target state="translated">Nie rozpoczęto</target>
       </trans-unit>
       <trans-unit id="++CODE++2ef61663174b6577ae68ba979e35d2170801c3643d63c273db0120bd5dea3f3d">
         <source xml:lang="en">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</source>
@@ -597,11 +600,12 @@
       </trans-unit>
       <trans-unit id="++CODE++9210df66d823d3d7f64b0ea1c35fc0a6a951bb27757b2c4cad13ffe408e8d028">
         <source xml:lang="en">Open AppHost source</source>
-        <target state="translated">Otwórz kod źródłowy hosta aplikacji</target>
+        <target state="translated">Otwórz źródło pliku AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++fb0fc313a9bb01172c585ec21f359c9d3e80633c784f63fd276fa7086a2c9c96">
         <source xml:lang="en">Open Dashboard</source>
         <note>CodeLens action that opens the Aspire Dashboard.</note>
+        <target state="translated">Otwórz pulpit nawigacyjny</target>
       </trans-unit>
       <trans-unit id="++CODE++145dd15630aa54b4625b5e2005439826c5c9ed2ec866a7e9216a59c5b0b865f2">
         <source xml:lang="en">Open Extensions</source>
@@ -669,7 +673,7 @@
       </trans-unit>
       <trans-unit id="++CODE++f3955ffbb6dc34b7367da5e365e28cdfe05101bcbf6b5e01a82ff12205a98225">
         <source xml:lang="en">Publish AppHost</source>
-        <target state="translated">Opublikuj host aplikacji</target>
+        <target state="translated">Opublikuj plik AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++5f51143bee08cfefae1db0c6391de01da33003ca422be3d96e1e1e658da2ce7b">
         <source xml:lang="en">Publishing...</source>
@@ -698,10 +702,11 @@
       <trans-unit id="++CODE++94cbf2144237f2a6d95a0f4e1610c49ace6bb1d27d489c042e7d28dfaf42daaa">
         <source xml:lang="en">Restart</source>
         <note>CodeLens action that restarts a resource.</note>
+        <target state="translated">Uruchom ponownie</target>
       </trans-unit>
       <trans-unit id="++CODE++53b461313efd9659bedc71280701a23ad0ecf504e4326527a995045d757d8f72">
         <source xml:lang="en">Run AppHost</source>
-        <target state="translated">Uruchom host aplikacji</target>
+        <target state="translated">Uruchom plik AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++da2de6997058e0051efc3a33a5526fac1b3e6822d5b4efdef16274d9b9b22097">
         <source xml:lang="en">Run pipeline step</source>
@@ -714,6 +719,7 @@
       <trans-unit id="++CODE++4be6f9f0c8687a47ff7fd0adc5e721d71fb1dc3dc1edb1d12472c82b2d21080b">
         <source xml:lang="en">Running</source>
         <note>CodeLens status shown next to a resource that is running.</note>
+        <target state="translated">Uruchomiono</target>
       </trans-unit>
       <trans-unit id="++CODE++1f366b54ca34a4b770ac48450d18e4b9fb7c9fb0d88c5cfd4b41343ce75839b7">
         <source xml:lang="en">Running '{0}' on '{1}'...</source>
@@ -721,7 +727,7 @@
       </trans-unit>
       <trans-unit id="++CODE++1bc6d3642e9d5b2df831be93a620f9ce1288c24d9ac0c8f2d8f47c2691dd4634">
         <source xml:lang="en">Running AppHosts</source>
-        <target state="translated">Uruchomione hosty aplikacji</target>
+        <target state="translated">Uruchomiony plik AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++8b64c2e116eaf08d31c36e602f08c03315b482cef3a08894f350e6ef6d76d6af">
         <source xml:lang="en">Running pipeline step...</source>
@@ -730,6 +736,7 @@
       <trans-unit id="++CODE++0398826b079cefdf726d5f6dd8731161bd32cd3259357c200af1168a3b666f83">
         <source xml:lang="en">Runtime unhealthy</source>
         <note>CodeLens status shown when the container runtime is unhealthy.</note>
+        <target state="translated">Środowisko uruchomieniowe jest w złej kondycji</target>
       </trans-unit>
       <trans-unit id="++CODE++d9aa89fdd15ad5c41d9c128feffe9e07dc828b83f85296f7f42bda506821300e">
         <source xml:lang="en">Rust</source>
@@ -807,10 +814,11 @@
       <trans-unit id="++CODE++ed2b1ff9900e42ee73bd68b0d3f404fd913a8276eba10e4c3a7c4858012ab231">
         <source xml:lang="en">Start</source>
         <note>CodeLens action that starts a resource.</note>
+        <target state="translated">Start</target>
       </trans-unit>
       <trans-unit id="++CODE++b2100f44a22e2ce11a73008124cdcd886806d15bea5b4748f0aaba08fdb08722">
         <source xml:lang="en">Start Aspire AppHost</source>
-        <target state="translated">Uruchom host aplikacji środowiska Aspire</target>
+        <target state="translated">Uruchom plik AppHost platformy Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++4271d5a0c733fe86f8881853e0307254c14156e7b20453ac28ffa20d94736167">
         <source xml:lang="en">Start a greenfield application in a new directory using an Aspire template.</source>
@@ -835,6 +843,7 @@
       <trans-unit id="++CODE++c2923c6f22d077121bbbb6f42a22cf486d5556ec54c99377c6647cdd5adfcffb">
         <source xml:lang="en">Starting</source>
         <note>CodeLens status shown next to a resource that is starting.</note>
+        <target state="translated">Rozpoczynanie</target>
       </trans-unit>
       <trans-unit id="++CODE++eb50f3c782274387e11dd72c827a32e845f3cf268223b66529f1ef61b29382a4">
         <source xml:lang="en">Starting Aspire AppHost {0}...</source>
@@ -847,10 +856,11 @@
       <trans-unit id="++CODE++dae82655d94a154abd25f4d4ec1c6929a085a906f91f8d01f2e3f7bae224b477">
         <source xml:lang="en">Stop</source>
         <note>CodeLens action that stops a resource.</note>
+        <target state="translated">Zatrzymaj</target>
       </trans-unit>
       <trans-unit id="++CODE++bad4cffa27bbff040487d180c6c3e8688157b3f2aad666a560f39f3b83905e39">
         <source xml:lang="en">Stop Aspire AppHost</source>
-        <target state="translated">Zatrzymaj hosta aplikacji środowiska Aspire</target>
+        <target state="translated">Zatrzymaj plik AppHost platformy Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++7c1a1a8a6f6e15ab122ebc8aee808424b3e6d5c00cf884f2d1f380359c22639e">
         <source xml:lang="en">Stop the Aspire AppHost {0}?</source>
@@ -859,14 +869,17 @@
       <trans-unit id="++CODE++c5a3ab3cb2095dcea1a5f70103587354e8fe2ad7f55871282a7bfeb59985450d">
         <source xml:lang="en">Stopped</source>
         <note>CodeLens status shown next to a resource that has stopped.</note>
+        <target state="translated">Zatrzymano</target>
       </trans-unit>
       <trans-unit id="++CODE++cc4d620bd068d0c82f60357de0b6b5180dfe0635e7cae142d7185e9492f2a374">
         <source xml:lang="en">Stopped (Exit Code: {0})</source>
         <note>CodeLens status shown next to a resource that has stopped. {0} is the process exit code.</note>
+        <target state="translated">Zatrzymano (kod zakończenia: {0})</target>
       </trans-unit>
       <trans-unit id="++CODE++fb959aaed1f20e66ba091b565f0258c6a4d7932471a1ef3701bd7f8e2b41abe4">
         <source xml:lang="en">Stopping</source>
         <note>CodeLens status shown next to a resource that is stopping.</note>
+        <target state="translated">Zatrzymywanie</target>
       </trans-unit>
       <trans-unit id="++CODE++a1883d239a764117ed18082234ac24e9fa1c1244f3602124eae25512b9237d89">
         <source xml:lang="en">Stopping Aspire AppHost {0}...</source>
@@ -1027,7 +1040,7 @@
       </trans-unit>
       <trans-unit id="++CODE++9f9595e103986da823d9fc9003c9f2ff96c41ae9840efc51eaa0a74c18cff4e8">
         <source xml:lang="en">Update Aspire CLI</source>
-        <target state="translated">Zaktualizuj interfejs wiersza polecenia środowiska Aspire</target>
+        <target state="translated">Zaktualizuj interfejs wiersza polecenia platformy Aspire</target>
         <note>Button label that updates the installed Aspire CLI.</note>
       </trans-unit>
       <trans-unit id="++CODE++51c4b2da27962970a95703e866c20d5e857823690521eb387b05bf9ebc706c18">
@@ -1074,6 +1087,7 @@
       <trans-unit id="++CODE++e4533162bacd3371863090ed03495a0a08e0563d9ae103d63cc5a4a7a4a5082b">
         <source xml:lang="en">View Logs</source>
         <note>CodeLens action that shows the AppHost logs.</note>
+        <target state="translated">Wyświetl dzienniki</target>
       </trans-unit>
       <trans-unit id="++CODE++a33cb7847cfd96b8622f5b2344960159376798759a2d03f048988f2e2154d43d">
         <source xml:lang="en">View all installation options</source>
@@ -1082,6 +1096,7 @@
       <trans-unit id="++CODE++546bb7af7718c53bbb3cbfcb02ca348b85ff1e77011be90e33027537d53ccb73">
         <source xml:lang="en">Waiting</source>
         <note>CodeLens status shown next to a resource that is waiting for its dependencies.</note>
+        <target state="translated">Oczekiwanie</target>
       </trans-unit>
       <trans-unit id="++CODE++e69570e5e896ec36aa41f40a28175d6f9013a9ccb8a65ee3653c6fc78e368391">
         <source xml:lang="en">Watch {0} ({1})</source>
@@ -1093,11 +1108,11 @@
       </trans-unit>
       <trans-unit id="++CODE++4b233753a32d12d0f108341567f384ad01f5199d4d102dc813b8f88f6ce323df">
         <source xml:lang="en">Workspace AppHost</source>
-        <target state="translated">Host aplikacji obszaru roboczego</target>
+        <target state="translated">Plik AppHost obszaru roboczego</target>
       </trans-unit>
       <trans-unit id="++CODE++b7d0551d7d9cf08a694283477aef459a74e6ee473d717f720e4b97523173063d">
         <source xml:lang="en">Workspace AppHosts</source>
-        <target state="translated">Hosty aplikacji obszaru roboczego</target>
+        <target state="translated">Pliki AppHost obszaru roboczego</target>
       </trans-unit>
       <trans-unit id="++CODE++2fd6410341c28ee3f9a9e35956178b7c647a553eaedcdb0570d4f67a3917a1c6">
         <source xml:lang="en">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</source>
@@ -1190,266 +1205,332 @@
       <trans-unit id="++CODE++5434b6aaf15e2376bbfd3a29848fd4c73fba695285faa970c9c1b68b6b4630e8">
         <source xml:lang="en">Enter a number using invariant culture, for example {0}, {1}, or {2}.</source>
         <note>{0}, {1}, and {2} are example numbers that the input accepts, such as -1.5 with a period.</note>
+        <target state="translated">Wprowadź liczbę, używając kultury niezmiennej, na przykład {0}, {1} lub {2}.</target>
       </trans-unit>
       <trans-unit id="++CODE++63e6c51323e1bdcd80aff12373dfc5f27baa9499f7055aa82eb0bfb34a0fd620">
         <source xml:lang="en">Go</source>
         <note>Name of the Go programming language, not the verb.</note>
+        <target state="translated">Uruchom</target>
       </trans-unit>
       <trans-unit id="++CODE++e48acba2f0c010f4dd52f6b4b07563ae3b9b22edebc4f310ba4bc471e3b33c80">
         <source xml:lang="en">Authorization header must start with '{0}'.</source>
         <note>Error returned to a local client. {0} is the HTTP authorization scheme prefix 'Bearer ', which must stay in English.</note>
+        <target state="translated">Nagłówek autoryzacji musi zaczynać się od „{0}”.</target>
       </trans-unit>
       <trans-unit id="++CODE++0de93198224ab05583c038d606968401af7acf144dd3eb4396367270ff454462">
         <source xml:lang="en">The Deno AppHost command does not contain the required '{0}' subcommand.</source>
         <note>Error when debugging a Deno AppHost. {0} is the Deno subcommand name (run), which must stay in English.</note>
+        <target state="translated">Polecenie Deno AppHost nie zawiera wymaganego polecenia podrzędnego „{0}”.</target>
       </trans-unit>
       <trans-unit id="++CODE++8a0573f75d411532cfa55b9b55a327552beea8a2b0a48fb742ddf7ade110a3f2">
         <source xml:lang="en">{0}: {1}</source>
         <note>Debug session name. {0} is the Go programming language name, not the verb; {1} is the program path.</note>
+        <target state="translated">{0}: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++cd3036dbcdaee0f8e60639e98956b391269c8d8e9b66ae57feb3b0b308b7597c">
         <source xml:lang="en">AppHost logs</source>
         <note>Label of the item under an AppHost in the Aspire panel that opens its log file.</note>
+        <target state="translated">Dzienniki plików AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++9f17b04446987a5cea576d02c5b0ee0a3f92969a854a92f4369db6b38ad7e7d9">
         <source xml:lang="en">Aspire Dashboard</source>
         <note>Name of the debug session that opens the Aspire Dashboard in a browser, shown in the Call Stack view.</note>
+        <target state="translated">Pulpit nawigacyjny platformy Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++1a28ddc363be8e6a8127b601fc723cdd6717bcf7736318735930fb3efda2da7a">
         <source xml:lang="en">Aspire debug session is not initialized</source>
         <note>Error when the Aspire CLI asks the extension to do something before the Aspire debug session has started.</note>
+        <target state="translated">Sesja debugowania Aspire nie została zainicjowana</target>
       </trans-unit>
       <trans-unit id="++CODE++cc7e085c26ed827cc17bcee2c9614b8ac9613356fe55693db14d798a5fbc6fd6">
         <source xml:lang="en">Browser</source>
         <note>Name of the debug session for a browser resource when it has no URL, shown in the Call Stack view.</note>
+        <target state="translated">Przeglądarka</target>
       </trans-unit>
       <trans-unit id="++CODE++3b67b395f8a1232a95fc810fced85671e8ce9551cf96f3b1a14de7f8f03db6a8">
         <source xml:lang="en">Browser: {0}</source>
         <note>Name of the debug session for a browser resource, shown in the Call Stack view. {0} is the URL the browser opens.</note>
+        <target state="translated">Przeglądarka: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++9d2f38f4cd46022ebc583849fecb6ad837fcd8c48f00aa66960c81e72dbb384f">
         <source xml:lang="en">Don't Show Again</source>
         <note>Button on a notification that stops the notification from appearing again.</note>
+        <target state="translated">Nie pokazuj ponownie</target>
       </trans-unit>
       <trans-unit id="++CODE++2285b6888267363dd8d114e7e74a00b4faa8389659c9f0cb0564079546e08434">
         <source xml:lang="en">Encountered an error starting resource: {0}</source>
         <note>Error notification. {0} is the error message from Aspire, usually in English.</note>
+        <target state="translated">Podczas uruchamiania zasobu wystąpił błąd: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++6b77935a891a4cbcf2691efe410adf3cb397d6be3d8268dfbe6fd8288c9bfafd">
         <source xml:lang="en">Endpoints:</source>
         <note>Heading in the tooltip of a resource in the Aspire panel, followed by a list of the resource's URLs.</note>
+        <target state="translated">Punkty końcowe:</target>
       </trans-unit>
       <trans-unit id="++CODE++2453eaad9ac6f883d0a796f8e0e822ac85f74152813a3f67aac99e048b582e65">
         <source xml:lang="en">Health Checks</source>
         <note>Label of the expandable node under a resource in the Aspire panel that lists its health checks.</note>
+        <target state="translated">Kontrole kondycji</target>
       </trans-unit>
       <trans-unit id="++CODE++28fb7381029d7c8032b61bd7833c1d42f4ee0e96c5770acaf5735cb6937f4dd2">
         <source xml:lang="en">Health: {0}</source>
         <note>Line in the tooltip of a resource in the Aspire panel. {0} is the health status, such as Healthy, and stays in English.</note>
+        <target state="translated">Kondycja: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++c6554419a70b91fc37869c05df5ccc4936a4c9b78f41e10b950392090435ef0d">
         <source xml:lang="en">Health: {0}/{1}</source>
         <note>Shown next to a resource in the Aspire panel. {0} is the number of passing health checks and {1} is the total, as in Health: 2/3.</note>
+        <target state="translated">Kondycja: {0}/{1}</target>
       </trans-unit>
       <trans-unit id="++CODE++958815789109ea2040cc4ad2aa2ec75e0630a343d5109db378673b12ec719649">
         <source xml:lang="en">Open AppHost Log</source>
         <note>Button on an error notification after a resource command fails. Opens the AppHost log file.</note>
+        <target state="translated">Otwórz dziennik plików AppHost</target>
       </trans-unit>
       <trans-unit id="++CODE++fabe1e9223b2692cb23ef02f55b650f30b40d96af1852dc182fcc5db6b6985c4">
         <source xml:lang="en">Open CLI Log</source>
         <note>Button on an error notification after a resource command fails. Opens the Aspire CLI log file.</note>
+        <target state="translated">Otwórz dziennik interfejsu wiersza polecenia</target>
       </trans-unit>
       <trans-unit id="++CODE++117536bd1222a7cffde05662df65221897e5352fad355b811eb9c11b271f125f">
         <source xml:lang="en">State: {0}</source>
         <note>Line in the tooltip of a resource in the Aspire panel. {0} is the resource state, such as Running.</note>
+        <target state="translated">Stan: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++1fa3d230d943c525de6901eedb0b135c3e71f4ffc13138862b111d47ad9879af">
         <source xml:lang="en">Status: {0}</source>
         <note>Shown next to one health check in the Aspire panel. {0} is its status, such as Healthy, and stays in English.</note>
+        <target state="translated">Stan: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++92c3d2cfa8fb33b89ec6a5d69e1c5db648063e60911ba668adb04ecb1d6c34d8">
         <source xml:lang="en">Stopping...</source>
         <note>Status shown next to an AppHost in the Aspire panel while it is stopping.</note>
+        <target state="translated">Trwa zatrzymywanie...</target>
       </trans-unit>
       <trans-unit id="++CODE++59cf744d1fd5c746117f03a67aadc123c474b828a746923c925dcfd5cac6b3c7">
         <source xml:lang="en">Type: {0}</source>
         <note>Line in the tooltip of a resource in the Aspire panel. {0} is the resource type, such as Project or Container, and stays in English.</note>
+        <target state="translated">Typ: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++863d371be86f22a1f80121a30b22b2e6d6c91b935c2475f77a9336b8fff0e1c0">
         <source xml:lang="en">Use Aspire Run or Debug instead. rust-analyzer starts Cargo directly, so VS Code does not create or attach to an Aspire AppHost session.</source>
         <note>Tooltip of a CodeLens warning above a Rust AppHost's main function. Aspire Run and Debug are Aspire actions. rust-analyzer and Cargo are product names; keep them in English.</note>
+        <target state="translated">Zamiast tego użyj polecenia Run lub Debug platformy Aspire. rust-analyzer bezpośrednio uruchamia Cargo, więc program VS Code nie tworzy sesji Aspire AppHost ani nie dołącza do istniejącej sesji.</target>
       </trans-unit>
       <trans-unit id="++CODE++47b076ba6da37c1f37d013c7d2a2476d5ef9920cf7992d14f1ad9cc74464bac9">
         <source xml:lang="en">Use Aspire controls instead. rust-analyzer starts another Cargo process outside the running Aspire session.</source>
         <note>Tooltip of a CodeLens warning above a Rust AppHost's main function. rust-analyzer and Cargo are product names; keep them in English.</note>
+        <target state="translated">Zamiast tego użyj kontrolek Aspire. rust-analyzer uruchamia inny proces Cargo poza uruchomioną sesją Aspire.</target>
       </trans-unit>
       <trans-unit id="++CODE++d335c855fe7970f71ecc11b623a7c8675d12a2e572ed9211f798b2ebae343daa">
         <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; they bypass Aspire</source>
         <note>CodeLens warning above a Rust AppHost's main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.</note>
+        <target state="translated">⚠️ Nie klikaj akcji Run ani Debug rust-analyzer; pomijają one platformę Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++68a8d31bb1b1fb4087e7e367b62dc6a60801437377de27e3b30ac3c56b1e0096">
         <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; this AppHost is already running in Aspire</source>
         <note>CodeLens warning above a Rust AppHost's main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.</note>
+        <target state="translated">⚠️ Nie klikaj akcji Run ani Debug rust-analyzer; ten plik AppHost jest już uruchomiony na platformie Aspire</target>
       </trans-unit>
       <trans-unit id="++CODE++29b81bf0abb4633484de1d29b3791b3bdab7accb7ed967718b21a864483f9b21">
         <source xml:lang="en">Error fetching running AppHosts: {0}</source>
         <note>Error shown in the Aspire panel. {0} is the error message, usually in English.</note>
+        <target state="translated">Błąd podczas pobierania uruchomionych plików AppHost: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++9203fd0d1909193e171aaa2e07be9093831fd70294e9800612c6cbaf40696722">
         <source xml:lang="en">Exit Code: {0}</source>
         <note>Shown next to a resource in the Aspire panel when its process exited with a nonzero code. {0} is the exit code.</note>
+        <target state="translated">Kod zakończenia: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++4e6526fc1ca716761cd5d7071b1af3c1c915e5ac169198f6da565c11dfd084ad">
         <source xml:lang="en">Failed to open resource command log file {0}: {1}</source>
         <note>Warning notification. {0} is a log file path. {1} is the error message, usually in English.</note>
+        <target state="translated">Nie można otworzyć pliku dziennika poleceń zasobu {0}: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++ca7e3dbfb5e05fa78af4873ef42d0724d4abc635502fcf0c38e822fb127a08a5">
         <source xml:lang="en">PID: {0}</source>
         <note>Shown next to a running AppHost in the Aspire panel and the Dashboard picker. {0} is the operating system process ID.</note>
+        <target state="translated">Identyfikator PID: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++8b0142c4ed3b11ba398a4aedb03f880e2a7ff61042f14073aa782203a0d80276">
         <source xml:lang="en">Settings</source>
         <note>Button on a notification that opens the related settings or launch configuration.</note>
+        <target state="translated">Ustawienia</target>
       </trans-unit>
       <trans-unit id="++CODE++d4f9f0998b907c40ca96994943a7704f31466002294009542ef99b8f204a7ac8">
         <source xml:lang="en">Launch profiles are only supported for the {0} command.</source>
         <note>Error when launching an AppHost with a profile. {0} is the Aspire CLI command name.</note>
+        <target state="translated">Profile uruchamiania są obsługiwane tylko przez polecenie {0}.</target>
       </trans-unit>
       <trans-unit id="++CODE++bbc849f74e60e58da554a1cb852dc6f861605836998cadbe8f97e407ab07e06b">
         <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
         <note>Notification and CodeLens tooltip prompting the user to install debugging support. {0} is a language or platform name, for example Go, Python, or Azure Functions.</note>
+        <target state="translated">Skonfiguruj obsługę debugowania {0}, aby debugować zasoby w tej aplikacji.</target>
       </trans-unit>
       <trans-unit id="++CODE++95f6beae473ac9fea37aaa1d68e077ad4b08467d07477fca8c7aec940478f878">
         <source xml:lang="en">The default launch profile '{0}' is an {2} profile, so {3} does not return the file-based app {1}; launching it with {4} without debugger attach. Breakpoints will not be hit for this resource.</source>
         <note>{0} is the launch profile name; {1} is the project path; {2} is a launch profile type; {3} and {4} are commands.</note>
+        <target state="translated">Domyślny '{0}' profilu uruchamiania jest profilem {2}, więc {3} nie zwraca aplikacji opartej na pliku {1}; Uruchamianie go z {4} bez dołączenia debugera. Punkty przerwania nie zostaną trafione dla tego zasobu.</target>
       </trans-unit>
       <trans-unit id="++CODE++3db689d74528f39b9ba7ac75ceb9a7633b51fc5ed9c4a28659dddc5dc7163a38">
         <source xml:lang="en">Another running Azure Functions launch already uses the {0} "{1}". Launches that run at the same time, such as replicas, can't share this file. Remove {0} from the project's {2}, the launch profile, and the resource arguments, or run a single replica.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+        <target state="translated">Inne uruchomienie Azure Functions już używa {0} "{1}". Uruchomienia, które są uruchamiane w tym samym czasie, takie jak repliki, nie mogą udostępniać tego pliku. Usuń {0} z {2} projektu, profilu uruchamiania i argumentów zasobu lub uruchom pojedynczą replikę.</target>
       </trans-unit>
       <trans-unit id="++CODE++a3e0c36d4dac61646959e170c6f73ba4b123ce1c95166faee6a107601284b623">
         <source xml:lang="en">Azure Functions launch arguments containing "%" or "!" cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.</source>
         <note>Error when Azure Functions Core Tools would be started through a Windows command-file shim. Keep "%", "!", .cmd and .bat unchanged.</note>
+        <target state="translated">Argumentów uruchamiania usługi Azure Functions zawierających „%” lub „!” nie można zachować za pośrednictwem podkładki .cmd lub .bat systemu Windows. Usuń te znaki albo wybierz polecenie Core Tools, które nie korzysta z podkładki poleceń systemu Windows.</target>
       </trans-unit>
       <trans-unit id="++CODE++b054d586ecca580a0a0f8986cf5eefb2422602f6328faa49ef34e9d7ec5388f9">
         <source xml:lang="en">Could not evaluate the prebuilt Azure Functions project {0} using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch fails. {0} is the project file path.</note>
+        <target state="translated">Nie można ocenić wstępnie skompilowanego projektu Azure Functions {0} przy użyciu dostarczonego kontekstu kompilacji. Sprawdź ustawienia projektu i kompilacji. Aspire nie odbuduje projektu.</target>
       </trans-unit>
       <trans-unit id="++CODE++cb133d112f587db78ac41b78e5cd5c94808b8a7a70f3b243aec5a0ac93aeb6d7">
         <source xml:lang="en">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a launch configuration setting and its required value.</note>
+        <target state="translated">Konfiguracja uruchamiania z kompilacją zewnętrzną usługi Azure Functions jest nieprawidłowa. Wymagana jest bezwzględna ścieżka projektu i katalog roboczy kompilacji, {0}, oraz prawidłową opcjonalną konfigurację kompilacji i środowisko. Aspire nie przebuduje projektu.</target>
       </trans-unit>
       <trans-unit id="++CODE++a44d716583a70fd3e3076c825f2a39760b8b439ec08810612291815459956cb6">
         <source xml:lang="en">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. An AppHost is the Aspire project that defines the app.</note>
+        <target state="translated">Wstępnie zbudowany projekt usługi Azure Functions definiuje ustawienia portu i HTTPS w {0} zestawu SDK, które nie pasują do punktu końcowego Aspire. Zamiast tego skonfiguruj ustawienia punktu końcowego w profilu uruchamiania lub w pliku AppHost. Aspire nie przebuduje projektu.</target>
       </trans-unit>
       <trans-unit id="++CODE++a85eec8a1d3517bbcdd9d301e21ae96bd44dc92ab6199c7fe50ecb4d77e285ad">
         <source xml:lang="en">The prebuilt Azure Functions project must use {0}, {1}, or {2} as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0}, {1} and {2} are commands.</note>
+        <target state="translated">Wstępnie zbudowany projekt usługi Azure Functions musi używać {0}, {1} lub {2} jako polecenia uruchamiania zestawu SDK. Inne polecenia uruchamiania nie są obsługiwane. Aspire nie przebuduje projektu.</target>
       </trans-unit>
       <trans-unit id="++CODE++7e164a1e3260ba716e58114b002d4e02bffacb2d2054902aa3d0a56e8ed7f813">
         <source xml:lang="en">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
         <note>Error when an Azure Functions debug session can't start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep "%", "!", cmd.exe, .cmd and .bat unchanged.</note>
+        <target state="translated">Folder tymczasowy zawiera "{0}" "%" lub "!", których nie można przekazać do narzędzi cmd.exe Azure Functions Core Tools i .cmd systemu Windows lub .bat. Ustaw zmienną środowiskową {1} na folder bez tych znaków, a następnie uruchom ponownie program VS Code.</target>
       </trans-unit>
       <trans-unit id="++CODE++6c4a51e2c5ee1286c2910a3ce14b20f5fdb4321ab1861f2218a7d2f1dc4f1aac">
         <source xml:lang="en">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can't separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. {1}, {2} and {3} are Core Tools command-line options. An AppHost is the Aspire project that defines the app.</note>
+        <target state="translated">Wstępnie utworzony projekt funkcji Azure Functions ustawia port we właściwości {0} zestawu SDK za pomocą nazwy opcji z pojedynczym myślnikiem i dłuższej niż jedna litera, na przykład {1}. Narzędzia Core Tools dzielą tę nazwę na opcje jednoliterowe, więc Aspire nie może oddzielić portu od pozostałych opcji. Zamiast tego użyj {2} lub {3}, albo skonfiguruj port w profilu uruchamiania lub w pliku AppHost. Aspire nie przebuduje projektu.</target>
       </trans-unit>
       <trans-unit id="++CODE++891ce1722459d59bf04356042f94e659586bc5d7a3eaffb7c3c2b1816d7aa48a">
         <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</source>
         <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+        <target state="translated">Host usługi Azure Functions z zatrzymanego uruchomienia, który korzysta z {0} „{1}”, nie został jeszcze zamknięty. Zakończ proces narzędzi Core Tools tego hosta, a następnie ponownie uruchom zasób. Aby uniknąć oczekiwania na zamknięcie hosta, usuń {0} z elementu {2} projektu, profil uruchamiania, a także argumenty zasobu.</target>
       </trans-unit>
       <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
         <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
         <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
+        <target state="translated"> {0} "{1}" jest linkiem symbolicznym, który nie prowadzi do istniejącego pliku, więc nie Aspire w stanie stwierdzić, który plik zostanie zapisany przez hosta Azure Functions. Utwórz plik, na który wskazuje link, lub ustaw {0} na ścieżkę tego pliku zamiast linku.</target>
       </trans-unit>
       <trans-unit id="++CODE++ef8450e658541f6717ceae78f54fd36fbe07a158fa48822ff9e72605433ab8d0">
         <source xml:lang="en">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</source>
         <note>{0} is an example of Windows variable syntax; {1} and {2} are file extensions; {3} is the Windows shell executable; {4} is the setting ID; {5} is the Aspire CLI executable.</note>
+        <target state="new">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</target>
       </trans-unit>
       <trans-unit id="++CODE++23b451539f805b0f9cbed1220fd72b617370f892a51841632a9be626df2cdd78">
         <source xml:lang="en">Aspire launch configuration already exists in {0}.</source>
         <note>{0} is the launch configuration file name.</note>
+        <target state="new">Aspire launch configuration already exists in {0}.</target>
       </trans-unit>
       <trans-unit id="++CODE++444d2f239989cac066f5f9193e5bdf9a66df7df47832e9667081650805d2738a">
         <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</source>
         <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
+        <target state="new">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</target>
       </trans-unit>
       <trans-unit id="++CODE++470f8cfef1322a0cc0b45c3eac90f05dc6267283f6249e3a7a216c7076e51934">
         <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</source>
         <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
+        <target state="new">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</target>
       </trans-unit>
       <trans-unit id="++CODE++f626e93f37c2ef01062edb6440c67d888c62d0c40ff6c48222c31c2311934f58">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the error; {1} is the CLI command.</note>
+        <target state="new">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++35065dff8a406c23b7a706f37e9d6cbdc8e76bbf7f9b099e483296d2b8c5e391">
         <source xml:lang="en">Failed to configure {0}: {1}.</source>
         <note>{0} is the launch configuration file name; {1} is the error.</note>
+        <target state="new">Failed to configure {0}: {1}.</target>
       </trans-unit>
       <trans-unit id="++CODE++8679371b5d2952bf1b2b37a08331e3ddf1a1484ef04e4675dc7e19e81fcd0975">
         <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the exit code; {1} is the CLI command.</note>
+        <target state="new">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++00602b8fd62b2eb62d0dd270eb97592385583c094afd7839346cc76f279c4eea">
         <source xml:lang="en">Failed to get {1}: {0}.</source>
         <note>{0} is the error; {1} is the MSBuild property name.</note>
+        <target state="new">Failed to get {1}: {0}.</target>
       </trans-unit>
       <trans-unit id="++CODE++1a73bcd23912e4518e273cfe05429399569a82388765a9a96d0432734e6fa54e">
         <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the parse error; {1} is the CLI command.</note>
+        <target state="new">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++340b99488a9fdbf12315ca17a42294fa97d190af49619d35ea69a9482cef65d5">
         <source xml:lang="en">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
         <note>{0} is the setting ID; {1} is the environment variable name.</note>
+        <target state="new">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="++CODE++e5148ccd0cc6b089b0fa212d952d0cecc82540930bd0bb4fcb7ebda680f6f763">
         <source xml:lang="en">Launch profile '{0}' contains property values that {1} does not support.</source>
         <note>{0} is the launch profile name; {1} is the CLI command.</note>
+        <target state="new">Launch profile '{0}' contains property values that {1} does not support.</target>
       </trans-unit>
       <trans-unit id="++CODE++efd7a749a24db9b256b523403114108725a9be502033a722feb82dbe69717a60">
         <source xml:lang="en">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</source>
         <note>{0} is the launch profile name; {1} is the CLI command; {2} and {3} are property values; {4} is the launchSettings.json property name.</note>
+        <target state="new">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</target>
       </trans-unit>
       <trans-unit id="++CODE++7fd4e1ba5e853be746425b356ff1c7faa2a8fd3c7447f5e15b9c23ddb5ef4c68">
         <source xml:lang="en">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</source>
         <note>{0} is the launch profile name; {1} is a property value; {2} and {3} are launchSettings.json property names.</note>
+        <target state="new">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</target>
       </trans-unit>
       <trans-unit id="++CODE++5e976be6a074b9b936ac35d10b901441e025558bcc704337a5200abc704033c6">
         <source xml:lang="en">Running {0} ({1}/{2} projects) ...</source>
         <note>{0} is the CLI command; {1} is the number of finished projects; {2} is the total.</note>
+        <target state="new">Running {0} ({1}/{2} projects) ...</target>
       </trans-unit>
       <trans-unit id="++CODE++17d5c2a18a67d29fb241eb93d58f9fb6814afe602c955483313fedff23093a0c">
         <source xml:lang="en">Running {0} on {1} ...</source>
         <note>{0} is the CLI command; {1} is the configuration path.</note>
+        <target state="new">Running {0} on {1} ...</target>
       </trans-unit>
       <trans-unit id="++CODE++abb7be4092aa2ad4343b35702e3e7b6ec3635ed78bd99ab0132752ac7b8d8415">
         <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.</source>
         <note>{0} is the configured path; {1} is the setting ID; {2} is the executable name.</note>
+        <target state="new">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.</target>
       </trans-unit>
       <trans-unit id="++CODE++210ccb4b9d2ceb901be9671e86b2f199dd867aa11fddef8b2504e9b6a4774cfd">
         <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</source>
         <note>{0} is the setting ID; {1}, {2}, and {3} are shell names.</note>
+        <target state="new">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</target>
       </trans-unit>
       <trans-unit id="++CODE++25d94ce411a543f147ffc7a7513b0df917f2d65e70388537e323e6195556a483">
         <source xml:lang="en">Workspace view selected because {0} found one buildable AppHost.</source>
         <note>{0} is the CLI command.</note>
+        <target state="new">Workspace view selected because {0} found one buildable AppHost.</target>
       </trans-unit>
       <trans-unit id="++CODE++2fbba077fdb155c95cb94dce643888dd717048de28f067cc0f025250dc1674db">
         <source xml:lang="en">Workspace view selected because {0} found one buildable {1} AppHost.</source>
         <note>{0} is the CLI command; {1} is the AppHost language.</note>
+        <target state="new">Workspace view selected because {0} found one buildable {1} AppHost.</target>
       </trans-unit>
       <trans-unit id="++CODE++91076f9a6b3a52cca943207cf7fc853ca5298206b72fab6490c439f2e6dadfd4">
         <source xml:lang="en">Workspace view selected because {0} found {1} buildable AppHosts.</source>
         <note>{0} is the CLI command; {1} is the number of AppHosts.</note>
+        <target state="new">Workspace view selected because {0} found {1} buildable AppHosts.</target>
       </trans-unit>
       <trans-unit id="++CODE++3f0e5d9089f7e697125c6f67f5f76a59c14e8b3f354591d618e83cfbe5d9e8e1">
         <source xml:lang="en">{0} failed for {1}: {2}</source>
         <note>{0} is the CLI command; {1} is the configuration path; {2} is the error.</note>
+        <target state="new">{0} failed for {1}: {2}</target>
       </trans-unit>
       <trans-unit id="++CODE++0fbcb1ffba9d5a4982a06a29f45591dce08b3aa9fa4d83fb9040ddf23940a363">
         <source xml:lang="en">{0} returned an invalid run-command response.</source>
         <note>{0} is the CLI command.</note>
+        <target state="new">{0} returned an invalid run-command response.</target>
       </trans-unit>
     </body>
   </file>
@@ -1531,7 +1612,7 @@
       </trans-unit>
       <trans-unit id="views.appHosts.name">
         <source xml:lang="en">AppHosts</source>
-        <target state="translated">Hosty aplikacji</target>
+        <target state="translated">Pliki AppHost</target>
         <note>Title of the AppHosts tree view in the Aspire panel. An AppHost is the Aspire project that defines the app.</note>
       </trans-unit>
       <trans-unit id="mcpServerDefinitionProviders.aspire.label">
@@ -1546,12 +1627,12 @@
       </trans-unit>
       <trans-unit id="command.codeLensResourceAction">
         <source xml:lang="en">Aspire resource action</source>
-        <target state="translated">Akcja zasobu środowiska Aspire</target>
+        <target state="translated">Akcja zasobu platformy Aspire</target>
         <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
       </trans-unit>
       <trans-unit id="command.attachDebuggerToResource">
         <source xml:lang="en">Attach debugger</source>
-        <target state="translated">Dołącz debugera</target>
+        <target state="translated">Dołącz debuger</target>
         <note>Action on a running resource in the Aspire panel's AppHosts tree. Attaches the VS Code debugger to its process.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.userDescription">
@@ -1586,7 +1667,7 @@
       </trans-unit>
       <trans-unit id="command.copyAppHostPath">
         <source xml:lang="en">Copy AppHost path</source>
-        <target state="translated">Kopiuj ścieżkę hosta aplikacji</target>
+        <target state="translated">Kopiuj ścieżkę pliku AppHost</target>
         <note>Action on an AppHost in the Aspire panel's AppHosts tree. Copies the AppHost file path to the clipboard.</note>
       </trans-unit>
       <trans-unit id="command.copyLogFilePath">
@@ -1611,12 +1692,12 @@
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.runApp.title">
         <source xml:lang="en">Debug AppHost</source>
-        <target state="translated">Debuguj host aplikacji</target>
+        <target state="translated">Debuguj plik AppHost</target>
         <note>Title of the walkthrough step that runs the AppHost with the debugger attached. Imperative.</note>
       </trans-unit>
       <trans-unit id="command.debugAppHost">
         <source xml:lang="en">Debug AppHost</source>
-        <target state="translated">Debuguj host aplikacji</target>
+        <target state="translated">Debuguj plik AppHost</target>
         <note>Action that runs an AppHost with the debugger attached. Shown in the Aspire panel, the Explorer context menu, and the editor's Run menu.</note>
       </trans-unit>
       <trans-unit id="command.codeLensDebugPipelineStep">
@@ -1626,7 +1707,7 @@
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.displayName">
         <source xml:lang="en">Debug Aspire resource</source>
-        <target state="translated">Debuguj zasób środowiska Aspire</target>
+        <target state="translated">Debuguj zasób platformy Aspire</target>
         <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="command.debugPipelineStepAppHost">
@@ -1641,7 +1722,7 @@
       </trans-unit>
       <trans-unit id="command.deployAppHost">
         <source xml:lang="en">Deploy AppHost</source>
-        <target state="translated">Wdróż host aplikacji</target>
+        <target state="translated">Wdróż plik AppHost</target>
         <note>Action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire deploy for that AppHost.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.dashboardBrowser.none">
@@ -1666,7 +1747,7 @@
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireCliDebugLogging">
         <source xml:lang="en">Enable console debug logging for Aspire CLI commands executed by the extension. CLI log files are stored in the Aspire home directory's logs folder (~/.aspire/logs by default).</source>
-        <target state="translated">Włącz rejestrowanie informacji debugowania w konsoli dla poleceń interfejsu wiersza polecenia środowiska Aspire wykonywanych przez rozszerzenie. Pliki dziennika interfejsu wiersza polecenia są przechowywane w folderze dzienników w katalogu głównym środowiska Aspire (domyślnie ~/.aspire/logs).</target>
+        <target state="translated">Włącz rejestrowanie informacji debugowania w konsoli dla poleceń interfejsu wiersza polecenia platformy Aspire wykonywanych przez rozszerzenie. Pliki dziennika interfejsu wiersza polecenia są przechowywane w folderze dzienników w katalogu głównym platformy Aspire (domyślnie ~/.aspire/logs).</target>
         <note>Description of an Aspire setting in the VS Code Settings editor. ~/.aspire/logs is a folder path and must stay in English.</note>
       </trans-unit>
       <trans-unit id="extension.debug.env">
@@ -1756,7 +1837,7 @@
       </trans-unit>
       <trans-unit id="command.installCli">
         <source xml:lang="en">Install Aspire CLI</source>
-        <target state="translated">Zainstaluj interfejs wiersza polecenia środowiska Aspire</target>
+        <target state="translated">Zainstaluj interfejs wiersza polecenia platformy Aspire</target>
         <note>Command title in the Command Palette, shown after the "Aspire" category. The Aspire CLI is the aspire command-line tool.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.title">
@@ -1816,22 +1897,22 @@
       </trans-unit>
       <trans-unit id="command.openAppHostSource">
         <source xml:lang="en">Open AppHost source</source>
-        <target state="translated">Otwórz kod źródłowy hosta aplikacji</target>
+        <target state="translated">Otwórz źródło pliku AppHost</target>
         <note>Action on an AppHost in the Aspire panel's AppHosts tree. Opens the AppHost's source file in the editor.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenDashboard.displayName">
         <source xml:lang="en">Open Aspire Dashboard</source>
-        <target state="translated">Otwórz pulpit nawigacyjny środowiska Aspire</target>
+        <target state="translated">Otwórz pulpit nawigacyjny platformy Aspire</target>
         <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="command.codeLensOpenDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
-        <target state="translated">Otwórz pulpit nawigacyjny środowiska Aspire</target>
+        <target state="translated">Otwórz pulpit nawigacyjny platformy Aspire</target>
         <note>Command title shown only in the Keyboard Shortcuts editor; the CodeLens in the AppHost file uses a separate label.</note>
       </trans-unit>
       <trans-unit id="command.openDashboard">
         <source xml:lang="en">Open Aspire Dashboard</source>
-        <target state="translated">Otwórz pulpit nawigacyjny środowiska Aspire</target>
+        <target state="translated">Otwórz pulpit nawigacyjny platformy Aspire</target>
         <note>Command Palette action and AppHosts tree action that opens the Aspire Dashboard, a web page.</note>
       </trans-unit>
       <trans-unit id="command.openDashboardToSide">
@@ -1841,7 +1922,7 @@
       </trans-unit>
       <trans-unit id="languageModelTool.aspireOpenOutput.displayName">
         <source xml:lang="en">Open Aspire Output</source>
-        <target state="translated">Otwórz dane wyjściowe środowiska Aspire</target>
+        <target state="translated">Otwórz dane wyjściowe platformy Aspire</target>
         <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="command.openGlobalSettings">
@@ -1941,17 +2022,17 @@
       </trans-unit>
       <trans-unit id="command.publishAppHost">
         <source xml:lang="en">Publish AppHost</source>
-        <target state="translated">Opublikuj host aplikacji</target>
+        <target state="translated">Opublikuj plik AppHost</target>
         <note>Action on an AppHost in the Aspire panel's AppHosts tree. Runs aspire publish for that AppHost.</note>
       </trans-unit>
       <trans-unit id="command.refreshAppHosts">
         <source xml:lang="en">Refresh AppHosts</source>
-        <target state="translated">Odśwież hosty aplikacji</target>
+        <target state="translated">Odśwież pliki AppHost</target>
         <note>Refresh button in the AppHosts view title bar when it shows the AppHosts in this workspace.</note>
       </trans-unit>
       <trans-unit id="command.globalRefreshAppHosts">
         <source xml:lang="en">Refresh running AppHosts</source>
-        <target state="translated">Odśwież uruchomione hosty aplikacji</target>
+        <target state="translated">Odśwież uruchomione pliki AppHost</target>
         <note>Refresh button in the AppHosts view title bar when it shows all AppHosts running on the machine.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireHotReloadStatus.modelDescription">
@@ -1986,7 +2067,7 @@
       </trans-unit>
       <trans-unit id="command.runAppHost">
         <source xml:lang="en">Run AppHost</source>
-        <target state="translated">Uruchom host aplikacji</target>
+        <target state="translated">Uruchom plik AppHost</target>
         <note>Action that runs an AppHost without the debugger. Shown in the Aspire panel, the Explorer context menu, and the editor's Run menu.</note>
       </trans-unit>
       <trans-unit id="command.runPipelineStepAppHost">
@@ -1996,7 +2077,7 @@
       </trans-unit>
       <trans-unit id="views.appHosts.loading">
         <source xml:lang="en">Searching for AppHosts...</source>
-        <target state="translated">Trwa wyszukiwanie hostów aplikacji...</target>
+        <target state="translated">Trwa wyszukiwanie plików AppHost...</target>
         <note>Message in the empty AppHosts view while the extension looks for AppHosts.</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.title">
@@ -2006,7 +2087,7 @@
       </trans-unit>
       <trans-unit id="command.createWithAspire">
         <source xml:lang="en">Set up Aspire</source>
-        <target state="translated">Skonfiguruj środowisko Aspire</target>
+        <target state="translated">Skonfiguruj platformę Aspire</target>
         <note>Button in the Aspire panel's title bar that creates a new Aspire project or adds Aspire to the current one.</note>
       </trans-unit>
       <trans-unit id="command.installDebuggerExtension">
@@ -2041,7 +2122,7 @@
       </trans-unit>
       <trans-unit id="command.switchToWorkspaceView">
         <source xml:lang="en">Show workspace AppHosts</source>
-        <target state="translated">Pokaż hosty aplikacji obszaru roboczego</target>
+        <target state="translated">Pokaż pliki AppHost obszaru roboczego</target>
         <note>Button in the AppHosts view title bar that switches back to the AppHosts in this workspace.</note>
       </trans-unit>
       <trans-unit id="command.startResource">
@@ -2051,7 +2132,7 @@
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.displayName">
         <source xml:lang="en">Start Aspire AppHost</source>
-        <target state="translated">Uruchom host aplikacji środowiska Aspire</target>
+        <target state="translated">Uruchom plik AppHost platformy Aspire</target>
         <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.userDescription">
@@ -2071,7 +2152,7 @@
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.displayName">
         <source xml:lang="en">Stop Aspire AppHost</source>
-        <target state="translated">Zatrzymaj hosta aplikacji środowiska Aspire</target>
+        <target state="translated">Zatrzymaj plik AppHost platformy Aspire</target>
         <note>Name of a tool that GitHub Copilot Chat agent mode can call, shown in the tool picker and when the tool runs.</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStop.userDescription">
@@ -2106,7 +2187,7 @@
       </trans-unit>
       <trans-unit id="command.updateSelf">
         <source xml:lang="en">Update Aspire CLI</source>
-        <target state="translated">Zaktualizuj interfejs wiersza polecenia środowiska Aspire</target>
+        <target state="translated">Zaktualizuj interfejs wiersza polecenia platformy Aspire</target>
         <note>Command title in the Command Palette, shown after the "Aspire" category. Updates the Aspire CLI itself.</note>
       </trans-unit>
       <trans-unit id="configuration.aspire.enableAspireDashboardAutoLaunch.launch">
@@ -2165,29 +2246,29 @@
 [Add an integration](command:aspire-vscode.add)
 
 [Open Aspire docs](https://aspire.dev/docs/)</source>
-        <target state="translated">Dodaj integracje, przygotuj aplikację do wdrożenia produkcyjnego lub dowiedz się więcej z dokumentacji środowiska Aspire.
+        <target state="translated">Dodaj integracje, przejdź do środowiska produkcyjnego lub dowiedz się więcej z dokumentacji platformy Aspire.
 
 [Dodaj integrację](polecenie:aspire-vscode.add)
 
-[Otwórz dokumentację środowiska Aspire](https://aspire.dev/docs/)</target>
+[Otwórz dokumentację platformy Aspire](https://aspire.dev/docs/)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.installCli.description">
         <source xml:lang="en">Choose a package manager, install the Aspire CLI, and get ready to run your first app.
 
 [Install the Aspire CLI](command:aspire-vscode.installCli)</source>
-        <target state="translated">Wybierz menedżera pakietów, zainstaluj interfejs wiersza polecenia środowiska Aspire i przygotuj się do uruchomienia pierwszej aplikacji.
+        <target state="translated">Wybierz menedżera pakietów, zainstaluj interfejs wiersza polecenia platformy Aspire i przygotuj się do uruchomienia pierwszej aplikacji.
 
-[Zainstaluj interfejs wiersza polecenia środowiska Aspire](polecenie:aspire-vscode.installCli)</target>
+[Zainstaluj interfejs wiersza polecenia platformy Aspire](polecenie:aspire-vscode.installCli)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.createProject.description">
         <source xml:lang="en">Choose a starter for your stack, or begin with an empty AppHost.
 
 [Create a new Aspire project](command:aspire-vscode.new)</source>
-        <target state="translated">Wybierz szablon dla swojego stosu lub zacznij od pustego hosta aplikacji.
+        <target state="translated">Wybierz plik startowy dla swojego stosu lub zacznij od pustego pliku AppHost.
 
-[Utwórz nowy projekt środowiska Aspire](polecenie:aspire-vscode.new)</target>
+[Utwórz nowy projekt platformy Aspire](polecenie:aspire-vscode.new)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="walkthrough.getStarted.dashboard.description">
@@ -2202,14 +2283,14 @@
       <trans-unit id="views.appHosts.welcome">
         <source xml:lang="en">No Aspire AppHosts detected in this workspace.
 [Set up Aspire](command:aspire-vscode.createWithAspire)</source>
-        <target state="translated">W tym obszarze roboczym nie wykryto żadnych hostów aplikacji środowiska Aspire.
-[Skonfiguruj środowisko Aspire](polecenie:aspire-vscode.createWithAspire)</target>
+        <target state="translated">W tym obszarze roboczym nie wykryto żadnych plików AppHost platformy Aspire.
+[Skonfiguruj platformę Aspire](polecenie:aspire-vscode.createWithAspire)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.globalWelcome">
         <source xml:lang="en">No running Aspire AppHosts detected on this machine.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="translated">Na tym komputerze nie wykryto uruchomionych hostów aplikacji środowiska Aspire.
+        <target state="translated">Na tym komputerze nie wykryto uruchomionych plików AppHost platformy Aspire.
 [Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
@@ -2219,17 +2300,17 @@
 [Run AppHost](command:aspire-vscode.runAppHostCommand)
 
 [Debug AppHost](command:aspire-vscode.debugAppHostCommand)</source>
-        <target state="translated">Uruchom lub debuguj hosta aplikacji i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.
+        <target state="translated">Uruchom lub debuguj plik AppHost i pozwól środowisku Aspire uruchomić każdy zasób we właściwej kolejności.
 
-[Uruchom hosta aplikacji](polecenie:aspire-vscode.runAppHostCommand)
+[Uruchom plik AppHosti](polecenie:aspire-vscode.runAppHostCommand)
 
-[Debuguj hosta aplikacji](polecenie:aspire-vscode.debugAppHostCommand)</target>
+[Debuguj plik AppHost](polecenie:aspire-vscode.debugAppHostCommand)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="views.appHosts.genericErrorWelcome">
         <source xml:lang="en">The Aspire panel couldn't load AppHost data right now. See Aspire Extension output for details.
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="translated">Panel środowiska Aspire nie może teraz załadować danych hosta aplikacji. Szczegółowe informacje znajdziesz w danych wyjściowych rozszerzenia środowiska Aspire.
+        <target state="translated">Panel platformy Aspire nie może teraz załadować danych pliku AppHost. Szczegółowe informacje znajdziesz w danych wyjściowych rozszerzenia platformy Aspire.
 [Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
@@ -2237,30 +2318,35 @@
         <source xml:lang="en">The Aspire panel workspace view requires Aspire CLI 13.2.0 or newer and an AppHost that references Aspire.Hosting 13.2.0 or newer. Install or update the Aspire CLI and update your AppHost package to get started.
 [Update Aspire CLI](command:aspire-vscode.updateSelf)
 [Refresh](command:aspire-vscode.globalRefreshAppHosts)</source>
-        <target state="translated">Widok obszaru roboczego panelu środowiska Aspire wymaga interfejsu wiersza polecenia środowiska Aspire w wersji 13.2.0 lub nowszej oraz hosta aplikacji odwołującego się do pakietu Aspire.Hosting w wersji 13.2.0 lub nowszej. Zainstaluj lub zaktualizuj interfejs wiersza polecenia środowiska Aspire, a następnie zaktualizuj pakiet AppHost, aby rozpocząć.
-[Zaktualizuj interfejs wiersza polecenia środowiska Aspire](polecenie:aspire-vscode.updateSelf)
+        <target state="translated">Widok obszaru roboczego panelu platformy Aspire wymaga interfejsu wiersza polecenia platformy Aspire w wersji 13.2.0 lub nowszej oraz pliku AppHost odwołującego się do pakietu Aspire.Hosting w wersji 13.2.0 lub nowszej. Zainstaluj lub zaktualizuj interfejs wiersza polecenia platformy Aspire, a następnie zaktualizuj pakiet AppHost, aby rozpocząć.
+[Zaktualizuj interfejs wiersza polecenia platformy Aspire](polecenie:aspire-vscode.updateSelf)
 [Odśwież](polecenie:aspire-vscode.globalRefreshAppHosts)</target>
         <note>Keep each Markdown link as [link text](target). Translate only the link text; don't translate, reformat, or reorder the targets (command:... or https://...).</note>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description.v2">
         <source xml:lang="en">Enable to start with randomized ports and isolated user secrets; disable to start without isolation. When omitted, linked git worktrees start isolated automatically.</source>
         <note>Description of the boolean isolated input to a GitHub Copilot Chat tool. git is a product name.</note>
+        <target state="translated">Włącz tę opcję, aby rozpocząć pracę z losowymi portami i izolowanymi wpisami tajnymi użytkownika; wyłącz ją, aby rozpocząć pracę bez izolacji. Jeśli to pominięto, połączone drzewa robocze Git są automatycznie uruchamiane w stanie izolowanym.</target>
       </trans-unit>
       <trans-unit id="extension.debug.command.v2">
         <source xml:lang="en">The Aspire CLI command to execute</source>
         <note>Hover help for the command property of an Aspire configuration in launch.json. The available command values are listed separately.</note>
+        <target state="translated">Polecenie interfejsu wiersza polecenia platformy Aspire do wykonania</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.registerMcpServerInWorkspace.v2">
         <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Disable this setting to opt out.</source>
         <note>Description of an Aspire setting in the VS Code Settings editor. MCP stands for Model Context Protocol.</note>
+        <target state="translated">Określa, czy rejestrować serwer MCP platformy Aspire po otwarciu obszaru roboczego. Wyłącz to ustawienie, aby zrezygnować.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription.v2">
         <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. This tool currently attaches to the resource; starting and restarting under debug are not supported.</source>
         <note>Description read by GitHub Copilot Chat to decide when to call this tool; users rarely see it.</note>
+        <target state="translated">Dołącz debuger programu VS Code do działającego zasobu platformy Aspire, który został już wykryty przez rozszerzenie. Wymaga to ścieżki pliku AppHost dotyczącej obszaru roboczego oraz nazwy zasobu. To narzędzie obecnie dołącza do zasobu; uruchamianie i ponowne uruchamianie w ramach debugera nie jest obsługiwane.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description.v2">
         <source xml:lang="en">Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.</source>
         <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
+        <target state="translated">Strategia debugowania. Obie dostępne opcje obecnie dołączają debuger; uruchamianie i ponowne uruchamianie zasobów nie jest obsługiwane.</target>
       </trans-unit>
     </body>
   </file>

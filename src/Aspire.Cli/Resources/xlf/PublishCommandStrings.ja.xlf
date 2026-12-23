@@ -4,47 +4,47 @@
     <body>
       <trans-unit id="Description">
         <source>Generate deployment artifacts for an AppHost</source>
-        <target state="needs-review-translation">AppHost のデプロイ成果物を生成します</target>
+        <target state="translated">AppHost のデプロイ成果物を生成します</target>
         <note>Command summary for aspire publish in CLI help. It creates deployment artifacts; it does not deploy the application.</note>
       </trans-unit>
       <trans-unit id="GeneratingArtifacts">
         <source>Generating artifacts...</source>
-        <target state="needs-review-translation">成果物を生成しています...</target>
+        <target state="translated">成果物を生成しています...</target>
         <note>Progress label formerly shown while the Aspire publish or deploy pipeline generated deployment artifacts; not a completion message.</note>
       </trans-unit>
       <trans-unit id="InputPromptLoading">
         <source>Loading...</source>
-        <target state="needs-review-translation">読み込んでいます...</target>
+        <target state="translated">読み込んでいます...</target>
         <note>Progress indicator formerly displayed in publish or deploy while the pipeline prepared a prompt for user input; not a file-opening action.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
-        <target state="needs-review-translation">実行する前にプロジェクトを構築または復元しないでください</target>
+        <target state="translated">実行する前にプロジェクトを構築または復元しないでください</target>
         <note>Help for --no-build in pipeline commands such as aspire publish; it skips the AppHost project build and dependency restore before running the operation.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>PUBLISHING COMPLETED</source>
-        <target state="needs-review-translation">発行が完了しました</target>
+        <target state="translated">発行が完了しました</target>
         <note>Uppercase prefix for the publish pipeline's completion debug line; the code adds the status and detail after this label. Translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>PUBLISHING FAILED</source>
-        <target state="needs-review-translation">公開に失敗しました</target>
+        <target state="translated">公開に失敗しました</target>
         <note>Uppercase failure label for the publish operation's status output. It describes the outcome, not an instruction; translate the words, keeping the heading style.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The output path for the generated artifacts. Defaults to the AppHost directory's 'aspire-output' folder if not specified.</source>
-        <target state="needs-review-translation">生成された成果物の出力パス。指定しない場合は、既定で AppHost ディレクトリの 'aspire-output' フォルダーに設定されます。</target>
+        <target state="translated">生成された成果物の出力パス。指定しない場合は、既定で AppHost ディレクトリの 'aspire-output' フォルダーに設定されます。</target>
         <note>Help for aspire publish --output-path, the destination for generated deployment files. Keep the default directory name 'aspire-output' unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="needs-review-translation">Aspire AppHost プロジェクト ファイルへのパス、または検索するディレクトリ</target>
+        <target state="translated">Aspire AppHost プロジェクト ファイルへのパス、または検索するディレクトリ</target>
         <note>Help for the --apphost option shared by pipeline commands such as aspire publish. It accepts a specific AppHost file or a directory in which to discover one.</note>
       </trans-unit>
       <trans-unit id="SelectAPublisher">
         <source>Select a publisher:</source>
-        <target state="needs-review-translation">発行元を選択してください:</target>
+        <target state="translated">発行元を選択してください:</target>
         <note>Interactive selection prompt for the publisher that generates the deployment artifacts; publisher refers to a deployment target implementation, not a person.</note>
       </trans-unit>
     </body>

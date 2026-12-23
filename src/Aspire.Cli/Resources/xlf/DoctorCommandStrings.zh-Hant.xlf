@@ -4,12 +4,12 @@
     <body>
       <trans-unit id="AppHostCategoryHeader">
         <source>AppHost</source>
-        <target state="needs-review-translation">AppHost</target>
+        <target state="translated">AppHost</target>
         <note>Section heading in aspire doctor above checks of discovered AppHost projects, such as their Aspire versions.</note>
       </trans-unit>
       <trans-unit id="AppHostVersionCheckFailedMessage">
         <source>Could not determine AppHost version</source>
-        <target state="needs-review-translation">無法判斷 AppHost 版本</target>
+        <target state="translated">無法判斷 AppHost 版本</target>
         <note>Diagnostic from aspire doctor when AppHost lookup or inspection cannot establish its Aspire version; it is not about the CLI version.</note>
       </trans-unit>
       <trans-unit id="AppHostVersionMessageFormat">
@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="AspireCategoryHeader">
         <source>Aspire</source>
-        <target state="needs-review-translation">Aspire</target>
+        <target state="translated">Aspire</target>
         <note>Section heading in aspire doctor above checks about Aspire itself, such as the installed CLI version.</note>
       </trans-unit>
       <trans-unit id="AspireSkillsFix">
@@ -34,7 +34,7 @@
       </trans-unit>
       <trans-unit id="AspireSkillsMessage">
         <source>Found static copies of Aspire skills.</source>
-        <target state="needs-review-translation">找到 Aspire 技能的靜態複本。</target>
+        <target state="translated">找到 Aspire 技能的靜態複本。</target>
         <note>Aspire doctor warning about static copies of Aspire agent skills in project or user directories. Skills here means files that guide coding agents, not user expertise.</note>
       </trans-unit>
       <trans-unit id="ChannelSuffixFormat">
@@ -44,7 +44,7 @@
       </trans-unit>
       <trans-unit id="CheckingPrerequisites">
         <source>Checking Aspire environment...</source>
-        <target state="needs-review-translation">正在檢查 Aspire 環境...</target>
+        <target state="translated">正在檢查 Aspire 環境...</target>
         <note>CLI progress text while aspire doctor runs the local prerequisite checks.</note>
       </trans-unit>
       <trans-unit id="CliVersionMessageFormat">
@@ -94,37 +94,37 @@
       </trans-unit>
       <trans-unit id="CliVersionUpdateCheckFailedMessage">
         <source>Could not check for Aspire CLI updates</source>
-        <target state="needs-review-translation">無法檢查 Aspire CLI 更新</target>
+        <target state="translated">無法檢查 Aspire CLI 更新</target>
         <note>Diagnostic in the aspire doctor CLI version check when the lookup for an available update fails; it does not indicate that the installed CLI is invalid.</note>
       </trans-unit>
       <trans-unit id="ColumnChannel">
         <source>Channel</source>
-        <target state="needs-review-translation">通道</target>
+        <target state="translated">通道</target>
         <note>Column heading in the Aspire CLI installations table for the release channel, for example stable or daily, not the installation mechanism.</note>
       </trans-unit>
       <trans-unit id="ColumnPath">
         <source>Path</source>
-        <target state="needs-review-translation">路徑</target>
+        <target state="translated">路徑</target>
         <note>Column heading in the Aspire CLI installations table for the path to the executable, not the PATH environment variable.</note>
       </trans-unit>
       <trans-unit id="ColumnPathStatus">
         <source>PATH status</source>
-        <target state="needs-review-translation">PATH 狀態</target>
+        <target state="translated">PATH 狀態</target>
         <note>Column heading in the Aspire CLI installations table for a binary's relationship to PATH: active, shadowed or not on PATH. Keep the variable name PATH unchanged.</note>
       </trans-unit>
       <trans-unit id="ColumnRoute">
         <source>Route</source>
-        <target state="needs-review-translation">路由</target>
+        <target state="translated">路由</target>
         <note>Column heading in the Aspire CLI installations table for the installation mechanism, for example npm or WinGet, not a filesystem path or release channel.</note>
       </trans-unit>
       <trans-unit id="ColumnVersion">
         <source>Version</source>
-        <target state="needs-review-translation">版本</target>
+        <target state="translated">版本</target>
         <note>Column heading in the Aspire CLI installations table for the version of each CLI binary.</note>
       </trans-unit>
       <trans-unit id="ContainerCategoryHeader">
         <source>Container Runtime</source>
-        <target state="needs-review-translation">容器執行階段</target>
+        <target state="translated">容器執行階段</target>
         <note>Section heading in aspire doctor above checks of the software that runs containers, not checks of individual containers.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeActiveSuffix">
@@ -134,7 +134,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeCheckFailedMessage">
         <source>Failed to check container runtime</source>
-        <target state="needs-review-translation">無法檢查容器執行階段</target>
+        <target state="translated">無法檢查容器執行階段</target>
         <note>Aspire doctor result when the container runtime diagnostic could not complete. It does not say that no runtime was installed.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeClientVersionWarningFormat">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotDetectedMessage">
         <source>No container runtime detected</source>
-        <target state="needs-review-translation">未偵測到容器執行階段</target>
+        <target state="translated">未偵測到容器執行階段</target>
         <note>Aspire doctor failure when no supported container runtime can be found; distinguishes absence from a runtime that is installed but stopped.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotFoundMessageFormat">
@@ -209,7 +209,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeStartDockerDesktopFix">
         <source>Start Docker Desktop</source>
-        <target state="needs-review-translation">啟動 Docker Desktop</target>
+        <target state="translated">啟動 Docker Desktop</target>
         <note>Remediation in aspire doctor when Docker Desktop is installed but stopped. This is an instruction to launch the product, not a report that it has started.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeStartPodmanFix">
@@ -254,12 +254,12 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeWindowsModeDetails">
         <source>Aspire requires Linux containers. Windows containers are not supported.</source>
-        <target state="needs-review-translation">Aspire 需要 Linux 容器。不支援 Windows 容器。</target>
+        <target state="translated">Aspire 需要 Linux 容器。不支援 Windows 容器。</target>
         <note>Details in aspire doctor when the container runtime is in Windows containers mode. Linux and Windows distinguish the container operating systems, not the host requirements.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeWindowsModeFix">
         <source>Switch Docker Desktop to Linux containers mode (right-click Docker tray icon → 'Switch to Linux containers...')</source>
-        <target state="needs-review-translation">將 Docker Desktop 切換至 Linux 容器模式 (以滑鼠右鍵按一下 Docker 系統匣圖示 →「切換至 Linux 容器...」)</target>
+        <target state="translated">將 Docker Desktop 切換至 Linux 容器模式 (以滑鼠右鍵按一下 Docker 系統匣圖示 →「切換至 Linux 容器...」)</target>
         <note>Remediation in aspire doctor for Docker running Windows containers. Keep Docker Desktop and Linux unchanged; the quoted text is the tray menu action and the arrow separates the two UI actions.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeWindowsModeMessageFormat">
@@ -269,7 +269,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeWslcUnsupportedHostMessage">
         <source>WSLc is only supported on Windows</source>
-        <target state="needs-review-translation">WSLc 只有在 Windows 上支援</target>
+        <target state="translated">WSLc 只有在 Windows 上支援</target>
         <note>Aspire doctor failure when the selected WSLc container runtime is unsupported on the current operating system. Keep WSLc and Windows unchanged; a selection suffix is appended.</note>
       </trans-unit>
       <trans-unit id="DcpApiServerReturnedHttpStatusMessageFormat">
@@ -279,22 +279,22 @@
       </trans-unit>
       <trans-unit id="DcpBundleNotFoundDetails">
         <source>The running Aspire CLI is not associated with a bundle layout that contains the Developer Control Plane (DCP).</source>
-        <target state="needs-review-translation">執行中的 Aspire CLI 並未與包含開發人員控制平面 (DCP) 的搭售方案版面配置相關聯。</target>
+        <target state="translated">執行中的 Aspire CLI 並未與包含開發人員控制平面 (DCP) 的搭售方案版面配置相關聯。</target>
         <note>Details under the aspire doctor skipped DCP check. Bundle layout means the CLI's extracted supporting files, not the AppHost project directory.</note>
       </trans-unit>
       <trans-unit id="DcpBundleNotFoundMessage">
         <source>Developer Control Plane (DCP) bundle not found; skipping connection health checks</source>
-        <target state="needs-review-translation">找不到開發人員控制平面 (DCP) 搭售方案; 正在略過連線健康情況檢查</target>
+        <target state="translated">找不到開發人員控制平面 (DCP) 搭售方案; 正在略過連線健康情況檢查</target>
         <note>Aspire doctor warning when it skips DCP connection probes because the installed CLI lacks its bundle. Developer Control Plane names the Aspire component abbreviated DCP.</note>
       </trans-unit>
       <trans-unit id="DcpConnectionCheckFailedMessage">
         <source>Failed to check Developer Control Plane (DCP) connection health</source>
-        <target state="needs-review-translation">無法檢查開發人員控制平面 (DCP) 連線健康情況</target>
+        <target state="translated">無法檢查開發人員控制平面 (DCP) 連線健康情況</target>
         <note>Aspire doctor result when the DCP connection health check itself could not complete, separate from a reported error for an individual certificate probe.</note>
       </trans-unit>
       <trans-unit id="DcpConnectionSucceededMessage">
         <source>Developer Control Plane (DCP) connection health checks succeeded</source>
-        <target state="needs-review-translation">開發人員控制平面 (DCP) 連線健康情況檢查成功</target>
+        <target state="translated">開發人員控制平面 (DCP) 連線健康情況檢查成功</target>
         <note>Overall passing result in aspire doctor for DCP connection health checks when the probes succeed.</note>
       </trans-unit>
       <trans-unit id="DcpConnectionTimedOutMessageFormat">
@@ -304,57 +304,57 @@
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateConnectionFailedMessage">
         <source>Developer Control Plane (DCP) connection using the developer certificate failed</source>
-        <target state="needs-review-translation">使用開發人員憑證進行開發人員控制平面 (DCP) 連線失敗</target>
+        <target state="translated">使用開發人員憑證進行開發人員控制平面 (DCP) 連線失敗</target>
         <note>Failing aspire doctor result for a DCP API probe using the user's developer certificate. This does not refer to the temporary DCP-managed certificate.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateConnectionSucceededMessage">
         <source>Developer Control Plane (DCP) connection using the developer certificate succeeded</source>
-        <target state="needs-review-translation">使用開發人員憑證進行開發人員控制平面 (DCP) 連線成功</target>
+        <target state="translated">使用開發人員憑證進行開發人員控制平面 (DCP) 連線成功</target>
         <note>Passing aspire doctor result for the DCP API connection using the user's trusted developer certificate, not the temporary certificate managed by DCP.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateInvalidForCacheDetails">
         <source>The developer certificate could not be cached because it was not valid.</source>
-        <target state="needs-review-translation">無法快取開發人員憑證，因為它無效。</target>
+        <target state="translated">無法快取開發人員憑證，因為它無效。</target>
         <note>Details for the aspire doctor DCP developer-certificate check when the certificate fails validation for the local cache.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateMissingThumbprintDetails">
         <source>The developer certificate did not have a thumbprint.</source>
-        <target state="needs-review-translation">開發人員憑證沒有指紋。</target>
+        <target state="translated">開發人員憑證沒有指紋。</target>
         <note>Details for the aspire doctor DCP developer-certificate check when the certificate has no thumbprint identifier.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateNoTrustedExportableDetails">
         <source>No fully trusted exportable developer certificate with a private key was found.</source>
-        <target state="needs-review-translation">找不到具有私密金鑰的完全信任可匯出開發人員憑證。</target>
+        <target state="translated">找不到具有私密金鑰的完全信任可匯出開發人員憑證。</target>
         <note>Details for the aspire doctor DCP developer-certificate check when no certificate meets its trust, exportability and private key requirements.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateRepairTrustFix">
         <source>Run `aspire certs trust` to repair developer certificate trust.</source>
-        <target state="needs-review-translation">執行 `aspire certs trust` 以修復開發人員憑證信任。</target>
+        <target state="translated">執行 `aspire certs trust` 以修復開發人員憑證信任。</target>
         <note>Remediation under the aspire doctor DCP check when a TLS connection fails using the developer certificate and trust needs repair. Preserve the backticks and the literal command aspire certs trust.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateTrustFix">
         <source>Run `aspire certs trust` to create and trust a developer certificate.</source>
-        <target state="needs-review-translation">執行 `aspire certs trust` 以建立並信任開發人員憑證。</target>
+        <target state="translated">執行 `aspire certs trust` 以建立並信任開發人員憑證。</target>
         <note>Remediation under the aspire doctor DCP check when no suitable developer certificate is available. Preserve the backticks and the literal command aspire certs trust.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateUnavailableMessage">
         <source>No trusted developer certificate was available for the Developer Control Plane (DCP) developer certificate connection check</source>
-        <target state="needs-review-translation">沒有受信任的開發人員憑證可用於開發人員控制平面 (DCP) 開發人員憑證連線檢查</target>
+        <target state="translated">沒有受信任的開發人員憑證可用於開發人員控制平面 (DCP) 開發人員憑證連線檢查</target>
         <note>Aspire doctor warning when the DCP connection probe using the user's developer certificate cannot proceed because no suitable trusted certificate was available.</note>
       </trans-unit>
       <trans-unit id="DcpDeveloperCertificateUserProfileMissingDetails">
         <source>The developer certificate could not be cached because the user profile directory could not be determined.</source>
-        <target state="needs-review-translation">無法快取開發人員憑證，因為無法判斷使用者設定檔目錄。</target>
+        <target state="translated">無法快取開發人員憑證，因為無法判斷使用者設定檔目錄。</target>
         <note>Details for the aspire doctor DCP developer-certificate check when the user's profile directory, where the certificate cache belongs, cannot be resolved.</note>
       </trans-unit>
       <trans-unit id="DcpEphemeralCertificateConnectionFailedMessage">
         <source>Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed</source>
-        <target state="needs-review-translation">使用暫時 DCP 管理的憑證進行開發人員控制平面 (DCP) 連線失敗</target>
+        <target state="translated">使用暫時 DCP 管理的憑證進行開發人員控制平面 (DCP) 連線失敗</target>
         <note>Failing aspire doctor result for a DCP API probe using a temporary DCP-managed certificate. This does not refer to the user's developer certificate.</note>
       </trans-unit>
       <trans-unit id="DcpEphemeralCertificateConnectionSucceededMessage">
         <source>Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate succeeded</source>
-        <target state="needs-review-translation">使用暫時 DCP 管理的憑證進行開發人員控制平面 (DCP) 連線成功</target>
+        <target state="translated">使用暫時 DCP 管理的憑證進行開發人員控制平面 (DCP) 連線成功</target>
         <note>Passing aspire doctor result for the DCP API connection using a temporary certificate supplied by DCP, not the user's persistent developer certificate.</note>
       </trans-unit>
       <trans-unit id="DcpExecutableNotFoundDetailsFormat">
@@ -364,7 +364,7 @@
       </trans-unit>
       <trans-unit id="DcpExecutableNotFoundMessage">
         <source>Developer Control Plane (DCP) executable not found</source>
-        <target state="needs-review-translation">找不到開發人員控制平面 (DCP) 可執行檔</target>
+        <target state="translated">找不到開發人員控制平面 (DCP) 可執行檔</target>
         <note>Aspire doctor failure when a bundle layout was found but the DCP executable is missing from it. Developer Control Plane names the Aspire component abbreviated DCP.</note>
       </trans-unit>
       <trans-unit id="DcpExitedBeforeKubeconfigDetailsFormat">
@@ -374,17 +374,17 @@
       </trans-unit>
       <trans-unit id="DcpKubeconfigMissingServerDetails">
         <source>Developer Control Plane (DCP) kubeconfig did not contain a valid server URI.</source>
-        <target state="needs-review-translation">開發人員控制平面 (DCP) kubeconfig 未包含有效的伺服器 URI。</target>
+        <target state="translated">開發人員控制平面 (DCP) kubeconfig 未包含有效的伺服器 URI。</target>
         <note>Details for an aspire doctor DCP connection failure when the generated Kubernetes client configuration lacks a usable API endpoint. Kubeconfig is the conventional name for that configuration.</note>
       </trans-unit>
       <trans-unit id="DcpNoOutputDetails">
         <source>Developer Control Plane (DCP) did not write any output.</source>
-        <target state="needs-review-translation">開發人員控制平面 (DCP) 未寫入任何輸出。</target>
+        <target state="translated">開發人員控制平面 (DCP) 未寫入任何輸出。</target>
         <note>Placeholder for captured DCP process output in aspire doctor diagnostics when no output lines were available.</note>
       </trans-unit>
       <trans-unit id="DcpStartFailedMessage">
         <source>Failed to start Developer Control Plane (DCP).</source>
-        <target state="needs-review-translation">無法啟動開發人員控制平面 (DCP)。</target>
+        <target state="translated">無法啟動開發人員控制平面 (DCP)。</target>
         <note>Details for an aspire doctor DCP connection failure when the DCP child process could not start, before the API can be probed.</note>
       </trans-unit>
       <trans-unit id="DcpTlsAuthenticationFailedDetailsFormat">
@@ -394,7 +394,7 @@
       </trans-unit>
       <trans-unit id="Description">
         <source>Diagnose Aspire environment issues and verify setup</source>
-        <target state="needs-review-translation">診斷 Aspire 環境問題並驗證設定</target>
+        <target state="translated">診斷 Aspire 環境問題並驗證設定</target>
         <note>Description of aspire doctor in CLI help. The command checks the local environment and prerequisites; it does not repair them automatically.</note>
       </trans-unit>
       <trans-unit id="DetailedPrerequisitesLink">
@@ -414,72 +414,72 @@
       </trans-unit>
       <trans-unit id="DevCertsMissingCertUtilDetails">
         <source>Aspire uses certutil to query and update NSS certificate databases used by Firefox and Chromium browsers on Linux.</source>
-        <target state="needs-review-translation">Aspire 使用 certutil 來查詢及更新 Linux 上的 Firefox 和 Chromium 瀏覽器所使用的 NSS 憑證資料庫。</target>
+        <target state="translated">Aspire 使用 certutil 來查詢及更新 Linux 上的 Firefox 和 Chromium 瀏覽器所使用的 NSS 憑證資料庫。</target>
         <note>Details under the missing certutil warning in aspire doctor. Keep the executable name certutil, NSS, and the product names Firefox, Chromium and Linux unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsMissingCertUtilFix">
         <source>Install certutil from your distribution's NSS tools package (for example, libnss3-tools).</source>
-        <target state="needs-review-translation">從您散發的 NSS 工具套件 (例如 libnss3-tools) 安裝 certutil。</target>
+        <target state="translated">從您散發的 NSS 工具套件 (例如 libnss3-tools) 安裝 certutil。</target>
         <note>Remediation under the missing browser certificate tooling warning in aspire doctor. Keep the executable name certutil and the example package name libnss3-tools unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsMissingCertUtilMessage">
         <source>certutil is not available; browser certificate trust may be incomplete</source>
-        <target state="needs-review-translation">certutil 無法使用; 瀏覽器憑證信任可能不完整</target>
+        <target state="translated">certutil 無法使用; 瀏覽器憑證信任可能不完整</target>
         <note>Aspire doctor warning on Linux when the certutil executable needed for browser trust is missing. Keep certutil unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsMultipleNoneTrustedDetailsFormat">
         <source>Found certificates: {0}. Having multiple certificates can cause confusion.</source>
-        <target state="needs-review-translation">找到的憑證: {0}。擁有多個憑證可能會造成混淆。</target>
+        <target state="translated">找到的憑證: {0}。擁有多個憑證可能會造成混淆。</target>
         <note>Details under that aspire doctor certificate warning. {0} is a comma-separated list of certificate versions and abbreviated thumbprints, for example v5 (A1B2C3D4...), v6 (E5F6A7B8...). The entries are already formatted.</note>
       </trans-unit>
       <trans-unit id="DevCertsMultipleNoneTrustedMessageFormat">
         <source>Multiple HTTPS development certificates found ({0} certificates), but none are trusted</source>
-        <target state="needs-review-translation">找到多個 HTTPS 開發憑證 ({0} 個憑證)，但沒有任何受信任的憑證</target>
+        <target state="translated">找到多個 HTTPS 開發憑證 ({0} 個憑證)，但沒有任何受信任的憑證</target>
         <note>Aspire doctor warning for multiple local HTTPS development certificates, none of them trusted. {0} is the total number found, for example 2.</note>
       </trans-unit>
       <trans-unit id="DevCertsMultipleSomeUntrustedDetailsFormat">
         <source>Found certificates: {0}. Having multiple certificates can cause confusion when selecting which one to use.</source>
-        <target state="needs-review-translation">找到的憑證: {0}。選取要使用哪個憑證時，擁有多個憑證可能會造成混淆。</target>
+        <target state="translated">找到的憑證: {0}。選取要使用哪個憑證時，擁有多個憑證可能會造成混淆。</target>
         <note>Details under the aspire doctor warning for mixed certificate trust. {0} is a formatted list with versions, abbreviated thumbprints and optional trust labels, for example v6 (A1B2C3D4...) [trusted], v5 (E5F6A7B8...). Any bracketed labels are literal text, not markup.</note>
       </trans-unit>
       <trans-unit id="DevCertsMultipleSomeUntrustedMessageFormat">
         <source>Multiple HTTPS development certificates found ({0} certificates)</source>
-        <target state="needs-review-translation">找到多個 HTTPS 開發憑證 ({0} 個憑證)</target>
+        <target state="translated">找到多個 HTTPS 開發憑證 ({0} 個憑證)</target>
         <note>Aspire doctor warning when there are multiple HTTPS development certificates and only some are trusted. {0} counts all certificates found, not only the untrusted ones, for example 3.</note>
       </trans-unit>
       <trans-unit id="DevCertsNoCertificateDetails">
         <source>Aspire uses HTTPS for secure communication between the dashboard and your services during local development.</source>
-        <target state="needs-review-translation">在本機開發期間，Aspire 會使用 HTTPS 在儀表板和您的服務之間進行安全通訊。</target>
+        <target state="translated">在本機開發期間，Aspire 會使用 HTTPS 在儀表板和您的服務之間進行安全通訊。</target>
         <note>Explanation under the missing development certificate warning in aspire doctor; describes HTTPS during local development, not production certificate setup.</note>
       </trans-unit>
       <trans-unit id="DevCertsNoCertificateMessage">
         <source>No HTTPS development certificate found</source>
-        <target state="needs-review-translation">未找到 HTTPS 開發憑證</target>
+        <target state="translated">未找到 HTTPS 開發憑證</target>
         <note>Warning in the aspire doctor environment checks when no local HTTPS development certificate was found.</note>
       </trans-unit>
       <trans-unit id="DevCertsNotTrustedDetailsFormat">
         <source>Certificate {0} exists in the personal store but was not found in the trusted root store.</source>
-        <target state="needs-review-translation">憑證 {0} 存在於個人存放區中，但在受信任的根存放區中找不到。</target>
+        <target state="translated">憑證 {0} 存在於個人存放區中，但在受信任的根存放區中找不到。</target>
         <note>Details under the aspire doctor warning for an untrusted HTTPS development certificate. {0} is its full thumbprint, for example 0123456789ABCDEF0123456789ABCDEF01234567. Leave the identifier unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsNotTrustedMessage">
         <source>HTTPS development certificate is not trusted</source>
-        <target state="needs-review-translation">HTTPS 開發憑證不受信任</target>
+        <target state="translated">HTTPS 開發憑證不受信任</target>
         <note>Warning in aspire doctor when a found HTTPS development certificate is not trusted. This is a status, not a command to change trust.</note>
       </trans-unit>
       <trans-unit id="DevCertsOldVersionDetailsFormat">
         <source>Older certificate versions (&lt; v{0}) may not support all certificate trust scenarios.</source>
-        <target state="needs-review-translation">較舊的憑證版本 (&lt; v{0}) 可能不支援所有憑證信任案例。</target>
+        <target state="translated">較舊的憑證版本 (&lt; v{0}) 可能不支援所有憑證信任案例。</target>
         <note>Details under the aspire doctor older-certificate warning. {0} is the current certificate format version as an integer, for example 6; the less-than sign compares older versions against that threshold.</note>
       </trans-unit>
       <trans-unit id="DevCertsOldVersionMessageFormat">
         <source>HTTPS development certificate has an older version ({0})</source>
-        <target state="needs-review-translation">HTTPS 開發憑證具有較舊版本 ({0})</target>
+        <target state="translated">HTTPS 開發憑證具有較舊版本 ({0})</target>
         <note>Aspire doctor warning for older trusted HTTPS development certificates. {0} is a formatted list of detected versions, such as v4, v5, including the v prefixes.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingCurrentCertificateMessage">
         <source>OpenSSL HTTPS development certificate cache is missing the current certificate</source>
-        <target state="needs-review-translation">OpenSSL HTTPS 開發憑證快取遺漏目前的憑證</target>
+        <target state="translated">OpenSSL HTTPS 開發憑證快取遺漏目前的憑證</target>
         <note>Aspire doctor warning when the OpenSSL trust cache lacks a usable copy of the current HTTPS development certificate. Keep OpenSSL unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingDetailsFormat">
@@ -494,7 +494,7 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingHashLinkMessage">
         <source>OpenSSL HTTPS development certificate cache is missing subject-hash links</source>
-        <target state="needs-review-translation">OpenSSL HTTPS 開發憑證快取遺漏主體雜湊連結</target>
+        <target state="translated">OpenSSL HTTPS 開發憑證快取遺漏主體雜湊連結</target>
         <note>Aspire doctor warning when the OpenSSL certificate cache lacks the lookup links named by certificate subject hash. Keep OpenSSL unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableFilesDetailsFormat">
@@ -504,7 +504,7 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableMessage">
         <source>OpenSSL HTTPS development certificate cache contains unreadable certificate files</source>
-        <target state="needs-review-translation">OpenSSL HTTPS 開發憑證快取包含無法讀取的憑證檔案</target>
+        <target state="translated">OpenSSL HTTPS 開發憑證快取包含無法讀取的憑證檔案</target>
         <note>Aspire doctor warning when files in the OpenSSL development certificate cache cannot be read as certificates. Keep OpenSSL unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedDetailsFormat">
@@ -514,12 +514,12 @@
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedFixFormat">
         <source>Set SSL_CERT_DIR in your shell profile: {0}</source>
-        <target state="needs-review-translation">在殼層設定檔中設定 SSL_CERT_DIR: {0}</target>
+        <target state="translated">在殼層設定檔中設定 SSL_CERT_DIR: {0}</target>
         <note>Remediation under the aspire doctor partial-trust warning. SSL_CERT_DIR is the environment variable name. {0} is a complete shell command, for example export SSL_CERT_DIR="$SSL_CERT_DIR:/home/alex/.aspnet/dev-certs/trust". Keep the variable and command unchanged.</note>
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedMessage">
         <source>HTTPS development certificate is only partially trusted</source>
-        <target state="needs-review-translation">HTTPS 開發憑證只部分受信任</target>
+        <target state="translated">HTTPS 開發憑證只部分受信任</target>
         <note>Warning in aspire doctor for a development certificate trusted in some contexts but not others, such as when a Linux application does not search the certificate directory.</note>
       </trans-unit>
       <trans-unit id="DevCertsTrustFixFormat">
@@ -529,32 +529,32 @@
       </trans-unit>
       <trans-unit id="DevCertsTrustLabelFull">
         <source>[trusted]</source>
-        <target state="needs-review-translation">[可信任]</target>
+        <target state="translated">[可信任]</target>
         <note>Status suffix in the aspire doctor list of development certificates. It means fully trusted. Keep the literal square brackets around the translated label; they are not Spectre.Console markup.</note>
       </trans-unit>
       <trans-unit id="DevCertsTrustLabelPartial">
         <source>[partial]</source>
-        <target state="needs-review-translation">[部分]</target>
+        <target state="translated">[部分]</target>
         <note>Status suffix in the aspire doctor list of development certificates. It means partially trusted, not partially installed. Keep the literal square brackets; they are not Spectre.Console markup.</note>
       </trans-unit>
       <trans-unit id="DevCertsTrustedMessage">
         <source>HTTPS development certificate is trusted</source>
-        <target state="needs-review-translation">HTTPS 開發憑證受信任</target>
+        <target state="translated">HTTPS 開發憑證受信任</target>
         <note>Passing status in aspire doctor when the available HTTPS development certificate or certificates are trusted.</note>
       </trans-unit>
       <trans-unit id="DevelopmentToolsCategoryHeader">
         <source>Development Tools</source>
-        <target state="needs-review-translation">開發工具</target>
+        <target state="translated">開發工具</target>
         <note>Section heading in aspire doctor above developer tool checks, such as the Aspire extension for VS Code.</note>
       </trans-unit>
       <trans-unit id="EnvironmentCategoryHeader">
         <source>Environment</source>
-        <target state="needs-review-translation">環境</target>
+        <target state="translated">環境</target>
         <note>Section heading in aspire doctor above local environment checks, such as operating system and development certificate checks.</note>
       </trans-unit>
       <trans-unit id="EnvironmentCheckHeader">
         <source>Aspire Environment Check</source>
-        <target state="needs-review-translation">Aspire 環境檢查</target>
+        <target state="translated">Aspire 環境檢查</target>
         <note>Main heading above the human-readable environment check results from aspire doctor.</note>
       </trans-unit>
       <trans-unit id="EnvironmentCheckTimedOutMessageFormat">
@@ -569,12 +569,12 @@
       </trans-unit>
       <trans-unit id="HeaderInstallations">
         <source>Aspire CLI Installations</source>
-        <target state="needs-review-translation">Aspire CLI 安裝</target>
+        <target state="translated">Aspire CLI 安裝</target>
         <note>Heading over the Aspire CLI installation table in aspire doctor, including when only the running installation is displayed by --self.</note>
       </trans-unit>
       <trans-unit id="InstallationDiscoveryFailedReason">
         <source>Install discovery failed. See the Aspire CLI logs for details.</source>
-        <target state="needs-review-translation">安裝探索失敗。請參閱 Aspire CLI 記錄以取得詳細資料。</target>
+        <target state="translated">安裝探索失敗。請參閱 Aspire CLI 記錄以取得詳細資料。</target>
         <note>Failure reason in aspire doctor installation discovery output when the CLI cannot enumerate or inspect installations; it is not a prerequisite check result.</note>
       </trans-unit>
       <trans-unit id="InstallationDiscoveryTimedOutReasonFormat">
@@ -584,7 +584,7 @@
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">輸出格式 (資料表或 Json)</target>
+        <target state="translated">輸出格式 (資料表或 Json)</target>
         <note>Help for aspire doctor --format. Table and Json are accepted format values; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="LegacySettingsDetectedFix">
@@ -631,12 +631,12 @@ The legacy file continues to work — this is a non-blocking warning.</target>
       </trans-unit>
       <trans-unit id="SdkCategoryHeader">
         <source>.NET SDK</source>
-        <target state="needs-review-translation">.NET SDK</target>
+        <target state="translated">.NET SDK</target>
         <note>Section heading in aspire doctor above checks of the local .NET SDK installation. Keep the product name .NET SDK unchanged.</note>
       </trans-unit>
       <trans-unit id="SummaryFormat">
         <source>Summary: {0} passed, {1} warnings, {2} failed</source>
-        <target state="needs-review-translation">摘要: {0} 個通過、{1} 個警告、{2} 個已失敗</target>
+        <target state="translated">摘要: {0} 個通過、{1} 個警告、{2} 個已失敗</target>
         <note>Summary below the environment checks in the human-readable aspire doctor report. {0} is the count of passing checks (for example 8), {1} the count with warnings (for example 2), and {2} the count of failures (for example 1).</note>
       </trans-unit>
       <trans-unit id="ValueCurrentMarker">
@@ -676,22 +676,22 @@ The legacy file continues to work — this is a non-blocking warning.</target>
       </trans-unit>
       <trans-unit id="VersionUnknown">
         <source>unknown</source>
-        <target state="needs-review-translation">未知</target>
+        <target state="translated">未知</target>
         <note>Fallback version label in aspire doctor, for example when the installed CLI or operating system version could not be determined. This describes an unavailable value.</note>
       </trans-unit>
       <trans-unit id="VsCodeExtensionInstalledMessage">
         <source>Aspire extension for VS Code is installed</source>
-        <target state="needs-review-translation">已安裝適用於 VS Code 的 Aspire 延伸模組</target>
+        <target state="translated">已安裝適用於 VS Code 的 Aspire 延伸模組</target>
         <note>Passing result in aspire doctor when the Aspire extension is detected in VS Code. Keep VS Code unchanged.</note>
       </trans-unit>
       <trans-unit id="VsCodeExtensionMissingFix">
         <source>Install the Aspire extension from the VS Code Marketplace for an integrated Aspire experience.</source>
-        <target state="needs-review-translation">從 VS Code Marketplace 安裝 Aspire 延伸模組，以獲得整合式 Aspire 體驗。</target>
+        <target state="translated">從 VS Code Marketplace 安裝 Aspire 延伸模組，以獲得整合式 Aspire 體驗。</target>
         <note>Remediation shown under the missing Aspire extension check in aspire doctor. VS Code Marketplace is the service name.</note>
       </trans-unit>
       <trans-unit id="VsCodeExtensionMissingMessage">
         <source>VS Code is installed, but the Aspire extension is not installed</source>
-        <target state="needs-review-translation">已安裝 VS Code，但未安裝 Aspire 延伸模組</target>
+        <target state="translated">已安裝 VS Code，但未安裝 Aspire 延伸模組</target>
         <note>Warning in aspire doctor when VS Code is present but its Aspire extension is not. Keep VS Code unchanged.</note>
       </trans-unit>
     </body>

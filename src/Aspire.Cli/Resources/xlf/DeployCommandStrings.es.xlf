@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="ClearCacheOptionDescription">
         <source>Clear the deployment cache associated with the current environment and do not save deployment state</source>
-        <target state="needs-review-translation">Borrar la caché de implementación asociada al entorno actual y no guardar el estado de implementación</target>
+        <target state="translated">Borrar la caché de implementación asociada al entorno actual y no guardar el estado de implementación</target>
         <note>Help for aspire deploy --clear-cache. The scope is the selected deployment environment; this both clears existing state and prevents saving state for this deploy.</note>
       </trans-unit>
       <trans-unit id="ClearCacheRequiresNewerAppHost">
@@ -14,27 +14,27 @@
       </trans-unit>
       <trans-unit id="DeploymentCanceled">
         <source>The deployment was canceled.</source>
-        <target state="needs-review-translation">La implementación se canceló.</target>
+        <target state="translated">La implementación se canceló.</target>
         <note>CLI cancellation message when the deployment pipeline is interrupted before it finishes.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Deploy an AppHost to its deployment targets</source>
-        <target state="needs-review-translation">Implementar un AppHost en sus destinos de implementación</target>
+        <target state="translated">Implementar un AppHost en sus destinos de implementación</target>
         <note>Description of aspire deploy in CLI help. Deployment applies an AppHost's model to configured targets, rather than starting it locally.</note>
       </trans-unit>
       <trans-unit id="OperationCompletedPrefix">
         <source>DEPLOYMENT COMPLETED</source>
-        <target state="needs-review-translation">IMPLEMENTACIÓN COMPLETADA</target>
+        <target state="translated">IMPLEMENTACIÓN COMPLETADA</target>
         <note>Status prefix for completed aspire deploy pipeline output, not a command. Uppercase is used to distinguish the status from the following details.</note>
       </trans-unit>
       <trans-unit id="OperationFailedPrefix">
         <source>DEPLOYMENT FAILED</source>
-        <target state="needs-review-translation">ERROR DE IMPLEMENTACIÓN</target>
+        <target state="translated">ERROR DE IMPLEMENTACIÓN</target>
         <note>Failure status prefix for aspire deploy pipeline output, not a command. Uppercase is used to distinguish the status from the following details.</note>
       </trans-unit>
       <trans-unit id="OutputPathArgumentDescription">
         <source>The optional output path for deployment artifacts</source>
-        <target state="needs-review-translation">Ruta de acceso de salida opcional para los artefactos de implementación</target>
+        <target state="translated">Ruta de acceso de salida opcional para los artefactos de implementación</target>
         <note>Help for aspire deploy --output-path. This is the optional directory for files produced by the deployment pipeline.</note>
       </trans-unit>
       <trans-unit id="YesOptionDescription">

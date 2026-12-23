@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="ApiKeyOptionDescription">
         <source>API key for authenticating with the dashboard (optional, for dashboards with API key authentication)</source>
-        <target state="needs-review-translation">Klucz interfejsu API do uwierzytelniania za pomocą pulpitu nawigacyjnego (opcjonalny dla pulpitów nawigacyjnych z uwierzytelnianiem za pomocą klucza interfejsu API)</target>
+        <target state="translated">Klucz interfejsu API do uwierzytelniania za pomocą pulpitu nawigacyjnego (opcjonalny dla pulpitów nawigacyjnych z uwierzytelnianiem za pomocą klucza interfejsu API)</target>
         <note>Help text for `--api-key` on Dashboard API commands. It means the credential configured for API requests, not a browser login token.</note>
       </trans-unit>
       <trans-unit id="ConfiguredDashboardDisplayValue">
         <source>the configured dashboard</source>
-        <target state="needs-review-translation">skonfigurowany pulpit nawigacyjny</target>
+        <target state="translated">skonfigurowany pulpit nawigacyjny</target>
         <note>Noun phrase substituted for the Dashboard address in telemetry errors when a safe URL is not available, for example in “Unable to connect to '{0}'.”</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabled">
         <source>Could not fetch telemetry data from the dashboard. The dashboard at '{0}' does not have the telemetry API enabled.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrii z pulpitu nawigacyjnego. Pulpit nawigacyjny pod adresem „{0}” nie ma włączonego interfejsu API telemetrii.</target>
+        <target state="translated">Nie można pobrać danych telemetrii z pulpitu nawigacyjnego. Pulpit nawigacyjny pod adresem „{0}” nie ma włączonego interfejsu API telemetrii.</target>
         <note>CLI error when the Dashboard is reachable but its telemetry API is disabled. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
         <source>Could not fetch telemetry data from the dashboard. Authentication failed.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrii z pulpitu nawigacyjnego. Uwierzytelnianie nie powiodło się.</target>
+        <target state="translated">Nie można pobrać danych telemetrii z pulpitu nawigacyjnego. Uwierzytelnianie nie powiodło się.</target>
         <note>CLI error when the telemetry API rejects authentication to the Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
@@ -39,22 +39,22 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
         <source>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Nie można nawiązać połączenia z '{0}'.</target>
+        <target state="translated">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Nie można nawiązać połączenia z '{0}'.</target>
         <note>CLI error when the telemetry client cannot connect to the Dashboard over the network. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailedHint">
         <source>Verify the dashboard is running and the URL is correct.</source>
-        <target state="needs-review-translation">Upewnij się, że pulpit nawigacyjny działa i że adres URL jest poprawny.</target>
+        <target state="translated">Upewnij się, że pulpit nawigacyjny działa i że adres URL jest poprawny.</target>
         <note>Recovery instruction after the CLI reports a Dashboard network connection failure.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="needs-review-translation">Połączenie z pulpitem nawigacyjnym zostało utracone. Pulpit nawigacyjny mógł się zatrzymać lub uruchomić ponownie albo mógł napotkać błąd podczas odczytywania telemetrii. Szczegółowe informacje znajdziesz w dziennikach pulpitu nawigacyjnego.</target>
+        <target state="translated">Połączenie z pulpitem nawigacyjnym zostało utracone. Pulpit nawigacyjny mógł się zatrzymać lub uruchomić ponownie albo mógł napotkać błąd podczas odczytywania telemetrii. Szczegółowe informacje znajdziesz w dziennikach pulpitu nawigacyjnego.</target>
         <note>Error on stderr when a telemetry follow stream loses its Dashboard connection after connecting successfully.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
         <source>Could not fetch telemetry data from the dashboard. The login token in the URL is invalid or expired.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Token logowania w adresie URL jest nieprawidłowy lub wygasł.</target>
+        <target state="translated">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Token logowania w adresie URL jest nieprawidłowy lub wygasł.</target>
         <note>CLI error when the Dashboard refuses the browser login token provided in the URL as invalid or expired.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
@@ -64,37 +64,37 @@
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
         <source>Ensure you are using the login URL from the currently running dashboard instance.</source>
-        <target state="needs-review-translation">Upewnij się, że używasz adresu URL logowania z aktualnie uruchomionego wystąpienia pulpitu nawigacyjnego.</target>
+        <target state="translated">Upewnij się, że używasz adresu URL logowania z aktualnie uruchomionego wystąpienia pulpitu nawigacyjnego.</target>
         <note>Recovery instruction after the CLI cannot exchange an invalid or expired browser login token for API access.</note>
       </trans-unit>
       <trans-unit id="DashboardNotAvailable">
         <source>Could not fetch telemetry data from the dashboard. The dashboard is not available.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Pulpit nawigacyjny jest niedostępny.</target>
+        <target state="translated">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Pulpit nawigacyjny jest niedostępny.</target>
         <note>CLI error when a running AppHost does not have a Dashboard available to serve telemetry.</note>
       </trans-unit>
       <trans-unit id="DashboardNotAvailableHint">
         <source>Ensure the AppHost is running with the dashboard enabled.</source>
-        <target state="needs-review-translation">Upewnij się, że aplikacja AppHost działa z włączonym pulpitem nawigacyjnym.</target>
+        <target state="translated">Upewnij się, że aplikacja AppHost działa z włączonym pulpitem nawigacyjnym.</target>
         <note>Recovery instruction shown after the error indicating that the AppHost's Dashboard is unavailable.</note>
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Upłynął limit czasu żądania '{0}'.</target>
+        <target state="translated">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Upłynął limit czasu żądania '{0}'.</target>
         <note>CLI error when a Dashboard telemetry request exceeds its deadline. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="needs-review-translation">Upewnij się, że pulpit nawigacyjny działa i reaguje prawidłowo.</target>
+        <target state="translated">Upewnij się, że pulpit nawigacyjny działa i reaguje prawidłowo.</target>
         <note>Recovery instruction shown after a Dashboard telemetry request times out.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">
         <source>The --dashboard-url and --apphost options cannot be used together. Specify one or the other.</source>
-        <target state="needs-review-translation">Opcji --dashboard-url i --apphost nie można używać jednocześnie. Określ jedną lub drugą.</target>
+        <target state="translated">Opcji --dashboard-url i --apphost nie można używać jednocześnie. Określ jedną lub drugą.</target>
         <note>CLI validation error when both a standalone Dashboard and an AppHost are explicitly targeted. Keep `--dashboard-url` and `--apphost` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalid">
         <source>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrii z pulpitu nawigacyjnego. Wartość „{0}” nie jest prawidłowym adresem URL.</target>
+        <target state="translated">Nie można pobrać danych telemetrii z pulpitu nawigacyjnego. Wartość „{0}” nie jest prawidłowym adresem URL.</target>
         <note>CLI error when the Dashboard URL cannot be used. {0} is a display-safe input value (for example, `localhost:18888`) or a localized fallback such as “not an absolute HTTP(S) URL”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalidHint">
@@ -104,12 +104,12 @@
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachable">
         <source>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</source>
-        <target state="needs-review-translation">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Określony adres URL '{0}' prawdopodobnie nie jest prawidłowym adresem pulpitu nawigacyjnego.</target>
+        <target state="translated">Nie można pobrać danych telemetrycznych z pulpitu nawigacyjnego. Określony adres URL '{0}' prawdopodobnie nie jest prawidłowym adresem pulpitu nawigacyjnego.</target>
         <note>CLI error when the supplied URL does not appear to identify a Dashboard. {0} is the sanitized URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachableHint">
         <source>Verify the URL is correct.</source>
-        <target state="needs-review-translation">Sprawdź, czy adres URL jest poprawny.</target>
+        <target state="translated">Sprawdź, czy adres URL jest poprawny.</target>
         <note>Recovery instruction after the CLI reports that the supplied address does not appear to identify a Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
@@ -119,57 +119,57 @@
       </trans-unit>
       <trans-unit id="Description">
         <source>View OpenTelemetry data (logs, spans, traces) from a running AppHost</source>
-        <target state="needs-review-translation">Wyświetl dane OpenTelemetry (dzienniki, zakresy, śledzenia) z uruchomionego hosta AppHost</target>
+        <target state="translated">Wyświetl dane OpenTelemetry (dzienniki, zakresy, śledzenia) z uruchomionego hosta AppHost</target>
         <note>Description of the `aspire otel` command group in CLI help. OpenTelemetry data includes structured logs, individual spans, and traces.</note>
       </trans-unit>
       <trans-unit id="FailedToFetchTelemetry">
         <source>Failed to fetch telemetry: {0}</source>
-        <target state="needs-review-translation">Nie można pobrać telemetrii: {0}</target>
+        <target state="translated">Nie można pobrać telemetrii: {0}</target>
         <note>Fallback CLI error when a Dashboard telemetry request fails. {0} is a bounded diagnostic reason (for example, `HTTP 500 (InternalServerError)` or `request error (ConnectionError)`).</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream telemetry in real-time as it arrives</source>
-        <target state="needs-review-translation">Przesyłaj strumieniowo telemetrię w czasie rzeczywistym, gdy tylko nadejdzie</target>
+        <target state="translated">Przesyłaj strumieniowo telemetrię w czasie rzeczywistym, gdy tylko nadejdzie</target>
         <note>Help text for `--follow` in `aspire otel logs` and `aspire otel spans`. It describes continuously displaying records as they arrive.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Format danych wyjściowych (tabela lub JSON)</target>
+        <target state="translated">Format danych wyjściowych (tabela lub JSON)</target>
         <note>Help text for `--format` on telemetry commands. Keep `Table` and `Json` unchanged as accepted output format values.</note>
       </trans-unit>
       <trans-unit id="HasErrorOptionDescription">
         <source>Filter by error status (true to show only errors, false to exclude errors)</source>
-        <target state="needs-review-translation">Filtruj według statusu błędu (wartość true, aby pokazać tylko błędy, wartość false, aby je wykluczyć)</target>
+        <target state="translated">Filtruj według statusu błędu (wartość true, aby pokazać tylko błędy, wartość false, aby je wykluczyć)</target>
         <note>Help text for `--has-error` on span and trace commands. Keep `true` and `false` unchanged as option values.</note>
       </trans-unit>
       <trans-unit id="HeaderDuration">
         <source>Duration</source>
-        <target state="needs-review-translation">Czas trwania</target>
+        <target state="translated">Czas trwania</target>
         <note>Noun column header for the trace duration displayed in the `aspire otel traces` table.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">Nazwa</target>
+        <target state="translated">Nazwa</target>
         <note>Noun column header in the trace table, where each cell identifies the resource and span name along with the trace ID.</note>
       </trans-unit>
       <trans-unit id="HeaderSpans">
         <source>Spans</source>
-        <target state="needs-review-translation">Zakresy</target>
+        <target state="translated">Zakresy</target>
         <note>Plural noun column header for the count of spans (timed operations) in each row of the trace table.</note>
       </trans-unit>
       <trans-unit id="HeaderStatus">
         <source>Status</source>
-        <target state="needs-review-translation">Stan</target>
+        <target state="translated">Stan</target>
         <note>Noun column header in the trace table indicating whether any span recorded an error.</note>
       </trans-unit>
       <trans-unit id="HeaderTimestamp">
         <source>Timestamp</source>
-        <target state="needs-review-translation">Znacznik czasu</target>
+        <target state="translated">Znacznik czasu</target>
         <note>Noun column header for the trace start time in the `aspire otel traces` table.</note>
       </trans-unit>
       <trans-unit id="InvalidDashboardUrlDisplayValue">
         <source>not an absolute HTTP(S) URL</source>
-        <target state="needs-review-translation">nie jest bezwzględnym adresem URL HTTP(S)</target>
+        <target state="translated">nie jest bezwzględnym adresem URL HTTP(S)</target>
         <note>Short fallback phrase substituted for invalid Dashboard URL input when the original value cannot safely be displayed. It appears in quotes within the error; keep the protocol names HTTP and HTTPS recognizable.</note>
       </trans-unit>
       <trans-unit id="InvalidSeverity">
@@ -184,17 +184,17 @@
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of items to return</source>
-        <target state="needs-review-translation">Maksymalna liczba elementów do zwrócenia</target>
+        <target state="translated">Maksymalna liczba elementów do zwrócenia</target>
         <note>Help text for `--limit` in `aspire otel` subcommands. The items counted are logs, spans, or traces depending on the command.</note>
       </trans-unit>
       <trans-unit id="LogsDescription">
         <source>View structured logs from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">Wyświetl dzienniki ze strukturą z interfejsu API telemetrii pulpitu nawigacyjnego</target>
+        <target state="translated">Wyświetl dzienniki ze strukturą z interfejsu API telemetrii pulpitu nawigacyjnego</target>
         <note>Description of `aspire otel logs` in CLI help. These are structured telemetry logs, not process standard output.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>Filter by resource name</source>
-        <target state="needs-review-translation">Filtruj według nazwy zasobu</target>
+        <target state="translated">Filtruj według nazwy zasobu</target>
         <note>Help text for the optional `resource` positional filter in `aspire otel` subcommands. The name identifies a service or other AppHost resource, for example `api`.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
@@ -204,37 +204,37 @@
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>view telemetry for</source>
-        <target state="needs-review-translation">wyświetl dane telemetryczne dla</target>
+        <target state="translated">wyświetl dane telemetryczne dla</target>
         <note>Verb phrase used in the running AppHost picker for telemetry commands, as in “Select an AppHost to view telemetry for:”. It takes AppHost as its target.</note>
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
         <source>Filter logs by minimum severity ({0})</source>
-        <target state="needs-review-translation">Filtruj dzienniki według minimalnego poziomu ważności ({0})</target>
+        <target state="translated">Filtruj dzienniki według minimalnego poziomu ważności ({0})</target>
         <note>Help text for `--severity` on `aspire otel logs`. {0} is the comma-separated list of accepted names, for example `Trace, Debug, Information, Warning, Error, Critical`; keep those names unchanged.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
         <source>View spans from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">Wyświetl zakresy z interfejsu API telemetrii pulpitu nawigacyjnego</target>
+        <target state="translated">Wyświetl zakresy z interfejsu API telemetrii pulpitu nawigacyjnego</target>
         <note>Description of `aspire otel spans` in CLI help. A span is a single timed operation within a distributed trace.</note>
       </trans-unit>
       <trans-unit id="TraceIdArgumentDescription">
         <source>The trace ID to view. If not specified, lists all traces.</source>
-        <target state="needs-review-translation">Identyfikator śledzenia do wyświetlenia. Jeśli nie zostanie podany, wyświetli listę wszystkich śledzeń.</target>
+        <target state="translated">Identyfikator śledzenia do wyświetlenia. Jeśli nie zostanie podany, wyświetli listę wszystkich śledzeń.</target>
         <note>Help text for a trace ID argument when viewing a single trace; when omitted, the view is a list of traces.</note>
       </trans-unit>
       <trans-unit id="TraceIdOptionDescription">
         <source>Filter by trace ID</source>
-        <target state="needs-review-translation">Filtruj według identyfikatora śledzenia</target>
+        <target state="translated">Filtruj według identyfikatora śledzenia</target>
         <note>Help text for `--trace-id` on telemetry commands. It selects records belonging to the specified distributed trace ID.</note>
       </trans-unit>
       <trans-unit id="TraceNotFound">
         <source>Trace with ID '{0}' was not found.</source>
-        <target state="needs-review-translation">Nie znaleziono śledzenia o identyfikatorze „{0}”.</target>
+        <target state="translated">Nie znaleziono śledzenia o identyfikatorze „{0}”.</target>
         <note>CLI error from `aspire otel traces` when no trace matches the requested ID. {0} is the trace identifier as entered, for example `4bf92f3577b34da6a3ce929d0e0e4736`; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryFirstErrorSpanLabel">
         <source>Failed</source>
-        <target state="new">Failed</target>
+        <target state="translated">Niepowodzenie</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the first span (operation) that failed. Short for "Failed span"; it describes a state, not an action. Keep it short.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryResourcesLabel">
@@ -244,37 +244,37 @@
       </trans-unit>
       <trans-unit id="TraceSummaryRootSpanLabel">
         <source>Root</source>
-        <target state="new">Root</target>
+        <target state="translated">Poziom główny</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the root span (the first, top-level operation) of the trace. Short for "Root span"; keep it short.</note>
       </trans-unit>
       <trans-unit id="TraceSummarySlowestSpanLabel">
         <source>Slowest</source>
-        <target state="new">Slowest</target>
+        <target state="translated">Najwolniejszy</target>
         <note>Label in the 'aspire otel traces --view summary' output, followed by a colon and the span (operation) that took the most time. Short for "Slowest span"; keep it short.</note>
       </trans-unit>
       <trans-unit id="TraceSummarySpanCount">
         <source>{0} spans</source>
-        <target state="new">{0} spans</target>
+        <target state="translated">Zakresy: {0}</target>
         <note>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is not 1. {0} is the number of spans (for example, 4).</note>
       </trans-unit>
       <trans-unit id="TraceSummarySpanCountOne">
         <source>{0} span</source>
-        <target state="new">{0} span</target>
+        <target state="translated">{0} zakres</target>
         <note>Number of spans (operations) in a trace, shown in the 'aspire otel traces --view summary' output when the number is 1. {0} is the number of spans (always 1).</note>
       </trans-unit>
       <trans-unit id="TracesDescription">
         <source>View traces from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">Wyświetl ślady z interfejsu API telemetrii pulpitu nawigacyjnego</target>
+        <target state="translated">Wyświetl ślady z interfejsu API telemetrii pulpitu nawigacyjnego</target>
         <note>Description of `aspire otel traces` in CLI help. A trace groups related spans across services.</note>
       </trans-unit>
       <trans-unit id="TracesViewOptionDescription">
         <source>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</source>
-        <target state="new">Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</target>
+        <target state="translated">Widok śladów (Full lub Summary). Podsumowanie pokazuje jeden wpis dla każdego śladu — zawierający jego główny zakres, najwolniejszy zakres i pierwszy zakres, który zakończył się niepowodzeniem — w formacie tekstowym lub z opcją --format Json.</target>
         <note>Help text for the --view option of the 'aspire otel traces' command. Keep Full, Summary, --format and Json unchanged; they are literal option names and values.</note>
       </trans-unit>
       <trans-unit id="UnexpectedContentType">
         <source>Dashboard API returned unexpected content type '{0}'. Expected JSON response.</source>
-        <target state="needs-review-translation">Interfejs API pulpitu nawigacyjnego zwrócił nieoczekiwany '{0}' typu zawartości. Oczekiwano odpowiedzi JSON.</target>
+        <target state="translated">Interfejs API pulpitu nawigacyjnego zwrócił nieoczekiwany '{0}' typu zawartości. Oczekiwano odpowiedzi JSON.</target>
         <note>Error when a Dashboard telemetry API response does not return JSON. {0} is the HTTP media type from the response, for example `text/html`; keep it unchanged.</note>
       </trans-unit>
     </body>

@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AlreadyUpToDate">
         <source>Configuration is already up to date with its source.</source>
-        <target state="needs-review-translation">Yapılandırma kaynağıyla zaten güncel.</target>
+        <target state="translated">Yapılandırma kaynağıyla zaten güncel.</target>
         <note>Result of aspire update --config-source when applying the saved source does not change the local configuration.</note>
       </trans-unit>
       <trans-unit id="AppliedVersionMissing">
@@ -19,12 +19,12 @@
       </trans-unit>
       <trans-unit id="AuthenticationFailed">
         <source>Git could not authenticate to the configuration source. Configure your Git credential helper or SSH authentication and retry.</source>
-        <target state="needs-review-translation">Git, yapılandırma kaynağında kimlik doğrulaması yapamadı. Git kimlik bilgisi yardımcınızı veya SSH kimlik doğrulamasını yapılandırıp yeniden deneyin.</target>
+        <target state="translated">Git, yapılandırma kaynağında kimlik doğrulaması yapamadı. Git kimlik bilgisi yardımcınızı veya SSH kimlik doğrulamasını yapılandırıp yeniden deneyin.</target>
         <note>Error when Git authentication fails while reading an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="BindingChanged">
         <source>The saved configuration source changed while fetching. No source settings were applied. Retry using the saved source binding.</source>
-        <target state="needs-review-translation">Kaydedilen yapılandırma kaynağı getirilirken değiştirildi. Kaynak ayarları uygulanmadı. Kaydedilen kaynak bağlamayı kullanarak yeniden deneyin.</target>
+        <target state="translated">Kaydedilen yapılandırma kaynağı getirilirken değiştirildi. Kaynak ayarları uygulanmadı. Kaydedilen kaynak bağlamayı kullanarak yeniden deneyin.</target>
         <note>Error when the stored association with a configuration source changes while Aspire is fetching from it; the fetched settings were not written.</note>
       </trans-unit>
       <trans-unit id="Candidate">
@@ -45,17 +45,17 @@ Kaynak kökeni: {3}</target>
       </trans-unit>
       <trans-unit id="CheckFailedWithoutDetails">
         <source>The configuration source update check failed. Continuing with the saved configuration.</source>
-        <target state="needs-review-translation">Yapılandırma kaynağı güncelleştirme denetimi başarısız oldu. Kaydedilen yapılandırma ile devam ediliyor.</target>
+        <target state="translated">Yapılandırma kaynağı güncelleştirme denetimi başarısız oldu. Kaydedilen yapılandırma ile devam ediliyor.</target>
         <note>Warning when the configuration-source update check fails without displaying exception details and Aspire continues with the saved settings.</note>
       </trans-unit>
       <trans-unit id="ConfigLockFailed">
         <source>The settings file could not be locked. No source settings were applied. Retry when other configuration writers have finished.</source>
-        <target state="needs-review-translation">Ayarlar dosyası kilitlenemedi. Hiçbir kaynak ayarı uygulanmadı. Diğer yapılandırma yazma işlemleri tamamlandıktan sonra yeniden deneyin.</target>
+        <target state="translated">Ayarlar dosyası kilitlenemedi. Hiçbir kaynak ayarı uygulanmadı. Diğer yapılandırma yazma işlemleri tamamlandıktan sonra yeniden deneyin.</target>
         <note>Error when Aspire cannot obtain exclusive access to the settings file before applying a configuration source.</note>
       </trans-unit>
       <trans-unit id="ConfigurationFile">
         <source>Configuration file</source>
-        <target state="needs-review-translation">Yapılandırma dosyası</target>
+        <target state="translated">Yapılandırma dosyası</target>
         <note>Label next to the repository-relative configuration file path in the proposed source details.</note>
       </trans-unit>
       <trans-unit id="ConsentRequired">
@@ -65,7 +65,7 @@ Kaynak kökeni: {3}</target>
       </trans-unit>
       <trans-unit id="DefaultBranch">
         <source>default branch</source>
-        <target state="needs-review-translation">varsayılan dal</target>
+        <target state="translated">varsayılan dal</target>
         <note>Fallback value for the Git ref in configuration source details when no branch or commit was specified; a description, not a literal branch name.</note>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
@@ -75,7 +75,7 @@ Kaynak kökeni: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="needs-review-translation">Bu makinede bir yapılandırma kaynağı var.</target>
+        <target state="translated">Bu makinede bir yapılandırma kaynağı var.</target>
         <note>Machine-level configuration-source status in aspire doctor when a source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -91,17 +91,17 @@ Uygulanan sürüm: {3}</target>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="needs-review-translation">AppHost, kaydedilmiş bir yapılandırma kaynağını kullanır.</target>
+        <target state="translated">AppHost, kaydedilmiş bir yapılandırma kaynağını kullanır.</target>
         <note>Per-AppHost status in aspire doctor when the project has a saved association with a configuration source.</note>
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="needs-review-translation">Makine yapılandırma kaynağı çözümlenemedi.</target>
+        <target state="translated">Makine yapılandırma kaynağı çözümlenemedi.</target>
         <note>Machine-level check in aspire doctor when a possible configuration source cannot be determined, distinct from knowing there is no source.</note>
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="needs-review-translation">AppHost, yapılandırma kaynaklarını açıkça geri çevirdi.</target>
+        <target state="translated">AppHost, yapılandırma kaynaklarını açıkça geri çevirdi.</target>
         <note>Per-AppHost status in aspire doctor when the project explicitly declined configuration sources, not when it has yet to choose.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
@@ -113,27 +113,27 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="needs-review-translation">AppHost'un yapılandırma kaynağı incelenemedi.</target>
+        <target state="translated">AppHost'un yapılandırma kaynağı incelenemedi.</target>
         <note>Per-AppHost diagnostic in aspire doctor when the project's configuration-source settings cannot be checked.</note>
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="needs-review-translation">Bu makinede kullanılabilir yapılandırma kaynağı yok.</target>
+        <target state="translated">Bu makinede kullanılabilir yapılandırma kaynağı yok.</target>
         <note>Machine-level configuration-source status in aspire doctor when no source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="needs-review-translation">Bir yapılandırma kaynağı kullanılabilir durumda ancak bu AppHost bir yapılandırma kaynağı seçmedi.</target>
+        <target state="translated">Bir yapılandırma kaynağı kullanılabilir durumda ancak bu AppHost bir yapılandırma kaynağı seçmedi.</target>
         <note>Per-AppHost status in aspire doctor when a source is available but the project has not chosen one.</note>
       </trans-unit>
       <trans-unit id="EmployeeOrigin">
         <source>Microsoft employee default</source>
-        <target state="needs-review-translation">Microsoft çalışanları için varsayılan</target>
+        <target state="translated">Microsoft çalışanları için varsayılan</target>
         <note>Value under Source origin when Aspire offered the default configuration source for Microsoft employees rather than an explicitly configured source.</note>
       </trans-unit>
       <trans-unit id="Explanation">
         <source>A configuration source was detected on your machine. It lets an organization share Aspire settings to customize your development experience.</source>
-        <target state="needs-review-translation">Makinenizde bir yapılandırma kaynağı algılandı. Bu kaynak, geliştirme deneyiminizi özelleştirmek için kuruluşların Aspire ayarlarını paylaşmasına olanak tanır.</target>
+        <target state="translated">Makinenizde bir yapılandırma kaynağı algılandı. Bu kaynak, geliştirme deneyiminizi özelleştirmek için kuruluşların Aspire ayarlarını paylaşmasına olanak tanır.</target>
         <note>Introduction shown above details of an available Git configuration source before Aspire asks whether to use its settings.</note>
       </trans-unit>
       <trans-unit id="FeatureDisabled">
@@ -148,7 +148,7 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="GitTimeout">
         <source>The configuration source Git operation timed out. Check repository access and Git credentials, then retry.</source>
-        <target state="needs-review-translation">Yapılandırma kaynağı Git işlemi zaman aşımına uğradı. Depo erişimini ve Git kimlik bilgilerini denetleyip yeniden deneyin.</target>
+        <target state="translated">Yapılandırma kaynağı Git işlemi zaman aşımına uğradı. Depo erişimini ve Git kimlik bilgilerini denetleyip yeniden deneyin.</target>
         <note>Error when a Git operation for an Aspire configuration source exceeds its time limit.</note>
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
@@ -158,7 +158,7 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="InitUseSourcePrompt">
         <source>Initialize Aspire using configuration from this source?</source>
-        <target state="needs-review-translation">Aspire bu kaynaktaki yapılandırma kullanılarak başlatılsın mı?</target>
+        <target state="translated">Aspire bu kaynaktaki yapılandırma kullanılarak başlatılsın mı?</target>
         <note>Yes/no prompt in aspire init asking whether to apply the proposed Git configuration source while initializing Aspire in an existing project.</note>
       </trans-unit>
       <trans-unit id="InvalidBinding">
@@ -168,17 +168,17 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="InvalidCache">
         <source>The configuration source cache is invalid. Restore or remove its cache entry and retry.</source>
-        <target state="needs-review-translation">Yapılandırma kaynak önbelleği geçersiz. Önbellek girdisini geri yükleyin veya kaldırın ve yeniden deneyin.</target>
+        <target state="translated">Yapılandırma kaynak önbelleği geçersiz. Önbellek girdisini geri yükleyin veya kaldırın ve yeniden deneyin.</target>
         <note>Error when Aspire cannot use the saved cache entry for a Git configuration source; the cache is distinct from the AppHost's settings file.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguration">
         <source>The source configuration must be a valid Aspire JSON object.</source>
-        <target state="needs-review-translation">Kaynak yapılandırması geçerli bir Aspire JSON nesnesi olmalıdır.</target>
+        <target state="translated">Kaynak yapılandırması geçerli bir Aspire JSON nesnesi olmalıdır.</target>
         <note>Error when the loaded source file cannot be used as an Aspire configuration JSON object.</note>
       </trans-unit>
       <trans-unit id="InvalidPath">
         <source>The configuration file must be a nonempty repository-relative path using '/' separators, without '.', '..', or empty path segments.</source>
-        <target state="needs-review-translation">Yapılandırma dosyası, '/' ayırıcılarını kullanan ve '.', '..' ya da boş yol kesimleri içermeyen, boş olmayan depoya göreli bir yol olmalıdır.</target>
+        <target state="translated">Yapılandırma dosyası, '/' ayırıcılarını kullanan ve '.', '..' ya da boş yol kesimleri içermeyen, boş olmayan depoya göreli bir yol olmalıdır.</target>
         <note>Validation error for a configuration file path within the source repository. Keep the path syntax literals '/', '.', and '..' unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidReadmeUrl">
@@ -188,17 +188,17 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="InvalidRef">
         <source>The configuration source ref must be a branch name or full commit SHA, not an empty value, tag, revision expression, or command option.</source>
-        <target state="needs-review-translation">Yapılandırma kaynağı başvurusu, boş bir değer, etiket, düzeltme ifadesi veya komut seçeneği değil, dal adı ya da tam işlem SHA'sı olmalıdır.</target>
+        <target state="translated">Yapılandırma kaynağı başvurusu, boş bir değer, etiket, düzeltme ifadesi veya komut seçeneği değil, dal adı ya da tam işlem SHA'sı olmalıdır.</target>
         <note>Validation error for the Git revision of a configuration source; ref means a branch or full commit SHA in this context, not a file path.</note>
       </trans-unit>
       <trans-unit id="InvalidRepository">
         <source>The configuration source must be an absolute local repository path or an HTTPS or SSH Git repository address without passwords, tokens, queries, or fragments.</source>
-        <target state="needs-review-translation">Yapılandırma kaynağı, parola, belirteç, sorgu veya parça içermeyen mutlak bir yerel depo yolu ya da HTTPS veya SSH Git depo adresi olmalıdır.</target>
+        <target state="translated">Yapılandırma kaynağı, parola, belirteç, sorgu veya parça içermeyen mutlak bir yerel depo yolu ya da HTTPS veya SSH Git depo adresi olmalıdır.</target>
         <note>Validation error when the Git repository address for a configuration source is neither an accepted local path nor an accepted remote address.</note>
       </trans-unit>
       <trans-unit id="MissingFile">
         <source>The configuration file is missing or is not a Git blob at the selected Git branch or commit.</source>
-        <target state="needs-review-translation">Yapılandırma dosyası eksik veya seçilen Git dalında ya da işlemede bir Git blobu değil.</target>
+        <target state="translated">Yapılandırma dosyası eksik veya seçilen Git dalında ya da işlemede bir Git blobu değil.</target>
         <note>Error when the selected Git branch or commit does not contain a regular file at the configuration path; blob is the Git object type for file contents.</note>
       </trans-unit>
       <trans-unit id="NestedSource">
@@ -208,12 +208,12 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="NewUseSourcePrompt">
         <source>Create app using configuration from this source?</source>
-        <target state="needs-review-translation">Uygulama bu kaynaktaki yapılandırma kullanılarak oluşturulsun mu?</target>
+        <target state="translated">Uygulama bu kaynaktaki yapılandırma kullanılarak oluşturulsun mu?</target>
         <note>Yes/no prompt in aspire new asking whether to use the proposed Git configuration source when creating an app.</note>
       </trans-unit>
       <trans-unit id="NoBinding">
         <source>No configuration source to update.</source>
-        <target state="needs-review-translation">Güncelleştirilecek yapılandırma kaynağı yok.</target>
+        <target state="translated">Güncelleştirilecek yapılandırma kaynağı yok.</target>
         <note>Information from aspire update --config-source when there is no saved association with a configuration source to refresh.</note>
       </trans-unit>
       <trans-unit id="NoCandidate">
@@ -223,27 +223,27 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="ReadmeLink">
         <source>Read more about this configuration source</source>
-        <target state="needs-review-translation">Bu yapılandırma kaynağı hakkında daha fazla bilgi edinin</target>
+        <target state="translated">Bu yapılandırma kaynağı hakkında daha fazla bilgi edinin</target>
         <note>Clickable text for the configuration source README link shown with source details; translate the link text, not the destination URL supplied by the caller.</note>
       </trans-unit>
       <trans-unit id="RefreshOptionDescription">
         <source>Apply allowed settings from the nearest local saved Git configuration source, replacing local edits to supplied settings, without updating packages or the CLI.</source>
-        <target state="needs-review-translation">Paketleri veya CLI'yı güncelleştirmeden en yakın yerel kaydedilmiş Git yapılandırma kaynağındaki izin verilen ayarları uygulayın. Bu işlem, sağlanan ayarlardaki yerel değişikliklerin üzerine yazar.</target>
+        <target state="translated">Paketleri veya CLI'yı güncelleştirmeden en yakın yerel kaydedilmiş Git yapılandırma kaynağındaki izin verilen ayarları uygulayın. Bu işlem, sağlanan ayarlardaki yerel değişikliklerin üzerine yazar.</target>
         <note>Help for --config-source in aspire update; this mode refreshes settings from the saved Git source without changing package versions or the CLI.</note>
       </trans-unit>
       <trans-unit id="RepositoryUnavailable">
         <source>Git could not read the configuration source repository. Check repository access, network connectivity, and Git authentication, then retry.</source>
-        <target state="needs-review-translation">Git, yapılandırma kaynak deposunu okuyamadı. Depo erişimini, ağ bağlantısını ve Git kimlik doğrulamasını denetleyip yeniden deneyin.</target>
+        <target state="translated">Git, yapılandırma kaynak deposunu okuyamadı. Depo erişimini, ağ bağlantısını ve Git kimlik doğrulamasını denetleyip yeniden deneyin.</target>
         <note>Error when Git cannot access the repository that supplies an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="SourceOrigin">
         <source>Source origin</source>
-        <target state="needs-review-translation">Kaynak kökeni</target>
+        <target state="translated">Kaynak kökeni</target>
         <note>Label in the proposed source details for how Aspire discovered the source, such as an environment variable or an employee default, not the Git remote name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListUseSourcePrompt">
         <source>Include template sources from this configuration source?</source>
-        <target state="needs-review-translation">Bu yapılandırma kaynağındaki şablon kaynakları dahil edilsin mi?</target>
+        <target state="translated">Bu yapılandırma kaynağındaki şablon kaynakları dahil edilsin mi?</target>
         <note>Yes/no prompt in aspire template source list asking whether to include template sources defined in the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="UpdateAvailable">
@@ -253,17 +253,17 @@ Ayarlar dosyası: {1}</target>
       </trans-unit>
       <trans-unit id="UpdateUseSourcePrompt">
         <source>Update app to use configuration from this source?</source>
-        <target state="needs-review-translation">Uygulama bu kaynaktaki yapılandırmayı kullanmak için güncelleştirilsin mi?</target>
+        <target state="translated">Uygulama bu kaynaktaki yapılandırmayı kullanmak için güncelleştirilsin mi?</target>
         <note>Yes/no prompt in aspire update asking whether an AppHost should adopt the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="Updated">
         <source>Configuration updated to the latest version from its source.</source>
-        <target state="needs-review-translation">Yapılandırma kaynağından en son sürüme güncelleştirildi.</target>
+        <target state="translated">Yapılandırma kaynağından en son sürüme güncelleştirildi.</target>
         <note>Success message from aspire update --config-source after applying settings from the saved source and changing the local configuration.</note>
       </trans-unit>
       <trans-unit id="UseSourceOptionDescription">
         <source>Use the proposed Git configuration source. Specify false to decline it.</source>
-        <target state="needs-review-translation">Önerilen Git yapılandırma kaynağını kullanın. Reddetmek için false değerini belirtin.</target>
+        <target state="translated">Önerilen Git yapılandırma kaynağını kullanın. Reddetmek için false değerini belirtin.</target>
         <note>CLI help for --use-config-source in aspire new, init, update, and template source list. Keep the Boolean argument false unchanged.</note>
       </trans-unit>
     </body>
