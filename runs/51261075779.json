@@ -1,0 +1,69 @@
+{
+  "run_id": 51261075779,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51261075779",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-23T06:35:59Z",
+  "verdict": "flaky-test",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23438,
+    "title": "Show CLI notification text verbatim in the VS Code extension",
+    "author": "spboyer",
+    "state": "closed",
+    "head_branch": "spboyer-fix-vscode-notification-shortcodes",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23438",
+    "merged_at": "2026-12-23T05:57:51Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "b61a3f422bffed101678e6125bb115e41baf4fac",
+    "failed_sha": "d743c2e424b940d2a633e7c7667fb1c89044cc81",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "d743c2e424b940d2a633e7c7667fb1c89044cc81",
+        "message": "Show CLI notification text verbatim in the VS Code extension (#23438) ## Description The VS Code extension ran CLI notification text through the emoji shortcode formatter (`formatText`), so data inside a message, such as a path containing a folder named `:rocket:`, was shown as \uD83D\uDE80 and pointed the user at a path that doesn't exist. The CLI sends its emoji separately as a name (for example `police_car_light`) and never embeds shortcodes in the message body, so `displayMessage`, `displayError`, `dis",
+        "html_url": "https://github.com/microsoft/aspire/commit/d743c2e424b940d2a633e7c7667fb1c89044cc81",
+        "pull_request": {
+          "number": 23438,
+          "title": "Show CLI notification text verbatim in the VS Code extension",
+          "url": "https://github.com/microsoft/aspire/pull/23438",
+          "merged_at": "2026-12-23T05:57:51Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "id": 158344161977,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51261075779/job/158344161977",
+      "classification": "flaky-test",
+      "reason": "Single test timeout in DCP health check matching a recorded intermittent macOS mechanism",
+      "failed_steps": [
+        "Run tests (Linux/macOS)"
+      ]
+    }
+  ],
+  "failed_tests": [
+    {
+      "name": "Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits",
+      "job": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (macos-latest)",
+      "error": "Developer Control Plane (DCP) connection using an ephemeral DCP-managed certificate failed: Timed out after 20 seconds while checking Developer Control Plane (DCP) connection health.",
+      "stack_trace": "   at Aspire.Cli.Tests.Utils.DcpConnectionLifetimeTests.TestConnectionAsync_WhenProbeCompletes_StopsDcpBeforeCallerExits() in /Users/runner/work/aspire/aspire/tests/Aspire.Cli.Tests/Utils/DcpConnectionLifetimeTests.cs:line 97\n--- End of stack trace from previous location ---",
+      "standard_output": "Temporary workspace created at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/dj35ymkj.g1r\nDisposing temporary workspace at: /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/Aspire.Cli.Tests/Workspace/dj35ymkj.g1r\n",
+      "standard_error": "",
+      "classification": "flaky",
+      "reason": "Timing-based 20s DCP health probe timeout; same diagnostic as the recorded macOS cause",
+      "job_id": 158344161977,
+      "execution_id": "50ab8277-9656-45b7-be5e-263af5f0c7e0",
+      "result_file": "00001.trx",
+      "result_format": "trx"
+    }
+  ],
+  "causes": [
+    "cli-dcpconnectionlifetime-testconnection-probe-timeout-macos"
+  ]
+}
