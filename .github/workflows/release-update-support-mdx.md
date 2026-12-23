@@ -8,7 +8,10 @@ description: |
   the "Out of support versions" table and replace the supported row; backport
   servicing patches on already-out-of-support versions update the matching
   out-of-support row. The "Last updated" date badge at the top of the file is
-  refreshed in all three cases.
+  refreshed in all three cases. When the release is newer than the site's
+  latest release, the same PR also updates the header's Aspire CLI version
+  badge (`latestAspireReleaseVersion` and `latestAspireReleaseDate` in
+  `src/frontend/config/aspire-versions.mjs`).
 
 max-daily-ai-credits: -1
 
@@ -118,8 +121,10 @@ timeout-minutes: 15
 # Update aspire.dev support page for a new Aspire release
 
 Update `src/frontend/src/content/docs/support.mdx` on `microsoft/aspire.dev`
-to reflect the Aspire release that triggered this run, and open a draft
-pull request with the change.
+to reflect the Aspire release that triggered this run, update the header's
+Aspire CLI version badge in `src/frontend/config/aspire-versions.mjs` when the
+release is the newest public release, and open a draft pull request with the
+change.
 
 ## Context
 
@@ -176,6 +181,13 @@ policy for determinism. Note: the day of the month must not be zero-padded
 (use `April 9, 2026`, not `April 09, 2026`); month name is the full English
 name.
 
+Separately, convert `release.published_at` into the **Pacific Time**
+(`America/Los_Angeles`, observing daylight saving time) calendar date in
+`YYYY-MM-DD` format (for example, `2026-12-15` for
+`2026-12-16T07:04:20Z`). This is the CLI badge date. aspire.dev records
+`latestAspireReleaseDate` as the Pacific Time date of the release
+announcement, which can be one day earlier than the UTC date.
+
 ## Step 2: Read and structurally validate `support.mdx`
 
 In the current `microsoft/aspire.dev` workspace, open
@@ -190,10 +202,19 @@ In the current `microsoft/aspire.dev` workspace, open
 3. There is a `### Out of support versions` section heading followed by exactly
    one markdown table with the same five-column header.
 
+Also open `src/frontend/config/aspire-versions.mjs` and confirm it contains
+exactly one line matching each of:
+
+- `export const latestAspireReleaseVersion = '<MAJOR>.<MINOR>.<PATCH>';`
+- `export const latestAspireReleaseDate = '<YYYY-MM-DD>';`
+
+These two constants drive the `v<version>` Aspire CLI install badge in the
+site header and the release date shown in the Install CLI dialog.
+
 If any of these structural assumptions fail, **fail closed**: write a clear
 diagnostic to the run summary explaining what was found and what was expected,
-and stop. Do not attempt to repair the file or guess; a human reviewer should
-look.
+and stop. Do not attempt to repair either file or guess; a human reviewer
+should look.
 
 ## Step 3: Classify the release
 
@@ -211,6 +232,12 @@ For the **backport servicing patch** path, locate the matching `Aspire X.Y`
 row in the Out of support versions table. If no matching row exists, **fail
 closed** with a diagnostic.
 
+Independently, decide whether the CLI badge must change: compare the new
+release's `MAJOR.MINOR.PATCH` numerically (by `(MAJOR, MINOR, PATCH)` tuple)
+against the current `latestAspireReleaseVersion`. The badge is updated only
+when the new release is **strictly greater**. Backport servicing patches and
+re-runs for older releases never move the badge backwards.
+
 ## Step 4: Reconcile against any open automation PR (stale-state guard)
 
 Before applying any edit, search `microsoft/aspire.dev` for **open** pull
@@ -219,9 +246,10 @@ requests whose title starts with `[support] ` and which modify
 
 - If **zero** such PRs are open, proceed to Step 5.
 - If **exactly one** such PR is open:
-  - Fetch its head ref's version of `support.mdx`. If that file already
-    reflects the target release state (badge date and table rows match what
-    you would produce in Step 5), this run is a duplicate. **No-op**: write
+  - Fetch its head ref's version of `support.mdx` and
+    `src/frontend/config/aspire-versions.mjs`. If those files already reflect
+    the target release state (badge date, table rows, and CLI badge constants
+    match what you would produce in Step 5), this run is a duplicate. **No-op**: write
     "support.mdx already reflects Aspire `<version>` on the open PR
     `<url>`" to the run summary and stop without emitting a safe output.
   - Otherwise the existing PR represents a different (likely earlier) release
@@ -246,6 +274,8 @@ imports, and frontmatter.
 
 Preserve the existing column padding (number of spaces) in every table row
 you touch so the diff stays minimal and the table stays visually aligned.
+
+Then apply 5d if Step 3 decided the CLI badge must change.
 
 ### 5a. Patch-on-supported path
 
@@ -278,9 +308,24 @@ of the matching `Aspire X.Y` row in the Out of support versions table. Set
 `Latest patch version` to the new full version and `Patch release date` to
 the formatted release date. Leave its `End of support` cell unchanged.
 
+### 5d. CLI version badge
+
+In `src/frontend/config/aspire-versions.mjs`, rewrite **only** the values of
+these two lines:
+
+- `latestAspireReleaseVersion`: the new full version without the leading `v`
+  (for example `'17.0.2'`).
+- `latestAspireReleaseDate`: the Pacific Time `YYYY-MM-DD` date from Step 1.
+
+Keep the existing quote style and trailing semicolons. Do **not** change any
+other line in that file, including `currentAspireMajorMinorVersion`,
+`currentAspireVersion`, and `currentAspirePreviewVersion`; those track the
+site's pinned packages and documentation placeholders and are updated by the
+what's-new release process.
+
 ## Step 6: Idempotency check
 
-After applying the edit, diff the workspace against the base branch (`main`).
+After applying the edits, diff the workspace against the base branch (`main`).
 
 - If there are **no** changes, write
   "support.mdx already reflects Aspire `<version>`; no PR" to the run summary
@@ -303,11 +348,16 @@ Emit a `create_pull_request` safe output with:
     `Backport servicing patch (Aspire X.Y is already out of support)`.
   - The note: `Dates resolved from the GitHub release `published_at`
     timestamp interpreted in **UTC**.`
-  - A bullet listing the modified file (`src/frontend/src/content/docs/support.mdx`).
+  - When the CLI badge changed, the note: `The header CLI badge date uses the
+    **Pacific Time** calendar date.`
+  - A bullet per modified file (`src/frontend/src/content/docs/support.mdx`,
+    and `src/frontend/config/aspire-versions.mjs` when the CLI badge changed).
   - A reviewer checklist:
     - Confirm the badge date matches the release date.
     - Confirm the table rows reflect the intended classification.
     - Confirm column alignment is preserved.
+    - When `aspire-versions.mjs` changed, confirm the header CLI badge shows
+      the new version.
 
 The `safe-outputs.create-pull-request` configuration sets `draft: true`,
 `reviewers: IEvangelist`, the `[support] ` title prefix, the `docs-from-code`
