@@ -62,8 +62,11 @@ PACKAGE_FILE="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").read
 )
 
 echo "=== Run the installed preview package and verify real Nuxt SSR ==="
+# The fixed CI cutoff can split the web dependency graph. Keep the older cutoff
+# on the web installer only; the integration package and AppHost keep the CI cutoff.
+web_npm_cutoff="$("$(dirname "$0")/select-npm-release-cutoff.sh" "$WORK_ROOT/playground/NuxtApp/web")"
 START_ATTEMPTED=true
-aspire start --apphost "$APPHOST" --isolated --non-interactive --nologo
+ASPIRE_VALIDATION_NUXT_WEB_NPM_BEFORE="$web_npm_cutoff" aspire start --apphost "$APPHOST" --isolated --non-interactive --nologo
 node "$WORK_ROOT/playground/NuxtApp/verify.mjs" apphost "$APPHOST"
 aspire stop --apphost "$APPHOST" --non-interactive --nologo
 START_ATTEMPTED=false
