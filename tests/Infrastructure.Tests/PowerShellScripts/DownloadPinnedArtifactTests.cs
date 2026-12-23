@@ -44,7 +44,7 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
         result.EnsureSuccessful();
         Assert.Equal(3, server.RequestCount);
         Assert.Equal(s_payload, await File.ReadAllBytesAsync(outFile));
-        Assert.Contains("Retrying in", result.Output);
+        Assert.Matches(@"(?i)(connection reset by peer|forcibly closed by the remote host).*Retrying in", result.Output);
     }
 
     [Fact]
@@ -107,6 +107,8 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Equal(1, server.RequestCount);
+        Assert.Contains("exceeds the 120s limit", result.Output);
+        Assert.Contains("Response status code does not indicate success: 429 (Error)", result.Output);
     }
 
     [Fact]
@@ -255,10 +257,9 @@ public sealed class DownloadPinnedArtifactTests : IDisposable
 
                 if (failing)
                 {
-                    // Send only part of the promised body, then abort with a TCP reset.
                     await stream.WriteAsync(s_payload.AsMemory(0, 5_000), _cts.Token);
-                    await stream.FlushAsync(_cts.Token);
-                    client.LingerState = new LingerOption(enable: true, seconds: 0);
+                    // Abort the socket before TcpClient disposal can gracefully shut down its stream.
+                    client.Client.Close(0);
                     return;
                 }
 
