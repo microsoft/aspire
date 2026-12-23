@@ -82,7 +82,7 @@ internal sealed partial class PsCommand : BaseCommand
     private readonly TrayProtocolOutput _protocolOutput;
     private static readonly Option<PsOutput> s_outputOption = new("--output")
     {
-        Description = PsCommandStrings.OutputOptionDescription,
+        Description = string.Format(CultureInfo.CurrentCulture, PsCommandStrings.OutputOptionDescription, "default", "snapshot", "--follow --format json"),
         DefaultValueFactory = _ => PsOutput.Default
     };
     private static readonly Option<OutputFormat> s_formatOption = new("--format")
@@ -92,7 +92,7 @@ internal sealed partial class PsCommand : BaseCommand
 
     private static readonly Option<bool> s_followOption = new("--follow", "-f")
     {
-        Description = PsCommandStrings.FollowOptionDescription
+        Description = string.Format(CultureInfo.CurrentCulture, PsCommandStrings.FollowOptionDescription, "--output snapshot")
     };
 
     public PsCommand(
@@ -125,7 +125,7 @@ internal sealed partial class PsCommand : BaseCommand
                     !token.Value.Equals(nameof(PsOutput.Default), StringComparison.OrdinalIgnoreCase)
                     && !token.Value.Equals(nameof(PsOutput.Snapshot), StringComparison.OrdinalIgnoreCase)))
             {
-                result.AddError(PsCommandStrings.InvalidOutputMode);
+                result.AddError(string.Format(CultureInfo.CurrentCulture, PsCommandStrings.InvalidOutputMode, "--output", "default", "snapshot"));
             }
         });
     }
@@ -148,7 +148,7 @@ internal sealed partial class PsCommand : BaseCommand
         {
             if (!parseResult.GetValue(s_followOption) || format != OutputFormat.Json)
             {
-                return CommandResult.Failure(CliExitCodes.InvalidCommand, PsCommandStrings.SnapshotRequiresFollowJson);
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, PsCommandStrings.SnapshotRequiresFollowJson, "--output snapshot", "--follow --format json"));
             }
 
             var stream = new TrayWatchStream(_backchannelMonitor, _processIdentityProvider, _timeProvider, _logger);
@@ -231,7 +231,7 @@ internal sealed partial class PsCommand : BaseCommand
     {
         if (format != OutputFormat.Json)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, PsCommandStrings.FollowRequiresJson);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, PsCommandStrings.FollowRequiresJson, "--follow", "--format json"));
         }
         // BaseCommand arms the launcher watchdog for --follow, so cancellationToken is cancelled when the
         // host that spawned this stream disappears. The linked source adds the command's own way to stop:

@@ -31,14 +31,13 @@
                                  ImmediateDelay="@FluentUIExtensions.InputDelay"
                                  Name="resource-pane-search"
                                  AutoComplete="off"
-                                 @ref="_resourcePaneSearch"
                                  @bind-Value="_filter.TextFilter">
                     <StartTemplate>
                         <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                     </StartTemplate>
                 </FluentTextInput>
 
-                @if (DashboardClient.IsEnabled && !showCollapsedPane)
+                @if (DashboardClient.IsEnabled)
                 {
                     var filterTitle = ControlsStringsLoc[nameof(ControlsStrings.ChartContainerFiltersHeader)];
                     <ResourcePaneFilter ButtonId="@FilterButtonId"
@@ -49,7 +48,12 @@
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
-                                        OnChanged="@(() => Task.CompletedTask)" />
+                                        OnChanged="@(() => Task.CompletedTask)"
+                                        ResetOnly="@showCollapsedPane"
+                                        OnReset="@OnPaneFiltersReset" />
+                }
+                @if (DashboardClient.IsEnabled && !showCollapsedPane)
+                {
                     <AspireMenuButton MenuButtonId="@GroupingButtonId"
                                       ButtonClass="resource-pane-button"
                                       ButtonAppearance="@(_grouping == ResourcePaneGrouping.None ? ButtonAppearance.Default : ButtonAppearance.Primary)"
@@ -101,6 +105,7 @@
 
                     @* "All resources" is the first row of the list rather than a button, so clearing the selection reads as
                        choosing an item like any other. *@
+                    <div class="resource-overview-shortcut" hidden></div>
                     <div class="resource-row resource-row-all @(isAllSelected ? "selected" : string.Empty)">
                         <a class="resource-row-link"
                            href="@GetSelectionUrl([])"
@@ -155,14 +160,12 @@
                      aria-orientation="vertical"
                      aria-label="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResize)]"
                      aria-valuemin="@MinimumPaneWidthPx"
-                     aria-valuemax="@MaximumPaneWidthPx"
-                     aria-valuenow="@(_paneWidth ?? DefaultPaneWidthPx)"></div>
+                     aria-valuemax="@MaximumPaneWidthPx"></div>
             }
         </aside>;
 
     <div class="resources-layout @(showCollapsedPane ? "pane-collapsed" : string.Empty) @(_isPaneFullCanvas ? "pane-full-canvas" : string.Empty) @(_animatePaneTransition ? "pane-motion-enabled" : string.Empty) @(_isPaneSelectionReveal ? "pane-selection-reveal" : string.Empty) @(!isDesktop && _isDrawerOpen ? "drawer-open" : string.Empty)"
          data-pane-location="@_lastLocation"
-         data-pane-interactions-ready="@(_isOrderingRegistered ? "true" : "false")"
          data-home-pending="@(_homeNavigation is not null ? "true" : null)"
          data-list-home="@(IsResourceListShownAsHome ? "true" : null)"
          data-escape-home="@(CanEscapeGoHome ? "true" : null)"
@@ -288,41 +291,35 @@
         var canReorder = !isSection && CanReorderGroups;
 
         <div class="resource-tag-header @(isSelected ? "selected" : null) @(isSection ? "resource-pane-section-header" : null)">
-            <a class="resource-tag-link"
-               href="@GetSelectionUrl(resourceNames)"
-               aria-current="@(isSelected ? "true" : null)"
-               aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
-               draggable="@(canReorder ? "true" : null)"
-               data-resource-group-drag-handle="@canReorder"
-               aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
-               @onclick="@(e => OnResourceGroupClick(e, resourceNames))"
-               @onclick:preventDefault="true">
+            @* The whole header expands and collapses its group. The menu button can't be nested in another button, so
+               it's a sibling that CSS places over this one, beside the chevron. *@
+            <button type="button"
+                    class="aspire-section-toggle resource-tag-toggle"
+                    aria-current="@(isSelected ? "true" : null)"
+                    aria-expanded="@(isCollapsed ? "false" : "true")"
+                    aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupLabel)], groupName, countText)"
+                    draggable="@(canReorder ? "true" : null)"
+                    data-resource-group-drag-handle="@canReorder"
+                    aria-keyshortcuts="@(canReorder ? "Alt+ArrowUp Alt+ArrowDown" : null)"
+                    @onclick="@(e => OnResourceGroupHeaderClickAsync(e, groupKey, resourceNames))">
                 @icon
                 <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
-            </a>
-            @if (groupKey != TelemetrySectionKey)
-            {
-                <div class="resource-tag-actions">
-                    <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
-                                      ButtonClass="resource-tag-header-button resource-tag-action"
-                                      Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
-                                      ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
-                                      RefreshItemsWhileOpen="false"
-                                      Title="@(actionTag is not null
-                                          ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
-                                          : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
-                </div>
-            }
-            <FluentButton Appearance="ButtonAppearance.Transparent"
-                          Class="@($"resource-tag-header-button resource-row-toggle {(isCollapsed ? "collapsed" : null)}")"
-                          IconOnly="true"
-                          role="button"
-                          aria-expanded="@((!isCollapsed).ToString().ToLowerInvariant())"
-                          aria-label="@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneTagGroupToggle)], groupName)"
-                          OnClick="@(() => ToggleCollapsedGroupAsync(groupKey))">
-                <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
-            </FluentButton>
+                <span class="aspire-section-rule" aria-hidden="true"></span>
+                <span class="resource-tag-chevron" aria-hidden="true">
+                    <FluentIcon Value="@(new Icons.Regular.Size12.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" />
+                </span>
+            </button>
+            <div class="resource-tag-actions">
+                <AspireMenuButton ButtonAppearance="ButtonAppearance.Transparent"
+                                  ButtonClass="resource-tag-header-button resource-tag-action"
+                                  Icon="@(new Icons.Regular.Size16.MoreHorizontal())"
+                                  ItemsProvider="@(() => GetPaneGroupMenuItems(groupKey, groupName, isTag: actionTag is not null))"
+                                  RefreshItemsWhileOpen="false"
+                                  Title="@(actionTag is not null
+                                      ? ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesGraphTagActionsButton), actionTag]
+                                      : Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResourceActions), groupName])" />
+            </div>
         </div>
     };
 
@@ -351,19 +348,19 @@
         <FluentIcon Value="@icon" Width="16px" Color="Color.Custom" CustomColor="@color" />
     };
 
-    private RenderFragment RenderFlatResourceRows(IEnumerable<ResourceViewModel> resources) => __builder =>
+    private RenderFragment RenderFlatResourceRows(IEnumerable<ResourceViewModel> resources, string sectionKey) => __builder =>
     {
         foreach (var resource in resources)
         {
-            RenderResourceRow(__builder, resource, row: null);
+            RenderResourceRow(__builder, resource, sectionKey, row: null);
         }
     };
 
-    private RenderFragment RenderTreeResourceRows(IReadOnlyList<ResourceGridViewModel> rows, Dictionary<string, IReadOnlyList<bool>> treeGuides) => __builder =>
+    private RenderFragment RenderTreeResourceRows(IReadOnlyList<ResourceGridViewModel> rows, Dictionary<string, IReadOnlyList<bool>> treeGuides, string sectionKey) => __builder =>
     {
         foreach (var row in rows)
         {
-            RenderResourceRow(__builder, row.Resource, row, treeGuides[row.Resource.Name]);
+            RenderResourceRow(__builder, row.Resource, sectionKey, row, treeGuides[row.Resource.Name]);
         }
     };
 
@@ -720,7 +717,9 @@
                     @Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderNotFound)]
                     @if (GetReplacementReplicas(SelectedResourceName) is { Count: > 0 } replicas)
                     {
-                        <a href="@GetTabUrl(CurrentTab, replicas.Select(replica => replica.Name).ToList())">@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)</a>
+                        @* Select the replacements as a row click would, so a tab that can't show several resources, like
+                           the terminal, moves to one that can. *@
+                        <a href="@GetSelectionUrl(replicas.Select(replica => replica.Name).ToList())">@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)</a>
                     }
                 </div>
             </div>
@@ -799,22 +798,24 @@
     // columns. Each has its own renderer and its own root class (resource-row-sidebar, resource-row-table), and the
     // stylesheet keys each view's rules to that class. The pieces both share (tree guides and expand toggle, icon, error
     // badge, actions) are rendered by the methods below, so they look and behave the same in both.
-    private void RenderResourceRow(RenderTreeBuilder __builder, ResourceViewModel resource, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides = null)
+    private void RenderResourceRow(RenderTreeBuilder __builder, ResourceViewModel resource, string sectionKey, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides = null)
     {
         if (_isPaneFullCanvas)
         {
-            RenderTableRow(__builder, new ResourceRowContext(this, resource, row, treeGuides));
+            RenderTableRow(__builder, new ResourceRowContext(this, resource, sectionKey, row, treeGuides));
         }
         else
         {
-            RenderSidebarRow(__builder, new ResourceRowContext(this, resource, row, treeGuides));
+            RenderSidebarRow(__builder, new ResourceRowContext(this, resource, sectionKey, row, treeGuides));
         }
     }
 
     // What both row renderers compute about a resource.
-    private sealed class ResourceRowContext(ResourcesLayout layout, ResourceViewModel resource, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides)
+    private sealed class ResourceRowContext(ResourcesLayout layout, ResourceViewModel resource, string sectionKey, ResourceGridViewModel? row, IReadOnlyList<bool>? treeGuides)
     {
         public ResourceViewModel Resource { get; } = resource;
+        // The section of the list that the row is in. A resource with several tags has a row in each of their groups.
+        public string SectionKey { get; } = sectionKey;
         public ResourceGridViewModel? Row { get; } = row;
         public IReadOnlyList<bool>? TreeGuides { get; } = treeGuides;
         public string Name { get; } = layout.GetResourceName(resource);
@@ -845,7 +846,7 @@
              @key="@($"sidebar:{resource.Name}")">
             @{ RenderRowLead(__builder, item); }
             <a @attributes="@GetRowLinkAttributes(item)"
-               @onclick="@GetRowHandlers(resource).Click"
+               @onclick="@GetRowHandlers(resource).Click(item.SectionKey)"
                @onclick:preventDefault="true">
                 @{ RenderRowIcon(__builder, item); }
                 @if (IsCompact)
@@ -914,7 +915,7 @@
              @key="@($"table:{resource.Name}")">
             @{ RenderRowLead(__builder, item); }
             <a @attributes="@GetRowLinkAttributes(item)"
-               @onclick="@GetRowHandlers(resource).Click"
+               @onclick="@GetRowHandlers(resource).Click(item.SectionKey)"
                @onclick:preventDefault="true">
                 @{ RenderRowIcon(__builder, item); }
                 @if (IsCompact)

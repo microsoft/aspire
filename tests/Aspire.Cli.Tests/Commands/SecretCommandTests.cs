@@ -13,6 +13,7 @@ using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Shared.UserSecrets;
+using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -448,13 +449,14 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(new[] { "positional-secret", "--envvar", "API_KEY" }, nameof(SecretCommandStrings.ConflictingValueSources))]
-    [InlineData(new[] { "", "--envvar", "API_KEY" }, nameof(SecretCommandStrings.ConflictingValueSources))]
-    [InlineData(new[] { "--non-interactive" }, nameof(SecretCommandStrings.ValueSourceRequired))]
-    [InlineData(new[] { "--envvar", "" }, nameof(SecretCommandStrings.EnvvarSourceNameRequired))]
-    [InlineData(new[] { "--envvar", " \t " }, nameof(SecretCommandStrings.EnvvarSourceNameRequired))]
+    [UseCulture("en-US")]
+    [InlineData(new[] { "positional-secret", "--envvar", "API_KEY" }, "Specify either a positional secret value or --envvar, not both.")]
+    [InlineData(new[] { "", "--envvar", "API_KEY" }, "Specify either a positional secret value or --envvar, not both.")]
+    [InlineData(new[] { "--non-interactive" }, "Specify a positional secret value or --envvar <variable-name>.")]
+    [InlineData(new[] { "--envvar", "" }, "--envvar requires a nonempty environment variable name.")]
+    [InlineData(new[] { "--envvar", " \t " }, "--envvar requires a nonempty environment variable name.")]
     [InlineData(new[] { "--envvar" }, null)]
-    public async Task SecretSetCommand_InvalidSources_AreRejectedBeforeExecution(string[] sourceArguments, string? resourceName)
+    public async Task SecretSetCommand_InvalidSources_AreRejectedBeforeExecution(string[] sourceArguments, string? expectedError)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var outputWriter = new TestOutputTextWriter(outputHelper);
@@ -474,9 +476,9 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
 
             var result = command.Parse(["secret", "set", "Parameters:api_key", .. sourceArguments]);
             var error = Assert.Single(result.Errors);
-            if (resourceName is not null)
+            if (expectedError is not null)
             {
-                Assert.Equal(SecretCommandStrings.ResourceManager.GetString(resourceName), error.Message);
+                Assert.Equal(expectedError, error.Message);
             }
             var exitCode = await result.InvokeAsync(new InvocationConfiguration { Output = outputWriter, Error = outputWriter }).DefaultTimeout();
 

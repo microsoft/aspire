@@ -56,7 +56,7 @@ internal sealed class ApiGetCommand : BaseCommand
 
         if (item is null)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, ApiCommandStrings.ApiNotFound, id));
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, ApiCommandStrings.ApiNotFound, id, "aspire docs api search", "aspire docs api list <scope>"));
         }
 
         if (format is OutputFormat.Json)

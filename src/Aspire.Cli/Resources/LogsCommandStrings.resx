@@ -119,24 +119,31 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Display logs from resources in a running AppHost</value>
+    <comment>Command summary in Aspire CLI help for aspire logs; these are application resource logs, not the CLI's own diagnostic log.</comment>
   </data>
   <data name="ResourceArgumentDescription" xml:space="preserve">
     <value>The name of the resource to get logs for. If not specified, logs from all resources are shown.</value>
+    <comment>Help for the optional resource argument of aspire logs; this is the name assigned to a service or other resource in the AppHost, not a file path.</comment>
   </data>
   <data name="FollowOptionDescription" xml:space="preserve">
     <value>Stream logs in real-time as they are written</value>
+    <comment>Help for aspire logs --follow. This option keeps the command open to display newly written lines instead of returning a snapshot.</comment>
   </data>
   <data name="JsonOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
+    <comment>Help for aspire logs --format. Table and Json are accepted format values; keep both unchanged.</comment>
   </data>
   <data name="ResourceRequiredWithoutFollow" xml:space="preserve">
     <value>A resource name is required when not using --follow. Use --follow to stream logs from all resources.</value>
+    <comment>Former aspire logs validation error when no resource name was given for a one-time read. Keep --follow unchanged as a CLI option.</comment>
   </data>
   <data name="NoResourcesFound" xml:space="preserve">
     <value>No resources found.</value>
+    <comment>Informational CLI message when the selected running AppHost has no resources eligible for log output; this is distinct from a resource having no log lines.</comment>
   </data>
   <data name="TailOptionDescription" xml:space="preserve">
     <value>Number of lines to show from the end of logs (default: all)</value>
+    <comment>Help for aspire logs --tail. The end means the newest log lines; all means no line limit when the option is omitted.</comment>
   </data>
   <data name="HeadAndTailCannotBeCombined" xml:space="preserve">
     <value>The --head and --tail options can't be combined.</value>
@@ -156,29 +163,38 @@
   </data>
   <data name="TailRequiresResource" xml:space="preserve">
     <value>The --tail option requires a resource name to be specified.</value>
+    <comment>Former aspire logs validation error when --tail was specified without naming a resource. Keep --tail unchanged as a CLI option.</comment>
   </data>
   <data name="TailMustBePositive" xml:space="preserve">
     <value>The --tail value must be a positive number.</value>
+    <comment>Validation error from aspire logs when --tail was set to zero or a negative number. Keep --tail unchanged as a CLI option.</comment>
   </data>
   <data name="ResourceNotFound" xml:space="preserve">
     <value>Resource '{0}' was not found.</value>
+    <comment>Error from aspire logs when the named resource could not be found in the chosen AppHost. {0} is the resource name from the command line (for example, api); keep it unchanged.</comment>
   </data>
   <data name="TimestampsOptionDescription" xml:space="preserve">
     <value>Show timestamps for each log line</value>
+    <comment>Help for aspire logs --timestamps; this controls whether each log entry displays its recorded time.</comment>
   </data>
   <data name="IncludeHiddenOptionDescription" xml:space="preserve">
     <value>Include hidden resources in the output</value>
+    <comment>Help for aspire logs --include-hidden; hidden refers to AppHost resources omitted from ordinary listings, not to suppressed log lines.</comment>
   </data>
   <data name="SelectAppHostAction" xml:space="preserve">
     <value>stream logs from</value>
+    <comment>Action fragment inserted into the interactive AppHost selection prompt, giving the full English prompt 'Select an AppHost to stream logs from:'. Translate as a continuation of that prompt, not a standalone instruction.</comment>
   </data>
   <data name="GettingLogs" xml:space="preserve">
     <value>Getting logs...</value>
+    <comment>Progress label while aspire logs collects existing lines, both for a one-time read and before following when a tail limit was requested.</comment>
   </data>
   <data name="NoLogsFound" xml:space="preserve">
     <value>No logs found.</value>
+    <comment>Informational message when a one-time human-readable aspire logs request yields no matching log lines.</comment>
   </data>
   <data name="SearchOptionDescription" xml:space="preserve">
     <value>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</value>
+    <comment>Help for aspire logs --search, which filters the text of log lines. Keep the documentation URL https://aka.ms/aspire/cli-search unchanged.</comment>
   </data>
 </root>

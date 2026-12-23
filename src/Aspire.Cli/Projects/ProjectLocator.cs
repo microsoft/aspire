@@ -1535,19 +1535,19 @@ internal static class ProjectLocatorErrorHelper
         return ex.FailureReason switch
         {
             ProjectLocatorFailureReason.MultipleProjectFilesFound when projectOptionSpecifiedAsDirectory
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts),
+                => (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts, "--apphost")),
             ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.NoProjectFileFound or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory when projectOptionSpecifiedAsDirectory
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts),
+                => (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost")),
             ProjectLocatorFailureReason.UnsupportedProjects
                 => (CliExitCodes.SdkNotInstalled, InteractionServiceStrings.NoSupportedAppHostsFound),
             // These reasons previously shared the missing-path diagnostic. Keep command output stable.
             ProjectLocatorFailureReason.ProjectFileDoesntExist or ProjectLocatorFailureReason.NoProjectFileFoundInDirectory
                 or ProjectLocatorFailureReason.ProjectFileNotAppHostProject or ProjectLocatorFailureReason.UnsupportedProjectFile
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist),
+                => (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost")),
             ProjectLocatorFailureReason.MultipleProjectFilesFound
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound),
+                => (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, "--apphost")),
             ProjectLocatorFailureReason.NoProjectFileFound
-                => (CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound),
+                => (CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound, "--apphost")),
             ProjectLocatorFailureReason.AppHostsMayNotBeBuildable
                 => (CliExitCodes.FailedToFindProject, ex.EvaluationDiagnostic is { } diagnostic
                     ? InteractionServiceStrings.UnbuildableAppHostsDetected + Environment.NewLine + diagnostic

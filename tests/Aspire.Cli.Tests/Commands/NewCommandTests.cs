@@ -6,6 +6,7 @@ using System.Xml.Linq;
 using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Agents.ClaudeCode;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Utils;
 using Aspire.Cli.Commands;
 using RootCommand = Aspire.Cli.Commands.RootCommand;
@@ -1478,9 +1479,6 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.NotNull(interactionService);
         Assert.Single(interactionService.DisplayedMessages,
             message => message.Message == $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]");
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
     [Fact]
@@ -1609,38 +1607,6 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWithEmptyTemplateWithoutSourceOverrideDoesNotWarn()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        TestInteractionService? interactionService = null;
-
-        var services = CreateServiceCollection(workspace, options =>
-        {
-            options.InteractionServiceFactory = _ => interactionService = new TestInteractionService();
-        });
-
-        services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
-        {
-            ScaffoldAsyncCallback = (context, _) =>
-            {
-                File.WriteAllText(Path.Combine(context.TargetDirectory.FullName, "apphost.mts"), "// test apphost");
-                return Task.FromResult(true);
-            }
-        });
-
-        using var provider = services.BuildServiceProvider();
-        var command = provider.GetRequiredService<NewCommand>();
-        var result = command.Parse("new aspire-empty --name TestApp --output ./output --language typescript --localhost-tld false --suppress-agent-init");
-
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.NotNull(interactionService);
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
-    }
-
-    [Fact]
     public async Task NewCommandWithExplicitJavaEmptyTemplateCreatesJavaAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -1758,7 +1724,40 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWaitsForBundleExtractionAfterCreatingAppHost()
+    public async Task NewCommandCanRetryAfterBundleExtractionFails()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var output = workspace.CreateDirectory("output");
+        var interaction = new TestInteractionService();
+        var failure = new BundleExtractionException(BundleExtractionPhase.Promote, new UnauthorizedAccessException());
+        var bundleService = new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = _ => Task.FromException(failure)
+        };
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.InteractionServiceFactory = _ => interaction;
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateNonInteractiveHostEnvironment();
+        });
+        const string args = "new aspire-empty --name TestApp --output ./output --localhost-tld false --suppress-agent-init";
+        using (var provider = services.BuildServiceProvider())
+        {
+            var exitCode = await provider.GetRequiredService<RootCommand>().Parse(args).InvokeAsync().DefaultTimeout();
+            Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+            Assert.Equal(failure.Message, Assert.Single(interaction.DisplayedErrors));
+            Assert.Empty(output.EnumerateFileSystemInfos());
+        }
+
+        bundleService.EnsureExtractedAsyncCallback = null;
+        using var retryProvider = services.BuildServiceProvider();
+        var retryExitCode = await retryProvider.GetRequiredService<RootCommand>().Parse(args).InvokeAsync().DefaultTimeout();
+        Assert.Equal(CliExitCodes.Success, retryExitCode);
+        Assert.True(File.Exists(Path.Combine(output.FullName, "apphost.cs")));
+    }
+
+    [Fact]
+    public async Task NewCommandWaitsForBundleExtractionBeforeCreatingAppHost()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var extractionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1790,9 +1789,10 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         allowExtraction.SetResult();
         var exitCode = await invocationTask.DefaultTimeout();
 
-        Assert.True(appHostCreated);
+        Assert.False(appHostCreated);
         Assert.False(commandCompletedBeforeExtraction);
         Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.True(File.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output", "apphost.cs")));
     }
 
     [Theory]
@@ -2329,10 +2329,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         // A local --source directory is enumerated directly rather than searched, so the template
         // package has to exist on disk for version resolution to succeed.
         File.WriteAllText(Path.Combine(sourceOverride, "Aspire.ProjectTemplates.9.2.0.nupkg"), string.Empty);
-        TestInteractionService? interactionService = null;
         var services = CreateServiceCollection(workspace, options =>
         {
-            options.InteractionServiceFactory = _ => interactionService = new TestInteractionService();
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
             {
                 SearchPackagesAsyncCallback = (dir, query, exactMatch, prerelease, take, skip, nugetSource, useCache, runnerOptions, cancellationToken) =>
@@ -2377,10 +2375,6 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(sourceOverride, projectFactory.Project.LastPackageSourceOverride);
         AssertSourceOverrideNuGetConfig(Path.Combine(workspace.WorkspaceRoot.FullName, "output"), sourceOverride);
-        Assert.NotNull(interactionService);
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
     [Fact]
@@ -2435,11 +2429,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWithTypeScriptStarterAndFailedRestoreDoesNotWarnAboutSourceOverride()
+    public async Task NewCommandWithTypeScriptStarterAndSourceOverrideReportsFailedRestore()
     {
-        // The warning is only meaningful when the scaffold succeeded — surfacing it on a failed
-        // restore would just add noise behind a more prominent error. Pin that the starter path
-        // mirrors the empty-template path here.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var sourceOverride = Path.Combine(workspace.WorkspaceRoot.FullName, "source-feed");
         Directory.CreateDirectory(sourceOverride);
@@ -2488,9 +2479,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
         Assert.NotNull(interactionService);
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
+        Assert.Collection(interactionService!.DisplayedErrors,
+            error => Assert.Equal("Automatic 'aspire restore' failed for the new TypeScript starter project. Run 'aspire restore' in the project directory for more details.", error));
     }
 
     [Fact]
@@ -2645,7 +2635,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
         Assert.NotNull(testInteractionService);
         Assert.Contains(testInteractionService.DisplayedErrors,
-            e => string.Equals(e, NewCommandStrings.NonInteractiveTemplateRequired, StringComparison.Ordinal));
+            e => string.Equals(e, string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonInteractiveTemplateRequired, "aspire new <template>"), StringComparison.Ordinal));
         Assert.NotNull(availableTemplatesMessage);
         Assert.Contains(KnownTemplateId.TypeScriptEmptyAppHost, availableTemplatesMessage);
         Assert.Contains(KnownTemplateId.JavaEmptyAppHost, availableTemplatesMessage);
@@ -3691,6 +3681,48 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         var expectedError = string.Format(CultureInfo.CurrentCulture, NewCommandStrings.OutputDirectoryNotEmptyNonInteractive, existingDir.FullName);
         var e = Assert.Single(testInteractionService.DisplayedErrors);
         Assert.Equal(expectedError, e);
+    }
+
+    [Fact]
+    public async Task NewCommandRejectsExplicitOutputBeforeBundleExtraction()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var existingDir = workspace.CreateDirectory("existing-output");
+        File.WriteAllText(Path.Combine(existingDir.FullName, "file.txt"), "content");
+
+        var extractionAttempts = 0;
+        var bundleService = new TestBundleService(isBundle: true)
+        {
+            EnsureExtractedAsyncCallback = _ =>
+            {
+                extractionAttempts++;
+                throw new IOException("Bundle extraction failed.");
+            }
+        };
+
+        TestInteractionService? testInteractionService = null;
+        var services = CreateServiceCollection(workspace, options =>
+        {
+            options.BundleServiceFactory = _ => bundleService;
+            options.InteractionServiceFactory = _ =>
+            {
+                testInteractionService = new TestInteractionService();
+                return testInteractionService;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var command = provider.GetRequiredService<NewCommand>();
+        var result = command.Parse($"new aspire-empty --name TestApp --output {existingDir.FullName} --localhost-tld false --suppress-agent-init");
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToCreateNewProject, exitCode);
+        Assert.Equal(0, extractionAttempts);
+        Assert.NotNull(testInteractionService);
+        var expectedError = string.Format(CultureInfo.CurrentCulture, NewCommandStrings.OutputDirectoryNotEmptyNonInteractive, existingDir.FullName);
+        Assert.Equal(expectedError, Assert.Single(testInteractionService.DisplayedErrors));
     }
 
     [Fact]

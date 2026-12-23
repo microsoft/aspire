@@ -30,6 +30,8 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     private DateTimeOffset? _dataEndTime;
     private long _lastDataFetchTimestamp = -1;
     private long _instrumentUpdateVersion;
+    private long? _pendingSelectionVersion;
+    private OtlpInstrumentKey? _dimensionFiltersKey;
     private int _disposed;
     private Pages.Metrics.MetricViewKind _activeView;
 
@@ -101,8 +103,6 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required TimeProvider TimeProvider { get; init; }
 
     public ImmutableList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
-    public string? PreviousMeterName { get; set; }
-    public string? PreviousInstrumentName { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -156,31 +156,34 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
                 var lastDataFetchTimestamp = Volatile.Read(ref _lastDataFetchTimestamp);
-                if (lastDataFetchTimestamp < 0 || TimeProvider.GetElapsedTime(lastDataFetchTimestamp) >= s_dataFetchInterval)
+                var isFetchDue = lastDataFetchTimestamp < 0 || TimeProvider.GetElapsedTime(lastDataFetchTimestamp) >= s_dataFetchInterval;
+
+                // A tick's fetch would supersede a slow selection fetch and discard its result. Keep redrawing the
+                // current data and fetch again once the selection has loaded.
+                if (isFetchDue && TryBeginFetch(isSelection: false, out var updateVersion, out var baseInstrument))
                 {
                     using var activity = DashboardActivitySource.ActivitySource.StartActivity("Update metric chart data from tick");
 
-                    var result = await GetInstrumentAsync(useIncrementalCache: true, cancellationToken).ConfigureAwait(false);
+                    var result = await GetInstrumentAsync(updateVersion, baseInstrument, cancellationToken).ConfigureAwait(false);
                     if (!TryPublishInstrument(result, out var previousInstrument))
                     {
                         continue;
                     }
 
                     // The tick usually only pushes new data points to the chart, which doesn't need a render.
-                    // It must render when it publishes a different instrument than the markup was built from:
-                    // when the initial fetch from RefreshChartAsync takes longer than a tick (a slow SQLite
-                    // query, for example), the tick stamps a newer version, the initial fetch is discarded as
-                    // stale, and the component renders the "unable to display" branch because _instrument is
-                    // still null. Without this render it stays there, because nothing else renders the component.
+                    // It must render when it publishes a different instrument than the markup was built from, such as
+                    // an instrument that wasn't available when it was selected. Otherwise the component stays on the
+                    // "unable to display" branch, because nothing else renders it.
                     var hasInstrumentIdentityChanged = !IsSameInstrument(previousInstrument, result.Instrument);
-                    var haveDimensionFilterValuesChanged = result.Instrument is not null && HaveDimensionFilterValuesChanged(result.Instrument);
-                    if (hasInstrumentIdentityChanged || haveDimensionFilterValuesChanged)
+                    var shouldUpdateDimensionFilters = result.Instrument is not null &&
+                        (hasInstrumentIdentityChanged || HaveDimensionFilterValuesChanged(result.Instrument));
+                    if (hasInstrumentIdentityChanged || shouldUpdateDimensionFilters)
                     {
                         await InvokeAsync(() =>
                         {
-                            if (haveDimensionFilterValuesChanged)
+                            if (shouldUpdateDimensionFilters)
                             {
-                                UpdateDimensionFilters(hasInstrumentChanged: false);
+                                UpdateDimensionFilters();
                             }
 
                             StateHasChanged();
@@ -207,8 +210,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     public async Task DimensionValuesChangedAsync(DimensionFilterViewModel dimensionViewModel)
     {
-        var result = await GetInstrumentAsync(useIncrementalCache: false, _disposeCts.Token).ConfigureAwait(false);
-        if (!TryPublishInstrument(result))
+        if (!await TryLoadSelectionAsync().ConfigureAwait(false))
         {
             return;
         }
@@ -283,25 +285,8 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     private async Task RefreshChartAsync()
     {
-        // Track the selection change before awaiting. hasInstrumentChanged describes the selected
-        // parameters, not the fetched data, so it must not be lost when a concurrent tick wins the
-        // version race below.
-        var hasInstrumentChanged = PreviousMeterName != MeterName || PreviousInstrumentName != InstrumentName;
-        PreviousMeterName = MeterName;
-        PreviousInstrumentName = InstrumentName;
-
-        var result = await GetInstrumentAsync(useIncrementalCache: false, _disposeCts.Token).ConfigureAwait(false);
-        if (!TryPublishInstrument(result))
+        if (!await TryLoadSelectionAsync().ConfigureAwait(false))
         {
-            // A newer fetch owns _instrument now, but the dimension filters still belong to this
-            // selection. The tick loop only ever calls UpdateDimensionFilters with
-            // hasInstrumentChanged: false, which carries the previous instrument's selections forward by
-            // attribute name, so returning here would leave the new instrument filtered by the old one.
-            if (hasInstrumentChanged)
-            {
-                UpdateDimensionFilters(hasInstrumentChanged: true);
-            }
-
             return;
         }
 
@@ -310,26 +295,59 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             return;
         }
 
-        UpdateDimensionFilters(hasInstrumentChanged);
+        UpdateDimensionFilters();
 
         await UpdateInstrumentDataAsync(_instrument);
     }
 
-    private async Task<(long UpdateVersion, OtlpInstrumentData? Instrument)> GetInstrumentAsync(bool useIncrementalCache, CancellationToken cancellationToken)
+    private async Task<bool> TryLoadSelectionAsync()
     {
-        long updateVersion;
-        OtlpInstrumentData? baseInstrument;
+        TryBeginFetch(isSelection: true, out var updateVersion, out _);
+        try
+        {
+            var result = await GetInstrumentAsync(updateVersion, baseInstrument: null, _disposeCts.Token).ConfigureAwait(false);
+            return TryPublishInstrument(result);
+        }
+        finally
+        {
+            lock (_instrumentUpdateLock)
+            {
+                // A newer selection owns the pending version once it starts, so only clear our own.
+                if (_pendingSelectionVersion == updateVersion)
+                {
+                    _pendingSelectionVersion = null;
+                }
+            }
+        }
+    }
+
+    private bool TryBeginFetch(bool isSelection, out long updateVersion, out OtlpInstrumentData? baseInstrument)
+    {
+        // Check for a pending selection, stamp the version and capture the base instrument under one lock. Otherwise a
+        // tick could claim a newer version than a selection that has just started, discarding the selection's result and
+        // merging the previously selected instrument's series into the newly selected one.
         lock (_instrumentUpdateLock)
         {
-            updateVersion = ++_instrumentUpdateVersion;
-
-            // Capture the base instrument under the same lock that stamps the version. TryPublishInstrument
-            // writes _instrument under this lock, so reading it outside would let an incremental refresh
-            // merge the previously selected instrument's series into the newly selected one: the guard below
-            // only proves no newer call started, not that the base snapshot still matches the selection.
             baseInstrument = _instrument;
-        }
+            if (!isSelection && _pendingSelectionVersion is not null)
+            {
+                updateVersion = 0;
+                return false;
+            }
 
+            updateVersion = ++_instrumentUpdateVersion;
+            if (isSelection)
+            {
+                // Replaces any older pending selection. Its result can't be published, so ticks don't wait for it.
+                _pendingSelectionVersion = updateVersion;
+            }
+
+            return true;
+        }
+    }
+
+    private async Task<(long UpdateVersion, OtlpInstrumentData? Instrument)> GetInstrumentAsync(long updateVersion, OtlpInstrumentData? baseInstrument, CancellationToken cancellationToken)
+    {
         var resourceKey = ResourceKey;
         var meterName = MeterName;
         var instrumentName = InstrumentName;
@@ -370,7 +388,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         // Histogram graphs need one preceding rollup to calculate bucket count changes at the beginning of the chart.
         var historyDuration = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(30).Ticks, dataPointInterval.Ticks));
         var startDate = endDate.Subtract(duration + historyDuration);
-        var cursors = useIncrementalCache && baseInstrument is not null
+        var cursors = baseInstrument is not null
             ? MetricInstrumentDataCache.CreateCursors(baseInstrument, historyDuration, dataPointInterval)
             : [];
 
@@ -514,17 +532,28 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         return filters;
     }
 
-    private bool UpdateDimensionFilters(bool hasInstrumentChanged)
+    private bool UpdateDimensionFilters()
     {
-        var updatedFilters = ImmutableList.Create(CollectionsMarshal.AsSpan(CreateUpdatedFilters(hasInstrumentChanged)));
-        if (HaveSameDimensionFilterContent(DimensionFilters, updatedFilters))
+        // A selection and a tick can update filters on different threads. Hold the publishing lock throughout so the key
+        // and filters describe the same instrument, and an update for a replaced instrument can't overwrite a newer one.
+        lock (_instrumentUpdateLock)
         {
-            return false;
-        }
+            // Compare with the instrument the filters were built from, not the previous selection. A selection can be
+            // replaced before it loads, and the one that loads must still reset the old instrument's filters.
+            var instrumentKey = _instrument?.Summary.GetKey();
+            var hasInstrumentChanged = _dimensionFiltersKey != instrumentKey;
+            _dimensionFiltersKey = instrumentKey;
 
-        // Filters can be accessed from a background task, so replace the immutable collection atomically.
-        DimensionFilters = updatedFilters;
-        return true;
+            var updatedFilters = ImmutableList.Create(CollectionsMarshal.AsSpan(CreateUpdatedFilters(hasInstrumentChanged)));
+            if (HaveSameDimensionFilterContent(DimensionFilters, updatedFilters))
+            {
+                return false;
+            }
+
+            // Filters can be accessed from a background task, so replace the immutable collection atomically.
+            DimensionFilters = updatedFilters;
+            return true;
+        }
     }
 
     private bool HaveDimensionFilterValuesChanged(OtlpInstrumentData instrument)

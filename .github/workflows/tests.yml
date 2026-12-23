@@ -48,6 +48,7 @@ jobs:
       run_winget_installer: ${{ fromJSON(steps.select_tests.outputs.selection).run_winget_installer }}
       run_homebrew_installer: ${{ fromJSON(steps.select_tests.outputs.selection).run_homebrew_installer }}
       run_nix_package: ${{ fromJSON(steps.select_tests.outputs.selection).run_nix_package }}
+      run_xlf_handbacks: ${{ fromJSON(steps.select_tests.outputs.selection).run_xlf_handbacks }}
       run_cli_starter_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_cli_starter_validation }}
       run_native_dashboard_validation: ${{ fromJSON(steps.select_tests.outputs.selection).run_native_dashboard_validation }}
     steps:
@@ -850,7 +851,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node.js environment
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
       - name: Install Corepack
@@ -917,6 +918,92 @@ jobs:
     needs: [setup_for_tests, build_packages, build_cli_archive_linux, build_cli_archive_windows, extension_bootstrap_linux]
     with:
       extensionVersionOverride: ${{ inputs.extensionVersionOverride }}
+
+  # Report-only: OneLoc handback PRs change only XLF files, and a broken translation is fixed by
+  # rewording the English source string, not by blocking the handback. Findings go to warnings and
+  # the job summary. The job is not a `needs` of the results gate, and continue-on-error keeps an
+  # unexpected failure (checkout, SDK) from failing the reusable workflow that ci.yml requires.
+  xlf_handbacks:
+    name: XLF Handback Check
+    needs: [setup_for_tests]
+    if: ${{ github.event_name == 'pull_request' && needs.setup_for_tests.outputs.run_xlf_handbacks == 'true' }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Report broken translations
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set +e -uo pipefail
+          findings="$RUNNER_TEMP/xlf-handback-findings.txt"
+          output="$RUNNER_TEMP/xlf-handback-output.txt"
+          status=0
+          if comparison_base=$(bash eng/github-ci/resolve-comparison-base.sh "$PR_BASE_SHA" "$PR_HEAD_SHA") &&
+             merge_base=$(git merge-base "$comparison_base" "$PR_HEAD_SHA"); then
+            # OneLoc handbacks are supposed to change translations. In any other PR a changed
+            # translation with an unchanged English source is a hand edit that OneLoc will overwrite.
+            options=()
+            if [ "$PR_AUTHOR" != "dotnet-oneloc-localization[bot]" ]; then
+              options+=(--report-hand-edits)
+            fi
+            ./dotnet.sh run eng/scripts/check-xlf-handbacks.cs -- --base "$merge_base" --head "$PR_HEAD_SHA" "${options[@]}" > "$output" 2> "$findings"
+            status=$?
+            cat "$output"
+            # The checker prints "Checked N changed XLF source/target pairs ..." when it finishes.
+            # Without it, exit code 1 came from a `dotnet run` build failure, not from findings.
+            if [ "$status" -eq 1 ] && ! grep -q '^Checked ' "$output"; then
+              status=3
+              cat "$output" >> "$findings"
+            fi
+          else
+            status=2
+            echo "XLF handback check could not run: could not resolve the PR comparison base." > "$findings"
+          fi
+
+          # Escape workflow command data: % CR LF everywhere, plus : and , in properties.
+          # https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts
+          escape_data() { local v=${1//'%'/'%25'}; v=${v//$'\r'/'%0D'}; printf '%s' "${v//$'\n'/'%0A'}"; }
+          escape_property() { local v; v=$(escape_data "$1"); v=${v//':'/'%3A'}; printf '%s' "${v//','/'%2C'}"; }
+
+          # Findings are one line each: <path>.xlf:<trans-unit id> [<language>]: <problem>.
+          # GitHub shows a limited number of annotations per step, so the summary has the full list.
+          while IFS= read -r line; do
+            file="${line%%.xlf:*}.xlf"
+            if [ "$status" -eq 1 ] && [ -f "$file" ]; then
+              echo "::warning file=$(escape_property "$file"),title=XLF handback::$(escape_data "$line")"
+            else
+              echo "::warning title=XLF handback::$(escape_data "$line")"
+            fi
+          done < "$findings"
+
+          {
+            echo "## XLF handback check"
+            echo
+            if [ "$status" -eq 0 ]; then
+              echo "No broken placeholders, markup, commands, flags, or URLs in changed translations."
+            elif [ "$status" -ne 1 ]; then
+              echo "The check couldn't finish, so some changed translations weren't validated. Any findings it did report are listed below. This doesn't block the PR."
+              echo
+              echo '```text'
+              cat "$findings"
+              echo '```'
+            else
+              echo "These translations break their English source or were edited by hand. Don't edit the translation: OneLoc can overwrite it. Pass fixed commands, flags, and URLs as format arguments in the source. If the English doesn't need to change, see \"Translation handback report\" in docs/contributing.md for how to request retranslation. This check doesn't block the PR."
+              echo
+              echo '```text'
+              cat "$findings"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   typescript_sdk_tests:
     name: TypeScript SDK Unit Tests

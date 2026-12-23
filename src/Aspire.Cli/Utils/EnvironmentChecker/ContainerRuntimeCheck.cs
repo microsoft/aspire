@@ -14,6 +14,9 @@ namespace Aspire.Cli.Utils.EnvironmentChecker;
 internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logger, IEnvironment environment) : IEnvironmentCheck
 {
     internal const string CheckName = "container-runtime";
+    private const string DockerInstallUrl = "https://www.docker.com/products/docker-desktop";
+    private const string PodmanInstallUrl = "https://podman.io/getting-started/installation";
+    private const string WslcInstallUrl = "https://aka.ms/aspire/containers";
 
     /// <summary>
     /// Minimum Docker version required for Aspire.
@@ -47,7 +50,7 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
                     Name = KnownContainerRuntimes.Wslc,
                     Status = EnvironmentCheckStatus.Fail,
                     Message = DoctorCommandStrings.ContainerRuntimeWslcUnsupportedHostMessage + DoctorCommandStrings.ContainerRuntimeExplicitSelectionSuffix,
-                    Fix = DoctorCommandStrings.ContainerRuntimeSelectAlternativeFix,
+                    Fix = string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeSelectAlternativeFix, "ASPIRE_CONTAINER_RUNTIME", KnownContainerRuntimes.Docker, KnownContainerRuntimes.Podman),
                     Link = "https://aka.ms/aspire/containers"
                 }];
             }
@@ -96,8 +99,8 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
                 Status = EnvironmentCheckStatus.Fail,
                 Message = DoctorCommandStrings.ContainerRuntimeNotDetectedMessage,
                 Fix = environment.IsWindows()
-                    ? DoctorCommandStrings.ContainerRuntimeInstallWindowsFix
-                    : DoctorCommandStrings.ContainerRuntimeInstallFix,
+                    ? string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallWindowsFix, DockerInstallUrl, PodmanInstallUrl, WslcInstallUrl)
+                    : string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallFix, DockerInstallUrl, PodmanInstallUrl),
                 Link = "https://aka.ms/aspire/containers"
             }];
         }
@@ -272,9 +275,9 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
     {
         return runtimeKey switch
         {
-            KnownContainerRuntimes.Docker => DoctorCommandStrings.ContainerRuntimeInstallDockerFix,
-            KnownContainerRuntimes.Podman => DoctorCommandStrings.ContainerRuntimeInstallPodmanFix,
-            KnownContainerRuntimes.Wslc => DoctorCommandStrings.ContainerRuntimeInstallWslcFix,
+            KnownContainerRuntimes.Docker => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallDockerFix, DockerInstallUrl),
+            KnownContainerRuntimes.Podman => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallPodmanFix, PodmanInstallUrl),
+            KnownContainerRuntimes.Wslc => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallWslcFix, WslcInstallUrl),
             _ => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeInstallGenericFixFormat, runtimeName)
         };
     }
@@ -323,7 +326,7 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
                 runtimeName, MinimumDockerVersion, "https://www.docker.com/products/docker-desktop"),
             KnownContainerRuntimes.Podman => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeFixFormat,
                 runtimeName, MinimumPodmanVersion, "https://podman.io/getting-started/installation"),
-            KnownContainerRuntimes.Wslc => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeWslcFixFormat, MinimumWslcVersion),
+            KnownContainerRuntimes.Wslc => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeWslcFixFormat, MinimumWslcVersion, WslcInstallUrl),
             _ => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeUpgradeGenericFixFormat, runtimeName)
         };
     }
@@ -334,7 +337,7 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
         {
             KnownContainerRuntimes.Docker when isDockerDesktop => DoctorCommandStrings.ContainerRuntimeStartDockerDesktopFix,
             KnownContainerRuntimes.Podman => DoctorCommandStrings.ContainerRuntimeStartPodmanFix,
-            KnownContainerRuntimes.Wslc => DoctorCommandStrings.ContainerRuntimeStartWslcFix,
+            KnownContainerRuntimes.Wslc => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeStartWslcFix, "wslc info --format json"),
             _ => string.Format(CultureInfo.CurrentCulture, DoctorCommandStrings.ContainerRuntimeStartDaemonFixFormat, runtimeName)
         };
     }

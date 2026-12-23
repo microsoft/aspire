@@ -19,6 +19,7 @@ using Aspire.Cli.Utils;
 using Aspire.Cli.Utils.Markdown;
 using Aspire.Dashboard.Utils;
 using Aspire.Hosting;
+using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Semver;
@@ -42,6 +43,10 @@ internal abstract class PipelineCommandBase : BaseCommand
     // A closed backchannel normally means the AppHost process is already exiting. This bounds how long
     // the command waits to observe the exit code before treating the AppHost as still running.
     private static readonly TimeSpan s_connectionLostAppHostExitTimeout = TimeSpan.FromSeconds(5);
+
+    // Pipeline commands have no graceful shutdown budget, so cancelling the launch terminates the AppHost
+    // immediately. This bounds the wait for that termination and the redirected output drain that follows.
+    private static readonly TimeSpan s_launchCleanupTimeout = GetLaunchCleanupTimeout();
 
     private bool _terminalProgressBarStarted;
 
@@ -154,6 +159,10 @@ internal abstract class PipelineCommandBase : BaseCommand
     protected abstract Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken);
     protected abstract string GetProgressMessage(ParseResult parseResult);
 
+    protected virtual string? GetMinimumHostingVersionRequired(ParseResult parseResult) => null;
+
+    protected bool SupportsInteractiveInput => _hostEnvironment.SupportsInteractiveInput;
+
     /// <summary>
     /// Gets the target pipeline step name for this invocation.
     /// In list mode, a null target shows all steps.
@@ -190,7 +199,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             return CommandResult.Failure(CliExitCodes.InvalidCommand, InvalidListStepsFormatMessage);
         }
 
-        if (ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
+        if (!parseResult.GetValue(RootCommand.NonInteractiveOption)
+            && ExtensionHelper.IsExtensionHost(InteractionService, out var extensionInteractionService, out _)
             && string.IsNullOrEmpty(_configuration[KnownConfigNames.ExtensionDebugSessionId])
             && !listSteps)
         {
@@ -198,7 +208,10 @@ internal abstract class PipelineCommandBase : BaseCommand
             // so the user is prompted if needed and we can pass it along.
             if (passedAppHostProjectFile is null)
             {
-                var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, MultipleAppHostProjectsFoundBehavior.Prompt, createSettingsFile: true, cancellationToken);
+                var multipleAppHostBehavior = _hostEnvironment.SupportsInteractiveInput
+                    ? MultipleAppHostProjectsFoundBehavior.Prompt
+                    : MultipleAppHostProjectsFoundBehavior.Throw;
+                var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, multipleAppHostBehavior, createSettingsFile: true, cancellationToken);
                 passedAppHostProjectFile = searchResult.SelectedProjectFile;
 
                 if (passedAppHostProjectFile is null)
@@ -207,7 +220,22 @@ internal abstract class PipelineCommandBase : BaseCommand
                 }
             }
 
-            var commandArgs = GetCommandArgs(parseResult).Concat(parseResult.UnmatchedTokens).ToArray();
+            var forwardedArguments = ParseResultHelper.GetForwardedArguments(
+                parseResult,
+                s_appHostOption.InnerOption,
+                s_appHostOption.LegacyOption,
+                _outputPathOption);
+            var outputPath = parseResult.GetValue(_outputPathOption);
+            if (outputPath is not null)
+            {
+                // The extension may launch from the AppHost directory, so resolve this CLI-owned
+                // relative path against the original CLI working directory before forwarding it.
+                forwardedArguments.InsertCliOption(
+                    "--output-path",
+                    Path.GetFullPath(outputPath, ExecutionContext.WorkingDirectory.FullName));
+            }
+
+            var commandArgs = GetCommandArgs(parseResult).Concat(forwardedArguments.Tokens).ToArray();
 
             extensionInteractionService.DisplayConsolePlainText($"Detected aspire {Name} inside the Aspire extension, starting a debug session in VS Code...");
             await extensionInteractionService.StartDebugSessionAsync(
@@ -237,17 +265,27 @@ internal abstract class PipelineCommandBase : BaseCommand
         Task<int>? pendingRun = null;
         PublishContext? publishContext = null;
 
+        // Set once the command asks the AppHost to stop. From then on a lost stop reply can leave the AppHost
+        // running with no client, so it must be terminated. A connection lost before any stop request leaves
+        // the AppHost running instead: CliOrphanDetector shuts it down gracefully once the CLI exits, which
+        // lets in-progress work such as Azure deployments cancel cleanly rather than being killed.
+        var stopLaunchOnExit = false;
+
         // Machine-readable output must not contain terminal control sequences.
         if (!listSteps || outputFormat is not OutputFormat.Json)
         {
             StartTerminalProgressBar();
         }
 
+        using var launchCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             using var activity = Telemetry.StartDiagnosticActivity(this.Name);
 
-            var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, MultipleAppHostProjectsFoundBehavior.Prompt, createSettingsFile: true, cancellationToken);
+            var multipleAppHostBehavior = _hostEnvironment.SupportsInteractiveInput
+                ? MultipleAppHostProjectsFoundBehavior.Prompt
+                : MultipleAppHostProjectsFoundBehavior.Throw;
+            var searchResult = await _projectLocator.UseOrFindAppHostProjectFileAsync(passedAppHostProjectFile, multipleAppHostBehavior, createSettingsFile: true, cancellationToken);
             var effectiveAppHostFile = searchResult.SelectedProjectFile;
 
             if (effectiveAppHostFile is null)
@@ -258,6 +296,25 @@ internal abstract class PipelineCommandBase : BaseCommand
             }
 
             var project = _projectFactory.GetProject(effectiveAppHostFile);
+            if (GetMinimumHostingVersionRequired(parseResult) is { } minimumHostingVersion)
+            {
+                var hostingVersion = await project.GetAspireHostingVersionAsync(effectiveAppHostFile, cancellationToken);
+                if (!SemVersion.TryParse(hostingVersion, SemVersionStyles.Any, out var parsedHostingVersion) ||
+                    !SemVersion.TryParse(minimumHostingVersion, SemVersionStyles.Any, out var parsedMinimumVersion) ||
+                    parsedHostingVersion.ComparePrecedenceTo(parsedMinimumVersion) < 0)
+                {
+                    var message = string.Format(
+                        CultureInfo.CurrentCulture,
+                        DeployCommandStrings.ClearCacheRequiresNewerAppHost,
+                        hostingVersion ?? StopCommandStrings.UnknownAspireHostingVersion,
+                        minimumHostingVersion);
+                    throw new AppHostIncompatibleException(
+                        message,
+                        requiredCapability: "deployment-state-clear-cache-consent",
+                        aspireHostingVersion: hostingVersion);
+                }
+            }
+
             if (listSteps)
             {
                 var aspireHostingVersion = await project.GetAspireHostingVersionAsync(effectiveAppHostFile, cancellationToken);
@@ -313,7 +370,7 @@ internal abstract class PipelineCommandBase : BaseCommand
                 NoBuild = noBuild
             };
 
-            var runTask = project.PublishAsync(publishContext, cancellationToken);
+            var runTask = project.PublishAsync(publishContext, launchCancellation.Token);
             pendingRun = runTask;
 
             // If we use the --wait-for-debugger option we print out the process ID
@@ -332,7 +389,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             if (listSteps)
             {
                 StopTerminalProgressBar();
-                int inspectionExitCode;
+                var inspectionSucceeded = false;
+                var inspectionExitCode = CliExitCodes.FailedToBuildArtifacts;
 
                 try
                 {
@@ -355,16 +413,22 @@ internal abstract class PipelineCommandBase : BaseCommand
                     {
                         PrintPipelineSteps(response.Steps);
                     }
+
+                    inspectionSucceeded = true;
                 }
                 finally
                 {
                     try
                     {
-                        await backchannel.RequestStopAsync(CancellationToken.None).ConfigureAwait(false);
+                        stopLaunchOnExit = true;
+                        inspectionExitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, CancellationToken.None, cancellationToken).ConfigureAwait(false);
                     }
-                    finally
+                    // When inspection already failed, that failure is the actionable result. A secondary
+                    // shutdown failure (stop RPC fault, lost connection, etc.) is logged instead of
+                    // replacing it. After a successful inspection, shutdown failures still surface.
+                    catch (Exception ex) when (!inspectionSucceeded)
                     {
-                        inspectionExitCode = await pendingRun;
+                        _logger.LogWarning(ex, "AppHost shutdown failed after pipeline step inspection failed.");
                     }
                 }
 
@@ -387,8 +451,8 @@ internal abstract class PipelineCommandBase : BaseCommand
             // Send terminal progress bar stop sequence
             StopTerminalProgressBar();
 
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            var exitCode = await pendingRun;
+            stopLaunchOnExit = true;
+            var exitCode = await backchannel.StopAndWaitForExitAsync(runTask, _timeProvider, cancellationToken, cancellationToken).ConfigureAwait(false);
 
             // If the apphost returned a non-zero exit code, use it directly.
             // This ensures we properly propagate apphost failures (e.g., exceptions, crashes).
@@ -494,11 +558,16 @@ internal abstract class PipelineCommandBase : BaseCommand
 
             int? appHostExitCode;
             var observedExit = ObserveAppHostExitAsync(pendingRun);
+
+            // A lost stop reply has already been given time for the AppHost to exit, so only check whether it has.
+            // Waiting again, or without a timeout under --debug, would keep the CLI waiting on an AppHost that
+            // isn't exiting.
+            var appHostExitTimeout = stopLaunchOnExit ? TimeSpan.Zero : s_connectionLostAppHostExitTimeout;
             try
             {
                 try
                 {
-                    appHostExitCode = await observedExit.WaitAsync(s_connectionLostAppHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                    appHostExitCode = await observedExit.WaitAsync(appHostExitTimeout, _timeProvider, cancellationToken).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
                 {
@@ -521,7 +590,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
                 // Debugging can keep the AppHost alive long after the pipeline was interrupted. Classify
                 // the disconnect first, then keep waiting for the actual process exit without a timeout.
-                if (debugMode && appHostExitCode is null)
+                if (debugMode && !stopLaunchOnExit && appHostExitCode is null)
                 {
                     appHostExitCode = await observedExit.WaitAsync(cancellationToken).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
@@ -557,6 +626,39 @@ internal abstract class PipelineCommandBase : BaseCommand
                 InteractionService.DisplayLines(outputCollector.GetLines());
             }
             return CommandResult.Failure(CliExitCodes.FailedToBuildArtifacts);
+        }
+        finally
+        {
+            // A stop that wasn't confirmed can leave the AppHost running. Terminate it rather than leaving it
+            // running after the CLI exits. On cancellation the launch was already cancelled through the
+            // linked token.
+            if (stopLaunchOnExit && pendingRun is { IsCompleted: false } && !cancellationToken.IsCancellationRequested)
+            {
+                await CancelLaunchAsync(launchCancellation, pendingRun).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static TimeSpan GetLaunchCleanupTimeout()
+    {
+        var defaults = new ChildProcessOptions();
+        return defaults.TerminationTimeout + defaults.OutputDrainIdleTimeout;
+    }
+
+    private async Task CancelLaunchAsync(CancellationTokenSource launchCancellation, Task<int> pendingRun)
+    {
+        try
+        {
+            await launchCancellation.CancelAsync().ConfigureAwait(false);
+            await ObserveAppHostExitAsync(pendingRun).WaitAsync(s_launchCleanupTimeout, _timeProvider, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogWarning("The AppHost did not exit within {Timeout} after its launch was cancelled.", s_launchCleanupTimeout);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to cancel the AppHost launch.");
         }
     }
 
@@ -1349,20 +1451,20 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             InputType.Text => await InteractionService.PromptForStringAsync(
                 promptText,
-                binding: PromptBinding.CreateDefault(input.Value),
+                binding: CreateInputDefaultBinding(input, input.Value),
                 required: input.Required,
                 cancellationToken: cancellationToken),
 
             InputType.SecretText => await InteractionService.PromptForStringAsync(
                 promptText,
-                binding: PromptBinding.CreateDefault(input.Value),
+                binding: CreateInputDefaultBinding(input, input.Value),
                 isSecret: true,
                 required: input.Required,
                 cancellationToken: cancellationToken),
 
             InputType.Choice => await HandleSelectInputAsync(input, promptText, cancellationToken),
 
-            InputType.Boolean => (await InteractionService.PromptConfirmAsync(promptText, binding: PromptBinding.CreateDefault(ParseBooleanValue(input.Value)), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
+            InputType.Boolean => (await InteractionService.PromptConfirmAsync(promptText, binding: CreateInputDefaultBinding(input, ParseBooleanValue(input.Value)), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
 
             InputType.Number => await HandleNumberInputAsync(input, promptText, cancellationToken),
 
@@ -1374,11 +1476,21 @@ internal abstract class PipelineCommandBase : BaseCommand
         return result;
     }
 
+    // When no prompt can be shown (for example playground mode with stdout redirected, or an
+    // extension that hands secret prompts to such a console), prompts answer with the input's
+    // default. If the AppHost rejected the previous answer it sends the input back with validation
+    // errors, and answering with the same value again would loop forever. Keep the value as an
+    // interactive prefill only, so whichever service answers reports the prompt can't be shown.
+    internal static PromptBinding<T> CreateInputDefaultBinding<T>(PublishingPromptInput input, T defaultValue) =>
+        input.ValidationErrors is { Count: > 0 }
+            ? PromptBinding.CreateInteractiveDefault(defaultValue)
+            : PromptBinding.CreateDefault(defaultValue);
+
     private async Task<string?> HandleSelectInputAsync(PublishingPromptInput input, string promptText, CancellationToken cancellationToken)
     {
         if (input.Options is null || input.Options.Count == 0)
         {
-            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
+            return await InteractionService.PromptForStringAsync(promptText, binding: CreateInputDefaultBinding(input, input.Value), required: input.Required, cancellationToken: cancellationToken);
         }
 
         // If AllowCustomChoice is enabled then add an "Other" option to the list.
@@ -1400,7 +1512,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         if (value == CustomChoiceValue)
         {
-            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
+            return await InteractionService.PromptForStringAsync(promptText, binding: CreateInputDefaultBinding(input, input.Value), required: input.Required, cancellationToken: cancellationToken);
         }
 
         AnsiConsole.MarkupLine($"{promptText} {displayText.EscapeMarkup()}");
@@ -1422,7 +1534,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         return await InteractionService.PromptForStringAsync(
             promptText,
-            binding: PromptBinding.CreateDefault(input.Value),
+            binding: CreateInputDefaultBinding(input, input.Value),
             validator: Validator,
             required: input.Required,
             cancellationToken: cancellationToken);
@@ -1512,7 +1624,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         var singleValue = await InteractionService.PromptForFilePathAsync(
             promptText,
-            binding: PromptBinding.CreateDefault(input.Value),
+            binding: CreateInputDefaultBinding(input, input.Value),
             validator: Validator,
             required: input.Required,
             cancellationToken: cancellationToken);

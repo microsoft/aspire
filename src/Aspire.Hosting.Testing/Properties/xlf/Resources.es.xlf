@@ -4,53 +4,53 @@
     <body>
       <trans-unit id="ApplicationNotStartedExceptionMessage">
         <source>The application must be started before resolving endpoints or connection strings.</source>
-        <target state="translated">La aplicación debe iniciarse antes de resolver los puntos de conexión o las cadenas de conexión.</target>
-        <note />
+        <target state="needs-review-translation">La aplicación debe iniciarse antes de resolver los puntos de conexión o las cadenas de conexión.</target>
+        <note>Testing API exception when a test tries to resolve a resource address before starting the distributed application.</note>
       </trans-unit>
       <trans-unit id="DashboardDisabledExceptionMessage">
         <source>The dashboard is not enabled for this application.</source>
-        <target state="translated">El panel no está habilitado para esta aplicación.</target>
-        <note />
+        <target state="needs-review-translation">El panel no está habilitado para esta aplicación.</target>
+        <note>Testing API exception when a test requests the dashboard URL for an application with the dashboard disabled.</note>
       </trans-unit>
       <trans-unit id="DashboardTestingPublishModeExceptionMessage">
         <source>Dashboard testing is not supported in publish mode.</source>
-        <target state="translated">Las pruebas de panel no se admiten en el modo de publicación.</target>
-        <note />
+        <target state="needs-review-translation">Las pruebas de panel no se admiten en el modo de publicación.</target>
+        <note>Testing builder exception when dashboard testing is enabled for an AppHost configured to publish, not run.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlApplicationNotStartedExceptionMessage">
         <source>The application must be started before retrieving the dashboard URL.</source>
-        <target state="translated">La aplicación debe iniciarse antes de recuperar la dirección URL del panel.</target>
-        <note />
+        <target state="needs-review-translation">La aplicación debe iniciarse antes de recuperar la dirección URL del panel.</target>
+        <note>Testing API exception when a test requests the dashboard address before the application starts.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlPublishModeExceptionMessage">
         <source>The dashboard URL is not available in publish mode.</source>
-        <target state="translated">La dirección URL del panel no está disponible en el modo de publicación.</target>
-        <note />
+        <target state="needs-review-translation">La dirección URL del panel no está disponible en el modo de publicación.</target>
+        <note>Testing API exception when a test requests a running dashboard address while the AppHost is publishing rather than running resources.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlUnavailableExceptionMessage">
         <source>The dashboard URL is not available.</source>
-        <target state="translated">La dirección URL del panel no está disponible.</target>
-        <note />
+        <target state="needs-review-translation">La dirección URL del panel no está disponible.</target>
+        <note>Testing API exception when no dashboard address was available to return to a test.</note>
       </trans-unit>
       <trans-unit id="EndpointForResourceNotFoundExceptionMessage">
         <source>Endpoint '{0}' for resource '{1}' not found.</source>
-        <target state="translated">No se encuentra el de punto de conexión '{0}' para el recurso '{1}'.</target>
-        <note />
+        <target state="needs-review-translation">No se encuentra el de punto de conexión '{0}' para el recurso '{1}'.</target>
+        <note>Testing API exception when a named endpoint cannot be resolved. {0} is the endpoint name, such as https; {1} is the resource name, such as frontend.</note>
       </trans-unit>
       <trans-unit id="ResourceDoesNotExposeConnectionStringExceptionMessage">
         <source>Resource '{0}' does not expose a connection string.</source>
-        <target state="translated">El recurso '{0}' no expone una cadena de conexión.</target>
-        <note />
+        <target state="needs-review-translation">El recurso '{0}' no expone una cadena de conexión.</target>
+        <note>Testing API exception when requesting a connection string from a resource that does not supply one. {0} is the resource name, such as frontend.</note>
       </trans-unit>
       <trans-unit id="ResourceHasNoAllocatedEndpointsExceptionMessage">
         <source>Resource '{0}' has no allocated endpoints.</source>
-        <target state="translated">El recurso '{0}' no tiene puntos de conexión asignados.</target>
-        <note />
+        <target state="needs-review-translation">El recurso '{0}' no tiene puntos de conexión asignados.</target>
+        <note>Testing API exception when the requested resource has no network endpoints assigned. {0} is the resource name, such as worker.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFoundExceptionMessage">
         <source>Resource '{0}' not found.</source>
-        <target state="translated">No se encuentra el recurso '{0}'.</target>
-        <note />
+        <target state="needs-review-translation">No se encuentra el recurso '{0}'.</target>
+        <note>Testing API exception when the application model does not contain the requested resource. {0} is the resource name, such as frontend.</note>
       </trans-unit>
     </body>
   </file>

@@ -1,0 +1,202 @@
+﻿{
+  "spec": {
+    "container": {
+      "ports": [
+        {
+          "containerPort": 8080,
+          "name": "http",
+          "serviceRef": "http"
+        }
+      ],
+      "image": {
+        "image": "app:latest",
+        "pullPolicy": "never"
+      },
+      "entrypoint": "/app/server",
+      "command": [
+        "--port",
+        "{{ portForServing \u0022http\u0022 }}"
+      ],
+      "runArgs": [
+        "--env-file",
+        "/config/env"
+      ],
+      "env": [
+        {
+          "name": "VALUE",
+          "value": "application"
+        }
+      ],
+      "volumeMounts": [
+        {
+          "type": "volume",
+          "volumeRef": "data",
+          "target": "/data"
+        }
+      ],
+      "networks": [
+        {
+          "networkRef": "network",
+          "aliases": [
+            "app"
+          ]
+        }
+      ],
+      "createFiles": [
+        {
+          "destination": "/config",
+          "umask": 0,
+          "entries": [
+            {
+              "name": "app.txt",
+              "contents": "configuration"
+            }
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "key": "app",
+          "value": "demo"
+        }
+      ]
+    },
+    "debugAdapter": {
+      "containerDirectory": "/opt/adapter",
+      "executableFiles": [
+        "adapter"
+      ],
+      "defaultOwner": 1000,
+      "defaultGroup": 1000,
+      "umask": 0,
+      "tcp": {
+        "port": 4711
+      },
+      "captureOutput": true,
+      "directory": "/adapters/container",
+      "args": [
+        "{{adapterDirectory}}/adapter",
+        "--port",
+        "{{port}}"
+      ],
+      "mode": "tcp-connect",
+      "env": [
+        {
+          "name": "ADAPTER_ONLY",
+          "value": "adapter"
+        }
+      ],
+      "connectionTimeout": "30s"
+    },
+    "source": {
+      "containerDirectory": "/workspace",
+      "bind": true,
+      "readOnly": true
+    },
+    "rootDirectory": "/src",
+    "start": true
+  },
+  "status": {
+    "physicalContainerRef": "project-container",
+    "containerRuntime": "docker",
+    "debugAdapterPort": 4711,
+    "debugAdapterAddress": "127.0.0.1:50000",
+    "imageRef": "image",
+    "containerID": "container-id",
+    "containerName": "project",
+    "image": "app:latest",
+    "createdAt": "2026-12-22T12:00:00.000000Z",
+    "startedAt": "2026-12-22T12:00:00.123456Z",
+    "portMappings": [
+      {
+        "containerPort": 8080,
+        "protocol": "TCP",
+        "hostIP": "127.0.0.1",
+        "hostPort": 50001
+      }
+    ],
+    "startupLogs": {
+      "name": "image",
+      "uid": "image-uid",
+      "stdoutFile": "/logs/build.out",
+      "stderrFile": "/logs/build.err",
+      "available": true,
+      "complete": true
+    },
+    "effectiveArgs": [
+      "--port",
+      "8080"
+    ],
+    "effectiveEnv": [
+      {
+        "name": "VALUE",
+        "value": "application"
+      }
+    ],
+    "ports": [
+      {
+        "name": "http",
+        "serviceRef": "http",
+        "address": "localhost",
+        "port": 8080
+      }
+    ],
+    "debug": {
+      "executions": [
+        {
+          "id": "primary",
+          "phase": "Exited",
+          "primary": true,
+          "finishedAt": "2026-12-22T12:00:01.000000Z",
+          "exitCode": 0
+        }
+      ],
+      "sessions": [
+        {
+          "id": "stream",
+          "executionID": "primary",
+          "processes": [
+            {
+              "id": "target",
+              "name": "server",
+              "pid": 123,
+              "containerID": "container-id",
+              "observation": {
+                "phase": "Unknown",
+                "message": "Unavailable"
+              }
+            }
+          ],
+          "phase": "Exited",
+          "finishedAt": "2026-12-22T12:00:01.000000Z"
+        }
+      ]
+    },
+    "phase": "Exited",
+    "finishedAt": "2026-12-22T12:00:01.000000Z",
+    "exitCode": 0,
+    "runtimeLogs": {
+      "name": "container",
+      "uid": "container-uid",
+      "containerID": "container-id",
+      "available": true,
+      "complete": true
+    },
+    "sourceDirectory": "/workspace",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-22T12:00:01Z",
+        "message": "Run ended",
+        "reason": "Completed",
+        "status": "False",
+        "type": "Ready"
+      }
+    ]
+  },
+  "metadata": {
+    "name": "resource",
+    "namespace": "app"
+  },
+  "apiVersion": "usvc-dev.developer.microsoft.com/v2",
+  "kind": "ProjectContainer"
+}

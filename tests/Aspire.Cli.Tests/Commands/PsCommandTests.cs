@@ -855,11 +855,22 @@ public class PsCommandTests(ITestOutputHelper outputHelper)
 
         async IAsyncEnumerable<IReadOnlyList<IAppHostAuxiliaryBackchannel>> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            // Registered rather than observed from the delay below: the enumerator is not resumed after
-            // the consumer is cancelled in every interleaving, but the token is always cancelled.
-            using var registration = cancellationToken.Register(() => watcherStopped.TrySetResult());
-            yield return [connection];
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            // Signalled from finally rather than from a cancellation callback registered here. The command
+            // cancels the token and the enumerator can observe that and unwind (disposing such a
+            // registration) before the callback has run, so the callback is sometimes never invoked.
+            // The finally block runs on every way the enumerator ends, including disposal while suspended.
+            // The delay is created before the update is yielded so its cancellation registration is in
+            // place before the consumer can react to the update by cancelling and disposing the token source.
+            var idle = Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            try
+            {
+                yield return [connection];
+                await idle;
+            }
+            finally
+            {
+                watcherStopped.TrySetResult();
+            }
         }
 
         var interactionService = new TestInteractionService

@@ -231,9 +231,9 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 #### Find hardcoded text
 
-The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. This is separate from the **RESX Translator Notes** CI check, which checks notes on new or changed resource strings.
+The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. Separately, local and CI builds [check translator notes](#translator-notes) for all strings in eligible neutral resource files, including unchanged strings.
 
-Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either check.
+Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either hardcoded-text report.
 
 To fix a finding, add the English string to the relevant `Resources/*Strings.resx` and add a [translator note](#translator-notes). Use the generated resource property in the C# call, or a typed localizer lookup like `@Loc[nameof(ControlsStrings.SaveButton)]` in Razor. For JavaScript, pass localized text from the component, for example through a `data-` attribute, instead of falling back to English. For Fluent dialogs, pass localized labels rather than relying on library defaults. If the text isn't meant to be translated, explain why and use a narrow exclusion instead.
 
@@ -311,14 +311,6 @@ If a value contains markup or formatting, such as Markdown, Spectre.Console mark
 
 Every build of a project under `src/` checks translator notes, locally and in CI. A neutral `.resx` string (one with a matching `*.Designer.cs`) under `src/` needs a non-empty `<comment>` that mentions each `{N}` placeholder; otherwise `dotnet build` reports `RESXNOTE001` in the build output and the IDE error list, at the entry. The check verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
-Strings that had no usable note when the check was added are exempt through [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt). Each entry is a resource key and a hash of its English value. The file path in each entry is informational, so moving or renaming a `.resx` file keeps its exemptions. A string is exempt whenever its key and exact English value match any entry, in any file. That means:
-
-- A new string, or a changed English value, needs a note unless the new key and value happen to match another entry.
-- Reverting a value to its baselined text, or re-adding a deleted string with its original key and text, makes it exempt again.
-- Note-only edits never fail the check, as long as the note still mentions each placeholder.
-
-Don't add entries; add a note instead. Stale entries are ignored, so you don't need to remove an entry when you add a note to that string, but you can. [#23227](https://github.com/microsoft/aspire/issues/23227) tracks adding notes to the remaining strings and removing the baseline.
-
 For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
 
 ```json
@@ -354,6 +346,33 @@ node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$tar
 ```
 
 It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
+
+#### Translation handback report
+
+OneLoc returns translations as XLF-only PRs. PR CI checks changed translations in `src/**/*.xlf` and `extension/loc/xlf/*.xlf` against their English source and reports each broken string as a warning and in the job summary, with its file, ID, and language. It doesn't fail the PR. Fix the English resource instead, as described below, so the next handback is correct.
+
+Pass commands, option names, configuration keys, and fixed URLs as format arguments. For example, localize `Run '{0}' to start your AppHost.` and pass `aspire run` from code. For a Markdown link with a translatable label, keep the label in the resource and pass the destination as an argument. Keep terminal styling at the output call rather than in the translation.
+
+The report flags a translation when it:
+
+- changes the set of placeholders such as `{0}` or `{name}`, or adds an invalid format item or stray brace;
+- changes Spectre styles such as `[yellow]...[/]`, or adds markup Spectre can't parse to an Aspire CLI string (option and argument help is written as plain text, so it's exempt);
+- changes or misnests HTML tags, changes inline XLIFF elements, or breaks a Markdown link, its target, its text, or a ``` code fence, including moving a command argument out of its fence;
+- drops or alters the content of a code span, a `--flag`, a URL, or a quoted `aspire`/`dotnet`/`npm` command;
+- is an explicitly empty `<target>` for nonempty English. Leave the `<target>` out instead: `yarn run localize` rejects empty VS Code targets.
+
+Reordering placeholders and tags is fine. So is changing the quotes around a command or code span, or attaching a particle after a URL or flag. A command can lose its quotes only where it ends the text or a clause ("Ejecuta aspire init."), because without them nothing separates added arguments from prose. Provisional wording is accepted. A translation is checked when its text changes, and also when a handback marks an unchanged translation as reviewed (for example, from `needs-review-translation` to `translated`), so a string sent back for review still reports if it comes back broken.
+
+For VS Code manifest strings in `extension/loc/xlf/*.xlf` (the `package` section), `yarn run localize` restores Markdown link targets such as `command:aspire-vscode.add` from English. The report skips targets that import can repair and warns when an unrepairable link causes VS Code to show English. The report still checks placeholders and markup, including in runtime strings (the `bundle` section). The importer separately checks the required values in debugger and language model tool descriptions; the report doesn't duplicate those schema rules.
+
+Don't edit translated `<target>` text by hand: OneLoc overwrites it on the next handback. In PRs that OneLoc didn't open, the report also lists translations that changed or were removed while their English source didn't. That includes removing a target, its whole unit or its whole catalog, but not an `UpdateXlf` reset to English with `state="new"`. A backport that copies a OneLoc handback shows up there too; you can ignore those. For a RESX string, change its translator note if the note needs to change, or move it to a new resource key with the same English if it doesn't. For a VS Code manifest string, give it a new key: `yarn run localize` preserves the old translation state on a note-only change. For a VS Code runtime string, the message and comment together determine the key.
+
+Run it locally against the branch you're merging into:
+
+```bash
+target=origin/main # or the release branch your PR targets
+dotnet run eng/scripts/check-xlf-handbacks.cs -- --base "$(git merge-base "$target" HEAD)"
+```
 
 ### Integrations
 

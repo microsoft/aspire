@@ -73,6 +73,45 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
         Assert.Equal("configured-value", answer.Value);
     }
 
+    [Theory]
+    [InlineData(InputTypes.Text, "de")]
+    [InlineData(InputTypes.SecretText, "de")]
+    [InlineData(InputTypes.Number, "1.5")]
+    [InlineData(InputTypes.Boolean, "true")]
+    [InlineData(InputTypes.Choice, "de")]
+    [InlineData(InputTypes.File, "existing.txt")]
+    public async Task PublishCommand_RejectedDefaultWhenConsoleCannotPrompt_FailsInsteadOfResubmitting(string inputType, string rejectedDefault)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        if (inputType == InputTypes.File)
+        {
+            // Use a file that passes the CLI's own path validation so only the AppHost rejection applies.
+            rejectedDefault = Path.Combine(workspace.WorkspaceRoot.FullName, rejectedDefault);
+            File.WriteAllText(rejectedDefault, "content");
+        }
+
+        var promptBackchannel = new TestPromptBackchannel();
+        promptBackchannel.AddPrompt("rejected-default", "Value", inputType, "Enter a value:", isRequired: true, defaultValue: rejectedDefault, validationErrors: ["Value was rejected."]);
+        using var stderr = new StringWriter();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => CreateTestRunnerWithPromptBackchannel(promptBackchannel, waitForCompletion: false);
+            options.ErrorTextWriter = stderr;
+            options.DisableAnsi = true;
+        });
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var command = serviceProvider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("publish").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Empty(promptBackchannel.CompletedPrompts);
+        Assert.Contains("Value was rejected.", stderr.ToString());
+    }
+
     [Fact]
     public async Task PublishCommand_TextInputPrompt_SendsCorrectKeyPresses()
     {
@@ -1153,7 +1192,7 @@ internal sealed class TestPromptBackchannel : IAppHostCliBackchannel
     }
 
     // Default implementations for other interface methods
-    public Task RequestStopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task<bool> RequestStopAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     public Task<bool> WaitForTestCompletionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public IAsyncEnumerable<TestRunEvent> WatchTestRunAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task NotifyAppHostReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -1203,6 +1242,7 @@ internal sealed class TestConsoleInteractionServiceWithPromptTracking : IInterac
 
     public ConsoleOutput Console { get; set; }
     public bool SupportsLinks { get; set; }
+    public bool SupportsConfirmationPrompts => true;
     public bool SupportsSelectionPrompts => true;
     public List<StringPromptCall> StringPromptCalls { get; } = [];
     public List<object> SelectionPromptCalls { get; } = []; // Using object to handle generic types
@@ -1299,7 +1339,7 @@ internal sealed class TestConsoleInteractionServiceWithPromptTracking : IInterac
 
     // Default implementations for other interface methods
     public Task<T> ShowStatusAsync<T>(string statusText, Func<Task<T>> action, KnownEmoji? emoji = null, bool allowMarkup = false, bool showElapsedTime = false) => action();
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => action(_ => { });
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false) => action((_, _) => { }, false);
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false) => action();
     public int DisplayIncompatibleVersionError(AppHostIncompatibleException ex, string appHostHostingVersion) => 0;
     public void DisplayError(string errorMessage, bool allowMarkup = false) => DisplayedErrors.Add(errorMessage);

@@ -218,11 +218,25 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        _directory.Delete(recursive: true);
-
-        return ValueTask.CompletedTask;
+        // On Windows a killed process keeps ProcessTestHost.dll mapped for a short time after
+        // Kill returns, and even after its exit is observed. Deleting the directory in that
+        // window fails with UnauthorizedAccessException, so retry until the image is released.
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                _directory.Delete(recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && stopwatch.Elapsed < TimeSpan.FromSeconds(15))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50));
+                _directory.Refresh();
+            }
+        }
     }
 
     private const string HostProgram = """
@@ -230,6 +244,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         using System.Globalization;
         using System.IO.Pipes;
         using System.Runtime.InteropServices;
+        using System.Text;
         using System.Text.Json;
         using Aspire.Shared;
         using Microsoft.AspNetCore.InternalTesting;
@@ -300,7 +315,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 break;
             case "hold-pipe":
                 // Leave a descendant holding the inherited stdout after this root exits.
-                using (Process.Start(Command("pipe-holder", args[1], args[2])))
+                using (Process.Start(Command("pipe-holder", args[1])))
                 {
                 }
                 await NotifyReady(args[1], "target", Environment.ProcessId);
@@ -310,7 +325,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                 using (var output = OpenStandardOutput())
                 {
                     output.Write("holder:ready\n"u8);
-                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.In, PipeOptions.Asynchronous);
+                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.InOut, PipeOptions.Asynchronous);
                     await request.ConnectAsync(30_000);
                     using var reader = new StreamReader(request);
                     if (await reader.ReadLineAsync() != "write")
@@ -327,7 +342,10 @@ public sealed class ProcessTestFixture : IAsyncLifetime
                     {
                         result = "broken";
                     }
-                    await File.WriteAllTextAsync(args[2], result);
+                    // Report back over the control pipe. A result file polled by the test can still be
+                    // opened by another process on Windows, which fails the test's read with a sharing violation.
+                    request.Write(Encoding.UTF8.GetBytes($"{result}\n"));
+                    request.Flush();
                 }
                 break;
             case "hold-stdin":

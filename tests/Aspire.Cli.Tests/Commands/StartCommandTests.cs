@@ -296,17 +296,19 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
     public async Task StartCommand_WhenMultipleProjectFilesFound_NonInteractive_ReturnsNonZeroExitCode()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
 
-        // Create two real apphost project files in the workspace
         var appHost1Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost1");
-        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "AppHost1.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var appHost2Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost2");
-        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "AppHost2.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            // Use the real ProjectLocator (default) so it discovers both apphosts
+            // Keep filesystem discovery real without launching Git in this non-repository workspace.
+            options.GitRepositoryFactory = _ => new TestGitRepository();
+            options.InteractionServiceFactory = _ => interactionService;
             options.CliHostEnvironmentFactory = sp =>
             {
                 var configuration = sp.GetRequiredService<IConfiguration>();
@@ -321,22 +323,27 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, "--apphost"),
+            Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
     public async Task StartCommand_WhenMultipleProjectFilesFound_JsonFormat_ReturnsNonZeroExitCode()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
 
-        // Create two real apphost project files in the workspace
         var appHost1Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost1");
-        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "AppHost1.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var appHost2Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost2");
-        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "AppHost2.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.GitRepositoryFactory = _ => new TestGitRepository();
+            options.InteractionServiceFactory = _ => interactionService;
             options.CliHostEnvironmentFactory = sp =>
             {
                 var configuration = sp.GetRequiredService<IConfiguration>();
@@ -351,6 +358,9 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, "--apphost"),
+            Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]

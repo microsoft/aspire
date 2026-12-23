@@ -10,8 +10,8 @@
 
 namespace Aspire.Dashboard.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Dashboard.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     public class Metrics {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
-        internal Metrics() {
+        public Metrics() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Dashboard.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,115 +59,214 @@ namespace Aspire.Dashboard.Resources {
                 resourceCulture = value;
             }
         }
-
-        public static string MetricsHeader {
+        
+        /// <summary>
+        ///   Looks up a localized string similar to All instruments.
+        /// </summary>
+        public static string MetricsAllInstrumentsTitle {
             get {
-                return ResourceManager.GetString("MetricsHeader", resourceCulture);
+                return ResourceManager.GetString("MetricsAllInstrumentsTitle", resourceCulture);
             }
         }
-
-        public static string MetricsInstrumentTypeCounter {
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Metrics matching &quot;{0}&quot;.
+        /// </summary>
+        public static string MetricsFilterResultsTitle {
             get {
-                return ResourceManager.GetString("MetricsInstrumentTypeCounter", resourceCulture);
+                return ResourceManager.GetString("MetricsFilterResultsTitle", resourceCulture);
             }
         }
-
-        public static string MetricsInstrumentTypeGauge {
-            get {
-                return ResourceManager.GetString("MetricsInstrumentTypeGauge", resourceCulture);
-            }
-        }
-
-        public static string MetricsInstrumentTypeHistogram {
-            get {
-                return ResourceManager.GetString("MetricsInstrumentTypeHistogram", resourceCulture);
-            }
-        }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Group by.
+        /// </summary>
         public static string MetricsGroupByLabel {
             get {
                 return ResourceManager.GetString("MetricsGroupByLabel", resourceCulture);
             }
         }
-
-        public static string MetricsSortByLabel {
-            get {
-                return ResourceManager.GetString("MetricsSortByLabel", resourceCulture);
-            }
-        }
-
-        public static string MetricsGroupNone {
-            get {
-                return ResourceManager.GetString("MetricsGroupNone", resourceCulture);
-            }
-        }
-
-        public static string MetricsOrganizeResource {
-            get {
-                return ResourceManager.GetString("MetricsOrganizeResource", resourceCulture);
-            }
-        }
-
-        public static string MetricsOrganizeMeter {
-            get {
-                return ResourceManager.GetString("MetricsOrganizeMeter", resourceCulture);
-            }
-        }
-
-        public static string MetricsOrganizeInstrument {
-            get {
-                return ResourceManager.GetString("MetricsOrganizeInstrument", resourceCulture);
-            }
-        }
-
-        public static string MetricsOrganizeLandmark {
-            get {
-                return ResourceManager.GetString("MetricsOrganizeLandmark", resourceCulture);
-            }
-        }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Group instruments.
+        /// </summary>
         public static string MetricsGroupByTooltip {
             get {
                 return ResourceManager.GetString("MetricsGroupByTooltip", resourceCulture);
             }
         }
-
-        public static string MetricsSortByTooltip {
-            get {
-                return ResourceManager.GetString("MetricsSortByTooltip", resourceCulture);
-            }
-        }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Group metrics.
+        /// </summary>
         public static string MetricsGroupMenuTitle {
             get {
                 return ResourceManager.GetString("MetricsGroupMenuTitle", resourceCulture);
             }
         }
-
-        public static string MetricsSortMenuTitle {
+        
+        /// <summary>
+        ///   Looks up a localized string similar to None.
+        /// </summary>
+        public static string MetricsGroupNone {
             get {
-                return ResourceManager.GetString("MetricsSortMenuTitle", resourceCulture);
+                return ResourceManager.GetString("MetricsGroupNone", resourceCulture);
             }
         }
-
-        public static string MetricsSortValueDescending {
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Metric groups.
+        /// </summary>
+        public static string MetricsGroupsLabel {
             get {
-                return ResourceManager.GetString("MetricsSortValueDescending", resourceCulture);
+                return ResourceManager.GetString("MetricsGroupsLabel", resourceCulture);
             }
         }
-
-        public static string MetricsSortValueAscending {
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Metrics.
+        /// </summary>
+        public static string MetricsHeader {
             get {
-                return ResourceManager.GetString("MetricsSortValueAscending", resourceCulture);
+                return ResourceManager.GetString("MetricsHeader", resourceCulture);
             }
         }
-
-        public static string MetricsSortName {
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Showing the first {0} of {1} instruments. Filter to narrow the list..
+        /// </summary>
+        public static string MetricsInstrumentLimitReached {
             get {
-                return ResourceManager.GetString("MetricsSortName", resourceCulture);
+                return ResourceManager.GetString("MetricsInstrumentLimitReached", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No data has been recorded for this instrument yet.
+        /// </summary>
+        public static string MetricsInstrumentNoDataTooltip {
+            get {
+                return ResourceManager.GetString("MetricsInstrumentNoDataTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Counter.
+        /// </summary>
+        public static string MetricsInstrumentTypeCounter {
+            get {
+                return ResourceManager.GetString("MetricsInstrumentTypeCounter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Gauge.
+        /// </summary>
+        public static string MetricsInstrumentTypeGauge {
+            get {
+                return ResourceManager.GetString("MetricsInstrumentTypeGauge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Histogram.
+        /// </summary>
+        public static string MetricsInstrumentTypeHistogram {
+            get {
+                return ResourceManager.GetString("MetricsInstrumentTypeHistogram", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Description.
+        /// </summary>
+        public static string MetricsInsturementDescriptionGridNameColumnHeader {
+            get {
+                return ResourceManager.GetString("MetricsInsturementDescriptionGridNameColumnHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Instrument.
+        /// </summary>
+        public static string MetricsInsturementNameGridNameColumnHeader {
+            get {
+                return ResourceManager.GetString("MetricsInsturementNameGridNameColumnHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 15 minutes.
+        /// </summary>
+        public static string MetricsLastFifteenMinutes {
+            get {
+                return ResourceManager.GetString("MetricsLastFifteenMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 5 minutes.
+        /// </summary>
+        public static string MetricsLastFiveMinutes {
+            get {
+                return ResourceManager.GetString("MetricsLastFiveMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last hour.
+        /// </summary>
+        public static string MetricsLastHour {
+            get {
+                return ResourceManager.GetString("MetricsLastHour", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 1 minute.
+        /// </summary>
+        public static string MetricsLastOneMinute {
+            get {
+                return ResourceManager.GetString("MetricsLastOneMinute", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 6 hours.
+        /// </summary>
+        public static string MetricsLastSixHours {
+            get {
+                return ResourceManager.GetString("MetricsLastSixHours", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 30 minutes.
+        /// </summary>
+        public static string MetricsLastThirtyMinutes {
+            get {
+                return ResourceManager.GetString("MetricsLastThirtyMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 3 hours.
+        /// </summary>
+        public static string MetricsLastThreeHours {
+            get {
+                return ResourceManager.GetString("MetricsLastThreeHours", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Last 12 hours.
+        /// </summary>
+        public static string MetricsLastTwelveHours {
+            get {
+                return ResourceManager.GetString("MetricsLastTwelveHours", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to No metrics found.
         /// </summary>
@@ -176,169 +275,208 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("MetricsNoMatchingInstruments", resourceCulture);
             }
         }
-
-        public static string MetricsInstrumentLimitReached {
-            get {
-                return ResourceManager.GetString("MetricsInstrumentLimitReached", resourceCulture);
-            }
-        }
-
-        public static string MetricsOverviewNoData {
-            get {
-                return ResourceManager.GetString("MetricsOverviewNoData", resourceCulture);
-            }
-        }
-
-        public static string MetricsPinInstrument {
-            get {
-                return ResourceManager.GetString("MetricsPinInstrument", resourceCulture);
-            }
-        }
-
-        public static string MetricsPinLimitReached {
-            get {
-                return ResourceManager.GetString("MetricsPinLimitReached", resourceCulture);
-            }
-        }
-
-        public static string MetricsUnpinInstrument {
-            get {
-                return ResourceManager.GetString("MetricsUnpinInstrument", resourceCulture);
-            }
-        }
-
-        public static string MetricsPinnedHeader {
-            get {
-                return ResourceManager.GetString("MetricsPinnedHeader", resourceCulture);
-            }
-        }
-
-        public static string MetricsGroupsLabel {
-            get {
-                return ResourceManager.GetString("MetricsGroupsLabel", resourceCulture);
-            }
-        }
-
-        public static string MetricsPinnedEmpty {
-            get {
-                return ResourceManager.GetString("MetricsPinnedEmpty", resourceCulture);
-            }
-        }
-
-        public static string MetricsFilterResultsTitle {
-            get {
-                return ResourceManager.GetString("MetricsFilterResultsTitle", resourceCulture);
-            }
-        }
-
-        public static string MetricsAllInstrumentsTitle {
-            get {
-                return ResourceManager.GetString("MetricsAllInstrumentsTitle", resourceCulture);
-            }
-        }
-
-        public static string MetricsShowAllInstruments {
-            get {
-                return ResourceManager.GetString("MetricsShowAllInstruments", resourceCulture);
-            }
-        }
-
-        public static string MetricsInstrumentNoDataTooltip {
-            get {
-                return ResourceManager.GetString("MetricsInstrumentNoDataTooltip", resourceCulture);
-            }
-        }
-
-        public static string MetricsInsturementDescriptionGridNameColumnHeader {
-            get {
-                return ResourceManager.GetString("MetricsInsturementDescriptionGridNameColumnHeader", resourceCulture);
-            }
-        }
-
-        public static string MetricsInsturementNameGridNameColumnHeader {
-            get {
-                return ResourceManager.GetString("MetricsInsturementNameGridNameColumnHeader", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastFifteenMinutes {
-            get {
-                return ResourceManager.GetString("MetricsLastFifteenMinutes", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastFiveMinutes {
-            get {
-                return ResourceManager.GetString("MetricsLastFiveMinutes", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastHour {
-            get {
-                return ResourceManager.GetString("MetricsLastHour", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastOneMinute {
-            get {
-                return ResourceManager.GetString("MetricsLastOneMinute", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastSixHours {
-            get {
-                return ResourceManager.GetString("MetricsLastSixHours", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastThirtyMinutes {
-            get {
-                return ResourceManager.GetString("MetricsLastThirtyMinutes", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastThreeHours {
-            get {
-                return ResourceManager.GetString("MetricsLastThreeHours", resourceCulture);
-            }
-        }
-
-        public static string MetricsLastTwelveHours {
-            get {
-                return ResourceManager.GetString("MetricsLastTwelveHours", resourceCulture);
-            }
-        }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No metrics for the selected resource.
+        /// </summary>
         public static string MetricsNoMetricsForResource {
             get {
                 return ResourceManager.GetString("MetricsNoMetricsForResource", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Instrument.
+        /// </summary>
+        public static string MetricsOrganizeInstrument {
+            get {
+                return ResourceManager.GetString("MetricsOrganizeInstrument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Organize metrics.
+        /// </summary>
+        public static string MetricsOrganizeLandmark {
+            get {
+                return ResourceManager.GetString("MetricsOrganizeLandmark", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Meter.
+        /// </summary>
+        public static string MetricsOrganizeMeter {
+            get {
+                return ResourceManager.GetString("MetricsOrganizeMeter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Resource.
+        /// </summary>
+        public static string MetricsOrganizeResource {
+            get {
+                return ResourceManager.GetString("MetricsOrganizeResource", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No data.
+        /// </summary>
+        public static string MetricsOverviewNoData {
+            get {
+                return ResourceManager.GetString("MetricsOverviewNoData", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} metrics.
+        /// </summary>
         public static string MetricsPageTitle {
             get {
                 return ResourceManager.GetString("MetricsPageTitle", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Pin metric.
+        /// </summary>
+        public static string MetricsPinInstrument {
+            get {
+                return ResourceManager.GetString("MetricsPinInstrument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Can&apos;t pin this metric. The limit is {0} pins per application. Select fewer resources or unpin existing metrics..
+        /// </summary>
+        public static string MetricsPinLimitReached {
+            get {
+                return ResourceManager.GetString("MetricsPinLimitReached", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No pinned metrics for this resource. Pin a metric from its card or chart to see it here..
+        /// </summary>
+        public static string MetricsPinnedEmpty {
+            get {
+                return ResourceManager.GetString("MetricsPinnedEmpty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Pinned.
+        /// </summary>
+        public static string MetricsPinnedHeader {
+            get {
+                return ResourceManager.GetString("MetricsPinnedHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Select a resource to view metrics.
+        /// </summary>
         public static string MetricsSelectAResource {
             get {
                 return ResourceManager.GetString("MetricsSelectAResource", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Select instrument..
+        /// </summary>
         public static string MetricsSelectInstrument {
             get {
                 return ResourceManager.GetString("MetricsSelectInstrument", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show all instruments.
+        /// </summary>
+        public static string MetricsShowAllInstruments {
+            get {
+                return ResourceManager.GetString("MetricsShowAllInstruments", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sort by.
+        /// </summary>
+        public static string MetricsSortByLabel {
+            get {
+                return ResourceManager.GetString("MetricsSortByLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sort instruments.
+        /// </summary>
+        public static string MetricsSortByTooltip {
+            get {
+                return ResourceManager.GetString("MetricsSortByTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sort metrics.
+        /// </summary>
+        public static string MetricsSortMenuTitle {
+            get {
+                return ResourceManager.GetString("MetricsSortMenuTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Name.
+        /// </summary>
+        public static string MetricsSortName {
+            get {
+                return ResourceManager.GetString("MetricsSortName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Value (low to high).
+        /// </summary>
+        public static string MetricsSortValueAscending {
+            get {
+                return ResourceManager.GetString("MetricsSortValueAscending", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Value (high to low).
+        /// </summary>
+        public static string MetricsSortValueDescending {
+            get {
+                return ResourceManager.GetString("MetricsSortValueDescending", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unpin metric.
+        /// </summary>
+        public static string MetricsUnpinInstrument {
+            get {
+                return ResourceManager.GetString("MetricsUnpinInstrument", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to View attributes.
+        /// </summary>
         public static string MetricsViewAttributesToolbar {
             get {
                 return ResourceManager.GetString("MetricsViewAttributesToolbar", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Metrics capture paused at {0}.
+        /// </summary>
         public static string PauseInProgressText {
             get {
                 return ResourceManager.GetString("PauseInProgressText", resourceCulture);
