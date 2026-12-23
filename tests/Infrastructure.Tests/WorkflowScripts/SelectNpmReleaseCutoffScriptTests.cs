@@ -155,6 +155,10 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
                     cp "$3" "${3%.mts}.mjs"
                     node "${3%.mts}.mjs" ;;
                 'aspire publish')
+                    if [[ -n "${ASPIRE_VALIDATION_NUXT_WEB_NPM_BEFORE:-}" ]]; then
+                        echo 'Unexpected ASPIRE_VALIDATION_NUXT_WEB_NPM_BEFORE override during aspire publish' >&2
+                        exit 1
+                    fi
                     printf 'publish: %s\n' "$npm_config_before" >> "$CALLS"
                     mkdir -p "$5"
                     echo '  NUXT_API_BASE: "http://api:8000"' > "$5/docker-compose.yaml" ;;
@@ -181,7 +185,7 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
                 ["ASPIRE_VALIDATION_NUXT_WEB_NPM_BEFORE"] = string.Empty
             });
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.True(result.ExitCode == 0, result.Stderr);
         Assert.Equal(
             [$"restore: {baseCutoff}", $"apphost install: {baseCutoff}", $"restore: {baseCutoff}",
              $"start: {baseCutoff}", $"web: --before={webCutoff}", $"publish: {baseCutoff}"],
