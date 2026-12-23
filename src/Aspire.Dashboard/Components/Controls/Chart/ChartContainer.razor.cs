@@ -534,21 +534,26 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     private bool UpdateDimensionFilters()
     {
-        // Compare with the instrument the filters were built from, not the previous selection. A selection can be
-        // replaced before it loads, and the one that loads must still reset the old instrument's filters.
-        var instrumentKey = _instrument?.Summary.GetKey();
-        var hasInstrumentChanged = _dimensionFiltersKey != instrumentKey;
-        _dimensionFiltersKey = instrumentKey;
-
-        var updatedFilters = ImmutableList.Create(CollectionsMarshal.AsSpan(CreateUpdatedFilters(hasInstrumentChanged)));
-        if (HaveSameDimensionFilterContent(DimensionFilters, updatedFilters))
+        // A selection and a tick can update filters on different threads. Hold the publishing lock throughout so the key
+        // and filters describe the same instrument, and an update for a replaced instrument can't overwrite a newer one.
+        lock (_instrumentUpdateLock)
         {
-            return false;
-        }
+            // Compare with the instrument the filters were built from, not the previous selection. A selection can be
+            // replaced before it loads, and the one that loads must still reset the old instrument's filters.
+            var instrumentKey = _instrument?.Summary.GetKey();
+            var hasInstrumentChanged = _dimensionFiltersKey != instrumentKey;
+            _dimensionFiltersKey = instrumentKey;
 
-        // Filters can be accessed from a background task, so replace the immutable collection atomically.
-        DimensionFilters = updatedFilters;
-        return true;
+            var updatedFilters = ImmutableList.Create(CollectionsMarshal.AsSpan(CreateUpdatedFilters(hasInstrumentChanged)));
+            if (HaveSameDimensionFilterContent(DimensionFilters, updatedFilters))
+            {
+                return false;
+            }
+
+            // Filters can be accessed from a background task, so replace the immutable collection atomically.
+            DimensionFilters = updatedFilters;
+            return true;
+        }
     }
 
     private bool HaveDimensionFilterValuesChanged(OtlpInstrumentData instrument)
