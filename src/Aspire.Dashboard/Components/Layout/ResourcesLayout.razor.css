@@ -3,8 +3,9 @@
    resource rows keys to that class. Rules that also style the list's other rows, which both views share (All
    resources, group headers, telemetry sources), keep the layout's .pane-full-canvas state instead. */
 .resources-layout {
-    /* The server calculates and always sets --resource-pane-expanded-width on the layout. */
-    --resource-pane-width: clamp(300px, var(--resource-pane-expanded-width), 560px);
+    /* The server calculates and always sets the expanded, min and max widths on the layout. The pane never takes more
+       than half of the window, so the content next to it stays usable. Keep in sync with ResourcesLayout.razor.js. */
+    --resource-pane-width: clamp(var(--resource-pane-min-width), var(--resource-pane-expanded-width), min(var(--resource-pane-max-width), 50vw));
     --resource-row-height: var(--aspire-density-resource-row-height, 52px);
     --resource-row-icon-size: 32px;
     --resource-row-font-size: var(--aspire-font-size-body);

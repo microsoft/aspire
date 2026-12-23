@@ -2386,12 +2386,12 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     {
         await RunTestAsync(async page =>
         {
-            // This fraction reaches the 560px clamp at every viewport width in this test.
+            // This fraction exceeds the maximum width, which is at most half of the window, at every viewport width in this test.
             await page.AddInitScriptAsync($"localStorage.setItem('{BrowserStorageKeys.ResourcePaneWidth}', '0.75')");
             await page.SetViewportSizeAsync(width, 900);
             await page.GotoAsync("/resources/cache");
             var resizer = page.Locator(".resource-pane-resizer");
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "560");
+            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", Math.Min(ResourcesLayout.MaximumPaneWidthPx, width / 2).ToString(CultureInfo.InvariantCulture));
             await Assertions.Expect(resizer).ToHaveAttributeAsync("tabindex", "0");
             await Assertions.Expect(page.Locator(".resource-tabs-nav")).ToBeVisibleAsync();
             await page.EvaluateAsync("() => document.fonts.ready");

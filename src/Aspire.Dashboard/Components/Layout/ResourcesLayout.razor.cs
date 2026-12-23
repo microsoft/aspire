@@ -847,7 +847,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string GetLayoutStyle()
     {
         var fraction = _paneWidthPreference ?? DefaultPaneWidthFraction;
-        return string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {fraction * 100:R}vw");
+        return string.Create(CultureInfo.InvariantCulture,
+            $"--resource-pane-expanded-width: {fraction * 100:R}vw; --resource-pane-min-width: {MinimumPaneWidthPx}px; --resource-pane-max-width: {MaximumPaneWidthPx}px");
     }
 
     /// <summary>

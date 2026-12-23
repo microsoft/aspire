@@ -620,15 +620,17 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     let disposed = false;
 
     const widthProperty = '--resource-pane-expanded-width';
-    const clampWidth = width => Math.max(minimumWidth, Math.min(maximumWidth, Math.round(width)));
+    // The pane never takes more than half of the window, so the content next to it stays usable.
+    // Keep in sync with --resource-pane-width in ResourcesLayout.razor.css.
+    const getMaximumWidth = () => Math.max(minimumWidth, Math.min(maximumWidth, Math.floor(window.innerWidth / 2)));
+    const clampWidth = width => Math.max(minimumWidth, Math.min(getMaximumWidth(), Math.round(width)));
     const readWidth = () => {
-        // Read the preferred width (e.g. "21.875vw" or a legacy "440px"), not the animating grid track.
-        const preferred = layoutElement.style.getPropertyValue(widthProperty).trim();
-        return clampWidth(preferred.endsWith('px')
-            ? Number.parseFloat(preferred)
-            : window.innerWidth * (Number.parseFloat(preferred) / 100));
+        // Read the preferred width (e.g. "21.875vw"), not the animating grid track.
+        const preferred = Number.parseFloat(layoutElement.style.getPropertyValue(widthProperty));
+        return clampWidth(window.innerWidth * preferred / 100);
     };
     const updateAria = () => {
+        handle.setAttribute('aria-valuemax', `${getMaximumWidth()}`);
         handle.setAttribute('aria-valuenow', `${readWidth()}`);
     };
     const applyWidth = () => {
@@ -740,7 +742,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
                 nextWidth = minimumWidth;
                 break;
             case 'End':
-                nextWidth = maximumWidth;
+                nextWidth = getMaximumWidth();
                 break;
             default:
                 return;

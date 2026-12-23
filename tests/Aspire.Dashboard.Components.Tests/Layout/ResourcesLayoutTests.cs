@@ -1047,23 +1047,43 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData(-0.25d, "21.875vw")]
     [InlineData(0.25d, "25vw")]
     [InlineData(1d, "100vw")]
-    public void PaneWidth_UsesOnlyValidSavedFractions(double savedWidth, string expectedWidth)
+    public async Task PaneWidth_UsesOnlyValidFractions(double width, string expectedWidth)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("api")],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneWidth ? (true, savedWidth) : (false, null);
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneWidth ? (true, width) : (false, null);
+        var savedWidths = new List<double>();
+        storage.OnSetUnprotectedAsync = (key, value) =>
+        {
+            if (key == BrowserStorageKeys.ResourcePaneWidth)
+            {
+                savedWidths.Add(Assert.IsType<double>(value));
+            }
+        };
         Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
 
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() =>
-        {
-            Assert.True(cut.Instance.IsLoaded);
-            Assert.Equal($"--resource-pane-expanded-width: {expectedWidth}", cut.Find(".resources-layout").GetAttribute("style"));
-        });
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        Assert.Equal(GetExpectedLayoutStyle(expectedWidth), cut.Find(".resources-layout").GetAttribute("style"));
+        var resizer = cut.Find(".resource-pane-resizer");
+        Assert.Equal(ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemin"));
+        Assert.Equal(ResourcesLayout.MaximumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemax"));
+
+        // Move away from the restored width first, so saving a valid width must change the rendered style.
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.5));
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(width));
+
+        var isValid = width is > 0 and <= 1;
+        Assert.Equal(isValid ? [0.5, width] : [0.5], savedWidths);
+        Assert.Equal(GetExpectedLayoutStyle(isValid ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
     }
+
+    private static string GetExpectedLayoutStyle(string expandedWidth) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"--resource-pane-expanded-width: {expandedWidth}; --resource-pane-min-width: {ResourcesLayout.MinimumPaneWidthPx}px; --resource-pane-max-width: {ResourcesLayout.MaximumPaneWidthPx}px");
 
     [Theory]
     [InlineData(false)]
@@ -1091,54 +1111,12 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal(initiallyCollapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal("--resource-pane-expanded-width: 25vw", cut.Find(".resources-layout").GetAttribute("style"));
+        Assert.Equal(GetExpectedLayoutStyle("25vw"), cut.Find(".resources-layout").GetAttribute("style"));
         Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
         Assert.Empty(JSInterop.Invocations["startPaneSelectionReveal"]);
         cut.Render();
         Assert.Equal(ResourceTab.Traces, cut.Instance.CurrentTab);
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
-    }
-
-    [Theory]
-    [InlineData(100, ResourcesLayout.MinimumPaneWidthPx)]
-    [InlineData(ResourcesLayout.MinimumPaneWidthPx, ResourcesLayout.MinimumPaneWidthPx)]
-    [InlineData(250, 250)]
-    [InlineData(10_000, ResourcesLayout.MaximumPaneWidthPx)]
-    public async Task PaneWidth_ClampsRestoredAndSavedWidths(int storedWidth, int expectedWidth)
-    {
-        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
-        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [ModelTestHelpers.CreateResource("api")],
-            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
-        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneWidth ? (true, storedWidth) : (false, null);
-        var savedWidths = new List<int>();
-        storage.OnSetUnprotectedAsync = (key, value) =>
-        {
-            if (key == BrowserStorageKeys.ResourcePaneWidth)
-            {
-                savedWidths.Add(Assert.IsType<int>(value));
-            }
-        };
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/consolelogs/resource/api");
-
-        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
-        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-
-        var resizer = cut.Find(".resource-pane-resizer");
-        Assert.Equal(ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemin"));
-        Assert.Equal(ResourcesLayout.MaximumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemax"));
-        Assert.Equal(expectedWidth.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuenow"));
-        Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {expectedWidth}px"), cut.Find(".resources-layout").GetAttribute("style"));
-
-        // The resizer clamps on the client too, but the server is the last line of defense for what's persisted.
-        // Move away from the restored width first, so the rendered width must change for the assertion to pass.
-        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(ResourcesLayout.DefaultPaneWidthPx + 10));
-        Assert.Equal((ResourcesLayout.DefaultPaneWidthPx + 10).ToString(CultureInfo.InvariantCulture), cut.Find(".resource-pane-resizer").GetAttribute("aria-valuenow"));
-        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(storedWidth));
-
-        Assert.Equal([ResourcesLayout.DefaultPaneWidthPx + 10, expectedWidth], savedWidths);
-        Assert.Equal(expectedWidth.ToString(CultureInfo.InvariantCulture), cut.Find(".resource-pane-resizer").GetAttribute("aria-valuenow"));
     }
 
     [Theory]
