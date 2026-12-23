@@ -78,9 +78,11 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         return cleanup.then(
             () => { outcomes[index] = `${name}: succeeded after ${Date.now() - startedAt}ms`; },
             error => {
+                const cause: unknown = error instanceof Error ? error.cause : undefined;
                 const detail = error instanceof ProcessDiscoveryError
                     ? `discovery/${error.reason}`
-                    : error instanceof Error ? error.message : String(error);
+                    : cause instanceof ProcessDiscoveryError ? `exit unconfirmed: discovery/${cause.reason}`
+                        : error instanceof Error ? error.message : String(error);
                 outcomes[index] = `${name}: failed after ${Date.now() - startedAt}ms: ${detail}`;
             });
     }
@@ -202,6 +204,13 @@ suite('Node Debugger Deno AppHost inspector attach (js-debug)', function () {
         await recordCleanupOutcome('never-ready-inspector', cleanup);
 
         assert.match(cleanupOutcomes[0], /^never-ready-inspector: failed after \d+ms: discovery\/invalid-json$/);
+    });
+
+    test('records a bounded reason when a failed listing leaves the runtime exit unconfirmed', async () => {
+        const cleanup = Promise.reject(new Error('private cleanup details', { cause: new ProcessDiscoveryError('command-timeout') }));
+        await recordCleanupOutcome('never-ready-inspector', cleanup);
+
+        assert.match(cleanupOutcomes[0], /^never-ready-inspector: failed after \d+ms: exit unconfirmed: discovery\/command-timeout$/);
     });
 
     async function createAppHostAttachConfiguration(

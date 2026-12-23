@@ -8,6 +8,7 @@ import {
     parseMacOsTextExecutablePath,
     parsePosixProcessList,
     parseWindowsProcessList,
+    ProcessDiscoveryError,
     SystemLaunchedChildProcessQuery,
     SystemLaunchedChildProcessCommandRunner,
     type LaunchedChildProcess,
@@ -603,6 +604,20 @@ suite('Launched child process discovery', () => {
         assert.strictEqual((children[3].kill as sinon.SinonStub).calledOnce, true);
         assert.strictEqual((children[4].kill as sinon.SinonStub).calledOnce, true);
         cancellation.dispose();
+    });
+
+    test('command runner redacts synchronous spawn failures', async () => {
+        const runner = new SystemLaunchedChildProcessCommandRunner(() => {
+            throw new Error('private command path');
+        });
+
+        await assert.rejects(runner.run('ps', []), (error: unknown) => {
+            assert.ok(error instanceof ProcessDiscoveryError);
+            assert.strictEqual(error.message, 'Unable to resolve the running application process.');
+            assert.strictEqual(error.reason, 'command-error');
+            assert.strictEqual(error.cause, undefined);
+            return true;
+        });
     });
 
     test('Windows process discovery distinguishes invalid JSON from command failure', async () => {

@@ -497,10 +497,17 @@ export class SystemLaunchedChildProcessCommandRunner implements LaunchedChildPro
             let cancellationRegistration: vscode.Disposable | undefined;
             let timeout: ReturnType<typeof setTimeout> | undefined;
             let output = '';
-            const process = this._spawn(command, args, {
-                stdio: 'pipe',
-                windowsHide: true,
-            });
+            let process: childProcess.ChildProcessWithoutNullStreams;
+            try {
+                process = this._spawn(command, args, {
+                    stdio: 'pipe',
+                    windowsHide: true,
+                });
+            }
+            catch {
+                reject(new ProcessDiscoveryError('command-error'));
+                return;
+            }
 
             const complete = (action: () => void) => {
                 if (completed) {
