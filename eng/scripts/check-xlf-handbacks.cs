@@ -101,6 +101,7 @@ try
         var basePaths = Fields(Git(workspace, ["ls-tree", "-rz", "--name-only", baseCommit])).ToHashSet(StringComparer.Ordinal);
         foreach (var path in Fields(Git(workspace, ["ls-files", "-z", "--others", "--exclude-standard", "--", .. scope])))
         {
+            deleted.Remove(path);
             paths.TryAdd(path, basePaths.Contains(path) ? path : null);
         }
     }
@@ -856,12 +857,14 @@ static HashSet<string> PlainTextResources(string workspace, string? headCommit)
 
     var plain = new HashSet<string>(StringComparer.Ordinal);
     var other = new HashSet<string>(StringComparer.Ordinal);
-    const string PlainPrefix = @"(?:\bDescription\s*=\s*|\b(?:Console\.Write(?:Line)?|Markup\.Escape)\s*\(\s*|\bCommandResult\.Failure\(\s*[^,()]+,\s*|\.Display(?:Error|Warning|SubtleMessage)\(\s*|\.DisplayMessage\(\s*[^,()]+,\s*)(?:string\.Format\(\s*(?:CultureInfo\.\w+\s*,\s*)?)?";
+    const string FormatPrefix = @"(?:string\.Format\(\s*(?:CultureInfo\.\w+\s*,\s*)?)?";
+    const string PlainPrefix = @"(?:\bDescription\s*=\s*|\bConsole\.Write(?:Line)?\s*\(\s*|\bCommandResult\.Failure\(\s*[^,()]+,\s*|\.Display(?:Error|Warning|SubtleMessage)\(\s*|\.DisplayMessage\(\s*[^,()]+,\s*)";
     // git grep prints one line per match, so an opt-in on a later line of a multi-line call is missed.
     const string MarkupOptIn = @"(?=[^\r\n]*(?:\b(?:allowMarkup|errorMessageHasMarkup)\s*:\s*true\b|,\s*true\s*[,)]))";
-    foreach (Match use in Regex.Matches(text, $@"(?<plain>{PlainPrefix})?\b(?<key>{Pattern})\b(?<escaped>(?=\s*\.EscapeMarkup\(\)))?(?<markup>{MarkupOptIn})?"))
+    foreach (Match use in Regex.Matches(text, $@"(?:(?<plain>{PlainPrefix})|(?<escapeCall>\bMarkup\.Escape\s*\(\s*))?{FormatPrefix}\b(?<key>{Pattern})\b(?<escaped>(?=\s*\.EscapeMarkup\(\)))?(?<markup>{MarkupOptIn})?"))
     {
-        var isPlain = use.Groups["escaped"].Success || (use.Groups["plain"].Success && !use.Groups["markup"].Success);
+        var isPlain = use.Groups["escapeCall"].Success || use.Groups["escaped"].Success
+            || (use.Groups["plain"].Success && !use.Groups["markup"].Success);
         (isPlain ? plain : other).Add(use.Groups["key"].Value);
     }
 
@@ -1050,6 +1053,7 @@ static class Tokens
     public const string UndelimitedCommandEnd = """(?=\z|[.,;:!?)\]}»›”’"'。、，；：！？）」』]|[ \t\p{Zs}]+(?:\z|[,;:!?)\]}»›”’。、，；：！？）」』]))""";
     private const string UrlText = """[^\s<>"'`“”«»\[\]]""";
     private const string UrlUserInfo = """[^\s<>"'`“”«»\[\]/?#@]""";
+    private const string AdjacentFlagSeparator = "[、，と]";
 
     // A span closes at a backtick run of the same length, so ``foo`bar`` is one span.
     // A fence's language line isn't content. https://spec.commonmark.org/0.31.2/#code-spans
@@ -1070,7 +1074,8 @@ static class Tokens
         ("code spans", CodeSpans, "(?<![A-Za-z0-9_-])" + LiteralPrefix, LiteralTrail),
         // Match the complete option, including inline values like --all=false or --path="a b".
         // Keep internal periods so --all.extra can't satisfy --all; Matches trims a sentence-ending period.
-        ("flags", new("""(?<![\w-])(?<token>(?<flag>)--[A-Za-z][A-Za-z0-9_.-]*(?:(?:=|:(?=\S))(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^\s`"'“”‘’«»‹›„‚「」『』<>()[\]]*))?)"""), "", ""),
+        // Localized lists can have no spaces, e.g. --mcp=false、--all. Split only unquoted values.
+        ("flags", new($$"""(?:(?<![\w-])|(?<={{AdjacentFlagSeparator}}))(?<token>(?<flag>)--[A-Za-z][A-Za-z0-9_.-]*(?:(?:=|:(?=\S))(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|(?:(?!{{AdjacentFlagSeparator}}--[A-Za-z])[^\s`"'“”‘’«»‹›„‚「」『』<>()[\]])*))?)"""), "", ""),
         // Punctuation may end a sentence, but "https://aspire.dev..bak" and
         // "https://aspire.dev$test" both continue the URL. See RFC 3986 section 2.2
         // for delimiters that can appear in a URL: https://www.rfc-editor.org/rfc/rfc3986#section-2.2

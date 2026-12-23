@@ -414,6 +414,24 @@ public sealed class CheckXlfHandbacksTests : IDisposable
         Assert.Equal("Checked 0 changed XLF source/target pairs in 0 files.", reported.StandardOutput.Trim());
     }
 
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ChecksCatalogOnDiskAfterItsRemovalIsStaged()
+    {
+        Write("src/Aspire.NewIntegration/Resources/Messages.resx",
+            """<root><data name="Build"><value>Build</value></data></root>""");
+        Write(Catalog, Document(Unit("Build", "Build", "Compilar"), original: "../Messages.resx"));
+        var baseline = Commit();
+        Git("rm", "--cached", "--", Catalog);
+        Write(Catalog, Document(Unit("Build", "Build", "Construir"), original: "../Messages.resx"));
+
+        var result = await RunAsync("--base", baseline, "--report-hand-edits");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.StartsWith($"{Catalog}:Build [es]: translation changed but its English source didn't.", result.StandardError);
+        Assert.Equal("Checked 1 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+    }
+
     [Theory]
     [InlineData("AIAgentsDialogAppHostDescription", "Abra ``{3}`` ou {4}.")]
     [InlineData("AIAgentsDialogStandaloneDescription", "Abra {3} ou !{4}.")]
@@ -526,6 +544,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("BareCommandSpacedPunctuation", "Run 'aspire init'!", "Exécutez aspire init !") +
             Unit("FlagValueParticle", "Use --log-file=PATH.", "--log-file=PATH를 사용하세요.") +
             Unit("FlagValueFullWidthComma", "Pass --mcp=false, then retry.", "传递 --mcp=false，然后重试。") +
+            Unit("FlagValueAdjacentFlags", "Pass --mcp=false, --skills=none and --all.", "--mcp=false、--skills=noneと--allを指定します。") +
+            Unit("FlagValueQuotedSeparator", """Use --path="x、--all".""", """Usa --path="x、--all".""") +
             Unit("LinkLabelSoftBreak", "See [the docs](https://aka.ms/aspire).", "Vea [la\ndocumentación](https://aka.ms/aspire).") +
             Unit("EmptySource", "", "") +
             Unit("Usage", "aspire <command> [options] <Log capture paused>", "aspire <comando> [opciones] <Captura en pausa>") +
@@ -535,7 +555,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 35 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 37 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]
@@ -682,6 +702,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             InteractionService.DisplayWarning(UpdateCommandStrings.MarkupWarning, allowMarkup: true);
             return CommandResult.Failure(CliExitCodes.InvalidCommand, UpdateCommandStrings.MarkupFailure, errorMessageHasMarkup: true);
             InteractionService.DisplaySubtleMessage(UpdateCommandStrings.PositionalMarkup, true);
+            InteractionService.DisplayMessage(KnownEmojis.Information, $"[grey]{Markup.Escape(UpdateCommandStrings.EscapedHint)}[/]", allowMarkup: true);
             """);
         Write(cli, Document(
             Unit("PerformUpdates", "Perform updates?", "¿Actualizar [incorrecto]?") +
@@ -689,6 +710,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("AllOptionDescription", "Update all packages. Summary is shown at the end.", "Actualiza todos los paquetes. Al final se muestra el [Resumen].") +
             Unit("SelfOptionDescription", "Use {0} to update the CLI.", "Para actualizar la CLI, use {0} [Resumen].") +
             Unit("EscapedPrompt", "Update the CLI?", "¿Actualizar [incorrecto]?") +
+            Unit("EscapedHint", "Try again.", "Reintente [nota].") +
             Unit("FailureMessage", "Item '{0}' wasn't found.", "No se encontró '{0}' [nota].") +
             Unit("ErrorMessage", "Update failed.", "Error [nota].") +
             Unit("InfoMessage", "Updating.", "Actualizando [nota].") +
