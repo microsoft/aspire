@@ -4,52 +4,52 @@
     <body>
       <trans-unit id="ApplicationNotStartedExceptionMessage">
         <source>The application must be started before resolving endpoints or connection strings.</source>
-        <target state="needs-review-translation">エンドポイントまたは接続文字列を解決する前に、アプリケーションを起動する必要があります。</target>
+        <target state="translated">エンドポイントまたは接続文字列を解決する前に、アプリケーションを起動する必要があります。</target>
         <note>Testing API exception when a test tries to resolve a resource address before starting the distributed application.</note>
       </trans-unit>
       <trans-unit id="DashboardDisabledExceptionMessage">
         <source>The dashboard is not enabled for this application.</source>
-        <target state="needs-review-translation">このアプリケーションではダッシュボードが有効になっていません。</target>
+        <target state="translated">このアプリケーションではダッシュボードが有効になっていません。</target>
         <note>Testing API exception when a test requests the dashboard URL for an application with the dashboard disabled.</note>
       </trans-unit>
       <trans-unit id="DashboardTestingPublishModeExceptionMessage">
         <source>Dashboard testing is not supported in publish mode.</source>
-        <target state="needs-review-translation">公開モードではダッシュボードのテストはサポートされていません。</target>
+        <target state="translated">公開モードではダッシュボードのテストはサポートされていません。</target>
         <note>Testing builder exception when dashboard testing is enabled for an AppHost configured to publish, not run.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlApplicationNotStartedExceptionMessage">
         <source>The application must be started before retrieving the dashboard URL.</source>
-        <target state="needs-review-translation">ダッシュボードの URL を取得する前に、アプリケーションを起動する必要があります。</target>
+        <target state="translated">ダッシュボードの URL を取得する前に、アプリケーションを起動する必要があります。</target>
         <note>Testing API exception when a test requests the dashboard address before the application starts.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlPublishModeExceptionMessage">
         <source>The dashboard URL is not available in publish mode.</source>
-        <target state="needs-review-translation">公開モードではダッシュボードの URL を利用できません。</target>
+        <target state="translated">公開モードではダッシュボードの URL を利用できません。</target>
         <note>Testing API exception when a test requests a running dashboard address while the AppHost is publishing rather than running resources.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlUnavailableExceptionMessage">
         <source>The dashboard URL is not available.</source>
-        <target state="needs-review-translation">ダッシュボードの URL は利用できません。</target>
+        <target state="translated">ダッシュボードの URL は利用できません。</target>
         <note>Testing API exception when no dashboard address was available to return to a test.</note>
       </trans-unit>
       <trans-unit id="EndpointForResourceNotFoundExceptionMessage">
         <source>Endpoint '{0}' for resource '{1}' not found.</source>
-        <target state="needs-review-translation">リソース '{1}' のエンドポイント '{0}' が見つかりません。</target>
+        <target state="translated">リソース '{1}' のエンドポイント '{0}' が見つかりません。</target>
         <note>Testing API exception when a named endpoint cannot be resolved. {0} is the endpoint name, such as https; {1} is the resource name, such as frontend.</note>
       </trans-unit>
       <trans-unit id="ResourceDoesNotExposeConnectionStringExceptionMessage">
         <source>Resource '{0}' does not expose a connection string.</source>
-        <target state="needs-review-translation">リソース '{0}' は接続文字列を公開しません。</target>
+        <target state="translated">リソース '{0}' は接続文字列を公開しません。</target>
         <note>Testing API exception when requesting a connection string from a resource that does not supply one. {0} is the resource name, such as frontend.</note>
       </trans-unit>
       <trans-unit id="ResourceHasNoAllocatedEndpointsExceptionMessage">
         <source>Resource '{0}' has no allocated endpoints.</source>
-        <target state="needs-review-translation">リソース '{0}' にはエンドポイントが割り当てされていません。</target>
+        <target state="translated">リソース '{0}' にはエンドポイントが割り当てされていません。</target>
         <note>Testing API exception when the requested resource has no network endpoints assigned. {0} is the resource name, such as worker.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFoundExceptionMessage">
         <source>Resource '{0}' not found.</source>
-        <target state="needs-review-translation">リソース '{0}' が見つかりません。</target>
+        <target state="translated">リソース '{0}' が見つかりません。</target>
         <note>Testing API exception when the application model does not contain the requested resource. {0} is the resource name, such as frontend.</note>
       </trans-unit>
     </body>
