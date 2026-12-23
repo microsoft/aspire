@@ -17,12 +17,13 @@ internal interface IDocumentContentCache
     Task<string?> GetAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Sets documentation content in the cache.
+    /// Sets documentation content and its ETag in the cache as one entry.
     /// </summary>
     /// <param name="key">The cache key.</param>
     /// <param name="content">The content to cache.</param>
+    /// <param name="etag">The ETag of the content, or null if it has none.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    Task SetAsync(string key, string content, CancellationToken cancellationToken = default);
+    Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the cached ETag for a URL.
@@ -33,15 +34,7 @@ internal interface IDocumentContentCache
     Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Sets or clears the ETag for a URL.
-    /// </summary>
-    /// <param name="url">The URL to set the ETag for.</param>
-    /// <param name="etag">The ETag value, or null to clear the cached ETag.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Invalidates the cache for a key.
+    /// Removes the cached content and ETag for a key.
     /// </summary>
     /// <param name="key">The cache key to invalidate.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

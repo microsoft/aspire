@@ -38,17 +38,18 @@ internal sealed class ApiDocsCache(
     /// <param name="key">The cache key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The cached content, or <c>null</c> if it is not available.</returns>
-    public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
-        => _contentCache.GetAsync(key, cancellationToken);
+    public async Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+        => (await _contentCache.GetDocumentAsync(key, cancellationToken).ConfigureAwait(false))?.Content;
 
     /// <summary>
-    /// Stores content for the specified key.
+    /// Stores content and its ETag for the specified key as one entry.
     /// </summary>
     /// <param name="key">The cache key.</param>
     /// <param name="content">The content to cache.</param>
+    /// <param name="etag">The ETag of the content, or <c>null</c> if it has none.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public Task SetAsync(string key, string content, CancellationToken cancellationToken = default)
-        => _contentCache.SetAsync(key, content, cancellationToken);
+    public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default)
+        => _contentCache.SetDocumentAsync(key, new CachedDocument(content, etag), cancellationToken);
 
     /// <summary>
     /// Gets the cached ETag for the specified URL.
@@ -56,25 +57,16 @@ internal sealed class ApiDocsCache(
     /// <param name="url">The URL key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The cached ETag, or <c>null</c> if it is not available.</returns>
-    public Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default)
-        => _contentCache.GetETagAsync(url, cancellationToken);
+    public async Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default)
+        => (await _contentCache.GetDocumentAsync(url, cancellationToken).ConfigureAwait(false))?.ETag;
 
     /// <summary>
-    /// Stores or clears the cached ETag for the specified URL.
-    /// </summary>
-    /// <param name="url">The URL key.</param>
-    /// <param name="etag">The ETag to cache, or <c>null</c> to clear it.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default)
-        => _contentCache.SetETagAsync(url, etag, cancellationToken);
-
-    /// <summary>
-    /// Invalidates cached content for the specified key.
+    /// Removes the cached content and ETag for the specified key.
     /// </summary>
     /// <param name="key">The cache key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     public Task InvalidateAsync(string key, CancellationToken cancellationToken = default)
-        => _contentCache.InvalidateAsync(key, cancellationToken);
+        => _contentCache.InvalidateDocumentAsync(key, cancellationToken);
 
     /// <summary>
     /// Gets the cached API reference index.
@@ -82,7 +74,7 @@ internal sealed class ApiDocsCache(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The cached index, or <c>null</c> if it is not available.</returns>
     public Task<ApiReferenceItem[]?> GetIndexAsync(CancellationToken cancellationToken = default)
-        => _contentCache.GetJsonAsync(_indexCacheKey, JsonSourceGenerationContext.Default.ApiReferenceItemArray, cancellationToken: cancellationToken);
+        => _contentCache.GetJsonAsync(_indexCacheKey, JsonSourceGenerationContext.Default.ApiReferenceItemArray, cancellationToken);
 
     /// <summary>
     /// Stores the API reference index in the cache.
@@ -114,7 +106,7 @@ internal sealed class ApiDocsCache(
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The cached member index, or <c>null</c> if it is not available.</returns>
     public Task<ApiReferenceItem[]?> GetMemberIndexAsync(CancellationToken cancellationToken = default)
-        => _contentCache.GetJsonAsync(_memberIndexCacheKey, JsonSourceGenerationContext.Default.ApiReferenceItemArray, cancellationToken: cancellationToken);
+        => _contentCache.GetJsonAsync(_memberIndexCacheKey, JsonSourceGenerationContext.Default.ApiReferenceItemArray, cancellationToken);
 
     /// <summary>
     /// Stores the member index in the cache.

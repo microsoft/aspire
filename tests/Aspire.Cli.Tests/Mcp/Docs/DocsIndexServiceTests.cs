@@ -1961,9 +1961,8 @@ public class DocsIndexServiceTests
     private sealed class NullDocsCache : IDocsCache
     {
         public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task SetAsync(string key, string content, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<LlmsDocument[]?> GetIndexAsync(CancellationToken cancellationToken = default) => Task.FromResult<LlmsDocument[]?>(null);
         public Task SetIndexAsync(LlmsDocument[] documents, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<string?> GetIndexSourceFingerprintAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
@@ -1984,9 +1983,10 @@ public class DocsIndexServiceTests
             return Task.FromResult(value);
         }
 
-        public Task SetAsync(string key, string content, CancellationToken cancellationToken = default)
+        public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default)
         {
             _content[key] = content;
+            _etags[key] = etag;
             return Task.CompletedTask;
         }
 
@@ -1994,20 +1994,6 @@ public class DocsIndexServiceTests
         {
             _etags.TryGetValue(url, out var value);
             return Task.FromResult(value);
-        }
-
-        public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default)
-        {
-            if (etag is null)
-            {
-                _etags.Remove(url);
-            }
-            else
-            {
-                _etags[url] = etag;
-            }
-
-            return Task.CompletedTask;
         }
 
         public Task<LlmsDocument[]?> GetIndexAsync(CancellationToken cancellationToken = default)
@@ -2031,6 +2017,7 @@ public class DocsIndexServiceTests
         public Task InvalidateAsync(string key, CancellationToken cancellationToken = default)
         {
             _content.Remove(key);
+            _etags.Remove(key);
             return Task.CompletedTask;
         }
     }

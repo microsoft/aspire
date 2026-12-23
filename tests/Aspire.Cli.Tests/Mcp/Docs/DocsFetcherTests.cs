@@ -68,37 +68,32 @@ public class DocsFetcherTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FetchDocsAsync_CanceledWhileSavingContent_DoesNotStoreNewETag(bool retry)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FetchDocsAsync_CanceledWhileSaving_ReturnsCurrentContentNextTime(bool cancelAfterSave, bool rollBack)
     {
+        var server = new VersionedDocsHandler { Content = "# V1", ETag = "\"v1\"" };
+        using var httpClient = new HttpClient(server);
         var cache = new MockDocsCache();
-        await cache.SetETagAsync(s_defaultCacheKey, "\"old\"");
-        if (!retry)
-        {
-            await cache.SetAsync(s_defaultCacheKey, "# Old");
-        }
+        var fetcher = CreateFetcher(httpClient, cache);
+        await fetcher.FetchDocsAsync();
 
         using var cts = new CancellationTokenSource();
         cache.CancelOnSet = cts;
-
-        // A 304 without cached content makes the fetcher download again.
-        var responses = new Queue<HttpResponseMessage>();
-        if (retry)
-        {
-            responses.Enqueue(new HttpResponseMessage(HttpStatusCode.NotModified));
-        }
-        var newResponse = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("# New") };
-        newResponse.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"new\"");
-        responses.Enqueue(newResponse);
-
-        using var handler = new QueueHandler(responses);
-        using var httpClient = new HttpClient(handler);
-        var fetcher = CreateFetcher(httpClient, cache);
-
+        cache.CancelAfterSet = cancelAfterSave;
+        (server.Content, server.ETag) = ("# V2", "\"v2\"");
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetcher.FetchDocsAsync(cts.Token));
+        cache.CancelOnSet = null;
 
-        Assert.Equal(retry ? null : "\"old\"", await cache.GetETagAsync(s_defaultCacheKey));
+        if (rollBack)
+        {
+            (server.Content, server.ETag) = ("# V1", "\"v1\"");
+        }
+
+        // Content saved under the ETag of the other version would be returned here, because the server answers 304.
+        Assert.Equal(server.Content, await fetcher.FetchDocsAsync());
     }
 
     [Fact]
@@ -126,8 +121,7 @@ public class DocsFetcherTests
     public async Task FetchDocsAsync_WithCachedETag_SendsIfNoneMatchHeader()
     {
         var cache = new MockDocsCache();
-        await cache.SetETagAsync(s_defaultCacheKey, "\"cached-etag\"");
-        await cache.SetAsync(s_defaultCacheKey, "# Cached");
+        await cache.SetAsync(s_defaultCacheKey, "# Cached", "\"cached-etag\"");
 
         using var response = new HttpResponseMessage
         {
@@ -152,8 +146,7 @@ public class DocsFetcherTests
     {
         var cachedContent = "# Cached Content";
         var cache = new MockDocsCache();
-        await cache.SetETagAsync(s_defaultCacheKey, "\"etag\"");
-        await cache.SetAsync(s_defaultCacheKey, cachedContent);
+        await cache.SetAsync(s_defaultCacheKey, cachedContent, "\"etag\"");
 
         using var response = new HttpResponseMessage
         {
@@ -174,7 +167,7 @@ public class DocsFetcherTests
     {
         var freshContent = "# Fresh Content";
         var cache = new MockDocsCache();
-        await cache.SetETagAsync(s_defaultCacheKey, "\"etag\"");
+        cache.SetETagWithoutContent(s_defaultCacheKey, "\"etag\"");
         // Cache content is empty - simulating cache cleared but ETag remains
 
         var callCount = 0;
@@ -242,7 +235,7 @@ public class DocsFetcherTests
         using var handler = new CancellationCheckingHandler();
         using var httpClient = new HttpClient(handler);
         var cache = new MockDocsCache();
-        await cache.SetAsync(s_defaultCacheKey, "# Cached Content");
+        await cache.SetAsync(s_defaultCacheKey, "# Cached Content", etag: null);
         var fetcher = CreateFetcher(httpClient, cache);
 
         using var cts = new CancellationTokenSource();
@@ -375,11 +368,11 @@ public class DocsFetcherTests
     }
 
     [Fact]
-    public async Task FetchDocsAsync_WithETagButNoCachedContent_ClearsETagAndRetries()
+    public async Task FetchDocsAsync_WithETagButNoCachedContent_RetriesWithoutETag()
     {
         var serverContent = "# Fresh Content";
         var cache = new MockDocsCache();
-        await cache.SetETagAsync(s_defaultCacheKey, "\"old-etag\"");
+        cache.SetETagWithoutContent(s_defaultCacheKey, "\"old-etag\"");
         // Note: no cached content set
 
         var callCount = 0;
@@ -411,8 +404,7 @@ public class DocsFetcherTests
     {
         var legacyContent = "# Cached Content";
         var cache = new MockDocsCache();
-        await cache.SetAsync(DefaultLlmsTxtUrl, legacyContent);
-        await cache.SetETagAsync(DefaultLlmsTxtUrl, "\"legacy-etag\"");
+        await cache.SetAsync(DefaultLlmsTxtUrl, legacyContent, "\"legacy-etag\"");
 
         using var handler = new MockHttpMessageHandler(new HttpRequestException("Network error"));
         using var httpClient = new HttpClient(handler);
@@ -441,18 +433,35 @@ public class DocsFetcherTests
         }
     }
 
-    private sealed class QueueHandler(Queue<HttpResponseMessage> responses) : HttpMessageHandler
+    private sealed class VersionedDocsHandler : HttpMessageHandler
     {
+        public required string Content { get; set; }
+
+        public required string ETag { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(responses.Dequeue());
+        {
+            if (request.Headers.IfNoneMatch.ToString() == ETag)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotModified));
+            }
+
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Content) };
+            response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue(ETag);
+            return Task.FromResult(response);
+        }
     }
 
     private sealed class MockDocsCache : IDocsCache
     {
         public CancellationTokenSource? CancelOnSet { get; set; }
 
+        public bool CancelAfterSet { get; set; }
+
+        public void SetETagWithoutContent(string key, string etag) => _etags[key] = etag;
+
         private readonly Dictionary<string, string> _content = [];
-        private readonly Dictionary<string, string> _etags = [];
+        private readonly Dictionary<string, string?> _etags = [];
         private LlmsDocument[]? _index;
         private string? _indexSourceFingerprint;
 
@@ -462,11 +471,19 @@ public class DocsFetcherTests
             return Task.FromResult(value);
         }
 
-        public Task SetAsync(string key, string content, CancellationToken cancellationToken = default)
+        public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default)
         {
+            if (!CancelAfterSet)
+            {
+                CancelOnSet?.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            _content[key] = content;
+            _etags[key] = etag;
+
             CancelOnSet?.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
-            _content[key] = content;
             return Task.CompletedTask;
         }
 
@@ -474,19 +491,6 @@ public class DocsFetcherTests
         {
             _etags.TryGetValue(url, out var value);
             return Task.FromResult(value);
-        }
-
-        public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default)
-        {
-            if (etag is null)
-            {
-                _etags.Remove(url);
-            }
-            else
-            {
-                _etags[url] = etag;
-            }
-            return Task.CompletedTask;
         }
 
         public Task<LlmsDocument[]?> GetIndexAsync(CancellationToken cancellationToken = default)
@@ -514,6 +518,7 @@ public class DocsFetcherTests
         public Task InvalidateAsync(string key, CancellationToken cancellationToken = default)
         {
             _content.Remove(key);
+            _etags.Remove(key);
             return Task.CompletedTask;
         }
     }
