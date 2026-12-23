@@ -24,6 +24,9 @@ public abstract partial class AnalyzeCiFailureScenario
     /// <summary>Gets or sets the check run token passed to publication commands. Empty means none.</summary>
     protected string PublicationChecksToken { get; set; } = "";
 
+    /// <summary>Gets or sets whether publication commands pass <c>--dry-run</c>.</summary>
+    protected bool PublicationDryRun { get; set; }
+
     protected Aspire.TestTools.GitHubApiClient CreatePublicationGitHubClient(bool failIssueCreation = false)
     {
         var ownsHandler = _publicationFixture is null;
@@ -189,7 +192,7 @@ public abstract partial class AnalyzeCiFailureScenario
             ["publish", "--working-dir", _workspace.Path,
                 "--evidence-dir", EvidenceDirectory, "--analysis-dir", Path.Combine(_workspace.Path, "ci-analysis-output"),
                 "--history-dir", Path.Combine(_workspace.Path, "memory-repo"), "--repo", "microsoft/aspire",
-                "--observed-at", observedAt],
+                "--observed-at", observedAt, .. (PublicationDryRun ? ["--dry-run"] : Array.Empty<string>())],
             new Dictionary<string, string>
             {
                 // Pin the mode so an ambient value on the test machine cannot change PR publication.

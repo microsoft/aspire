@@ -30,6 +30,12 @@ internal sealed partial class AnalysisPublisher
     private AnalysisGitHubClient _github;
     private AnalysisGitHubClient _checksGitHub;
 
+    /// <summary>
+    /// Gets whether history is committed only locally. GitHub writes are intercepted by the caller's
+    /// <see cref="PublicationDryRun"/> transport, not here.
+    /// </summary>
+    internal bool DryRun { get; init; }
+
     /// <param name="workingDirectory">Repository checkout used for GitHub and Git subprocesses.</param>
     /// <param name="requestDirectory">Directory used for temporary issue bodies and PR comment requests.</param>
     /// <param name="historyDirectory">Local checkout of the cause-history branch.</param>
@@ -167,7 +173,7 @@ internal sealed partial class AnalysisPublisher
         _diagnostics.Record("publication", "recurring-history", new { verdict = analysis.Report.Verdict, causes = analysis.Causes.Length });
 
         // Preflight every cause and destination against fresh history before persistent writes.
-        var history = new CauseHistoryStore(_command, _repository, _historyDirectory, _diagnostics);
+        var history = new CauseHistoryStore(_command, _repository, _historyDirectory, _diagnostics) { DryRun = DryRun };
         await history.OpenForPublicationAsync();
 
         var runId = JsonNode.Parse(analysis.Evidence.Context.RunId!.Value.GetRawText())!;

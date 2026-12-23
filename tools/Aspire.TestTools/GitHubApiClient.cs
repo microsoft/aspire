@@ -97,6 +97,28 @@ public sealed class GitHubApiClient : IDisposable
         return new GitHubApiClient(_httpClient, _ => Task.FromResult(token), _apiBaseUri);
     }
 
+    /// <summary>
+    /// Creates a client that shares this client's credentials and API origin but sends every request through
+    /// <paramref name="handler"/> before this client's transport. The new client owns the handler and doesn't own
+    /// the transport, so dispose it before this client. Clients created from it with <see cref="WithToken"/> also
+    /// use the handler.
+    /// </summary>
+    /// <remarks>
+    /// This client's transport is an <see cref="HttpClient"/> rather than a handler, so the handler's inner handler
+    /// forwards a copy of each request: an <see cref="HttpClient"/> rejects a request message that another client
+    /// already sent.
+    /// </remarks>
+    public GitHubApiClient WithHandler(DelegatingHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        handler.InnerHandler = new ForwardingHandler(_httpClient);
+        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        return new GitHubApiClient(http, WaitForTokenAsync, _apiBaseUri) { _ownsHttpClient = true };
+    }
+
+    // Reads _token.Value only when the derived client first authenticates, so creating it does not start authentication.
+    private Task<string> WaitForTokenAsync(CancellationToken cancellationToken) => _token.Value.WaitAsync(cancellationToken);
+
     /// <summary>Gets a JSON response, bounded to 16 MiB.</summary>
     public Task<JsonNode?> GetJsonAsync(string endpoint, CancellationToken cancellationToken)
         => SendJsonAsync(HttpMethod.Get, endpoint, body: null, HttpStatusCode.OK, cancellationToken);
@@ -690,5 +712,25 @@ public sealed class GitHubApiClient : IDisposable
         }
 
         throw new GitHubApiException("GitHub credential lookup exceeded its output limit.");
+    }
+
+    /// <summary>Sends a copy of each request through an existing client's transport without disposing it.</summary>
+    private sealed class ForwardingHandler(HttpClient transport) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var copy = new HttpRequestMessage(request.Method, request.RequestUri)
+            {
+                Content = request.Content,
+                Version = request.Version,
+                VersionPolicy = request.VersionPolicy,
+            };
+            foreach (var header in request.Headers)
+            {
+                copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            return transport.SendAsync(copy, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
     }
 }

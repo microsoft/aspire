@@ -14,6 +14,9 @@ internal sealed class CauseHistoryStore(
 {
     internal const string BranchName = "memory/ci-failure-analysis";
 
+    /// <summary>Gets whether publication commits history only in the local checkout and never pushes it.</summary>
+    internal bool DryRun { get; init; }
+
     private async Task<bool> OpenAsync(bool create)
     {
         var git = new GitRepository(command);
@@ -51,16 +54,20 @@ internal sealed class CauseHistoryStore(
         }
         if (create)
         {
-            await ConfigurePublicationAsync(git, directory);
+            await ConfigurePublicationAsync(git, directory, DryRun);
         }
 
         return true;
     }
 
-    private static async Task ConfigurePublicationAsync(GitRepository git, string directory)
+    private static async Task ConfigurePublicationAsync(GitRepository git, string directory, bool dryRun)
     {
         await git.ConfigureCommitIdentityAsync(directory, "github-actions[bot]", "github-actions[bot]@users.noreply.github.com");
-        await git.ConfigureGitHubCredentialsAsync(directory);
+        // The credential helper only serves the push; a dry run's checkout never gets push credentials.
+        if (!dryRun)
+        {
+            await git.ConfigureGitHubCredentialsAsync(directory);
+        }
     }
     internal Task<bool> OpenForReadAsync() => OpenAsync(create: false);
 
@@ -100,6 +107,12 @@ internal sealed class CauseHistoryStore(
         }
         await git.CommitAsync(directory, $"Update CI failure analysis for run {runId}");
         var commit = await GetHeadCommitAsync();
+        if (DryRun)
+        {
+            diagnostics.Receipt("history-push", "dry-run", new { commit, branch = BranchName });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Dry run: committed CI failure history locally as {commit}; not pushed.");
+            return;
+        }
         try
         {
             await git.PushBranchAsync(directory, BranchName);
