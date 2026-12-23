@@ -996,12 +996,11 @@ jobs:
                   try:
                       with path.open("rb") as stream:
                           _, root = next(ElementTree.iterparse(stream, events=("start",)))
-                  except (ElementTree.ParseError, LookupError, OSError, StopIteration):
+                  except (ElementTree.ParseError, LookupError, OSError, StopIteration, ValueError):
                       continue
 
-                  # The collector validates the full document; this gate only distinguishes
-                  # recognized reports from unrelated XML.
-                  # These are the XML roots recognized by the collector.
+                  # The collector validates full documents; this gate recognizes <TestRun>,
+                  # <testsuite>, or <testsuites> roots rather than unrelated XML.
                   if root.tag.rsplit("}", 1)[-1] in {"TestRun", "testsuite", "testsuites"}:
                       return True
               return False
