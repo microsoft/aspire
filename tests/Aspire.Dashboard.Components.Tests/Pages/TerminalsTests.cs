@@ -26,6 +26,40 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 public class TerminalsTests : DashboardTestContext
 {
     [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.ScrollPageCases), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_UsesLocalizedTerminalCopyLabel(string cultureName, bool legacy, bool scoped) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            var storage = new TestSessionStorage();
+            TerminalsSetupHelpers.SetupPage(this, CreateClient(TerminalSetupHelpers.CreateTerminalResource("shell")), storage);
+            var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+            Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+            var page = legacy
+                ? typeof(Terminals).Assembly.GetType("Aspire.Dashboard.Components.Legacy.Pages.Terminals", throwOnError: true)!
+                : typeof(Terminals);
+            var path = DashboardUrls.TerminalsUrl(scoped ? "shell" : null);
+            Services.GetRequiredService<NavigationManager>().NavigateTo(legacy ? $"/legacy{path}" : path);
+            var cut = Render<DynamicComponent>(p => p
+                .AddCascadingValue(viewport)
+                .Add(c => c.Type, page)
+                .Add(c => c.Parameters, scoped ? new Dictionary<string, object> { [nameof(Terminals.ResourceName)] = "shell" } : null));
+
+            cut.WaitForAssertion(() =>
+            {
+                if (!scoped)
+                {
+                    Assert.Equal(Resources.TerminalStrings.TerminalsSelectAResource, cut.Find("[role='status']").TextContent.Trim());
+                    return;
+                }
+
+                var copy = cut.Find(".terminal-selection-copy");
+                Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, copy.GetAttribute("aria-label"));
+                Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, copy.GetAttribute("data-tooltip"));
+            });
+            return Task.CompletedTask;
+        });
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ModernLayout_RendersFullTerminalForTheRouteSelection(bool isDesktop)

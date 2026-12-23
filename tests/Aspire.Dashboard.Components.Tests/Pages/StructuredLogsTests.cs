@@ -41,6 +41,16 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 public partial class StructuredLogsTests : DashboardTestContext
 {
     [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.ScrollPageCases), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_UsesLocalizedScrollToBottomLabel(string cultureName, bool legacy, bool scoped) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            SetupStructureLogsServices();
+            DashboardLocalizationTestHelpers.AssertScrollToBottomLabel(this, typeof(StructuredLogs), "/structuredlogs", legacy, scoped);
+            return Task.CompletedTask;
+        });
+
+    [Theory]
     [InlineData(AspireDataType.StructuredLogs)]
     [InlineData(AspireDataType.Traces)]
     [InlineData(AspireDataType.Metrics)]

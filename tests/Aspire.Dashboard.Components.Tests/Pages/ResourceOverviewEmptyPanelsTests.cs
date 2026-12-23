@@ -39,6 +39,25 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
 {
     private static readonly ViewportInformation s_viewport = new(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
 
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task VolumeCopy_RendersLocalizedClipboardFeedback(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            SetupOverview(new TestDashboardClient(isEnabled: true,
+                initialResources: [ModelTestHelpers.CreateResource("test", volumes: [new(0, "data", "/data", "volume", false)])],
+                resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+            var cut = RenderOverview(s_viewport);
+            cut.WaitForAssertion(() =>
+            {
+                var copy = cut.Find("[aria-labelledby='overview-volumes-title'] [data-copybutton='true']");
+                Assert.Equal(Dashboard.Resources.ControlsStrings.GridValueCopyToClipboard, copy.GetAttribute("aria-label"));
+                Assert.Equal(Dashboard.Resources.ControlsStrings.GridValueCopied, copy.GetAttribute("data-postcopy"));
+                Assert.Equal(Dashboard.Resources.ControlsStrings.GridValueCopyFailed, copy.GetAttribute("data-copyfailed"));
+            });
+            return Task.CompletedTask;
+        });
+
     [Fact]
     public async Task TelemetryStats_LinkToAllMetricsAndFailedTracesForResource()
     {

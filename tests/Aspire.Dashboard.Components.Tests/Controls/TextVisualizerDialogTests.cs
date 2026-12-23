@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -27,6 +28,35 @@ namespace Aspire.Dashboard.Components.Tests.Controls;
 
 public class TextVisualizerDialogTests : DashboardTestContext
 {
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_CopyButton_SuppliesLocalizedClipboardFeedback(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, async () =>
+        {
+            var getCut = SetUpDialog(out var dialogService);
+            await dialogService.ShowDialogAsync<TextVisualizerDialog>(
+                new TextVisualizerDialogViewModel("text", "Title", ContainsSecret: false), new DialogParameters());
+
+            var button = getCut().Find(".text-visualizer-copy");
+            Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, button.GetAttribute("data-precopy"));
+            Assert.Equal(Resources.ControlsStrings.GridValueCopied, button.GetAttribute("data-postcopy"));
+            Assert.Equal(Resources.ControlsStrings.GridValueCopyFailed, button.GetAttribute("data-copyfailed"));
+        });
+
+    [Fact]
+    public async Task Render_CopyButton_ReadsClipboardFeedbackFromDashboardResources()
+    {
+        // GridValueCopyFailed is untranslated for now, so a sentinel localizer shows the attribute isn't hardcoded English.
+        Services.AddSingleton<IStringLocalizer<Resources.ControlsStrings>>(new TestStringLocalizer<Resources.ControlsStrings>());
+        var getCut = SetUpDialog(out var dialogService);
+        await dialogService.ShowDialogAsync<TextVisualizerDialog>(
+            new TextVisualizerDialogViewModel("text", "Title", ContainsSecret: false), new DialogParameters());
+
+        var button = getCut().Find(".text-visualizer-copy");
+        Assert.Equal("Localized:GridValueCopied", button.GetAttribute("data-postcopy"));
+        Assert.Equal("Localized:GridValueCopyFailed", button.GetAttribute("data-copyfailed"));
+    }
+
     [Theory]
     [InlineData(DashboardUIHelpers.PlaintextFormat)]
     [InlineData(DashboardUIHelpers.JsonFormat)]

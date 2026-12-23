@@ -219,9 +219,13 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.Equal(ControlsStrings.PlotlyChartValue, trace.Name);
     }
 
-    [Fact]
-    [UseCulture("fr-FR")]
-    public async Task Render_HasInstrument_InitializeChartSendsCultureLocale()
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    [InlineData("fr-FR")]
+    public Task Render_HasInstrument_InitializeChartSendsCultureLocale(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, AssertChartCultureLocaleAsync);
+
+    private async Task AssertChartCultureLocaleAsync()
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         MetricsSetupHelpers.SetupPlotlyChart(this);
@@ -253,6 +257,9 @@ public class PlotlyChartTests : DashboardTestContext
         });
 
         var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+        var trace = Assert.Single(Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]));
+        Assert.NotEmpty(trace.Tooltips);
+        Assert.All(trace.Tooltips, tooltip => Assert.Contains($"{ControlsStrings.PlotlyChartTime}:", tooltip, StringComparison.Ordinal));
         var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
         var formatInfo = PlotlyChart.GetGregorianFormatInfo(CultureInfo.CurrentCulture);
         var numberFormat = NumberFormatInfo.CurrentInfo;
