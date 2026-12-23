@@ -205,8 +205,16 @@ public static class AspireMicrosoftAzureCosmosExtensions
         {
             settings.ConnectionString = connectionString;
         }
-        settings.DatabaseName = cosmosConnectionInfo?.DatabaseName ?? settings.DatabaseName;
-        settings.ContainerName = cosmosConnectionInfo?.ContainerName ?? settings.ContainerName;
+
+        if (!string.IsNullOrEmpty(cosmosConnectionInfo?.DatabaseName))
+        {
+            settings.DatabaseName = cosmosConnectionInfo.Value.DatabaseName;
+        }
+
+        if (!string.IsNullOrEmpty(cosmosConnectionInfo?.ContainerName))
+        {
+            settings.ContainerName = cosmosConnectionInfo.Value.ContainerName;
+        }
 
         configureSettings?.Invoke(settings);
 

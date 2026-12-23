@@ -111,6 +111,7 @@ public class AspireMicrosoftAzureCosmosExtensionsTests
 
     [Theory]
     [InlineData("", "configdb", "configcontainer")]
+    [InlineData("Database=;Container=;", "configdb", "configcontainer")]
     [InlineData("Database=testdb;Container=testcontainer;", "testdb", "testcontainer")]
     public void AddAzureCosmosContainer_UsesConfiguredNamesUnlessInConnectionString(string connectionStringNames, string expectedDatabase, string expectedContainer)
     {
