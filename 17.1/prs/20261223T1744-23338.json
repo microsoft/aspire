@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Test-only change",
+  "mergedAt": "2026-12-23T17:44:32Z",
+  "number": 23338,
+  "runDate": "2026-12-23T18:10:00Z",
+  "status": "excluded",
+  "title": "[automated] Use a smaller base image in the container publishing test to avoid CI timeouts"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "Internal pipeline fix",
+  "mergedAt": "2026-12-23T17:43:59Z",
+  "number": 23097,
+  "runDate": "2026-12-23T18:10:00Z",
+  "status": "excluded",
+  "title": "[Automated] fix(ci): run Node setup on Node 24-capable agents"
+}

@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Structured Logs, Traces, Trace Detail and Metrics let active loads finish and coalesce incoming telemetry into one follow-up refresh, avoiding long waits on busy dashboards.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏳",
+  "firstMergedAt": "2026-12-23T17:51:22Z",
+  "lastMergedAt": "2026-12-23T17:51:22Z",
+  "name": "Live refreshes no longer supersede active loads",
+  "owner": "JamesNK",
+  "prs": [
+    23522
+  ]
+}

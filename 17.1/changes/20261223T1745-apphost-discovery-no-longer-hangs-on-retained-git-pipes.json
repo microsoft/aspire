@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "AppHost discovery no longer hangs when another process keeps a Git output pipe open after Git exits.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔒",
+  "firstMergedAt": "2026-12-23T17:45:37Z",
+  "lastMergedAt": "2026-12-23T17:45:37Z",
+  "name": "AppHost discovery no longer hangs on retained Git pipes",
+  "owner": "radical",
+  "prs": [
+    23167
+  ]
+}

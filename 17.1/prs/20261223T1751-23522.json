@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Dashboard load fix",
+  "mergedAt": "2026-12-23T17:51:22Z",
+  "number": 23522,
+  "runDate": "2026-12-23T18:10:00Z",
+  "status": "included",
+  "title": "Prevent dashboard live refreshes from superseding active loads"
+}

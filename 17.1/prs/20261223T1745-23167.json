@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CLI hang fix",
+  "mergedAt": "2026-12-23T17:45:37Z",
+  "number": 23167,
+  "runDate": "2026-12-23T18:10:00Z",
+  "status": "included",
+  "title": "[Automated] Fix AppHost discovery hang when a retained Git pipe outlives Git"
+}

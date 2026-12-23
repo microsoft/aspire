@@ -1,0 +1,19 @@
+{
+  "area": "Other",
+  "areaEmoji": "📦",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Commands, flags, URLs, identifiers and terminal styling are now supplied from code instead of localized text, and broken translations are reported, preventing translated markup from crashing or misdirecting users.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌍",
+  "firstMergedAt": "2026-12-23T17:43:17Z",
+  "lastMergedAt": "2026-12-23T17:43:17Z",
+  "name": "OneLoc translation safety checks",
+  "owner": "adamint",
+  "prs": [
+    23198
+  ]
+}

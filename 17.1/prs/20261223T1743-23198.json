@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Translation safety checks; fixed values moved out of localized text",
+  "mergedAt": "2026-12-23T17:43:17Z",
+  "number": 23198,
+  "runDate": "2026-12-23T18:10:00Z",
+  "status": "included",
+  "title": "Report OneLoc translations that break commands, flags, markup and URLs"
+}
