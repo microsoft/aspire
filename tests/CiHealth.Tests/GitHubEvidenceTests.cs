@@ -74,7 +74,7 @@ public class GitHubEvidenceTests
             }, TestContext.Current.CancellationToken));
 
         Assert.Equal([10L, 15L, 20L], downloaded);
-        Assert.Equal(2, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal(3, result["failed_test_cases"]!.GetValue<int>());
         Assert.Equal("structured_failed_test", result["reason"]!.GetValue<string>());
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
         Assert.Equal(["artifact_outside_attempt", "unverifiable_provenance"],
@@ -786,6 +786,32 @@ public class GitHubEvidenceTests
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.Gone)]
+    public async Task UnavailableArtifactListingWithoutCachedEvidenceRetriesAtMostThreeTimes(HttpStatusCode status)
+    {
+        var calls = 0;
+        Task<JsonArray> Deleted(long _, CancellationToken __)
+        {
+            calls++;
+            throw new GitHubApiException("deleted", status);
+        }
+
+        JsonObject? cached = null;
+        for (var refresh = 1; refresh <= 4; refresh++)
+        {
+            cached = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(
+                Run(), cached, Now, Deleted, UnexpectedDownload, TestContext.Current.CancellationToken));
+            Assert.Equal(Math.Min(refresh, 3), cached["retry_count"]!.GetValue<long>());
+            Assert.True(cached["failed_test_cases_lower_bound"]!.GetValue<bool>());
+            Assert.Equal("missing_artifact",
+                Assert.Single(cached["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+        }
+
+        Assert.Equal(3, calls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Gone)]
     public async Task UnavailableArtifactListingRetainsVerifiedFailuresAsLowerBound(HttpStatusCode status)
     {
         var archive = Archive(("report.trx",
@@ -951,6 +977,23 @@ public class GitHubEvidenceTests
             }, TestContext.Current.CancellationToken));
 
         Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task JUnitTestcaseFallsBackToEnclosingSuiteTimestamp()
+    {
+        var archive = Archive(("results.xml",
+            $"""<testsuites><testsuite timestamp="{At}"><testcase><failure/></testcase></testsuite></testsuites>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))), async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
         Assert.Empty(result["incomplete_reasons"]!.AsArray());
     }
 

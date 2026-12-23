@@ -979,15 +979,17 @@ jobs:
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-after.json"
           python3 .github/workflows/ci_health_artifact_coverage.py
 
+      - name: Stage structured test reports
+        if: ${{ always() }}
+        continue-on-error: true
+        run: python3 .github/workflows/ci_health_artifact_coverage.py --stage-reports "$GITHUB_WORKSPACE/testresults" "$RUNNER_TEMP/ci-health-test-results"
+
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: All-TestResults
-          path: |
-            ${{ github.workspace }}/testresults/**/*.[tT][rR][xX]
-            ${{ github.workspace }}/testresults/**/*.[xX][mM][lL]
-            ${{ github.workspace }}/testresults/ci-health-aggregate.json
+          path: ${{ runner.temp }}/ci-health-test-results
 
       - name: Generate test results summary
         if: ${{ always() }}

@@ -196,7 +196,9 @@ internal static partial class GitHubEvidence
                         suite.HasProvenCase = false;
                         if (reader.LocalName == "testcase")
                         {
-                            suite.HasProvenCase = window.Contains(reader.GetAttribute("timestamp", ""));
+                            var timestamp = reader.GetAttribute("timestamp", "");
+                            suite.HasProvenCase = window.Contains(
+                                string.IsNullOrEmpty(timestamp) ? suite.Timestamp : timestamp);
                             Unverifiable |= !suite.HasProvenCase;
                         }
                     }
@@ -209,7 +211,12 @@ internal static partial class GitHubEvidence
 
                 if (reader.LocalName == "testsuite")
                 {
-                    _scopes.Add(new ReportScope(reader.Depth, _suiteIndex++, id: null));
+                    var timestamp = reader.GetAttribute("timestamp", "");
+                    if (string.IsNullOrEmpty(timestamp) && _scopes.Count > 0)
+                    {
+                        timestamp = _scopes[^1].Timestamp;
+                    }
+                    _scopes.Add(new ReportScope(reader.Depth, _suiteIndex++, id: null, timestamp));
                 }
             }
 
@@ -304,11 +311,12 @@ internal static partial class GitHubEvidence
         }
     }
 
-    private sealed class ReportScope(int depth, int index, string? id) : IDisposable
+    private sealed class ReportScope(int depth, int index, string? id, string? timestamp = null) : IDisposable
     {
         public int Depth { get; } = depth;
         public int Index { get; } = index;
         public string? Id { get; } = id;
+        public string? Timestamp { get; } = timestamp;
         public IncrementalHash? Hash { get; } = id is null ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null;
         public List<CaseDigest> Cases { get; } = [];
         public int CaseIndex { get; set; } = -1;

@@ -54,6 +54,16 @@ internal static partial class GitHubEvidence
             return PublishedCopy(cached);
         }
 
+        if (!carried && cached is not null && sameWindow && Integer(cached["failed_test_cases"]) == 0 &&
+            Integer(cached["retry_count"]) >= 3 &&
+            HasReason(cached, "missing_artifact"))
+        {
+            var negative = PublishedCopy(cached);
+            negative["lane_id"] = run["lane_id"]?.DeepClone();
+            negative["created_at"] = run["created_at"]?.DeepClone();
+            return negative;
+        }
+
         var listed = new JsonArray();
         if (!carried)
         {

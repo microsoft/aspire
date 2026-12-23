@@ -3,7 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ci_health_artifact_coverage import build_marker, expected_sources_for_attempt, expected_sources_from_matrix
+from ci_health_artifact_coverage import (
+    build_marker,
+    expected_sources_for_attempt,
+    expected_sources_from_matrix,
+    stage_reports,
+)
 
 
 class ArtifactCoverageTests(unittest.TestCase):
@@ -119,6 +124,37 @@ class ArtifactCoverageTests(unittest.TestCase):
                   "steps": [{"name": "Upload logs, and test results"}]}],
                 2,
             )
+
+    def test_stage_reports_filters_unrelated_xml_and_preserves_duplicate_trx_paths(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = root / "testresults"
+            first = source / "job-a" / "testresults" / "results.trx"
+            second = source / "job-b" / "testresults" / "results.trx"
+            junit = source / "job-c" / "testresults" / "junit.xml"
+            unrelated = source / "job-c" / "testresults" / "settings.xml"
+            for path in (first, second, junit, unrelated):
+                path.parent.mkdir(parents=True, exist_ok=True)
+            first.write_text("<TestRun/>", encoding="utf-8")
+            second.write_text("<TestRun id=\"second\"/>", encoding="utf-8")
+            junit.write_text("<testsuites><testsuite/></testsuites>", encoding="utf-8")
+            unrelated.write_text("<settings/>", encoding="utf-8")
+            (source / "ci-health-aggregate.json").write_text("{}", encoding="utf-8")
+            destination = root / "staged"
+
+            stage_reports(source, destination)
+
+            self.assertEqual(
+                [
+                    "ci-health-aggregate.json",
+                    "job-a/testresults/results.trx",
+                    "job-b/testresults/results.trx",
+                    "job-c/testresults/junit.xml",
+                ],
+                sorted(path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()),
+            )
+            self.assertEqual("<TestRun id=\"second\"/>",
+                             (destination / "job-b/testresults/results.trx").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

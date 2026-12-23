@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -68,18 +69,38 @@ def _report_directory(name: str, os_name: str, sources_by_os: dict[str, list[str
     return root / name if len(sources_by_os[os_name]) > 1 else root
 
 
+def _is_report(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            _, root = next(ElementTree.iterparse(stream, events=("start",)))
+    except (ElementTree.ParseError, LookupError, OSError, StopIteration, ValueError):
+        return False
+    return root.tag.rsplit("}", 1)[-1] in {"TestRun", "testsuite", "testsuites"}
+
+
 def _has_report(directory: Path) -> bool:
-    for path in directory.rglob("*"):
-        if not path.is_file() or path.suffix.casefold() not in {".trx", ".xml"}:
+    return any(
+        path.is_file() and not path.is_symlink() and path.suffix.casefold() in {".trx", ".xml"} and _is_report(path)
+        for path in directory.rglob("*")
+    )
+
+
+def stage_reports(source_directory: Path, destination: Path) -> None:
+    source_directory = source_directory.resolve(strict=True)
+    destination.mkdir(parents=True, exist_ok=True)
+    for path in source_directory.rglob("*"):
+        if not path.is_file() or path.is_symlink() or path.suffix.casefold() not in {".trx", ".xml"}:
             continue
-        try:
-            with path.open("rb") as stream:
-                _, root = next(ElementTree.iterparse(stream, events=("start",)))
-        except (ElementTree.ParseError, LookupError, OSError, StopIteration, ValueError):
+        if not _is_report(path):
             continue
-        if root.tag.rsplit("}", 1)[-1] in {"TestRun", "testsuite", "testsuites"}:
-            return True
-    return False
+        target = destination / path.relative_to(source_directory)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+
+    marker = source_directory / "ci-health-aggregate.json"
+    if marker.is_symlink() or not marker.is_file():
+        raise FileNotFoundError(f"Missing CI health aggregate marker: {marker}")
+    shutil.copyfile(marker, destination / marker.name)
 
 
 def build_marker(before: dict[str, int], after: dict[str, int], download_outcomes: dict[str, str],
@@ -234,6 +255,9 @@ def _record_marker() -> None:
 def main() -> None:
     if len(sys.argv) == 4 and sys.argv[1] == "--write-expected":
         _write_expected_sources(Path(sys.argv[2]), Path(sys.argv[3]))
+        return
+    if len(sys.argv) == 4 and sys.argv[1] == "--stage-reports":
+        stage_reports(Path(sys.argv[2]), Path(sys.argv[3]))
         return
     if len(sys.argv) != 1:
         raise ValueError("Unsupported command line.")
