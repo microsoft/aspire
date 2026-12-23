@@ -361,7 +361,7 @@
       </trans-unit>
       <trans-unit id="++CODE++4e5374759acb5346cc22cfbece70ad33d2d775b391fe2d7655bdceebf3bb4a44">
         <source xml:lang="en">Don't show again</source>
-        <target state="translated">다시 표시 안 함</target>
+        <target state="translated">다시 표시하지 않음</target>
       </trans-unit>
       <trans-unit id="++CODE++ab85a0eb76c5c13f15ff84fdabc7767bc9a26d7b8ef84f271b6476d55bce81dc">
         <source xml:lang="en">Encountered an exception ({0}) while running the following command: {1}.</source>
@@ -458,6 +458,7 @@
       <trans-unit id="++CODE++34cd0d4639b3ebc71dbee5411992f6e8d6f50d3394e166f433d41df228935824">
         <source xml:lang="en">Failed to start</source>
         <note>CodeLens status shown next to a resource that failed to start.</note>
+        <target state="translated">시작하지 못함</target>
       </trans-unit>
       <trans-unit id="++CODE++81323027cc5d25096deded3f8b89109e4ab21a0a0b702b7105d5f4e3f305bbf0">
         <source xml:lang="en">Failed to start Python program: {0}.</source>
@@ -574,6 +575,7 @@
       <trans-unit id="++CODE++6606e6d214c6dce1ee67bdbac7bf5222140e4c120d45dcc2dcf50fb375315609">
         <source xml:lang="en">Logs</source>
         <note>CodeLens action that shows a resource's logs.</note>
+        <target state="translated">로그</target>
       </trans-unit>
       <trans-unit id="++CODE++4d87a0e7e7fa5cdbcfc1ac9014aa2c02581fe9cbc66dca9c2a5c55ea695fe549">
         <source xml:lang="en">Multiple AppHosts were found. Select the one to launch</source>
@@ -630,6 +632,7 @@
       <trans-unit id="++CODE++5684931efc88c43325454fd5e41e7a6721cf5f583098b77d86d6e60cf04d5349">
         <source xml:lang="en">Not Started</source>
         <note>CodeLens status shown next to a resource that hasn't started.</note>
+        <target state="translated">시작되지 않음</target>
       </trans-unit>
       <trans-unit id="++CODE++2ef61663174b6577ae68ba979e35d2170801c3643d63c273db0120bd5dea3f3d">
         <source xml:lang="en">One or more extensions required for {0} debugging did not become available. They may be disabled or require a window reload. Open the Extensions view to continue setup.</source>
@@ -642,6 +645,7 @@
       <trans-unit id="++CODE++fb0fc313a9bb01172c585ec21f359c9d3e80633c784f63fd276fa7086a2c9c96">
         <source xml:lang="en">Open Dashboard</source>
         <note>CodeLens action that opens the Aspire Dashboard.</note>
+        <target state="translated">대시보드 열기</target>
       </trans-unit>
       <trans-unit id="++CODE++145dd15630aa54b4625b5e2005439826c5c9ed2ec866a7e9216a59c5b0b865f2">
         <source xml:lang="en">Open Extensions</source>
@@ -738,6 +742,7 @@
       <trans-unit id="++CODE++94cbf2144237f2a6d95a0f4e1610c49ace6bb1d27d489c042e7d28dfaf42daaa">
         <source xml:lang="en">Restart</source>
         <note>CodeLens action that restarts a resource.</note>
+        <target state="translated">다시 시작</target>
       </trans-unit>
       <trans-unit id="++CODE++53b461313efd9659bedc71280701a23ad0ecf504e4326527a995045d757d8f72">
         <source xml:lang="en">Run AppHost</source>
@@ -754,6 +759,7 @@
       <trans-unit id="++CODE++4be6f9f0c8687a47ff7fd0adc5e721d71fb1dc3dc1edb1d12472c82b2d21080b">
         <source xml:lang="en">Running</source>
         <note>CodeLens status shown next to a resource that is running.</note>
+        <target state="translated">실행 중</target>
       </trans-unit>
       <trans-unit id="++CODE++1f366b54ca34a4b770ac48450d18e4b9fb7c9fb0d88c5cfd4b41343ce75839b7">
         <source xml:lang="en">Running '{0}' on '{1}'...</source>
@@ -778,6 +784,7 @@
       <trans-unit id="++CODE++0398826b079cefdf726d5f6dd8731161bd32cd3259357c200af1168a3b666f83">
         <source xml:lang="en">Runtime unhealthy</source>
         <note>CodeLens status shown when the container runtime is unhealthy.</note>
+        <target state="translated">런타임 상태 비정상</target>
       </trans-unit>
       <trans-unit id="++CODE++d9aa89fdd15ad5c41d9c128feffe9e07dc828b83f85296f7f42bda506821300e">
         <source xml:lang="en">Rust</source>
@@ -855,6 +862,7 @@
       <trans-unit id="++CODE++ed2b1ff9900e42ee73bd68b0d3f404fd913a8276eba10e4c3a7c4858012ab231">
         <source xml:lang="en">Start</source>
         <note>CodeLens action that starts a resource.</note>
+        <target state="translated">시작</target>
       </trans-unit>
       <trans-unit id="++CODE++b2100f44a22e2ce11a73008124cdcd886806d15bea5b4748f0aaba08fdb08722">
         <source xml:lang="en">Start Aspire AppHost</source>
@@ -883,6 +891,7 @@
       <trans-unit id="++CODE++c2923c6f22d077121bbbb6f42a22cf486d5556ec54c99377c6647cdd5adfcffb">
         <source xml:lang="en">Starting</source>
         <note>CodeLens status shown next to a resource that is starting.</note>
+        <target state="translated">시작하는 중</target>
       </trans-unit>
       <trans-unit id="++CODE++eb50f3c782274387e11dd72c827a32e845f3cf268223b66529f1ef61b29382a4">
         <source xml:lang="en">Starting Aspire AppHost {0}...</source>
@@ -890,11 +899,12 @@
       </trans-unit>
       <trans-unit id="++CODE++82b93630a921dddf9537234a46a389a16a25711d2def80b8c41cc53489f4513a">
         <source xml:lang="en">Starting...</source>
-        <target state="translated">시작하는 중...</target>
+        <target state="translated">시작 중...</target>
       </trans-unit>
       <trans-unit id="++CODE++dae82655d94a154abd25f4d4ec1c6929a085a906f91f8d01f2e3f7bae224b477">
         <source xml:lang="en">Stop</source>
         <note>CodeLens action that stops a resource.</note>
+        <target state="translated">중지</target>
       </trans-unit>
       <trans-unit id="++CODE++bad4cffa27bbff040487d180c6c3e8688157b3f2aad666a560f39f3b83905e39">
         <source xml:lang="en">Stop Aspire AppHost</source>
@@ -907,14 +917,17 @@
       <trans-unit id="++CODE++c5a3ab3cb2095dcea1a5f70103587354e8fe2ad7f55871282a7bfeb59985450d">
         <source xml:lang="en">Stopped</source>
         <note>CodeLens status shown next to a resource that has stopped.</note>
+        <target state="translated">중지됨</target>
       </trans-unit>
       <trans-unit id="++CODE++cc4d620bd068d0c82f60357de0b6b5180dfe0635e7cae142d7185e9492f2a374">
         <source xml:lang="en">Stopped (Exit Code: {0})</source>
         <note>CodeLens status shown next to a resource that has stopped. {0} is the process exit code.</note>
+        <target state="translated">중지됨(종료 코드: {0})</target>
       </trans-unit>
       <trans-unit id="++CODE++fb959aaed1f20e66ba091b565f0258c6a4d7932471a1ef3701bd7f8e2b41abe4">
         <source xml:lang="en">Stopping</source>
         <note>CodeLens status shown next to a resource that is stopping.</note>
+        <target state="translated">중지하는 중</target>
       </trans-unit>
       <trans-unit id="++CODE++a1883d239a764117ed18082234ac24e9fa1c1244f3602124eae25512b9237d89">
         <source xml:lang="en">Stopping Aspire AppHost {0}...</source>
@@ -1030,7 +1043,7 @@
       </trans-unit>
       <trans-unit id="++CODE++68cadcee19d24b1aeae71d92cd2a2098fc183e74b604d3a06b1e655c9887d660">
         <source xml:lang="en">This field is required.</source>
-        <target state="translated">필수 입력 필드입니다.</target>
+        <target state="translated">필수 입력란입니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++17fbedbe14ecc1b5912d61a85c2d4b5302b2df65c5a643b6258f9fb09057a6dc">
         <source xml:lang="en">This opens the VS Code Output panel and selects the Aspire Extension output channel.</source>
@@ -1130,6 +1143,7 @@
       <trans-unit id="++CODE++e4533162bacd3371863090ed03495a0a08e0563d9ae103d63cc5a4a7a4a5082b">
         <source xml:lang="en">View Logs</source>
         <note>CodeLens action that shows the AppHost logs.</note>
+        <target state="translated">로그 보기</target>
       </trans-unit>
       <trans-unit id="++CODE++a33cb7847cfd96b8622f5b2344960159376798759a2d03f048988f2e2154d43d">
         <source xml:lang="en">View all installation options</source>
@@ -1138,6 +1152,7 @@
       <trans-unit id="++CODE++546bb7af7718c53bbb3cbfcb02ca348b85ff1e77011be90e33027537d53ccb73">
         <source xml:lang="en">Waiting</source>
         <note>CodeLens status shown next to a resource that is waiting for its dependencies.</note>
+        <target state="translated">대기 중</target>
       </trans-unit>
       <trans-unit id="++CODE++e69570e5e896ec36aa41f40a28175d6f9013a9ccb8a65ee3653c6fc78e368391">
         <source xml:lang="en">Watch {0} ({1})</source>
@@ -1266,190 +1281,237 @@
       <trans-unit id="++CODE++b4ee7edfcba62da38930013c02af295b25c577c65a0af303aa60ed4f271bb7ca">
         <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure {0} to point at aspire.exe instead of the .cmd shim and try again.</source>
         <note>{0} is the ID of a VS Code setting.</note>
+        <target state="translated">%NAME%을(를) 포함하는 인수는 Windows .cmd 또는 .bat shim을 통해 전달할 수 없습니다. Cmd.exe는 Aspire CLI가 값을 받기 전에 확장하기 때문입니다. {0}을(를) .cmd shim 대신 aspire.exe를 가리키도록 구성하고 다시 시도하세요.</target>
       </trans-unit>
       <trans-unit id="++CODE++5434b6aaf15e2376bbfd3a29848fd4c73fba695285faa970c9c1b68b6b4630e8">
         <source xml:lang="en">Enter a number using invariant culture, for example {0}, {1}, or {2}.</source>
         <note>{0}, {1}, and {2} are example numbers that the input accepts, such as -1.5 with a period.</note>
+        <target state="translated">고정 문화권(예: {0}, {1} 또는 {2})를 사용하여 숫자를 입력합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++63e6c51323e1bdcd80aff12373dfc5f27baa9499f7055aa82eb0bfb34a0fd620">
         <source xml:lang="en">Go</source>
         <note>Name of the Go programming language, not the verb.</note>
+        <target state="translated">이동</target>
       </trans-unit>
       <trans-unit id="++CODE++7f7b98b081dbccf18cfa1c29f80bb870662a93e572e307e6b1ec6332396d3760">
         <source xml:lang="en">Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
         <note>{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.</note>
+        <target state="translated">시작 프로필 '{0}'는 commandName '{1}'를 사용하지만 executablePath를 지정하지 않습니다. 시작 프로필에 executablePath를 추가합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++e48acba2f0c010f4dd52f6b4b07563ae3b9b22edebc4f310ba4bc471e3b33c80">
         <source xml:lang="en">Authorization header must start with '{0}'.</source>
         <note>Error returned to a local client. {0} is the HTTP authorization scheme prefix 'Bearer ', which must stay in English.</note>
+        <target state="translated">권한 부여 헤더는 '{0}'(으)로 시작해야 합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++0de93198224ab05583c038d606968401af7acf144dd3eb4396367270ff454462">
         <source xml:lang="en">The Deno AppHost command does not contain the required '{0}' subcommand.</source>
         <note>Error when debugging a Deno AppHost. {0} is the Deno subcommand name (run), which must stay in English.</note>
+        <target state="translated">Deno AppHost 명령에 필요한 '{0}' 하위 명령이 포함되어 있지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++8a0573f75d411532cfa55b9b55a327552beea8a2b0a48fb742ddf7ade110a3f2">
         <source xml:lang="en">{0}: {1}</source>
         <note>Debug session name. {0} is the Go programming language name, not the verb; {1} is the program path.</note>
+        <target state="translated">{0}: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++cd3036dbcdaee0f8e60639e98956b391269c8d8e9b66ae57feb3b0b308b7597c">
         <source xml:lang="en">AppHost logs</source>
         <note>Label of the item under an AppHost in the Aspire panel that opens its log file.</note>
+        <target state="translated">AppHost 로그</target>
       </trans-unit>
       <trans-unit id="++CODE++9f17b04446987a5cea576d02c5b0ee0a3f92969a854a92f4369db6b38ad7e7d9">
         <source xml:lang="en">Aspire Dashboard</source>
         <note>Name of the debug session that opens the Aspire Dashboard in a browser, shown in the Call Stack view.</note>
+        <target state="translated">Aspire 대시보드</target>
       </trans-unit>
       <trans-unit id="++CODE++1a28ddc363be8e6a8127b601fc723cdd6717bcf7736318735930fb3efda2da7a">
         <source xml:lang="en">Aspire debug session is not initialized</source>
         <note>Error when the Aspire CLI asks the extension to do something before the Aspire debug session has started.</note>
+        <target state="translated">Aspire 디버그 세션이 초기화되지 않음</target>
       </trans-unit>
       <trans-unit id="++CODE++cc7e085c26ed827cc17bcee2c9614b8ac9613356fe55693db14d798a5fbc6fd6">
         <source xml:lang="en">Browser</source>
         <note>Name of the debug session for a browser resource when it has no URL, shown in the Call Stack view.</note>
+        <target state="translated">브라우저</target>
       </trans-unit>
       <trans-unit id="++CODE++3b67b395f8a1232a95fc810fced85671e8ce9551cf96f3b1a14de7f8f03db6a8">
         <source xml:lang="en">Browser: {0}</source>
         <note>Name of the debug session for a browser resource, shown in the Call Stack view. {0} is the URL the browser opens.</note>
+        <target state="translated">브라우저: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++9d2f38f4cd46022ebc583849fecb6ad837fcd8c48f00aa66960c81e72dbb384f">
         <source xml:lang="en">Don't Show Again</source>
         <note>Button on a notification that stops the notification from appearing again.</note>
+        <target state="translated">다시 표시 안 함</target>
       </trans-unit>
       <trans-unit id="++CODE++2285b6888267363dd8d114e7e74a00b4faa8389659c9f0cb0564079546e08434">
         <source xml:lang="en">Encountered an error starting resource: {0}</source>
         <note>Error notification. {0} is the error message from Aspire, usually in English.</note>
+        <target state="translated">리소스를 시작하는 중 오류가 발생했습니다. {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++6b77935a891a4cbcf2691efe410adf3cb397d6be3d8268dfbe6fd8288c9bfafd">
         <source xml:lang="en">Endpoints:</source>
         <note>Heading in the tooltip of a resource in the Aspire panel, followed by a list of the resource's URLs.</note>
+        <target state="translated">엔드포인트:</target>
       </trans-unit>
       <trans-unit id="++CODE++2453eaad9ac6f883d0a796f8e0e822ac85f74152813a3f67aac99e048b582e65">
         <source xml:lang="en">Health Checks</source>
         <note>Label of the expandable node under a resource in the Aspire panel that lists its health checks.</note>
+        <target state="translated">상태 검사</target>
       </trans-unit>
       <trans-unit id="++CODE++28fb7381029d7c8032b61bd7833c1d42f4ee0e96c5770acaf5735cb6937f4dd2">
         <source xml:lang="en">Health: {0}</source>
         <note>Line in the tooltip of a resource in the Aspire panel. {0} is the health status, such as Healthy, and stays in English.</note>
+        <target state="translated">상태: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++c6554419a70b91fc37869c05df5ccc4936a4c9b78f41e10b950392090435ef0d">
         <source xml:lang="en">Health: {0}/{1}</source>
         <note>Shown next to a resource in the Aspire panel. {0} is the number of passing health checks and {1} is the total, as in Health: 2/3.</note>
+        <target state="translated">상태: {0}/{1}</target>
       </trans-unit>
       <trans-unit id="++CODE++958815789109ea2040cc4ad2aa2ec75e0630a343d5109db378673b12ec719649">
         <source xml:lang="en">Open AppHost Log</source>
         <note>Button on an error notification after a resource command fails. Opens the AppHost log file.</note>
+        <target state="translated">AppHost 로그 열기</target>
       </trans-unit>
       <trans-unit id="++CODE++fabe1e9223b2692cb23ef02f55b650f30b40d96af1852dc182fcc5db6b6985c4">
         <source xml:lang="en">Open CLI Log</source>
         <note>Button on an error notification after a resource command fails. Opens the Aspire CLI log file.</note>
+        <target state="translated">CLI 로그 열기</target>
       </trans-unit>
       <trans-unit id="++CODE++117536bd1222a7cffde05662df65221897e5352fad355b811eb9c11b271f125f">
         <source xml:lang="en">State: {0}</source>
         <note>Line in the tooltip of a resource in the Aspire panel. {0} is the resource state, such as Running.</note>
+        <target state="translated">상태: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++1fa3d230d943c525de6901eedb0b135c3e71f4ffc13138862b111d47ad9879af">
         <source xml:lang="en">Status: {0}</source>
         <note>Shown next to one health check in the Aspire panel. {0} is its status, such as Healthy, and stays in English.</note>
+        <target state="translated">상태: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++92c3d2cfa8fb33b89ec6a5d69e1c5db648063e60911ba668adb04ecb1d6c34d8">
         <source xml:lang="en">Stopping...</source>
         <note>Status shown next to an AppHost in the Aspire panel while it is stopping.</note>
+        <target state="translated">중지하는 중...</target>
       </trans-unit>
       <trans-unit id="++CODE++59cf744d1fd5c746117f03a67aadc123c474b828a746923c925dcfd5cac6b3c7">
         <source xml:lang="en">Type: {0}</source>
         <note>Line in the tooltip of a resource in the Aspire panel. {0} is the resource type, such as Project or Container, and stays in English.</note>
+        <target state="translated">형식: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++863d371be86f22a1f80121a30b22b2e6d6c91b935c2475f77a9336b8fff0e1c0">
         <source xml:lang="en">Use Aspire Run or Debug instead. rust-analyzer starts Cargo directly, so VS Code does not create or attach to an Aspire AppHost session.</source>
         <note>Tooltip of a CodeLens warning above a Rust AppHost's main function. Aspire Run and Debug are Aspire actions. rust-analyzer and Cargo are product names; keep them in English.</note>
+        <target state="translated">대신 Aspire 실행 또는 디버그를 사용하세요. rust-analyzer는 Cargo를 직접 시작하므로 VS Code에서 Aspire AppHost 세션을 만들거나 연결하지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++47b076ba6da37c1f37d013c7d2a2476d5ef9920cf7992d14f1ad9cc74464bac9">
         <source xml:lang="en">Use Aspire controls instead. rust-analyzer starts another Cargo process outside the running Aspire session.</source>
         <note>Tooltip of a CodeLens warning above a Rust AppHost's main function. rust-analyzer and Cargo are product names; keep them in English.</note>
+        <target state="translated">대신 Aspire 컨트롤을 사용하세요. rust-analyzer는 실행 중인 Aspire 세션 외부에서 별도의 Cargo 프로세스를 시작합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++d335c855fe7970f71ecc11b623a7c8675d12a2e572ed9211f798b2ebae343daa">
         <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; they bypass Aspire</source>
         <note>CodeLens warning above a Rust AppHost's main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.</note>
+        <target state="translated">⚠️ rust-analyzer의 Run 또는 Debug 작업을 클릭하지 마세요. 이러한 작업은 Aspire를 우회합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++68a8d31bb1b1fb4087e7e367b62dc6a60801437377de27e3b30ac3c56b1e0096">
         <source xml:lang="en">⚠️ Do not click the rust-analyzer Run or Debug actions; this AppHost is already running in Aspire</source>
         <note>CodeLens warning above a Rust AppHost's main function. rust-analyzer is the name of a VS Code extension, and Run and Debug are the names of its CodeLens actions; keep them in English.</note>
+        <target state="translated">⚠️ rust-analyzer의 [Run] 또는 [Debug] 작업을 클릭하지 마세요. 이 AppHost는 이미 Aspire에서 실행 중입니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++29b81bf0abb4633484de1d29b3791b3bdab7accb7ed967718b21a864483f9b21">
         <source xml:lang="en">Error fetching running AppHosts: {0}</source>
         <note>Error shown in the Aspire panel. {0} is the error message, usually in English.</note>
+        <target state="translated">실행 중인 AppHost를 가져오는 동안 오류가 발생했습니다. {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++9203fd0d1909193e171aaa2e07be9093831fd70294e9800612c6cbaf40696722">
         <source xml:lang="en">Exit Code: {0}</source>
         <note>Shown next to a resource in the Aspire panel when its process exited with a nonzero code. {0} is the exit code.</note>
+        <target state="translated">종료 코드: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++4e6526fc1ca716761cd5d7071b1af3c1c915e5ac169198f6da565c11dfd084ad">
         <source xml:lang="en">Failed to open resource command log file {0}: {1}</source>
         <note>Warning notification. {0} is a log file path. {1} is the error message, usually in English.</note>
+        <target state="translated">리소스 명령 로그 파일({0})을 열지 못했습니다. {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++89967a90818046a7c709eaed94e0f933ab15ab8a847fad2fed54c43bc631bfde">
         <source xml:lang="en">Launch profile '{0}' uses a commandName that {1} does not support. Use '{2}' or '{3}'.</source>
         <note>{0} is the launch profile name. {1} is the dotnet run command. {2} and {3} are commandName values. commandName is a launchSettings.json property name.</note>
+        <target state="translated">시작 프로필 '{0}'가 {1}에서 지원하지 않는 commandName을 사용합니다. '{2}' 또는 '{3}' 사용합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++ca7e3dbfb5e05fa78af4873ef42d0724d4abc635502fcf0c38e822fb127a08a5">
         <source xml:lang="en">PID: {0}</source>
         <note>Shown next to a running AppHost in the Aspire panel and the Dashboard picker. {0} is the operating system process ID.</note>
+        <target state="translated">PID: {0}</target>
       </trans-unit>
       <trans-unit id="++CODE++8b0142c4ed3b11ba398a4aedb03f880e2a7ff61042f14073aa782203a0d80276">
         <source xml:lang="en">Settings</source>
         <note>Button on a notification that opens the related settings or launch configuration.</note>
+        <target state="translated">설정</target>
       </trans-unit>
       <trans-unit id="++CODE++d4f9f0998b907c40ca96994943a7704f31466002294009542ef99b8f204a7ac8">
         <source xml:lang="en">Launch profiles are only supported for the {0} command.</source>
         <note>Error when launching an AppHost with a profile. {0} is the Aspire CLI command name.</note>
+        <target state="translated">시작 프로필은 {0} 명령에서만 지원됩니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++bbc849f74e60e58da554a1cb852dc6f861605836998cadbe8f97e407ab07e06b">
         <source xml:lang="en">Set up {0} debugging support to debug resources in this app.</source>
         <note>Notification and CodeLens tooltip prompting the user to install debugging support. {0} is a language or platform name, for example Go, Python, or Azure Functions.</note>
+        <target state="translated">이 앱의 리소스를 디버그하도록 {0} 디버깅 지원을 설정하세요.</target>
       </trans-unit>
       <trans-unit id="++CODE++95f6beae473ac9fea37aaa1d68e077ad4b08467d07477fca8c7aec940478f878">
         <source xml:lang="en">The default launch profile '{0}' is an {2} profile, so {3} does not return the file-based app {1}; launching it with {4} without debugger attach. Breakpoints will not be hit for this resource.</source>
         <note>{0} is the launch profile name; {1} is the project path; {2} is a launch profile type; {3} and {4} are commands.</note>
+        <target state="translated">기본 시작 프로필 '{0}'은(는) {2} 프로필이므로 {3}은(는) 파일 기반 앱 {1}을(를) 반환하지 않으며, 디버거를 연결하지 않고 {4}(으)로 시작합니다. 이 리소스에서는 중단점이 적중되지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++3db689d74528f39b9ba7ac75ceb9a7633b51fc5ed9c4a28659dddc5dc7163a38">
         <source xml:lang="en">Another running Azure Functions launch already uses the {0} "{1}". Launches that run at the same time, such as replicas, can't share this file. Remove {0} from the project's {2}, the launch profile, and the resource arguments, or run a single replica.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+        <target state="translated">실행 중인 다른 Azure Functions 시작에서 이미 {0} "{1}"을(를) 사용하고 있습니다. 복제본처럼 동시에 실행되는 시작은 이 파일을 공유할 수 없습니다. 프로젝트의 {2}, 시작 프로필 및 리소스 인수에서 {0}을(를) 제거하거나 단일 복제본을 실행하세요.</target>
       </trans-unit>
       <trans-unit id="++CODE++a3e0c36d4dac61646959e170c6f73ba4b123ce1c95166faee6a107601284b623">
         <source xml:lang="en">Azure Functions launch arguments containing "%" or "!" cannot be preserved through a Windows .cmd or .bat shim. Remove these characters or select a Core Tools command that is not a Windows command shim.</source>
         <note>Error when Azure Functions Core Tools would be started through a Windows command-file shim. Keep "%", "!", .cmd and .bat unchanged.</note>
+        <target state="translated">"%" 또는 "!"가 포함된 Azure Functions 시작 인수는 Windows .cmd 또는 .bat shim을 통해 보존할 수 없습니다. 이러한 문자를 제거하거나 Windows 명령 shim이 아닌 Core Tools 명령을 선택하세요.</target>
       </trans-unit>
       <trans-unit id="++CODE++b054d586ecca580a0a0f8986cf5eefb2422602f6328faa49ef34e9d7ec5388f9">
         <source xml:lang="en">Could not evaluate the prebuilt Azure Functions project {0} using its supplied build context. Check the project and build settings. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch fails. {0} is the project file path.</note>
+        <target state="translated">제공된 빌드 컨텍스트를 사용해 미리 빌드된 Azure Functions 프로젝트 {0}을(를) 평가할 수 없습니다. 프로젝트 및 빌드 설정을 확인하세요. Aspire는 프로젝트를 다시 빌드하지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++cb133d112f587db78ac41b78e5cd5c94808b8a7a70f3b243aec5a0ac93aeb6d7">
         <source xml:lang="en">The Azure Functions external-build launch configuration is invalid. An absolute project path and build working directory, {0}, and valid optional build configuration and environment are required. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is a launch configuration setting and its required value.</note>
+        <target state="translated">Azure Functions 외부 빌드 시작 구성이 잘못되었습니다. 절대 프로젝트 경로와 빌드 작업 디렉터리, {0}, 유효한 선택적 빌드 구성 및 환경이 필요합니다. Aspire는 프로젝트를 다시 빌드하지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++a44d716583a70fd3e3076c825f2a39760b8b439ec08810612291815459956cb6">
         <source xml:lang="en">The prebuilt Azure Functions project defines port or HTTPS settings in SDK {0} that do not match the Aspire endpoint. Configure endpoint settings in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. An AppHost is the Aspire project that defines the app.</note>
+        <target state="translated">미리 빌드된 Azure Functions 프로젝트가 SDK {0}에서 Aspire 엔드포인트와 일치하지 않는 포트 또는 HTTPS 설정을 정의합니다. 대신 시작 프로필 또는 AppHost에서 엔드포인트 설정을 구성하세요. Aspire는 프로젝트를 다시 빌드하지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++a85eec8a1d3517bbcdd9d301e21ae96bd44dc92ab6199c7fe50ecb4d77e285ad">
         <source xml:lang="en">The prebuilt Azure Functions project must use {0}, {1}, or {2} as its SDK run command. Other launch commands are not supported. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0}, {1} and {2} are commands.</note>
+        <target state="translated">미리 빌드된 Azure Functions 프로젝트는 SDK 실행 명령으로 {0}, {1} 또는 {2} 중 하나를 사용해야 합니다. 다른 시작 명령은 지원되지 않습니다. Aspire는 프로젝트를 다시 빌드하지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++7e164a1e3260ba716e58114b002d4e02bffacb2d2054902aa3d0a56e8ed7f813">
         <source xml:lang="en">The temporary folder "{0}" contains "%" or "!", which cmd.exe and Windows .cmd or .bat shims can't pass to Azure Functions Core Tools. Set the {1} environment variable to a folder without these characters, then restart VS Code.</source>
         <note>Error when an Azure Functions debug session can't start on Windows. {0} is the temporary folder path. {1} is an environment variable name. Keep "%", "!", cmd.exe, .cmd and .bat unchanged.</note>
+        <target state="translated">임시 폴더 "{0}"에 cmd.exe 및 Windows .cmd 또는 .bat shim이 Azure Functions Core Tools에 전달할 수 없는 "%" 또는 "!"가 포함되어 있습니다. {1} 환경 변수를 이러한 문자가 없는 폴더로 설정한 다음 VS Code를 다시 시작하세요.</target>
       </trans-unit>
       <trans-unit id="++CODE++6c4a51e2c5ee1286c2910a3ce14b20f5fdb4321ab1861f2218a7d2f1dc4f1aac">
         <source xml:lang="en">The prebuilt Azure Functions project sets the port in SDK {0} with a single-dash option name longer than one letter, such as {1}. Core Tools splits that name into single-letter options, and Aspire can't separate the port from the others. Use {2} or {3}, or configure the port in the launch profile or AppHost instead. Aspire will not rebuild the project.</source>
         <note>Error when an Azure Functions debug launch is rejected. {0} is an MSBuild property name. {1}, {2} and {3} are Core Tools command-line options. An AppHost is the Aspire project that defines the app.</note>
+        <target state="translated">미리 빌드된 Azure Functions 프로젝트는 SDK {0}에서 {1}과(와) 같이 한 글자보다 긴 단일 대시 옵션 이름으로 포트를 설정합니다. Core Tools는 이 이름을 한 글자짜리 옵션으로 나누기 때문에 Aspire에서 포트를 다른 옵션과 구분할 수 없습니다. {2} 또는 {3}을(를) 사용하거나 시작 프로필 또는 AppHost에서 포트를 구성하세요. Aspire는 프로젝트를 다시 빌드하지 않습니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++891ce1722459d59bf04356042f94e659586bc5d7a3eaffb7c3c2b1816d7aa48a">
         <source xml:lang="en">The Azure Functions host from a stopped launch that uses the {0} "{1}" hasn't exited. End that host's Core Tools process, then start the resource again. To avoid waiting for a stopped host, remove {0} from the project's {2}, the launch profile, and the resource arguments.</source>
         <note>Error when an Azure Functions debug launch is rejected because the Azure Functions Core Tools host of an earlier, stopped launch of the resource is still running. {0} is a Core Tools command-line option. {1} is a file path. {2} is an MSBuild property name.</note>
+        <target state="translated"> {0} "{1}" 를 사용하는 중지된 시작의 Azure Functions 호스트가 종료되지 않았습니다. 해당 호스트의 Core Tools 프로세스를 종료한 후 리소스를 다시 시작하십시오. 중지된 호스트를 기다리지 않으려면 프로젝트의 {2}, 시작 프로필 및 리소스 인수에서 {0} 제거합니다.</target>
       </trans-unit>
       <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
         <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
         <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
+        <target state="translated">{0} "{1}"은(는) 기존 파일로 연결되지 않는 바로 가기 링크이므로 Aspire에서 Azure Functions 호스트가 쓸 파일을 확인할 수 없습니다. 링크가 가리키는 파일을 만들거나 링크 대신 해당 파일의 경로로 {0}을(를) 설정하세요.</target>
       </trans-unit>
     </body>
   </file>
@@ -2245,22 +2307,27 @@
       <trans-unit id="languageModelTool.aspireAppHostStart.isolated.description.v2">
         <source xml:lang="en">Enable to start with randomized ports and isolated user secrets; disable to start without isolation. When omitted, linked git worktrees start isolated automatically.</source>
         <note>Description of the boolean isolated input to a GitHub Copilot Chat tool. git is a product name.</note>
+        <target state="translated">사용하도록 설정하면 임의의 포트와 격리된 사용자 비밀을 사용해 시작하고, 사용하지 않도록 설정하면 격리하지 않고 시작합니다. 생략하면 연결된 Git 작업 트리가 자동으로 격리된 상태로 시작됩니다.</target>
       </trans-unit>
       <trans-unit id="extension.debug.command.v2">
         <source xml:lang="en">The Aspire CLI command to execute</source>
         <note>Hover help for the command property of an Aspire configuration in launch.json. The available command values are listed separately.</note>
+        <target state="translated">실행할 Aspire CLI 명령</target>
       </trans-unit>
       <trans-unit id="configuration.aspire.registerMcpServerInWorkspace.v2">
         <source xml:lang="en">Whether to register the Aspire MCP server when a workspace is open. Disable this setting to opt out.</source>
         <note>Description of an Aspire setting in the VS Code Settings editor. MCP stands for Model Context Protocol.</note>
+        <target state="translated">작업 영역이 열려 있을 때 Aspire MCP 서버를 등록할지 여부입니다. 옵트아웃하려면 이 설정을 사용하지 않도록 설정하세요.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.modelDescription.v2">
         <source xml:lang="en">Attach the VS Code debugger to a running Aspire resource that the extension has already discovered. Requires a workspace-relative AppHost path and the resource name. This tool currently attaches to the resource; starting and restarting under debug are not supported.</source>
         <note>Description read by GitHub Copilot Chat to decide when to call this tool; users rarely see it.</note>
+        <target state="translated">확장에서 이미 검색한 실행 중인 Aspire 리소스에 VS Code 디버거를 연결합니다. 작업 영역 기준 AppHost 경로와 리소스 이름이 필요합니다. 이 도구는 현재 리소스에 연결하는 기능만 지원하며, 디버그 모드에서 시작하거나 다시 시작하는 기능은 지원되지 않습니다.</target>
       </trans-unit>
       <trans-unit id="languageModelTool.aspireResourceDebug.strategy.description.v2">
         <source xml:lang="en">Debug strategy. Both available options currently attach a debugger; starting and restarting resources are not supported.</source>
         <note>Description of the strategy input to a GitHub Copilot Chat tool. The input values are listed separately in the tool schema.</note>
+        <target state="translated">디버그 전략입니다. 현재 사용 가능한 두 옵션 모두 디버거 연결만 지원하며, 리소스 시작 및 다시 시작은 지원되지 않습니다.</target>
       </trans-unit>
     </body>
   </file>
