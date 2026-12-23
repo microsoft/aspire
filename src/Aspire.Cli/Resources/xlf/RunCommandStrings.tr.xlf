@@ -4,102 +4,102 @@
     <body>
       <trans-unit id="AgentConfigurationMaybeLater">
         <source>Maybe later</source>
-        <target state="needs-review-translation">Belki daha sonra</target>
+        <target state="translated">Belki daha sonra</target>
         <note>Response label for deferring the CLI's agent-environment configuration prompt.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationNo">
         <source>No</source>
-        <target state="needs-review-translation">Hayır</target>
+        <target state="translated">Hayır</target>
         <note>Negative response label in the CLI prompt asking whether to configure detected AI coding environments.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationPrompt">
         <source>Aspire has detected {0} agentic coding environment(s) to configure. Would you like to configure now?</source>
-        <target state="needs-review-translation">Aspire, yapılandırılacak {0} aracılı kodlama ortamı algıladı. Şimdi yapılandırmak istiyor musunuz?</target>
+        <target state="translated">Aspire, yapılandırılacak {0} aracılı kodlama ortamı algıladı. Şimdi yapılandırmak istiyor musunuz?</target>
         <note>CLI confirmation prompt about configuring detected AI coding environments. {0} is the number of detected environments, for example `2`; the prompt can also appear for a count of one.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationSelectPrompt">
         <source>Select agent environments to configure:</source>
-        <target state="needs-review-translation">Yapılandırılacak aracı ortamlarını seçin:</target>
+        <target state="translated">Yapılandırılacak aracı ortamlarını seçin:</target>
         <note>CLI selection prompt asking which detected AI coding environments to configure.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationYes">
         <source>Yes</source>
-        <target state="needs-review-translation">Evet</target>
+        <target state="translated">Evet</target>
         <note>Affirmative response label in the CLI prompt to configure detected AI coding environments now.</note>
       </trans-unit>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="needs-review-translation">AppHost</target>
+        <target state="translated">AppHost</target>
         <note>Noun label for the AppHost project path in the startup summary and the running AppHost column in `aspire ps`.</note>
       </trans-unit>
       <trans-unit id="AppHostConnectionLostWaitingForExit">
         <source>The connection to the child AppHost was lost. Waiting for the AppHost process to exit. Press Ctrl+C to stop waiting.</source>
-        <target state="needs-review-translation">Alt AppHost ile bağlantı kesildi. AppHost işleminin sona ermesi bekleniyor. Durdurmak için Ctrl+C tuşlarına basın.</target>
+        <target state="translated">Alt AppHost ile bağlantı kesildi. AppHost işleminin sona ermesi bekleniyor. Durdurmak için Ctrl+C tuşlarına basın.</target>
         <note>CLI status when the CLI loses its connection to the child AppHost and is still waiting for that process to exit. Keep the keyboard shortcut `Ctrl+C` unchanged.</note>
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="needs-review-translation">AppHost işlemi {0} koduyla sonlandırıldı.</target>
+        <target state="translated">AppHost işlemi {0} koduyla sonlandırıldı.</target>
         <note>Failure detail when the AppHost child process exits before successful startup. {0} is the numerical process exit code, for example `1`.</note>
       </trans-unit>
       <trans-unit id="AppHostFailedToBuild">
         <source>AppHost failed to build.</source>
-        <target state="needs-review-translation">AppHost derlenemedi.</target>
+        <target state="translated">AppHost derlenemedi.</target>
         <note>CLI startup failure detail when building the AppHost fails before the background process is ready.</note>
       </trans-unit>
       <trans-unit id="AppHostStartedSuccessfully">
         <source>AppHost started successfully.</source>
-        <target state="needs-review-translation">AppHost başarıyla başlatıldı.</target>
+        <target state="translated">AppHost başarıyla başlatıldı.</target>
         <note>Success message after `aspire start` or `aspire run --detach` confirms the background AppHost is running.</note>
       </trans-unit>
       <trans-unit id="CheckLogsForDetails">
         <source>Check logs for details: {0}</source>
-        <target state="needs-review-translation">Ayrıntılar için günlükleri kontrol edin: {0}</target>
+        <target state="translated">Ayrıntılar için günlükleri kontrol edin: {0}</target>
         <note>CLI hint pointing to logs after a startup problem. {0} is the log location (for example, `/work/logs/aspire.log`).</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="needs-review-translation">AppHost'a bağlanılıyor...</target>
+        <target state="translated">AppHost'a bağlanılıyor...</target>
         <note>CLI progress text while foreground `aspire run` opens a connection to the launched AppHost.</note>
       </trans-unit>
       <trans-unit id="CopyingUserSecrets">
         <source>Copying user secrets for isolated mode...</source>
-        <target state="needs-review-translation">Yalıtılmış mod için kullanıcı gizli bilgileri kopyalanıyor...</target>
+        <target state="translated">Yalıtılmış mod için kullanıcı gizli bilgileri kopyalanıyor...</target>
         <note>CLI progress notice when copying .NET user secrets into the isolated AppHost's own store.</note>
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="needs-review-translation">Pano</target>
+        <target state="translated">Pano</target>
         <note>Noun label beside the Dashboard URL in the AppHost startup summary.</note>
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="needs-review-translation">Aspire Panosu başlatılamadı veya devre dışı bırakıldı.</target>
+        <target state="translated">Aspire Panosu başlatılamadı veya devre dışı bırakıldı.</target>
         <note>Warning in `aspire run` when the Dashboard URL is unavailable because the Dashboard failed to start or is disabled.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an Aspire AppHost interactively for development</source>
-        <target state="needs-review-translation">Geliştirme için Aspire AppHost'u etkileşimli olarak çalıştırın</target>
+        <target state="translated">Geliştirme için Aspire AppHost'u etkileşimli olarak çalıştırın</target>
         <note>Description of `aspire run` in CLI help; the command normally stays in the foreground for development.</note>
       </trans-unit>
       <trans-unit id="DetachArgumentDescription">
         <source>Run the AppHost in the background and exit after it starts</source>
-        <target state="needs-review-translation">AppHost'u arka planda çalıştırın ve başladıktan sonra çıkın</target>
+        <target state="translated">AppHost'u arka planda çalıştırın ve başladıktan sonra çıkın</target>
         <note>Help text for the `aspire run --detach` switch. The CLI exits after startup without stopping the background AppHost.</note>
       </trans-unit>
       <trans-unit id="Endpoints">
         <source>Endpoints</source>
-        <target state="needs-review-translation">Uç Noktalar</target>
+        <target state="translated">Uç Noktalar</target>
         <note>Short noun heading above the links to resource endpoints discovered by `aspire run`.</note>
       </trans-unit>
       <trans-unit id="FailedToStartAppHost">
         <source>Failed to start the AppHost.</source>
-        <target state="needs-review-translation">AppHost başlatılamadı.</target>
+        <target state="translated">AppHost başlatılamadı.</target>
         <note>Main CLI error when a background AppHost fails to start. More detailed diagnostics may follow separately.</note>
       </trans-unit>
       <trans-unit id="ForceArgumentDescription">
         <source>Stop any running instance of the AppHost without prompting</source>
-        <target state="needs-review-translation">AppHost’un çalışan tüm örneklerini istemeden durdurun</target>
+        <target state="translated">AppHost’un çalışan tüm örneklerini istemeden durdurun</target>
         <note>Help text for the `aspire run` force switch; it describes stopping an already running instance without an interactive confirmation.</note>
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
@@ -109,42 +109,42 @@
       </trans-unit>
       <trans-unit id="Health">
         <source>The health of the resource, eg Healthy</source>
-        <target state="needs-review-translation">Kaynağın durumu, örneğin İyi Durumda</target>
+        <target state="translated">Kaynağın durumu, örneğin İyi Durumda</target>
         <note>Text describing the health of a resource in the `aspire run` resource display. Healthy is an example of a health status, not an action.</note>
       </trans-unit>
       <trans-unit id="InvalidAppHostStartupTimeoutEnvironmentVariable">
         <source>The {0} environment variable must be a positive number of seconds.</source>
-        <target state="needs-review-translation">{0} ortam değişkeni pozitif bir saniye sayısı olmalıdır.</target>
+        <target state="translated">{0} ortam değişkeni pozitif bir saniye sayısı olmalıdır.</target>
         <note>CLI error when the configured AppHost startup timeout is invalid. {0} is the literal environment variable name `ASPIRE_CLI_START_TIMEOUT`; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="IsCompatibleAppHostIsNull">
         <source>IsCompatibleAppHost is null</source>
-        <target state="needs-review-translation">IsCompatibleAppHost öğesinin değeri null</target>
+        <target state="translated">IsCompatibleAppHost öğesinin değeri null</target>
         <note>Internal `aspire run` diagnostic about a missing AppHost compatibility check. Keep the code identifier `IsCompatibleAppHost` and the literal `null` unchanged.</note>
       </trans-unit>
       <trans-unit id="JsonArgumentDescription">
         <source>Output format for detached AppHost results</source>
-        <target state="needs-review-translation">Ayrılmış AppHost sonuçları için çıktı biçimi</target>
+        <target state="translated">Ayrılmış AppHost sonuçları için çıktı biçimi</target>
         <note>Help text for the detached `aspire run` output-format option. This describes the format of the startup result, not the format of AppHost logs.</note>
       </trans-unit>
       <trans-unit id="IsolatedArgumentDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
-        <target state="needs-review-translation">Rastgele bağlantı noktaları ve yalıtılmış kullanıcı gizli dizileri ile yalıtılmış modda çalıştırarak birden çok örneğin aynı anda çalışmasına olanak tanıyın</target>
+        <target state="translated">Rastgele bağlantı noktaları ve yalıtılmış kullanıcı gizli dizileri ile yalıtılmış modda çalıştırarak birden çok örneğin aynı anda çalışmasına olanak tanıyın</target>
         <note>Help text for isolated AppHost startup. Isolation means randomized ports and a separate copy of the user secrets.</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="needs-review-translation">Bu AppHost'un çalışan bir örneği bulundu ve durdurulacak. Birden çok yalıtılmış örneği aynı anda çalıştırmak için git çalışma ağacı dizinleri gibi farklı dizinlerden çalıştırın.</target>
+        <target state="translated">Bu AppHost'un çalışan bir örneği bulundu ve durdurulacak. Birden çok yalıtılmış örneği aynı anda çalıştırmak için git çalışma ağacı dizinleri gibi farklı dizinlerden çalıştırın.</target>
         <note>Warning from `aspire run` in isolated mode when a previous instance in the same directory will be stopped. “Worktree” refers to a separate Git checkout directory.</note>
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="needs-review-translation">Günlükler</target>
+        <target state="translated">Günlükler</target>
         <note>Noun label beside the CLI log file link in the AppHost startup summary, not an instruction to log something.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
-        <target state="needs-review-translation">Çalıştırmadan önce projeyi derlemeyin veya geri yüklemeyin</target>
+        <target state="translated">Çalıştırmadan önce projeyi derlemeyin veya geri yüklemeyin</target>
         <note>Help text for `--no-build` on `aspire run` and `aspire start`; it skips pre-start build and restore.</note>
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
@@ -159,52 +159,52 @@
       </trans-unit>
       <trans-unit id="ProcessId">
         <source>PID</source>
-        <target state="needs-review-translation">PID</target>
+        <target state="translated">PID</target>
         <note>Short noun label beside the AppHost process ID in the startup summary. “PID” is an abbreviation for process ID; use a short equivalent.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="needs-review-translation">Aspire AppHost proje dosyasının yolu veya aranacak dizin</target>
+        <target state="translated">Aspire AppHost proje dosyasının yolu veya aranacak dizin</target>
         <note>Help text for selecting the AppHost for `aspire run`; the path can identify the project or a directory in which to discover it.</note>
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeRun">
         <source>The project could not be run. See logs at {0}</source>
-        <target state="needs-review-translation">Proje çalıştırılamadı. {0} adresinde günlüklere bakın</target>
+        <target state="translated">Proje çalıştırılamadı. {0} adresinde günlüklere bakın</target>
         <note>CLI error for an AppHost project that could not be run. {0} is the location of the logs (for example, `/work/logs/aspire.log`).</note>
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="needs-review-translation">AppHost'un son başlatma çıktısı</target>
+        <target state="translated">AppHost'un son başlatma çıktısı</target>
         <note>Heading before the most recent AppHost output shown after a startup failure. The CLI adds a colon after this text.</note>
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="needs-review-translation">Kaynak</target>
+        <target state="translated">Kaynak</target>
         <note>Noun used as a CLI resource table column header for the resource name, such as `api`.</note>
       </trans-unit>
       <trans-unit id="RunningInstanceStopped">
         <source>Running instance stopped successfully.</source>
-        <target state="needs-review-translation">Çalışan örnek başarıyla durduruldu.</target>
+        <target state="translated">Çalışan örnek başarıyla durduruldu.</target>
         <note>Success message when the CLI stops the previously running AppHost instance before starting another.</note>
       </trans-unit>
       <trans-unit id="StartDebugSessionArgumentDescription">
         <source>Whether to start a debug session, if running in an Aspire Terminal</source>
-        <target state="needs-review-translation">Aspire Terminal'de çalışıyorsa, hata ayıklama oturumu başlatılıp başlatılmayacağı</target>
+        <target state="translated">Aspire Terminal'de çalışıyorsa, hata ayıklama oturumu başlatılıp başlatılmayacağı</target>
         <note>Global `--start-debug-session` help. It applies to a run or start requested inside an Aspire terminal in VS Code, not to attaching a debugger to the CLI.</note>
       </trans-unit>
       <trans-unit id="StartingAppHost">
         <source>Starting Aspire AppHost...</source>
-        <target state="needs-review-translation">Aspire AppHost başlatılıyor...</target>
+        <target state="translated">Aspire AppHost başlatılıyor...</target>
         <note>CLI progress text while starting the Aspire AppHost in the foreground.</note>
       </trans-unit>
       <trans-unit id="StartingAppHostInBackground">
         <source>Starting Aspire AppHost in the background...</source>
-        <target state="needs-review-translation">Aspire AppHost arka planda başlatılıyor...</target>
+        <target state="translated">Aspire AppHost arka planda başlatılıyor...</target>
         <note>CLI progress text while `aspire start` or `aspire run --detach` launches a background AppHost.</note>
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="needs-review-translation">Pano başlatılıyor...</target>
+        <target state="translated">Pano başlatılıyor...</target>
         <note>CLI progress text while `aspire run` waits for the Aspire Dashboard after connecting to the AppHost.</note>
       </trans-unit>
       <trans-unit id="StartingDebugSessionInExtensionWithCommand">
@@ -219,27 +219,27 @@
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="needs-review-translation">Durum</target>
+        <target state="translated">Durum</target>
         <note>Noun used as a CLI resource table column header for the current lifecycle state, for example Running.</note>
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="needs-review-translation">AppHost'un başlamasını beklerken {0} s sonra zaman aşımına uğradı. AppHost hâlâ derleniyor veya başlatılıyorsa {1} değerini daha yüksek bir değere ayarlayıp yeniden deneyin.</target>
+        <target state="translated">AppHost'un başlamasını beklerken {0} s sonra zaman aşımına uğradı. AppHost hâlâ derleniyor veya başlatılıyorsa {1} değerini daha yüksek bir değere ayarlayıp yeniden deneyin.</target>
         <note>Error when waiting for AppHost startup exceeds the configured timeout. {0} is the elapsed timeout in seconds (for example, `120`); the adjacent `s` is the unit abbreviation. {1} is the environment variable `ASPIRE_CLI_START_TIMEOUT`; keep the name unchanged.</note>
       </trans-unit>
       <trans-unit id="Type">
         <source>Type</source>
-        <target state="needs-review-translation">Tür</target>
+        <target state="translated">Tür</target>
         <note>Noun used as a CLI resource table column header for the kind of resource, for example Project.</note>
       </trans-unit>
       <trans-unit id="WaitingForAppHostToStart">
         <source>Waiting for AppHost to start...</source>
-        <target state="needs-review-translation">AppHost'un başlaması bekleniyor...</target>
+        <target state="translated">AppHost'un başlaması bekleniyor...</target>
         <note>CLI startup progress text while waiting for the launched AppHost to become ready.</note>
       </trans-unit>
       <trans-unit id="WatchArgumentDescription">
         <source>Start project resources in watch mode</source>
-        <target state="needs-review-translation">Proje kaynaklarını izleme modunda başlatın</target>
+        <target state="translated">Proje kaynaklarını izleme modunda başlatın</target>
         <note>Help text for enabling watch mode for project resources when starting an AppHost; “watch” refers to monitoring source changes during development.</note>
       </trans-unit>
     </body>
