@@ -4,6 +4,7 @@
 using System.Buffers.Text;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -165,10 +166,10 @@ public class TextVisualizerViewModel
                     writer.WriteEndArray();
                     break;
                 case JsonTokenType.PropertyName:
-                    writer.WritePropertyName(reader.GetString()!);
+                    writer.WritePropertyName(ReadString(reader));
                     break;
                 case JsonTokenType.String:
-                    writer.WriteStringValue(reader.GetString());
+                    writer.WriteStringValue(ReadString(reader));
                     break;
                 case JsonTokenType.Number:
                     WriteNumberValue(writer, reader);
@@ -192,6 +193,46 @@ public class TextVisualizerViewModel
         var formattedJson = Encoding.UTF8.GetString(stream.ToArray());
 
         return formattedJson;
+    }
+
+    // Utf8JsonReader.GetString throws if a string contains half of a surrogate pair, which JavaScript can write.
+    // Decode escapes one UTF-16 character at a time instead, like JavaScript does.
+    private static ReadOnlySpan<char> ReadString(Utf8JsonReader reader)
+    {
+        // Decoded text is never longer than escaped text, so it can be decoded in place.
+        var buffer = new char[Encoding.UTF8.GetCharCount(reader.ValueSpan)];
+        Encoding.UTF8.GetChars(reader.ValueSpan, buffer);
+
+        var length = 0;
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            var c = buffer[i];
+            if (c == '\\')
+            {
+                c = buffer[++i];
+                if (c == 'u')
+                {
+                    c = (char)ushort.Parse(buffer.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+                    i += 4;
+                }
+                else
+                {
+                    c = c switch
+                    {
+                        'b' => '\b',
+                        'f' => '\f',
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        _ => c
+                    };
+                }
+            }
+
+            buffer[length++] = c;
+        }
+
+        return buffer.AsSpan(0, length);
     }
 
     private static void WriteNumberValue(Utf8JsonWriter writer, Utf8JsonReader reader)
