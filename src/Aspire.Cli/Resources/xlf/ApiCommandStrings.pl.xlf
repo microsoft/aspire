@@ -4,113 +4,113 @@
     <body>
       <trans-unit id="ApiNotFound">
         <source>API item '{0}' not found. Use 'aspire docs api search' or 'aspire docs api list &lt;scope&gt;' to find available identifiers.</source>
-        <target state="translated">Nie znaleziono elementu interfejsu API „{0}”. Użyj polecenia 'aspire docs api search' lub 'aspire docs api list &lt;scope&gt;', aby znaleźć dostępne identyfikatory.</target>
-        <note />
+        <target state="needs-review-translation">Nie znaleziono elementu interfejsu API „{0}”. Użyj polecenia 'aspire docs api search' lub 'aspire docs api list &lt;scope&gt;', aby znaleźć dostępne identyfikatory.</target>
+        <note>Error when aspire docs api get cannot find the requested item. {0} is the requested API identifier (for example, csharp/aspire.azure.ai.inference/aspireazureaiinferenceextensions). Keep the commands aspire docs api search and aspire docs api list &lt;scope&gt; unchanged; &lt;scope&gt; denotes a shell argument, not HTML.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Browse and search Aspire API reference documentation from aspire.dev</source>
-        <target state="translated">Przeglądaj dokumentację interfejsu API Aspire i wyszukuj w niej informacje w witrynie aspire.dev</target>
-        <note />
+        <target state="needs-review-translation">Przeglądaj dokumentację interfejsu API Aspire i wyszukuj w niej informacje w witrynie aspire.dev</target>
+        <note>CLI help for the aspire docs api command group. Keep the documentation domain aspire.dev unchanged.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Format danych wyjściowych (tabela lub JSON)</target>
-        <note />
+        <target state="needs-review-translation">Format danych wyjściowych (tabela lub JSON)</target>
+        <note>Help for --format in aspire docs api list/search/get. Keep the accepted option values Table and Json unchanged.</note>
       </trans-unit>
       <trans-unit id="FoundApiEntries">
         <source>Found {0} API entries under '{1}'.</source>
-        <target state="translated">Znaleziono {0} wpisów interfejsu API w ramach „{1}”.</target>
-        <note />
+        <target state="needs-review-translation">Znaleziono {0} wpisów interfejsu API w ramach „{1}”.</target>
+        <note>Summary above the aspire docs api list results table. {0} is the number of entries returned (for example, 12). {1} is the requested parent API scope (for example, csharp/aspire.hosting.redis).</note>
       </trans-unit>
       <trans-unit id="FoundSearchResults">
         <source>Found {0} API results for '{1}'.</source>
-        <target state="translated">Znaleziono {0} wyników interfejsu API dla „{1}”.</target>
-        <note />
+        <target state="needs-review-translation">Znaleziono {0} wyników interfejsu API dla „{1}”.</target>
+        <note>Summary above the aspire docs api search results table. {0} is the number of results returned (for example, 5). {1} is the search query (for example, redis cache).</note>
       </trans-unit>
       <trans-unit id="GetDescription">
         <source>Get the markdown for an API reference item by its identifier</source>
-        <target state="translated">Pobierz kod Markdown elementu dokumentacji API na podstawie jego identyfikatora</target>
-        <note />
+        <target state="needs-review-translation">Pobierz kod Markdown elementu dokumentacji API na podstawie jego identyfikatora</target>
+        <note>CLI help for aspire docs api get; Markdown is the format returned for the requested entry.</note>
       </trans-unit>
       <trans-unit id="HeaderGroup">
         <source>Group</source>
-        <target state="translated">Grupa</target>
-        <note />
+        <target state="needs-review-translation">Grupa</target>
+        <note>Column heading in the API list results for the optional group of related API members, not the programming language or package ID.</note>
       </trans-unit>
       <trans-unit id="HeaderId">
         <source>Id</source>
-        <target state="translated">Identyfikator</target>
-        <note />
+        <target state="needs-review-translation">Identyfikator</target>
+        <note>Column heading in the API list and search results tables for the API identifier accepted by aspire docs api get, not the display name.</note>
       </trans-unit>
       <trans-unit id="HeaderKind">
         <source>Kind</source>
-        <target state="translated">Rodzaj</target>
-        <note />
+        <target state="needs-review-translation">Rodzaj</target>
+        <note>Column heading in the API list and search results for the kind of entry, such as a package, type, or method.</note>
       </trans-unit>
       <trans-unit id="HeaderLanguage">
         <source>Language</source>
-        <target state="translated">Język</target>
-        <note />
+        <target state="needs-review-translation">Język</target>
+        <note>Column heading in the API search results for the API programming language, displayed as an identifier such as csharp or typescript.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="translated">Nazwa</target>
-        <note />
+        <target state="needs-review-translation">Nazwa</target>
+        <note>Column heading in the API list and search results tables for the display name of an API entry, such as AddRedis.</note>
       </trans-unit>
       <trans-unit id="HeaderScore">
         <source>Score</source>
-        <target state="translated">Wynik</target>
-        <note />
+        <target state="needs-review-translation">Wynik</target>
+        <note>Column heading in the API search results for the numerical search relevance score, not a rating.</note>
       </trans-unit>
       <trans-unit id="IdArgumentDescription">
         <source>The API identifier (for example, 'csharp/aspire.azure.ai.inference/aspireazureaiinferenceextensions')</source>
-        <target state="translated">Identyfikator interfejsu API (na przykład 'csharp/aspire.azure.ai.inference/aspireazureaiinferenceextensions')</target>
-        <note />
+        <target state="needs-review-translation">Identyfikator interfejsu API (na przykład 'csharp/aspire.azure.ai.inference/aspireazureaiinferenceextensions')</target>
+        <note>Help for the positional ID in aspire docs api get. Keep the example identifier csharp/aspire.azure.ai.inference/aspireazureaiinferenceextensions unchanged.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>Limit results to a specific API language</source>
-        <target state="translated">Ogranicz wyniki do określonego języka interfejsu API</target>
-        <note />
+        <target state="needs-review-translation">Ogranicz wyniki do określonego języka interfejsu API</target>
+        <note>Help for --language in aspire docs api search; this filters by API programming language, not by the language of translated documentation.</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of search results to return (default: 5, max: 10)</source>
-        <target state="translated">Maksymalna liczba wyników wyszukiwania do zwrócenia (wartość domyślna: 5, maksimum: 10)</target>
-        <note />
+        <target state="needs-review-translation">Maksymalna liczba wyników wyszukiwania do zwrócenia (wartość domyślna: 5, maksimum: 10)</target>
+        <note>Help for --limit (also -n) in aspire docs api search; the limit applies to the number of results returned, not the search scope.</note>
       </trans-unit>
       <trans-unit id="ListDescription">
         <source>List API entries under a parent scope</source>
-        <target state="translated">Wyświetl wpisy interfejsu API w zakresie nadrzędnym</target>
-        <note />
+        <target state="needs-review-translation">Wyświetl wpisy interfejsu API w zakresie nadrzędnym</target>
+        <note>CLI help for aspire docs api list; it shows entries within a language or narrower API scope.</note>
       </trans-unit>
       <trans-unit id="LoadingApiDocumentation">
         <source>Loading API documentation...</source>
-        <target state="translated">Trwa ładowanie dokumentacji interfejsu API...</target>
-        <note />
+        <target state="needs-review-translation">Trwa ładowanie dokumentacji interfejsu API...</target>
+        <note>Progress status while aspire docs api list, search, or get loads documentation from the index.</note>
       </trans-unit>
       <trans-unit id="NoApiEntriesFound">
         <source>No API entries found under '{0}'.</source>
-        <target state="translated">Nie znaleziono wpisów interfejsu API w ramach „{0}”.</target>
-        <note />
+        <target state="needs-review-translation">Nie znaleziono wpisów interfejsu API w ramach „{0}”.</target>
+        <note>Message when aspire docs api list finds no entries. {0} is the requested parent API scope (for example, csharp/aspire.hosting.redis).</note>
       </trans-unit>
       <trans-unit id="NoResultsFound">
         <source>No API results found for '{0}'. Try different search terms.</source>
-        <target state="translated">Nie znaleziono wyników interfejsu API dla '{0}'. Spróbuj użyć innych terminów wyszukiwania.</target>
-        <note />
+        <target state="needs-review-translation">Nie znaleziono wyników interfejsu API dla '{0}'. Spróbuj użyć innych terminów wyszukiwania.</target>
+        <note>Message when aspire docs api search finds no matches. {0} is the query entered by the user (for example, redis cache).</note>
       </trans-unit>
       <trans-unit id="QueryArgumentDescription">
         <source>The search query</source>
-        <target state="translated">Zapytanie wyszukiwania</target>
-        <note />
+        <target state="needs-review-translation">Zapytanie wyszukiwania</target>
+        <note>Help for the positional query in aspire docs api search; it accepts search terms such as AddRedis.</note>
       </trans-unit>
       <trans-unit id="ScopeArgumentDescription">
         <source>The parent API scope to browse (for example, 'csharp' or 'typescript/aspire.hosting.azure.appconfiguration')</source>
-        <target state="translated">Nadrzędny zakres interfejsu API do przeglądania (na przykład „csharp” lub „typescript/aspire.hosting.azure.appconfiguration”)</target>
-        <note />
+        <target state="needs-review-translation">Nadrzędny zakres interfejsu API do przeglądania (na przykład „csharp” lub „typescript/aspire.hosting.azure.appconfiguration”)</target>
+        <note>Help for the positional scope in aspire docs api list. Keep the example scope identifiers csharp and typescript/aspire.hosting.azure.appconfiguration unchanged.</note>
       </trans-unit>
       <trans-unit id="SearchDescription">
         <source>Search Aspire API reference documentation by keywords</source>
-        <target state="translated">Wyszukuj w dokumentacji interfejsu API Aspire według słów kluczowych</target>
-        <note />
+        <target state="needs-review-translation">Wyszukuj w dokumentacji interfejsu API Aspire według słów kluczowych</target>
+        <note>CLI help for aspire docs api search; it finds API reference entries from a text query.</note>
       </trans-unit>
     </body>
   </file>

@@ -4,208 +4,208 @@
     <body>
       <trans-unit id="ActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="translated">Структурированные журналы</target>
-        <note />
+        <target state="needs-review-translation">Структурированные журналы</target>
+        <note>Trace or span menu option that opens the structured logs associated with that trace or span. Use the same wording as the Structured logs page title.</note>
       </trans-unit>
       <trans-unit id="ActionViewDetailsText">
         <source>View details</source>
-        <target state="translated">Просмотр сведений</target>
-        <note />
+        <target state="needs-review-translation">Просмотр сведений</target>
+        <note>Item in a row's action menu that opens the selected resource, trace, span, or log entry in a details view.</note>
       </trans-unit>
       <trans-unit id="ActionsButtonText">
         <source>Actions</source>
-        <target state="translated">Действия</target>
-        <note />
+        <target state="needs-review-translation">Действия</target>
+        <note>Label or accessible name for a button that opens a menu of available actions, not a command that immediately changes data.</note>
       </trans-unit>
       <trans-unit id="ActionsColumnHeader">
         <source>Actions</source>
-        <target state="translated">Действия</target>
-        <note />
+        <target state="needs-review-translation">Действия</target>
+        <note>Heading of the table column containing action menus for rows such as logs, traces, and spans.</note>
       </trans-unit>
       <trans-unit id="ApplicationLower">
         <source>application</source>
-        <target state="translated">приложение</target>
-        <note />
+        <target state="needs-review-translation">приложение</target>
+        <note>Lowercase descriptor shown in parentheses after a name in the resource picker if the item is an application grouping rather than a single instance.</note>
       </trans-unit>
       <trans-unit id="ChartContainerAllTags">
         <source>All tags</source>
-        <target state="translated">Все теги</target>
-        <note />
+        <target state="needs-review-translation">Все теги</target>
+        <note>Accessible label for the metric dimension filter button when all tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
       <trans-unit id="ChartContainerFilteredTags">
         <source>Filtered tags</source>
-        <target state="translated">Отфильтрованные теги</target>
-        <note />
+        <target state="needs-review-translation">Отфильтрованные теги</target>
+        <note>Accessible label for the metric dimension filter button when only some tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
       <trans-unit id="ChartContainerFiltersHeader">
         <source>Filters</source>
-        <target state="translated">Фильтры</target>
-        <note />
+        <target state="needs-review-translation">Фильтры</target>
+        <note>Heading above metric dimension filters, also used as the label for opening the filters in the compact page toolbar.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Table tab</source>
-        <target state="translated">Граф. Чтобы открыть представление с поддержкой специальных возможностей, перейдите на вкладку "Таблица"</target>
-        <note />
+        <target state="needs-review-translation">Граф. Чтобы открыть представление с поддержкой специальных возможностей, перейдите на вкладку "Таблица"</target>
+        <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphTab">
         <source>Graph</source>
-        <target state="translated">Граф</target>
-        <note />
+        <target state="needs-review-translation">Граф</target>
+        <note>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
-        <target state="translated">У части гистограмм нет общих границ сегментов. Процентили нельзя вычислить для этих интервалов. Используйте "Показать число", чтобы просмотреть числа наблюдений.</target>
-        <note />
+        <target state="needs-review-translation">У части гистограмм нет общих границ сегментов. Процентили нельзя вычислить для этих интервалов. Используйте "Показать число", чтобы просмотреть числа наблюдений.</target>
+        <note>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOptionsHeader">
         <source>Options</source>
-        <target state="translated">Параметры</target>
-        <note />
+        <target state="needs-review-translation">Параметры</target>
+        <note>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowDescription">
         <source>Some dimensions for the metric have been dropped by the OpenTelemetry SDK.</source>
-        <target state="translated">Некоторые измерения метрики были удалены SDK OpenTelemetry.</target>
-        <note>OpenTelemetry is the name of the standard.</note>
+        <target state="needs-review-translation">Некоторые измерения метрики были удалены SDK OpenTelemetry.</target>
+        <note>Explanation in the Metrics chart when limiting the number of metric dimension combinations caused some dimensions to be dropped. OpenTelemetry is the name of the standard; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowLink">
         <source>For more information, see &lt;a href="{0}" target="_blank"&gt;OpenTelemetry specification cardinality limits&lt;/a&gt;.</source>
-        <target state="translated">Для получения дополнительной информации см. &lt;a href="{0}" target="_blank"&gt;ограничения кратности спецификации OpenTelemetry&lt;/a&gt;.</target>
-        <note>OpenTelemetry is the name of the standard.</note>
+        <target state="needs-review-translation">Для получения дополнительной информации см. &lt;a href="{0}" target="_blank"&gt;ограничения кратности спецификации OpenTelemetry&lt;/a&gt;.</target>
+        <note>Help text accompanying the Metrics cardinality warning. {0} is the documentation URL (https://aka.ms/aspire/cardinality-limits); keep it in the HTML href attribute. Keep the &lt;a&gt; and &lt;/a&gt; tags and target="_blank" unchanged. Translate the visible link text except for OpenTelemetry, the name of the standard.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowTitle">
         <source>Cardinality capping has been detected</source>
-        <target state="translated">Обнаружено ограничение кратности</target>
-        <note />
+        <target state="needs-review-translation">Обнаружено ограничение кратности</target>
+        <note>Warning heading above a metric chart when the SDK limited how many distinct dimension combinations were recorded. "Cardinality" is the number of distinct combinations.</note>
       </trans-unit>
       <trans-unit id="ChartContainerShowChangePerIntervalLabel">
         <source>Show change per interval</source>
-        <target state="translated">Показать изменение за интервал</target>
-        <note />
+        <target state="needs-review-translation">Показать изменение за интервал</target>
+        <note>Metrics counter switch that displays the change within each interval instead of a cumulative running total.</note>
       </trans-unit>
       <trans-unit id="ChartContainerShowCountLabel">
         <source>Show count</source>
-        <target state="translated">Показать счетчик</target>
-        <note />
+        <target state="needs-review-translation">Показать счетчик</target>
+        <note>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</note>
       </trans-unit>
       <trans-unit id="ChartContainerTableTab">
         <source>Table</source>
-        <target state="translated">Таблица</target>
-        <note />
+        <target state="needs-review-translation">Таблица</target>
+        <note>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnableToDisplay">
         <source>Unable to display chart</source>
-        <target state="translated">Не удалось показать график</target>
-        <note />
+        <target state="needs-review-translation">Не удалось показать график</target>
+        <note>Message shown in place of a metric chart when it cannot be rendered.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerInterval">
         <source>{0} per interval</source>
-        <target state="translated">{0} за интервал</target>
-        <note>{0} is the instrument's unit, e.g. "Requests"</note>
+        <target state="needs-review-translation">{0} за интервал</target>
+        <note>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ClearAllResources">
         <source>Remove all telemetry</source>
-        <target state="translated">Удалить всю телеметрию</target>
-        <note />
+        <target state="needs-review-translation">Удалить всю телеметрию</target>
+        <note>Remove data menu action that clears dashboard telemetry for all resources, not the resources themselves.</note>
       </trans-unit>
       <trans-unit id="ClearPendingSelectedResource">
         <source>Remove telemetry for resource</source>
-        <target state="translated">Удаление телеметрии для ресурса</target>
-        <note />
+        <target state="needs-review-translation">Удаление телеметрии для ресурса</target>
+        <note>Disabled item in the Remove data menu when no specific resource is selected; only that resource's telemetry would be removed.</note>
       </trans-unit>
       <trans-unit id="ClearSelectedResource">
         <source>Remove telemetry for {0}</source>
-        <target state="translated">Удаление телеметрии для {0}</target>
-        <note />
+        <target state="needs-review-translation">Удаление телеметрии для {0}</target>
+        <note>Remove data menu action that clears dashboard telemetry for one selected resource. {0} is that resource's name (for example, api); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="ClearSignalsButtonTitle">
         <source>Remove data</source>
-        <target state="translated">Удалить данные</target>
-        <note />
+        <target state="needs-review-translation">Удалить данные</target>
+        <note>Label for the telemetry toolbar button that opens the menu for removing captured telemetry data.</note>
       </trans-unit>
       <trans-unit id="CollapseAllSpansText">
         <source>Collapse all</source>
-        <target state="translated">Свернуть все</target>
-        <note />
+        <target state="needs-review-translation">Свернуть все</target>
+        <note>Trace details toolbar action that closes all expanded span rows in the trace waterfall.</note>
       </trans-unit>
       <trans-unit id="DetailsColumnHeader">
         <source>Details</source>
-        <target state="translated">Сведения</target>
-        <note />
+        <target state="needs-review-translation">Сведения</target>
+        <note>Heading of the resource health-check results column containing the check's description or diagnostic details.</note>
       </trans-unit>
       <trans-unit id="Download">
         <source>Download</source>
-        <target state="translated">Скачать</target>
-        <note />
+        <target state="needs-review-translation">Скачать</target>
+        <note>Button and accessible name in the text visualizer that saves the displayed content as a file.</note>
       </trans-unit>
       <trans-unit id="DurationColumnHeader">
         <source>Duration</source>
-        <target state="translated">Длительность</target>
-        <note />
+        <target state="needs-review-translation">Длительность</target>
+        <note>Traces table heading for elapsed trace duration; also labels the Metrics toolbar selector for the time range to display.</note>
       </trans-unit>
       <trans-unit id="EndpointNameColumnHeader">
         <source>Endpoint name</source>
-        <target state="translated">Имя конечной точки</target>
-        <note />
+        <target state="needs-review-translation">Имя конечной точки</target>
+        <note>Heading for the named endpoint associated with each link in the resource details URLs table, not the link text or address.</note>
       </trans-unit>
       <trans-unit id="EventColumnHeader">
         <source>Event</source>
-        <target state="translated">Событие</target>
-        <note />
+        <target state="needs-review-translation">Событие</target>
+        <note>Heading for the column containing each event recorded on a span, including its name and any attributes.</note>
       </trans-unit>
       <trans-unit id="ExceptionDetailsTitle">
         <source>Exception details</source>
-        <target state="translated">Подробности исключения</target>
-        <note />
+        <target state="needs-review-translation">Подробности исключения</target>
+        <note>Title for the exception details dialog and tooltip for the control that opens it. It shows the captured exception text.</note>
       </trans-unit>
       <trans-unit id="ExpandAllSpansText">
         <source>Expand all</source>
-        <target state="translated">Развернуть все</target>
-        <note />
+        <target state="needs-review-translation">Развернуть все</target>
+        <note>Trace details toolbar action that opens all nested span rows in the trace waterfall.</note>
       </trans-unit>
       <trans-unit id="ExportEnv">
         <source>Export .env</source>
-        <target state="translated">Экспорт .env</target>
-        <note />
+        <target state="needs-review-translation">Экспорт .env</target>
+        <note>Resource menu action that exports environment variables to a file in dotenv format. Keep the literal filename .env unchanged.</note>
       </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
-        <target state="translated">Граф ресурсов. Список ресурсов показывает те же ресурсы в доступном формате</target>
-        <note />
+        <target state="needs-review-translation">Граф ресурсов. Список ресурсов показывает те же ресурсы в доступном формате</target>
+        <note>Screen-reader label for the application overview's resource relationship graph. It points to the resource list as the accessible alternative.</note>
       </trans-unit>
       <trans-unit id="ParameterDeleteValueAction">
         <source>Delete value</source>
-        <target state="translated">Удалить значение</target>
-        <note />
+        <target state="needs-review-translation">Удалить значение</target>
+        <note>Resource parameter action to remove its saved value, leaving the parameter itself in place.</note>
       </trans-unit>
       <trans-unit id="ParameterEditValueAction">
         <source>Edit value</source>
-        <target state="translated">Изменить значение</target>
-        <note />
+        <target state="needs-review-translation">Изменить значение</target>
+        <note>Resource parameter action to open the editor for an existing value.</note>
       </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
-        <target state="translated">{0} захват приостановлен</target>
-        <note>{0} is the type of captured data.</note>
+        <target state="needs-review-translation">{0} захват приостановлен</target>
+        <note>Banner title and tooltip text while data capture is paused. {0} is the localized type of captured data (for example, Console logs or Metrics).</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
-        <target state="translated">Граф. Чтобы открыть представление с поддержкой специальных возможностей, перейдите на вкладку "Ресурсы"</target>
-        <note />
+        <target state="needs-review-translation">Граф. Чтобы открыть представление с поддержкой специальных возможностей, перейдите на вкладку "Ресурсы"</target>
+        <note>Screen-reader label for the resource graph tab panel, pointing to the accessible Resources table tab. Match the translation of ResourcesContainerTableTab.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphTab">
         <source>Graph</source>
-        <target state="translated">Graph</target>
-        <note />
+        <target state="needs-review-translation">Graph</target>
+        <note>Tab on the Resources page that shows a visual graph of resources and their relationships. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerParametersTab">
         <source>Parameters</source>
-        <target state="translated">Параметры</target>
-        <note />
+        <target state="needs-review-translation">Параметры</target>
+        <note>Tab on the Resources page that lists the application's configurable parameters and their values.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerTableTab">
         <source>Resources</source>
-        <target state="translated">Ресурсы</target>
-        <note />
+        <target state="needs-review-translation">Ресурсы</target>
+        <note>Tab on the Resources page that shows resources in a table rather than as a relationship graph.</note>
       </trans-unit>
       <trans-unit id="ScrollToBottom">
         <source>Scroll to bottom</source>
@@ -214,8 +214,8 @@
       </trans-unit>
       <trans-unit id="SummaryDetailsViewCloseViewWithShortcut">
         <source>Close (Esc)</source>
-        <target state="translated">Закрыть (ESC)</target>
-        <note>Tooltip of a close button that the Escape key also triggers. Esc is the label of the Escape key on keyboards.</note>
+        <target state="needs-review-translation">Закрыть (ESC)</target>
+        <note>Tooltip of a close button that the Escape key also triggers. Esc is the keyboard key name; use its familiar localized equivalent if applicable.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerContentLabel">
         <source>Text content</source>
@@ -224,218 +224,218 @@
       </trans-unit>
       <trans-unit id="ViewJson">
         <source>View JSON</source>
-        <target state="translated">Просмотр JSON</target>
-        <note />
+        <target state="needs-review-translation">Просмотр JSON</target>
+        <note>Item in a telemetry or resource action menu that opens its JSON representation. Keep the data format name JSON unchanged.</note>
       </trans-unit>
       <trans-unit id="FilterPlaceholder">
         <source>Filter...</source>
-        <target state="translated">Фильтр...</target>
-        <note />
+        <target state="needs-review-translation">Фильтр...</target>
+        <note>Placeholder in dashboard search boxes for narrowing a list or details panel by the typed text. "Filter" is a verb.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesFilterToggleShowAll">
         <source>Show all properties</source>
-        <target state="translated">Показать все свойства</target>
-        <note />
+        <target state="needs-review-translation">Показать все свойства</target>
+        <note>Resource properties menu action that expands the list to include additional properties beyond the core set.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesFilterToggleShowSpecOnly">
         <source>Show core properties</source>
-        <target state="translated">Показать основные свойства</target>
-        <note />
+        <target state="needs-review-translation">Показать основные свойства</target>
+        <note>Resource properties menu action that narrows the list to core properties, hiding additional internal details.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesHideVariableValues">
         <source>Hide sensitive values</source>
-        <target state="translated">Скрыть конфиденциальные значения</target>
-        <note />
+        <target state="needs-review-translation">Скрыть конфиденциальные значения</target>
+        <note>Resource details menu action that masks sensitive data in the properties or environment variables list; it does not delete the values.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesShowVariableValues">
         <source>Show sensitive values</source>
-        <target state="translated">Показать конфиденциальные значения</target>
-        <note />
+        <target state="needs-review-translation">Показать конфиденциальные значения</target>
+        <note>Resource details menu action that reveals currently masked sensitive data in the properties or environment variables list.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellGrowAriaLabelText">
         <source>Grow column width</source>
-        <target state="translated">Увеличить ширину столбца</target>
-        <note />
+        <target state="needs-review-translation">Увеличить ширину столбца</target>
+        <note>Accessible name for the button that increases a data grid column's width by one step.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResetAriaLabelText">
         <source>Reset column widths</source>
-        <target state="translated">Сбросить ширину столбцов</target>
-        <note />
+        <target state="needs-review-translation">Сбросить ширину столбцов</target>
+        <note>Accessible name for the button that restores the data grid's column widths to their defaults.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeButtonText">
         <source>Resize</source>
-        <target state="translated">Изменить размер</target>
-        <note />
+        <target state="needs-review-translation">Изменить размер</target>
+        <note>Action in a data grid's column header menu that opens the column-width controls.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeDiscreteLabel">
         <source>Column width</source>
-        <target state="translated">Ширина столбца</target>
-        <note />
+        <target state="needs-review-translation">Ширина столбца</target>
+        <note>Label for the column width controls in a data grid's header menu when resizing in steps.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeLabel">
         <source>Column width (in pixels)</source>
-        <target state="translated">Ширина столбца (в пикселях)</target>
-        <note />
+        <target state="needs-review-translation">Ширина столбца (в пикселях)</target>
+        <note>Label for the numeric column width input in a data grid's header menu. Width is measured in pixels.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellShrinkAriaLabelText">
         <source>Shrink column width</source>
-        <target state="translated">Уменьшить ширину столбца</target>
-        <note />
+        <target state="needs-review-translation">Уменьшить ширину столбца</target>
+        <note>Accessible name for the button that decreases a data grid column's width by one step.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortAscendingButtonText">
         <source>Sort (ascending)</source>
-        <target state="translated">Сортировать (по возрастанию)</target>
-        <note />
+        <target state="needs-review-translation">Сортировать (по возрастанию)</target>
+        <note>Action in a data grid's column header menu to sort from smallest to largest, such as A to Z.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortButtonText">
         <source>Sort</source>
-        <target state="translated">Сортировать</target>
-        <note />
+        <target state="needs-review-translation">Сортировать</target>
+        <note>Action in a data grid's column header menu to sort rows by that column. "Sort" is a verb.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortDescendingButtonText">
         <source>Sort (descending)</source>
-        <target state="translated">Сортировать (по убыванию)</target>
-        <note />
+        <target state="needs-review-translation">Сортировать (по убыванию)</target>
+        <note>Action in a data grid's column header menu to sort from largest to smallest, such as Z to A.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSubmitAriaLabelText">
         <source>Set column widths</source>
-        <target state="translated">Настроить ширину столбцов</target>
-        <note />
+        <target state="needs-review-translation">Настроить ширину столбцов</target>
+        <note>Accessible name for the button that applies edited column widths in a data grid.</note>
       </trans-unit>
       <trans-unit id="GenAIDetailsTitle">
         <source>GenAI details</source>
-        <target state="translated">Сведения о генеративном ИИ</target>
-        <note />
+        <target state="needs-review-translation">Сведения о генеративном ИИ</target>
+        <note>Title or action label for the generative AI details visualizer opened from telemetry such as a log or span. GenAI means generative artificial intelligence.</note>
       </trans-unit>
       <trans-unit id="GridValueCopied">
         <source>Copied!</source>
-        <target state="translated">Скопировано!</target>
-        <note />
+        <target state="needs-review-translation">Скопировано!</target>
+        <note>Brief button feedback confirming that content has been copied to the system clipboard.</note>
       </trans-unit>
       <trans-unit id="GridValueCopyToClipboard">
         <source>Copy to clipboard</source>
-        <target state="translated">Копировать в буфер обмена</target>
-        <note />
+        <target state="needs-review-translation">Копировать в буфер обмена</target>
+        <note>Label or tooltip for a copy action in dashboard grids, dialogs, and terminals. It copies the associated displayed content to the system clipboard.</note>
       </trans-unit>
       <trans-unit id="GridValueMaskHideValue">
         <source>Hide value</source>
-        <target state="translated">Скрыть значение</target>
-        <note />
+        <target state="needs-review-translation">Скрыть значение</target>
+        <note>Tooltip and accessible label for the eye button that masks a single visible sensitive value without clearing it.</note>
       </trans-unit>
       <trans-unit id="GridValueMaskShowValue">
         <source>Show value</source>
-        <target state="translated">Показать значение</target>
-        <note />
+        <target state="needs-review-translation">Показать значение</target>
+        <note>Tooltip and accessible label for the eye button that reveals a single masked value, such as a secret parameter or environment variable.</note>
       </trans-unit>
       <trans-unit id="HideHiddenResources">
         <source>Hide hidden resources</source>
-        <target state="translated">Скрыть скрытые ресурсы</target>
-        <note />
+        <target state="needs-review-translation">Скрыть скрытые ресурсы</target>
+        <note>Menu action that excludes resources marked hidden, restoring the default visibility without removing resources.</note>
       </trans-unit>
       <trans-unit id="LabelAll">
         <source>(All)</source>
-        <target state="translated">(Все)</target>
-        <note />
+        <target state="needs-review-translation">(Все)</target>
+        <note>Special dashboard filter option, such as a resource, log severity, or span type selector, that includes every value. Parentheses distinguish it from a literal item name.</note>
       </trans-unit>
       <trans-unit id="LabelEmpty">
         <source>(Empty)</source>
-        <target state="translated">(Пусто)</target>
-        <note />
+        <target state="needs-review-translation">(Пусто)</target>
+        <note>Special Metrics dimension filter label for a tag value that is present but is an empty string. Distinct from "(Unset)", where no tag value was supplied.</note>
       </trans-unit>
       <trans-unit id="LabelNone">
         <source>(None)</source>
-        <target state="translated">(Нет)</target>
-        <note />
+        <target state="needs-review-translation">(Нет)</target>
+        <note>Special option in a dashboard picker when no resource or terminal is selected. Parentheses distinguish the option from an item's actual name.</note>
       </trans-unit>
       <trans-unit id="LabelOther">
         <source>(Other)</source>
-        <target state="translated">(Другое)</target>
-        <note />
+        <target state="needs-review-translation">(Другое)</target>
+        <note>Special span-type filter option for spans not classified under one of the named types such as HTTP or Database. Parentheses mark it as a catch-all category.</note>
       </trans-unit>
       <trans-unit id="LabelValueUnset">
         <source>(Unset)</source>
-        <target state="translated">(Отменить настройку)</target>
-        <note>Unset is a noun, not a verb, to indicate that the value has not been set.</note>
+        <target state="needs-review-translation">(Отменить настройку)</target>
+        <note>Special Metrics dimension filter label for a tag that was not supplied. "Unset" indicates the value has not been set, not an action. Distinct from "(Empty)".</note>
       </trans-unit>
       <trans-unit id="LinkAddressColumnHeader">
         <source>Address</source>
-        <target state="translated">Адрес</target>
-        <note />
+        <target state="needs-review-translation">Адрес</target>
+        <note>Heading for the actual destination URL in the resource details URLs table, distinct from the user-visible link label.</note>
       </trans-unit>
       <trans-unit id="LinkTextColumnHeader">
         <source>Text</source>
-        <target state="translated">Текст</target>
-        <note />
+        <target state="needs-review-translation">Текст</target>
+        <note>Heading for the visible display label of a hyperlink in the resource details URLs table, not the destination URL.</note>
       </trans-unit>
       <trans-unit id="Loading">
         <source>Loading...</source>
-        <target state="translated">Идет загрузка...</target>
-        <note />
+        <target state="needs-review-translation">Идет загрузка...</target>
+        <note>Temporary status shown while dashboard data or a dialog's content is loading. Do not phrase as an action the user should take.</note>
       </trans-unit>
       <trans-unit id="MetricTableExemplarsColumnHeader">
         <source>Exemplars</source>
-        <target state="translated">Экземпляры</target>
-        <note />
+        <target state="needs-review-translation">Экземпляры</target>
+        <note>Heading in the Metrics data table for exemplars: sampled metric measurements that can be associated with individual traces.</note>
       </trans-unit>
       <trans-unit id="MetricTableNoMetricsFound">
         <source>No metrics data found</source>
-        <target state="translated">Данные метрик не найдены</target>
-        <note />
+        <target state="needs-review-translation">Данные метрик не найдены</target>
+        <note>Empty-state message in the Metrics data table or exemplar dialog when no data is available for the displayed selection.</note>
       </trans-unit>
       <trans-unit id="MetricTableShowOnlyValueChanges">
         <source>Only show value updates</source>
-        <target state="translated">Показывать только изменения значений</target>
-        <note />
+        <target state="needs-review-translation">Показывать только изменения значений</target>
+        <note>Switch in the Metrics table to hide rows whose measured value has not changed since the preceding measurement.</note>
       </trans-unit>
       <trans-unit id="MetricTableStartColumnHeader">
         <source>Time</source>
-        <target state="translated">Время</target>
-        <note />
+        <target state="needs-review-translation">Время</target>
+        <note>Heading for the time column in the Metrics table; it shows the end time of each plotted measurement interval.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueDecreased">
         <source>Value decreased</source>
-        <target state="translated">Значение уменьшено</target>
-        <note />
+        <target state="needs-review-translation">Значение уменьшено</target>
+        <note>Accessible description of the downward-change indicator beside a Metrics table value that is lower than the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueIncreased">
         <source>Value increased</source>
-        <target state="translated">Значение увеличено</target>
-        <note />
+        <target state="needs-review-translation">Значение увеличено</target>
+        <note>Accessible description of the upward-change indicator beside a Metrics table value that is higher than the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueNoChange">
         <source>Value did not change</source>
-        <target state="translated">Значение не изменилось</target>
-        <note />
+        <target state="needs-review-translation">Значение не изменилось</target>
+        <note>Accessible description of the indicator beside a Metrics table value that is unchanged from the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableViewExemplarsLabel">
         <source>View exemplars</source>
-        <target state="translated">Просмотреть экземпляры</target>
-        <note />
+        <target state="needs-review-translation">Просмотреть экземпляры</target>
+        <note>Accessible label for the Metrics table button that opens the exemplars dialog for a measurement interval. "View" is an action.</note>
       </trans-unit>
       <trans-unit id="NameColumnHeader">
         <source>Name</source>
-        <target state="translated">Имя</target>
-        <note />
+        <target state="needs-review-translation">Имя</target>
+        <note>Table column heading for item names, such as property, resource, trace, or health-check names. "Name" is a noun.</note>
       </trans-unit>
       <trans-unit id="PageToolbarLandmark">
         <source>Page toolbar</source>
-        <target state="translated">Панель инструментов страницы</target>
-        <note />
+        <target state="needs-review-translation">Панель инструментов страницы</target>
+        <note>Accessible name of the page's main toolbar landmark, containing filters and actions above the page content. Not a visible button label.</note>
       </trans-unit>
       <trans-unit id="ParameterSetValueAction">
         <source>Click to set parameter value</source>
-        <target state="translated">Щелкните, чтобы установить значение параметра</target>
-        <note />
+        <target state="needs-review-translation">Щелкните, чтобы установить значение параметра</target>
+        <note>Tooltip for the control on an unset resource parameter that opens the editor to enter a value.</note>
       </trans-unit>
       <trans-unit id="ParameterValueNotSet">
         <source>Value not set</source>
-        <target state="translated">Значение не установлено</target>
-        <note />
+        <target state="needs-review-translation">Значение не установлено</target>
+        <note>Status displayed in place of a resource parameter value that has not been configured; this is not an edit action.</note>
       </trans-unit>
       <trans-unit id="PauseButtonTitle">
         <source>Pause incoming data</source>
-        <target state="translated">Приостановить входящие данные</target>
-        <note />
+        <target state="needs-review-translation">Приостановить входящие данные</target>
+        <note>Tooltip for the data-capture control in a resource overview. It pauses incoming data capture; it does not stop the resource.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartCount">
         <source>Count</source>
@@ -444,13 +444,13 @@
       </trans-unit>
       <trans-unit id="PlotlyChartExemplar">
         <source>Exemplar</source>
-        <target state="translated">Экземпляр</target>
-        <note />
+        <target state="needs-review-translation">Экземпляр</target>
+        <note>Fallback tooltip title for a metric exemplar marker when no trace or span information is available. An exemplar is a sampled measurement.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartExemplars">
         <source>Exemplars</source>
-        <target state="translated">Экземпляры</target>
-        <note />
+        <target state="needs-review-translation">Экземпляры</target>
+        <note>Name of the Metrics plot series that marks exemplars, sampled measurements that can link to traces.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartLength">
         <source>Length</source>
@@ -459,13 +459,13 @@
       </trans-unit>
       <trans-unit id="PlotlyChartTime">
         <source>Time</source>
-        <target state="translated">Время</target>
-        <note />
+        <target state="needs-review-translation">Время</target>
+        <note>Label for the time axis of the Metrics plot.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartTrace">
         <source>Trace</source>
-        <target state="translated">Трассировка</target>
-        <note />
+        <target state="needs-review-translation">Трассировка</target>
+        <note>Tooltip prefix followed by a shortened trace ID when an exemplar references a trace but the corresponding span is unavailable.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartValue">
         <source>Value</source>
@@ -474,283 +474,283 @@
       </trans-unit>
       <trans-unit id="PropertyGridValueColumnHeader">
         <source>Value</source>
-        <target state="translated">Значение</target>
-        <note />
+        <target state="needs-review-translation">Значение</target>
+        <note>Heading for the column holding the value paired with each property or parameter name.</note>
       </trans-unit>
       <trans-unit id="ResourceActions">
         <source>Resource actions</source>
-        <target state="translated">Действия с ресурсами</target>
-        <note />
+        <target state="needs-review-translation">Действия с ресурсами</target>
+        <note>Title for the menu of commands applicable to the selected resource, such as in Console logs or Terminals.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsBackReferences">
         <source>Back references</source>
-        <target state="translated">Обратные ссылки</target>
-        <note />
+        <target state="needs-review-translation">Обратные ссылки</target>
+        <note>Heading for incoming relationships in resource details: other resources that reference the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsEnvironmentVariablesHeader">
         <source>Environment variables</source>
-        <target state="translated">Переменные среды</target>
-        <note />
+        <target state="needs-review-translation">Переменные среды</target>
+        <note>Heading for the resource details or overview section listing environment variable names and values.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsReferences">
         <source>References</source>
-        <target state="translated">Ссылки</target>
-        <note />
+        <target state="needs-review-translation">Ссылки</target>
+        <note>Heading for outgoing relationships in resource details: resources that the selected resource references.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsResourceHeader">
         <source>Resource</source>
-        <target state="translated">Ресурс</target>
-        <note />
+        <target state="needs-review-translation">Ресурс</target>
+        <note>Heading for resource properties in the details pane; also the table column label for the resource at either end of a listed relationship.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsStateDescriptionHeader">
         <source>State details</source>
-        <target state="translated">Сведения о состоянии</target>
-        <note />
+        <target state="needs-review-translation">Сведения о состоянии</target>
+        <note>Label for the resource details field that explains its current state, such as why the resource is waiting or stopped.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsTypeHeader">
         <source>Type</source>
-        <target state="translated">Тип</target>
-        <note />
+        <target state="needs-review-translation">Тип</target>
+        <note>Heading for the kind of resource relationship in the References and Back references tables, rather than the resource's own type.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsUrlsHeader">
         <source>URLs</source>
-        <target state="translated">URL-адреса</target>
-        <note />
+        <target state="needs-review-translation">URL-адреса</target>
+        <note>Heading for the expandable list of links and endpoint addresses in resource details. URL is the web address abbreviation.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsVolumesHeader">
         <source>Volumes</source>
-        <target state="translated">Тома</target>
-        <note />
+        <target state="needs-review-translation">Тома</target>
+        <note>Heading for the resource details or overview section listing the container's mounted volumes and bind mounts.</note>
       </trans-unit>
       <trans-unit id="ResourceDropdownReplicaAccessibleTitle">
         <source>{0} (replica of {1})</source>
-        <target state="translated">{0} (реплика {1})</target>
-        <note>{0} is a resource name, {1} is a replica set name</note>
+        <target state="needs-review-translation">{0} (реплика {1})</target>
+        <note>Screen-reader label for a replica option in the resource picker. {0} is the individual replica's name (for example, api-1); {1} is the replica set name (for example, api). Keep the supplied resource names unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceGraphNoEndpoints">
         <source>No endpoints</source>
-        <target state="translated">Конечные точки отсутствуют</target>
-        <note />
+        <target state="needs-review-translation">Конечные точки отсутствуют</target>
+        <note>Message in the resource graph when a resource has no network endpoints to list.</note>
       </trans-unit>
       <trans-unit id="ResourceHealthChecksHeader">
         <source>Health checks</source>
-        <target state="translated">Проверки работоспособности</target>
-        <note />
+        <target state="needs-review-translation">Проверки работоспособности</target>
+        <note>Heading for the resource details or overview section listing configured health checks and their results.</note>
       </trans-unit>
       <trans-unit id="ResourceLabel">
         <source>Resource</source>
-        <target state="translated">Ресурс</target>
-        <note />
+        <target state="needs-review-translation">Ресурс</target>
+        <note>Label for the resource picker in Console logs and Terminals. A resource is an app component such as a service or container.</note>
       </trans-unit>
       <trans-unit id="ResumeButtonTitle">
         <source>Resume incoming data</source>
-        <target state="translated">Возобновить входящие данные</target>
-        <note />
+        <target state="needs-review-translation">Возобновить входящие данные</target>
+        <note>Label or tooltip for resuming incoming data capture after a pause. It does not restart the resource.</note>
       </trans-unit>
       <trans-unit id="SelectAResource">
         <source>Select a resource</source>
-        <target state="translated">Выберите ресурс</target>
-        <note />
+        <target state="needs-review-translation">Выберите ресурс</target>
+        <note>Accessible label that prompts the user to choose a resource from the trace, metrics, or structured logs picker.</note>
       </trans-unit>
       <trans-unit id="ShowHiddenResources">
         <source>Show hidden resources</source>
-        <target state="translated">Показать скрытые ресурсы</target>
-        <note />
+        <target state="needs-review-translation">Показать скрытые ресурсы</target>
+        <note>Filter or menu action that includes resources normally hidden by default. Use the same wording in Columns.HiddenResourceIconTooltip.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsBacklinksHeader">
         <source>Backlinks</source>
-        <target state="translated">Обратные ссылки</target>
-        <note />
+        <target state="needs-review-translation">Обратные ссылки</target>
+        <note>Heading in the span details pane for incoming links from other spans to this span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsContextHeader">
         <source>Context</source>
-        <target state="translated">Контекст</target>
-        <note />
+        <target state="needs-review-translation">Контекст</target>
+        <note>Heading for the expandable section containing trace context properties associated with the selected span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsDetailsColumnHeader">
         <source>Details</source>
-        <target state="translated">Сведения</target>
-        <note />
+        <target state="needs-review-translation">Сведения</target>
+        <note>Heading of the column with a control for opening the linked span's details in the span links and backlinks tables.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsDurationLabel">
         <source>Duration</source>
-        <target state="translated">Длительность</target>
-        <note />
+        <target state="needs-review-translation">Длительность</target>
+        <note>Label preceding the elapsed duration of the selected span in the span details toolbar.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsEventsHeader">
         <source>Events</source>
-        <target state="translated">События</target>
-        <note />
+        <target state="needs-review-translation">События</target>
+        <note>Heading for the expandable section listing events recorded during the selected span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsLinksHeader">
         <source>Links</source>
-        <target state="translated">Ссылки</target>
-        <note />
+        <target state="needs-review-translation">Ссылки</target>
+        <note>Heading in the span details pane for outgoing links from this span to other spans.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsResourceHeader">
         <source>Resource</source>
-        <target state="translated">Ресурс</target>
-        <note />
+        <target state="needs-review-translation">Ресурс</target>
+        <note>Heading for the expandable section of span details containing attributes of the resource that emitted the span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsResourceLabel">
         <source>Resource</source>
-        <target state="translated">Ресурс</target>
-        <note />
+        <target state="needs-review-translation">Ресурс</target>
+        <note>Label preceding the name of the resource that emitted the span in the span details toolbar.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanColumnHeader">
         <source>Span</source>
-        <target state="translated">Диапазон</target>
-        <note />
+        <target state="needs-review-translation">Диапазон</target>
+        <note>Heading of the column showing the linked span's name or ID in the span links and backlinks tables.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanHeader">
         <source>Span</source>
-        <target state="translated">Диапазон</target>
-        <note />
+        <target state="needs-review-translation">Диапазон</target>
+        <note>Heading for the expandable section of span details containing the selected span's own properties and attributes.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanPrefix">
         <source>Span</source>
-        <target state="translated">Диапазон</target>
-        <note />
+        <target state="needs-review-translation">Диапазон</target>
+        <note>Prefix before a shortened span ID in the span links table when no span title is available, as in "Span: abc123". "Span" is a noun.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsStartTimeLabel">
         <source>Start time</source>
-        <target state="translated">Время начала</target>
-        <note />
+        <target state="needs-review-translation">Время начала</target>
+        <note>Label in the span details toolbar before the span's start offset relative to the beginning of the trace, not an absolute clock time.</note>
       </trans-unit>
       <trans-unit id="SpanTypeCloud">
         <source>Cloud</source>
-        <target state="translated">Облако</target>
-        <note />
+        <target state="needs-review-translation">Облако</target>
+        <note>Span-type filter category for operations against cloud services. "Cloud" means cloud computing, not weather.</note>
       </trans-unit>
       <trans-unit id="SpanTypeDatabase">
         <source>Database</source>
-        <target state="translated">База данных</target>
-        <note />
+        <target state="needs-review-translation">База данных</target>
+        <note>Span-type filter category for operations against a database, such as executing a query.</note>
       </trans-unit>
       <trans-unit id="SpanTypeGenAI">
         <source>Gen AI</source>
-        <target state="translated">Генеративный ИИ</target>
-        <note />
+        <target state="needs-review-translation">Генеративный ИИ</target>
+        <note>Span-type filter category for generative artificial intelligence operations, such as calling a language model. Gen AI means generative AI.</note>
       </trans-unit>
       <trans-unit id="SpanTypeHttp">
         <source>HTTP</source>
-        <target state="translated">HTTP</target>
-        <note />
+        <target state="needs-review-translation">HTTP</target>
+        <note>Span-type filter category for HTTP request spans. Keep the protocol abbreviation HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="SpanTypeMessaging">
         <source>Messaging</source>
-        <target state="translated">Обмен сообщениями</target>
-        <note />
+        <target state="needs-review-translation">Обмен сообщениями</target>
+        <note>Span-type filter category for operations involving messages, such as producing to or receiving from a queue.</note>
       </trans-unit>
       <trans-unit id="SpanTypeRpc">
         <source>RPC</source>
-        <target state="translated">RPC</target>
-        <note />
+        <target state="needs-review-translation">RPC</target>
+        <note>Span-type filter category for remote procedure calls. RPC is the technical abbreviation for remote procedure call.</note>
       </trans-unit>
       <trans-unit id="StateColumnHeader">
         <source>State</source>
-        <target state="translated">Состояние</target>
-        <note />
+        <target state="needs-review-translation">Состояние</target>
+        <note>Heading for the health-check results column in resource details. It shows the check's current status, such as healthy or unhealthy.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsContextHeader">
         <source>Context</source>
-        <target state="translated">Контекст</target>
-        <note />
+        <target state="needs-review-translation">Контекст</target>
+        <note>Heading for the expandable section containing contextual properties attached to the selected structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsExceptionHeader">
         <source>Exception</source>
-        <target state="translated">Исключение</target>
-        <note />
+        <target state="needs-review-translation">Исключение</target>
+        <note>Heading for the expandable section containing exception information attached to a structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsLogEntryHeader">
         <source>Log entry</source>
-        <target state="translated">Запись журнала</target>
-        <note />
+        <target state="needs-review-translation">Запись журнала</target>
+        <note>Heading for the expandable section containing the selected structured log entry's own fields and attributes.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsResourceHeader">
         <source>Resource</source>
-        <target state="translated">Ресурс</target>
-        <note />
+        <target state="needs-review-translation">Ресурс</target>
+        <note>Heading for the expandable section listing attributes of the resource that emitted the structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsResourceLabel">
         <source>Resource</source>
-        <target state="translated">Ресурс</target>
-        <note />
+        <target state="needs-review-translation">Ресурс</target>
+        <note>Label before the name of the emitting resource in the structured log entry details toolbar.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsTimestampLabel">
         <source>Timestamp</source>
-        <target state="translated">Метка времени</target>
-        <note />
+        <target state="needs-review-translation">Метка времени</target>
+        <note>Label before the selected structured log entry's timestamp in the details toolbar.</note>
       </trans-unit>
       <trans-unit id="TimeOffsetColumnHeader">
         <source>Time offset</source>
-        <target state="translated">Смещение времени</target>
-        <note />
+        <target state="needs-review-translation">Смещение времени</target>
+        <note>Heading for the time column in the span events table. It shows elapsed time from the start of the selected span, not a clock timestamp.</note>
       </trans-unit>
       <trans-unit id="TimestampColumnHeader">
         <source>Timestamp</source>
-        <target state="translated">Метка времени</target>
-        <note />
+        <target state="needs-review-translation">Метка времени</target>
+        <note>Heading of the timestamp column in the Traces list, showing when each trace's first span started.</note>
       </trans-unit>
       <trans-unit id="ToggleNesting">
         <source>Toggle nesting</source>
-        <target state="translated">Переключить вложение</target>
-        <note />
+        <target state="needs-review-translation">Переключить вложение</target>
+        <note>Accessible name for a row button that expands or collapses its nested entries, such as child resources, child spans, or telemetry data in Manage data.</note>
       </trans-unit>
       <trans-unit id="ViewAction">
         <source>View</source>
-        <target state="translated">Просмотр</target>
-        <note />
+        <target state="needs-review-translation">Просмотр</target>
+        <note>Action button or action-column label for opening a related resource or an exemplar's trace. "View" is a verb.</note>
       </trans-unit>
       <trans-unit id="ViewLogsLink">
         <source>View logs</source>
-        <target state="translated">Просмотреть журналы</target>
-        <note />
+        <target state="needs-review-translation">Просмотреть журналы</target>
+        <note>Link label that invites the user to open the corresponding logs view. "View" is an action.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewCloseView">
         <source>Close</source>
-        <target state="translated">Закрыть</target>
-        <note />
+        <target state="needs-review-translation">Закрыть</target>
+        <note>Tooltip and accessible name for the button that dismisses the details pane, not the browser window.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewSplitHorizontal">
         <source>Split horizontal</source>
-        <target state="translated">Разделить по горизонтали</target>
-        <note />
+        <target state="needs-review-translation">Разделить по горизонтали</target>
+        <note>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a horizontal split.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewSplitVertical">
         <source>Split vertical</source>
-        <target state="translated">Разделить по вертикали</target>
-        <note />
+        <target state="needs-review-translation">Разделить по вертикали</target>
+        <note>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a vertical split.</note>
       </trans-unit>
       <trans-unit id="ViewStructuredLogsText">
         <source>View structured logs</source>
-        <target state="translated">Просмотр структурированных журналов</target>
-        <note />
+        <target state="needs-review-translation">Просмотр структурированных журналов</target>
+        <note>Action label for opening structured log entries, as distinct from the raw Console logs view.</note>
       </trans-unit>
       <trans-unit id="VolumeMountTypeColumnHeader">
         <source>Mount type</source>
-        <target state="translated">Тип подключения</target>
-        <note />
+        <target state="needs-review-translation">Тип подключения</target>
+        <note>Heading for the mount kind in the resource details Volumes table, for example a bind mount or volume.</note>
       </trans-unit>
       <trans-unit id="VolumeMountTypeReadOnlyTitle">
         <source>Read-only</source>
-        <target state="translated">Только для чтения</target>
-        <note />
+        <target state="needs-review-translation">Только для чтения</target>
+        <note>Tooltip and accessible label on the lock icon indicating that writes are not allowed on this container mount.</note>
       </trans-unit>
       <trans-unit id="VolumePathColumnHeader">
         <source>Path</source>
-        <target state="translated">Путь</target>
-        <note />
+        <target state="needs-review-translation">Путь</target>
+        <note>Heading for the target path inside the container in the resource details Volumes table, not the path on the host machine.</note>
       </trans-unit>
       <trans-unit id="VolumeRevealFailed">
         <source>Couldn't open '{0}'. It may not exist on this machine.</source>
-        <target state="translated">Не удалось открыть "{0}". Возможно, его нет на этом компьютере.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось открыть "{0}". Возможно, его нет на этом компьютере.</target>
+        <note>Error toast after opening a bind mount's source in the file browser fails. {0} is the unchanged host file path (for example, C:\data\cache).</note>
       </trans-unit>
       <trans-unit id="VolumeRevealInFileExplorer">
         <source>Reveal in file explorer</source>
-        <target state="translated">Показать в проводнике</target>
-        <note />
+        <target state="needs-review-translation">Показать в проводнике</target>
+        <note>Tooltip and accessible name for the button that opens the bind mount's source location in the operating system's file browser.</note>
       </trans-unit>
     </body>
   </file>

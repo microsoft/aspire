@@ -4,18 +4,18 @@
     <body>
       <trans-unit id="MainLayoutToggleTerminalDock">
         <source>Toggle terminal (`)</source>
-        <target state="translated">Ativar/Desativar terminal (`)</target>
-        <note />
+        <target state="needs-review-translation">Ativar/Desativar terminal (`)</target>
+        <note>Tooltip and accessible name of the dashboard header button that shows or hides the bottom terminal panel. Preserve the literal backtick (`), the shortcut key.</note>
       </trans-unit>
       <trans-unit id="TerminalCloseTab">
         <source>Close tab</source>
-        <target state="translated">Fechar guia</target>
-        <note />
+        <target state="needs-review-translation">Fechar guia</target>
+        <note>Button in the disconnected terminal banner that closes the terminal's tab.</note>
       </trans-unit>
       <trans-unit id="TerminalCopyFailed">
         <source>Could not copy to clipboard.</source>
-        <target state="translated">Não foi possível copiar para a área de transferência.</target>
-        <note />
+        <target state="needs-review-translation">Não foi possível copiar para a área de transferência.</target>
+        <note>Status message beside the terminal title or current directory after copying that text to the clipboard fails.</note>
       </trans-unit>
       <trans-unit id="TerminalCopyTitle">
         <source>Copy terminal title: {0}</source>
@@ -29,18 +29,18 @@
       </trans-unit>
       <trans-unit id="TerminalDisconnected">
         <source>The terminal disconnected and automatic retries have stopped. Check that the resource is running, then retry.</source>
-        <target state="translated">O terminal foi desconectado e as repetições automáticas foram interrompidas. Verifique se o recurso está em execução e tente novamente.</target>
-        <note />
+        <target state="needs-review-translation">O terminal foi desconectado e as repetições automáticas foram interrompidas. Verifique se o recurso está em execução e tente novamente.</target>
+        <note>Error overlay in the terminal view after the connection drops and automatic reconnect attempts are exhausted.</note>
       </trans-unit>
       <trans-unit id="TerminalDisconnectedMessage">
         <source>Terminal disconnected. The last output has been preserved.</source>
-        <target state="translated">Terminal desconectado. A última saída foi preservada.</target>
-        <note />
+        <target state="needs-review-translation">Terminal desconectado. A última saída foi preservada.</target>
+        <note>Status in the disconnected terminal banner when no exit code is known and the previous terminal output is still available.</note>
       </trans-unit>
       <trans-unit id="TerminalDisconnectedWithExitCode">
         <source>Terminal disconnected (exit code {0}). The last output has been preserved.</source>
-        <target state="translated">O terminal foi desconectado (código de saída {0}). A última saída foi preservada.</target>
-        <note />
+        <target state="needs-review-translation">O terminal foi desconectado (código de saída {0}). A última saída foi preservada.</target>
+        <note>Status in the disconnected terminal banner when the program has exited and its previous output is still available. {0} is the numeric process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="TerminalDismissError">
         <source>Dismiss</source>
@@ -59,28 +59,28 @@
       </trans-unit>
       <trans-unit id="TerminalDockCloseTimedOutTitle">
         <source>Terminal close timed out</source>
-        <target state="translated">O tempo limite para fechar o terminal foi atingido</target>
-        <note />
+        <target state="needs-review-translation">O tempo limite para fechar o terminal foi atingido</target>
+        <note>Title of the notification when closing a docked terminal takes too long. Cleanup continues in the background.</note>
       </trans-unit>
       <trans-unit id="TerminalDockDetach">
         <source>Open terminal in a new window</source>
-        <target state="translated">Abrir o terminal em uma nova janela</target>
-        <note />
+        <target state="needs-review-translation">Abrir o terminal em uma nova janela</target>
+        <note>Tooltip and accessible name of the terminal panel button that moves the active docked terminal to a separate browser window.</note>
       </trans-unit>
       <trans-unit id="TerminalDockDetachBlocked">
         <source>The browser blocked the terminal window. Allow pop-ups for the dashboard and try again.</source>
-        <target state="translated">O navegador bloqueou a janela do terminal. Permita pop-ups para o dashboard e tente novamente.</target>
-        <note />
+        <target state="needs-review-translation">O navegador bloqueou a janela do terminal. Permita pop-ups para o dashboard e tente novamente.</target>
+        <note>Inline error in the terminal panel tab strip when the browser blocks opening a separate window for a docked terminal.</note>
       </trans-unit>
       <trans-unit id="TerminalDockDetached">
         <source>This terminal is running in a separate window.</source>
-        <target state="translated">Este terminal está sendo executado em uma janela separada.</target>
-        <note />
+        <target state="needs-review-translation">Este terminal está sendo executado em uma janela separada.</target>
+        <note>Status in a docked terminal's pane when its session is currently open in a separate browser window.</note>
       </trans-unit>
       <trans-unit id="TerminalDockFocusWindow">
         <source>Focus window</source>
-        <target state="translated">Janela de foco</target>
-        <note />
+        <target state="needs-review-translation">Janela de foco</target>
+        <note>Button in a detached terminal's dock pane that brings its separate browser window to the foreground.</note>
       </trans-unit>
       <trans-unit id="TerminalDockHeight">
         <source>{0} pixels high</source>
@@ -89,8 +89,8 @@
       </trans-unit>
       <trans-unit id="TerminalDockHide">
         <source>Hide terminal panel (`)</source>
-        <target state="translated">Ocultar painel do terminal (`)</target>
-        <note />
+        <target state="needs-review-translation">Ocultar painel do terminal (`)</target>
+        <note>Tooltip and accessible name of the button that hides the bottom terminal panel without closing its terminals. Preserve the literal backtick (`), the shortcut key.</note>
       </trans-unit>
       <trans-unit id="TerminalDockMoreInformation">
         <source>More information</source>
@@ -99,73 +99,73 @@
       </trans-unit>
       <trans-unit id="TerminalDockPanelHeading">
         <source>No docked terminals</source>
-        <target state="translated">Nenhum terminal encaixado</target>
-        <note />
+        <target state="needs-review-translation">Nenhum terminal encaixado</target>
+        <note>Empty-state heading in the bottom terminal panel when it has no tabs.</note>
       </trans-unit>
       <trans-unit id="TerminalDockPanelHint">
         <source>Press the backtick key (`) to hide this panel.</source>
-        <target state="translated">Pressione a tecla de crase (`) para ocultar este painel.</target>
-        <note />
+        <target state="needs-review-translation">Pressione a tecla de crase (`) para ocultar este painel.</target>
+        <note>Keyboard hint below the empty-state heading in the bottom terminal panel. Preserve the literal backtick (`), the key that hides the panel.</note>
       </trans-unit>
       <trans-unit id="TerminalDockRecoveringWindow">
         <source>This terminal may still be open in a separate window. Focus it or return it to the panel to continue.</source>
-        <target state="translated">Este terminal ainda pode estar aberto em uma janela separada. Focalize-o ou retorne-o ao painel para continuar.</target>
-        <note />
+        <target state="needs-review-translation">Este terminal ainda pode estar aberto em uma janela separada. Focalize-o ou retorne-o ao painel para continuar.</target>
+        <note>Status in a docked terminal's pane while the dashboard cannot yet confirm whether its separate browser window is still open.</note>
       </trans-unit>
       <trans-unit id="TerminalDockReorderHelp">
         <source>Drag to reorder tabs, or use Alt+Shift+Left or Alt+Shift+Right while a tab is focused.</source>
-        <target state="translated">Arraste para reordenar as guias ou use Alt+Shift+Left ou Alt+Shift+Right enquanto uma guia estiver em foco.</target>
-        <note />
+        <target state="needs-review-translation">Arraste para reordenar as guias ou use Alt+Shift+Left ou Alt+Shift+Right enquanto uma guia estiver em foco.</target>
+        <note>Accessible help for reordering docked terminal tabs. Keep the actual shortcuts Alt+Shift+Left and Alt+Shift+Right, including their plus signs; use localized key names if appropriate.</note>
       </trans-unit>
       <trans-unit id="TerminalDockResizeHelp">
         <source>Use Up or Down to resize, Shift for larger steps, Home for minimum height, and End for maximum height.</source>
-        <target state="translated">Use as setas para cima ou para baixo para redimensionar, Shift para aumentar os blocos, Home para definir a altura mínima e End para definir a altura máxima.</target>
-        <note />
+        <target state="needs-review-translation">Use as setas para cima ou para baixo para redimensionar, Shift para aumentar os blocos, Home para definir a altura mínima e End para definir a altura máxima.</target>
+        <note>Accessible instructions for the terminal panel's resize handle. Up, Down, Shift, Home, and End are keyboard key names; retain those key identities if localizing their names.</note>
       </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
-        <target state="translated">Voltar ao painel</target>
-        <note />
+        <target state="needs-review-translation">Voltar ao painel</target>
+        <note>Button in a detached terminal's pane that returns the terminal from a separate browser window to the docked panel.</note>
       </trans-unit>
       <trans-unit id="TerminalDockScrollLeft">
         <source>Scroll terminal tabs left</source>
-        <target state="translated">Rolar as guias do terminal para a esquerda</target>
-        <note />
+        <target state="needs-review-translation">Rolar as guias do terminal para a esquerda</target>
+        <note>Tooltip and accessible name of the terminal panel control that scrolls the tab strip to the left without switching tabs.</note>
       </trans-unit>
       <trans-unit id="TerminalDockScrollRight">
         <source>Scroll terminal tabs right</source>
-        <target state="translated">Rolar as guias do terminal para a direita</target>
-        <note />
+        <target state="needs-review-translation">Rolar as guias do terminal para a direita</target>
+        <note>Tooltip and accessible name of the terminal panel control that scrolls the tab strip to the right without switching tabs.</note>
       </trans-unit>
       <trans-unit id="TerminalDockTabs">
         <source>Terminals</source>
-        <target state="translated">Terminais</target>
-        <note />
+        <target state="needs-review-translation">Terminais</target>
+        <note>Accessible name of the docked terminal tab list and its panel resize handle.</note>
       </trans-unit>
       <trans-unit id="TerminalExpand">
         <source>Expand terminal</source>
-        <target state="translated">Expandir terminal</target>
-        <note />
+        <target state="needs-review-translation">Expandir terminal</target>
+        <note>Tooltip and accessible name of the link from the resource overview's embedded terminal to the full Terminals view for that resource.</note>
       </trans-unit>
       <trans-unit id="TerminalFocusControlsDescription">
         <source>Focus terminal controls</source>
-        <target state="translated">Coloca o foco nos controles do terminal</target>
-        <note />
+        <target state="needs-review-translation">Coloca o foco nos controles do terminal</target>
+        <note>Keyboard hint in the terminal footer, displayed after the separate F6 key label. Focus means moving keyboard input from the terminal to its controls.</note>
       </trans-unit>
       <trans-unit id="TerminalInputFailed">
         <source>The terminal could not complete the input or clipboard action. Check browser clipboard permissions and try again.</source>
-        <target state="translated">O terminal não pôde concluir a ação de entrada ou área de transferência. Verifique as permissões da área de transferência do navegador e tente novamente.</target>
-        <note />
+        <target state="needs-review-translation">O terminal não pôde concluir a ação de entrada ou área de transferência. Verifique as permissões da área de transferência do navegador e tente novamente.</target>
+        <note>Error overlay in the terminal view when interactive input or a clipboard operation cannot be completed.</note>
       </trans-unit>
       <trans-unit id="TerminalInputLabel">
         <source>Interactive terminal input</source>
-        <target state="translated">Entrada interativa do terminal</target>
-        <note />
+        <target state="needs-review-translation">Entrada interativa do terminal</target>
+        <note>Accessible name of the terminal input surface where keystrokes are sent to the resource's running program.</note>
       </trans-unit>
       <trans-unit id="TerminalMountFailed">
         <source>The terminal could not connect or initialize its renderer. Check that the resource is running and your browser supports WebGPU or WebGL2, then reconnect to try again. You can still view this resource's console logs.</source>
-        <target state="translated">O terminal não pôde se conectar ou inicializar seu renderizador. Verifique se o recurso está em execução e se seu navegador dá suporte a WebGPU ou WebGL2 e reconecte-se para tentar novamente. Você ainda pode exibir os logs do console deste recurso.</target>
-        <note />
+        <target state="needs-review-translation">O terminal não pôde se conectar ou inicializar seu renderizador. Verifique se o recurso está em execução e se seu navegador dá suporte a WebGPU ou WebGL2 e reconecte-se para tentar novamente. Você ainda pode exibir os logs do console deste recurso.</target>
+        <note>Terminal view error and recovery banner when the connection or renderer fails to initialize. Keep the browser graphics API names WebGPU and WebGL2 unchanged.</note>
       </trans-unit>
       <trans-unit id="TerminalOpenForResource">
         <source>Open terminal for {0}</source>
@@ -174,78 +174,78 @@
       </trans-unit>
       <trans-unit id="TerminalPalette">
         <source>Terminal palette</source>
-        <target state="translated">Paleta do terminal</target>
-        <note />
+        <target state="needs-review-translation">Paleta do terminal</target>
+        <note>Tooltip and accessible name of the terminal footer's color scheme selector.</note>
       </trans-unit>
       <trans-unit id="TerminalPaletteDark">
         <source>Dark</source>
-        <target state="translated">Escuro</target>
-        <note />
+        <target state="needs-review-translation">Escuro</target>
+        <note>Option in the terminal footer's palette selector for a dark terminal color scheme.</note>
       </trans-unit>
       <trans-unit id="TerminalPaletteLabel">
         <source>Palette</source>
-        <target state="translated">Paleta</target>
-        <note />
+        <target state="needs-review-translation">Paleta</target>
+        <note>Visible label beside the color scheme selector in the terminal footer. Palette means terminal colors, not the dashboard theme.</note>
       </trans-unit>
       <trans-unit id="TerminalPaletteLight">
         <source>Light</source>
-        <target state="translated">Claro</target>
-        <note />
+        <target state="needs-review-translation">Claro</target>
+        <note>Option in the terminal footer's palette selector for a light terminal color scheme.</note>
       </trans-unit>
       <trans-unit id="TerminalPaletteSaveFailed">
         <source>Unable to save the terminal palette. Check that browser storage is available and try again.</source>
-        <target state="translated">Não é possível salvar a paleta de terminais. Verifique se o armazenamento do navegador está disponível e tente novamente.</target>
-        <note />
+        <target state="needs-review-translation">Não é possível salvar a paleta de terminais. Verifique se o armazenamento do navegador está disponível e tente novamente.</target>
+        <note>Error in the terminal view when the chosen color scheme cannot be saved to browser storage.</note>
       </trans-unit>
       <trans-unit id="TerminalProgress">
         <source>Terminal progress</source>
-        <target state="translated">Progresso do terminal</target>
-        <note />
+        <target state="needs-review-translation">Progresso do terminal</target>
+        <note>Accessible label of the task progress ring next to the terminal title; also used as its tooltip when no percentage is available.</note>
       </trans-unit>
       <trans-unit id="TerminalProgressError">
         <source>Error</source>
-        <target state="translated">Erro</target>
-        <note />
+        <target state="needs-review-translation">Erro</target>
+        <note>Accessible label for the terminal title's progress ring in an error state. This is a state reported by the running task, not a button or a connection error.</note>
       </trans-unit>
       <trans-unit id="TerminalProgressWarning">
         <source>Warning</source>
-        <target state="translated">Aviso</target>
-        <note />
+        <target state="needs-review-translation">Aviso</target>
+        <note>Accessible label for the terminal title's progress ring in a warning state. This is a state reported by the running task, not a button.</note>
       </trans-unit>
       <trans-unit id="TerminalRestartResource">
         <source>Restart resource</source>
-        <target state="translated">Reiniciar recurso</target>
-        <note />
+        <target state="needs-review-translation">Reiniciar recurso</target>
+        <note>Button in the disconnected terminal banner that restarts the underlying resource, not just the terminal connection.</note>
       </trans-unit>
       <trans-unit id="TerminalRetry">
         <source>Reconnect terminal</source>
-        <target state="translated">Reconectar o terminal</target>
-        <note />
+        <target state="needs-review-translation">Reconectar o terminal</target>
+        <note>Button in the terminal error overlay or disconnected banner that retries the connection; it does not restart the resource.</note>
       </trans-unit>
       <trans-unit id="TerminalShowDisconnectedBanner">
         <source>Terminal disconnected. Show recovery actions</source>
-        <target state="translated">Terminal desconectado. Mostrar ações de recuperação</target>
-        <note />
+        <target state="needs-review-translation">Terminal desconectado. Mostrar ações de recuperação</target>
+        <note>Tooltip and accessible name of the collapsed disconnected-terminal indicator. Activating it reveals recovery actions without reconnecting.</note>
       </trans-unit>
       <trans-unit id="TerminalShowDisconnectedBannerWithExitCode">
         <source>Terminal disconnected (exit code {0}). Show recovery actions</source>
-        <target state="translated">O terminal foi desconectado (código de saída {0}). Mostrar ações de recuperação</target>
-        <note />
+        <target state="needs-review-translation">O terminal foi desconectado (código de saída {0}). Mostrar ações de recuperação</target>
+        <note>Tooltip and accessible name of the collapsed disconnected-terminal indicator when an exit code is known. {0} is the program's numeric exit code (for example, 1). Activating the button reveals recovery actions.</note>
       </trans-unit>
       <trans-unit id="TerminalShowOutput">
         <source>Show terminal</source>
-        <target state="translated">Mostrar terminal</target>
-        <note />
+        <target state="needs-review-translation">Mostrar terminal</target>
+        <note>Button in the disconnected terminal banner that collapses the recovery actions so the user can see the preserved output. It does not reconnect.</note>
       </trans-unit>
       <trans-unit id="TerminalSizeLabel">
         <source>Size</source>
-        <target state="translated">Tamanho</target>
-        <note />
+        <target state="needs-review-translation">Tamanho</target>
+        <note>Visible label for the terminal footer's dimensions selector; refers to rows and columns, not font size.</note>
       </trans-unit>
       <trans-unit id="TerminalSizingFailed">
         <source>The terminal could not take resize control or change its dimensions. Try selecting the dimensions again.</source>
-        <target state="translated">Não foi possível assumir o controle do redimensionamento do terminal nem alterar suas dimensões. Tente selecionar as dimensões novamente.</target>
-        <note />
+        <target state="needs-review-translation">Não foi possível assumir o controle do redimensionamento do terminal nem alterar suas dimensões. Tente selecionar as dimensões novamente.</target>
+        <note>Error overlay in the terminal view when it cannot acquire resize control or apply the chosen rows and columns.</note>
       </trans-unit>
       <trans-unit id="TerminalTitle">
         <source>Terminal</source>
@@ -254,73 +254,73 @@
       </trans-unit>
       <trans-unit id="TerminalToolbarDecreaseFontSize">
         <source>Decrease font size</source>
-        <target state="translated">Diminuir o tamanho da fonte</target>
-        <note />
+        <target state="needs-review-translation">Diminuir o tamanho da fonte</target>
+        <note>Tooltip and accessible name of the minus button in the terminal footer. It shrinks the displayed text, not the terminal grid.</note>
       </trans-unit>
       <trans-unit id="TerminalToolbarGridSize">
         <source>Terminal dimensions</source>
-        <target state="translated">Dimensões do terminal</target>
-        <note />
+        <target state="needs-review-translation">Dimensões do terminal</target>
+        <note>Accessible name of the terminal footer's selector for the number of columns and rows.</note>
       </trans-unit>
       <trans-unit id="TerminalToolbarGridSizeAuto">
         <source>Fit terminal to available space</source>
-        <target state="translated">Ajustar o terminal ao espaço disponível</target>
-        <note />
+        <target state="needs-review-translation">Ajustar o terminal ao espaço disponível</target>
+        <note>Tooltip and accessible name of the terminal footer button that fits the grid to the available space.</note>
       </trans-unit>
       <trans-unit id="TerminalToolbarIncreaseFontSize">
         <source>Increase font size</source>
-        <target state="translated">Aumentar o tamanho da fonte</target>
-        <note />
+        <target state="needs-review-translation">Aumentar o tamanho da fonte</target>
+        <note>Tooltip and accessible name of the plus button in the terminal footer. It enlarges the displayed text, not the terminal grid.</note>
       </trans-unit>
       <trans-unit id="TerminalToolbarOpenInWindow">
         <source>Open in new window</source>
-        <target state="translated">Abrir em uma nova janela</target>
-        <note />
+        <target state="needs-review-translation">Abrir em uma nova janela</target>
+        <note>Tooltip and accessible name of the button that opens the resource terminal in a separate browser window, including on the resource overview.</note>
       </trans-unit>
       <trans-unit id="TerminalToolbarOpenInWindowBlocked">
         <source>The browser blocked the terminal window. Allow pop-ups for this site and try again.</source>
-        <target state="translated">O navegador bloqueou a janela do terminal. Permita pop-ups para este site e tente novamente.</target>
-        <note />
+        <target state="needs-review-translation">O navegador bloqueou a janela do terminal. Permita pop-ups para este site e tente novamente.</target>
+        <note>Error toast after the browser blocks a request to open the resource terminal in a separate window.</note>
       </trans-unit>
       <trans-unit id="TerminalToolbarOpenInWindowFailed">
         <source>Unable to open the terminal window. Reload the dashboard and try again.</source>
-        <target state="translated">Não é possível abrir a janela do terminal. Recarregue o dashboard e tente novamente.</target>
-        <note />
+        <target state="needs-review-translation">Não é possível abrir a janela do terminal. Recarregue o dashboard e tente novamente.</target>
+        <note>Error toast when the dashboard cannot prepare or open a separate window for the resource terminal.</note>
       </trans-unit>
       <trans-unit id="TerminalWindowEnded">
         <source>This terminal has ended.</source>
-        <target state="translated">Este terminal foi encerrado.</target>
-        <note />
+        <target state="needs-review-translation">Este terminal foi encerrado.</target>
+        <note>Status in the separate terminal window when its terminal session is no longer available.</note>
       </trans-unit>
       <trans-unit id="TerminalWindowTrackingFailed">
         <source>Unable to recover the terminal window state. Check browser storage permissions, reload, or explicitly return the terminal to the panel.</source>
-        <target state="translated">Não é possível recuperar o estado da janela do terminal. Verifique as permissões de armazenamento do navegador, recarregue ou retorne explicitamente o terminal para o painel.</target>
-        <note />
+        <target state="needs-review-translation">Não é possível recuperar o estado da janela do terminal. Verifique as permissões de armazenamento do navegador, recarregue ou retorne explicitamente o terminal para o painel.</target>
+        <note>Shown in the detached terminal window or as an error toast when the dashboard cannot recover the window's tracking state from browser storage.</note>
       </trans-unit>
       <trans-unit id="TerminalsHeader">
         <source>Terminals</source>
-        <target state="translated">Terminais</target>
-        <note />
+        <target state="needs-review-translation">Terminais</target>
+        <note>Main heading displayed on the dashboard's Terminals page.</note>
       </trans-unit>
       <trans-unit id="TerminalsPageTitle">
         <source>Terminals</source>
-        <target state="translated">Terminais</target>
-        <note />
+        <target state="needs-review-translation">Terminais</target>
+        <note>Browser tab title for the dashboard's Terminals page.</note>
       </trans-unit>
       <trans-unit id="TerminalsSelectAResource">
         <source>Select a resource to view its terminal</source>
-        <target state="translated">Selecione um recurso para exibir seu terminal</target>
-        <note />
+        <target state="needs-review-translation">Selecione um recurso para exibir seu terminal</target>
+        <note>Empty-state prompt on the Terminals page before a resource is selected. On narrow screens it is a link that opens the picker.</note>
       </trans-unit>
       <trans-unit id="TerminalsSelectResourceToolbar">
         <source>Select resource</source>
-        <target state="translated">Selecionar recurso</target>
-        <note />
+        <target state="needs-review-translation">Selecionar recurso</target>
+        <note>Button in the narrow Terminals page toolbar that opens the resource picker.</note>
       </trans-unit>
       <trans-unit id="TerminalsSettings">
         <source>View options</source>
-        <target state="translated">Exibir opções</target>
-        <note />
+        <target state="needs-review-translation">Exibir opções</target>
+        <note>Label for the Terminals page menu that opens display options.</note>
       </trans-unit>
     </body>
   </file>

@@ -119,18 +119,23 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Browse and search Aspire documentation and API reference from aspire.dev</value>
+    <comment>Description of the aspire docs command group in root CLI help. Keep aspire.dev unchanged; it identifies the source website.</comment>
   </data>
   <data name="ListDescription" xml:space="preserve">
     <value>List all available Aspire documentation pages</value>
+    <comment>Description of aspire docs list in CLI help. It lists indexed pages, not their full contents.</comment>
   </data>
   <data name="SearchDescription" xml:space="preserve">
     <value>Search Aspire documentation by keywords</value>
+    <comment>Description of aspire docs search in CLI help. It searches indexed documentation by user-supplied terms.</comment>
   </data>
   <data name="GetDescription" xml:space="preserve">
     <value>Get the full content of a documentation page by its slug</value>
+    <comment>Description of aspire docs get in CLI help. A slug is the path-like page identifier, for example fundamentals/app-host.</comment>
   </data>
   <data name="QueryArgumentDescription" xml:space="preserve">
     <value>The search query</value>
+    <comment>Help for the query positional argument to aspire docs search; the user can supply a keyword or phrase, such as service discovery.</comment>
   </data>
   <data name="SlugArgumentDescription" xml:space="preserve">
     <value>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</value>
@@ -138,24 +143,31 @@
   </data>
   <data name="FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
+    <comment>Help for --format on aspire docs list, search and get. Table and Json are accepted format values; keep them unchanged.</comment>
   </data>
   <data name="LimitOptionDescription" xml:space="preserve">
     <value>Maximum number of search results to return (default: 5, max: 10)</value>
+    <comment>Help for aspire docs search --limit. The numbers refer to returned results, not page size; the default is 5 and the maximum is 10.</comment>
   </data>
   <data name="SectionOptionDescription" xml:space="preserve">
     <value>Return only the specified section of the page</value>
+    <comment>Help for aspire docs get --section. A section is a heading within the requested page, not a separate page.</comment>
   </data>
   <data name="LoadingDocumentation" xml:space="preserve">
     <value>Loading documentation...</value>
+    <comment>CLI progress text shown while listing, searching or fetching pages from the Aspire documentation index.</comment>
   </data>
   <data name="NoDocumentationAvailable" xml:space="preserve">
     <value>No documentation available. The aspire.dev docs may not have loaded correctly.</value>
+    <comment>CLI error when aspire docs list has no pages to display, possibly because the index could not be loaded. Keep the domain aspire.dev unchanged.</comment>
   </data>
   <data name="NoResultsFound" xml:space="preserve">
     <value>No results found for '{0}'. Try different search terms.</value>
+    <comment>CLI message when aspire docs search returns no matches. {0} is the user's search query, for example service discovery.</comment>
   </data>
   <data name="DocumentNotFound" xml:space="preserve">
     <value>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</value>
+    <comment>CLI error when aspire docs get cannot resolve a page. {0} is the requested slug, for example fundamentals/app-host. Keep the command aspire docs list unchanged.</comment>
   </data>
   <data name="DocumentSource" xml:space="preserve">
     <value>Source: {0}</value>
@@ -163,23 +175,30 @@
   </data>
   <data name="FoundDocumentationPages" xml:space="preserve">
     <value>Found {0} documentation pages.</value>
+    <comment>Summary displayed above the aspire docs list table. {0} is the number of indexed pages being displayed, for example 125.</comment>
   </data>
   <data name="FoundSearchResults" xml:space="preserve">
     <value>Found {0} results for '{1}'.</value>
+    <comment>Summary displayed above the aspire docs search table. {0} is the number of returned matches, for example 5. {1} is the user's query, for example service discovery.</comment>
   </data>
   <data name="HeaderTitle" xml:space="preserve">
     <value>Title</value>
+    <comment>Column heading for the human-readable documentation page title in the CLI list and search tables.</comment>
   </data>
   <data name="HeaderSlug" xml:space="preserve">
     <value>Slug</value>
+    <comment>Column heading for the page identifier used with aspire docs get, for example fundamentals/app-host, in the list and search tables.</comment>
   </data>
   <data name="HeaderSummary" xml:space="preserve">
     <value>Summary</value>
+    <comment>Column heading for the brief description of a documentation page in the aspire docs list table, not a summary of the search results.</comment>
   </data>
   <data name="HeaderSection" xml:space="preserve">
     <value>Section</value>
+    <comment>Column heading for the matching heading within a documentation page in the aspire docs search table.</comment>
   </data>
   <data name="HeaderScore" xml:space="preserve">
     <value>Score</value>
+    <comment>Column heading for the numeric relevance score in the aspire docs search table, not the result's rank.</comment>
   </data>
 </root>

@@ -60,5 +60,6 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Start an AppHost in the background</value>
+    <comment>Description of `aspire start` in CLI help. The command starts a background AppHost and returns control to the shell after startup.</comment>
   </data>
 </root>

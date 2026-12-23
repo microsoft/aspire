@@ -4,38 +4,38 @@
     <body>
       <trans-unit id="AddFilter">
         <source>Add filter</source>
-        <target state="translated">Filtre ekle</target>
-        <note />
+        <target state="needs-review-translation">Filtre ekle</target>
+        <note>Toolbar button on Structured logs, Traces, and Trace detail that opens the dialog to create a structured filter.</note>
       </trans-unit>
       <trans-unit id="ConditionContains">
         <source>contains</source>
-        <target state="translated">içeren</target>
-        <note />
+        <target state="needs-review-translation">içeren</target>
+        <note>Text matching operator in the structured filter dialog and displayed filter expression on log and trace pages. It matches when the field includes the entered text, as in message contains timeout.</note>
       </trans-unit>
       <trans-unit id="ConditionNotContains">
         <source>not contains</source>
-        <target state="translated">içermez</target>
-        <note>corresponds to A !contains B</note>
+        <target state="needs-review-translation">içermez</target>
+        <note>Text matching operator in the structured filter dialog and displayed filter expression on log and trace pages. It matches when the field does not include the entered text, as in message not contains timeout.</note>
       </trans-unit>
       <trans-unit id="DialogTitleAddFilter">
         <source>Add filter</source>
-        <target state="translated">Filtre ekle</target>
-        <note />
+        <target state="needs-review-translation">Filtre ekle</target>
+        <note>Title of the dialog for creating a structured filter on log and trace pages.</note>
       </trans-unit>
       <trans-unit id="DialogTitleEditFilter">
         <source>Edit filter</source>
-        <target state="translated">Filtreyi düzenle</target>
-        <note />
+        <target state="needs-review-translation">Filtreyi düzenle</target>
+        <note>Title of the dialog for changing an existing structured filter on log and trace pages.</note>
       </trans-unit>
       <trans-unit id="Filters">
         <source>Filters</source>
-        <target state="translated">Filtreler</target>
-        <note />
+        <target state="needs-review-translation">Filtreler</target>
+        <note>Toolbar menu button on log and trace pages that lists the structured filters currently applied to the results.</note>
       </trans-unit>
       <trans-unit id="NoFilters">
         <source>No filters</source>
-        <target state="translated">Filtre bulunamadı</target>
-        <note />
+        <target state="needs-review-translation">Filtre bulunamadı</target>
+        <note>Text in the structured filter toolbar when there are no structured filters. A separate free-text search can still be active.</note>
       </trans-unit>
     </body>
   </file>
