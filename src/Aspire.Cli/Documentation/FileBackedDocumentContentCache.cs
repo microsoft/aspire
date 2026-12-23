@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Aspire.Cli.Documentation;
 
 /// <summary>
-/// Provides file-backed cached text and JSON content with ETag support.
+/// Provides file-backed cached text, JSON content and documents with ETags.
 /// </summary>
 internal sealed class FileBackedDocumentContentCache(
     IMemoryCache memoryCache,
@@ -66,57 +66,56 @@ internal sealed class FileBackedDocumentContentCache(
     }
 
     /// <summary>
-    /// Gets the cached ETag for the specified key.
+    /// Gets the cached document for the specified key.
     /// </summary>
     /// <param name="key">The cache key.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The cached ETag, or <c>null</c> if it is not available.</returns>
-    public async Task<string?> GetETagAsync(string key, CancellationToken cancellationToken = default)
+    /// <returns>The cached document, or <c>null</c> if it is not available.</returns>
+    public async Task<CachedDocument?> GetDocumentAsync(string key, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var cacheKey = GetMemoryCacheKey("etag", key);
-        if (_memoryCache.TryGetValue(cacheKey, out string? etag))
+        var document = await GetJsonAsync(key, JsonSourceGenerationContext.Default.CachedDocument, cancellationToken).ConfigureAwait(false);
+        if (document is not null)
         {
-            _logger.LogDebug("ETag cache memory hit for key: {Key}", key);
-            return etag;
+            return document;
         }
 
-        var diskETag = await ReadTextFileAsync(GetETagFilePath(key), cancellationToken).ConfigureAwait(false);
-        if (diskETag is not null)
+        // Earlier CLI versions stored the content and the ETag in separate files.
+        var content = await GetAsync(key, cancellationToken).ConfigureAwait(false);
+        if (content is null)
         {
-            var trimmed = diskETag.Trim();
-            _memoryCache.Set(cacheKey, trimmed);
-            _logger.LogDebug("ETag cache disk hit for key: {Key}", key);
-            return trimmed;
+            return null;
         }
 
-        _logger.LogDebug("ETag cache miss for key: {Key}", key);
-        return null;
+        var etag = await ReadTextFileAsync(GetLegacyETagFilePath(key), cancellationToken).ConfigureAwait(false);
+        return new CachedDocument(content, etag?.Trim());
     }
 
     /// <summary>
-    /// Stores or clears the cached ETag for the specified key.
+    /// Stores a document for the specified key. The content and the ETag are saved together, so they always match.
     /// </summary>
     /// <param name="key">The cache key.</param>
-    /// <param name="etag">The ETag to store, or <c>null</c> to clear it.</param>
+    /// <param name="document">The document to store.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public async Task SetETagAsync(string key, string? etag, CancellationToken cancellationToken = default)
+    public async Task SetDocumentAsync(string key, CachedDocument document, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        await SetJsonAsync(key, document, JsonSourceGenerationContext.Default.CachedDocument, cancellationToken).ConfigureAwait(false);
 
-        var cacheKey = GetMemoryCacheKey("etag", key);
-        if (etag is null)
+        // Writing is best effort. Keep the files of earlier CLI versions if there is nothing to replace them.
+        if (File.Exists(GetJsonFilePath(key)))
         {
-            _memoryCache.Remove(cacheKey);
-            DeleteFileQuietly(GetETagFilePath(key));
-            _logger.LogDebug("ETag cache cleared for key: {Key}", key);
-            return;
+            DeleteLegacyDocument(key);
         }
+    }
 
-        _memoryCache.Set(cacheKey, etag);
-        await WriteTextFileAsync(GetETagFilePath(key), etag, cancellationToken).ConfigureAwait(false);
-        _logger.LogDebug("ETag cache set for key: {Key}", key);
+    /// <summary>
+    /// Removes the cached document for the specified key.
+    /// </summary>
+    /// <param name="key">The cache key.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public async Task InvalidateDocumentAsync(string key, CancellationToken cancellationToken = default)
+    {
+        await InvalidateJsonAsync(key, cancellationToken).ConfigureAwait(false);
+        DeleteLegacyDocument(key);
     }
 
     /// <summary>
@@ -155,27 +154,14 @@ internal sealed class FileBackedDocumentContentCache(
     /// <typeparam name="T">The JSON payload type.</typeparam>
     /// <param name="key">The cache key.</param>
     /// <param name="jsonTypeInfo">The source-generated JSON metadata.</param>
-    /// <param name="requiredETagKey">An optional key whose ETag must still exist for the cached JSON to remain valid.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The cached JSON value, or <c>default</c> when it is not available.</returns>
     public async Task<T?> GetJsonAsync<T>(
         string key,
         JsonTypeInfo<T> jsonTypeInfo,
-        string? requiredETagKey = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
-        if (!string.IsNullOrEmpty(requiredETagKey))
-        {
-            var etag = await GetETagAsync(requiredETagKey, cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(etag))
-            {
-                _memoryCache.Remove(GetMemoryCacheKey("json", key));
-                DeleteFileQuietly(GetJsonFilePath(key));
-                return default;
-            }
-        }
 
         var cacheKey = GetMemoryCacheKey("json", key);
         if (_memoryCache.TryGetValue(cacheKey, out T? cached))
@@ -249,9 +235,16 @@ internal sealed class FileBackedDocumentContentCache(
         }
     }
 
+    private void DeleteLegacyDocument(string key)
+    {
+        _memoryCache.Remove(GetMemoryCacheKey("text", key));
+        DeleteFileQuietly(GetTextFilePath(key));
+        DeleteFileQuietly(GetLegacyETagFilePath(key));
+    }
+
     private string GetTextFilePath(string key) => Path.Combine(_diskCacheDirectory.FullName, $"{SanitizeFileName(key)}.txt");
 
-    private string GetETagFilePath(string key) => Path.Combine(_diskCacheDirectory.FullName, $"{SanitizeFileName(key)}.etag.txt");
+    private string GetLegacyETagFilePath(string key) => Path.Combine(_diskCacheDirectory.FullName, $"{SanitizeFileName(key)}.etag.txt");
 
     private string GetJsonFilePath(string key) => Path.Combine(_diskCacheDirectory.FullName, $"{SanitizeFileName(key)}.json");
 
@@ -336,3 +329,10 @@ internal sealed class FileBackedDocumentContentCache(
         }
     }
 }
+
+/// <summary>
+/// A cached document and the ETag it was served with.
+/// </summary>
+/// <param name="Content">The document content.</param>
+/// <param name="ETag">The ETag, or <c>null</c> if the server didn't send one.</param>
+internal sealed record CachedDocument(string Content, string? ETag);
