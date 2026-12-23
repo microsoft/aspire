@@ -4,232 +4,232 @@
     <body>
       <trans-unit id="ApiKeyOptionDescription">
         <source>API key for authenticating with the dashboard (optional, for dashboards with API key authentication)</source>
-        <target state="needs-review-translation">Klíč rozhraní API pro ověřování v řídicím panelu (nepovinný, pro řídicí panely s ověřováním pomocí klíče rozhraní API)</target>
+        <target state="translated">Klíč rozhraní API pro ověřování v řídicím panelu (nepovinný, pro řídicí panely s ověřováním pomocí klíče rozhraní API)</target>
         <note>Help text for `--api-key` on Dashboard API commands. It means the credential configured for API requests, not a browser login token.</note>
       </trans-unit>
       <trans-unit id="ConfiguredDashboardDisplayValue">
         <source>the configured dashboard</source>
-        <target state="needs-review-translation">nakonfigurovaný řídicí panel</target>
+        <target state="translated">nakonfigurovaný řídicí panel</target>
         <note>Noun phrase substituted for the Dashboard address in telemetry errors when a safe URL is not available, for example in “Unable to connect to '{0}'.”</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabled">
         <source>Could not fetch telemetry data from the dashboard. The dashboard at '{0}' does not have the telemetry API enabled.</source>
-        <target state="needs-review-translation">Nepovedlo se načíst telemetrická data z řídicího panelu. Řídicí panel na '{0}' nemá povolené rozhraní API telemetrie.</target>
+        <target state="translated">Nepovedlo se načíst telemetrická data z řídicího panelu. Řídicí panel na '{0}' nemá povolené rozhraní API telemetrie.</target>
         <note>CLI error when the Dashboard is reachable but its telemetry API is disabled. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
         <source>Start the dashboard with 'aspire dashboard run' or set Dashboard:Api:Enabled to true.</source>
-        <target state="needs-review-translation">Spusťte řídicí panel příkazem aspire dashboard run nebo nastavte Dashboard:Api:Enabled na hodnotu true.</target>
+        <target state="translated">Spusťte řídicí panel příkazem aspire dashboard run nebo nastavte Dashboard:Api:Enabled na hodnotu true.</target>
         <note>Recovery instruction for a disabled Dashboard telemetry API. Keep the runnable command `aspire dashboard run`, the configuration key `Dashboard:Api:Enabled`, and the setting `true` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
         <source>Could not fetch telemetry data from the dashboard. Authentication failed.</source>
-        <target state="needs-review-translation">Nepovedlo se načíst telemetrická data z řídicího panelu. Ověření se nezdařilo.</target>
+        <target state="translated">Nepovedlo se načíst telemetrická data z řídicího panelu. Ověření se nezdařilo.</target>
         <note>CLI error when the telemetry API rejects authentication to the Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</source>
-        <target state="needs-review-translation">Anonymní přístup můžete také povolit příkazem aspire dashboard run --allow-anonymous nebo nastavením proměnné prostředí ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS na hodnotu true.</target>
+        <target state="translated">Anonymní přístup můžete také povolit příkazem aspire dashboard run --allow-anonymous nebo nastavením proměnné prostředí ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS na hodnotu true.</target>
         <note>Alternative recovery instruction after telemetry API authentication fails, for users who choose anonymous access. Keep the runnable command `aspire dashboard run --allow-anonymous`, the environment variable `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`, and the literal setting `true` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
         <source>Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard's configured API key.</source>
-        <target state="needs-review-translation">K ověření v řídicím panelu použijte buď --dashboard-url s platným přihlašovacím tokenem (např. http://localhost:18888/login?t=TOKEN), nebo --api-key s hodnotou, která odpovídá nakonfigurovanému klíči rozhraní API řídicího panelu.</target>
+        <target state="translated">K ověření v řídicím panelu použijte buď --dashboard-url s platným přihlašovacím tokenem (např. http://localhost:18888/login?t=TOKEN), nebo --api-key s hodnotou, která odpovídá nakonfigurovanému klíči rozhraní API řídicího panelu.</target>
         <note>Recovery instruction shown after Dashboard telemetry API authentication fails. Keep the option names `--dashboard-url` and `--api-key` and the example login URL `http://localhost:18888/login?t=TOKEN` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
         <source>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</source>
-        <target state="needs-review-translation">Nepovedlo se načíst telemetrická data z řídicího panelu. Nelze se připojit k '{0}'.</target>
+        <target state="translated">Nepovedlo se načíst telemetrická data z řídicího panelu. Nelze se připojit k '{0}'.</target>
         <note>CLI error when the telemetry client cannot connect to the Dashboard over the network. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailedHint">
         <source>Verify the dashboard is running and the URL is correct.</source>
-        <target state="needs-review-translation">Ověřte, jestli je řídicí panel spuštěný a adresa URL správná.</target>
+        <target state="translated">Ověřte, jestli je řídicí panel spuštěný a adresa URL správná.</target>
         <note>Recovery instruction after the CLI reports a Dashboard network connection failure.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="needs-review-translation">Připojení k řídicímu panelu bylo ztraceno. Řídicí panel se mohl zastavit nebo restartovat, případně došlo k selhání při čtení telemetrie. Podrobnosti najdete v protokolech řídicího panelu.</target>
+        <target state="translated">Připojení k řídicímu panelu bylo ztraceno. Řídicí panel se mohl zastavit nebo restartovat, případně došlo k selhání při čtení telemetrie. Podrobnosti najdete v protokolech řídicího panelu.</target>
         <note>Error on stderr when a telemetry follow stream loses its Dashboard connection after connecting successfully.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
         <source>Could not fetch telemetry data from the dashboard. The login token in the URL is invalid or expired.</source>
-        <target state="needs-review-translation">Z řídicího panelu se nepovedlo načíst telemetrická data. Přihlašovací token v adrese URL není platný nebo jeho platnost vypršela.</target>
+        <target state="translated">Z řídicího panelu se nepovedlo načíst telemetrická data. Přihlašovací token v adrese URL není platný nebo jeho platnost vypršela.</target>
         <note>CLI error when the Dashboard refuses the browser login token provided in the URL as invalid or expired.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</source>
-        <target state="needs-review-translation">Anonymní přístup můžete také povolit příkazem aspire dashboard run --allow-anonymous nebo nastavením proměnné prostředí ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS na hodnotu true.</target>
+        <target state="translated">Anonymní přístup můžete také povolit příkazem aspire dashboard run --allow-anonymous nebo nastavením proměnné prostředí ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS na hodnotu true.</target>
         <note>Alternative recovery instruction when a Dashboard login token cannot be exchanged. Keep the runnable command `aspire dashboard run --allow-anonymous`, the environment variable `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`, and the literal setting `true` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
         <source>Ensure you are using the login URL from the currently running dashboard instance.</source>
-        <target state="needs-review-translation">Ujistěte se, že používáte přihlašovací adresu URL z aktuálně spuštěné instance řídicího panelu.</target>
+        <target state="translated">Ujistěte se, že používáte přihlašovací adresu URL z aktuálně spuštěné instance řídicího panelu.</target>
         <note>Recovery instruction after the CLI cannot exchange an invalid or expired browser login token for API access.</note>
       </trans-unit>
       <trans-unit id="DashboardNotAvailable">
         <source>Could not fetch telemetry data from the dashboard. The dashboard is not available.</source>
-        <target state="needs-review-translation">Nepovedlo se načíst telemetrická data z řídicího panelu. Řídicí panel není k dispozici.</target>
+        <target state="translated">Nepovedlo se načíst telemetrická data z řídicího panelu. Řídicí panel není k dispozici.</target>
         <note>CLI error when a running AppHost does not have a Dashboard available to serve telemetry.</note>
       </trans-unit>
       <trans-unit id="DashboardNotAvailableHint">
         <source>Ensure the AppHost is running with the dashboard enabled.</source>
-        <target state="needs-review-translation">Zkontrolujte, jestli je AppHost spuštěný s povoleným řídicím panelem.</target>
+        <target state="translated">Zkontrolujte, jestli je AppHost spuštěný s povoleným řídicím panelem.</target>
         <note>Recovery instruction shown after the error indicating that the AppHost's Dashboard is unavailable.</note>
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="needs-review-translation">Z řídicího panelu se nepovedlo načíst telemetrická data. Vypršel časový limit požadavku na {0}.</target>
+        <target state="translated">Z řídicího panelu se nepovedlo načíst telemetrická data. Vypršel časový limit požadavku na {0}.</target>
         <note>CLI error when a Dashboard telemetry request exceeds its deadline. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="needs-review-translation">Ověřte, že je řídicí panel spuštěný a reaguje.</target>
+        <target state="translated">Ověřte, že je řídicí panel spuštěný a reaguje.</target>
         <note>Recovery instruction shown after a Dashboard telemetry request times out.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">
         <source>The --dashboard-url and --apphost options cannot be used together. Specify one or the other.</source>
-        <target state="needs-review-translation">Možnosti --dashboard-url a --apphost se nedají použít současně. Zadejte jednu z nich.</target>
+        <target state="translated">Možnosti --dashboard-url a --apphost se nedají použít současně. Zadejte jednu z nich.</target>
         <note>CLI validation error when both a standalone Dashboard and an AppHost are explicitly targeted. Keep `--dashboard-url` and `--apphost` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalid">
         <source>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</source>
-        <target state="needs-review-translation">Z řídicího panelu se nepovedlo načíst telemetrická data. Hodnota {0} není platná adresa URL.</target>
+        <target state="translated">Z řídicího panelu se nepovedlo načíst telemetrická data. Hodnota {0} není platná adresa URL.</target>
         <note>CLI error when the Dashboard URL cannot be used. {0} is a display-safe input value (for example, `localhost:18888`) or a localized fallback such as “not an absolute HTTP(S) URL”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalidHint">
         <source>Specify an absolute URL like 'http://localhost:18888'.</source>
-        <target state="needs-review-translation">Zadejte absolutní adresu URL, například http://localhost:18888.</target>
+        <target state="translated">Zadejte absolutní adresu URL, například http://localhost:18888.</target>
         <note>Recovery instruction shown for invalid Dashboard URL input. Keep the example absolute URL `http://localhost:18888` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachable">
         <source>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</source>
-        <target state="needs-review-translation">Nepovedlo se načíst telemetrická data z řídicího panelu. Zadaná adresa URL '{0}' zřejmě není platnou adresou řídicího panelu.</target>
+        <target state="translated">Nepovedlo se načíst telemetrická data z řídicího panelu. Zadaná adresa URL '{0}' zřejmě není platnou adresou řídicího panelu.</target>
         <note>CLI error when the supplied URL does not appear to identify a Dashboard. {0} is the sanitized URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachableHint">
         <source>Verify the URL is correct.</source>
-        <target state="needs-review-translation">Ověřte, jestli je adresa URL správná.</target>
+        <target state="translated">Ověřte, jestli je adresa URL správná.</target>
         <note>Recovery instruction after the CLI reports that the supplied address does not appear to identify a Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
         <source>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</source>
-        <target state="needs-review-translation">Základní adresa URL samostatného řídicího panelu Aspire (např. http://localhost:18888). Přijímají se i přihlašovací adresy URL, které se automaticky normalizují.</target>
+        <target state="translated">Základní adresa URL samostatného řídicího panelu Aspire (např. http://localhost:18888). Přijímají se i přihlašovací adresy URL, které se automaticky normalizují.</target>
         <note>Shared CLI help for the `--dashboard-url` option used to reach a standalone Aspire Dashboard. Keep the example base URL `http://localhost:18888` unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>View OpenTelemetry data (logs, spans, traces) from a running AppHost</source>
-        <target state="needs-review-translation">Zobrazit data OpenTelemetry (protokoly, rozsahy, trasování) ze spuštěného AppHostu</target>
+        <target state="translated">Zobrazit data OpenTelemetry (protokoly, rozsahy, trasování) ze spuštěného AppHostu</target>
         <note>Description of the `aspire otel` command group in CLI help. OpenTelemetry data includes structured logs, individual spans, and traces.</note>
       </trans-unit>
       <trans-unit id="FailedToFetchTelemetry">
         <source>Failed to fetch telemetry: {0}</source>
-        <target state="needs-review-translation">Nepodařilo se načíst telemetrii: {0}</target>
+        <target state="translated">Nepodařilo se načíst telemetrii: {0}</target>
         <note>Fallback CLI error when a Dashboard telemetry request fails. {0} is a bounded diagnostic reason (for example, `HTTP 500 (InternalServerError)` or `request error (ConnectionError)`).</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream telemetry in real-time as it arrives</source>
-        <target state="needs-review-translation">Umožňuje streamovat telemetrii v reálném čase, jakmile dorazí.</target>
+        <target state="translated">Umožňuje streamovat telemetrii v reálném čase, jakmile dorazí.</target>
         <note>Help text for `--follow` in `aspire otel logs` and `aspire otel spans`. It describes continuously displaying records as they arrive.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Výstupní formát (tabulka nebo JSON)</target>
+        <target state="translated">Výstupní formát (tabulka nebo JSON)</target>
         <note>Help text for `--format` on telemetry commands. Keep `Table` and `Json` unchanged as accepted output format values.</note>
       </trans-unit>
       <trans-unit id="HasErrorOptionDescription">
         <source>Filter by error status (true to show only errors, false to exclude errors)</source>
-        <target state="needs-review-translation">Umožňuje filtrovat podle chybového stavu (true pro zobrazení pouze chyb, false pro vyloučení chyb).</target>
+        <target state="translated">Umožňuje filtrovat podle chybového stavu (true pro zobrazení pouze chyb, false pro vyloučení chyb).</target>
         <note>Help text for `--has-error` on span and trace commands. Keep `true` and `false` unchanged as option values.</note>
       </trans-unit>
       <trans-unit id="HeaderDuration">
         <source>Duration</source>
-        <target state="needs-review-translation">Doba trvání</target>
+        <target state="translated">Doba trvání</target>
         <note>Noun column header for the trace duration displayed in the `aspire otel traces` table.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">Název</target>
+        <target state="translated">Název</target>
         <note>Noun column header in the trace table, where each cell identifies the resource and span name along with the trace ID.</note>
       </trans-unit>
       <trans-unit id="HeaderSpans">
         <source>Spans</source>
-        <target state="needs-review-translation">Rozsahy</target>
+        <target state="translated">Rozsahy</target>
         <note>Plural noun column header for the count of spans (timed operations) in each row of the trace table.</note>
       </trans-unit>
       <trans-unit id="HeaderStatus">
         <source>Status</source>
-        <target state="needs-review-translation">Stav</target>
+        <target state="translated">Stav</target>
         <note>Noun column header in the trace table indicating whether any span recorded an error.</note>
       </trans-unit>
       <trans-unit id="HeaderTimestamp">
         <source>Timestamp</source>
-        <target state="needs-review-translation">Časové razítko</target>
+        <target state="translated">Časové razítko</target>
         <note>Noun column header for the trace start time in the `aspire otel traces` table.</note>
       </trans-unit>
       <trans-unit id="InvalidDashboardUrlDisplayValue">
         <source>not an absolute HTTP(S) URL</source>
-        <target state="needs-review-translation">nejedná se o absolutní adresu URL protokolu HTTP(S)</target>
+        <target state="translated">nejedná se o absolutní adresu URL protokolu HTTP(S)</target>
         <note>Short fallback phrase substituted for invalid Dashboard URL input when the original value cannot safely be displayed. It appears in quotes within the error; keep the protocol names HTTP and HTTPS recognizable.</note>
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="needs-review-translation">Hodnota --severity '{0}' není platná. Platné hodnoty jsou: {1}.</target>
+        <target state="translated">Hodnota --severity '{0}' není platná. Platné hodnoty jsou: {1}.</target>
         <note>Validation error for `aspire otel logs --severity`. {0} is the submitted value (for example, `verbose`); {1} is the list of accepted names (for example, `Trace, Debug, Information, Warning, Error, Critical`). Keep both substitutions and `--severity` unchanged.</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The --limit value must be a positive number.</source>
-        <target state="needs-review-translation">Hodnota --tail musí být kladné číslo.</target>
+        <target state="translated">Hodnota --tail musí být kladné číslo.</target>
         <note>CLI validation error for a zero or negative `--limit` on a telemetry command. Keep `--limit` unchanged.</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of items to return</source>
-        <target state="needs-review-translation">Maximální počet položek, které se mají vrátit.</target>
+        <target state="translated">Maximální počet položek, které se mají vrátit.</target>
         <note>Help text for `--limit` in `aspire otel` subcommands. The items counted are logs, spans, or traces depending on the command.</note>
       </trans-unit>
       <trans-unit id="LogsDescription">
         <source>View structured logs from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">Umožňuje zobrazit strukturované protokoly z rozhraní API telemetrie řídicího panelu.</target>
+        <target state="translated">Umožňuje zobrazit strukturované protokoly z rozhraní API telemetrie řídicího panelu.</target>
         <note>Description of `aspire otel logs` in CLI help. These are structured telemetry logs, not process standard output.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>Filter by resource name</source>
-        <target state="needs-review-translation">Filtrovat podle názvu prostředku</target>
+        <target state="translated">Filtrovat podle názvu prostředku</target>
         <note>Help text for the optional `resource` positional filter in `aspire otel` subcommands. The name identifies a service or other AppHost resource, for example `api`.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="needs-review-translation">Umožňuje vyhledávat a filtrovat pole telemetrie, jako jsou zprávy protokolu, hodnoty atributů, názvy, zdroje a ID. Podporuje fulltextové vyhledávání a filtry polí. Další podrobnosti najdete v https://aka.ms/aspire/cli-search</target>
+        <target state="translated">Umožňuje vyhledávat a filtrovat pole telemetrie, jako jsou zprávy protokolu, hodnoty atributů, názvy, zdroje a ID. Podporuje fulltextové vyhledávání a filtry polí. Další podrobnosti najdete v https://aka.ms/aspire/cli-search</target>
         <note>Help text for the `--search` option on telemetry commands. Keep the documentation URL `https://aka.ms/aspire/cli-search` unchanged.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>view telemetry for</source>
-        <target state="needs-review-translation">zobrazit telemetrii pro</target>
+        <target state="translated">zobrazit telemetrii pro</target>
         <note>Verb phrase used in the running AppHost picker for telemetry commands, as in “Select an AppHost to view telemetry for:”. It takes AppHost as its target.</note>
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
         <source>Filter logs by minimum severity ({0})</source>
-        <target state="needs-review-translation">Filtrovat protokoly podle minimální úrovně závažnosti ({0})</target>
+        <target state="translated">Filtrovat protokoly podle minimální úrovně závažnosti ({0})</target>
         <note>Help text for `--severity` on `aspire otel logs`. {0} is the comma-separated list of accepted names, for example `Trace, Debug, Information, Warning, Error, Critical`; keep those names unchanged.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
         <source>View spans from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">Umožňuje zobrazit rozsahy z rozhraní API telemetrie řídicího panelu.</target>
+        <target state="translated">Umožňuje zobrazit rozsahy z rozhraní API telemetrie řídicího panelu.</target>
         <note>Description of `aspire otel spans` in CLI help. A span is a single timed operation within a distributed trace.</note>
       </trans-unit>
       <trans-unit id="TraceIdArgumentDescription">
         <source>The trace ID to view. If not specified, lists all traces.</source>
-        <target state="needs-review-translation">ID trasování, které se má zobrazit. Pokud není zadáno, vypíše všechna trasování.</target>
+        <target state="translated">ID trasování, které se má zobrazit. Pokud není zadáno, vypíše všechna trasování.</target>
         <note>Help text for a trace ID argument when viewing a single trace; when omitted, the view is a list of traces.</note>
       </trans-unit>
       <trans-unit id="TraceIdOptionDescription">
         <source>Filter by trace ID</source>
-        <target state="needs-review-translation">Umožňuje filtrovat podle ID trasování.</target>
+        <target state="translated">Umožňuje filtrovat podle ID trasování.</target>
         <note>Help text for `--trace-id` on telemetry commands. It selects records belonging to the specified distributed trace ID.</note>
       </trans-unit>
       <trans-unit id="TraceNotFound">
         <source>Trace with ID '{0}' was not found.</source>
-        <target state="needs-review-translation">Trasování s ID {0} nebylo nalezeno.</target>
+        <target state="translated">Trasování s ID {0} nebylo nalezeno.</target>
         <note>CLI error from `aspire otel traces` when no trace matches the requested ID. {0} is the trace identifier as entered, for example `4bf92f3577b34da6a3ce929d0e0e4736`; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryFirstErrorSpanLabel">
@@ -264,7 +264,7 @@
       </trans-unit>
       <trans-unit id="TracesDescription">
         <source>View traces from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">Umožňuje zobrazit trasování z rozhraní API telemetrie řídicího panelu.</target>
+        <target state="translated">Umožňuje zobrazit trasování z rozhraní API telemetrie řídicího panelu.</target>
         <note>Description of `aspire otel traces` in CLI help. A trace groups related spans across services.</note>
       </trans-unit>
       <trans-unit id="TracesViewOptionDescription">
@@ -274,7 +274,7 @@
       </trans-unit>
       <trans-unit id="UnexpectedContentType">
         <source>Dashboard API returned unexpected content type '{0}'. Expected JSON response.</source>
-        <target state="needs-review-translation">Rozhraní API řídicího panelu vrátilo neočekávaný typ obsahu {0}. Očekávala se odpověď JSON.</target>
+        <target state="translated">Rozhraní API řídicího panelu vrátilo neočekávaný typ obsahu {0}. Očekávala se odpověď JSON.</target>
         <note>Error when a Dashboard telemetry API response does not return JSON. {0} is the HTTP media type from the response, for example `text/html`; keep it unchanged.</note>
       </trans-unit>
     </body>
