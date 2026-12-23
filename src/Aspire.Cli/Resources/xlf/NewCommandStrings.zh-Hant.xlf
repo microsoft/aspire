@@ -4,392 +4,392 @@
     <body>
       <trans-unit id="BuiltInTemplates">
         <source>Built-in templates</source>
-        <target state="needs-review-translation">內建範本</target>
+        <target state="translated">內建範本</target>
         <note>Group heading in the aspire new interactive template picker for templates shipped by Aspire rather than entries from configured template sources.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescription">
         <source>Channel to use for templates (stable, daily)</source>
-        <target state="needs-review-translation">用於範本的通道 (穩定、每日)</target>
+        <target state="translated">用於範本的通道 (穩定、每日)</target>
         <note>Help for aspire new --channel when the staging channel is unavailable. Keep the accepted channel IDs stable and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescriptionWithStaging">
         <source>Channel to use for templates (stable, staging, daily)</source>
-        <target state="needs-review-translation">用於範本的通道 (穩定、暫存、每日)</target>
+        <target state="translated">用於範本的通道 (穩定、暫存、每日)</target>
         <note>Help for aspire new --channel when staging is available. Keep the accepted channel IDs stable, staging, and daily unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfiguredTemplateConflictingOptions">
         <source>Templates from configured sources cannot be combined with --source, --version, --channel, or --language.</source>
-        <target state="needs-review-translation">來自已設定來源的範本不能與 --source、--version、--channel 或 --language 搭配使用。</target>
+        <target state="translated">來自已設定來源的範本不能與 --source、--version、--channel 或 --language 搭配使用。</target>
         <note>Error when a selected template comes from a configured template source but feed, channel, version, or language overrides were also supplied. Keep --source, --version, --channel, and --language unchanged as CLI options.</note>
       </trans-unit>
       <trans-unit id="CreateProjectDirectlyInSelectedFolderChoice">
         <source>Directly in the selected folder</source>
-        <target state="needs-review-translation">直接在選取的資料夾中</target>
+        <target state="translated">直接在選取的資料夾中</target>
         <note>Option in the VS Code project location prompt that places files directly in the chosen folder rather than creating a project-named child directory.</note>
       </trans-unit>
       <trans-unit id="CreateProjectNameSubdirectoryChoice">
         <source>In a subdirectory named '{0}' in the selected folder</source>
-        <target state="needs-review-translation">在所選資料夾中名為 '{0}' 的子目錄中</target>
+        <target state="translated">在所選資料夾中名為 '{0}' 的子目錄中</target>
         <note>Option in the VS Code project location prompt that creates a child directory. {0} is the project name used verbatim as the new directory name (for example, Shop).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Create a new app from an Aspire starter template</source>
-        <target state="needs-review-translation">從 Aspire 入門範本建立新的應用程式</target>
+        <target state="translated">從 Aspire 入門範本建立新的應用程式</target>
         <note>Command summary in Aspire CLI help for aspire new, which creates a project from a starter rather than initializing an existing codebase.</note>
       </trans-unit>
       <trans-unit id="EnterTheOutputPath">
         <source>Enter the output path</source>
-        <target state="needs-review-translation">輸入輸出路徑</target>
+        <target state="translated">輸入輸出路徑</target>
         <note>Interactive directory picker prompt in aspire new for the destination of generated project files.</note>
       </trans-unit>
       <trans-unit id="EnterTheProjectName">
         <source>Enter the project name</source>
-        <target state="needs-review-translation">輸入專案名稱</target>
+        <target state="translated">輸入專案名稱</target>
         <note>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
         <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="needs-review-translation">預期來源物件包含絕對的 'path'，或包含 'repository' 及選擇性的 'ref'/'path'。請使用 'aspire template source add' 設定來源。</target>
+        <target state="translated">預期來源物件包含絕對的 'path'，或包含 'repository' 及選擇性的 'ref'/'path'。請使用 'aspire template source add' 設定來源。</target>
         <note>Validation error for a malformed Aspire template source definition. Keep the JSON property names 'path', 'repository', and 'ref', and the command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
-        <target state="needs-review-translation">無效的專案名稱。</target>
+        <target state="translated">無效的專案名稱。</target>
         <note>Validation error shown at the aspire new project name prompt when the supplied name is not allowed; it is not a template lookup error.</note>
       </trans-unit>
       <trans-unit id="LanguageOptionDescription">
         <source>The programming language for the AppHost</source>
-        <target state="needs-review-translation">AppHost 的程式設計語言</target>
+        <target state="translated">AppHost 的程式設計語言</target>
         <note>Help for aspire new --language. This is the programming language for the generated AppHost, not the display language for Aspire.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateCreationFailed">
         <source>Could not create the local template ({0}): {1}</source>
-        <target state="needs-review-translation">無法建立本機範本 ({0})： {1}</target>
+        <target state="translated">無法建立本機範本 ({0})： {1}</target>
         <note>Error when the template engine cannot generate the project from a local template. {0} is the engine status name (for example, InvalidParamValues); {1} is the detail, which may be a parameter name (for example, AspireVersion) and may be empty. Keep status identifiers and parameter names unchanged.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateLoadFailed">
         <source>Could not load the local template: {0}</source>
-        <target state="needs-review-translation">無法載入本機範本: {0}</target>
+        <target state="translated">無法載入本機範本: {0}</target>
         <note>Error in aspire new when the local template engine or file access cannot load templates. {0} is the diagnostic detail (for example, 'Access to the path is denied.'); it can include multiple messages or line breaks.</note>
       </trans-unit>
       <trans-unit id="LocalTemplateSelectionRequiresInteraction">
         <source>The directory contains multiple templates. Run interactively to select one, or point --template-path at a single template directory.</source>
-        <target state="needs-review-translation">目錄包含多個範本。請以互動方式執行命令以選取範本，或將 --template-path 指定為單一範本目錄。</target>
+        <target state="translated">目錄包含多個範本。請以互動方式執行命令以選取範本，或將 --template-path 指定為單一範本目錄。</target>
         <note>Error from aspire new when more than one template is found and an interactive choice is unavailable. Keep --template-path unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="NameArgumentDescription">
         <source>The name of the project to create</source>
-        <target state="needs-review-translation">要建立的專案名稱</target>
+        <target state="translated">要建立的專案名稱</target>
         <note>Help for aspire new --name; this becomes the name of the generated project, not the name of the selected template.</note>
       </trans-unit>
       <trans-unit id="NoChannelFoundMatching">
         <source>No channel found matching '{0}'. Valid options are: {1}.</source>
-        <target state="needs-review-translation">找不到符合 '{0}' 的頻道。有效的選項為： {1}。</target>
+        <target state="translated">找不到符合 '{0}' 的頻道。有效的選項為： {1}。</target>
         <note>Error during template package lookup when a requested channel does not exist. {0} is the requested channel name (for example, preview); {1} is a comma-separated list of valid channel names (for example, stable, daily). Keep channel IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="NoConfiguredTemplateSources">
         <source>No usable template sources are configured. Use 'aspire template source add &lt;name&gt;' with '--path' or '--repository'. Sources are stored globally.</source>
-        <target state="needs-review-translation">未設定可用的範本來源。請使用 'aspire template source add &lt;name&gt;' 搭配 '--path' 或 '--repository'。來源會儲存在全域。</target>
+        <target state="translated">未設定可用的範本來源。請使用 'aspire template source add &lt;name&gt;' 搭配 '--path' 或 '--repository'。來源會儲存在全域。</target>
         <note>Informational message when template search has no configured sources to query. Keep 'aspire template source add &lt;name&gt;', --path, and --repository unchanged as CLI syntax, including the argument angle brackets.</note>
       </trans-unit>
       <trans-unit id="NoLocalTemplatesFound">
         <source>No .NET templates were found in '{0}'. Expected a .template.config/template.json file in the directory or one of its subdirectories.</source>
-        <target state="needs-review-translation">在 '{0}' 中找不到 .NET 範本。目錄或其子目錄中必須包含 .template.config/template.json 檔案。</target>
+        <target state="translated">在 '{0}' 中找不到 .NET 範本。目錄或其子目錄中必須包含 .template.config/template.json 檔案。</target>
         <note>Error when template discovery finds no .NET templates in the directory being searched. {0} is the directory path (for example, C:\Work\Templates). Keep the exact relative file path .template.config/template.json and the technology name .NET unchanged.</note>
       </trans-unit>
       <trans-unit id="NoMatchingLocalTemplatePackage">
         <source>No matching local Aspire.ProjectTemplates package was found for Aspire CLI version '{0}'. Build and stage matching packages with localhive.sh (macOS/Linux) or localhive.ps1 (Windows), set ASPIRE_CLI_PACKAGES to a directory containing the package, or explicitly choose feed-backed templates with --channel, --source, or --version.</source>
-        <target state="needs-review-translation">找不到與 Aspire CLI 版本 '{0}' 相符的本機 Aspire.ProjectTemplates 套件。使用 localhive.sh (macOS/Linux) 或 localhive.ps1 (Windows) 建置和暫存相符套件，將 ASPIRE_CLI_PACKAGES 設定為包含此套件的目錄，或明確選擇包含 --channel、--source 或 --version. 的摘要支援範本。</target>
+        <target state="translated">找不到與 Aspire CLI 版本 '{0}' 相符的本機 Aspire.ProjectTemplates 套件。使用 localhive.sh (macOS/Linux) 或 localhive.ps1 (Windows) 建置和暫存相符套件，將 ASPIRE_CLI_PACKAGES 設定為包含此套件的目錄，或明確選擇包含 --channel、--source 或 --version. 的摘要支援範本。</target>
         <note>Error when a locally built Aspire CLI cannot find its own version of the template package. {0} is the CLI's SDK version (for example, 13.4.0-dev). Keep Aspire.ProjectTemplates, localhive.sh, localhive.ps1, ASPIRE_CLI_PACKAGES, --channel, --source, and --version unchanged.</note>
       </trans-unit>
       <trans-unit id="NoPackageChannelsAvailable">
         <source>No package channels are available.</source>
-        <target state="needs-review-translation">沒有可用的套件通道。</target>
+        <target state="translated">沒有可用的套件通道。</target>
         <note>Error when aspire new cannot find any configured package feed channels from which to select an Aspire template package.</note>
       </trans-unit>
       <trans-unit id="NoTemplateVersionsFoundInChannel">
         <source>No template versions found in channel '{0}'.</source>
-        <target state="needs-review-translation">在通道 '{0}' 中找不到任何範本版本。</target>
+        <target state="translated">在通道 '{0}' 中找不到任何範本版本。</target>
         <note>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="needs-review-translation">在非互動式模式中執行時，必須指定範本。使用 'aspire new &lt;template&gt;'。</target>
+        <target state="translated">在非互動式模式中執行時，必須指定範本。使用 'aspire new &lt;template&gt;'。</target>
         <note>Error from aspire new when automation cannot show a template selection menu and no template was specified. Keep 'aspire new &lt;template&gt;' unchanged as command syntax, including the angle brackets around the argument placeholder.</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
-        <target state="needs-review-translation">專案的輸出路徑</target>
+        <target state="translated">專案的輸出路徑</target>
         <note>Help for aspire new --output, the destination directory for the new project's files.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyNonInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify --output with a different location.</source>
-        <target state="needs-review-translation">輸出目錄 '{0}' 已存在且不是空的。請使用不同的位置指定 --output。</target>
+        <target state="translated">輸出目錄 '{0}' 已存在且不是空的。請使用不同的位置指定 --output。</target>
         <note>Error when the output path is supplied without a prompt and resolves to an existing nonempty directory. {0} is the full destination path (for example, C:\Work\Shop). Keep --output unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="OutputDirectoryNotEmptyInteractive">
         <source>The output directory '{0}' already exists and is not empty. Specify a different location.</source>
-        <target state="needs-review-translation">輸出目錄 '{0}' 已存在且不是空的。請指定不同的位置。</target>
+        <target state="translated">輸出目錄 '{0}' 已存在且不是空的。請指定不同的位置。</target>
         <note>Validation error while the user is choosing the output directory interactively. {0} is the full path of the nonempty directory (for example, C:\Work\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OutputPathContainsInvalidCharacters">
         <source>The output path '{0}' contains invalid characters.</source>
-        <target state="needs-review-translation">輸出路徑 '{0}' 包含無效的字元。</target>
+        <target state="translated">輸出路徑 '{0}' 包含無效的字元。</target>
         <note>Error while validating the output path in aspire new. {0} is the original path before resolution (for example, Shop|Demo on Windows); keep the input unchanged.</note>
       </trans-unit>
       <trans-unit id="ResolvingTemplateVersion">
         <source>Resolving template version...</source>
-        <target state="needs-review-translation">正在解析範本版本...</target>
+        <target state="translated">正在解析範本版本...</target>
         <note>Progress label while aspire new looks up template package channels and versions before generating project files.</note>
       </trans-unit>
       <trans-unit id="SelectAProjectTemplate">
         <source>Select a template:</source>
-        <target state="needs-review-translation">選取範本:</target>
+        <target state="translated">選取範本:</target>
         <note>Interactive menu title in aspire new for choosing a specific project template. It can introduce a combined list of built-in and configured-source templates.</note>
       </trans-unit>
       <trans-unit id="SelectATemplateVersion">
         <source>Select a template version:</source>
-        <target state="needs-review-translation">選取範本版本:</target>
+        <target state="translated">選取範本版本:</target>
         <note>Interactive menu prompt in aspire new for selecting the version of the template package, including menus opened for a specific package channel.</note>
       </trans-unit>
       <trans-unit id="SelectProjectCreationLocation">
         <source>Where do you want the project to be created?</source>
-        <target state="needs-review-translation">您想要在哪裡建立專案?</target>
+        <target state="translated">您想要在哪裡建立專案?</target>
         <note>VS Code Aspire new choice prompt asking whether to use the selected folder itself or create a subdirectory named after the project.</note>
       </trans-unit>
       <trans-unit id="SourceArgumentDescription">
         <source>The NuGet source to use for the project templates</source>
-        <target state="needs-review-translation">要用於專案範本的 NuGet 來源</target>
+        <target state="translated">要用於專案範本的 NuGet 來源</target>
         <note>Help for aspire new --source, the NuGet feed or local package directory used to resolve template packages. Keep NuGet unchanged as a product name.</note>
       </trans-unit>
       <trans-unit id="SourceDirectoryNotFound">
         <source>The local NuGet source directory '{0}' does not exist.</source>
-        <target state="needs-review-translation">本機 NuGet 來源目錄 '{0}' 不存在。</target>
+        <target state="translated">本機 NuGet 來源目錄 '{0}' 不存在。</target>
         <note>Error when the local path given as the NuGet template source does not exist. {0} is the resolved source directory (for example, C:\Work\packages); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SourceWithCredentialsCannotBePersisted">
         <source>The --source URL includes credentials, a query string, or a fragment and cannot be written to the project's NuGet.config. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</source>
-        <target state="needs-review-translation">--source URL 包含認證、查詢字串或片段，無法寫入至專案的 NuGet.config。使用 NuGet 認證提供者或使用者層級 NuGet 設定來設定認證，然後傳遞不含內嵌密碼的摘要 URL。</target>
+        <target state="translated">--source URL 包含認證、查詢字串或片段，無法寫入至專案的 NuGet.config。使用 NuGet 認證提供者或使用者層級 NuGet 設定來設定認證，然後傳遞不含內嵌密碼的摘要 URL。</target>
         <note>Error before aspire new writes template feed settings into the generated project. Keep the literal option --source, filename NuGet.config, and the product name NuGet unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateCommandDescription">
         <source>Manage project templates.</source>
-        <target state="needs-review-translation">管理專案範本。</target>
+        <target state="translated">管理專案範本。</target>
         <note>Help summary for the aspire template command group, which manages project templates rather than creating a project.</note>
       </trans-unit>
       <trans-unit id="TemplateDirectoryNotFound">
         <source>The template directory '{0}' does not exist.</source>
-        <target state="needs-review-translation">範本目錄 '{0}' 不存在。</target>
+        <target state="translated">範本目錄 '{0}' 不存在。</target>
         <note>Error when template discovery cannot find the directory to scan. {0} is the resolved directory path (for example, C:\Work\Templates\web); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathConflictingOptions">
         <source>--template-path and --template-repository require non-empty values and cannot be combined with a template subcommand, --source, --version, --channel, or --language.</source>
-        <target state="needs-review-translation">--template-path 和 --template-repository 需要指定非空值，且不能與範本子命令、--source、--version、--channel 或 --language 搭配使用。</target>
+        <target state="translated">--template-path 和 --template-repository 需要指定非空值，且不能與範本子命令、--source、--version、--channel 或 --language 搭配使用。</target>
         <note>Validation error from aspire new when a local or repository template source is missing a value or is mixed with another way of picking a template. Keep --template-path, --template-repository, --source, --version, --channel, and --language unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplatePathOptionDescription">
         <source>Path to an unpacked .NET template package directory (relative to the repository when --template-repository is specified)</source>
-        <target state="needs-review-translation">未解壓縮的 .NET 範本套件目錄路徑 (指定 --template-repository 時，此路徑必須相對於存放庫)</target>
+        <target state="translated">未解壓縮的 .NET 範本套件目錄路徑 (指定 --template-repository 時，此路徑必須相對於存放庫)</target>
         <note>Help for aspire new --template-path. A template package directory is an unpacked directory, not a package archive. Keep .NET and the option --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitExited">
         <source>Git failed with exit code {0}: {1}</source>
-        <target state="needs-review-translation">Git 失敗，結束代碼為 {0}: {1}</target>
+        <target state="translated">Git 失敗，結束代碼為 {0}: {1}</target>
         <note>Error when Git returns an exit code during template repository acquisition. {0} is the Git process exit code (for example, 128); {1} is the resulting exception message (for example, 'The Git repository could not be accessed. Check its address, network connectivity, and your access permissions.').</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitFailed">
         <source>Could not access the template repository: {0}</source>
-        <target state="needs-review-translation">無法存取範本存放庫: {0}</target>
+        <target state="translated">無法存取範本存放庫: {0}</target>
         <note>Error for a failed Git template repository access attempt. {0} is the failure detail from Git (for example, 'fatal: repository not found'); leave the supplied diagnostic unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryGitUnavailable">
         <source>Git could not be started. Install Git and ensure it is on PATH.</source>
-        <target state="needs-review-translation">無法啟動 Git。請安裝 Git，並確定 Git 位於 PATH 中。</target>
+        <target state="translated">無法啟動 Git。請安裝 Git，並確定 Git 位於 PATH 中。</target>
         <note>Error when aspire new cannot start the tool needed to acquire templates from a repository. Keep Git as the product name and PATH as the environment variable name.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryOptionDescription">
         <source>Clone a Git repository containing templates; --template-path is relative to its root</source>
-        <target state="needs-review-translation">複製包含範本的 Git 存放庫；--template-path 是相對於其根目錄的路徑</target>
+        <target state="translated">複製包含範本的 Git 存放庫；--template-path 是相對於其根目錄的路徑</target>
         <note>Help for aspire new --template-repository, which clones the Git source before discovering templates. Keep Git and the option --template-path unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryPathInvalid">
         <source>Template repository paths must be relative and stay within the repository without traversing symbolic links.</source>
-        <target state="needs-review-translation">範本存放庫路徑必須是相對路徑，且必須位於存放庫內，不得穿越符號連結。</target>
+        <target state="translated">範本存放庫路徑必須是相對路徑，且必須位於存放庫內，不得穿越符號連結。</target>
         <note>Validation error during template source setup or discovery when a selected subdirectory would escape the Git checkout or traverse a symbolic link. Repository paths here are relative to the checkout root.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefNotFound">
         <source>Could not resolve template repository ref '{0}' to a commit SHA. Specify a branch, tag, or full commit SHA.</source>
-        <target state="needs-review-translation">無法將範本存放庫參考 '{0}' 解析為認可 SHA。請指定分支、標籤或完整的認可 SHA。</target>
+        <target state="translated">無法將範本存放庫參考 '{0}' 解析為認可 SHA。請指定分支、標籤或完整的認可 SHA。</target>
         <note>Error when the template repository revision cannot be resolved. {0} is the requested Git ref (for example, HEAD or release/v2); keep it unchanged, and keep SHA as the Git hash acronym.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefOptionDescription">
         <source>Template repository branch, tag, or full commit SHA (requires --template-repository; defaults to the remote HEAD)</source>
-        <target state="needs-review-translation">範本存放庫分支、標籤或完整的認可 SHA (需要 --template-repository；預設值為遠端 HEAD)</target>
+        <target state="translated">範本存放庫分支、標籤或完整的認可 SHA (需要 --template-repository；預設值為遠端 HEAD)</target>
         <note>Help for aspire new --template-repository-ref, which selects a Git revision to clone. Keep the option --template-repository, the Git ref HEAD, and the acronym SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateRepositoryRefRequiresRepository">
         <source>--template-repository-ref requires --template-repository and a non-empty ref value.</source>
-        <target state="needs-review-translation">--template-repository-ref 需要搭配 --template-repository 使用，且 ref 值不可為空白。</target>
+        <target state="translated">--template-repository-ref 需要搭配 --template-repository 使用，且 ref 值不可為空白。</target>
         <note>Validation error from aspire new when a repository revision is requested without the repository or with a blank ref. Keep --template-repository-ref and --template-repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAddDescription">
         <source>Add a named template source to global configuration after confirming you trust it.</source>
-        <target state="needs-review-translation">確認您信任某個具名範本來源後，將其新增至全域設定。</target>
+        <target state="translated">確認您信任某個具名範本來源後，將其新增至全域設定。</target>
         <note>Help summary for aspire template source add; the trust confirmation concerns the template source, before its definition is saved globally.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAdded">
         <source>Template source '{0}' added to global configuration.</source>
-        <target state="needs-review-translation">已將範本來源 '{0}' 新增至全域設定。</target>
+        <target state="translated">已將範本來源 '{0}' 新增至全域設定。</target>
         <note>Success notice after aspire template source add writes the definition. {0} is the added alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceAlreadyExists">
         <source>A template source with this name already exists. Remove it before adding a replacement.</source>
-        <target state="needs-review-translation">已存在具有此名稱的範本來源。請先將其移除，再新增替代。</target>
+        <target state="translated">已存在具有此名稱的範本來源。請先將其移除，再新增替代。</target>
         <note>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCannotExtendString">
         <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="needs-review-translation">此來源是字串。設定物件欄位前，請使用 'aspire config delete {0} --global' 將其刪除。</target>
+        <target state="translated">此來源是字串。設定物件欄位前，請使用 'aspire config delete {0} --global' 將其刪除。</target>
         <note>Validation error when setting fields on a template source stored as a single string rather than an object. {0} is its complete setting key (for example, templateSources.team). Keep 'aspire config delete {0} --global' unchanged as runnable CLI syntax.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
-        <target state="needs-review-translation">管理全域範本來源。</target>
+        <target state="translated">管理全域範本來源。</target>
         <note>Help summary for aspire template source, which manages where templates are obtained for the current user's global Aspire configuration.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceConfigurationHeader">
         <source>Configuration</source>
-        <target state="needs-review-translation">設定</target>
+        <target state="translated">設定</target>
         <note>Column heading in the human-readable aspire template source list table. The cells show stored configuration for each named source, not a file path for the global configuration itself.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceDisplayNameInvalid">
         <source>Expected a display name string without control characters, or null to use the source alias.</source>
-        <target state="needs-review-translation">預期為不含控制字元的顯示名稱字串，或為 null 以使用來源別名。</target>
+        <target state="translated">預期為不含控制字元的顯示名稱字串，或為 null 以使用來源別名。</target>
         <note>Validation error for the display label of a configured template source. The alias is its configuration key, used as the label when the JSON literal null is supplied. Keep null unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceExplanation">
         <source>One or more template sources are configured. A template source lets an organization share Aspire templates to customize your development experience.</source>
-        <target state="needs-review-translation">已設定一個或多個範本來源。範本來源可讓組織分享 Aspire 範本，以為您的開發體驗提供自訂內容。</target>
+        <target state="translated">已設定一個或多個範本來源。範本來源可讓組織分享 Aspire 範本，以為您的開發體驗提供自訂內容。</target>
         <note>Informational notice before Aspire shows the configured sources it will search; a source provides templates, it is not generated project source code.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceInvalidRepository">
         <source>Expected an HTTPS or SSH Git repository URL without passwords, tokens, queries, or fragments. SSH usernames are allowed.</source>
-        <target state="needs-review-translation">預期為不含密碼、權杖、查詢字串或片段的 HTTPS 或 SSH Git 存放庫 URL。允許使用 SSH 使用者名稱。</target>
+        <target state="translated">預期為不含密碼、權杖、查詢字串或片段的 HTTPS 或 SSH Git 存放庫 URL。允許使用 SSH 使用者名稱。</target>
         <note>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
         <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="needs-review-translation">範本來源需要 aspire.config.json。請執行 'aspire config info' 以移轉舊版全域設定，然後重試。</target>
+        <target state="translated">範本來源需要 aspire.config.json。請執行 'aspire config info' 以移轉舊版全域設定，然後重試。</target>
         <note>Error when managing template sources with a legacy global configuration instead of the current file format. Keep the file name aspire.config.json and the command 'aspire config info' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>
-        <target state="needs-review-translation">列出具名範本來源，但不探索範本。</target>
+        <target state="translated">列出具名範本來源，但不探索範本。</target>
         <note>Help summary for aspire template source list. It lists source definitions without cloning repositories or discovering templates in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListEmpty">
         <source>No template sources are configured. Use 'aspire template source add' to add one.</source>
-        <target state="needs-review-translation">未設定範本來源。請使用 'aspire template source add' 新增範本來源。</target>
+        <target state="translated">未設定範本來源。請使用 'aspire template source add' 新增範本來源。</target>
         <note>Informational output from aspire template source list when there are no entries. Keep the suggested command 'aspire template source add' unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceMissingLocation">
         <source>Specify an absolute 'path' for a local source or 'repository' for a Git source. 'ref' requires 'repository'.</source>
-        <target state="needs-review-translation">請為本機來源指定絕對的 'path'，或為 Git 來源指定 'repository'。'ref' 必須搭配 'repository' 使用。</target>
+        <target state="translated">請為本機來源指定絕對的 'path'，或為 Git 來源指定 'repository'。'ref' 必須搭配 'repository' 使用。</target>
         <note>Validation detail when a template source lacks a usable local directory or Git repository address. Keep the JSON property names 'path', 'repository', and 'ref', and the product name Git unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameDescription">
         <source>The name of the template source.</source>
-        <target state="needs-review-translation">範本來源的名稱。</target>
+        <target state="translated">範本來源的名稱。</target>
         <note>Help for the name argument of aspire template source add and remove; this is the source alias used as a global configuration key.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNameRequired">
         <source>Template source names must be 1-64 ASCII letters, digits, dots, hyphens, or underscores, starting with a letter or digit.</source>
-        <target state="needs-review-translation">範本來源名稱必須包含 1 至 64 個 ASCII 字母、數字、句點、連字號或底線，且開頭必須是字母或數字。</target>
+        <target state="translated">範本來源名稱必須包含 1 至 64 個 ASCII 字母、數字、句點、連字號或底線，且開頭必須是字母或數字。</target>
         <note>Validation error for a template source alias, the identifier used to look it up in global configuration, not its display label. Preserve the 1 to 64 character restriction and the ASCII requirement.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceNotFound">
         <source>Template source '{0}' was not found in global configuration.</source>
-        <target state="needs-review-translation">在全域設定中找不到範本來源 '{0}'。</target>
+        <target state="translated">在全域設定中找不到範本來源 '{0}'。</target>
         <note>Error from aspire template source remove when the alias is absent. {0} is the requested alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcePathDescription">
         <source>An absolute local template directory, or a repository-relative directory when --repository is specified.</source>
-        <target state="needs-review-translation">指定 --repository 時，絕對的本機範本目錄，或相對於存放庫的目錄。</target>
+        <target state="translated">指定 --repository 時，絕對的本機範本目錄，或相對於存放庫的目錄。</target>
         <note>Help for --path on aspire template source add. An absolute path names a local source; a relative path is interpreted inside the Git checkout. Keep --repository unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceReadFailed">
         <source>Could not read global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="needs-review-translation">無法讀取通用範本來源。檢查組態檔的 JSON 格式和檔案權限。</target>
+        <target state="translated">無法讀取通用範本來源。檢查組態檔的 JSON 格式和檔案權限。</target>
         <note>Error from aspire template source list when the global source definitions cannot be read. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRefDescription">
         <source>A Git branch, tag, or full commit SHA (requires --repository; defaults to HEAD).</source>
-        <target state="needs-review-translation">Git 分支、標籤或完整的認可 SHA (需要 --repository；預設為 HEAD)。</target>
+        <target state="translated">Git 分支、標籤或完整的認可 SHA (需要 --repository；預設為 HEAD)。</target>
         <note>Help for --ref on aspire template source add, which selects the Git revision to check out. Keep --repository, HEAD, Git, and SHA unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoveDescription">
         <source>Remove a named template source from global configuration.</source>
-        <target state="needs-review-translation">將具名範本來源從全域設定移除。</target>
+        <target state="translated">將具名範本來源從全域設定移除。</target>
         <note>Help summary for aspire template source remove. It deletes the source entry from global configuration, not the repository or its files.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRemoved">
         <source>Template source '{0}' removed from global configuration.</source>
-        <target state="needs-review-translation">已將範本來源 '{0}' 從全域設定中移除。</target>
+        <target state="translated">已將範本來源 '{0}' 從全域設定中移除。</target>
         <note>Success notice after aspire template source remove deletes the definition. {0} is the removed alias (for example, team); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceRepositoryDescription">
         <source>An HTTPS or SSH Git repository URL containing templates.</source>
-        <target state="needs-review-translation">包含範本的 HTTPS 或 SSH Git 存放庫 URL。</target>
+        <target state="translated">包含範本的 HTTPS 或 SSH Git 存放庫 URL。</target>
         <note>Help for --repository on aspire template source add. It expects a Git repository address, not a directory; preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSearchFailed">
         <source>Could not search template source '{0}': {1}</source>
-        <target state="needs-review-translation">無法搜尋範本來源 '{0}': {1}</target>
+        <target state="translated">無法搜尋範本來源 '{0}': {1}</target>
         <note>Warning when one template source cannot be searched and the CLI continues with the remaining sources. {0} is the configured source alias (for example, team); {1} is the failure reason (for example, 'The Git repository could not be accessed.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceSettingInvalid">
         <source>Invalid template setting '{0}': {1}</source>
-        <target state="needs-review-translation">無效的範本設定 '{0}': {1}</target>
+        <target state="translated">無效的範本設定 '{0}': {1}</target>
         <note>Error wrapping a template source configuration problem. {0} is the dotted setting key (for example, templateSources.team.displayName; keep it unchanged); {1} is the validation reason (for example, 'Expected a display name string without control characters, or null to use the source alias.').</note>
       </trans-unit>
       <trans-unit id="TemplateSourceStringRequired">
         <source>Expected a nonempty string without control characters.</source>
-        <target state="needs-review-translation">預期為不含控制字元的非空白字串。</target>
+        <target state="translated">預期為不含控制字元的非空白字串。</target>
         <note>Validation detail when a template source setting requires text but the input is missing, empty, not text, or contains control characters. The setting name is shown separately.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceTrustPrompt">
         <source>Do you trust template source '{0}' ({1})?</source>
-        <target state="needs-review-translation">您信任範本來源「{0}」({1}) 嗎?</target>
+        <target state="translated">您信任範本來源「{0}」({1}) 嗎?</target>
         <note>Yes/no confirmation before saving a template source globally. {0} is the source alias (for example, team); {1} is a local directory (for example, C:\Work\Templates) or a Git repository URL (for example, https://example.com/team/templates.git). Keep both values unchanged; the CLI escapes terminal markup in them.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceUnknownField">
         <source>Unknown source field. Use 'path', 'repository', 'ref', or 'displayName'.</source>
-        <target state="needs-review-translation">未知的來源欄位。請使用 'path'、'repository'、'ref' 或 'displayName'。</target>
+        <target state="translated">未知的來源欄位。請使用 'path'、'repository'、'ref' 或 'displayName'。</target>
         <note>Validation error when editing a template source property that the configuration does not recognize. Keep the exact case and spelling of the property names 'path', 'repository', 'ref', and 'displayName'.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceWriteFailed">
         <source>Could not update global template sources. Check the configuration file's JSON format and file permissions.</source>
-        <target state="needs-review-translation">無法更新通用範本來源。檢查組態檔的 JSON 格式和檔案權限。</target>
+        <target state="translated">無法更新通用範本來源。檢查組態檔的 JSON 格式和檔案權限。</target>
         <note>Error from aspire template source add or remove when global configuration cannot be written. Keep JSON as the file format name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceYesOptionDescription">
         <source>Trust the template source and skip confirmation.</source>
-        <target state="needs-review-translation">信任範本來源並略過確認。</target>
+        <target state="translated">信任範本來源並略過確認。</target>
         <note>Help for --yes on aspire template source add. It confirms trust without presenting the interactive prompt; it does not skip source validation.</note>
       </trans-unit>
       <trans-unit id="TemplateSourcesMustBeObject">
         <source>The global 'templateSources' setting must be an object containing named template sources.</source>
-        <target state="needs-review-translation">全域 'templateSources' 設定必須是包含具名範本來源的物件。</target>
+        <target state="translated">全域 'templateSources' 設定必須是包含具名範本來源的物件。</target>
         <note>Validation error reading or editing the global template source settings. Keep the JSON property name 'templateSources' unchanged; object means a JSON object with named entries.</note>
       </trans-unit>
       <trans-unit id="UsePrereleaseTemplates">
         <source>(use pre-release templates)</source>
-        <target state="needs-review-translation">(使用發行前版本的範本)</target>
+        <target state="translated">(使用發行前版本的範本)</target>
         <note>Former action in the aspire new template version menu. This parenthesized choice opened a submenu of pre-release template package versions, not a project setting.</note>
       </trans-unit>
       <trans-unit id="VersionArgumentDescription">
         <source>The version of the project templates to use</source>
-        <target state="needs-review-translation">要使用的專案範本版本</target>
+        <target state="translated">要使用的專案範本版本</target>
         <note>Help for aspire new --version; it selects the template package version, not the generated project's own version.</note>
       </trans-unit>
     </body>

@@ -4,67 +4,67 @@
     <body>
       <trans-unit id="Description">
         <source>List running AppHosts</source>
-        <target state="needs-review-translation">실행 중인 AppHost를 나열합니다.</target>
+        <target state="translated">실행 중인 AppHost를 나열합니다.</target>
         <note>Command summary in Aspire CLI help for aspire ps; it lists running Aspire AppHosts, not every operating system process.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with --output snapshot.</source>
-        <target state="needs-review-translation">계속 실행하면서 실행 중인 AppHost가 변경될 때마다 업데이트를 출력합니다. JSON 출력은 기본적으로 변경된 AppHost 레코드를 줄바꿈으로 구분해 표시하며, --output snapshot을 사용하면 전체 스냅샷을 표시합니다.</target>
+        <target state="translated">계속 실행하면서 실행 중인 AppHost가 변경될 때마다 업데이트를 출력합니다. JSON 출력은 기본적으로 변경된 AppHost 레코드를 줄바꿈으로 구분해 표시하며, --output snapshot을 사용하면 전체 스냅샷을 표시합니다.</target>
         <note>Help for aspire ps --follow. It describes streaming incremental records versus complete snapshots. Keep JSON as the format acronym and --output snapshot unchanged as CLI syntax.</note>
       </trans-unit>
       <trans-unit id="FollowRequiresJson">
         <source>The --follow option only supports JSON output. Use --format json.</source>
-        <target state="needs-review-translation">--follow` 옵션은 JSON 출력만 지원합니다. --format json을 사용하세요.</target>
+        <target state="translated">--follow` 옵션은 JSON 출력만 지원합니다. --format json을 사용하세요.</target>
         <note>Validation error when aspire ps --follow is requested with non-JSON output. Keep --follow and --format json unchanged as CLI syntax.</note>
       </trans-unit>
       <trans-unit id="HeaderCliPid">
         <source>CLI PID</source>
-        <target state="needs-review-translation">CLI PID</target>
+        <target state="translated">CLI PID</target>
         <note>Column heading for the process ID of the Aspire CLI that launched the AppHost, distinct from the AppHost's own process ID.</note>
       </trans-unit>
       <trans-unit id="HeaderDashboard">
         <source>Dashboard</source>
-        <target state="needs-review-translation">대시보드</target>
+        <target state="translated">대시보드</target>
         <note>Column heading for the Aspire Dashboard URL of each running AppHost, not the name of a dashboard command.</note>
       </trans-unit>
       <trans-unit id="HeaderPath">
         <source>Path</source>
-        <target state="needs-review-translation">경로</target>
+        <target state="translated">경로</target>
         <note>Column heading for the path to the AppHost project or entry file in the running AppHosts table.</note>
       </trans-unit>
       <trans-unit id="HeaderPid">
         <source>PID</source>
-        <target state="needs-review-translation">PID</target>
+        <target state="translated">PID</target>
         <note>Column heading for the AppHost process ID in the running AppHosts table, distinct from the PID of the Aspire CLI that started it.</note>
       </trans-unit>
       <trans-unit id="HeaderSdk">
         <source>SDK</source>
-        <target state="needs-review-translation">SDK</target>
+        <target state="translated">SDK</target>
         <note>Column heading for the Aspire SDK version used by each running AppHost; not the .NET runtime version.</note>
       </trans-unit>
       <trans-unit id="InvalidOutputMode">
         <source>The --output option must be default or snapshot.</source>
-        <target state="needs-review-translation">--output 옵션은 default 또는 snapshot이어야 합니다.</target>
+        <target state="translated">--output 옵션은 default 또는 snapshot이어야 합니다.</target>
         <note>Parse error for an unrecognized aspire ps output mode. Keep --output and its accepted values default and snapshot unchanged.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">출력 형식(테이블 또는 Json)</target>
+        <target state="translated">출력 형식(테이블 또는 Json)</target>
         <note>Help for aspire ps --format. Keep Table and Json unchanged as accepted output format values.</note>
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
         <source>Output mode: default preserves the standard AppHost output; snapshot emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires --follow --format json.</source>
-        <target state="needs-review-translation">출력 모드: 기본값은 표준 AppHost 출력을 유지합니다. 스냅샷은 리소스 상태, 하트비트, 오류가 포함된 전체 AppHost 스냅샷을 출력합니다. 스냅샷을 사용하려면 --follow --format json이 필요합니다.</target>
+        <target state="translated">출력 모드: 기본값은 표준 AppHost 출력을 유지합니다. 스냅샷은 리소스 상태, 하트비트, 오류가 포함된 전체 AppHost 스냅샷을 출력합니다. 스냅샷을 사용하려면 --follow --format json이 필요합니다.</target>
         <note>Help for aspire ps --output. Keep the accepted mode names default and snapshot and the literal option combination --follow --format json unchanged.</note>
       </trans-unit>
       <trans-unit id="SnapshotRequiresFollowJson">
         <source>The --output snapshot option requires --follow --format json.</source>
-        <target state="needs-review-translation">--output snapshot 옵션을 사용하려면 --follow --format json이 필요합니다.</target>
+        <target state="translated">--output snapshot 옵션을 사용하려면 --follow --format json이 필요합니다.</target>
         <note>Validation error when Aspire's process listing requests snapshot mode without both required options. Keep --output snapshot and --follow --format json unchanged as CLI syntax.</note>
       </trans-unit>
       <trans-unit id="UnknownPath">
         <source>Unknown</source>
-        <target state="needs-review-translation">알 수 없음</target>
+        <target state="translated">알 수 없음</target>
         <note>Fallback AppHost path displayed by aspire ps when a running process did not report its AppHost path; describes the missing value, not a status of the process.</note>
       </trans-unit>
     </body>
