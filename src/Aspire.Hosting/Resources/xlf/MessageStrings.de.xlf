@@ -4,43 +4,43 @@
     <body>
       <trans-unit id="ContainerMountAnonymousVolumesReadOnlyExceptionMessage">
         <source>Anonymous volumes cannot be read-only.</source>
-        <target state="translated">Anonyme Volumes können nicht schreibgeschützt sein.</target>
-        <note />
+        <target state="needs-review-translation">Anonyme Volumes können nicht schreibgeschützt sein.</target>
+        <note>Exception when configuring a container mount with both an anonymous volume and read-only access.</note>
       </trans-unit>
       <trans-unit id="ContainerMountBindMountsRequireRootedPaths">
         <source>Bind mounts must specify an absolute path.</source>
-        <target state="translated">Bindungsbereitstellungen müssen einen absoluten Pfad angeben.</target>
-        <note />
+        <target state="needs-review-translation">Bindungsbereitstellungen müssen einen absoluten Pfad angeben.</target>
+        <note>Container bind mount validation error when the host source path is relative rather than absolute.</note>
       </trans-unit>
       <trans-unit id="ContainerMountBindMountsRequireSourceExceptionMessage">
         <source>Bind mounts must specify a source path.</source>
-        <target state="translated">Für "Bereitstellungen einbinden" muss ein Quellpfad angegeben werden.</target>
-        <note />
+        <target state="needs-review-translation">Für "Bereitstellungen einbinden" muss ein Quellpfad angegeben werden.</target>
+        <note>Container bind mount validation error when no path on the host was supplied as the mount source.</note>
       </trans-unit>
       <trans-unit id="DcpDependencyCheckFailedMessage">
         <source>Application orchestrator dependency check returned an error: {0}</source>
-        <target state="translated">Fehler bei der Abhängigkeitsprüfung des Anwendungsorchestrierers: {0}</target>
-        <note />
+        <target state="needs-review-translation">Fehler bei der Abhängigkeitsprüfung des Anwendungsorchestrierers: {0}</target>
+        <note>AppHost startup failure when it cannot complete the orchestrator dependency check. {0} is the underlying error text, such as a failure to start the orchestrator.</note>
       </trans-unit>
       <trans-unit id="DcpVersionCheckTooLowMessage">
         <source>Newer version of the Aspire.Hosting.AppHost package is required to run the application. Ensure you are referencing at least version '{0}'.</source>
-        <target state="translated">Zum Ausführen der Anwendung ist eine neuere Version des Pakets „Aspire.Hosting.AppHost“ erforderlich. Stellen Sie sicher, dass Sie auf mindestens die Version „{0}“ verweisen.</target>
-        <note />
+        <target state="needs-review-translation">Zum Ausführen der Anwendung ist eine neuere Version des Pakets „Aspire.Hosting.AppHost“ erforderlich. Stellen Sie sicher, dass Sie auf mindestens die Version „{0}“ verweisen.</target>
+        <note>AppHost startup error for an orchestrator version below the supported minimum. {0} is the minimum required version, such as 13.6.0. Keep the package ID Aspire.Hosting.AppHost unchanged.</note>
       </trans-unit>
       <trans-unit id="InstallationInstructions">
         <source>Installation instructions</source>
-        <target state="translated">Installationsanleitung</target>
-        <note />
+        <target state="needs-review-translation">Installationsanleitung</target>
+        <note>Link label in a dashboard notification for a missing or invalid required command. Opens instructions for installing that tool.</note>
       </trans-unit>
       <trans-unit id="MissingCommandNotificationTitle">
         <source>Missing command</source>
-        <target state="translated">Fehlender Befehl</target>
-        <note />
+        <target state="needs-review-translation">Fehlender Befehl</target>
+        <note>Title of a dashboard notification about a command-line executable that a resource requires.</note>
       </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run 'aspire secret set' to initialize user secrets.</source>
-        <target state="translated">Die Ressource „{0}“ hat eine persistente Lebensdauer, aber im AppHost-Projekt sind keine Benutzergeheimnisse konfiguriert. Generierte Parameterwerte (wie Kennwörter) können sich bei jedem Neustart ändern, wodurch persistente Container neu erstellt werden. Führen Sie „aspire secret set“ aus, um Benutzergeheimnisse zu initialisieren.</target>
-        <note />
+        <target state="needs-review-translation">Die Ressource „{0}“ hat eine persistente Lebensdauer, aber im AppHost-Projekt sind keine Benutzergeheimnisse konfiguriert. Generierte Parameterwerte (wie Kennwörter) können sich bei jedem Neustart ändern, wodurch persistente Container neu erstellt werden. Führen Sie „aspire secret set“ aus, um Benutzergeheimnisse zu initialisieren.</target>
+        <note>AppHost log warning that generated parameters may not remain stable for a persistent container. {0} is the resource name, such as postgres. Keep the command 'aspire secret set' unchanged.</note>
       </trans-unit>
       <trans-unit id="PublishModeNotSupportedByRunCommand">
         <source>The AppHost is in publish mode and cannot be started with 'aspire run'. Use 'aspire publish' instead.</source>
@@ -49,78 +49,78 @@
       </trans-unit>
       <trans-unit id="RequiredCommandNotFound">
         <source>Required command '{0}' was not found on PATH or at the specified location.</source>
-        <target state="translated">Der erforderliche Befehl „{0}“ wurde weder im PATH noch an dem angegebenen Speicherort gefunden.</target>
-        <note />
+        <target state="needs-review-translation">Der erforderliche Befehl „{0}“ wurde weder im PATH noch an dem angegebenen Speicherort gefunden.</target>
+        <note>Required command validation message shown before a resource starts. {0} is the executable name or path, such as docker. Keep the environment variable name PATH unchanged.</note>
       </trans-unit>
       <trans-unit id="RequiredCommandNotFoundWithLink">
         <source>Required command '{0}' was not found on PATH or at the specified location. For installation instructions, see: {1}</source>
-        <target state="translated">Der erforderliche Befehl „{0}“ wurde weder im PATH noch an dem angegebenen Speicherort gefunden. Anleitungen für die Installation finden Sie unter: {1}</target>
-        <note />
+        <target state="needs-review-translation">Der erforderliche Befehl „{0}“ wurde weder im PATH noch an dem angegebenen Speicherort gefunden. Anleitungen für die Installation finden Sie unter: {1}</target>
+        <note>Required command validation message with an installation link. {0} is the executable name or path, such as docker; {1} is the instructions URL, such as https://docs.docker.com/get-docker/. Keep PATH and the URL unchanged.</note>
       </trans-unit>
       <trans-unit id="RequiredCommandValidationFailed">
         <source>Command '{0}' validation failed: {1}</source>
-        <target state="translated">Fehler bei der Überprüfung des Befehls „{0}“: {1}.</target>
-        <note />
+        <target state="needs-review-translation">Fehler bei der Überprüfung des Befehls „{0}“: {1}.</target>
+        <note>Validation message when a required executable was found but did not meet a requirement. {0} is its name or path, such as docker; {1} is the reason, such as an unsupported version.</note>
       </trans-unit>
       <trans-unit id="RequiredCommandValidationFailedWithLink">
         <source>Command '{0}' validation failed: {1}. For installation instructions, see: {2}</source>
-        <target state="translated">Fehler bei der Überprüfung des Befehls „{0}“: {1}. Anleitungen für die Installation finden Sie unter: {2}</target>
-        <note />
+        <target state="needs-review-translation">Fehler bei der Überprüfung des Befehls „{0}“: {1}. Anleitungen für die Installation finden Sie unter: {2}</target>
+        <note>Required command validation failure with an installation link. {0} is the executable name or path, such as docker; {1} is the reason, such as an unsupported version; {2} is the instructions URL, such as https://docs.docker.com/get-docker/, which must stay unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceMayFailToStart">
         <source>Resource '{0}' may fail to start: {1}</source>
-        <target state="translated">Die Ressource „{0}“ kann möglicherweise nicht gestartet werden: {1}</target>
-        <note />
+        <target state="needs-review-translation">Die Ressource „{0}“ kann möglicherweise nicht gestartet werden: {1}</target>
+        <note>AppHost log warning after a required command check fails. {0} is the affected resource name, such as frontend; {1} is the diagnostic, such as 'Required command npm was not found'.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerArgumentsDisplayName">
         <source>Container arguments</source>
-        <target state="translated">Containerargumente</target>
-        <note />
+        <target state="needs-review-translation">Containerargumente</target>
+        <note>Dashboard property label for arguments passed to the container's startup command.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerCommandDisplayName">
         <source>Container command</source>
-        <target state="translated">Containerbefehl</target>
-        <note />
+        <target state="needs-review-translation">Containerbefehl</target>
+        <note>Dashboard property label for the command configured to run inside the container.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerIdDisplayName">
         <source>Container ID</source>
-        <target state="translated">Container-ID</target>
-        <note />
+        <target state="needs-review-translation">Container-ID</target>
+        <note>Dashboard property label for the unique identifier assigned by the container runtime, not the Aspire resource name.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerImageDisplayName">
         <source>Container image</source>
-        <target state="translated">Containerimage</target>
-        <note />
+        <target state="needs-review-translation">Containerimage</target>
+        <note>Dashboard property label for the container image reference, such as a repository name and tag, not a picture.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerLifetimeDisplayName">
         <source>Container lifetime</source>
-        <target state="translated">Containerlebensdauer</target>
-        <note />
+        <target state="needs-review-translation">Containerlebensdauer</target>
+        <note>Dashboard property label for the configured container lifecycle, such as whether it persists across AppHost runs.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerPortsDisplayName">
         <source>Container ports</source>
-        <target state="translated">Containerports</target>
-        <note />
+        <target state="needs-review-translation">Containerports</target>
+        <note>Dashboard property label for network ports configured for the container.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutableArgumentsDisplayName">
         <source>Executable arguments</source>
-        <target state="translated">Ausführbare Argumente</target>
-        <note />
+        <target state="needs-review-translation">Ausführbare Argumente</target>
+        <note>Dashboard property label for command-line arguments passed to an executable resource.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutablePathDisplayName">
         <source>Executable path</source>
-        <target state="translated">Pfad der ausführbaren Datei</target>
-        <note />
+        <target state="needs-review-translation">Pfad der ausführbaren Datei</target>
+        <note>Dashboard property label for the path to the executable that the resource launches.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutableProcessIdDisplayName">
         <source>Process ID</source>
-        <target state="translated">Prozess-ID</target>
-        <note />
+        <target state="needs-review-translation">Prozess-ID</target>
+        <note>Dashboard property label for the operating system's numeric process identifier (PID).</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutableWorkingDirectoryDisplayName">
         <source>Working directory</source>
-        <target state="translated">Arbeitsverzeichnis</target>
-        <note />
+        <target state="needs-review-translation">Arbeitsverzeichnis</target>
+        <note>Dashboard property label for the current directory assigned to the resource's process at launch.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterConfigurationKeyDisplayName">
         <source>Configuration key</source>
@@ -129,13 +129,13 @@
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
         <source>Saved to user secrets</source>
-        <target state="translated">In den Benutzendengeheimnissen gespeichert</target>
-        <note />
+        <target state="needs-review-translation">In den Benutzendengeheimnissen gespeichert</target>
+        <note>Dashboard parameter property label indicating whether the current value is in the AppHost's .NET user secrets. This describes a state, not an action.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueDisplayName">
         <source>Value</source>
-        <target state="translated">Wert</target>
-        <note />
+        <target state="needs-review-translation">Wert</target>
+        <note>Dashboard property label for the parameter's current setting, not its name or source.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueSourceDisplayName">
         <source>Value source</source>
@@ -149,23 +149,23 @@
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectLaunchProfileDisplayName">
         <source>Launch profile</source>
-        <target state="translated">Profil starten</target>
-        <note />
+        <target state="needs-review-translation">Profil starten</target>
+        <note>Dashboard property label for the project launch settings profile used to start the resource.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectPathDisplayName">
         <source>Project path</source>
-        <target state="translated">Projektpfad</target>
-        <note />
+        <target state="needs-review-translation">Projektpfad</target>
+        <note>Dashboard property label for the location of the resource's project file.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyToolPackageDisplayName">
         <source>Tool package</source>
-        <target state="translated">Toolpaket</target>
-        <note />
+        <target state="needs-review-translation">Toolpaket</target>
+        <note>Dashboard property label for the package ID of the .NET tool used by the resource.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyToolVersionDisplayName">
         <source>Tool version</source>
-        <target state="translated">Toolversion</target>
-        <note />
+        <target state="needs-review-translation">Toolversion</target>
+        <note>Dashboard property label for the version of the .NET tool package used by the resource.</note>
       </trans-unit>
     </body>
   </file>

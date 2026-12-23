@@ -96,7 +96,7 @@ public class SetupCommandTests(ITestOutputHelper outputHelper)
 
         var exitCode = await provider.GetRequiredService<RootCommand>().Parse(["setup", "--install-path", workspace.Path]).InvokeAsync().DefaultTimeout();
 
-        const string expectedMessage = "The Aspire CLI could not prepare its bundle directory. Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it, then run 'aspire setup --force'.";
+        const string expectedMessage = "The Aspire CLI could not prepare its bundle directory. Access was denied. Check that you can write to the Aspire installation directory and that antivirus software is not blocking it. Retry the same command. If it still fails, reinstall the Aspire CLI using your original installer or package manager (such as WinGet).";
         Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
         Assert.Equal(expectedMessage, Assert.Single(interactionService.DisplayedErrors));
 

@@ -143,6 +143,7 @@ public class CliHostEnvironmentTests
             {
                 ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
                 ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true",
+                ["ASPIRE_NON_INTERACTIVE"] = "true",
                 ["GITHUB_ACTIONS"] = "true"
             })
             .Build();
@@ -150,6 +151,22 @@ public class CliHostEnvironmentTests
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
 
         Assert.True(env.SupportsInteractiveInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ExplicitNonInteractiveOptionOverridesExtensionPrompts()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: true);
+
+        Assert.False(env.SupportsInteractiveInput);
     }
 
     [Theory]

@@ -62,62 +62,82 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Interact with MCP (Model Context Protocol) tools exposed by Aspire resources</value>
+    <comment>Help summary for the aspire mcp command group. MCP is the Model Context Protocol; keep the acronym MCP unchanged.</comment>
   </data>
   <data name="StartCommand_Description" xml:space="preserve">
     <value>Start the MCP (Model Context Protocol) server (deprecated, use 'agent mcp')</value>
+    <comment>Help summary for the deprecated aspire mcp start command. Keep MCP and the replacement subcommand 'agent mcp' unchanged.</comment>
   </data>
   <data name="InitCommand_Description" xml:space="preserve">
     <value>Initialize MCP server configuration for detected agent environments (deprecated, use 'agent init')</value>
+    <comment>Help summary for the deprecated aspire mcp init command. Keep MCP and the replacement subcommand 'agent init' unchanged.</comment>
   </data>
   <data name="DeprecatedCommandWarning" xml:space="preserve">
     <value>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</value>
+    <comment>Warning printed when someone invokes aspire mcp init or aspire mcp start. Keep the literal commands 'aspire mcp' and 'aspire agent' unchanged. The warning icon and terminal color are added by code, not part of this text.</comment>
   </data>
   <data name="InitCommand_AgentConfigurationSelectPrompt" xml:space="preserve">
     <value>Which agent environments do you want to configure?</value>
+    <comment>Heading of the former agent init multi-selection prompt for detected coding-agent environments that can be configured, such as OpenCode.</comment>
   </data>
   <data name="InitCommand_AdditionalOptionsSelectPrompt" xml:space="preserve">
     <value>Which additional options do you want to enable?</value>
+    <comment>Heading of the former agent init multi-selection prompt for optional setup tasks beyond choosing agent environments.</comment>
   </data>
   <data name="InitCommand_NoAgentEnvironmentsDetected" xml:space="preserve">
     <value>No agent environments were detected.</value>
+    <comment>Informational message from the former agent initialization flow when discovery found no coding-agent environments with setup actions to apply.</comment>
   </data>
   <data name="InitCommand_ConfigurationComplete" xml:space="preserve">
     <value>Agent environment configuration complete.</value>
+    <comment>Success message at the end of aspire agent init when configuring the selected agent environments finished without errors.</comment>
   </data>
   <data name="InitCommand_DetectingAgentEnvironments" xml:space="preserve">
     <value>Detecting agent environments...</value>
+    <comment>Progress label while aspire agent init scans the selected workspace for coding-agent environments.</comment>
   </data>
   <data name="InitCommand_WorkspaceRootPrompt" xml:space="preserve">
     <value>Enter the path to the root of your workspace:</value>
+    <comment>Interactive text prompt in aspire agent init for the top-level workspace directory where agent configuration will be applied; expects a directory path.</comment>
   </data>
   <data name="InitCommand_WorkspaceRootRequired" xml:space="preserve">
     <value>Workspace root path is required.</value>
+    <comment>Validation text under the workspace root prompt in aspire agent init when no directory path is entered.</comment>
   </data>
   <data name="InitCommand_WorkspaceRootNotFound" xml:space="preserve">
     <value>Directory not found: {0}</value>
+    <comment>Validation text under the workspace root prompt when the directory does not exist. {0} is the path entered by the user (for example, C:\Projects\Shop); keep it unchanged.</comment>
   </data>
   <data name="InitCommand_CreateAgentInstructionsPrompt" xml:space="preserve">
     <value>Create agent environment specific instruction files?</value>
+    <comment>Former agent initialization prompt for whether to create instruction files tailored to the selected coding agent. Instructions are for the agent to read, not CLI usage instructions for the user.</comment>
   </data>
   <data name="InitCommand_ConfigurePlaywrightPrompt" xml:space="preserve">
     <value>Install Playwright CLI for browser automation?</value>
+    <comment>Former agent initialization prompt for whether to install browser automation tooling. Keep the product name Playwright CLI unchanged.</comment>
   </data>
   <data name="CallCommand_Description" xml:space="preserve">
     <value>Call an MCP tool on a running resource</value>
+    <comment>Help summary for aspire mcp call, which invokes a tool provided by an already running resource. Keep MCP as the protocol acronym.</comment>
   </data>
   <data name="CallCommand_ResourceArgumentDescription" xml:space="preserve">
     <value>The name of the resource that exposes the MCP tool</value>
+    <comment>Help for the resource argument of aspire mcp call. The resource is the running Aspire service that provides the tool, not the tool itself. Keep MCP unchanged.</comment>
   </data>
   <data name="CallCommand_ToolArgumentDescription" xml:space="preserve">
     <value>The name of the MCP tool to call</value>
+    <comment>Help for the tool argument of aspire mcp call. The name identifies a tool on the selected resource; keep MCP unchanged.</comment>
   </data>
   <data name="CallCommand_InputOptionDescription" xml:space="preserve">
     <value>JSON input to pass to the tool</value>
+    <comment>Help for the aspire mcp call --input option. The value is the tool's serialized arguments; keep JSON as the format acronym.</comment>
   </data>
   <data name="ToolsCommand_Description" xml:space="preserve">
     <value>List MCP tools exposed by running resources</value>
+    <comment>Help summary for aspire mcp tools, which discovers tools exposed by currently running resources. Keep MCP as the protocol acronym.</comment>
   </data>
   <data name="ToolsCommand_FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
+    <comment>Help for aspire mcp tools --format. Keep Table and Json unchanged as the accepted output format values.</comment>
   </data>
 </root>

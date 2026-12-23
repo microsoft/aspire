@@ -3,7 +3,9 @@
 
 using System.Formats.Tar;
 using System.IO.Compression;
+using Aspire.Cli.Acquisition;
 using Aspire.Cli.Bundles;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Tests.Acquisition;
 using Aspire.Cli.Tests.TestServices;
@@ -400,7 +402,7 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
         Assert.Equal(BundleExtractionPhase.Verify, ex.Phase);
         Assert.Equal(BundleExtractionFailureReason.Unknown, ex.Reason);
         Assert.Equal(
-            "The unpacked Aspire CLI bundle is missing required files. Antivirus software might have removed files. Run 'aspire setup --force' to retry, or reinstall the Aspire CLI.",
+            "The unpacked Aspire CLI bundle is missing required files. Antivirus software might have removed files. Retry the same command. If it still fails, reinstall the Aspire CLI using your original installer or package manager (such as WinGet).",
             ex.Message);
         Assert.False(Directory.Exists(Path.Combine(layoutRoot, BundleDiscovery.BundleDirectoryName)));
     }
@@ -592,6 +594,83 @@ public class BundleServiceIntegrationTests(ITestOutputHelper outputHelper)
 
         Assert.False(Directory.Exists(sourcePath));
         Assert.True(Directory.Exists(destinationPath));
+    }
+
+    [Fact]
+    public async Task EnsureExtractedAndAcquireLayoutAsync_StaleMarker_ReactivatesExpectedVersion()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.Path;
+        var binDir = Path.Combine(root, "bin");
+        var v1Path = CreateFakeCliBinary(binDir, "aspire-v1", "cli-v1");
+        var v2Path = CreateFakeCliBinary(binDir, "aspire-v2", "cli-v2-longer");
+        File.WriteAllText(Path.Combine(binDir, InstallSidecarReader.SidecarFileName), """{"source":"script"}""");
+        var discovery = new TestLayoutDiscovery(root);
+        var v1 = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v1")), discovery, v1Path);
+        var v2 = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload("v2")), discovery, v2Path);
+
+        try
+        {
+            await v1.EnsureExtractedAsync();
+            var marker = BundleService.ReadVersionMarker(root);
+            Assert.NotNull(marker);
+            var link = Path.Combine(root, BundleDiscovery.BundleDirectoryName);
+            var originalTarget = ReparsePoint.GetTarget(link);
+            Assert.NotNull(originalTarget);
+
+            await v2.EnsureExtractedAsync();
+            Assert.NotEqual(originalTarget, ReparsePoint.GetTarget(link));
+
+            // Simulate v2 activating its link but failing to replace v1's readable marker.
+            BundleService.WriteVersionMarker(root, marker);
+
+            using var lease = await v1.EnsureExtractedAndAcquireLayoutAsync("test");
+
+            Assert.NotNull(lease);
+            Assert.True(lease.HasLease);
+            Assert.Equal(originalTarget, lease.Layout.LayoutPath);
+            Assert.Equal(originalTarget, ReparsePoint.GetTarget(link));
+            Assert.Equal(BundleExtractResult.AlreadyUpToDate, await v1.ExtractAsync(root));
+        }
+        finally
+        {
+            CleanupReparsePoints(root);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureExtractedAsync_WinGetFailure_RetryRepairsPackageDirectory()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var binaryDir = workspace.CreateDirectory("Microsoft.Aspire").FullName;
+        var processPath = CreateFakeCliBinary(binaryDir, "aspire.exe", "cli");
+        File.WriteAllText(Path.Combine(binaryDir, InstallSidecarReader.SidecarFileName), """{"source":"winget"}""");
+        var service = CreateService(new TestBundlePayloadProvider(CreateFakeBundlePayload()), new TestLayoutDiscovery(binaryDir), processPath);
+
+        Assert.Equal(binaryDir, service.GetDefaultExtractDir(processPath));
+        Assert.Equal(workspace.Path, SetupCommand.GetDefaultInstallPath(processPath));
+        var blocker = Path.Combine(binaryDir, BundleService.VersionsDirectoryName);
+        File.WriteAllText(blocker, "not a directory");
+
+        var ex = await Assert.ThrowsAsync<BundleExtractionException>(() => service.EnsureExtractedAsync());
+
+        Assert.Equal(BundleExtractionPhase.Prepare, ex.Phase);
+        Assert.Equal(
+            "The Aspire CLI could not prepare its bundle directory. Retry the same command. If it still fails, reinstall the Aspire CLI using your original installer or package manager (such as WinGet).",
+            ex.Message);
+
+        File.Delete(blocker);
+        try
+        {
+            await service.EnsureExtractedAsync();
+
+            Assert.True(BundleService.IsVersionedLayoutValid(Path.Combine(binaryDir, BundleDiscovery.BundleDirectoryName)));
+            Assert.Equal(BundleService.GetCurrentVersion(processPath), BundleService.ReadVersionMarker(binaryDir));
+        }
+        finally
+        {
+            CleanupReparsePoints(binaryDir);
+        }
     }
 
     [Theory]

@@ -736,7 +736,7 @@ public sealed partial class SqliteTelemetryRepository
 
     private static string BuildTimestampFilterPredicate(string column, FilterCondition condition, string value, DynamicParameters parameters, string parameterName)
     {
-        if (!DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeLocal, out var timestamp))
+        if (!TelemetryFilterValues.TryParseTimestamp(value, out var timestamp))
         {
             return "0 = 1";
         }

@@ -10,8 +10,8 @@
 
 namespace Aspire.Hosting.Browsers.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Hosting.Browsers.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class BrowserCommandStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal BrowserCommandStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Capture a screenshot from the active tracked browser session and save it as a PNG artifact..
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("CaptureScreenshotDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Capture screenshot.
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("CaptureScreenshotName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Applied tracked browser settings for {0}..
         /// </summary>
@@ -86,7 +86,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserApplied", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Choose an installed Chromium-based browser or enter an executable path..
         /// </summary>
@@ -95,7 +95,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserBrowserDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Browser.
         /// </summary>
@@ -104,7 +104,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserBrowserLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Browser is required..
         /// </summary>
@@ -113,7 +113,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserBrowserRequired", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Google Chrome (chrome).
         /// </summary>
@@ -122,7 +122,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserChromeOption", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Chromium (chromium).
         /// </summary>
@@ -131,7 +131,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserChromiumOption", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Browser default profile.
         /// </summary>
@@ -140,7 +140,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserDefaultProfileOption", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Choose the browser, profile, user data mode, and scope used by tracked browser sessions..
         /// </summary>
@@ -149,7 +149,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Microsoft Edge (msedge).
         /// </summary>
@@ -158,7 +158,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserEdgeOption", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to All BrowserLogs resources.
         /// </summary>
@@ -167,7 +167,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserGlobalScopeOption", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to all BrowserLogs resources.
         /// </summary>
@@ -176,7 +176,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserGlobalScopeResult", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser settings cannot be configured because dashboard interactions are not available..
         /// </summary>
@@ -185,7 +185,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserInteractionUnavailable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Configure tracked browser.
         /// </summary>
@@ -194,7 +194,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Choose a Chromium profile from the Aspire-managed browser hive, or enter a profile directory/name..
         /// </summary>
@@ -203,7 +203,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserProfileDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Profile.
         /// </summary>
@@ -212,7 +212,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserProfileLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} ({1}).
         /// </summary>
@@ -221,7 +221,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserProfileOptionWithDisplayName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Profiles can only be selected when user data mode is Shared..
         /// </summary>
@@ -230,7 +230,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserProfileRequiresShared", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Choose tracked browser settings. Resource-specific settings override global BrowserLogs settings..
         /// </summary>
@@ -239,7 +239,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserPromptMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to This resource only ({0}).
         /// </summary>
@@ -248,7 +248,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserResourceScopeOption", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Apply.
         /// </summary>
@@ -257,7 +257,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserSaveButton", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Saved tracked browser settings for {0}..
         /// </summary>
@@ -266,7 +266,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserSaved", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser settings could not be saved to user secrets for key &apos;{0}&apos;..
         /// </summary>
@@ -275,7 +275,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserSaveFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Save these settings to [user secrets](https://aka.ms/aspire/user-secrets) so future AppHost runs use them..
         /// </summary>
@@ -284,7 +284,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to User secrets are not configured for this AppHost, so settings can only apply to this running AppHost..
         /// </summary>
@@ -293,7 +293,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Save to AppHost user secrets.
         /// </summary>
@@ -302,7 +302,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserSaveToUserSecretsLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Scope.
         /// </summary>
@@ -311,7 +311,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserScopeLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to User data mode.
         /// </summary>
@@ -320,7 +320,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserUserDataModeLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to User data mode must be Shared or Isolated..
         /// </summary>
@@ -329,7 +329,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserUserDataModeRequired", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser settings cannot be saved because the AppHost does not have user secrets configured..
         /// </summary>
@@ -338,7 +338,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("ConfigureTrackedBrowserUserSecretsUnavailable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Open the app in a tracked browser session and stream browser logs to this resource..
         /// </summary>
@@ -347,7 +347,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("OpenTrackedBrowserDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Open tracked browser.
         /// </summary>

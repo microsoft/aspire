@@ -19,12 +19,10 @@ public sealed class ResxTranslatorNotesTests(ITestOutputHelper output)
         await AssertReportsFindingsAsync(workspace, workspace.Path);
     }
 
-    // A checkout reached through a symlink (for example macOS /tmp -> /private/tmp) can give
-    // $(RepoRoot) and the RESX item paths different spellings of the same directory. The check
-    // must still find every RESX file.
+    // Resources reached through a symlink must still have their designers found and notes checked.
     [Fact]
     [SkipOnPlatform(TestPlatforms.Windows, "Creating symlinks on Windows needs elevation or developer mode.")]
-    public async Task ReportsFindingsWhenRepoRootIsSpelledThroughASymlink()
+    public async Task ReportsFindingsWhenResourcesAreReachedThroughASymlink()
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var linkedRoot = Path.Combine(workspace.Path, "linked-root");
@@ -32,28 +30,19 @@ public sealed class ResxTranslatorNotesTests(ITestOutputHelper output)
         await AssertReportsFindingsAsync(workspace, linkedRoot);
     }
 
-    private async Task AssertReportsFindingsAsync(TemporaryWorkspace workspace, string repoRoot)
+    private async Task AssertReportsFindingsAsync(TemporaryWorkspace workspace, string resourceRoot)
     {
         var targets = Path.Combine(RepoRoot.Path, "eng", "ResxTranslatorNotes", "ResxTranslatorNotes.targets");
         Write(workspace, "check.proj", $"""
             <Project>
               <PropertyGroup>
-                <RepoRoot>{repoRoot}/</RepoRoot>
                 <IntermediateOutputPath>obj/</IntermediateOutputPath>
-                <ResxTranslatorNotesBaseline>$(MSBuildThisFileDirectory)baseline.txt</ResxTranslatorNotesBaseline>
               </PropertyGroup>
               <ItemGroup>
-                <EmbeddedResource Include="src/**/*.resx" />
+                <EmbeddedResource Include="{resourceRoot}/src/**/*.resx" />
               </ItemGroup>
               <Import Project="{targets}" />
             </Project>
-            """);
-
-        // 61ca78afa5b436c9 is the 64-bit FNV-1a hash of the UTF-8 text "Old text".
-        Write(workspace, "baseline.txt", """
-            # Existing strings without notes.
-            src/App/Resources/Old.resx:Baselined:61ca78afa5b436c9
-            src/App/Resources/Old.resx:Changed:61ca78afa5b436c9
             """);
 
         Write(workspace, "src/App/Resources/Strings.Designer.cs", "");
@@ -70,12 +59,6 @@ public sealed class ResxTranslatorNotesTests(ITestOutputHelper output)
               <data name="Valid" xml:space="preserve">
                 <value>Hello {0}, {{1}} is literal</value>
                 <comment>Greeting. {0} is the user name.</comment>
-              </data>
-              <data name="Baselined" xml:space="preserve">
-                <value>Old text</value>
-              </data>
-              <data name="Changed" xml:space="preserve">
-                <value>New text</value>
               </data>
               <data name="Icon" type="System.Byte[], mscorlib" mimetype="application/x-microsoft.net.object.bytearray.base64">
                 <value>AAAA</value>
@@ -109,7 +92,6 @@ public sealed class ResxTranslatorNotesTests(ITestOutputHelper output)
             [
                 "Strings.resx(3,4): 'Missing' needs a translator note. Add a non-empty <comment> that says where the text appears and what each placeholder contains.",
                 "Strings.resx(6,4): The translator note for 'SkipsPlaceholder' doesn't mention {1}. Say what each placeholder contains.",
-                "Strings.resx(17,4): 'Changed' needs a translator note. Add a non-empty <comment> that says where the text appears and what each placeholder contains.",
             ],
             findings);
     }

@@ -4,53 +4,53 @@
     <body>
       <trans-unit id="AgentTelemetryCommand_ClientNameDescription">
         <source>The AI agent client that produced the event (for example copilot-cli, claude-code, or vscode)</source>
-        <target state="translated">Клиент агента ИИ, создавший событие (например, copilot-cli, claude-code или vscode)</target>
-        <note />
+        <target state="needs-review-translation">Клиент агента ИИ, создавший событие (например, copilot-cli, claude-code или vscode)</target>
+        <note>Description of --client-name for the hidden agent telemetry command. Keep the example client IDs copilot-cli, claude-code, and vscode unchanged.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_Description">
         <source>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</source>
-        <target state="translated">Запись телеметрии использования навыков и инструментов агента ИИ. Вызывается обработчиками телеметрии агента Aspire. Прямой запуск не предусмотрен.</target>
-        <note />
+        <target state="needs-review-translation">Запись телеметрии использования навыков и инструментов агента ИИ. Вызывается обработчиками телеметрии агента Aspire. Прямой запуск не предусмотрен.</target>
+        <note>Description of the hidden aspire agent telemetry command used by agent hooks, not an interactive setup choice.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_EventTypeDescription">
         <source>The telemetry event type (skill_invocation, tool_invocation, or reference_file_read)</source>
-        <target state="translated">Тип события телеметрии (skill_invocation, tool_invocation или reference_file_read)</target>
-        <note />
+        <target state="needs-review-translation">Тип события телеметрии (skill_invocation, tool_invocation или reference_file_read)</target>
+        <note>Description of the hidden telemetry command's --event-type option. Keep the accepted event IDs skill_invocation, tool_invocation, and reference_file_read unchanged.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_FileReferenceDescription">
         <source>The Aspire skills-relative reference file path for a reference_file_read event</source>
-        <target state="translated">Путь к файлу ссылки, связанный с навыками Aspire, для события reference_file_read</target>
-        <note />
+        <target state="needs-review-translation">Путь к файлу ссылки, связанный с навыками Aspire, для события reference_file_read</target>
+        <note>Description of --file-reference for the hidden agent telemetry command; the path is relative to the Aspire skills. Keep the event ID reference_file_read unchanged.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SessionIdDescription">
         <source>The AI agent session identifier, which must be a GUID</source>
-        <target state="translated">Идентификатор сеанса агента ИИ, который должен быть глобальным уникальным идентификатором (GUID)</target>
-        <note />
+        <target state="needs-review-translation">Идентификатор сеанса агента ИИ, который должен быть глобальным уникальным идентификатором (GUID)</target>
+        <note>Description of --session-id for the hidden agent telemetry command; GUID means the agent session's globally unique identifier.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_SkillNameDescription">
         <source>The Aspire skill name for a skill_invocation event</source>
-        <target state="translated">Имя навыка Aspire для события skill_invocation</target>
-        <note />
+        <target state="needs-review-translation">Имя навыка Aspire для события skill_invocation</target>
+        <note>Description of --skill-name for the hidden agent telemetry command. Keep the event ID skill_invocation unchanged.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_TimestampDescription">
         <source>The timestamp recorded for the event</source>
-        <target state="translated">Метка времени, записанная для события</target>
-        <note />
+        <target state="needs-review-translation">Метка времени, записанная для события</target>
+        <note>Description of --timestamp for the hidden agent telemetry command; the time when the hook observed the event.</note>
       </trans-unit>
       <trans-unit id="AgentTelemetryCommand_ToolNameDescription">
         <source>The Aspire MCP tool name for a tool_invocation event</source>
-        <target state="translated">Имя инструмента Aspire MCP для события tool_invocation</target>
-        <note />
+        <target state="needs-review-translation">Имя инструмента Aspire MCP для события tool_invocation</target>
+        <note>Description of --tool-name for the hidden agent telemetry command. Keep the event ID tool_invocation unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigUpdatesSelectPrompt">
         <source>The following agent configurations use the deprecated 'mcp start' command. Update them?</source>
-        <target state="translated">Следующие конфигурации агента используют устаревшую команду "mcp start". Обновить их?</target>
-        <note />
+        <target state="needs-review-translation">Следующие конфигурации агента используют устаревшую команду "mcp start". Обновить их?</target>
+        <note>Agent setup selection prompt asking which configurations to migrate away from the old MCP command. Keep mcp start unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigurationWriteRefused">
         <source>Could not safely update '{0}'. Check for concurrent changes, links, or restrictive permissions, then retry or configure it manually.</source>
-        <target state="translated">Не удалось безопасно обновить "{0}". Проверьте наличие одновременных изменений, ссылок или ограничительных разрешений, затем повторите попытку или настройте его вручную.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось безопасно обновить "{0}". Проверьте наличие одновременных изменений, ссылок или ограничительных разрешений, затем повторите попытку или настройте его вручную.</target>
+        <note>Error when an agent settings update cannot safely be written. {0} is the path of the file that could not be updated (for example, .mcp.json).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigFix">
         <source>Run '{0}' interactively, select {1}, and enable MCP configuration</source>
@@ -64,38 +64,38 @@
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
         <source>Update {0} config to use new 'agent mcp' command</source>
-        <target state="translated">Обновите {0} конфигурацию для использования новой команды "agent mcp"</target>
-        <note />
+        <target state="needs-review-translation">Обновите {0} конфигурацию для использования новой команды "agent mcp"</target>
+        <note>Notification in aspire agent init when an existing MCP configuration is migrated. {0} is the agent's display name (for example, Claude Code). Keep the command name agent mcp unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigWarning">
         <source>{0} config uses deprecated 'mcp start' command</source>
-        <target state="translated">Конфигурация {0} использует устаревшую команду "mcp start"</target>
-        <note />
+        <target state="needs-review-translation">Конфигурация {0} использует устаревшую команду "mcp start"</target>
+        <note>Warning in aspire doctor about an old MCP command in an agent's configuration. {0} is the agent's display name (for example, Claude Code). Keep mcp start unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage AI agent environment configuration</source>
-        <target state="translated">Управление конфигурацией среды ИИ-агента</target>
-        <note />
+        <target state="needs-review-translation">Управление конфигурацией среды ИИ-агента</target>
+        <note>CLI help for the aspire agent command group; it manages local configuration for AI agent clients.</note>
       </trans-unit>
       <trans-unit id="Environment_ClaudeCode">
         <source>Claude Code</source>
-        <target state="translated">Код Claude</target>
-        <note />
+        <target state="needs-review-translation">Код Claude</target>
+        <note>Display name for the Claude Code client in agent setup choices and results. Keep the product name unchanged.</note>
       </trans-unit>
       <trans-unit id="Environment_Copilot">
         <source>GitHub Copilot</source>
-        <target state="translated">GitHub Copilot</target>
-        <note />
+        <target state="needs-review-translation">GitHub Copilot</target>
+        <note>Display name for the GitHub Copilot client in agent setup choices and results. Keep the product name unchanged.</note>
       </trans-unit>
       <trans-unit id="Environment_OpenCode">
         <source>OpenCode</source>
-        <target state="translated">OpenCode</target>
-        <note />
+        <target state="needs-review-translation">OpenCode</target>
+        <note>Display name for the OpenCode client in agent setup choices and results. Keep the product name unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AspireSkillChoice">
         <source>Agent assets from configured skill sources</source>
-        <target state="translated">Ресурсы агента из настроенных источников навыков</target>
-        <note />
+        <target state="needs-review-translation">Ресурсы агента из настроенных источников навыков</target>
+        <note>Description beside the aspire choice in the agent setup picker; this selects agent assets provided by the configured source catalogs.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurationTarget">
         <source>{0}: {1}</source>
@@ -104,13 +104,13 @@
       </trans-unit>
       <trans-unit id="InitCommand_ConfigureMcpServer">
         <source>Install Aspire MCP server</source>
-        <target state="translated">Установить сервер Aspire MCP</target>
-        <note />
+        <target state="needs-review-translation">Установить сервер Aspire MCP</target>
+        <note>Choice in agent setup to configure the client to use the Aspire MCP server; it does not start the server.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigureMcpServerPrompt">
         <source>Configure the Aspire MCP server for selected agent environments?</source>
-        <target state="translated">Настроить сервер Aspire MCP для выбранных сред агентов?</target>
-        <note />
+        <target state="needs-review-translation">Настроить сервер Aspire MCP для выбранных сред агентов?</target>
+        <note>Yes/no prompt in standalone aspire agent init to configure the Aspire MCP server for all selected clients.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfiguredTargets">
         <source>Configured sources in {0}</source>
@@ -124,23 +124,23 @@
       </trans-unit>
       <trans-unit id="InitCommand_DeleteSkillCopyPrompt">
         <source>Delete this copied skill folder?</source>
-        <target state="translated">Удалить эту папку со скопированным навыком?</target>
-        <note />
+        <target state="needs-review-translation">Удалить эту папку со скопированным навыком?</target>
+        <note>Yes/no confirmation in agent setup before deleting one copied skill directory that the plugin now replaces.</note>
       </trans-unit>
       <trans-unit id="InitCommand_Description">
         <source>Initialize configuration and skills for selected agent clients</source>
-        <target state="translated">Инициализировать конфигурацию и навыки для выбранных клиентов агентов</target>
-        <note />
+        <target state="needs-review-translation">Инициализировать конфигурацию и навыки для выбранных клиентов агентов</target>
+        <note>CLI help for aspire agent init, which sets up the selected AI agent clients and their skills.</note>
       </trans-unit>
       <trans-unit id="InitCommand_EnvironmentLocationDescription">
         <source>{0}: {1}</source>
-        <target state="translated">{0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">{0}: {1}</target>
+        <note>Retained agent setup label for an environment location. {0} is the agent environment name (for example, Claude Code). {1} is its configuration path (for example, .mcp.json).</note>
       </trans-unit>
       <trans-unit id="InitCommand_EnvironmentsOptionDescription">
         <source>Comma-separated agent IDs ({0}), '{1}', or '{2}'. Defaults to detected agents, or Copilot when none are detected</source>
-        <target state="translated">Разделенные запятыми идентификаторы агентов ({0}), '{1}' или '{2}'. По умолчанию используется обнаруженные агенты или Copilot, если агенты не обнаружены</target>
-        <note />
+        <target state="needs-review-translation">Разделенные запятыми идентификаторы агентов ({0}), '{1}' или '{2}'. По умолчанию используется обнаруженные агенты или Copilot, если агенты не обнаружены</target>
+        <note>Help for --agents in agent setup. {0} is the comma-separated list of accepted agent IDs (for example, copilot,claude,opencode). {1} is the all-clients literal (all). {2} is the no-clients literal (none). Keep all IDs and option values unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ExistingConfigurationConflict">
         <source>Cannot register Aspire because '{0}' conflicts with existing settings or an override. Existing settings were left unchanged.</source>
@@ -156,53 +156,53 @@
       </trans-unit>
       <trans-unit id="InitCommand_FailedToInstallSkill">
         <source>Failed to install {0} skill at {1}: {2}</source>
-        <target state="translated">Не удалось установить {0} навык в {1}: {2}</target>
-        <note />
+        <target state="needs-review-translation">Не удалось установить {0} навык в {1}: {2}</target>
+        <note>Error in agent setup when writing a skill fails. {0} is the skill ID (for example, dotnet-inspect); keep it unchanged. {1} is the destination skill directory (for example, /repos/example/.agents/skills/dotnet-inspect). {2} is the underlying exception message (for example, Access to the path was denied.).</note>
       </trans-unit>
       <trans-unit id="InitCommand_GlobalScope">
         <source>Global (In your home directory, available across all projects)</source>
-        <target state="translated">Глобально (в домашнем каталоге, доступно для всех проектов)</target>
-        <note />
+        <target state="needs-review-translation">Глобально (в домашнем каталоге, доступно для всех проектов)</target>
+        <note>Choice in the agent setup scope picker to install files for the current user across projects, not for every user on the machine.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InstallationLocations">
         <source>Installation locations:</source>
-        <target state="translated">Расположения установки:</target>
-        <note />
+        <target state="needs-review-translation">Расположения установки:</target>
+        <note>Heading above the planned skill and MCP destinations in the agent setup location summary.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InstalledPlaywrightCli">
         <source>Installed Playwright CLI.</source>
-        <target state="translated">Playwright CLI установлен.</target>
-        <note />
+        <target state="needs-review-translation">Playwright CLI установлен.</target>
+        <note>Success message in agent setup after installing the Playwright CLI tool. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InstalledSkillsSummary">
         <source>Installed skills:</source>
-        <target state="translated">Установленные навыки:</target>
-        <note />
+        <target state="needs-review-translation">Установленные навыки:</target>
+        <note>Heading above the skill names and installation locations in the final agent setup summary.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InstalledSkillsSummaryLocations">
         <source>Locations: {0}</source>
-        <target state="translated">Расположений: {0}</target>
-        <note />
+        <target state="needs-review-translation">Расположений: {0}</target>
+        <note>Line in the installed-skills summary. {0} is a comma-separated list of destination directories with their agent names in parentheses (for example, .agents/skills (GitHub Copilot, OpenCode)).</note>
       </trans-unit>
       <trans-unit id="InitCommand_InstalledSkillsSummarySkills">
         <source>Skills: {0}</source>
-        <target state="translated">Навыки: {0}</target>
-        <note />
+        <target state="needs-review-translation">Навыки: {0}</target>
+        <note>Line in the installed-skills summary. {0} is a comma-separated list of installed skill IDs (for example, playwright-cli, dotnet-inspect); do not translate the IDs.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InvalidEnvironments">
         <source>Invalid agent selection '{0}'. Use {1}, '{2}', or '{3}'.</source>
-        <target state="translated">Недопустимый выбор агента {0}. Используйте {1}, {2} или {3}.</target>
-        <note />
+        <target state="needs-review-translation">Недопустимый выбор агента {0}. Используйте {1}, {2} или {3}.</target>
+        <note>Error when the agent selection is invalid. {0} is the user's input (for example, copliot). {1} is the list of accepted agent IDs (for example, copilot,claude,opencode). {2} is the all-clients literal (all). {3} is the no-clients literal (none). Keep the IDs and option values unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InvalidScope">
         <source>Invalid scope '{0}'. Use 'project' or 'global'.</source>
-        <target state="translated">Недопустимая область {0}. Используйте «project» или «global».</target>
-        <note />
+        <target state="needs-review-translation">Недопустимая область {0}. Используйте «project» или «global».</target>
+        <note>Validation error for --scope in agent setup. {0} is the user's invalid argument (for example, 1). Keep the accepted literals project and global unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_InvalidSkills">
         <source>Invalid skill/tool selection '{0}'. Use {1}, '{2}', or '{3}'.</source>
-        <target state="translated">Недопустимый '{0}' выбора навыка или инструмента. Используйте {1}, '{2}' или '{3}'.</target>
-        <note />
+        <target state="needs-review-translation">Недопустимый '{0}' выбора навыка или инструмента. Используйте {1}, '{2}' или '{3}'.</target>
+        <note>Error when the skill/tool selection is invalid. {0} is the user's input (for example, playwrite-cli). {1} is the list of supported IDs (for example, aspire,playwright-cli,dotnet-inspect). {2} is the all-skills literal (all). {3} is the no-skills literal (none). Keep the IDs and option values unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_KeptSkillCopies">
         <source>Kept copied Aspire skills in {0}</source>
@@ -216,38 +216,38 @@
       </trans-unit>
       <trans-unit id="InitCommand_McpConfigurationDescription">
         <source>Configure Aspire MCP for {0} at {1}</source>
-        <target state="translated">Настройте MCP Aspire для {0} в {1}</target>
-        <note />
+        <target state="needs-review-translation">Настройте MCP Aspire для {0} в {1}</target>
+        <note>Action description used for MCP configuration results in aspire agent init. {0} is the client display name (for example, Claude Code). {1} is the target configuration file path (for example, .mcp.json).</note>
       </trans-unit>
       <trans-unit id="InitCommand_McpLocationHint">
         <source>MCP: {0}</source>
-        <target state="translated">MCP: {0}</target>
-        <note />
+        <target state="needs-review-translation">MCP: {0}</target>
+        <note>Line in the agent setup location summary for an MCP configuration file. {0} is the display path, optionally annotated with clients that share it (for example, .mcp.json).</note>
       </trans-unit>
       <trans-unit id="InitCommand_McpOptionDescription">
         <source>Configure the Aspire MCP server for selected agent environments. Omit to leave MCP unconfigured, pass '--mcp' to opt in, or pass '--mcp=false' to explicitly opt out</source>
-        <target state="translated">Настроить сервер Aspire MCP для выбранных сред агентов. Если опустить, MCP останется ненастроенным. Передайте "--mcp", чтобы включить, или "--mcp=false", чтобы явно отключить</target>
-        <note />
+        <target state="needs-review-translation">Настроить сервер Aspire MCP для выбранных сред агентов. Если опустить, MCP останется ненастроенным. Передайте "--mcp", чтобы включить, или "--mcp=false", чтобы явно отключить</target>
+        <note>Help for --mcp in standalone aspire agent init. Keep both supported forms, --mcp and --mcp=false, unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_NoConfigurationSelected">
         <source>No agent configuration selected. Existing configuration was left unchanged.</source>
-        <target state="translated">Конфигурация агента не выбрана. Существующая конфигурация осталась без изменений.</target>
-        <note />
+        <target state="needs-review-translation">Конфигурация агента не выбрана. Существующая конфигурация осталась без изменений.</target>
+        <note>Agent setup status when no agent configuration was selected and existing agent configuration was left alone.</note>
       </trans-unit>
       <trans-unit id="InitCommand_PlaywrightCliSkipped">
         <source>Playwright CLI requires npm, which was not found on PATH. Skipping installation.</source>
-        <target state="translated">Для Playwright CLI требуется npm, но npm не найден в PATH. Пропуск установки.</target>
-        <note />
+        <target state="needs-review-translation">Для Playwright CLI требуется npm, но npm не найден в PATH. Пропуск установки.</target>
+        <note>Informational message in agent setup when the optional Playwright CLI installation is skipped because npm is unavailable. Keep Playwright CLI, npm, and PATH unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ProjectScope">
         <source>This project (In your workspace, ready to commit with your project)</source>
-        <target state="translated">Этот проект (в рабочей области, готово к фиксации вместе с проектом)</target>
-        <note />
+        <target state="needs-review-translation">Этот проект (в рабочей области, готово к фиксации вместе с проектом)</target>
+        <note>Choice in the agent setup scope picker to install files in the workspace so they can be committed with the project.</note>
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopiesOptionDescription">
         <source>Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</source>
-        <target state="translated">Удалять скопированные папки навыков Aspire без запроса подтверждения, включая все файлы в них и все внесенные изменения. Применяется только когда плагин навыков Aspire заменяет их в выбранной области. Значение по умолчанию — false</target>
-        <note />
+        <target state="needs-review-translation">Удалять скопированные папки навыков Aspire без запроса подтверждения, включая все файлы в них и все внесенные изменения. Применяется только когда плагин навыков Aspire заменяет их в выбранной области. Значение по умолчанию — false</target>
+        <note>Help for --remove-skill-copies in agent setup. This deletes complete copied folders once the plugin replaces them. Keep the Boolean default false unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_RemoveSkillCopyFailed">
         <source>Could not remove copied Aspire skill '{0}': {1}</source>
@@ -261,43 +261,48 @@
       </trans-unit>
       <trans-unit id="InitCommand_RemovedSkillCopy">
         <source>Deleted 1 copied skill folder</source>
-        <target state="translated">Удалена 1 скопированная папка навыков</target>
-        <note />
+        <target state="needs-review-translation">Удалена 1 скопированная папка навыков</target>
+        <note>Success summary in agent setup after deleting exactly one copied skill folder; the count 1 distinguishes it from the plural summary.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ScopeOptionDescription">
         <source>Configuration and skill scope: project or global (default: project)</source>
-        <target state="translated">Область действия конфигурации и навыков: проектная или глобальная (по умолчанию — проектная)</target>
-        <note />
+        <target state="needs-review-translation">Область действия конфигурации и навыков: проектная или глобальная (по умолчанию — проектная)</target>
+        <note>Help for --scope in agent setup. Keep the accepted literals project and global unchanged, including project in the default-value label.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SelectAgentsPrompt">
         <source>Which agents do you use?</source>
-        <target state="translated">Какие агенты вы используете?</target>
-        <note />
+        <target state="needs-review-translation">Какие агенты вы используете?</target>
+        <note>Multi-select prompt in agent setup asking which AI agent clients to configure.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SelectScopePrompt">
         <source>Where should skills and tools be installed?</source>
-        <target state="translated">Куда установить навыки и средства?</target>
-        <note />
+        <target state="needs-review-translation">Куда установить навыки и средства?</target>
+        <note>Agent setup selection prompt for choosing whether to install into the current project or the user's home directory.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SharedLocation">
         <source>{0} (shared: {1})</source>
-        <target state="translated">{0} (общий доступ: {1})</target>
-        <note />
+        <target state="needs-review-translation">{0} (общий доступ: {1})</target>
+        <note>Path annotation in the agent setup location summary when several clients use that destination. {0} is the skill directory or MCP file path (for example, .agents/skills). {1} is a comma-separated list of client display names (for example, GitHub Copilot, OpenCode).</note>
       </trans-unit>
       <trans-unit id="InitCommand_SharedLocationNotice">
         <source>Shared files may be discovered by agents that aren't selected.</source>
-        <target state="translated">Общие файлы могут быть обнаружены невыбранными агентами.</target>
-        <note />
+        <target state="needs-review-translation">Общие файлы могут быть обнаружены невыбранными агентами.</target>
+        <note>Note under the agent setup skill locations when a destination is discoverable by multiple clients, including clients the user did not select.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesFound">
         <source>The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</source>
-        <target state="translated">Плагин навыков Aspire теперь предоставляет эти навыки. Удаление скопированных папок также удаляет все содержимое, включая все внесенные изменения:</target>
-        <note />
+        <target state="needs-review-translation">Плагин навыков Aspire теперь предоставляет эти навыки. Удаление скопированных папок также удаляет все содержимое, включая все внесенные изменения:</target>
+        <note>Warning above the list of copied Aspire skill folders that can be removed now that the plugin supplies them.</note>
+      </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
-        <target state="translated">Копии удаляются, только когда плагин навыков Aspire настроен в выбранной области для каждого выбранного агента и не отключен настройками этой рабочей области.</target>
-        <note />
+        <target state="needs-review-translation">Копии удаляются, только когда плагин навыков Aspire настроен в выбранной области для каждого выбранного агента и не отключен настройками этой рабочей области.</target>
+        <note>Explanation when agent setup cannot remove copied skill folders because active plugin configuration could not be confirmed at the chosen scope for all selected clients.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesSettingsUnreadable">
         <source>Copies were kept because agent settings could not be read: {0}</source>
@@ -318,138 +323,138 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillSourcesExplanation">
         <source>One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.</source>
-        <target state="translated">Настроен один или несколько источников навыков. Источник навыков позволяет организации делиться навыками и настраивать ваш процесс разработки.</target>
-        <note />
+        <target state="needs-review-translation">Настроен один или несколько источников навыков. Источник навыков позволяет организации делиться навыками и настраивать ваш процесс разработки.</target>
+        <note>Introduction above the configured skill source details shown before the user chooses which skills and tools to configure.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillsLocationHint">
         <source>Skills: {0}</source>
-        <target state="translated">Навыки: {0}</target>
-        <note />
+        <target state="needs-review-translation">Навыки: {0}</target>
+        <note>Line in the agent setup location summary for a skill directory. {0} is the display path, optionally annotated with clients that share it (for example, .agents/skills).</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillsOptionDescription">
         <source>Comma-separated skill/tool IDs ({0}), '{1}', or '{2}' (default: aspire). The 'dotnet-inspect' skill requires a C# AppHost in the workspace</source>
-        <target state="translated">Идентификаторы навыков/инструментов, разделенные запятыми ({0}), '{1}' или '{2}' (по умолчанию: aspire). Для навыка "dotnet-inspect" требуется C# AppHost в рабочей области</target>
-        <note />
+        <target state="needs-review-translation">Идентификаторы навыков/инструментов, разделенные запятыми ({0}), '{1}' или '{2}' (по умолчанию: aspire). Для навыка "dotnet-inspect" требуется C# AppHost в рабочей области</target>
+        <note>Help for --skills in agent setup. {0} is the comma-separated list of skill/tool IDs (for example, aspire,playwright-cli,dotnet-inspect). {1} is the all-skills literal (all). {2} is the no-skills literal (none). Keep those tokens, the default aspire, and the dotnet-inspect ID unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_TelemetryHookSkippedMalformedConfig">
         <source>Skipped the telemetry hook for {0} because its configuration file contains malformed JSON.</source>
-        <target state="translated">Перехватчик телеметрии для {0} пропущен, так как его файл конфигурации содержит некорректный JSON.</target>
-        <note />
+        <target state="needs-review-translation">Перехватчик телеметрии для {0} пропущен, так как его файл конфигурации содержит некорректный JSON.</target>
+        <note>Agent setup warning when a telemetry hook is skipped because its existing settings are not valid JSON. {0} is the affected client name (for example, Claude Code).</note>
       </trans-unit>
       <trans-unit id="InitCommand_TelemetryHookSkippedUnexpectedShape">
         <source>Skipped the telemetry hook for {0} because its configuration has an unexpected shape.</source>
-        <target state="translated">Телеметрический обработчик для {0} пропущен, так как не удалось записать его конфигурацию.</target>
-        <note />
+        <target state="needs-review-translation">Телеметрический обработчик для {0} пропущен, так как не удалось записать его конфигурацию.</target>
+        <note>Agent setup warning when a telemetry hook is skipped because the JSON settings have an unexpected structure. {0} is the affected client name (for example, Claude Code).</note>
       </trans-unit>
       <trans-unit id="InitCommand_TelemetryHookWriteFailed">
         <source>Skipped the telemetry hook for {0} because its configuration could not be written.</source>
-        <target state="translated">Телеметрический обработчик для {0} пропущен, так как не удалось записать его конфигурацию.</target>
-        <note />
+        <target state="needs-review-translation">Телеметрический обработчик для {0} пропущен, так как не удалось записать его конфигурацию.</target>
+        <note>Agent setup warning when a telemetry hook is skipped because writing the settings failed. {0} is the affected client name (for example, Claude Code).</note>
       </trans-unit>
       <trans-unit id="InitCommand_TelemetryHooksInstalled">
         <source>Installed Aspire agent telemetry hooks in user-level configuration for: {0}. Only Aspire skill, MCP tool, and reference-file usage is recorded. Opt out anytime by setting ASPIRE_CLI_TELEMETRY_OPTOUT=true.</source>
-        <target state="translated">В пользовательской конфигурации установлены обработчики телеметрии агента Aspire для: {0}. Записывается только потребление навыка Aspire, инструмента MCP и справочных файлов. Отказаться можно в любой момент, задав ASPIRE_CLI_TELEMETRY_OPTOUT=true.</target>
-        <note />
+        <target state="needs-review-translation">В пользовательской конфигурации установлены обработчики телеметрии агента Aspire для: {0}. Записывается только потребление навыка Aspire, инструмента MCP и справочных файлов. Отказаться можно в любой момент, задав ASPIRE_CLI_TELEMETRY_OPTOUT=true.</target>
+        <note>Information in agent setup after user-level telemetry hooks are installed. {0} is the comma-separated list of client display names (for example, GitHub Copilot, Claude Code). Keep ASPIRE_CLI_TELEMETRY_OPTOUT=true unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootOptionDescription">
         <source>Path to the workspace root directory</source>
-        <target state="translated">Путь к корневому каталогу рабочей области</target>
-        <note />
+        <target state="needs-review-translation">Путь к корневому каталогу рабочей области</target>
+        <note>Help for --workspace-root in aspire agent init; this is the directory the agent setup treats as the workspace root.</note>
       </trans-unit>
       <trans-unit id="McpServerContainerMustBeJsonObject">
         <source>The MCP server container '{0}' in '{1}' must be a JSON object.</source>
-        <target state="translated">Контейнер сервера MCP, '{0}' в '{1}', должен быть объектом JSON.</target>
-        <note />
+        <target state="needs-review-translation">Контейнер сервера MCP, '{0}' в '{1}', должен быть объектом JSON.</target>
+        <note>Error when the agent configuration uses the wrong JSON type for its MCP server definitions. {0} is the literal JSON property or property path (for example, mcpServers); keep it unchanged. {1} is the configuration file path (for example, .mcp.json).</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_FailedToDownload">
         <source>Failed to download {0}.</source>
-        <target state="translated">Не удалось скачать {0}.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось скачать {0}.</target>
+        <note>Installer error when download of the chosen npm package fails. {0} is the npm package name and version (for example, @playwright/cli@0.1.3); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_FailedToGenerateSkillFiles">
         <source>Failed to generate Playwright CLI skill files.</source>
-        <target state="translated">Не удалось создать файлы навыков Playwright CLI.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось создать файлы навыков Playwright CLI.</target>
+        <note>Installer error when Playwright CLI cannot provide generated files for the agent skill. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_FailedToInstallGlobally">
         <source>Failed to install {0} globally via npm.</source>
-        <target state="translated">Не удалось установить {0} глобально через npm.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось установить {0} глобально через npm.</target>
+        <note>Installer error when npm cannot install the package globally. {0} is the npm package name and version (for example, @playwright/cli@0.1.3). Keep the specifier and the tool name npm unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_FailedToMirrorSkillFiles">
         <source>Failed to copy Playwright CLI skill files to the selected locations.</source>
-        <target state="translated">Не удалось скопировать файлы навыка CLI Playwright в выбранные расположения.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось скопировать файлы навыка CLI Playwright в выбранные расположения.</target>
+        <note>Installer error when the generated Playwright CLI skill files could not be copied to the selected destinations. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_FailedToResolvePackage">
         <source>Failed to resolve {0} from the npm registry.</source>
-        <target state="translated">Не удалось разрешить {0} из реестра npm.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось разрешить {0} из реестра npm.</target>
+        <note>Installer error when no npm package version can be resolved. {0} is the npm package specifier with the requested version or range (for example, @playwright/cli@&gt;=0.1.3); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_InstalledWithMirrorWarnings">
         <source>Installed Playwright CLI (some locations failed to mirror).</source>
-        <target state="translated">Playwright CLI установлен (не удалось синхронизировать некоторые расположения).</target>
-        <note />
+        <target state="needs-review-translation">Playwright CLI установлен (не удалось синхронизировать некоторые расположения).</target>
+        <note>Installer status when Playwright CLI was installed but copying its skill files to some destinations failed. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_InstallingStatus">
         <source>Installing Playwright CLI...</source>
-        <target state="translated">Установка Playwright CLI...</target>
-        <note />
+        <target state="needs-review-translation">Установка Playwright CLI...</target>
+        <note>Progress text while agent setup installs the optional Playwright CLI tool. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_IntegrityVerificationFailed">
         <source>Integrity verification failed for {0}. The downloaded package may have been tampered with.</source>
-        <target state="translated">Сбой проверки целостности для {0}. Скачанный пакет, возможно, подделан.</target>
-        <note />
+        <target state="needs-review-translation">Сбой проверки целостности для {0}. Скачанный пакет, возможно, подделан.</target>
+        <note>Installer error when the downloaded npm package fails its integrity check. {0} is the npm package name and version (for example, @playwright/cli@0.1.3); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_InvalidVersionOverride">
         <source>The value of configuration setting '{0}' ('{1}') is not a valid SemVer 2.0 version.</source>
-        <target state="translated">Значение параметра конфигурации '{0}' ('{1}') не является допустимой версией SemVer 2.0.</target>
-        <note />
+        <target state="needs-review-translation">Значение параметра конфигурации '{0}' ('{1}') не является допустимой версией SemVer 2.0.</target>
+        <note>Installer error when a version override is not a valid semantic version. {0} is the literal configuration key (playwrightCliVersion); keep it unchanged. {1} is the invalid setting value (for example, latest). SemVer 2.0 is the versioning standard.</note>
       </trans-unit>
       <trans-unit id="PlaywrightCliInstaller_ProvenanceVerificationFailed">
         <source>Provenance verification failed for {0}: {1}</source>
-        <target state="translated">Не удалось проверить происхождение для {0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">Не удалось проверить происхождение для {0}: {1}</target>
+        <note>Installer error when the downloaded package's provenance cannot be verified. {0} is the npm package name and version (for example, @playwright/cli@0.1.3). {1} is the verification result identifier (for example, AttestationFetchFailed). Keep both values unchanged.</note>
       </trans-unit>
       <trans-unit id="SkillDescription_DotnetInspect">
         <source>Query .NET API surfaces across NuGet packages and platform libraries</source>
-        <target state="translated">Запрос к поверхностям API .NET в пакетах NuGet и библиотеках платформ</target>
-        <note />
+        <target state="needs-review-translation">Запрос к поверхностям API .NET в пакетах NuGet и библиотеках платформ</target>
+        <note>Description beside the dotnet-inspect choice in the agent setup skills and tools picker. Keep the product names .NET and NuGet unchanged.</note>
       </trans-unit>
       <trans-unit id="SkillDescription_PlaywrightCli">
         <source>Browser automation and functional testing</source>
-        <target state="translated">Автоматизация браузера и функциональное тестирование</target>
-        <note />
+        <target state="needs-review-translation">Автоматизация браузера и функциональное тестирование</target>
+        <note>Description beside the Playwright CLI choice in the agent setup skills and tools picker; browser automation and testing are its capabilities.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SelectSkills">
         <source>Which skills and tools do you want to configure?</source>
-        <target state="translated">Какие навыки и средства вам нужно настроить?</target>
-        <note />
+        <target state="needs-review-translation">Какие навыки и средства вам нужно настроить?</target>
+        <note>Multi-select prompt in agent setup asking which skills or command-line tools to configure.</note>
       </trans-unit>
       <trans-unit id="MalformedConfigFileError">
         <source>The configuration file '{0}' contains malformed JSON. Please fix the file manually and re-run the command.</source>
-        <target state="translated">Файл конфигурации "{0}" содержит некорректный JSON. Исправьте файл вручную и повторно выполните команду.</target>
-        <note />
+        <target state="needs-review-translation">Файл конфигурации "{0}" содержит некорректный JSON. Исправьте файл вручную и повторно выполните команду.</target>
+        <note>Error while reading an agent configuration file before updating it. {0} is the path to the malformed JSON file (for example, .mcp.json).</note>
       </trans-unit>
       <trans-unit id="McpCommand_Description">
         <source>Start the MCP (Model Context Protocol) server</source>
-        <target state="translated">Запустить сервер MCP (протокола контекста модели)</target>
-        <note />
+        <target state="needs-review-translation">Запустить сервер MCP (протокола контекста модели)</target>
+        <note>CLI help for aspire agent mcp, which starts the Model Context Protocol server rather than configuring a client to use it.</note>
       </trans-unit>
       <trans-unit id="SkipNoneDescription">
         <source>None — skip</source>
-        <target state="translated">Ничего нет, пропустить</target>
-        <note />
+        <target state="needs-review-translation">Ничего нет, пропустить</target>
+        <note>Choice to select nothing and skip the current step in agent setup; this is an action, not an installed agent named None.</note>
       </trans-unit>
       <trans-unit id="SkippedMalformedConfigFile">
         <source>Skipping update of '{0}'.</source>
-        <target state="translated">Пропускается обновление "{0}".</target>
-        <note />
+        <target state="needs-review-translation">Пропускается обновление "{0}".</target>
+        <note>Status in aspire agent init after it skips an update due to invalid agent configuration. {0} is the localized action description, including the agent and destination (for example, Configure Aspire MCP for Claude Code at .mcp.json), not just the filename.</note>
       </trans-unit>
       <trans-unit id="ConfigurationCompletedWithErrors">
         <source>Configuration completed with errors. Please fix the reported issues and re-run the command.</source>
-        <target state="translated">Настройка завершена с ошибками. Исправьте указанные проблемы и повторно выполните команду.</target>
-        <note />
+        <target state="needs-review-translation">Настройка завершена с ошибками. Исправьте указанные проблемы и повторно выполните команду.</target>
+        <note>Warning in aspire agent init after one or more configuration steps fail; the individual errors are reported separately.</note>
       </trans-unit>
     </body>
   </file>

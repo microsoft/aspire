@@ -105,6 +105,8 @@ corepack yarn test
 
 This compiles tests and sources, lints, then runs the suite (`corepack yarn lint` lints only). Add or update tests for behavior changes, and ensure tests and lint pass before opening a PR.
 
+The unit-test VS Code build is pinned in `.vscode-test.mjs`. CI pre-downloads it with `node scripts/download-unit-test-vscode.cjs`, which retries the download because `@vscode/test-electron` does not retry its VS Code releases-service request and that service occasionally returns a non-JSON body. Running the script locally is optional; `yarn test` downloads the build on demand.
+
 To run a single unit-test file or a filtered subset, compile the tests first and pass Mocha selectors through `unit-test`:
 
 ```bash

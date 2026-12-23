@@ -4,68 +4,68 @@
     <body>
       <trans-unit id="Description">
         <source>List running AppHosts</source>
-        <target state="translated">Wyświetl listę uruchomionych hostów AppHost</target>
-        <note />
+        <target state="needs-review-translation">Wyświetl listę uruchomionych hostów AppHost</target>
+        <note>Command summary in Aspire CLI help for aspire ps; it lists running Aspire AppHosts, not every operating system process.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with --output snapshot.</source>
-        <target state="translated">Kontynuuj działanie i emituj aktualizacje, gdy zmieniają się uruchomione elementy AppHost. Dane wyjściowe w formacie JSON zawierają domyślnie rekordy zmienionych elementów AppHost rozdzielone znakami nowego wiersza albo pełne migawki po użyciu opcji --output snapshot.</target>
-        <note />
+        <target state="needs-review-translation">Kontynuuj działanie i emituj aktualizacje, gdy zmieniają się uruchomione elementy AppHost. Dane wyjściowe w formacie JSON zawierają domyślnie rekordy zmienionych elementów AppHost rozdzielone znakami nowego wiersza albo pełne migawki po użyciu opcji --output snapshot.</target>
+        <note>Help for aspire ps --follow. It describes streaming incremental records versus complete snapshots. Keep JSON as the format acronym and --output snapshot unchanged as CLI syntax.</note>
       </trans-unit>
       <trans-unit id="FollowRequiresJson">
         <source>The --follow option only supports JSON output. Use --format json.</source>
-        <target state="translated">Opcja --follow obsługuje tylko dane wyjściowe w formacie JSON. Użyj pliku JSON --format.</target>
-        <note />
+        <target state="needs-review-translation">Opcja --follow obsługuje tylko dane wyjściowe w formacie JSON. Użyj pliku JSON --format.</target>
+        <note>Validation error when aspire ps --follow is requested with non-JSON output. Keep --follow and --format json unchanged as CLI syntax.</note>
       </trans-unit>
       <trans-unit id="HeaderCliPid">
         <source>CLI PID</source>
-        <target state="translated">Identyfikator PID interfejsu wiersza polecenia</target>
-        <note />
+        <target state="needs-review-translation">Identyfikator PID interfejsu wiersza polecenia</target>
+        <note>Column heading for the process ID of the Aspire CLI that launched the AppHost, distinct from the AppHost's own process ID.</note>
       </trans-unit>
       <trans-unit id="HeaderDashboard">
         <source>Dashboard</source>
-        <target state="translated">Pulpit nawigacyjny</target>
-        <note />
+        <target state="needs-review-translation">Pulpit nawigacyjny</target>
+        <note>Column heading for the Aspire Dashboard URL of each running AppHost, not the name of a dashboard command.</note>
       </trans-unit>
       <trans-unit id="HeaderPath">
         <source>Path</source>
-        <target state="translated">Ścieżka</target>
-        <note />
+        <target state="needs-review-translation">Ścieżka</target>
+        <note>Column heading for the path to the AppHost project or entry file in the running AppHosts table.</note>
       </trans-unit>
       <trans-unit id="HeaderPid">
         <source>PID</source>
-        <target state="translated">Identyfikator PID</target>
-        <note />
+        <target state="needs-review-translation">Identyfikator PID</target>
+        <note>Column heading for the AppHost process ID in the running AppHosts table, distinct from the PID of the Aspire CLI that started it.</note>
       </trans-unit>
       <trans-unit id="HeaderSdk">
         <source>SDK</source>
-        <target state="translated">SDK</target>
-        <note />
+        <target state="needs-review-translation">SDK</target>
+        <note>Column heading for the Aspire SDK version used by each running AppHost; not the .NET runtime version.</note>
       </trans-unit>
       <trans-unit id="InvalidOutputMode">
         <source>The --output option must be default or snapshot.</source>
-        <target state="translated">Opcja --output musi mieć wartość „default” lub „snapshot”.</target>
-        <note />
+        <target state="needs-review-translation">Opcja --output musi mieć wartość „default” lub „snapshot”.</target>
+        <note>Parse error for an unrecognized aspire ps output mode. Keep --output and its accepted values default and snapshot unchanged.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Format danych wyjściowych (tabela lub JSON)</target>
-        <note />
+        <target state="needs-review-translation">Format danych wyjściowych (tabela lub JSON)</target>
+        <note>Help for aspire ps --format. Keep Table and Json unchanged as accepted output format values.</note>
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
         <source>Output mode: default preserves the standard AppHost output; snapshot emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires --follow --format json.</source>
-        <target state="translated">Tryb danych wyjściowych: domyślny zachowuje standardowe dane wyjściowe AppHost, a tryb snapshot emituje pełne migawki AppHost zawierające informacje o kondycji zasobów, sygnałach aktywności i błędach. Tryb snapshot wymaga opcji --follow --format json.</target>
-        <note />
+        <target state="needs-review-translation">Tryb danych wyjściowych: domyślny zachowuje standardowe dane wyjściowe AppHost, a tryb snapshot emituje pełne migawki AppHost zawierające informacje o kondycji zasobów, sygnałach aktywności i błędach. Tryb snapshot wymaga opcji --follow --format json.</target>
+        <note>Help for aspire ps --output. Keep the accepted mode names default and snapshot and the literal option combination --follow --format json unchanged.</note>
       </trans-unit>
       <trans-unit id="SnapshotRequiresFollowJson">
         <source>The --output snapshot option requires --follow --format json.</source>
-        <target state="translated">Opcja --output snapshot wymaga opcji --follow --format json.</target>
-        <note />
+        <target state="needs-review-translation">Opcja --output snapshot wymaga opcji --follow --format json.</target>
+        <note>Validation error when Aspire's process listing requests snapshot mode without both required options. Keep --output snapshot and --follow --format json unchanged as CLI syntax.</note>
       </trans-unit>
       <trans-unit id="UnknownPath">
         <source>Unknown</source>
-        <target state="translated">Nieznane</target>
-        <note />
+        <target state="needs-review-translation">Nieznane</target>
+        <note>Fallback AppHost path displayed by aspire ps when a running process did not report its AppHost path; describes the missing value, not a status of the process.</note>
       </trans-unit>
     </body>
   </file>

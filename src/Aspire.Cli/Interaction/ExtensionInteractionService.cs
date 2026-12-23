@@ -116,21 +116,22 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
-        var result = QueueStatusUpdate(StringUtils.RemoveMarkup(initialStatusText));
+        var result = QueueStatusUpdate(initialStatusText);
         Debug.Assert(result);
 
         try
         {
             return await _consoleInteractionService.ShowDynamicStatusAsync(
                 initialStatusText,
-                updateStatus => action(statusText =>
+                (updateStatus, _) => action((statusText, allowMarkup) =>
                 {
-                    var result = QueueStatusUpdate(StringUtils.RemoveMarkup(statusText));
+                    var plainText = allowMarkup ? StringUtils.RemoveMarkup(statusText) : statusText;
+                    var result = QueueStatusUpdate(plainText);
                     Debug.Assert(result);
-                    updateStatus(statusText);
-                }),
+                    updateStatus(plainText);
+                }, false),
                 emoji,
                 showElapsedTime).ConfigureAwait(false);
         }
