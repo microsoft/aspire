@@ -306,7 +306,7 @@ suite('VS Code localization catalogs', () => {
         <source xml:lang="en">Open</source>
       </trans-unit>`;
 
-        for (const locale of [localeCatalog(empty + absent), localeCatalog(absent + empty)]) {
+        for (const locale of [localeCatalog(empty + absent), localeCatalog(absent + empty), localeCatalog(empty + empty)]) {
             const updated = await syncLocaleXlf(reference, locale, 'fr');
             assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<\/trans-unit>/);
             assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);

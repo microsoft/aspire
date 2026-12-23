@@ -74,12 +74,13 @@ function mergeDuplicateUnit(existing, duplicate, location) {
         throw new Error(`${location} has duplicate translation unit "${id}" with different translations.`);
     }
 
-    if (existingTranslation === undefined && duplicateTranslation === undefined) {
-        // @vscode/l10n-dev rejects an empty <target/>, so prefer a copy without one.
-        return !text(existing.target?.[0]) && existing.target !== undefined ? duplicate : existing;
+    const kept = existingTranslation === undefined && duplicateTranslation !== undefined ? duplicate : existing;
+    if (kept.target !== undefined && !text(kept.target[0])) {
+        // @vscode/l10n-dev rejects an empty <target/>; an absent target falls back to English.
+        delete kept.target;
     }
 
-    return existingTranslation === undefined ? duplicate : existing;
+    return kept;
 }
 
 // Returns true when the locale units changed.
