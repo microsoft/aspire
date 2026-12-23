@@ -2135,7 +2135,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
             return new UpdatePackagesResult { UpdatesApplied = false };
         }
 
-        if (hasProjectUpdates || context.AdditionalUpdateSteps.Count > 0)
+        if (hasProjectUpdates || context.AdditionalUpdateSteps.Count > 0 || persistedChannelSelectionChanged)
         {
             // Display pending updates
             _interactionService.DisplayEmptyLine();
