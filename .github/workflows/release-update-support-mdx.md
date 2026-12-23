@@ -314,12 +314,17 @@ requests whose title starts with `[support] ` and which modify
     match what you would produce in Step 5), this run is a duplicate. **No-op**: write
     "Open PR `<url>` already reflects Aspire `<version>`" to the run summary
     and stop without emitting a safe output.
-  - If the open PR's `support.mdx` already matches what you would produce in
-    Step 5 for this same release and only the CLI badge constants differ
-    (for example, an earlier run for this tag opened a support-only draft
-    with the badge pending), **fail closed** with a diagnostic: "Open PR
-    `<url>` for Aspire `<version>` is still awaiting merge; merge it, then
-    rerun this workflow for `<tag>` to update the CLI badge."
+  - Recommend merging and rerunning **only** when all of these are true: the
+    open PR changes just `support.mdx` (not `aspire-versions.mjs`), its body's
+    release link names this run's tag, its `support.mdx` matches what you
+    would produce in Step 5, and Step 3 of this run confirmed the badge
+    update. Then **fail closed** with a diagnostic: "Open PR `<url>` for
+    Aspire `<version>` is still awaiting merge; merge it, then rerun this
+    workflow for `<tag>` to update the CLI badge."
+  - If the open PR also changes `aspire-versions.mjs`, **fail closed** with a
+    diagnostic naming it, and tell maintainers to run that PR's pre-merge
+    checklist (Step 7) before merging or closing it rather than merging it
+    as-is.
   - Otherwise the existing PR represents a different (likely earlier) release
     that has not been merged yet. **Fail closed**: write a diagnostic naming
     the open PR and the new release, and stop. A maintainer should reconcile
