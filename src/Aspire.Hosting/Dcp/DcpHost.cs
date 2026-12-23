@@ -14,6 +14,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Resources;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -362,11 +363,12 @@ internal sealed class DcpHost
         // Currently this contains the Unix socket for logging and the kubeconfig
         dcpProcessSpec.EnvironmentVariables.Add("DCP_SESSION_FOLDER", locations.DcpSessionDir);
 
+        var removeMsBuildPaths = ShouldRemoveInheritedMsBuildPaths(_configuration);
         foreach (DictionaryEntry de in Environment.GetEnvironmentVariables())
         {
             var key = de.Key?.ToString();
             var val = de.Value?.ToString();
-            if (key is not null && val is not null && !DcpEnvironmentVariables.IsExcluded(key))
+            if (key is not null && val is not null && !DcpEnvironmentVariables.IsExcluded(key, removeMsBuildPaths))
             {
                 dcpProcessSpec.EnvironmentVariables[key] = val;
             }
@@ -398,6 +400,16 @@ internal sealed class DcpHost
         }
 
         return dcpProcessSpec;
+    }
+
+    private static bool ShouldRemoveInheritedMsBuildPaths(IConfiguration configuration)
+    {
+        DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
+            configuration[KnownConfigNames.DebugSessionInfo],
+            out var ideCapabilities);
+        return MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
+            hasIdeSession: !string.IsNullOrEmpty(configuration[KnownConfigNames.DebugSessionPort]),
+            ideCapabilities);
     }
 
     private void ConfigureBundledConPty(IDictionary<string, string> environmentVariables)

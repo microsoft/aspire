@@ -439,6 +439,29 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_OnlySerializesConfiguredLifecycleHandler()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env");
+
+        builder.AddContainer("myapp", "nginx:alpine")
+            .PublishAsKubernetesService(resource =>
+            {
+                resource.Workload!.PodTemplate.Spec.Containers[0].Lifecycle = new LifecycleV1
+                {
+                    PreStop = new LifecycleHandlerV1 { Sleep = new SleepActionV1 { Seconds = 5 } },
+                    PostStart = new LifecycleHandlerV1 { Exec = new ExecActionV1 { Command = { "sh", "-c", "echo started" } } }
+                };
+            });
+
+        using var app = builder.Build();
+        app.Run();
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "templates/myapp/deployment.yaml")), "yaml");
+    }
+
+    [Fact]
     public async Task PublishAsync_GeneratesValidHelmChart()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

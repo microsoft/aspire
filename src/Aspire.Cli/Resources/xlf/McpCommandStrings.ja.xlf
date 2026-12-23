@@ -4,103 +4,103 @@
     <body>
       <trans-unit id="CallCommand_Description">
         <source>Call an MCP tool on a running resource</source>
-        <target state="translated">実行中のリソースで MCP ツールを呼び出します</target>
-        <note />
+        <target state="needs-review-translation">実行中のリソースで MCP ツールを呼び出します</target>
+        <note>Help summary for aspire mcp call, which invokes a tool provided by an already running resource. Keep MCP as the protocol acronym.</note>
       </trans-unit>
       <trans-unit id="CallCommand_InputOptionDescription">
         <source>JSON input to pass to the tool</source>
-        <target state="translated">ツールに渡す JSON 入力</target>
-        <note />
+        <target state="needs-review-translation">ツールに渡す JSON 入力</target>
+        <note>Help for the aspire mcp call --input option. The value is the tool's serialized arguments; keep JSON as the format acronym.</note>
       </trans-unit>
       <trans-unit id="CallCommand_ResourceArgumentDescription">
         <source>The name of the resource that exposes the MCP tool</source>
-        <target state="translated">MCP ツールを公開するリソースの名前</target>
-        <note />
+        <target state="needs-review-translation">MCP ツールを公開するリソースの名前</target>
+        <note>Help for the resource argument of aspire mcp call. The resource is the running Aspire service that provides the tool, not the tool itself. Keep MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="CallCommand_ToolArgumentDescription">
         <source>The name of the MCP tool to call</source>
-        <target state="translated">呼び出す MCP ツールの名前</target>
-        <note />
+        <target state="needs-review-translation">呼び出す MCP ツールの名前</target>
+        <note>Help for the tool argument of aspire mcp call. The name identifies a tool on the selected resource; keep MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedCommandWarning">
         <source>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</source>
-        <target state="translated">警告: 'aspire mcp' コマンドは非推奨扱いになっており、将来のリリースで削除される予定です。代わりに 'aspire agent' を使用してください。</target>
-        <note />
+        <target state="needs-review-translation">警告: 'aspire mcp' コマンドは非推奨扱いになっており、将来のリリースで削除される予定です。代わりに 'aspire agent' を使用してください。</target>
+        <note>Warning printed when someone invokes aspire mcp init or aspire mcp start. Keep the literal commands 'aspire mcp' and 'aspire agent' unchanged. The warning icon and terminal color are added by code, not part of this text.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Interact with MCP (Model Context Protocol) tools exposed by Aspire resources</source>
-        <target state="translated">Aspire リソースによって公開される MCP (モデル コンテキスト プロトコル) ツールを操作します</target>
-        <note />
+        <target state="needs-review-translation">Aspire リソースによって公開される MCP (モデル コンテキスト プロトコル) ツールを操作します</target>
+        <note>Help summary for the aspire mcp command group. MCP is the Model Context Protocol; keep the acronym MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AdditionalOptionsSelectPrompt">
         <source>Which additional options do you want to enable?</source>
-        <target state="translated">どの追加オプションを有効にしますか?</target>
-        <note />
+        <target state="needs-review-translation">どの追加オプションを有効にしますか?</target>
+        <note>Heading of the former agent init multi-selection prompt for optional setup tasks beyond choosing agent environments.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AgentConfigurationSelectPrompt">
         <source>Which agent environments do you want to configure?</source>
-        <target state="translated">どのエージェント環境を構成しますか?</target>
-        <note />
+        <target state="needs-review-translation">どのエージェント環境を構成しますか?</target>
+        <note>Heading of the former agent init multi-selection prompt for detected coding-agent environments that can be configured, such as OpenCode.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurationComplete">
         <source>Agent environment configuration complete.</source>
-        <target state="translated">エージェント環境の構成が完了しました。</target>
-        <note />
+        <target state="needs-review-translation">エージェント環境の構成が完了しました。</target>
+        <note>Success message at the end of aspire agent init when configuring the selected agent environments finished without errors.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurePlaywrightPrompt">
         <source>Install Playwright CLI for browser automation?</source>
-        <target state="translated">ブラウザー自動化用の Playwright CLI をインストールしますか?</target>
-        <note />
+        <target state="needs-review-translation">ブラウザー自動化用の Playwright CLI をインストールしますか?</target>
+        <note>Former agent initialization prompt for whether to install browser automation tooling. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_CreateAgentInstructionsPrompt">
         <source>Create agent environment specific instruction files?</source>
-        <target state="translated">エージェント環境固有の指示ファイルを作成しますか?</target>
-        <note />
+        <target state="needs-review-translation">エージェント環境固有の指示ファイルを作成しますか?</target>
+        <note>Former agent initialization prompt for whether to create instruction files tailored to the selected coding agent. Instructions are for the agent to read, not CLI usage instructions for the user.</note>
       </trans-unit>
       <trans-unit id="InitCommand_Description">
         <source>Initialize MCP server configuration for detected agent environments (deprecated, use 'agent init')</source>
-        <target state="translated">検出されたエージェント環境の MCP サーバー構成を初期化します (非推奨です。'agent init' を使用してください)</target>
-        <note />
+        <target state="needs-review-translation">検出されたエージェント環境の MCP サーバー構成を初期化します (非推奨です。'agent init' を使用してください)</target>
+        <note>Help summary for the deprecated aspire mcp init command. Keep MCP and the replacement subcommand 'agent init' unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_DetectingAgentEnvironments">
         <source>Detecting agent environments...</source>
-        <target state="translated">エージェント環境を検出しています...</target>
-        <note />
+        <target state="needs-review-translation">エージェント環境を検出しています...</target>
+        <note>Progress label while aspire agent init scans the selected workspace for coding-agent environments.</note>
       </trans-unit>
       <trans-unit id="InitCommand_NoAgentEnvironmentsDetected">
         <source>No agent environments were detected.</source>
-        <target state="translated">エージェント環境は検出されませんでした。</target>
-        <note />
+        <target state="needs-review-translation">エージェント環境は検出されませんでした。</target>
+        <note>Informational message from the former agent initialization flow when discovery found no coding-agent environments with setup actions to apply.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootNotFound">
         <source>Directory not found: {0}</source>
-        <target state="translated">ディレクトリが見つかりません: {0}</target>
-        <note />
+        <target state="needs-review-translation">ディレクトリが見つかりません: {0}</target>
+        <note>Validation text under the workspace root prompt when the directory does not exist. {0} is the path entered by the user (for example, C:\Projects\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootPrompt">
         <source>Enter the path to the root of your workspace:</source>
-        <target state="translated">ワークスペースのルートへのパスを入力してください:</target>
-        <note />
+        <target state="needs-review-translation">ワークスペースのルートへのパスを入力してください:</target>
+        <note>Interactive text prompt in aspire agent init for the top-level workspace directory where agent configuration will be applied; expects a directory path.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootRequired">
         <source>Workspace root path is required.</source>
-        <target state="translated">ワークスペース ルート パスが必要です。</target>
-        <note />
+        <target state="needs-review-translation">ワークスペース ルート パスが必要です。</target>
+        <note>Validation text under the workspace root prompt in aspire agent init when no directory path is entered.</note>
       </trans-unit>
       <trans-unit id="StartCommand_Description">
         <source>Start the MCP (Model Context Protocol) server (deprecated, use 'agent mcp')</source>
-        <target state="translated">MCP (モデル コンテキスト プロトコル) サーバーを起動します (非推奨です。'agent mcp' を使用してください)</target>
-        <note />
+        <target state="needs-review-translation">MCP (モデル コンテキスト プロトコル) サーバーを起動します (非推奨です。'agent mcp' を使用してください)</target>
+        <note>Help summary for the deprecated aspire mcp start command. Keep MCP and the replacement subcommand 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="ToolsCommand_Description">
         <source>List MCP tools exposed by running resources</source>
-        <target state="translated">実行中のリソースによって公開される MCP ツールを一覧表示します</target>
-        <note />
+        <target state="needs-review-translation">実行中のリソースによって公開される MCP ツールを一覧表示します</target>
+        <note>Help summary for aspire mcp tools, which discovers tools exposed by currently running resources. Keep MCP as the protocol acronym.</note>
       </trans-unit>
       <trans-unit id="ToolsCommand_FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">出力形式 (テーブルまたは JSON)</target>
-        <note />
+        <target state="needs-review-translation">出力形式 (テーブルまたは JSON)</target>
+        <note>Help for aspire mcp tools --format. Keep Table and Json unchanged as the accepted output format values.</note>
       </trans-unit>
     </body>
   </file>

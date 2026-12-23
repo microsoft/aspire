@@ -4,58 +4,58 @@
     <body>
       <trans-unit id="AddedFeedFormat">
         <source>Add: {0}</source>
-        <target state="translated">Přidat: {0}</target>
-        <note />
+        <target state="needs-review-translation">Přidat: {0}</target>
+        <note>Action label in the aspire update NuGet configuration preview for a source to be added. {0} is the feed URL or local source path (for example, https://api.nuget.org/v3/index.json); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="AnalyzeAppHost">
         <source>Analyze AppHost</source>
-        <target state="translated">Analyzovat AppHost</target>
-        <note />
+        <target state="needs-review-translation">Analyzovat AppHost</target>
+        <note>Progress step label in aspire update before inspecting the AppHost. Uses an action verb, not a result or completed state.</note>
       </trans-unit>
       <trans-unit id="AnalyzeAppHostSdk">
         <source>Analyze AppHost SDK</source>
-        <target state="translated">Analyzovat sadu SDK AppHost</target>
-        <note />
+        <target state="needs-review-translation">Analyzovat sadu SDK AppHost</target>
+        <note>Progress step label in aspire update when examining the AppHost SDK declaration to plan a version change.</note>
       </trans-unit>
       <trans-unit id="AnalyzeProjectFormat">
         <source>Analyze project: {0}</source>
-        <target state="translated">Analyzovat projekt: {0}</target>
-        <note />
+        <target state="needs-review-translation">Analyzovat projekt: {0}</target>
+        <note>Progress step label in aspire update when examining a project or AppHost file for dependency changes. {0} is its path or filename (for example, AppHost.csproj).</note>
       </trans-unit>
       <trans-unit id="AnalyzingProjectStatus">
         <source>Analyzing project...</source>
-        <target state="translated">Analyzuje se projekt…</target>
-        <note />
+        <target state="needs-review-translation">Analyzuje se projekt…</target>
+        <note>Progress message in aspire update while inspecting the AppHost and its dependencies to build an update plan.</note>
       </trans-unit>
       <trans-unit id="AppHostSdkNotFoundFormat">
         <source>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</source>
-        <target state="new">No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</target>
-        <note>{0} is the selected package channel name. Do not translate the package ID "Aspire.AppHost.Sdk".</note>
+        <target state="needs-review-translation">Nenašla se žádná vyhovující verze Aspire.AppHost.Sdk v kanálu „{0}“. Zkontrolujte vybraný kanál, zdroje NuGet a mapování zdrojů balíčků pro tento AppHost.</target>
+        <note>Error in aspire update when no eligible AppHost SDK version is found. {0} is the selected package channel name (for example, stable). Do not translate the package ID Aspire.AppHost.Sdk or the channel name.</note>
       </trans-unit>
       <trans-unit id="AppHostSdkSearchIncompleteFormat">
         <source>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</source>
-        <target state="new">The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</target>
-        <note>{0} is the selected package channel name. Do not translate "Aspire.AppHost.Sdk" or "aspire update".</note>
+        <target state="needs-review-translation">Vyhledávání balíčku Aspire.AppHost.Sdk v kanálu „{0}“ se nedokončilo. Zkontrolujte zdroje NuGet a přihlašovací údaje pro AppHost a pak znovu spusťte příkaz aspire update.</target>
+        <note>Error in aspire update when one or more NuGet sources did not return a complete SDK search result. {0} is the selected package channel name (for example, daily). Do not translate Aspire.AppHost.Sdk, aspire update, or the channel name.</note>
       </trans-unit>
       <trans-unit id="ApplyChangesToNuGetConfig">
         <source>Apply these changes to NuGet.config?</source>
-        <target state="translated">Chcete tyto změny použít v souboru NuGet.config?</target>
-        <note />
+        <target state="needs-review-translation">Chcete tyto změny použít v souboru NuGet.config?</target>
+        <note>Yes/no prompt in aspire update after listing proposed feed and mapping changes. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="ApplyingUpdates">
         <source>Applying updates...</source>
-        <target state="translated">Používají se aktualizace…</target>
-        <note />
+        <target state="needs-review-translation">Používají se aktualizace…</target>
+        <note>Progress message in aspire update while executing the selected edits. Describes updates in progress, not successful completion.</note>
       </trans-unit>
       <trans-unit id="CentralPackageManagementNotSupported">
         <source>Central package management is currently not supported by 'aspire update'.</source>
-        <target state="translated">Centrální správa balíčků není v současné době přes aspire update podporována.</target>
-        <note />
+        <target state="needs-review-translation">Centrální správa balíčků není v současné době přes aspire update podporována.</target>
+        <note>Update diagnostic for a project that manages package versions centrally. Keep the command aspire update unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelFeedAlreadyConfiguredFormat">
         <source>Cannot modify '{0}' because channel source '{1}' is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead.</source>
-        <target state="translated">Nelze změnit '{0}', protože zdrojová '{1}' kanálu je zakázána nebo jsou mapování zdroje nebo jeho balíčků zděděna či vlastněna uživatelem. Místo toho aktualizujte konfiguraci NuGet ručně.</target>
-        <note />
+        <target state="needs-review-translation">Nelze změnit '{0}', protože zdrojová '{1}' kanálu je zakázána nebo jsou mapování zdroje nebo jeho balíčků zděděna či vlastněna uživatelem. Místo toho aktualizujte konfiguraci NuGet ručně.</target>
+        <note>Error in aspire update when it cannot safely change ownership or state of an existing NuGet source or its mappings. {0} is the configuration path or comma-separated paths (for example, C:/repo/NuGet.config); {1} is the source key or name (for example, aspire-daily). Keep the supplied paths and source name unchanged.</note>
       </trans-unit>
       <trans-unit id="ChannelNonePlaceholder">
         <source>(none)</source>
@@ -64,365 +64,385 @@
       </trans-unit>
       <trans-unit id="ChannelOptionDescription">
         <source>Channel to update to (stable, daily)</source>
-        <target state="translated">Kanál, na který se má aktualizovat (stabilní, denní)</target>
-        <note />
+        <target state="needs-review-translation">Kanál, na který se má aktualizovat (stabilní, denní)</target>
+        <note>Help for aspire update --channel when staging is unavailable. Keep stable and daily unchanged as literal channel names accepted by the CLI.</note>
       </trans-unit>
       <trans-unit id="ChannelOptionDescriptionWithStaging">
         <source>Channel to update to (stable, staging, daily)</source>
-        <target state="translated">Kanál, na který se má aktualizovat (stabilní, příprava, denní)</target>
-        <note />
+        <target state="needs-review-translation">Kanál, na který se má aktualizovat (stabilní, příprava, denní)</target>
+        <note>Help for aspire update --channel when staging is enabled. Keep stable, staging, and daily unchanged as literal channel names accepted by the CLI.</note>
       </trans-unit>
       <trans-unit id="ChannelUpdateRequiresAmbientNuGetConfigurationFormat">
         <source>Cannot apply channel '{0}' for '{1}' because MSBuild overrides NuGet configuration: {2}. Remove these overrides to enable channel updates. Updates without a command-line or configured channel remain supported.</source>
-        <target state="translated">Nelze použít '{0}' kanálu pro '{1}', protože MSBuild přepisuje konfiguraci NuGet: {2}. Pokud chcete povolit aktualizace kanálu, odeberte tato přepsání. Aktualizace bez příkazového řádku nebo nakonfigurovaného kanálu zůstávají podporovány.</target>
-        <note />
+        <target state="needs-review-translation">Nelze použít '{0}' kanálu pro '{1}', protože MSBuild přepisuje konfiguraci NuGet: {2}. Pokud chcete povolit aktualizace kanálu, odeberte tato přepsání. Aktualizace bez příkazového řádku nebo nakonfigurovaného kanálu zůstávají podporovány.</target>
+        <note>Error in aspire update when an AppHost specifies explicit MSBuild restore settings that prevent applying a channel. {0} is the target channel (for example, daily); {1} is the AppHost file path (for example, C:/repo/AppHost.csproj); {2} is a comma-separated list of the overridden MSBuild property names (for example, RestoreConfigFile, RestoreSources). Keep the channel and property names unchanged.</note>
       </trans-unit>
       <trans-unit id="CheckingForUpdates">
         <source>Checking for updates...</source>
-        <target state="translated">Kontrolují se aktualizace…</target>
-        <note />
+        <target state="needs-review-translation">Kontrolují se aktualizace…</target>
+        <note>Progress message in aspire update while resolving the package channels for the requested update.</note>
+      </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
       </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</target>
-        <note>{0} = archive or checksum file name; {1} = channel name; {2} = command to retry the update.</note>
+        <target state="needs-review-translation">Stahování souboru Aspire CLI '{0}' z kanálu {1} bylo přerušeno před dokončením. Nainstalované rozhraní příkazového řádku se nezměnilo. Zkontrolujte připojení k síti a zkuste to znovu '{2}'.</target>
+        <note>Error in aspire update --self when a CLI release download is interrupted. {0} is the archive or checksum filename (for example, aspire-cli-win-x64.zip); {1} is the channel name (for example, stable); {2} is the runnable retry command, aspire update --self. Keep the inserted filename, channel, and command unchanged.</note>
       </trans-unit>
       <trans-unit id="CliDownloadTimedOutFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</source>
-        <target state="new">The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</target>
-        <note>{0} = archive or checksum file name; {1} = channel name; {2} = timeout in seconds; {3} = command to retry the update.</note>
+        <target state="needs-review-translation">Po {2} sekundách vypršel časový limit stahování souboru Aspire CLI '{0}' z kanálu {1}. Nainstalované rozhraní příkazového řádku se nezměnilo. Zkontrolujte připojení k síti a zkuste to znovu '{3}'.</target>
+        <note>Error in aspire update --self when downloading a CLI release file exceeds its time limit. {0} is the archive or checksum filename (for example, aspire-cli-win-x64.zip); {1} is the channel name (for example, stable); {2} is the timeout in seconds (for example, 600 for the archive); {3} is the runnable retry command, aspire update --self. Keep the filename, channel, and command unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeAndOutputFormat">
         <source>Command '{0}' failed with exit code {1}:</source>
-        <target state="translated">Příkaz {0} selhal s ukončovacím kódem {1}:</target>
-        <note>{0} is the command line that was run. {1} is the process exit code. The command's own output follows on indented lines.</note>
+        <target state="needs-review-translation">Příkaz {0} selhal s ukončovacím kódem {1}:</target>
+        <note>Error heading in aspire update for a failed child process. {0} is the command line that was run (for example, dotnet restore); keep it unchanged. {1} is the process exit code (for example, 1). The command's own output follows on indented lines; retain the introductory punctuation.</note>
       </trans-unit>
       <trans-unit id="CommandFailedWithExitCodeFormat">
         <source>Command '{0}' failed with exit code {1}.</source>
-        <target state="translated">Příkaz {0} selhal s ukončovacím kódem {1}.</target>
-        <note>{0} is the command line that was run. {1} is the process exit code.</note>
+        <target state="needs-review-translation">Příkaz {0} selhal s ukončovacím kódem {1}.</target>
+        <note>Error in aspire update for a failed child process without output to display. {0} is the command line that was run (for example, dotnet restore); keep it unchanged. {1} is the process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkEvaluationRequiredFormat">
         <source>Cannot determine active conditional Aspire.AppHost.Sdk declarations for '{0}' without successful MSBuild evaluation; update the conditional SDK version explicitly.</source>
-        <target state="translated">Bez úspěšného vyhodnocení nástrojem MSBuild nejde určit aktivní podmíněné deklarace Aspire.AppHost.Sdk pro {0}. Aktualizujte explicitně verzi podmíněného SDK.</target>
-        <note>{0} = AppHost project path.</note>
+        <target state="needs-review-translation">Bez úspěšného vyhodnocení nástrojem MSBuild nejde určit aktivní podmíněné deklarace Aspire.AppHost.Sdk pro {0}. Aktualizujte explicitně verzi podmíněného SDK.</target>
+        <note>Error in aspire update when MSBuild evaluation fails and active conditional SDK declarations cannot be identified. {0} is the AppHost project path (for example, C:/repo/AppHost.csproj). Keep the SDK ID Aspire.AppHost.Sdk and the tool name MSBuild unchanged.</note>
       </trans-unit>
       <trans-unit id="ConditionalSdkExplicitEditRequiredFormat">
         <source>Cannot safely update conditional Aspire.AppHost.Sdk declarations for '{0}'; update the conditional SDK version explicitly.</source>
-        <target state="translated">Podmíněné deklarace Aspire.AppHost.Sdk pro {0} nejde bezpečně aktualizovat. Aktualizujte explicitně verzi podmíněného SDK.</target>
-        <note>{0} = AppHost project path.</note>
+        <target state="needs-review-translation">Podmíněné deklarace Aspire.AppHost.Sdk pro {0} nejde bezpečně aktualizovat. Aktualizujte explicitně verzi podmíněného SDK.</target>
+        <note>Error in aspire update when a conditional SDK declaration cannot safely be rewritten automatically. {0} is the AppHost project path (for example, C:/repo/AppHost.csproj). Keep the SDK ID Aspire.AppHost.Sdk unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfiguredChannelNotFoundFormat">
         <source>Cannot use channel '{0}' from Aspire configuration. {1}</source>
-        <target state="translated">Nelze použít kanál {0} z konfigurace Aspire. {1}</target>
-        <note>{0} = configured channel name. {1} = reason the channel could not be resolved.</note>
+        <target state="needs-review-translation">Nelze použít kanál {0} z konfigurace Aspire. {1}</target>
+        <note>Error in aspire update when the channel pinned in Aspire configuration cannot be resolved. {0} is the configured channel name (for example, preview); {1} is the formatted reason (for example, No channel found matching 'preview'. Valid options are: stable, daily.).</note>
       </trans-unit>
       <trans-unit id="CouldNotFindPackageVersionInDirectoryPackagesProps">
         <source>Could not find PackageVersion element for '{0}' in {1}</source>
-        <target state="translated">Nepovedlo se najít element PackageVersion pro: {0} v: {1}</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se najít element PackageVersion pro: {0} v: {1}</target>
+        <note>Error in aspire update when a central package version entry cannot be located. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the central package configuration path (for example, C:/repo/Directory.Packages.props). Keep the XML element name PackageVersion unchanged.</note>
       </trans-unit>
       <trans-unit id="CouldNotFindRootProjectElementFormat">
         <source>Could not find root &lt;Project&gt; element in {0}</source>
-        <target state="translated">V {0} se nepovedlo najít kořenový element &lt;Project&gt;</target>
-        <note />
+        <target state="needs-review-translation">V {0} se nepovedlo najít kořenový element &lt;Project&gt;</target>
+        <note>Error in aspire update when parsing a project file without the required root XML element. {0} is the project file path (for example, C:/repo/AppHost.csproj). Keep the literal XML tag &lt;Project&gt; unchanged.</note>
       </trans-unit>
       <trans-unit id="CouldNotFindSdkElementFormat">
         <source>Could not find &lt;Sdk Name='Aspire.AppHost.Sdk' /&gt; element in {0}</source>
-        <target state="translated">Nepovedlo se najít element &lt;Sdk Name='Aspire.AppHost.Sdk' /&gt; v {0}</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se najít element &lt;Sdk Name='Aspire.AppHost.Sdk' /&gt; v {0}</target>
+        <note>Error in aspire update when the AppHost project lacks the expected SDK declaration. {0} is the project file path (for example, C:/repo/AppHost.csproj). Keep the XML example &lt;Sdk Name='Aspire.AppHost.Sdk' /&gt; unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Update integrations and repository Aspire CLI references</source>
-        <target state="translated">Aktualizovat integrace a odkazy na Aspire CLI v úložišti</target>
-        <note />
+        <target state="needs-review-translation">Aktualizovat integrace a odkazy na Aspire CLI v úložišti</target>
+        <note>Help summary for aspire update. Covers integration packages and repository-pinned Aspire CLI versions, distinct from replacing the running CLI with --self.</note>
       </trans-unit>
       <trans-unit id="DotNetToolSelfUpdateMessage">
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
-        <target state="translated">Chcete-li aktualizovat rozhraní příkazového řádku Aspire, pokud je nainstalované jako nástroj .NET, spusťte:</target>
-        <note />
+        <target state="needs-review-translation">Chcete-li aktualizovat rozhraní příkazového řádku Aspire, pokud je nainstalované jako nástroj .NET, spusťte:</target>
+        <note>Instruction in aspire update when the installed CLI is a .NET tool and cannot update itself directly. A runnable .NET tool update command is printed separately after the colon.</note>
+      </trans-unit>
+      <trans-unit id="DownloadSizesFormat">
+        <source>{0} / {1}</source>
+        <target state="new">{0} / {1}</target>
+        <note>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</note>
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
+        <note>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
         <source>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</source>
-        <target state="translated">Soubor {0} se nepodařilo obnovit. Jeho záloha pro obnovení se zachovala v umístění {1}. Než to zkusíte znovu, obnovte soubor ze zálohy ručně.</target>
-        <note />
+        <target state="needs-review-translation">Soubor {0} se nepodařilo obnovit. Jeho záloha pro obnovení se zachovala v umístění {1}. Než to zkusíte znovu, obnovte soubor ze zálohy ručně.</target>
+        <note>Recovery error in aspire update when rollback of an original file fails but its backup remains. {0} is the original file path (for example, C:/repo/AppHost.csproj); {1} is the backup file path (for example, C:/repo/AppHost.csproj.aspire-backup).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupsNotReplaced">
         <source>Dry run cancelled without replacing existing backups. Recover the originals from the listed backup files or move them aside before retrying.</source>
-        <target state="translated">Zkušební spuštění se zrušilo. Stávající zálohy se nenahradily. Než to zkusíte znovu, obnovte původní soubory z uvedených záloh nebo tyto zálohy přesuňte jinam.</target>
-        <note />
+        <target state="needs-review-translation">Zkušební spuštění se zrušilo. Stávající zálohy se nenahradily. Než to zkusíte znovu, obnovte původní soubory z uvedených záloh nebo tyto zálohy přesuňte jinam.</target>
+        <note>Cancellation error in aspire update --dry-run when existing backups cannot be replaced without confirmation. No earlier recovery copies were overwritten.</note>
       </trans-unit>
       <trans-unit id="DryRunExistingBackupsFormat">
         <source>Backups from an earlier dry run already exist. Preserve them for recovery if needed before replacing them:
 {0}</source>
-        <target state="translated">Zálohy z dřívějšího zkušebního spuštění už existují. Pokud je budete potřebovat k obnovení, před nahrazením si je uschovejte:
+        <target state="needs-review-translation">Zálohy z dřívějšího zkušebního spuštění už existují. Pokud je budete potřebovat k obnovení, před nahrazením si je uschovejte:
 {0}</target>
-        <note />
+        <note>Warning in aspire update --dry-run when backup files already exist from an earlier run. {0} is a list of existing backup paths, one per line (for example, C:/repo/AppHost.csproj.aspire-backup). Preserve the line break before {0} so the paths start on their own line.</note>
       </trans-unit>
       <trans-unit id="DryRunOptionDescription">
         <source>Validate an explicit .NET AppHost channel update using temporary NuGet caches, without proposing or applying changes.</source>
-        <target state="translated">Pomocí dočasných mezipamětí NuGet ověří aktualizaci projektu .NET AppHost na výslovně zadaný kanál. Žádné změny nenavrhne ani neprovede.</target>
-        <note />
+        <target state="needs-review-translation">Pomocí dočasných mezipamětí NuGet ověří aktualizaci projektu .NET AppHost na výslovně zadaný kanál. Žádné změny nenavrhne ani neprovede.</target>
+        <note>Help for aspire update --dry-run. Describes validation of a .NET AppHost channel change with temporary NuGet caches, without leaving any update in place.</note>
       </trans-unit>
       <trans-unit id="DryRunReplaceBackupsPrompt">
         <source>Replace the existing backups with the current file contents? This discards the previous recovery copies.</source>
-        <target state="translated">Chcete stávající zálohy nahradit aktuálním obsahem souborů? Tím zahodíte předchozí kopie určené k obnovení.</target>
-        <note />
+        <target state="needs-review-translation">Chcete stávající zálohy nahradit aktuálním obsahem souborů? Tím zahodíte předchozí kopie určené k obnovení.</target>
+        <note>Yes/no recovery prompt in aspire update --dry-run when existing backup files could be overwritten. Asks for explicit permission to discard older recovery copies.</note>
       </trans-unit>
       <trans-unit id="DryRunRequiresChannel">
         <source>--dry-run requires an explicit --channel or --quality other than default, and cannot be combined with --self or --migrate.</source>
-        <target state="translated">Přepínač --dry-run vyžaduje výslovné zadání jiné než výchozí hodnoty pomocí přepínačů --channel nebo --quality a nelze ho kombinovat s přepínačem --self ani --migrate.</target>
-        <note />
+        <target state="needs-review-translation">Přepínač --dry-run vyžaduje výslovné zadání jiné než výchozí hodnoty pomocí přepínačů --channel nebo --quality a nelze ho kombinovat s přepínačem --self ani --migrate.</target>
+        <note>Option validation error when aspire update dry-run arguments do not select a usable channel or request an incompatible action. Keep --dry-run, --channel, --quality, --self, and --migrate unchanged; default refers to the default channel.</note>
       </trans-unit>
       <trans-unit id="DryRunRequiresDotNet">
         <source>--dry-run is supported only for .NET AppHosts.</source>
-        <target state="translated">Přepínač --dry-run se podporuje jen u projektů .NET AppHost.</target>
-        <note />
+        <target state="needs-review-translation">Přepínač --dry-run se podporuje jen u projektů .NET AppHost.</target>
+        <note>Error when aspire update --dry-run is requested for an AppHost not supported by this validation mode. Keep --dry-run and .NET unchanged.</note>
       </trans-unit>
       <trans-unit id="DryRunSuccessful">
         <source>Channel update validation succeeded. Original files have been restored; no update was applied.</source>
-        <target state="translated">Aktualizace kanálu se úspěšně ověřila. Původní soubory se obnovily. Aktualizace se neprovedla.</target>
-        <note />
+        <target state="needs-review-translation">Aktualizace kanálu se úspěšně ověřila. Původní soubory se obnovily. Aktualizace se neprovedla.</target>
+        <note>Success message when aspire update --dry-run validates the candidate update and restores the original project files.</note>
       </trans-unit>
       <trans-unit id="DryRunValidating">
         <source>Validating the channel update...</source>
-        <target state="translated">Ověřuje se aktualizace kanálu...</target>
-        <note />
+        <target state="needs-review-translation">Ověřuje se aktualizace kanálu...</target>
+        <note>Progress message in aspire update --dry-run while applying and checking temporary candidate edits that are to be rolled back.</note>
       </trans-unit>
       <trans-unit id="ExecutingUpdateStepFormat">
         <source>Executing: {0}</source>
-        <target state="translated">Spouští se: {0}</target>
-        <note />
+        <target state="needs-review-translation">Spouští se: {0}</target>
+        <note>Progress detail in aspire update for the step currently being applied. {0} is the already-formatted step description (for example, Update package Aspire.Hosting.Redis from 13.5.0 to 13.6.0).</note>
       </trans-unit>
       <trans-unit id="ExtractedNewCli">
         <source>Extracted new CLI</source>
-        <target state="translated">Extrahováno nové rozhraní příkazového řádku</target>
-        <note />
+        <target state="needs-review-translation">Extrahováno nové rozhraní příkazového řádku</target>
+        <note>Stage completion message in the native CLI update after unpacking the archive. It does not mean installation has completed.</note>
       </trans-unit>
       <trans-unit id="ExtractingNewCli">
         <source>Extracting new CLI...</source>
-        <target state="translated">Extrahuje se nové rozhraní příkazového řádku...</target>
-        <note />
+        <target state="needs-review-translation">Extrahuje se nové rozhraní příkazového řádku...</target>
+        <note>Progress message while aspire update unpacks the new native CLI archive before replacing the installed executable.</note>
       </trans-unit>
       <trans-unit id="FailedDiscoverNuGetConfig">
         <source>Failed to discover NuGet.config files.</source>
-        <target state="translated">Nepodařilo se zjistit soubory NuGet.config.</target>
-        <note />
+        <target state="needs-review-translation">Nepodařilo se zjistit soubory NuGet.config.</target>
+        <note>Error in aspire update when it cannot discover the NuGet configuration files needed to choose where to write the channel policy. Keep NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="FailedFetchItemsAndPropertiesFormat">
         <source>Failed to fetch items and properties for project: {0}</source>
-        <target state="translated">Nepovedlo se načíst položky a vlastnosti pro projekt: {0}</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se načíst položky a vlastnosti pro projekt: {0}</target>
+        <note>Error in aspire update when the CLI cannot read MSBuild-evaluated items and properties from a project. {0} is the project file path (for example, C:/repo/AppHost.csproj).</note>
       </trans-unit>
       <trans-unit id="FailedReadToolManifestFormat">
         <source>Failed to read tool manifest '{0}': {1}</source>
-        <target state="translated">Nepodařilo se načíst manifest nástroje {0}: {1}</target>
-        <note />
+        <target state="needs-review-translation">Nepodařilo se načíst manifest nástroje {0}: {1}</target>
+        <note>Error in aspire update when loading a repository .NET or npm tool manifest fails. {0} is the manifest path (for example, C:/repo/package.json); {1} is the underlying error (for example, Invalid JSON.).</note>
       </trans-unit>
       <trans-unit id="FailedResolveNpmToolFormat">
         <source>Could not resolve @microsoft/aspire-cli@{0} from npm. Check that npm is available and this version is published. Repository tool manifests were not changed.</source>
-        <target state="translated">Balíček @microsoft/aspire-cli@{0} se v npm nepodařilo najít. Zkontrolujte, že je npm dostupné a tato verze je publikovaná. Manifesty nástrojů úložiště se nezměnily.</target>
-        <note />
+        <target state="needs-review-translation">Balíček @microsoft/aspire-cli@{0} se v npm nepodařilo najít. Zkontrolujte, že je npm dostupné a tato verze je publikovaná. Manifesty nástrojů úložiště se nezměnily.</target>
+        <note>Error in aspire update when the npm registry cannot resolve the requested Aspire CLI tool version. {0} is the version or dist-tag sent to npm (for example, 13.6.0 or latest). Keep npm and the package syntax @microsoft/aspire-cli@{0} intact, including both @ characters.</note>
       </trans-unit>
       <trans-unit id="FailedToRegenerateSdkAfterUpdateFormat">
         <source>Update failed regenerating the SDK code for project {0}. Configuration changes were not persisted.</source>
-        <target state="translated">Aktualizace selhala při opětovném generování kódu sady SDK pro projekt {0}. Změny konfigurace se neuložily.</target>
-        <note>{0} = AppHost file path.</note>
+        <target state="needs-review-translation">Aktualizace selhala při opětovném generování kódu sady SDK pro projekt {0}. Změny konfigurace se neuložily.</target>
+        <note>Error in aspire update when SDK code generation for a non-.NET AppHost fails. {0} is the AppHost file path (for example, C:/repo/apphost.mts). The configuration edits are not kept.</note>
       </trans-unit>
       <trans-unit id="FailedToRestoreAfterUpdateFormat">
         <source>Validation restore for {0} channel update failed for project {1}. The update was not applied. Review the restore output for details.</source>
-        <target state="translated">Obnovení ověření pro aktualizaci kanálu {0} se pro projekt {1} nezdařilo. Aktualizace nebyla použita. Podrobnosti najdete ve výstupu obnovení.</target>
-        <note>{0} = Channel name. {1} = AppHost file path.</note>
+        <target state="needs-review-translation">Obnovení ověření pro aktualizaci kanálu {0} se pro projekt {1} nezdařilo. Aktualizace nebyla použita. Podrobnosti najdete ve výstupu obnovení.</target>
+        <note>Error in aspire update after the .NET restore that validates a channel change fails. {0} is the channel name (for example, daily); {1} is the AppHost file path (for example, C:/repo/AppHost.csproj). The candidate edits are not kept.</note>
       </trans-unit>
       <trans-unit id="FailedUpdatePackageReferenceFormat">
         <source>Failed to update package reference for {0} in project {1}.</source>
-        <target state="translated">Nepodařilo se aktualizovat odkaz na balíček pro {0} v projektu {1}.</target>
-        <note />
+        <target state="needs-review-translation">Nepodařilo se aktualizovat odkaz na balíček pro {0} v projektu {1}.</target>
+        <note>Error in aspire update when writing a package version change to a project fails. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the project file path (for example, C:/repo/AppHost.csproj).</note>
       </trans-unit>
       <trans-unit id="FallbackParsingWarning">
         <source>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</source>
-        <target state="translated">Poznámka: Plán aktualizace byl vygenerován pomocí náhradní analýzy, protože nástroj MSBuild nemohl vyhodnotit projekt AppHost. Analýza závislostí může mít sníženou přesnost.</target>
-        <note />
+        <target state="needs-review-translation">Poznámka: Plán aktualizace byl vygenerován pomocí náhradní analýzy, protože nástroj MSBuild nemohl vyhodnotit projekt AppHost. Analýza závislostí může mít sníženou přesnost.</target>
+        <note>Warning in aspire update when dependency analysis used project XML instead of successfully evaluated MSBuild data. Keep the tool name MSBuild unchanged.</note>
       </trans-unit>
       <trans-unit id="MappingAddedFormat">
         <source>   Mapping: {0} (add)</source>
-        <target state="translated">   Mapování: {0} (přidat)</target>
-        <note />
+        <target state="needs-review-translation">   Mapování: {0} (přidat)</target>
+        <note>Indented line in the aspire update NuGet configuration preview for a package-source mapping to add. {0} is a package ID pattern (for example, Aspire.*); keep it unchanged and retain the three leading spaces.</note>
       </trans-unit>
       <trans-unit id="MappingRemovedFormat">
         <source>   Mapping: {0} (remove)</source>
-        <target state="translated">   Mapování: {0} (odebrat)</target>
-        <note />
+        <target state="needs-review-translation">   Mapování: {0} (odebrat)</target>
+        <note>Indented line in the aspire update NuGet configuration preview for a package-source mapping to remove. {0} is a package ID pattern (for example, Aspire.*); keep it unchanged and retain the three leading spaces.</note>
       </trans-unit>
       <trans-unit id="MappingRetainedFormat">
         <source>   Mapping: {0}</source>
-        <target state="translated">   Mapování: {0}</target>
-        <note />
+        <target state="needs-review-translation">   Mapování: {0}</target>
+        <note>Indented line in the aspire update NuGet configuration preview for a package-source mapping that stays in place. {0} is a package ID pattern (for example, Aspire.*); keep it unchanged and retain the three leading spaces.</note>
       </trans-unit>
       <trans-unit id="MigrateOptionDescription">
         <source>Apply any pending migrations to the project after updating its packages.</source>
-        <target state="translated">Po aktualizaci balíčků použijte na projekt všechny čekající migrace.</target>
-        <note />
+        <target state="needs-review-translation">Po aktualizaci balíčků použijte na projekt všechny čekající migrace.</target>
+        <note>Help for aspire update --migrate, which applies pending project migrations after updating packages.</note>
       </trans-unit>
       <trans-unit id="MigratedToNewSdkFormat">
         <source>Migrated to new project format: &lt;Project Sdk="Aspire.AppHost.Sdk/{0}"&gt;</source>
-        <target state="translated">Migrováno do nového formátu projektu: &lt;Project Sdk="Aspire.AppHost.Sdk/{0}"&gt;</target>
-        <note />
+        <target state="needs-review-translation">Migrováno do nového formátu projektu: &lt;Project Sdk="Aspire.AppHost.Sdk/{0}"&gt;</target>
+        <note>Message in aspire update after converting a legacy AppHost project to the SDK-based format. {0} is the AppHost SDK package version (for example, 13.6.0). Keep the complete XML opening tag and SDK identifier unchanged, including / between the ID and version.</note>
       </trans-unit>
       <trans-unit id="MigrationApplyFailedWarning">
         <source>The project packages were updated, but applying migrations failed. Run 'aspire update --migrate' again to retry.</source>
-        <target state="translated">Balíčky projektu byly aktualizované, ale použití migrací se nepovedlo. Znovu spusťte aspire update --migrate a zkuste to znovu.</target>
-        <note />
+        <target state="needs-review-translation">Balíčky projektu byly aktualizované, ale použití migrací se nepovedlo. Znovu spusťte aspire update --migrate a zkuste to znovu.</target>
+        <note>Warning in aspire update when package changes succeeded but running the migrations did not. Keep the retry command aspire update --migrate unchanged.</note>
       </trans-unit>
       <trans-unit id="NixSelfUpdateMessage">
         <source>To update the Aspire CLI when installed from Nix, update the profile package or flake input:</source>
-        <target state="translated">Pokud je Aspire CLI nainstalované z Nix, aktualizujte balíček profilu nebo vstup flake:</target>
-        <note />
+        <target state="needs-review-translation">Pokud je Aspire CLI nainstalované z Nix, aktualizujte balíček profilu nebo vstup flake:</target>
+        <note>Instruction in aspire update when the installed CLI is managed by Nix. Runnable Nix commands follow on separate lines after the colon. Keep Nix unchanged; a flake input is a Nix dependency reference.</note>
       </trans-unit>
       <trans-unit id="NoAppHostFoundUpdateCliPrompt">
         <source>No Aspire AppHost project found. Would you like to update the Aspire CLI instead?</source>
-        <target state="translated">Nenašel se žádný projekt Aspire AppHost. Chcete místo toho aktualizovat rozhraní CLI Aspire?</target>
-        <note />
+        <target state="needs-review-translation">Nenašel se žádný projekt Aspire AppHost. Chcete místo toho aktualizovat rozhraní CLI Aspire?</target>
+        <note>Yes/no prompt in aspire update when no AppHost is found and the user can update the installed Aspire CLI instead.</note>
       </trans-unit>
       <trans-unit id="NoChangesDetectedInNuGetConfig">
         <source>No changes detected in NuGet.config</source>
-        <target state="translated">V souboru NuGet.config se nezjistily žádné změny.</target>
-        <note />
+        <target state="needs-review-translation">V souboru NuGet.config se nezjistily žádné změny.</target>
+        <note>Message in the aspire update configuration preview when no feed or mapping edits are needed. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="NoChannelFoundMatching">
         <source>No channel found matching '{0}'. Valid options are: {1}.</source>
-        <target state="translated">Nebyl nalezen žádný kanál odpovídající {0}. Platné možnosti: {1}.</target>
-        <note />
+        <target state="needs-review-translation">Nebyl nalezen žádný kanál odpovídající {0}. Platné možnosti: {1}.</target>
+        <note>Error in aspire update when a requested channel does not exist. {0} is the requested name (for example, preview); {1} is the comma-separated list of available channel names (for example, stable, daily). Keep the names unchanged.</note>
       </trans-unit>
       <trans-unit id="NoPackageFoundFormat">
         <source>No package found with ID '{0}' in channel '{1}'.</source>
-        <target state="translated">V kanálu {1} nebyl nalezen žádný balíček s ID {0}.</target>
-        <note />
+        <target state="needs-review-translation">V kanálu {1} nebyl nalezen žádný balíček s ID {0}.</target>
+        <note>Error in aspire update when a required package cannot be found in the selected channel. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the channel name (for example, stable). Keep both identifiers unchanged.</note>
       </trans-unit>
       <trans-unit id="NoRepositoryToolPackageFormat">
         <source>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</source>
-        <target state="new">Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</target>
-        <note>{0} is the path to the repository tool manifest, and {1} is the selected package channel name. Do not translate the package ID "Aspire.Cli".</note>
+        <target state="needs-review-translation">Nepovedlo se najít vyhovující verzi Aspire.Cli pro manifest nástrojů „{0}“ v kanálu „{1}“. Zkontrolujte, jestli je zdroj balíčků pro tento kanál dostupný a obsahuje Aspire.Cli. Manifest se nezměnil.</target>
+        <note>Error in aspire update when the available channel cannot provide a version for a repository .NET tool pin. {0} is the tool manifest path (for example, C:/repo/.config/dotnet-tools.json); {1} is the selected channel name (for example, daily). Do not translate the package ID Aspire.Cli or the channel name.</note>
       </trans-unit>
       <trans-unit id="NoWritePermissionToInstallDirectory">
         <source>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</source>
-        <target state="translated">Nelze zapisovat do instalačního adresáře {0}. Spusťte prosím aktualizaci se zvýšenými oprávněními (např. pomocí sudo v Linuxu nebo macOS).</target>
-        <note />
+        <target state="needs-review-translation">Nelze zapisovat do instalačního adresáře {0}. Spusťte prosím aktualizaci se zvýšenými oprávněními (např. pomocí sudo v Linuxu nebo macOS).</target>
+        <note>Error from aspire update when the CLI installation directory is not writable. {0} is that directory path (for example, /usr/local/bin). Keep the command sudo and platform names Linux/macOS unchanged.</note>
       </trans-unit>
       <trans-unit id="NpmSelfUpdateMessage">
         <source>To update the Aspire CLI when installed from npm, run:</source>
-        <target state="translated">Pokud je Aspire CLI nainstalované z npm, aktualizujte ho spuštěním:</target>
-        <note />
+        <target state="needs-review-translation">Pokud je Aspire CLI nainstalované z npm, aktualizujte ho spuštěním:</target>
+        <note>Instruction in aspire update when the installed CLI came from npm. A runnable npm update command is printed separately after the colon. Keep npm unchanged.</note>
       </trans-unit>
       <trans-unit id="NuGetConfigDirOptionDescription">
         <source>Directory to create or update the NuGet.config file in</source>
-        <target state="translated">Adresář, ve kterém se má vytvořit nebo aktualizovat soubor NuGet.config</target>
-        <note />
+        <target state="needs-review-translation">Adresář, ve kterém se má vytvořit nebo aktualizovat soubor NuGet.config</target>
+        <note>Help for aspire update --nuget-config-dir, which sets the destination directory for the channel's NuGet configuration. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="NuGetConfigOutsideHierarchyFormat">
         <source>NuGet configuration '{0}' must be in '{1}' or an ancestor directory so that native restore uses the updated policy.</source>
-        <target state="translated">Konfigurace NuGet {0} musí být v adresáři {1} nebo některém z jeho nadřazených adresářů, aby nativní obnovení používalo aktualizovanou zásadu.</target>
-        <note />
+        <target state="needs-review-translation">Konfigurace NuGet {0} musí být v adresáři {1} nebo některém z jeho nadřazených adresářů, aby nativní obnovení používalo aktualizovanou zásadu.</target>
+        <note>Error in aspire update when the chosen configuration location will not apply to the root project during its native NuGet restore. {0} is the selected configuration file path (for example, C:/other/NuGet.config); {1} is the root project directory (for example, C:/repo/src/AppHost).</note>
       </trans-unit>
       <trans-unit id="PackageNotFoundInChannelWarningFormat">
         <source>No package found with ID '{0}' in channel '{1}'. Skipping.</source>
-        <target state="translated">V kanálu {1} se nenašel žádný balíček s ID {0}. Přeskakuje se.</target>
-        <note />
+        <target state="needs-review-translation">V kanálu {1} se nenašel žádný balíček s ID {0}. Přeskakuje se.</target>
+        <note>Warning logged by aspire update when it skips an optional package update because the selected channel has no matching package. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the channel name (for example, daily). Keep both identifiers unchanged.</note>
       </trans-unit>
       <trans-unit id="PackageReferenceNoIdentity">
         <source>Package reference does not have Identity.</source>
-        <target state="translated">Odkaz na balíček nemá identitu.</target>
-        <note />
+        <target state="needs-review-translation">Odkaz na balíček nemá identitu.</target>
+        <note>Error in aspire update when a package reference returned by MSBuild does not have its package ID metadata. Keep the metadata name Identity unchanged.</note>
       </trans-unit>
       <trans-unit id="PackageReferenceNoVersion">
         <source>Package reference does not have Version.</source>
-        <target state="translated">Odkaz na balíček nemá verzi.</target>
-        <note />
+        <target state="needs-review-translation">Odkaz na balíček nemá verzi.</target>
+        <note>Diagnostic for update analysis when a package reference does not carry its version metadata. Keep the metadata name Version unchanged.</note>
       </trans-unit>
       <trans-unit id="PendingMigrationsHeader">
         <source>This project has pending migrations:</source>
-        <target state="translated">Tento projekt má čekající migrace:</target>
-        <note />
+        <target state="needs-review-translation">Tento projekt má čekající migrace:</target>
+        <note>Heading in aspire update above a list of project migrations that have not been applied.</note>
       </trans-unit>
       <trans-unit id="PendingMigrationsHint">
         <source>Run 'aspire update --migrate' to apply them.</source>
-        <target state="translated">Spusťte aspire update --migrate, aby se použily.</target>
-        <note />
+        <target state="needs-review-translation">Spusťte aspire update --migrate, aby se použily.</target>
+        <note>Hint shown with the pending migration list in aspire update. Keep the executable command aspire update --migrate unchanged.</note>
       </trans-unit>
       <trans-unit id="PerformUpdatesPrompt">
         <source>Perform updates?</source>
-        <target state="translated">Provést aktualizace?</target>
-        <note />
+        <target state="needs-review-translation">Provést aktualizace?</target>
+        <note>Yes/no confirmation in aspire update after previewing project or repository tool changes. Asks for permission to apply the displayed plan.</note>
       </trans-unit>
       <trans-unit id="PreparingSdkForUpdateStatus">
         <source>Preparing the target AppHost SDK...</source>
-        <target state="translated">Připravuje se cílová sada SDK AppHostu...</target>
-        <note />
+        <target state="needs-review-translation">Připravuje se cílová sada SDK AppHostu...</target>
+        <note>Progress message in aspire update while obtaining the target AppHost SDK needed to evaluate or validate the update.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="translated">Cesta k souboru projektu Aspire AppHost nebo adresář k prohledání</target>
-        <note />
+        <target state="needs-review-translation">Cesta k souboru projektu Aspire AppHost nebo adresář k prohledání</target>
+        <note>Help for aspire update --apphost (also accepted as --project). Describes the AppHost file or the directory in which to discover it.</note>
       </trans-unit>
       <trans-unit id="ProjectReferenceNoFullPath">
         <source>Project reference does not have FullPath.</source>
-        <target state="translated">Odkaz na projekt nemá FullPath.</target>
-        <note />
+        <target state="needs-review-translation">Odkaz na projekt nemá FullPath.</target>
+        <note>Error in aspire update when MSBuild project-reference data is missing the metadata that identifies the referenced file's absolute location. Keep the metadata name FullPath unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectUpToDateMessage">
         <source>Project is up to date! (no updates necessary)</source>
-        <target state="translated">Projekt je aktuální! (nejsou potřeba žádné aktualizace)</target>
-        <note />
+        <target state="needs-review-translation">Projekt je aktuální! (nejsou potřeba žádné aktualizace)</target>
+        <note>Result in aspire update after dependency analysis finds no project changes to apply. This is about the project, not the installed CLI version.</note>
       </trans-unit>
       <trans-unit id="ProjectUpdateSkippedAfterCliUpdateMessage">
         <source>Project update skipped. Update the Aspire CLI, then re-run `aspire update`.</source>
-        <target state="translated">Aktualizace projektu se přeskočila. Aktualizujte Aspire CLI a potom znovu spusťte `aspire update`.</target>
-        <note />
+        <target state="needs-review-translation">Aktualizace projektu se přeskočila. Aktualizujte Aspire CLI a potom znovu spusťte `aspire update`.</target>
+        <note>Message in aspire update when a newer CLI is required before proceeding with the project update. Keep the command aspire update and its surrounding backticks unchanged.</note>
       </trans-unit>
       <trans-unit id="QualityOptionDescription">
         <source>Quality level to update to (stable, daily)</source>
-        <target state="translated">Úroveň kvality, na kterou se má aktualizovat (stabilní, denní)</target>
-        <note />
+        <target state="needs-review-translation">Úroveň kvality, na kterou se má aktualizovat (stabilní, denní)</target>
+        <note>Help text for the hidden legacy aspire update --quality option when staging is unavailable. Keep stable and daily unchanged as literal option values.</note>
       </trans-unit>
       <trans-unit id="QualityOptionDescriptionWithStaging">
         <source>Quality level to update to (stable, staging, daily)</source>
-        <target state="translated">Úroveň kvality, na kterou se má aktualizovat (stabilní, příprava, denní)</target>
-        <note />
+        <target state="needs-review-translation">Úroveň kvality, na kterou se má aktualizovat (stabilní, příprava, denní)</target>
+        <note>Help text for the hidden legacy aspire update --quality option when staging is enabled. Keep stable, staging, and daily unchanged as literal option values.</note>
       </trans-unit>
       <trans-unit id="RegeneratedSdkCode">
         <source>Regenerated SDK code with updated packages.</source>
-        <target state="translated">Kód sady SDK se znovu vygeneroval s aktualizovanými balíčky.</target>
-        <note />
+        <target state="needs-review-translation">Kód sady SDK se znovu vygeneroval s aktualizovanými balíčky.</target>
+        <note>Confirmation in aspire update that generated SDK bindings for a non-.NET AppHost have been regenerated after project or channel changes.</note>
       </trans-unit>
       <trans-unit id="RegeneratingSdkCode">
         <source>Regenerating SDK code with updated packages...</source>
-        <target state="translated">Znovu se generuje kód sady SDK s aktualizovanými balíčky...</target>
-        <note />
+        <target state="needs-review-translation">Znovu se generuje kód sady SDK s aktualizovanými balíčky...</target>
+        <note>Progress message in aspire update while rebuilding the generated SDK bindings for a non-.NET AppHost with the updated package versions.</note>
       </trans-unit>
       <trans-unit id="RemovedFeedFormat">
         <source>Remove: {0}</source>
-        <target state="translated">Odebrat: {0}</target>
-        <note />
+        <target state="needs-review-translation">Odebrat: {0}</target>
+        <note>Action label in the aspire update NuGet configuration preview for a source to be removed. {0} is the feed URL or local source path (for example, C:/repo/packages); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="RemovedObsoleteAppHostPackage">
         <source>Removed obsolete Aspire.Hosting.AppHost package reference</source>
-        <target state="translated">Odebrán zastaralý odkaz na balíček Aspire.Hosting.AppHost</target>
-        <note />
+        <target state="needs-review-translation">Odebrán zastaralý odkaz na balíček Aspire.Hosting.AppHost</target>
+        <note>Update plan line or completion detail in aspire update for removing the old package reference during SDK migration. Keep the package ID Aspire.Hosting.AppHost unchanged.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolVersionChangeFormat">
         <source>{0}: {1} {2} to {3}</source>
-        <target state="translated">{0}: {1} z verze {2} na {3}</target>
-        <note>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version.</note>
+        <target state="needs-review-translation">{0}: {1} z verze {2} na {3}</target>
+        <note>One line per repository CLI version change in the aspire update plan. {0} is the manifest path (for example, .config/dotnet-tools.json); {1} is the package ID (for example, Aspire.Cli); {2} is the current version (for example, 13.5.0); {3} is the new version (for example, 13.6.0). Keep the supplied identifiers and Spectre.Console-formatted placeholders whole.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpToDate">
         <source>Repository Aspire CLI references are up to date.</source>
-        <target state="translated">Odkazy na Aspire CLI v úložišti jsou aktuální.</target>
-        <note />
+        <target state="needs-review-translation">Odkazy na Aspire CLI v úložišti jsou aktuální.</target>
+        <note>Message in aspire update when the repository's Aspire CLI version pins require no changes. It does not describe the installed CLI's version.</note>
       </trans-unit>
       <trans-unit id="RepositoryToolsUpdated">
         <source>Repository Aspire CLI references updated. The running CLI was not replaced.</source>
-        <target state="translated">Odkazy na Aspire CLI v úložišti byly aktualizované. Spuštěné CLI nebylo nahrazeno.</target>
-        <note />
+        <target state="needs-review-translation">Odkazy na Aspire CLI v úložišti byly aktualizované. Spuštěné CLI nebylo nahrazeno.</target>
+        <note>Success message after aspire update rewrites repository CLI version pins without changing the running executable.</note>
+      </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
@@ -436,13 +456,13 @@
       </trans-unit>
       <trans-unit id="RestoringPackagesAfterUpdate">
         <source>Restoring packages...</source>
-        <target state="translated">Obnovují se balíčky...</target>
-        <note />
+        <target state="needs-review-translation">Obnovují se balíčky...</target>
+        <note>Progress message in aspire update while running package restore to validate a .NET project/channel change.</note>
       </trans-unit>
       <trans-unit id="RetainedFeedFormat">
         <source>Keep: {0}</source>
-        <target state="translated">Ponechat: {0}</target>
-        <note />
+        <target state="needs-review-translation">Ponechat: {0}</target>
+        <note>Action label in the aspire update NuGet configuration preview for a source to retain. {0} is the feed URL or local path (for example, https://api.nuget.org/v3/index.json), or the source key for a mapping-only entry (for example, nuget.org). Keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="SdkVersionUnknownPlaceholder">
         <source>(unknown)</source>
@@ -451,93 +471,98 @@
       </trans-unit>
       <trans-unit id="SelectChannelPrompt">
         <source>Select a channel:</source>
-        <target state="translated">Vyberte kanál:</target>
-        <note />
+        <target state="needs-review-translation">Vyberte kanál:</target>
+        <note>Interactive picker in aspire update when the user needs to select the package channel that supplies target versions.</note>
       </trans-unit>
       <trans-unit id="SelfOptionDescription">
         <source>Update the Aspire CLI itself to the latest version</source>
-        <target state="translated">Aktualizujte samotné rozhraní příkazového řádku Aspire na nejnovější verzi.</target>
-        <note />
+        <target state="needs-review-translation">Aktualizujte samotné rozhraní příkazového řádku Aspire na nejnovější verzi.</target>
+        <note>Help for aspire update --self, which updates the CLI installation instead of updating an AppHost or a repository tool manifest.</note>
       </trans-unit>
       <trans-unit id="ToolManifestChangedFormat">
         <source>The tool manifest '{0}' changed during update. Run 'aspire update' again.</source>
-        <target state="translated">Manifest nástroje {0} se během aktualizace změnil. Znovu spusťte aspire update.</target>
-        <note />
+        <target state="needs-review-translation">Manifest nástroje {0} se během aktualizace změnil. Znovu spusťte aspire update.</target>
+        <note>Error in aspire update when a repository tool manifest changes between planning and writing the update. {0} is the manifest path (for example, C:/repo/.config/dotnet-tools.json). Keep the retry command aspire update unchanged.</note>
       </trans-unit>
       <trans-unit id="UnexpectedCodePath">
         <source>Unexpected code path.</source>
-        <target state="translated">Neočekávaná cesta kódu.</target>
-        <note />
+        <target state="needs-review-translation">Neočekávaná cesta kódu.</target>
+        <note>Internal update diagnostic for a branch that should not be reached. Code path means a program execution branch, not a file path.</note>
       </trans-unit>
       <trans-unit id="UnsupportedToolVersionFormat">
         <source>Skipping the Aspire CLI reference in '{0}': '{1}' is not an exact version or a simple ^/~ version range.</source>
-        <target state="translated">Odkaz na Aspire CLI v {0} se přeskakuje: {1} není přesná verze ani jednoduchý rozsah verzí ^/~.</target>
-        <note />
+        <target state="needs-review-translation">Odkaz na Aspire CLI v {0} se přeskakuje: {1} není přesná verze ani jednoduchý rozsah verzí ^/~.</target>
+        <note>Warning in aspire update when a repository CLI version specification cannot safely be rewritten. {0} is the manifest path (for example, C:/repo/package.json); {1} is the unsupported version expression (for example, workspace:*). Keep the npm range operator symbols ^ and ~ unchanged.</note>
       </trans-unit>
       <trans-unit id="UpdateCandidateFileChangedFormat">
         <source>The file '{0}' changed after the update was planned. Run 'aspire update' again.</source>
-        <target state="translated">Soubor {0} se změnil po naplánování aktualizace. Znovu spusťte aspire update.</target>
-        <note />
+        <target state="needs-review-translation">Soubor {0} se změnil po naplánování aktualizace. Znovu spusťte aspire update.</target>
+        <note>Error in aspire update when an input file changes after the candidate update was planned. {0} is the path to the changed file (for example, C:/repo/NuGet.config). Keep the retry command aspire update unchanged.</note>
       </trans-unit>
       <trans-unit id="UpdateCandidatePolicyChangedFormat">
         <source>NuGet policy for '{0}' changed while the update was being validated. Run 'aspire update' again.</source>
-        <target state="translated">Při ověřování aktualizace se změnila zásada NuGet pro {0}. Znovu spusťte aspire update.</target>
-        <note />
+        <target state="needs-review-translation">Při ověřování aktualizace se změnila zásada NuGet pro {0}. Znovu spusťte aspire update.</target>
+        <note>Error in aspire update when the effective NuGet policy changes during validation. {0} is the project or restore working directory path (for example, C:/repo/src/AppHost). Keep the retry command aspire update unchanged.</note>
       </trans-unit>
       <trans-unit id="UpdateCandidateRollbackFailed">
         <source>The update failed and some original files could not be restored.</source>
-        <target state="translated">Aktualizace selhala a některé původní soubory se nepovedlo obnovit.</target>
-        <note />
+        <target state="needs-review-translation">Aktualizace selhala a některé původní soubory se nepovedlo obnovit.</target>
+        <note>Error heading in aspire update when undoing the temporary or failed update could not restore all the original files.</note>
       </trans-unit>
       <trans-unit id="UpdateCandidateRollbackFileChangedFormat">
         <source>Could not restore '{0}' because it changed after the candidate edit.</source>
-        <target state="translated">Soubor {0} se nepovedlo obnovit, protože se po provedení navrhované úpravy změnil.</target>
-        <note />
+        <target state="needs-review-translation">Soubor {0} se nepovedlo obnovit, protože se po provedení navrhované úpravy změnil.</target>
+        <note>Error during aspire update rollback when a file changed after the CLI edited it and cannot safely be overwritten. {0} is the path to the affected file (for example, C:/repo/AppHost.csproj).</note>
       </trans-unit>
       <trans-unit id="UpdateChannelStepDescriptionFormat">
         <source>Update aspire.config.json channel from '{0}' to '{1}'</source>
-        <target state="translated">Aktualizovat kanál v aspire.config.json z {0} na {1}</target>
-        <note>{0} = current channel name (or '(none)' if absent). {1} = new channel name.</note>
+        <target state="needs-review-translation">Aktualizovat kanál v aspire.config.json z {0} na {1}</target>
+        <note>Action in the aspire update plan for changing the channel recorded in the project configuration. {0} is the current channel name (for example, stable) or the localized absence marker; {1} is the new channel name (for example, daily) or the absence marker. Keep aspire.config.json and channel names unchanged.</note>
       </trans-unit>
       <trans-unit id="UpdateCliAfterProjectUpdatePrompt">
         <source>An update is available for the Aspire CLI. Would you like to update it now?</source>
-        <target state="translated">Pro Aspire CLI je k dispozici aktualizace. Chcete aktualizaci provést nyní?</target>
-        <note />
+        <target state="needs-review-translation">Pro Aspire CLI je k dispozici aktualizace. Chcete aktualizaci provést nyní?</target>
+        <note>Yes/no prompt after the aspire update project flow when a newer CLI version is available to install separately.</note>
       </trans-unit>
       <trans-unit id="UpdateCliBeforeGuestProjectUpdatePrompt">
         <source>The selected Aspire SDK is newer than this Aspire CLI. Update the Aspire CLI now and re-run `aspire update` to update this project?</source>
-        <target state="translated">Vybraná sada Aspire SDK je novější než toto Aspire CLI. Chcete teď aktualizovat Aspire CLI a znovu spustit `aspire update`, aby se aktualizoval tento projekt?</target>
-        <note />
+        <target state="needs-review-translation">Vybraná sada Aspire SDK je novější než toto Aspire CLI. Chcete teď aktualizovat Aspire CLI a znovu spustit `aspire update`, aby se aktualizoval tento projekt?</target>
+        <note>Yes/no prompt in aspire update for a non-.NET AppHost when its target SDK requires a newer CLI. Keep the command aspire update and its surrounding backticks unchanged.</note>
       </trans-unit>
       <trans-unit id="UpdatePackageFormat">
         <source>Update package {0} from {1} to {2}</source>
-        <target state="translated">Aktualizovat balíček {0} z {1} na {2}</target>
-        <note />
+        <target state="needs-review-translation">Aktualizovat balíček {0} z {1} na {2}</target>
+        <note>Action in the aspire update plan describing a package version change. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the current version (for example, 13.5.0); {2} is the proposed version (for example, 13.6.0). Keep the ID and versions unchanged.</note>
       </trans-unit>
       <trans-unit id="UpdateRepositoryTools">
         <source>Update repository Aspire CLI references</source>
-        <target state="translated">Aktualizovat odkazy na Aspire CLI v úložišti</target>
-        <note />
+        <target state="needs-review-translation">Aktualizovat odkazy na Aspire CLI v úložišti</target>
+        <note>Action label for an aspire update step that rewrites repository manifests pinning the Aspire CLI version. It does not update the running executable.</note>
       </trans-unit>
       <trans-unit id="UpdateSuccessfulMessage">
         <source>Update successful!</source>
-        <target state="translated">Aktualizace proběhla úspěšně!</target>
-        <note />
+        <target state="needs-review-translation">Aktualizace proběhla úspěšně!</target>
+        <note>Success message after aspire update applies the planned project changes, including any required validation or regeneration.</note>
       </trans-unit>
       <trans-unit id="UsingConfiguredChannelFormat">
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
-        <target state="translated">Používá se kanál {0} z konfigurace Aspire. Pokud chcete kanál přepsat, předejte parametr --channel.</target>
-        <note>{0} = configured channel name.</note>
+        <target state="needs-review-translation">Používá se kanál {0} z konfigurace Aspire. Pokud chcete kanál přepsat, předejte parametr --channel.</target>
+        <note>Informational message in aspire update when the channel comes from Aspire configuration instead of the command line. {0} is the configured channel name (for example, daily). Keep the name and --channel unchanged.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>
-        <target state="translated">Který adresář pro soubor NuGet.config?</target>
-        <note />
+        <target state="needs-review-translation">Který adresář pro soubor NuGet.config?</target>
+        <note>Picker in aspire update asking where to write the selected channel's source configuration. Keep the filename NuGet.config unchanged.</note>
       </trans-unit>
       <trans-unit id="YesOptionDescription">
         <source>Automatically confirm all update prompts without asking</source>
-        <target state="translated">Automaticky potvrdit všechny výzvy k aktualizaci bez dotazu</target>
-        <note />
+        <target state="needs-review-translation">Automaticky potvrdit všechny výzvy k aktualizaci bez dotazu</target>
+        <note>Help for aspire update --yes (or -y). Describes noninteractive acceptance of ordinary update confirmation prompts.</note>
       </trans-unit>
     </body>
   </file>

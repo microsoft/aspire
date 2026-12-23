@@ -193,25 +193,12 @@ public class Program
     /// </summary>
     internal static CliLoggingOptions ParseLoggingOptions(string[]? args, string? processPath = null)
     {
-        LogLevel? logLevel = null;
-        var debugMode = false;
-
-        if (args is not null && args.Length > 0)
+        var debugMode = ContainsRootOption(args, static arg => arg is CommonOptionNames.Debug or CommonOptionNames.DebugShort);
+        var logLevelValue = GetRootOptionValue(args, "--log-level", "-l");
+        LogLevel? logLevel = Enum.TryParse<LogLevel>(logLevelValue, ignoreCase: true, out var parsedLevel) ? parsedLevel : null;
+        if (debugMode && logLevel is null)
         {
-            // Check for --debug or -d (backward compatibility)
-            debugMode = ContainsRootOption(args, static a => a is CommonOptionNames.Debug or CommonOptionNames.DebugShort);
-
-            if (GetRootOptionValue(args, "--log-level", "-l") is { } levelValue
-                && Enum.TryParse<LogLevel>(levelValue, ignoreCase: true, out var parsedLevel))
-            {
-                logLevel = parsedLevel;
-            }
-
-            // --debug implies Debug log level if --log-level not specified
-            if (debugMode && logLevel is null)
-            {
-                logLevel = LogLevel.Debug;
-            }
+            logLevel = LogLevel.Debug;
         }
 
         // Match the absolute logs directory the parent uses to generate detached-child paths.
@@ -254,6 +241,9 @@ public class Program
         return false;
     }
 
+    internal static string? ParseLogFileOption(string[]? args)
+        => GetRootOptionValue(args, RootCommand.s_logFileOption.Name);
+
     /// <summary>
     /// Reads the first value of a root option from the raw arguments, before the host and full command tree exist.
     /// </summary>
@@ -261,8 +251,13 @@ public class Program
     /// Arguments after <c>--</c> belong to the AppHost, so scanning stops there. A separated value that starts
     /// with <c>-</c> is treated as another option rather than a value, as in <c>--log-level --debug</c>.
     /// </remarks>
-    private static string? GetRootOptionValue(string[] args, params ReadOnlySpan<string> names)
+    private static string? GetRootOptionValue(string[]? args, params ReadOnlySpan<string> names)
     {
+        if (args is null)
+        {
+            return null;
+        }
+
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--")
@@ -327,7 +322,7 @@ public class Program
     /// </remarks>
     internal static string? GetDetachedChildLogFilePath(string[] args, string logsDirectory)
     {
-        var path = GetRootOptionValue(args, RootCommand.s_logFileOption.Name);
+        var path = ParseLogFileOption(args);
         var fileName = Path.GetFileName(path);
 
         return fileName is not null
@@ -522,7 +517,7 @@ public class Program
         var deferSettingsWrites = isCompletion ||
             Commands.RootCommand.MatchesCommandPath(args, "template", "source");
         // Check for --non-interactive flag early
-        var nonInteractive = args?.Any(a => a == CommonOptionNames.NonInteractive) ?? false;
+        var nonInteractive = HasNonInteractiveOption(args);
 
         // Check if running MCP start command - all logs should go to stderr to keep stdout clean for MCP protocol
         // Support both old 'mcp start' and new 'agent mcp' commands
@@ -702,8 +697,8 @@ public class Program
             sp.GetRequiredService<ILogger<ConfigurationService>>()));
         builder.Services.AddSingleton<IFeatures, Features>();
         builder.Services.AddTelemetryServices();
-        builder.Services.AddTransient<IProcessExecutionFactory, ProcessExecutionFactory>();
-        // Windows-only crash-time safety net for interactive children spawned by ProcessExecution
+        builder.Services.AddTransient<IChildProcessFactory, CliChildProcessFactory>();
+        // Windows-only crash-time safety net for interactive children spawned by CliChildProcessFactory
         // is ProcessStartInfo.KillOnParentExit: the runtime assigns them to a kill-on-close job that
         // the OS closes on process exit, terminating children that haven't already exited (e.g.
         // orphaned tsx after the CLI crashes). On non-Windows, process-group reparenting + ordinary
@@ -1208,9 +1203,30 @@ public class Program
         }
     }
 
-    private static bool ContainsRootOption(string[] args, Func<string, bool> predicate)
+    internal static bool HasNonInteractiveOption(string[] args)
     {
-        foreach (var arg in args)
+        if (!ContainsRootOption(args, static arg =>
+                arg == CommonOptionNames.NonInteractive ||
+                arg.StartsWith(CommonOptionNames.NonInteractive + "=", StringComparison.Ordinal) ||
+                arg.StartsWith(CommonOptionNames.NonInteractive + ":", StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        // Use the parser's boolean binding rules before the full command tree is available.
+        var option = new Option<bool>(RootCommand.NonInteractiveOption.Name);
+        var command = new Command("aspire")
+        {
+            Options = { option },
+            TreatUnmatchedTokensAsErrors = false
+        };
+        var parseResult = command.Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
+        return parseResult.Errors.Count == 0 && parseResult.GetValue(option);
+    }
+
+    private static bool ContainsRootOption(string[]? args, Func<string, bool> predicate)
+    {
+        foreach (var arg in args ?? [])
         {
             if (arg == "--")
             {

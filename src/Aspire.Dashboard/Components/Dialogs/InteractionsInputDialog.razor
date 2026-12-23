@@ -66,6 +66,7 @@
                                                  AutoComplete="one-time-code"
                                                  Immediate="true"
                                                  MessageCondition="@(_ => false)"
+                                                 data-aspire-secret-input="@(!input.ViewModel.InputDisabled ? "true" : null)"
                                                  Disabled="input.ViewModel.InputDisabled"
                                                  aria-describedby="@input.DescriptionId"
                                                  Maxlength="@InteractionHelpers.GetMaxLength(input.ViewModel.Input.MaxLength)">

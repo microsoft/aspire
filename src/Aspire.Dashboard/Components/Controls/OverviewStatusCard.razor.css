@@ -27,34 +27,9 @@
 }
 
 .overview-status-grid {
-    --status-row-height: 28px;
     min-height: 0;
     max-height: var(--overview-card-height, none);
     overflow: auto;
-}
-
-.overview-status-grid ::deep .fluent-data-grid td {
-    /* Fluent sets the default cell height inline. */
-    height: var(--status-row-height) !important;
-    padding-block: 0;
-    border-bottom: none !important;
-    font-size: var(--aspire-font-size-body);
-}
-
-.overview-status-grid ::deep .nameColumn .grid-value {
-    color: var(--colorNeutralForeground3);
-}
-
-.overview-status-grid ::deep td .button-container {
-    --aspire-grid-icon-button-size: var(--status-row-height);
-}
-
-.overview-status-grid ::deep td:first-child {
-    padding-inline-start: 0;
-}
-
-.overview-status-grid ::deep td:last-child {
-    padding-inline-end: 0;
 }
 
 .status-error {

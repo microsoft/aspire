@@ -11,6 +11,7 @@ using Azure.Provisioning.Storage;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting;
 
@@ -217,19 +218,46 @@ public static class AzureStorageExtensions
         BlobServiceClient? blobServiceClient = null;
         QueueServiceClient? queueServiceClient = null;
 
+        async Task InitializeClientsAsync(AzureStorageResource storage, CancellationToken cancellationToken)
+        {
+            var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
+            var blobConnectionString = await storage.GetBlobConnectionString().GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false)
+                ?? throw new DistributedApplicationException($"The blob connection string for the '{storage.Name}' resource was null after endpoint allocation.");
+            var blobClient = CreateBlobServiceClient(blobConnectionString);
+
+            var queueConnectionString = await storage.GetQueueConnectionString().GetValueAsync(valueContext, cancellationToken).ConfigureAwait(false)
+                ?? throw new DistributedApplicationException($"The queue connection string for the '{storage.Name}' resource was null after endpoint allocation.");
+            var queueClient = CreateQueueServiceClient(queueConnectionString);
+
+            blobServiceClient = blobClient;
+            queueServiceClient = queueClient;
+        }
+
         builder
+            .OnResourceEndpointsAllocated(async (storage, @event, ct) =>
+            {
+                // A persistent emulator can already be running when the AppHost discovers it,
+                // so BeforeResourceStartedEvent may never fire. Both clients only need the
+                // allocated endpoints and must be available before health checks begin.
+                try
+                {
+                    await InitializeClientsAsync(storage, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    // DCP awaits these subscribers before creating any workload, so throwing here would fail AppHost
+                    // startup. Leave the clients unset: BeforeResourceStarted retries and fails just this resource,
+                    // and a reused container that skips start reports the failure through its health check.
+                    @event.Services.GetRequiredService<ResourceLoggerService>().GetLogger(storage)
+                        .LogWarning(ex, "Failed to create the Azure Storage emulator clients for '{ResourceName}'.", storage.Name);
+                }
+            })
             .OnBeforeResourceStarted(async (storage, @event, ct) =>
             {
-                // The BlobServiceClient and QueueServiceClient are created before the health check is run.
-                // We can't use ConnectionStringAvailableEvent here because the resource doesn't have a connection string, so
-                // we use BeforeResourceStartedEvent
-
-                var valueContext = ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, storage);
-                var blobConnectionString = await builder.Resource.GetBlobConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
-                blobServiceClient = CreateBlobServiceClient(blobConnectionString);
-
-                var queueConnectionString = await builder.Resource.GetQueueConnectionString().GetValueAsync(valueContext, ct).ConfigureAwait(false) ?? throw new DistributedApplicationException($"{nameof(ConnectionStringAvailableEvent)} was published for the '{builder.Resource.Name}' resource but the connection string was null.");
-                queueServiceClient = CreateQueueServiceClient(queueConnectionString);
+                if (blobServiceClient is null || queueServiceClient is null)
+                {
+                    await InitializeClientsAsync(storage, ct).ConfigureAwait(false);
+                }
             })
             .OnResourceReady(async (storage, @event, ct) =>
             {

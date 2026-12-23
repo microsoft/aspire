@@ -4,43 +4,43 @@
     <body>
       <trans-unit id="ContainerMountAnonymousVolumesReadOnlyExceptionMessage">
         <source>Anonymous volumes cannot be read-only.</source>
-        <target state="translated">익명 볼륨은 읽기 전용일 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">익명 볼륨은 읽기 전용일 수 없습니다.</target>
+        <note>Exception when configuring a container mount with both an anonymous volume and read-only access.</note>
       </trans-unit>
       <trans-unit id="ContainerMountBindMountsRequireRootedPaths">
         <source>Bind mounts must specify an absolute path.</source>
-        <target state="translated">바인딩 탑재는 절대 경로를 지정해야 합니다.</target>
-        <note />
+        <target state="needs-review-translation">바인딩 탑재는 절대 경로를 지정해야 합니다.</target>
+        <note>Container bind mount validation error when the host source path is relative rather than absolute.</note>
       </trans-unit>
       <trans-unit id="ContainerMountBindMountsRequireSourceExceptionMessage">
         <source>Bind mounts must specify a source path.</source>
-        <target state="translated">바인딩 탑재는 원본 경로를 지정해야 합니다.</target>
-        <note />
+        <target state="needs-review-translation">바인딩 탑재는 원본 경로를 지정해야 합니다.</target>
+        <note>Container bind mount validation error when no path on the host was supplied as the mount source.</note>
       </trans-unit>
       <trans-unit id="DcpDependencyCheckFailedMessage">
         <source>Application orchestrator dependency check returned an error: {0}</source>
-        <target state="translated">애플리케이션 오케스트레이터 종속성 검사에서 오류를 반환했습니다. {0}</target>
-        <note />
+        <target state="needs-review-translation">애플리케이션 오케스트레이터 종속성 검사에서 오류를 반환했습니다. {0}</target>
+        <note>AppHost startup failure when it cannot complete the orchestrator dependency check. {0} is the underlying error text, such as a failure to start the orchestrator.</note>
       </trans-unit>
       <trans-unit id="DcpVersionCheckTooLowMessage">
         <source>Newer version of the Aspire.Hosting.AppHost package is required to run the application. Ensure you are referencing at least version '{0}'.</source>
-        <target state="translated">애플리케이션을 실행하려면 최신 버전의 Aspire.Hosting.AppHost 패키지가 필요합니다. 최소한 '{0}' 이상의 버전을 참조하고 있는지 확인하세요.</target>
-        <note />
+        <target state="needs-review-translation">애플리케이션을 실행하려면 최신 버전의 Aspire.Hosting.AppHost 패키지가 필요합니다. 최소한 '{0}' 이상의 버전을 참조하고 있는지 확인하세요.</target>
+        <note>AppHost startup error for an orchestrator version below the supported minimum. {0} is the minimum required version, such as 13.6.0. Keep the package ID Aspire.Hosting.AppHost unchanged.</note>
       </trans-unit>
       <trans-unit id="InstallationInstructions">
         <source>Installation instructions</source>
-        <target state="translated">설치 지침</target>
-        <note />
+        <target state="needs-review-translation">설치 지침</target>
+        <note>Link label in a dashboard notification for a missing or invalid required command. Opens instructions for installing that tool.</note>
       </trans-unit>
       <trans-unit id="MissingCommandNotificationTitle">
         <source>Missing command</source>
-        <target state="translated">명령이 없음</target>
-        <note />
+        <target state="needs-review-translation">명령이 없음</target>
+        <note>Title of a dashboard notification about a command-line executable that a resource requires.</note>
       </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run 'aspire secret set' to initialize user secrets.</source>
-        <target state="translated">리소스 '{0}'에 영구 수명이 있지만 AppHost 프로젝트에 사용자 암호가 구성되어 있지 않습니다. 생성된 매개 변수 값(예: 암호)은 다시 시작할 때마다 변경되어 영구 컨테이너가 다시 만들어질 수 있습니다. 'aspire secret set'를 실행하여 사용자 암호를 초기화하세요.</target>
-        <note />
+        <target state="needs-review-translation">리소스 '{0}'에 영구 수명이 있지만 AppHost 프로젝트에 사용자 암호가 구성되어 있지 않습니다. 생성된 매개 변수 값(예: 암호)은 다시 시작할 때마다 변경되어 영구 컨테이너가 다시 만들어질 수 있습니다. 'aspire secret set'를 실행하여 사용자 암호를 초기화하세요.</target>
+        <note>AppHost log warning that generated parameters may not remain stable for a persistent container. {0} is the resource name, such as postgres. Keep the command 'aspire secret set' unchanged.</note>
       </trans-unit>
       <trans-unit id="PublishModeNotSupportedByRunCommand">
         <source>The AppHost is in publish mode and cannot be started with 'aspire run'. Use 'aspire publish' instead.</source>
@@ -49,108 +49,123 @@
       </trans-unit>
       <trans-unit id="RequiredCommandNotFound">
         <source>Required command '{0}' was not found on PATH or at the specified location.</source>
-        <target state="translated">PATH 또는 지정된 위치에서 필수 명령 '{0}'을(를) 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">PATH 또는 지정된 위치에서 필수 명령 '{0}'을(를) 찾을 수 없습니다.</target>
+        <note>Required command validation message shown before a resource starts. {0} is the executable name or path, such as docker. Keep the environment variable name PATH unchanged.</note>
       </trans-unit>
       <trans-unit id="RequiredCommandNotFoundWithLink">
         <source>Required command '{0}' was not found on PATH or at the specified location. For installation instructions, see: {1}</source>
-        <target state="translated">PATH 또는 지정된 위치에서 필수 명령 '{0}'을(를) 찾을 수 없습니다. 설치 지침은 다음을 참조하세요. {1}</target>
-        <note />
+        <target state="needs-review-translation">PATH 또는 지정된 위치에서 필수 명령 '{0}'을(를) 찾을 수 없습니다. 설치 지침은 다음을 참조하세요. {1}</target>
+        <note>Required command validation message with an installation link. {0} is the executable name or path, such as docker; {1} is the instructions URL, such as https://docs.docker.com/get-docker/. Keep PATH and the URL unchanged.</note>
       </trans-unit>
       <trans-unit id="RequiredCommandValidationFailed">
         <source>Command '{0}' validation failed: {1}</source>
-        <target state="translated">명령 '{0}' 유효성 검사가 실패함: {1}.</target>
-        <note />
+        <target state="needs-review-translation">명령 '{0}' 유효성 검사가 실패함: {1}.</target>
+        <note>Validation message when a required executable was found but did not meet a requirement. {0} is its name or path, such as docker; {1} is the reason, such as an unsupported version.</note>
       </trans-unit>
       <trans-unit id="RequiredCommandValidationFailedWithLink">
         <source>Command '{0}' validation failed: {1}. For installation instructions, see: {2}</source>
-        <target state="translated">명령 '{0}' 유효성 검사가 실패했습니다. {1}. 설치 지침은 다음을 참조하세요. {2}</target>
-        <note />
+        <target state="needs-review-translation">명령 '{0}' 유효성 검사가 실패했습니다. {1}. 설치 지침은 다음을 참조하세요. {2}</target>
+        <note>Required command validation failure with an installation link. {0} is the executable name or path, such as docker; {1} is the reason, such as an unsupported version; {2} is the instructions URL, such as https://docs.docker.com/get-docker/, which must stay unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceMayFailToStart">
         <source>Resource '{0}' may fail to start: {1}</source>
-        <target state="translated">리소스 '{0}'을(를) 시작하지 못할 수 있음: {1}</target>
-        <note />
+        <target state="needs-review-translation">리소스 '{0}'을(를) 시작하지 못할 수 있음: {1}</target>
+        <note>AppHost log warning after a required command check fails. {0} is the affected resource name, such as frontend; {1} is the diagnostic, such as 'Required command npm was not found'.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerArgumentsDisplayName">
         <source>Container arguments</source>
-        <target state="translated">컨테이너 인수</target>
-        <note />
+        <target state="needs-review-translation">컨테이너 인수</target>
+        <note>Dashboard property label for arguments passed to the container's startup command.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerCommandDisplayName">
         <source>Container command</source>
-        <target state="translated">컨테이너 명령</target>
-        <note />
+        <target state="needs-review-translation">컨테이너 명령</target>
+        <note>Dashboard property label for the command configured to run inside the container.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerIdDisplayName">
         <source>Container ID</source>
-        <target state="translated">컨테이너 ID</target>
-        <note />
+        <target state="needs-review-translation">컨테이너 ID</target>
+        <note>Dashboard property label for the unique identifier assigned by the container runtime, not the Aspire resource name.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerImageDisplayName">
         <source>Container image</source>
-        <target state="translated">컨테이너 이미지</target>
-        <note />
+        <target state="needs-review-translation">컨테이너 이미지</target>
+        <note>Dashboard property label for the container image reference, such as a repository name and tag, not a picture.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerLifetimeDisplayName">
         <source>Container lifetime</source>
-        <target state="translated">컨테이너 수명</target>
-        <note />
+        <target state="needs-review-translation">컨테이너 수명</target>
+        <note>Dashboard property label for the configured container lifecycle, such as whether it persists across AppHost runs.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyContainerPortsDisplayName">
         <source>Container ports</source>
-        <target state="translated">컨테이너 포트</target>
-        <note />
+        <target state="needs-review-translation">컨테이너 포트</target>
+        <note>Dashboard property label for network ports configured for the container.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutableArgumentsDisplayName">
         <source>Executable arguments</source>
-        <target state="translated">실행 파일 인수</target>
-        <note />
+        <target state="needs-review-translation">실행 파일 인수</target>
+        <note>Dashboard property label for command-line arguments passed to an executable resource.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutablePathDisplayName">
         <source>Executable path</source>
-        <target state="translated">실행 파일 경로</target>
-        <note />
+        <target state="needs-review-translation">실행 파일 경로</target>
+        <note>Dashboard property label for the path to the executable that the resource launches.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutableProcessIdDisplayName">
         <source>Process ID</source>
-        <target state="translated">프로세스 ID</target>
-        <note />
+        <target state="needs-review-translation">프로세스 ID</target>
+        <note>Dashboard property label for the operating system's numeric process identifier (PID).</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyExecutableWorkingDirectoryDisplayName">
         <source>Working directory</source>
-        <target state="translated">작업 디렉터리</target>
-        <note />
+        <target state="needs-review-translation">작업 디렉터리</target>
+        <note>Dashboard property label for the current directory assigned to the resource's process at launch.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePropertyParameterConfigurationKeyDisplayName">
+        <source>Configuration key</source>
+        <target state="new">Configuration key</target>
+        <note>Parameter resource property label in the dashboard. The key is the setting Aspire looks up, such as Parameters:my-value.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterSavedToUserSecretsDisplayName">
         <source>Saved to user secrets</source>
-        <target state="translated">사용자 비밀에 저장됨</target>
-        <note />
+        <target state="needs-review-translation">사용자 비밀에 저장됨</target>
+        <note>Dashboard parameter property label indicating whether the current value is in the AppHost's .NET user secrets. This describes a state, not an action.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyParameterValueDisplayName">
         <source>Value</source>
-        <target state="translated">값</target>
-        <note />
+        <target state="needs-review-translation">값</target>
+        <note>Dashboard property label for the parameter's current setting, not its name or source.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePropertyParameterValueSourceDisplayName">
+        <source>Value source</source>
+        <target state="new">Value source</target>
+        <note>Parameter resource property label in the dashboard for the origin of the current value, such as a configuration file or user input.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePropertyParameterValueSourcePathDisplayName">
+        <source>Value source path</source>
+        <target state="new">Value source path</target>
+        <note>Parameter resource property label in the dashboard for the path to the configuration file that supplied the current value.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectLaunchProfileDisplayName">
         <source>Launch profile</source>
-        <target state="translated">프로필 시작</target>
-        <note />
+        <target state="needs-review-translation">프로필 시작</target>
+        <note>Dashboard property label for the project launch settings profile used to start the resource.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyProjectPathDisplayName">
         <source>Project path</source>
-        <target state="translated">프로젝트 경로</target>
-        <note />
+        <target state="needs-review-translation">프로젝트 경로</target>
+        <note>Dashboard property label for the location of the resource's project file.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyToolPackageDisplayName">
         <source>Tool package</source>
-        <target state="translated">도구 패키지</target>
-        <note />
+        <target state="needs-review-translation">도구 패키지</target>
+        <note>Dashboard property label for the package ID of the .NET tool used by the resource.</note>
       </trans-unit>
       <trans-unit id="ResourcePropertyToolVersionDisplayName">
         <source>Tool version</source>
-        <target state="translated">도구 버전</target>
-        <note />
+        <target state="needs-review-translation">도구 버전</target>
+        <note>Dashboard property label for the version of the .NET tool package used by the resource.</note>
       </trans-unit>
     </body>
   </file>

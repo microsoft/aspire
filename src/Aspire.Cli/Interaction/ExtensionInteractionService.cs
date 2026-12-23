@@ -116,21 +116,22 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
-        var result = QueueStatusUpdate(StringUtils.RemoveMarkup(initialStatusText));
+        var result = QueueStatusUpdate(initialStatusText);
         Debug.Assert(result);
 
         try
         {
             return await _consoleInteractionService.ShowDynamicStatusAsync(
                 initialStatusText,
-                updateStatus => action(statusText =>
+                (updateStatus, _) => action((statusText, allowMarkup) =>
                 {
-                    var result = QueueStatusUpdate(StringUtils.RemoveMarkup(statusText));
+                    var plainText = allowMarkup ? StringUtils.RemoveMarkup(statusText) : statusText;
+                    var result = QueueStatusUpdate(plainText);
                     Debug.Assert(result);
-                    updateStatus(statusText);
-                }),
+                    updateStatus(plainText);
+                }, false),
                 emoji,
                 showElapsedTime).ConfigureAwait(false);
         }
@@ -320,6 +321,8 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
             return await _consoleInteractionService.PromptConfirmAsync(promptText, binding, cancellationToken);
         }
     }
+
+    public bool SupportsConfirmationPrompts => _extensionPromptEnabled || _consoleInteractionService.SupportsConfirmationPrompts;
 
     // VS Code run/debug sessions set ASPIRE_NON_INTERACTIVE=true to disable Spectre live output
     // while still routing prompts through the extension backchannel, so console interactivity
@@ -671,12 +674,12 @@ internal class ExtensionInteractionService : IExtensionInteractionService, IDisp
         _consoleInteractionService.DisplayMarkdown(markdown, consoleOverride, maxWidth);
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
         // Strip markup for backchannel, display as-is to console
         var result = _extensionTaskChannel.Writer.TryWrite(() => Backchannel.LogMessageAsync(LogLevel.Information, StringUtils.RemoveMarkup(markup), _cancellationToken));
         Debug.Assert(result);
-        _consoleInteractionService.DisplayMarkupLine(markup);
+        _consoleInteractionService.DisplayMarkupLine(markup, expandEmoji);
     }
 
     public void DisplayVersionUpdateNotification(string newerVersion, string? updateCommand = null)

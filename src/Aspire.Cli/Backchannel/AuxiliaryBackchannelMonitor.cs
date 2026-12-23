@@ -275,9 +275,9 @@ internal sealed class AuxiliaryBackchannelMonitor(
     /// <summary>
     /// Triggers an immediate scan of the backchannels directory for new/removed AppHosts.
     /// </summary>
-    public Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false)
+    public Task ScanAsync(CancellationToken cancellationToken = default, bool pruneOrphanedSockets = true, bool throwOnDiscoveryFailure = false, bool requireIdentifiedLiveAppHosts = false)
     {
-        return ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets, throwOnDiscoveryFailure);
+        return ProcessDirectoryChangesAsync(cancellationToken, pruneOrphanedSockets, throwOnDiscoveryFailure, requireIdentifiedLiveAppHosts);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -445,16 +445,17 @@ internal sealed class AuxiliaryBackchannelMonitor(
         }
     }
 
-    private async Task<IReadOnlyList<Task>> ProcessDirectoryChangesAsync(CancellationToken cancellationToken, bool pruneOrphanedSockets, bool throwOnDiscoveryFailure)
+    private async Task<IReadOnlyList<Task>> ProcessDirectoryChangesAsync(CancellationToken cancellationToken, bool pruneOrphanedSockets, bool throwOnDiscoveryFailure, bool requireIdentifiedLiveAppHosts = false)
     {
         var connectTasks = new List<Task>();
         var failedSockets = new ConcurrentBag<string>();
         Exception? discoveryFailure = null;
+        IReadOnlyList<IAppHostSocket> currentSockets = [];
 
         await _scanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var currentSockets = AppHostSocketManager.FindSockets(
+            currentSockets = AppHostSocketManager.FindSockets(
                 executionContext.HomeDirectory.FullName, Environment.ProcessId, logger,
                 throwOnDiscoveryFailure, out var orphanedSockets);
             if (pruneOrphanedSockets)
@@ -541,6 +542,22 @@ internal sealed class AuxiliaryBackchannelMonitor(
             finally
             {
                 _scanLock.Release();
+            }
+        }
+
+        if (requireIdentifiedLiveAppHosts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var socket in currentSockets)
+            {
+                if (socket.ProcessId is { } pid &&
+                    (!_connectionsBySocketPath.TryGetValue(socket.SocketPath, out var connection) ||
+                     string.IsNullOrWhiteSpace(connection.AppHostInfo?.AppHostPath)) &&
+                    BackchannelConstants.ProcessExists(pid))
+                {
+                    // A socket name identifies a process, but not the install tree it uses.
+                    throw new InvalidOperationException($"Could not identify the running AppHost with process ID {pid}. Stop it or wait for it to become reachable, then retry.");
+                }
             }
         }
 

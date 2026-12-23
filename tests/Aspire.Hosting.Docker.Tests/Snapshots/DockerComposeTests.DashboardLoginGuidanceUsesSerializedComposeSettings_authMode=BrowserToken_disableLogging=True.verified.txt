@@ -1,0 +1,12 @@
+﻿[
+  {
+    Key: env-dashboard,
+    Value: http://localhost:51324,
+    EnableMarkdown: false
+  },
+  {
+    Key: env-dashboard login,
+    Value: The dashboard uses browser-token authentication, but its login token is unavailable from the container logs because token output or container logging is disabled. Configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token, redeploy, and enter that token at [http://localhost:51324](http://localhost:51324).,
+    EnableMarkdown: true
+  }
+]

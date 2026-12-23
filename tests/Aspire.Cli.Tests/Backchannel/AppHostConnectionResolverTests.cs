@@ -471,8 +471,10 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.Equal(InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, result.ErrorMessage);
     }
 
-    [Fact]
-    public async Task ResolveConnectionAsync_NonInteractiveWithOnlyOutOfScopeAppHosts_ReturnsNotFoundError()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolveConnectionAsync_WithoutPickerWithOnlyOutOfScopeAppHosts_ReturnsModeSpecificError(bool supportsInteractiveTerminalInput)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
@@ -484,7 +486,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             new TestInteractionService(),
             new TestProjectLocator(),
             executionContext,
-            TestHelpers.CreateNonInteractiveHostEnvironment(),
+            new TestCliHostEnvironment(supportsInteractiveTerminalInput: supportsInteractiveTerminalInput),
             NullLogger<AppHostConnectionResolver>.Instance,
             new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             TestConfigSourceServices.Create(executionContext));
@@ -498,12 +500,16 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
 
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
-        Assert.Equal(SharedCommandStrings.AppHostNotRunning, result.ErrorMessage);
-        Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
+        Assert.Equal(
+            supportsInteractiveTerminalInput ? SharedCommandStrings.RunningAppHostSelectionUnavailable : SharedCommandStrings.AppHostNotRunning,
+            result.ErrorMessage);
+        Assert.Equal(supportsInteractiveTerminalInput ? CliExitCodes.MissingRequiredArgument : CliExitCodes.FailedToFindProject, result.ExitCode);
     }
 
-    [Fact]
-    public async Task ResolveConnectionAsync_NonInteractiveWithMultipleInScopeAppHosts_ReturnsActionableError()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolveConnectionAsync_WhenPickerUnavailableWithMultipleInScopeAppHosts_ReturnsActionableError(bool supportsInteractiveTerminalInput)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
@@ -511,12 +517,14 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         monitor.AddConnection("socket-one", new TestAppHostAuxiliaryBackchannel { IsInScope = true });
         monitor.AddConnection("socket-two", new TestAppHostAuxiliaryBackchannel { IsInScope = true });
 
+        // An interactive session with a redirected std handle can't show the picker, but the user
+        // didn't opt into non-interactive mode, so the error shouldn't claim that they did.
         var resolver = new AppHostConnectionResolver(
             monitor,
             new TestInteractionService(),
             new TestProjectLocator(),
             executionContext,
-            TestHelpers.CreateNonInteractiveHostEnvironment(),
+            new TestCliHostEnvironment(supportsInteractiveInput: false, supportsInteractiveTerminalInput: supportsInteractiveTerminalInput),
             NullLogger<AppHostConnectionResolver>.Instance,
             new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             TestConfigSourceServices.Create(executionContext));
@@ -530,7 +538,9 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
 
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
-        Assert.Equal(SharedCommandStrings.MultipleAppHostsNonInteractive, result.ErrorMessage);
+        Assert.Equal(
+            supportsInteractiveTerminalInput ? SharedCommandStrings.RunningAppHostSelectionUnavailable : SharedCommandStrings.MultipleAppHostsNonInteractive,
+            result.ErrorMessage);
         Assert.Equal(CliExitCodes.MissingRequiredArgument, result.ExitCode);
     }
 

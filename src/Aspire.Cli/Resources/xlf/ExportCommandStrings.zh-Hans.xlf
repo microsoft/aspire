@@ -4,73 +4,73 @@
     <body>
       <trans-unit id="DashboardNotAvailable">
         <source>Dashboard is not available. Telemetry data (structured logs, traces) will not be included in the export.</source>
-        <target state="translated">仪表板不可用。遥测数据(结构化日志、跟踪信息)将不包含在导出内容中。</target>
-        <note />
+        <target state="needs-review-translation">仪表板不可用。遥测数据(结构化日志、跟踪信息)将不包含在导出内容中。</target>
+        <note>CLI warning when the export can proceed without a dashboard connection. It omits dashboard telemetry, but AppHost resource data and console logs may still be available.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Export telemetry and resource data to a zip file</source>
-        <target state="translated">将遥测和资源数据导出到 zip 文件</target>
-        <note />
+        <target state="needs-review-translation">将遥测和资源数据导出到 zip 文件</target>
+        <note>Description of aspire export in CLI help. The command writes resource information and available telemetry to a single zip archive.</note>
       </trans-unit>
       <trans-unit id="ExportComplete">
         <source>Export saved to {0}</source>
-        <target state="translated">导出已保存到 {0}</target>
-        <note />
+        <target state="needs-review-translation">导出已保存到 {0}</target>
+        <note>Success message after an export archive is written. {0} is its path, for example C:\exports\aspire-export.zip; profiling output may supply it as a preformatted terminal file link. Keep {0} intact.</note>
       </trans-unit>
       <trans-unit id="FailedToExport">
         <source>Failed to export resource and telemetry data: {0}</source>
-        <target state="translated">导出资源和遥测数据失败: {0}</target>
-        <note />
+        <target state="needs-review-translation">导出资源和遥测数据失败: {0}</target>
+        <note>CLI error when the export cannot be completed. {0} is the underlying exception message, for example Access to the path is denied.</note>
       </trans-unit>
       <trans-unit id="GatheringConsoleLogs">
         <source>Gathering console logs...</source>
-        <target state="translated">正在收集控制台日志...</target>
-        <note />
+        <target state="needs-review-translation">正在收集控制台日志...</target>
+        <note>CLI progress text while the export collects resources' console output from the AppHost, separate from structured telemetry logs.</note>
       </trans-unit>
       <trans-unit id="GatheringResources">
         <source>Gathering resource data...</source>
-        <target state="translated">正在收集资源数据...</target>
-        <note />
+        <target state="needs-review-translation">正在收集资源数据...</target>
+        <note>CLI progress text while the export fetches resource snapshots and telemetry resource information.</note>
       </trans-unit>
       <trans-unit id="GatheringStructuredLogs">
         <source>Gathering structured logs...</source>
-        <target state="translated">正在收集结构化日志...</target>
-        <note />
+        <target state="needs-review-translation">正在收集结构化日志...</target>
+        <note>CLI progress text while the export fetches structured telemetry log records from the dashboard.</note>
       </trans-unit>
       <trans-unit id="GatheringTraces">
         <source>Gathering traces...</source>
-        <target state="translated">正在收集跟踪信息...</target>
-        <note />
+        <target state="needs-review-translation">正在收集跟踪信息...</target>
+        <note>CLI progress text while the export fetches distributed trace data from the dashboard.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">在输出中包括隐藏的资源</target>
-        <note />
+        <target state="needs-review-translation">在输出中包括隐藏的资源</target>
+        <note>Help for aspire export --include-hidden. It opts into exporting resources that the AppHost normally hides.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">未找到资源。</target>
-        <note />
+        <target state="needs-review-translation">未找到资源。</target>
+        <note>Informational message when aspire export has no resources to export from the AppHost and no specific resource was requested.</note>
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
         <source>The output file path for the export zip file</source>
-        <target state="translated">导出 zip 文件的输出路径</target>
-        <note />
+        <target state="needs-review-translation">导出 zip 文件的输出路径</target>
+        <note>Help for aspire export --output. This is the path of the archive file to write, not just a directory.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' not found.</source>
-        <target state="translated">找不到资源“{0}”。</target>
-        <note />
+        <target state="needs-review-translation">找不到资源“{0}”。</target>
+        <note>CLI error when the requested resource does not match an available resource to export. {0} is the supplied resource name or display name, for example api.</note>
       </trans-unit>
       <trans-unit id="ResourceOptionDescription">
         <source>Export data only for the specified resource</source>
-        <target state="translated">仅导出指定资源的数据</target>
-        <note />
+        <target state="needs-review-translation">仅导出指定资源的数据</target>
+        <note>Help for the optional resource positional argument to aspire export. The specified name filters the export to one resource.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>export data from</source>
-        <target state="translated">从以下位置导出数据</target>
-        <note />
+        <target state="needs-review-translation">从以下位置导出数据</target>
+        <note>Infinitive phrase for an AppHost picker prompt such as 'Select an AppHost to export data from:'. The AppHost is the source of the exported data.</note>
       </trans-unit>
     </body>
   </file>

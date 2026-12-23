@@ -10,8 +10,8 @@
 
 namespace Aspire.Hosting.DevTunnels.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Hosting.DevTunnels.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class MessageStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal MessageStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnels authentication has expired. Restart the dev tunnel resources to re-authenticate..
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("AuthenticationExpiredNotification", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnels requires authentication to continue:.
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("AuthenticationRequiredNotification", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The installed devtunnel CLI version {0} is not supported. Version {1} or higher is required..
         /// </summary>
@@ -86,7 +86,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevtunnelCliVersionNotSupported", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel &apos;{0}&apos; is active with {1} host connections and {2} ports..
         /// </summary>
@@ -95,7 +95,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelHealthy", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The local host for dev tunnel &apos;{0}&apos; is disconnected..
         /// </summary>
@@ -104,7 +104,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelHostDisconnected", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel &apos;{0}&apos; is connected and hosting all expected ports..
         /// </summary>
@@ -113,7 +113,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelHostHealthy", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Waiting for dev tunnel &apos;{0}&apos; to connect and expose its ports..
         /// </summary>
@@ -122,7 +122,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelHostNotReady", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel port &apos;{0}&apos; on dev tunnel &apos;{1}&apos; is active..
         /// </summary>
@@ -131,7 +131,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelPortHealthy", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Failed to check port &apos;{0}&apos; on dev tunnel &apos;{1}&apos;: {2}.
         /// </summary>
@@ -140,7 +140,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelPortUnhealthy_Error", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel port &apos;{0}&apos; on dev tunnel &apos;{1}&apos; status is not known..
         /// </summary>
@@ -149,7 +149,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelPortUnhealthy_StatusUnknown", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Failed to check dev tunnel &apos;{0}&apos;: {1}.
         /// </summary>
@@ -158,7 +158,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelUnhealthy_Error", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel &apos;{0}&apos; has no active host connections..
         /// </summary>
@@ -167,7 +167,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelUnhealthy_NoActiveHostConnections", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel &apos;{0}&apos; port &apos;{1}&apos; is not active..
         /// </summary>
@@ -176,7 +176,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("DevTunnelUnhealthy_PortInactive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Login with GitHub.
         /// </summary>
@@ -185,7 +185,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("LoginWithGitHub", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Login with Microsoft.
         /// </summary>
@@ -194,7 +194,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("LoginWithMicrosoft", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Close.
         /// </summary>
@@ -203,7 +203,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandClose", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Opens available public, inspect, and local URLs for the dev tunnel port..
         /// </summary>
@@ -212,7 +212,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Show tunnel URLs.
         /// </summary>
@@ -221,7 +221,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandDisplayName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Inspect URL.
         /// </summary>
@@ -230,7 +230,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandInspectUrlLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel URLs can only be shown in an interactive environment..
         /// </summary>
@@ -239,7 +239,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandInteractionUnavailable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Local endpoint URL.
         /// </summary>
@@ -248,7 +248,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandLocalEndpointUrlLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel URLs.
         /// </summary>
@@ -257,7 +257,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandResultHeading", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tunnel URL.
         /// </summary>
@@ -266,7 +266,7 @@ namespace Aspire.Hosting.DevTunnels.Resources {
                 return ResourceManager.GetString("ShowTunnelUrlsCommandTunnelUrlLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dev tunnel URLs are not available yet..
         /// </summary>

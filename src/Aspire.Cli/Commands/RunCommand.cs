@@ -266,6 +266,7 @@ internal sealed class RunCommand : BaseCommand
         CancellationTokenSource? runCts = null;
         CancellationTokenRegistration runCancellationRegistration = default;
         var cancellationRequested = false;
+        var profileStopRequested = false;
         TimeSpan? completedCancellationCleanupTimeout = null;
 
         async Task DrainCancelledRunAsync()
@@ -527,10 +528,11 @@ internal sealed class RunCommand : BaseCommand
                                   && _configuration["SSH_CONNECTION"] is not null;
                 var isRemoteEnvironment = isCodespaces || isRemoteContainers || isSshRemote;
 
-                var profileStopRequested = false;
+                bool? profileStopAcknowledged = null;
                 if (captureProfile)
                 {
-                    profileStopRequested = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
+                    profileStopRequested = true;
+                    profileStopAcknowledged = await RequestAppHostStopForProfileAsync(backchannel, runTask, captureProfileDelay, _profilingTelemetry, cancellationToken).ConfigureAwait(false);
                 }
                 else if (!isRemoteEnvironment)
                 {
@@ -608,46 +610,56 @@ internal sealed class RunCommand : BaseCommand
 
                     async Task ProcessResourceStatesAsync(Action<string, string> endpointWriter)
                     {
-                        var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
-                        await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
+                        try
                         {
-                            ProcessResourceState(resourceState, endpointWriter);
-                        }
-                    }
-
-                    try
-                    {
-                        if (_hostEnvironment.SupportsInteractiveOutput)
-                        {
-                            await InteractionService.DisplayLiveAsync(
-                                BuildLiveRenderable(),
-                                updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
-                                {
-                                    discoveredEndpoints.Add((resource, endpoint));
-                                    updateTarget(BuildLiveRenderable());
-                                }));
-                        }
-                        else
-                        {
-                            AppendCtrlCMessage(longestLocalizedLengthWithColon);
-
-                            var isFirstEndpoint = true;
-                            await ProcessResourceStatesAsync((resource, endpoint) =>
+                            var resourceStates = backchannel.GetResourceStatesAsync(cancellationToken);
+                            await foreach (var resourceState in resourceStates.WithCancellation(cancellationToken))
                             {
-                                InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
-                                isFirstEndpoint = false;
-                            });
+                                ProcessResourceState(resourceState, endpointWriter);
+                            }
+                        }
+                        catch (Exception ex) when (BackchannelDisconnectHelpers.IsExpectedDisconnect(ex))
+                        {
+                            // The AppHost closed the backchannel. Either the user cancelled, or the AppHost stopped
+                            // without the CLI asking it to: on Unix `aspire stop` signals the AppHost process
+                            // directly, and the AppHost can also exit on its own. Neither is a CLI failure, so
+                            // handle it like the non-remote path and let the lifetime block below report the
+                            // AppHost's exit code instead of an unexpected error.
+                            _logger.LogDebug(ex, "AppHost backchannel closed while watching resource states.");
                         }
                     }
-                    catch (ConnectionLostException) when (cancellationToken.IsCancellationRequested)
+
+                    if (_hostEnvironment.SupportsInteractiveOutput)
                     {
-                        // Orderly shutdown
+                        await InteractionService.DisplayLiveAsync(
+                            BuildLiveRenderable(),
+                            updateTarget => ProcessResourceStatesAsync((resource, endpoint) =>
+                            {
+                                discoveredEndpoints.Add((resource, endpoint));
+                                updateTarget(BuildLiveRenderable());
+                            }));
+                    }
+                    else
+                    {
+                        AppendCtrlCMessage(longestLocalizedLengthWithColon);
+
+                        var isFirstEndpoint = true;
+                        await ProcessResourceStatesAsync((resource, endpoint) =>
+                        {
+                            InteractionService.DisplayRenderable(BuildStaticEndpointRenderable(resource, endpoint, isFirstEndpoint));
+                            isFirstEndpoint = false;
+                        });
                     }
                 }
 
                 using (var lifetimeActivity = _profilingTelemetry.StartRunAppHostLifetime())
                 {
                     runActivity?.Stop();
+
+                    // Without a stop reply, the AppHost might still be running, so bound the wait for its exit.
+                    var exitTask = profileStopAcknowledged is false
+                        ? BackchannelDisconnectHelpers.WaitForExitAfterStopAsync(runTask, acknowledged: false, _timeProvider, cancellationToken)
+                        : runTask;
 
                     try
                     {
@@ -663,7 +675,7 @@ internal sealed class RunCommand : BaseCommand
                         pendingLogCapture = Task.CompletedTask;
                     }
 
-                    var exitCode = await runTask;
+                    var exitCode = await exitTask;
                     lifetimeActivity.SetProcessExitCode(exitCode);
 
                     // Capture mode intentionally turns a long-running AppHost startup into a finite command.
@@ -674,7 +686,7 @@ internal sealed class RunCommand : BaseCommand
                     // signal-based literals here instead of CLI exit-code constants. Treat the known teardown
                     // codes as a successful capture, but propagate any other non-zero exit code so a
                     // genuine AppHost crash during shutdown is not masked.
-                    if (profileStopRequested)
+                    if (profileStopAcknowledged.HasValue)
                     {
                         return exitCode is 0 or 130 or 137 or 143
                             ? CommandResult.Success()
@@ -783,9 +795,11 @@ internal sealed class RunCommand : BaseCommand
                     // The fenced call below handles cancellation arriving during later teardown.
                     await DrainCancelledRunAsync().ConfigureAwait(false);
 
-                    if (IsDetachedStartChild() && runTask is { IsCompleted: false } detachedAppHostRun)
+                    // Detached children end the command while the AppHost may still be running, and a profile
+                    // capture's stop might not have been confirmed, so a still-running AppHost here is an
+                    // abnormal exit.
+                    if ((IsDetachedStartChild() || profileStopRequested) && runTask is { IsCompleted: false } detachedAppHostRun)
                     {
-                        // If the runTask is still running here, that is an abnormal exit.
                         // Cancel the run and wait for teardown so we don't leak child processes.
                         try
                         {
@@ -1123,7 +1137,7 @@ internal sealed class RunCommand : BaseCommand
         InteractionService.DisplayRenderable(BuildCtrlCRenderable(longestLocalizedLengthWithColon));
     }
 
-    private static async Task<bool> RequestAppHostStopForProfileAsync(
+    private static async Task<bool?> RequestAppHostStopForProfileAsync(
         IAppHostCliBackchannel backchannel,
         Task<int> pendingRun,
         TimeSpan delay,
@@ -1141,7 +1155,7 @@ internal sealed class RunCommand : BaseCommand
                 var completedTask = await Task.WhenAny(delayTask, pendingRun).ConfigureAwait(false);
                 if (completedTask == pendingRun)
                 {
-                    return false;
+                    return null;
                 }
 
                 await delayTask.ConfigureAwait(false);
@@ -1150,11 +1164,10 @@ internal sealed class RunCommand : BaseCommand
 
         if (!pendingRun.IsCompleted)
         {
-            await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            return await backchannel.RequestStopAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>

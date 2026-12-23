@@ -4,73 +4,73 @@
     <body>
       <trans-unit id="DashboardNotAvailable">
         <source>Dashboard is not available. Telemetry data (structured logs, traces) will not be included in the export.</source>
-        <target state="translated">Pano kullanılamıyor. Telemetri verileri (yapılandırılmış günlükler, izler) dışarı aktarılan dosyaya dahil edilmeyecek.</target>
-        <note />
+        <target state="needs-review-translation">Pano kullanılamıyor. Telemetri verileri (yapılandırılmış günlükler, izler) dışarı aktarılan dosyaya dahil edilmeyecek.</target>
+        <note>CLI warning when the export can proceed without a dashboard connection. It omits dashboard telemetry, but AppHost resource data and console logs may still be available.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Export telemetry and resource data to a zip file</source>
-        <target state="translated">Telemetri ve kaynak verilerini zip dosyasına aktarın</target>
-        <note />
+        <target state="needs-review-translation">Telemetri ve kaynak verilerini zip dosyasına aktarın</target>
+        <note>Description of aspire export in CLI help. The command writes resource information and available telemetry to a single zip archive.</note>
       </trans-unit>
       <trans-unit id="ExportComplete">
         <source>Export saved to {0}</source>
-        <target state="translated">Dışarı aktarılan dosya {0} konumuna kaydedildi</target>
-        <note />
+        <target state="needs-review-translation">Dışarı aktarılan dosya {0} konumuna kaydedildi</target>
+        <note>Success message after an export archive is written. {0} is its path, for example C:\exports\aspire-export.zip; profiling output may supply it as a preformatted terminal file link. Keep {0} intact.</note>
       </trans-unit>
       <trans-unit id="FailedToExport">
         <source>Failed to export resource and telemetry data: {0}</source>
-        <target state="translated">Kaynak ve telemetri verileri dışarı aktarılamadı: {0}</target>
-        <note />
+        <target state="needs-review-translation">Kaynak ve telemetri verileri dışarı aktarılamadı: {0}</target>
+        <note>CLI error when the export cannot be completed. {0} is the underlying exception message, for example Access to the path is denied.</note>
       </trans-unit>
       <trans-unit id="GatheringConsoleLogs">
         <source>Gathering console logs...</source>
-        <target state="translated">Konsol günlükleri toplanıyor...</target>
-        <note />
+        <target state="needs-review-translation">Konsol günlükleri toplanıyor...</target>
+        <note>CLI progress text while the export collects resources' console output from the AppHost, separate from structured telemetry logs.</note>
       </trans-unit>
       <trans-unit id="GatheringResources">
         <source>Gathering resource data...</source>
-        <target state="translated">Kaynak verileri toplanıyor...</target>
-        <note />
+        <target state="needs-review-translation">Kaynak verileri toplanıyor...</target>
+        <note>CLI progress text while the export fetches resource snapshots and telemetry resource information.</note>
       </trans-unit>
       <trans-unit id="GatheringStructuredLogs">
         <source>Gathering structured logs...</source>
-        <target state="translated">Yapılandırılmış günlükler toplanıyor...</target>
-        <note />
+        <target state="needs-review-translation">Yapılandırılmış günlükler toplanıyor...</target>
+        <note>CLI progress text while the export fetches structured telemetry log records from the dashboard.</note>
       </trans-unit>
       <trans-unit id="GatheringTraces">
         <source>Gathering traces...</source>
-        <target state="translated">İzler toplanıyor...</target>
-        <note />
+        <target state="needs-review-translation">İzler toplanıyor...</target>
+        <note>CLI progress text while the export fetches distributed trace data from the dashboard.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">Gizli kaynakları çıkışa ekleyin</target>
-        <note />
+        <target state="needs-review-translation">Gizli kaynakları çıkışa ekleyin</target>
+        <note>Help for aspire export --include-hidden. It opts into exporting resources that the AppHost normally hides.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">Kaynak bulunamadı.</target>
-        <note />
+        <target state="needs-review-translation">Kaynak bulunamadı.</target>
+        <note>Informational message when aspire export has no resources to export from the AppHost and no specific resource was requested.</note>
       </trans-unit>
       <trans-unit id="OutputOptionDescription">
         <source>The output file path for the export zip file</source>
-        <target state="translated">Dışa aktarma zip dosyası çıkış dosya yolu</target>
-        <note />
+        <target state="needs-review-translation">Dışa aktarma zip dosyası çıkış dosya yolu</target>
+        <note>Help for aspire export --output. This is the path of the archive file to write, not just a directory.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' not found.</source>
-        <target state="translated">'{0}' kaynağı bulunamadı.</target>
-        <note />
+        <target state="needs-review-translation">'{0}' kaynağı bulunamadı.</target>
+        <note>CLI error when the requested resource does not match an available resource to export. {0} is the supplied resource name or display name, for example api.</note>
       </trans-unit>
       <trans-unit id="ResourceOptionDescription">
         <source>Export data only for the specified resource</source>
-        <target state="translated">Yalnızca belirtilen kaynak için verileri dışarı aktarın</target>
-        <note />
+        <target state="needs-review-translation">Yalnızca belirtilen kaynak için verileri dışarı aktarın</target>
+        <note>Help for the optional resource positional argument to aspire export. The specified name filters the export to one resource.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>export data from</source>
-        <target state="translated">şuradan veri dışa aktarın</target>
-        <note />
+        <target state="needs-review-translation">şuradan veri dışa aktarın</target>
+        <note>Infinitive phrase for an AppHost picker prompt such as 'Select an AppHost to export data from:'. The AppHost is the source of the exported data.</note>
       </trans-unit>
     </body>
   </file>

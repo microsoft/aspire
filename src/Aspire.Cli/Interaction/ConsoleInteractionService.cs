@@ -71,8 +71,14 @@ internal class ConsoleInteractionService : IInteractionService
 
     internal bool AllowsInteractiveInput => _hostEnvironment.SupportsInteractiveInput;
 
-    public bool SupportsSelectionPrompts => AllowsInteractiveInput &&
-        MessageConsole.Profile.Capabilities is { Interactive: true, Ansi: true };
+    // Spectre.Console throws "Failed to read input in non-interactive mode" when its profile
+    // isn't interactive. The host environment usually reports the same thing, but some paths
+    // (extension console fallbacks, playground mode with redirected output, consoles without
+    // valid handles) can still allow input while the console can't read keys.
+    private bool CanReadConsoleInput => AllowsInteractiveInput && MessageConsole.Profile.Capabilities.Interactive;
+
+    public bool SupportsConfirmationPrompts => CanReadConsoleInput;
+    public bool SupportsSelectionPrompts => CanReadConsoleInput && MessageConsole.Profile.Capabilities.Ansi;
 
     private bool UsesConsoleLogging => _executionContext.ConsoleLogLevel is not null and not LogLevel.None;
 
@@ -151,7 +157,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            return await RunInteractiveStatusAsync(statusText, async update =>
+            return await RunInteractiveStatusAsync(MessageConsole, statusText, async update =>
             {
                 using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, statusText, _timeProvider) : null;
                 return await action();
@@ -163,9 +169,10 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public async Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
-        var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, MessageConsole) : string.Empty;
+        var console = MessageConsole;
+        var emojiPrefix = emoji is { } e ? ConsoleHelpers.FormatEmojiPrefix(e, console) : string.Empty;
         var initialDisplayText = emojiPrefix + initialStatusText.EscapeMarkup();
 
         NotifyStatusTextChanged(initialStatusText, allowMarkup: false);
@@ -181,27 +188,30 @@ internal class ConsoleInteractionService : IInteractionService
                 MessageLogger.LogInformation("Status: {StatusText}", initialStatusText);
             }
 
-            return await action(text =>
+            return await action((text, allowMarkup) =>
             {
-                NotifyStatusTextChanged(text, allowMarkup: false);
+                var plainText = allowMarkup ? StringUtils.RemoveMarkup(text) : text;
+                NotifyStatusTextChanged(plainText, allowMarkup: false);
 
-                if (!string.IsNullOrEmpty(text))
+                if (!string.IsNullOrEmpty(plainText))
                 {
-                    DisplaySubtleMessage(emojiPrefix + text.EscapeMarkup(), allowMarkup: true);
+                    DisplaySubtleMessage(emojiPrefix + plainText.EscapeMarkup(), allowMarkup: true);
                 }
-            });
+            }, false);
         }
 
         try
         {
-            return await RunInteractiveStatusAsync(initialDisplayText, async update =>
+            var canRenderStyledStatus = console.Profile.Capabilities is { Interactive: true, Ansi: true } &&
+                console.Profile.Supports(ColorSystem.EightBit);
+            return await RunInteractiveStatusAsync(console, initialDisplayText, async update =>
             {
                 using var elapsedTime = showElapsedTime ? new StatusElapsedTimeUpdater(update, initialDisplayText, _timeProvider) : null;
-                return await action(text =>
+                return await action((text, allowMarkup) =>
                 {
-                    NotifyStatusTextChanged(text, allowMarkup: false);
+                    NotifyStatusTextChanged(text, allowMarkup);
 
-                    var displayText = emojiPrefix + text.EscapeMarkup();
+                    var displayText = emojiPrefix + (allowMarkup ? text : text.EscapeMarkup());
                     if (elapsedTime is not null)
                     {
                         elapsedTime.SetText(displayText);
@@ -210,7 +220,7 @@ internal class ConsoleInteractionService : IInteractionService
                     {
                         update(displayText);
                     }
-                });
+                }, canRenderStyledStatus);
             });
         }
         finally
@@ -247,7 +257,7 @@ internal class ConsoleInteractionService : IInteractionService
 
         try
         {
-            RunInteractiveStatusAsync(statusText, _ =>
+            RunInteractiveStatusAsync(MessageConsole, statusText, _ =>
             {
                 action();
                 return Task.FromResult(true);
@@ -259,9 +269,8 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    private Task<T> RunInteractiveStatusAsync<T>(string statusText, Func<Action<string>, Task<T>> action)
+    private static Task<T> RunInteractiveStatusAsync<T>(IAnsiConsole console, string statusText, Func<Action<string>, Task<T>> action)
     {
-        var console = MessageConsole;
         if (!console.Profile.Capabilities.Interactive || !console.Profile.Capabilities.Ansi)
         {
             return console.Status()
@@ -304,20 +313,20 @@ internal class ConsoleInteractionService : IInteractionService
             return value;
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
+        if (!CanReadConsoleInput)
         {
-            if (binding != null)
+            if (binding?.NonInteractiveDefaultValue is { } nonInteractiveDefault)
             {
-                if (binding.NonInteractiveDefaultValue != null)
-                {
-                    ValidateResolvedStringValue(binding.NonInteractiveDefaultValue, required, validator, binding.SymbolDisplayName, promptText);
-                    return binding.NonInteractiveDefaultValue;
-                }
+                ValidateResolvedStringValue(nonInteractiveDefault, required, validator, binding.SymbolDisplayName, promptText);
+                return nonInteractiveDefault;
+            }
 
+            if (binding is { SymbolDisplayName.Length: > 0 })
+            {
                 ThrowNonInteractiveError(binding.SymbolDisplayName, promptText);
             }
 
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
+            ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableTextPrompt);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -787,9 +796,23 @@ internal class ConsoleInteractionService : IInteractionService
             : System.Console.IsOutputRedirected;
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
-        MessageConsole.MarkupLine(markup);
+        if (expandEmoji)
+        {
+            MessageConsole.MarkupLine(markup);
+            return;
+        }
+
+        // Spectre's Markup expands emoji after parsing and escaping brackets, so
+        // ":rocket:rocket:" can still throw. Render the parsed segments directly.
+        var line = new Paragraph();
+        foreach (var segment in AnsiMarkup.Parse(markup + Environment.NewLine))
+        {
+            line.Append(segment.Text, segment.Style, segment.Link);
+        }
+
+        MessageConsole.Write(line);
     }
 
     public void WriteConsoleLog(string message, int? lineNumber = null, string? type = null, bool isErrorMessage = false)
@@ -872,19 +895,19 @@ internal class ConsoleInteractionService : IInteractionService
             return value;
         }
 
-        if (!_hostEnvironment.SupportsInteractiveInput)
+        if (!SupportsConfirmationPrompts)
         {
-            if (binding is not null)
+            if (binding is { HasExplicitDefault: true })
             {
-                if (binding.HasExplicitDefault)
-                {
-                    return binding.NonInteractiveDefaultValue;
-                }
+                return binding.NonInteractiveDefaultValue;
+            }
 
+            if (binding is { SymbolDisplayName.Length: > 0 })
+            {
                 ThrowNonInteractiveError(binding.SymbolDisplayName);
             }
 
-            throw new InvalidOperationException(InteractionServiceStrings.InteractiveInputNotSupported);
+            ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableConfirmationPrompt);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -900,12 +923,9 @@ internal class ConsoleInteractionService : IInteractionService
 
         MessageLogger.LogInformation("Confirm: {PromptText} (default: {DefaultValue})", promptText, defaultValue);
 
-        // Use [Y/n] or [y/N] convention where the capitalized letter indicates the default value.
-        var yesChoice = defaultValue ? 'Y' : 'y';
-        var noChoice = defaultValue ? 'n' : 'N';
-
         var result = await ShowInlinePromptAsync(
-            () => PromptConfirmWithSingleKeyAsync(promptText, yesChoice, noChoice, defaultValue, cancellationToken), cancellationToken);
+            () => PromptConfirmWithSingleKeyAsync(promptText, InteractionServiceStrings.ConfirmationYesKey,
+                InteractionServiceStrings.ConfirmationNoKey, CultureInfo.CurrentUICulture, defaultValue, cancellationToken), cancellationToken);
         MessageLogger.LogInformation("Confirm result: {Result}", result);
         return result;
     }
@@ -926,8 +946,29 @@ internal class ConsoleInteractionService : IInteractionService
         }
     }
 
-    private async Task<bool> PromptConfirmWithSingleKeyAsync(string promptText, char yesChoice, char noChoice, bool defaultValue, CancellationToken cancellationToken)
+    internal async Task<bool> PromptConfirmWithSingleKeyAsync(string promptText, string yesKey, string noKey, CultureInfo culture,
+        bool defaultValue, CancellationToken cancellationToken)
     {
+        char Fold(char key) => char.ToUpper(char.ToLower(key, culture), culture);
+
+        var (yes, no) = ('y', 'n');
+        if (yesKey is [var localizedYes] && noKey is [var localizedNo] &&
+            char.IsLetter(localizedYes) && char.IsLetter(localizedNo) &&
+            Fold(localizedYes) != Fold(localizedNo) &&
+            Fold(localizedYes) != 'N' && Fold(localizedNo) != 'Y')
+        {
+            (yes, no) = (localizedYes, localizedNo);
+        }
+        else
+        {
+            MessageLogger.LogWarning("Invalid or conflicting confirmation keys in the {Culture} resources. Using Y/N.", culture.Name);
+        }
+
+        // The displayed default is uppercase, but both cases and the English aliases are accepted.
+        var yesUpper = Fold(yes);
+        var noUpper = Fold(no);
+        var yesChoice = defaultValue ? yesUpper : char.ToLower(yesUpper, culture);
+        var noChoice = defaultValue ? char.ToLower(noUpper, culture) : noUpper;
         MessageConsole.Markup(promptText);
         MessageConsole.Markup($" [blue][[{yesChoice}/{noChoice}]][/]: ");
 
@@ -946,17 +987,19 @@ internal class ConsoleInteractionService : IInteractionService
                 return defaultValue;
             }
 
-            if (char.ToLowerInvariant(key.KeyChar) == char.ToLowerInvariant(yesChoice))
+            var input = Fold(key.KeyChar);
+            if (input == yesUpper || key.KeyChar is 'y' or 'Y')
             {
                 MessageConsole.WriteLine(key.KeyChar.ToString());
                 return true;
             }
 
-            if (char.ToLowerInvariant(key.KeyChar) == char.ToLowerInvariant(noChoice))
+            if (input == noUpper || key.KeyChar is 'n' or 'N')
             {
                 MessageConsole.WriteLine(key.KeyChar.ToString());
                 return false;
             }
+
         }
     }
 
@@ -1041,9 +1084,17 @@ internal class ConsoleInteractionService : IInteractionService
     }
 
     [DoesNotReturn]
-    private void ThrowSelectionPromptUnavailable(string promptText)
+    private void ThrowSelectionPromptUnavailable(string promptText) =>
+        ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableSelectionPrompt);
+
+    [DoesNotReturn]
+    private void ThrowPromptUnavailable(string promptText, Func<string, NonInteractiveException> createUnavailable)
     {
-        var exception = NonInteractiveException.ForUnavailableSelectionPrompt(promptText);
+        // Explicit or configured non-interactive mode (--non-interactive, ASPIRE_NON_INTERACTIVE, CI)
+        // blocks prompts even in a real terminal, so "rerun in an interactive terminal" wouldn't help.
+        var exception = _hostEnvironment.SupportsInteractiveTerminalInput
+            ? createUnavailable(promptText)
+            : NonInteractiveException.ForPromptInNonInteractiveMode(promptText);
         DisplayError(exception.Message);
         throw exception;
     }

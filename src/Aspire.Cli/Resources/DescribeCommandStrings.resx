@@ -119,36 +119,47 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Describe resources in a running AppHost</value>
+    <comment>Description of aspire describe in CLI help. It shows resources of an already running AppHost, not project metadata from disk.</comment>
   </data>
   <data name="FollowOptionDescription" xml:space="preserve">
     <value>Continuously stream resource state changes</value>
+    <comment>Help for aspire describe --follow. It keeps the command open and streams resource state updates after the initial snapshot.</comment>
   </data>
   <data name="JsonOptionDescription" xml:space="preserve">
     <value>Output format (Table, Json, or Mermaid)</value>
+    <comment>Help for aspire describe --format. Table, Json and Mermaid are accepted values and must stay unchanged.</comment>
   </data>
   <data name="NoAppHostFound" xml:space="preserve">
     <value>No AppHost project found.</value>
+    <comment>CLI error when aspire describe cannot locate an AppHost project to inspect; it does not mean that the AppHost has no resources.</comment>
   </data>
   <data name="MermaidFollowNotSupported" xml:space="preserve">
     <value>The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot.</value>
+    <comment>CLI option-validation error when the user requests both Mermaid graph output and live updates. Keep the output-format name Mermaid and the --follow flag unchanged.</comment>
   </data>
   <data name="ResourceArgumentDescription" xml:space="preserve">
     <value>The name of the resource to display. If not specified, all resources are shown.</value>
+    <comment>Help for the optional resource positional argument to aspire describe. The name selects one resource; omitting it shows all visible resources by default.</comment>
   </data>
   <data name="ResourceNotFound" xml:space="preserve">
     <value>Resource '{0}' not found.</value>
+    <comment>CLI error when the requested resource is not in the output of aspire describe. {0} is the requested resource name or display name, for example api.</comment>
   </data>
   <data name="SelectAppHostAction" xml:space="preserve">
     <value>describe</value>
+    <comment>Infinitive verb inserted into the CLI prompt 'Select an AppHost to {0}:'. It means to inspect that running app's resources, not to name a command literally.</comment>
   </data>
   <data name="HeaderName" xml:space="preserve">
     <value>Name</value>
+    <comment>Column heading for resource display names in the aspire describe and aspire wait tables.</comment>
   </data>
   <data name="HeaderType" xml:space="preserve">
     <value>Type</value>
+    <comment>Column heading for the resource kind in the aspire describe table, for example a container or project.</comment>
   </data>
   <data name="HeaderState" xml:space="preserve">
     <value>State</value>
+    <comment>Column heading for the resource lifecycle state in the aspire describe and aspire wait tables, for example Running or Stopped.</comment>
   </data>
   <data name="StateWithExitCode" xml:space="preserve">
     <value>{0} (exit code: {1})</value>
@@ -156,12 +167,15 @@
   </data>
   <data name="HeaderHealth" xml:space="preserve">
     <value>Health</value>
+    <comment>Column heading for the resource health-check status in the aspire describe table, distinct from its lifecycle state.</comment>
   </data>
   <data name="IncludeHiddenOptionDescription" xml:space="preserve">
     <value>Include hidden resources in the output</value>
+    <comment>Help for aspire describe --include-hidden. It shows resources hidden by the AppHost in addition to normally visible resources.</comment>
   </data>
   <data name="HeaderURLs" xml:space="preserve">
     <value>URLs</value>
+    <comment>Column heading for a resource's endpoint links in the aspire describe and aspire wait tables; the cells can contain multiple URLs.</comment>
   </data>
   <data name="NoTelemetryReceived" xml:space="preserve">
     <value>OpenTelemetry export is configured, but no telemetry has been received from: {0}</value>
@@ -169,5 +183,6 @@
   </data>
   <data name="NoTelemetryReceivedHint" xml:space="preserve">
     <value>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</value>
+    <comment>CLI hint below the aspire describe notice about running resources that have sent no telemetry. Keep the OTEL_* pattern, npm package name @opentelemetry/auto-instrumentations-node, flag --require, and module path @opentelemetry/auto-instrumentations-node/register unchanged.</comment>
   </data>
 </root>

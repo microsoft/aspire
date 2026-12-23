@@ -277,6 +277,34 @@ public class TelemetryApiTests
         Assert.Equal($"The severity value '{severity}' is not valid. Valid values are: Trace, Debug, Information, Warning, Error, Critical.", problem.Detail);
     }
 
+    [Theory]
+    [InlineData("logs", "severity:Warnng", false, "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("logs", "-severity:Warnng", true, "The search filter '-severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.")]
+    [InlineData("spans", "duration:>abc", false, "The search filter 'duration:>abc' is not valid: 'abc' isn't a number of milliseconds, for example duration:>100.")]
+    [InlineData("spans", "duration:>abc", true, "The search filter 'duration:>abc' is not valid: 'abc' isn't a number of milliseconds, for example duration:>100.")]
+    [InlineData("traces", "status:Okay", false, "The search filter 'status:Okay' is not valid: 'Okay' doesn't match any status. Valid values are: Unset, Ok, Error.")]
+    public async Task GetTelemetry_WithInvalidSearch_Returns400(string signal, string search, bool follow, string expectedDetail)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper, config =>
+        {
+            config[DashboardConfigNames.DashboardFrontendAuthModeName.ConfigKey] = FrontendAuthMode.Unsecured.ToString();
+        });
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.FrontendSingleEndPointAccessor().EndPoint}");
+
+        // ResponseHeadersRead so the follow case fails here instead of hanging if the endpoint started streaming.
+        var url = $"/api/telemetry/{signal}?search={Uri.EscapeDataString(search)}{(follow ? "&follow=true" : string.Empty)}";
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).DefaultTimeout();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>().DefaultTimeout();
+        Assert.NotNull(problem);
+        Assert.Equal("Invalid search", problem.Title);
+        Assert.Equal(expectedDetail, problem.Detail);
+    }
+
     [Fact]
     public async Task GetLogs_WithSeverityInAnotherCase_Returns200()
     {

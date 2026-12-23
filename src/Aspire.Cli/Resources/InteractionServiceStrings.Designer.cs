@@ -196,6 +196,24 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to n.
+        /// </summary>
+        internal static string ConfirmationNoKey {
+            get {
+                return ResourceManager.GetString("ConfirmationNoKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to y.
+        /// </summary>
+        internal static string ConfirmationYesKey {
+            get {
+                return ResourceManager.GetString("ConfirmationYesKey", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Created settings file at {0}..
         /// </summary>
         internal static string CreatedSettingsFile {
@@ -266,7 +284,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("InitializingAppHostEnvironment", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Installing dependencies....
         /// </summary>
@@ -275,7 +293,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("InstallingDependencies", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Installing packages for integration host &apos;{0}&apos;....
         /// </summary>
@@ -291,15 +309,6 @@ namespace Aspire.Cli.Resources {
         internal static string InstallingPackagesWithToolFormat {
             get {
                 return ResourceManager.GetString("InstallingPackagesWithToolFormat", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution..
-        /// </summary>
-        internal static string InteractiveInputNotSupported {
-            get {
-                return ResourceManager.GetString("InteractiveInputNotSupported", resourceCulture);
             }
         }
         
@@ -374,7 +383,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("NonInteractiveRequiredInputNotProvided", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No supported app hosts were found..
         /// </summary>
@@ -412,15 +421,6 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Preparing AppHost....
-        /// </summary>
-        internal static string PreparingAppHost {
-            get {
-                return ResourceManager.GetString("PreparingAppHost", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to The AppHost could not be built. Review the build output for details..
         /// </summary>
         internal static string PipelineAppHostBuildFailed {
@@ -428,7 +428,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PipelineAppHostBuildFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details..
         /// </summary>
@@ -437,7 +437,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PipelineAppHostConnectionTimedOut", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The AppHost dependencies could not be installed. Review the output and the CLI log for details..
         /// </summary>
@@ -446,7 +446,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PipelineAppHostDependencyInstallFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The AppHost exited before the CLI could connect to it. Review the AppHost output for details..
         /// </summary>
@@ -455,7 +455,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PipelineAppHostExited", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details..
         /// </summary>
@@ -464,7 +464,16 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PipelineAppHostExitedWithExitCode", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Preparing AppHost....
+        /// </summary>
+        internal static string PreparingAppHost {
+            get {
+                return ResourceManager.GetString("PreparingAppHost", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to The project could not be built..
         /// </summary>
@@ -599,7 +608,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SelectAppHostLanguage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Select an AppHost to use:.
         /// </summary>
@@ -617,6 +626,33 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SelectionPromptUnavailableForChoice", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the confirmation prompt: {0} Rerun in an interactive terminal..
+        /// </summary>
+        internal static string ConfirmationPromptUnavailable {
+            get {
+                return ResourceManager.GetString("ConfirmationPromptUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the text prompt: {0} Rerun in an interactive terminal..
+        /// </summary>
+        internal static string TextPromptUnavailable {
+            get {
+                return ResourceManager.GetString("TextPromptUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Cannot show the prompt in non-interactive mode: {0}.
+        /// </summary>
+        internal static string PromptUnavailableInNonInteractiveMode {
+            get {
+                return ResourceManager.GetString("PromptUnavailableInNonInteractiveMode", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to Cannot show the selection prompt: {0} Use {1} or rerun in an interactive terminal with ANSI support..
@@ -626,7 +662,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SelectionPromptUnavailableWithAlternative", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The specified project file is not an Aspire AppHost project..
         /// </summary>

@@ -161,16 +161,28 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
                     using var activity = DashboardActivitySource.ActivitySource.StartActivity("Update metric chart data from tick");
 
                     var result = await GetInstrumentAsync(useIncrementalCache: true, cancellationToken).ConfigureAwait(false);
-                    if (!TryPublishInstrument(result))
+                    if (!TryPublishInstrument(result, out var previousInstrument))
                     {
                         continue;
                     }
 
-                    if (_instrument is not null && HaveDimensionFilterValuesChanged(_instrument))
+                    // The tick usually only pushes new data points to the chart, which doesn't need a render.
+                    // It must render when it publishes a different instrument than the markup was built from:
+                    // when the initial fetch from RefreshChartAsync takes longer than a tick (a slow SQLite
+                    // query, for example), the tick stamps a newer version, the initial fetch is discarded as
+                    // stale, and the component renders the "unable to display" branch because _instrument is
+                    // still null. Without this render it stays there, because nothing else renders the component.
+                    var hasInstrumentIdentityChanged = !IsSameInstrument(previousInstrument, result.Instrument);
+                    var haveDimensionFilterValuesChanged = result.Instrument is not null && HaveDimensionFilterValuesChanged(result.Instrument);
+                    if (hasInstrumentIdentityChanged || haveDimensionFilterValuesChanged)
                     {
                         await InvokeAsync(() =>
                         {
-                            UpdateDimensionFilters(hasInstrumentChanged: false);
+                            if (haveDimensionFilterValuesChanged)
+                            {
+                                UpdateDimensionFilters(hasInstrumentChanged: false);
+                            }
+
                             StateHasChanged();
                         });
                     }
@@ -393,10 +405,17 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         return (updateVersion, instrument);
     }
 
-    private bool TryPublishInstrument((long UpdateVersion, OtlpInstrumentData? Instrument) result)
+    private bool TryPublishInstrument((long UpdateVersion, OtlpInstrumentData? Instrument) result) =>
+        TryPublishInstrument(result, out _);
+
+    private bool TryPublishInstrument((long UpdateVersion, OtlpInstrumentData? Instrument) result, out OtlpInstrumentData? previousInstrument)
     {
         lock (_instrumentUpdateLock)
         {
+            // Read the replaced instrument under the publishing lock. Reading _instrument before calling this
+            // method would let a concurrent publish slip in between, and the caller would compare against the
+            // wrong instrument when deciding whether to render.
+            previousInstrument = _instrument;
             if (result.UpdateVersion != _instrumentUpdateVersion)
             {
                 return false;
@@ -405,6 +424,19 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             _instrument = result.Instrument;
             return true;
         }
+    }
+
+    private static bool IsSameInstrument(OtlpInstrumentData? previous, OtlpInstrumentData? current)
+    {
+        if (previous is null || current is null)
+        {
+            return previous is null && current is null;
+        }
+
+        // Compare by key rather than by reference: every fetch builds a new OtlpInstrumentData, so a reference
+        // check would render the whole component on every data refresh instead of only pushing data to the chart.
+        return previous.Summary.GetKey() == current.Summary.GetKey() &&
+            previous.Summary.ResourceView.ResourceKey == current.Summary.ResourceView.ResourceKey;
     }
 
     private void EnsureDataEndTime(ResourceKey resourceKey, string meterName, string instrumentName)

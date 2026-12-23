@@ -25,7 +25,6 @@
 #   job:nix-package            tests.yml nix_package
 #   job:cli-starter-validation tests.yml cli_starter_validation_* (6 platforms)
 #   job:native-dashboard-validation tests.yml native_dashboard_validation_* (6 platforms)
-#   job:resx-translator-notes  tests.yml resx_translator_notes (PR source text)
 #   job:deployment-e2e         deployment-tests.yml      (schedule/dispatch-only today)
 #   DOTNET_TESTS               every .NET test project in the PR run-tests.yml matrix, but no
 #                              non-.NET PR-gated jobs
@@ -129,6 +128,9 @@ ignore:
   # Other inputs with no PR-CI consumer.
   - eng/refreshManifests.ps1                           # manifest regeneration in schedule/dispatch-only refresh-manifests.yml
   - benchmarks/**                                    # local profiling harnesses; outside Aspire.slnx and PR build/test inputs
+  # The unconditional package job checks these baselines; no additional test selection is needed.
+  - src/HardcodedTextBaseline.json
+  - src/DashboardHardcodedTextBaseline.json
   # Used only by the independently scheduled outerloop Podman deployment scenario.
   - tests/Shared/Docker/Dockerfile.e2e-podman
   # NOTE: src/Shared/**/*.cs and tests/Shared/**/*.cs are deliberately NOT ignored -- Layer 1 attributes
@@ -193,6 +195,12 @@ path_rules:
       - eng/common/**
     targets: [ALL]
     reason: shared Arcade/build infrastructure can affect build, restore, and test execution across the repo
+
+  # The build-time RESX translator note check is shared by all projects under src/.
+  - paths:
+      - eng/ResxTranslatorNotes/**
+    targets: [ALL]
+    reason: build-time translator note check runs in every src project build
 
   # RepoTesting is imported by all tests. Other evaluated shared inputs and imports belong to Layer 1;
   # runtime-only fixtures have narrow rules below, and unknown shared inputs still fall back to ALL.
@@ -262,6 +270,11 @@ path_rules:
     reason: Azure hosting integrations have no dedicated test; Aspire.Hosting.Azure.Tests is the aggregate
   - paths: [src/Aspire.Hosting.Integration.Analyzers/**]
     targets: [test:Aspire.Hosting.Analyzers.Tests]
+  - paths:
+      - src/Aspire.Localization.Analyzers/**
+      - src/HardcodedTextSinks.txt
+    targets: [test:Aspire.Hosting.Analyzers.Tests]
+    reason: HardcodedTextAnalyzerTests covers ASPIRELOC001 and checks the sink list against Aspire.Hosting
 
   # --- non-.NET jobs: loose-file & sub-project triggers ---------------------------------------
   # Production-project triggers for these jobs live in affected_project_rules (keyed off the
@@ -578,24 +591,9 @@ path_rules:
   - paths:
       - tools/AnalyzeCiFailure/**
       - .github/workflows/analyze-ci-failure*
-      - .github/workflows/auto-rerun/common.js
       - eng/test-retry-patterns.json
     targets: [test:AnalyzeCiFailure.Tests]
-    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and the shared retry cap
-
-  # The job identifies neutral resources by their matching designers; OneLoc XLF handbacks
-  # are not source inputs. Keep dotted neutral RESX names eligible.
-  - paths:
-      - src/**/*.resx
-      - eng/github-ci/resolve-comparison-base.sh
-    targets: [job:resx-translator-notes]
-    reason: validate changed English resource strings against the PR comparison base
-
-  # Infrastructure.Tests covers the checker against real Git fixtures; the job runs it on the PR.
-  - paths:
-      - eng/scripts/check-resx-translator-notes.cs
-    targets: [test:Infrastructure.Tests, job:resx-translator-notes]
-    reason: checker behavior tests and the PR RESX check
+    reason: analyzer commands, sparse-build fixtures, workflow examples and adapters, and retry-pattern evidence
 
   # --- Infrastructure.Tests-only inputs ----------------------------------------------------
   # Keep inputs grouped by their current coverage so test ownership and obsolete checks are visible.
@@ -624,13 +622,14 @@ path_rules:
       - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1
+      - eng/scripts/report-dashboard-hardcoded-text.cs
+      - eng/scripts/report-hardcoded-text.cs
       - eng/scripts/stage-native-cli-tool-packages.ps1
       - eng/scripts/stage-cli-starter-validation-diagnostics.ps1
       - eng/scripts/stabilization-smoke-init-restore.sh
       - eng/scripts/validate-npm-package-signatures.ps1
       - eng/scripts/validate-npm-release-aliases.ps1
       - eng/scripts/aspire-skills-bundle.common.ps1
-      - eng/test-retry-patterns.json
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj
