@@ -178,7 +178,7 @@ internal sealed class AppHostConnectionResolver(
                 {
                     return new AppHostConnectionResult
                     {
-                        ErrorMessage = InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts,
+                        ErrorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost"),
                         ExitCode = CliExitCodes.FailedToFindProject,
                     };
                 }
@@ -187,7 +187,7 @@ internal sealed class AppHostConnectionResolver(
             {
                 return new AppHostConnectionResult
                 {
-                    ErrorMessage = InteractionServiceStrings.ProjectOptionDoesntExist,
+                    ErrorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"),
                     ExitCode = CliExitCodes.FailedToFindProject,
                 };
             }
@@ -235,7 +235,7 @@ internal sealed class AppHostConnectionResolver(
 
             return new AppHostConnectionResult
             {
-                ErrorMessage = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath)
+                ErrorMessage = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath, "aspire run")
             };
         }
 

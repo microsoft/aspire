@@ -38,9 +38,9 @@
         <note>Informational result when aspire update --migrate is requested but there are no applicable migrations and the AppHost does not use the obsolete SDK.</note>
       </trans-unit>
       <trans-unit id="RegenerateFailedWarning">
-        <source>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</source>
-        <target state="needs-review-translation">La migration est terminée, mais la régénération du code du Kit de développement logiciel (SDK) a échoué. Exécutez la « restauration de l’application » pour la régénérer.</target>
-        <note>Warning when the TypeScript file migration succeeded but subsequent SDK code generation failed. Keep the recovery command 'aspire restore' unchanged.</note>
+        <source>Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</source>
+        <target state="new">Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</target>
+        <note>Warning after a TypeScript migration when SDK regeneration fails. {0} is the SDK regeneration command (aspire restore).</note>
       </trans-unit>
       <trans-unit id="RegeneratingStatus">
         <source>Regenerating SDK code</source>

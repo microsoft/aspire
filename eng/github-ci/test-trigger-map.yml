@@ -23,6 +23,7 @@
 #   job:winget-installer       tests.yml prepare_winget_installer_artifacts
 #   job:homebrew-installer     tests.yml prepare_homebrew_installer_artifacts
 #   job:nix-package            tests.yml nix_package
+#   job:xlf-handbacks          tests.yml xlf_handbacks (report-only translation check)
 #   job:cli-starter-validation tests.yml cli_starter_validation_* (6 platforms)
 #   job:native-dashboard-validation tests.yml native_dashboard_validation_* (6 platforms)
 #   job:deployment-e2e         deployment-tests.yml      (schedule/dispatch-only today)
@@ -587,6 +588,18 @@ path_rules:
       - eng/Bundle.proj
     targets: [test:Aspire.Templates.Tests, job:native-dashboard-validation, job:polyglot]
     reason: shared bundle phases produce RID runtime packages and the standalone Dashboard archive
+
+  # OneLoc handback PRs change only XLF files, including the VS Code extension catalogs.
+  - paths:
+      - src/**/*.xlf
+      - extension/loc/xlf/*.xlf
+    targets: [job:xlf-handbacks]
+    reason: report translations that break text preserved from the English source
+
+  - paths:
+      - eng/scripts/check-xlf-handbacks.cs
+    targets: [test:Infrastructure.Tests, job:xlf-handbacks]
+    reason: checker behavior tests and the PR XLF report
 
   - paths:
       - tools/AnalyzeCiFailure/**

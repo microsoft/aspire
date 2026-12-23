@@ -81,7 +81,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
         var error = Assert.Single(result.Errors);
-        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, "update"), error.Message);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, "update", "--yes", "--non-interactive"), error.Message);
     }
 
     [Theory]
@@ -1726,7 +1726,7 @@ public class UpdateCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
-        var expectedReason = string.Format(PackagingStrings.StagingChannelUnavailableOnDailyCli, identityChannel);
+        var expectedReason = string.Format(PackagingStrings.StagingChannelUnavailableOnDailyCli, identityChannel, "staging", "overrideStagingFeed", "aspire config set -g overrideStagingFeed <feed-url>");
         Assert.Equal($"Failed to update CLI: {expectedReason}", Assert.Single(interactionService.DisplayedErrors));
     }
 

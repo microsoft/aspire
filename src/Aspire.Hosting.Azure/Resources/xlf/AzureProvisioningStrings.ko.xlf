@@ -290,11 +290,11 @@
       <trans-unit id="InputsMessage">
         <source>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
-To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</source>
-        <target state="needs-review-translation">Aspire가 프로비전에 사용할 Azure 테넌트, 구독, 리소스 그룹 및 위치를 선택하세요.
+To learn more, see the [Azure provisioning docs]({0}).</source>
+        <target state="new">Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
-자세한 내용은 [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning)를 참조하세요.</target>
-        <note>Instructions above the run-mode Azure context inputs in the dashboard. Preserve the blank line and Markdown link syntax [label](URL); translate the link label but keep https://aka.ms/aspire/azure/provisioning unchanged.</note>
+To learn more, see the [Azure provisioning docs]({0}).</target>
+        <note>Provisioning settings prompt. {0} is the documentation URL (https://aka.ms/aspire/azure/provisioning). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="InputsPrimaryButtonText">
         <source>Save</source>

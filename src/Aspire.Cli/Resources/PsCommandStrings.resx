@@ -150,23 +150,23 @@
     <comment>Fallback AppHost path displayed by aspire ps when a running process did not report its AppHost path; describes the missing value, not a status of the process.</comment>
   </data>
   <data name="FollowOptionDescription" xml:space="preserve">
-    <value>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with --output snapshot.</value>
-    <comment>Help for aspire ps --follow. It describes streaming incremental records versus complete snapshots. Keep JSON as the format acronym and --output snapshot unchanged as CLI syntax.</comment>
+    <value>Keep running and emit updates as running AppHosts change. JSON output uses newline-delimited changed AppHost records by default, or full snapshots with {0}.</value>
+    <comment>Help text for the process watch option. {0} is the fixed option and value, for example --output snapshot.</comment>
   </data>
   <data name="FollowRequiresJson" xml:space="preserve">
-    <value>The --follow option only supports JSON output. Use --format json.</value>
-    <comment>Validation error when aspire ps --follow is requested with non-JSON output. Keep --follow and --format json unchanged as CLI syntax.</comment>
+    <value>The {0} option only supports JSON output. Use {1}.</value>
+    <comment>Error when watching processes without JSON output. {0} is the fixed option --follow. {1} is the fixed syntax --format json.</comment>
   </data>
   <data name="OutputOptionDescription" xml:space="preserve">
-    <value>Output mode: default preserves the standard AppHost output; snapshot emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires --follow --format json.</value>
-    <comment>Help for aspire ps --output. Keep the accepted mode names default and snapshot and the literal option combination --follow --format json unchanged.</comment>
+    <value>Output mode: {0} preserves the standard AppHost output; {1} emits full AppHost snapshots with resource health, heartbeats, and errors. Snapshot requires {2}.</value>
+    <comment>Help text for the process output option. {0} and {1} are fixed option values, default and snapshot. {2} is fixed option syntax, --follow --format json.</comment>
   </data>
   <data name="SnapshotRequiresFollowJson" xml:space="preserve">
-    <value>The --output snapshot option requires --follow --format json.</value>
-    <comment>Validation error when Aspire's process listing requests snapshot mode without both required options. Keep --output snapshot and --follow --format json unchanged as CLI syntax.</comment>
+    <value>The {0} option requires {1}.</value>
+    <comment>Error when selecting snapshot output without the required options. {0} is --output snapshot. {1} is --follow --format json. Both are fixed CLI syntax.</comment>
   </data>
   <data name="InvalidOutputMode" xml:space="preserve">
-    <value>The --output option must be default or snapshot.</value>
-    <comment>Parse error for an unrecognized aspire ps output mode. Keep --output and its accepted values default and snapshot unchanged.</comment>
+    <value>The {0} option must be {1} or {2}.</value>
+    <comment>Error for an invalid process output mode. {0} is the fixed option --output. {1} and {2} are the fixed values default and snapshot.</comment>
   </data>
 </root>

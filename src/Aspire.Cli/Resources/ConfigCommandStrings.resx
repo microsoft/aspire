@@ -275,8 +275,8 @@
     <comment>Heading above the settings schema properties and their types in aspire config info. The caller adds the bold Markdown and colon.</comment>
   </data>
   <data name="SetFeatureHint" xml:space="preserve">
-    <value>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</value>
-    <comment>Hint below the feature flags in aspire config list --all. Keep aspire config set features.&lt;name&gt; true|false unchanged; &lt;name&gt; stands for a feature name and the pipe separates the two accepted values, not HTML or a shell pipeline.</comment>
+    <value>Use '{0}' to enable or disable a feature.</value>
+    <comment>Hint in the feature flag listing. {0} is the example command to change a feature flag (aspire config set features.&lt;name&gt; true|false).</comment>
   </data>
   <data name="HeaderKey" xml:space="preserve">
     <value>Key</value>

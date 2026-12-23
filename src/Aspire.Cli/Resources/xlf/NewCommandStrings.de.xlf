@@ -48,9 +48,9 @@
         <note>Interactive text prompt in aspire new for naming the project to generate, before output path selection.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
-        <source>Expected a source object with an absolute 'path', or a 'repository' and optional 'ref'/'path'. Use 'aspire template source add' to configure a source.</source>
-        <target state="needs-review-translation">Ein Quellobjekt mit einem absoluten „path“ oder einem „repository“ sowie optional „ref“ und „path“ wurde erwartet. Verwenden Sie „aspire template source add“, um eine Quelle zu konfigurieren.</target>
-        <note>Validation error for a malformed Aspire template source definition. Keep the JSON property names 'path', 'repository', and 'ref', and the command 'aspire template source add' unchanged.</note>
+        <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
+        <target state="new">Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</target>
+        <note>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
         <source>Invalid project name.</source>
@@ -113,9 +113,9 @@
         <note>Error when a package channel exists but contains no suitable template package versions. {0} is the channel name (for example, daily); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
-        <source>A template must be specified when running in non-interactive mode. Use 'aspire new &lt;template&gt;'.</source>
-        <target state="needs-review-translation">Beim Ausführen im nicht interaktiven Modus muss eine Vorlage angegeben werden. Verwenden Sie „aspire new &lt;template&gt;“.</target>
-        <note>Error from aspire new when automation cannot show a template selection menu and no template was specified. Keep 'aspire new &lt;template&gt;' unchanged as command syntax, including the angle brackets around the argument placeholder.</note>
+        <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
+        <target state="new">A template must be specified when running in non-interactive mode. Use '{0}'.</target>
+        <note>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
         <source>The output path for the project</source>
@@ -247,10 +247,10 @@
         <target state="needs-review-translation">Eine Vorlagenquelle mit diesem Namen ist bereits vorhanden. Entfernen Sie sie, bevor Sie eine neue hinzufügen.</target>
         <note>Error from aspire template source add when that source alias is already registered. Removal refers to the global configuration entry, not deleting template files.</note>
       </trans-unit>
-      <trans-unit id="TemplateSourceCannotExtendString">
-        <source>This source is a string. Delete it with 'aspire config delete {0} --global' before setting object fields.</source>
-        <target state="needs-review-translation">Diese Quelle ist eine Zeichenfolge. Löschen Sie sie mit „aspire config delete {0} --global“, bevor Sie Objektfelder festlegen.</target>
-        <note>Validation error when setting fields on a template source stored as a single string rather than an object. {0} is its complete setting key (for example, templateSources.team). Keep 'aspire config delete {0} --global' unchanged as runnable CLI syntax.</note>
+      <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
+        <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
+        <target state="new">This source is a string. Delete it with '{0}' before setting object fields.</target>
+        <note>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
         <source>Manage global template sources.</source>
@@ -278,9 +278,9 @@
         <note>Validation detail when the template source repository address is in an unsupported format or includes disallowed URL components. Preserve HTTPS, SSH, Git, and URL as protocol, product, or technical terms.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
-        <source>Template sources require aspire.config.json. Run 'aspire config info' to migrate your legacy global configuration, then retry.</source>
-        <target state="needs-review-translation">Vorlagenquellen erfordern aspire.config.json. Führen Sie „aspire config info“ aus, um Ihre alte globale Konfiguration zu migrieren, und versuchen Sie es anschließend erneut.</target>
-        <note>Error when managing template sources with a legacy global configuration instead of the current file format. Keep the file name aspire.config.json and the command 'aspire config info' unchanged.</note>
+        <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
+        <target state="new">Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</target>
+        <note>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">
         <source>List named template sources without discovering templates.</source>

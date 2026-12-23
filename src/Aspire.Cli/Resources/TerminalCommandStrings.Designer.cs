@@ -70,7 +70,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Cannot resolve the terminal endpoint for instance &apos;{0}&apos; because its replica metadata is missing, invalid, or unavailable. Use &apos;aspire ps&apos; or &apos;aspire describe&apos; to check the current resource instances..
+        ///   Looks up a localized string similar to Cannot resolve the terminal endpoint for instance &apos;{0}&apos; because its replica metadata is missing, invalid, or unavailable. Use &apos;{1}&apos; or &apos;{2}&apos; to check the current resource instances..
         /// </summary>
         internal static string InstanceTerminalUnavailable {
             get {
@@ -106,7 +106,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The resource display name for a singleton, or the exact resource instance ID for a replica. Use &apos;aspire ps&apos; or &apos;aspire describe&apos; to discover instance IDs..
+        ///   Looks up a localized string similar to The resource display name for a singleton, or the exact resource instance ID for a replica. Use &apos;{0}&apos; or &apos;{1}&apos; to discover instance IDs..
         /// </summary>
         internal static string ResourceArgumentDescription {
             get {
@@ -115,7 +115,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Resource &apos;{0}&apos; has multiple terminal instances. Specify an exact instance ID from &apos;aspire ps&apos; or &apos;aspire describe&apos;..
+        ///   Looks up a localized string similar to Resource &apos;{0}&apos; has multiple terminal instances. Specify an exact instance ID from &apos;{1}&apos; or &apos;{2}&apos;..
         /// </summary>
         internal static string ResourceInstanceRequired {
             get {

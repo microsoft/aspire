@@ -197,11 +197,6 @@
         <target state="needs-review-translation">Überspringen</target>
         <note>Action at the top of an optional single-choice template parameter picker in aspire new; leaves that parameter unset rather than skipping the template.</note>
       </trans-unit>
-      <trans-unit id="SourceOverrideNotPersistedWarning">
-        <source>[yellow]--source was used for the initial scaffold restore only and is not persisted. Later 'aspire restore' / 'aspire add' will use the channel feeds configured for this project.[/]</source>
-        <target state="needs-review-translation">[yellow]--source wurde nur für die anfängliche Wiederherstellung des Gerüsts verwendet und wird nicht beibehalten. Bei späteren Aufrufen von „aspire restore“ oder „aspire add“ werden die für dieses Projekt konfigurierten Kanalfeeds verwendet.[/]</target>
-        <note>Do not translate [yellow] or [/]. Displayed after 'aspire new' (aspire-empty or aspire-starter) when --source was supplied for a non-C# language. Keep --source, aspire restore, and aspire add unchanged.</note>
-      </trans-unit>
       <trans-unit id="TemplateInstallationFailed">
         <source>The template installation failed with exit code {0}.</source>
         <target state="needs-review-translation">Fehler bei der Vorlageninstallation mit dem Exitcode {0}.</target>
@@ -298,14 +293,14 @@
         <note>Choice label in an aspire config Boolean-setting picker; selects the enabled value true, rather than describing the current setting.</note>
       </trans-unit>
       <trans-unit id="RunAspireRun">
-        <source>Run 'aspire run' to start your AppHost.</source>
-        <target state="needs-review-translation">Führen Sie „aspire run“ aus, um Ihren AppHost zu starten.</target>
-        <note>Hint in aspire new when the project was created in the current directory. Keep the runnable command aspire run unchanged.</note>
+        <source>Run '{0}' to start your AppHost.</source>
+        <target state="new">Run '{0}' to start your AppHost.</target>
+        <note>Next step shown after scaffolding an AppHost in the current directory. {0} is the command to start it (aspire run).</note>
       </trans-unit>
       <trans-unit id="RunCdThenAspireRun">
-        <source>Run 'cd "{0}"' and then 'aspire run' to start your AppHost.</source>
-        <target state="needs-review-translation">Führen Sie den Befehl „cd "{0}"“ aus und anschließend „aspire run“, um Ihren AppHost zu starten.</target>
-        <note>Hint in aspire new when the project was created outside the current directory. {0} is the relative path to the project directory (for example, MyApp). Keep the commands cd and aspire run unchanged, including the double quotes around the path inside the cd command.</note>
+        <source>Run '{0}' and then '{1}' to start your AppHost.</source>
+        <target state="new">Run '{0}' and then '{1}' to start your AppHost.</target>
+        <note>Next steps shown after scaffolding an AppHost in a different directory. {0} changes to the project directory (for example, cd "My App"); {1} starts it (aspire run).</note>
       </trans-unit>
     </body>
   </file>

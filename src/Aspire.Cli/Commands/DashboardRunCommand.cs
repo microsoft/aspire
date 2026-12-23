@@ -105,13 +105,13 @@ internal sealed class DashboardRunCommand : BaseCommand
         var layout = layoutLease?.Layout;
         if (layout is null)
         {
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, DashboardCommandStrings.BundleLayoutNotFound);
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.BundleLayoutNotFound, "aspire dashboard", "aspire setup --force"));
         }
 
         var dashboardPath = layout.GetDashboardPath();
         if (dashboardPath is null || !File.Exists(dashboardPath))
         {
-            return CommandResult.Failure(CliExitCodes.DashboardFailure, DashboardCommandStrings.ManagedBinaryNotFound);
+            return CommandResult.Failure(CliExitCodes.DashboardFailure, string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.ManagedBinaryNotFound, "aspire setup --force"));
         }
 
         var dashboardArgs = new List<string>();

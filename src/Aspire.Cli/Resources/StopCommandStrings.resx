@@ -137,10 +137,6 @@
     <value>{0} (PID {1})</value>
     <comment>CLI display format used by `aspire stop` when distinguishing instances by process ID. {0} is the AppHost project display path (for example, `apphost.cs`), and {1} is the numerical operating-system process ID (for example, `12345`). “PID” abbreviates process ID.</comment>
   </data>
-  <data name="MultipleAppHostsRunning" xml:space="preserve">
-    <value>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</value>
-    <comment>Notice for the `aspire stop` picker when more than one AppHost is running. Keep `--apphost` unchanged.</comment>
-  </data>
   <data name="FailedToStopAppHost" xml:space="preserve">
     <value>Failed to stop {0}.</value>
     <comment>CLI error when `aspire stop`, or `aspire restore` before regenerating an SDK, cannot stop an AppHost. {0} identifies the AppHost by project file, directory, or display name with PID (for example, `apphost.cs (PID 12345)`).</comment>
@@ -242,8 +238,8 @@
     <comment>Localized fallback in `aspire stop` cleanup and pipeline warnings when the installed Aspire.Hosting version cannot be determined. It fills the version slot in wording such as “uses Aspire.Hosting {0}”.</comment>
   </data>
   <data name="ProtocolRequiresExactIdentity" xml:space="preserve">
-    <value>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</value>
-    <comment>Validation error for the experimental tray integration's `aspire stop` invocation. Keep all literal flags and values unchanged, including `--protocol-version 1`, `--format json`, `--apphost`, `--pid`, `--started-at`, `--all`, and `--force`.</comment>
+    <value>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</value>
+    <comment>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</comment>
   </data>
   <data name="WaitOptionDescription" xml:space="preserve">
     <value>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</value>

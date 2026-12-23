@@ -74,7 +74,7 @@ internal sealed class ProfileCaptureService(
         if (dashboardPath is null || !File.Exists(dashboardPath))
         {
             layoutLease?.Dispose();
-            throw new InvalidOperationException(DashboardCommandStrings.ManagedBinaryNotFound);
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, DashboardCommandStrings.ManagedBinaryNotFound, "aspire setup --force"));
         }
 
         var outputCollector = new OutputCollector(fileLoggerProvider, "ProfileDashboard");

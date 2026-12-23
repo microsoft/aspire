@@ -13,9 +13,9 @@
         <note>Section heading in root CLI help for pipeline commands such as publish, deploy and destroy. It names a category, not an action or status.</note>
       </trans-unit>
       <trans-unit id="HelpHint">
-        <source>Use "aspire &lt;command&gt; --help" for more information about a command.</source>
-        <target state="needs-review-translation">使用 "aspire &lt;command&gt; --help" 取得命令的詳細資訊。</target>
-        <note>Hint at the bottom of root CLI help. Keep aspire, --help and the angle brackets unchanged; &lt;command&gt; is a metavariable to replace with a command name, not a literal argument.</note>
+        <source>Use "{0}" for more information about a command.</source>
+        <target state="new">Use "{0}" for more information about a command.</target>
+        <note>Footer in CLI help. {0} is an example of the command-specific help syntax (aspire &lt;command&gt; --help).</note>
       </trans-unit>
       <trans-unit id="Monitoring">
         <source>Monitoring:</source>

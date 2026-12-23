@@ -102,11 +102,6 @@
         <target state="needs-review-translation">Sono in esecuzione più apphost. Usare {0} per specificare quale arrestare oppure usare {1} per arrestarli tutti.</target>
         <note>Error when several AppHosts are running and `aspire stop` cannot ask the user to choose one. {0} is the `--apphost` flag and {1} is the `--all` flag; keep them unchanged.</note>
       </trans-unit>
-      <trans-unit id="MultipleAppHostsRunning">
-        <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="needs-review-translation">Sono in esecuzione più AppHost. Usare --AppHost per specificare quale arrestare o selezionarne uno:</target>
-        <note>Notice for the `aspire stop` picker when more than one AppHost is running. Keep `--apphost` unchanged.</note>
-      </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
         <target state="needs-review-translation">Risorse persistenti per {0} pulite.</target>
@@ -128,9 +123,9 @@
         <note>Help text for selecting an AppHost with `aspire stop --apphost` (legacy `--project`).</note>
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
-        <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="needs-review-translation">Il protocollo sperimentale dell'area di notifica richiede --protocol-version 1, --format json e --apphost con un percorso file assoluto, un --pid positivo e un --started-at positivo espresso in millisecondi Unix. --all e --force non sono consentiti.</target>
-        <note>Validation error for the experimental tray integration's `aspire stop` invocation. Keep all literal flags and values unchanged, including `--protocol-version 1`, `--format json`, `--apphost`, `--pid`, `--started-at`, `--all`, and `--force`.</note>
+        <source>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</source>
+        <target state="new">The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</target>
+        <note>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>

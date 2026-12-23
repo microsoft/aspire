@@ -13,9 +13,9 @@
         <note>Help for dashboard run --application-name. The name both appears in the UI and distinguishes one application's persisted data from another's.</note>
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
-        <source>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="needs-review-translation">'aspire dashboard' コマンドには CLI バンドルが必要ですが、バンドルのレイアウトが見つかりませんでした。バンドルには、ダッシュボードのバイナリとサポート ファイルが含まれています。"aspire setup --force" を実行してバンドルを抽出するか、Aspire CLI を再インストールします。</target>
-        <note>Dashboard launch error when the CLI cannot locate any extracted bundle layout. Keep the commands aspire dashboard and aspire setup --force unchanged.</note>
+        <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
+        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <note>Error when launching the Dashboard from a missing CLI bundle. {0} is the Dashboard command (aspire dashboard). {1} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
@@ -88,9 +88,9 @@
         <note>Row label next to the local dashboard log file link in the CLI startup summary. It names the file contents, not a command. The CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
-        <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="needs-review-translation">CLI バンドル のレイアウトが見つかりましたが、ダッシュボードの実行可能ファイルがありません。バンドルが破損しているか、不完全である可能性があります。"aspire setup --force" を実行してバンドルを再抽出するか、Aspire CLI を再インストールします。</target>
-        <note>Dashboard launch error when the bundle layout exists but its dashboard executable is missing. Keep aspire setup --force unchanged.</note>
+        <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</source>
+        <target state="new">The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</target>
+        <note>Error when the Dashboard executable is missing from the CLI bundle. {0} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>

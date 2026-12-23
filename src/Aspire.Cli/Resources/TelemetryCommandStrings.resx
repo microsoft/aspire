@@ -170,16 +170,16 @@
     <comment>Help text for `--has-error` on span and trace commands. Keep `true` and `false` unchanged as option values.</comment>
   </data>
   <data name="SearchOptionDescription" xml:space="preserve">
-    <value>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details</value>
-    <comment>Help text for the `--search` option on telemetry commands. Keep the documentation URL `https://aka.ms/aspire/cli-search` unchanged.</comment>
+    <value>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</value>
+    <comment>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</comment>
   </data>
   <data name="LimitMustBePositive" xml:space="preserve">
-    <value>The --limit value must be a positive number.</value>
-    <comment>CLI validation error for a zero or negative `--limit` on a telemetry command. Keep `--limit` unchanged.</comment>
+    <value>The {0} value must be a positive number.</value>
+    <comment>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</comment>
   </data>
   <data name="InvalidSeverity" xml:space="preserve">
-    <value>The --severity value '{0}' is not valid. Valid values are: {1}.</value>
-    <comment>Validation error for `aspire otel logs --severity`. {0} is the submitted value (for example, `verbose`); {1} is the list of accepted names (for example, `Trace, Debug, Information, Warning, Error, Critical`). Keep both substitutions and `--severity` unchanged.</comment>
+    <value>The {2} value '{0}' is not valid. Valid values are: {1}.</value>
+    <comment>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</comment>
   </data>
   <data name="DashboardNotAvailable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The dashboard is not available.</value>
@@ -226,8 +226,8 @@
     <comment>Noun column header in the trace table indicating whether any span recorded an error.</comment>
   </data>
   <data name="DashboardUrlOptionDescription" xml:space="preserve">
-    <value>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</value>
-    <comment>Shared CLI help for the `--dashboard-url` option used to reach a standalone Aspire Dashboard. Keep the example base URL `http://localhost:18888` unchanged.</comment>
+    <value>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</value>
+    <comment>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</comment>
   </data>
   <data name="ApiKeyOptionDescription" xml:space="preserve">
     <value>API key for authenticating with the dashboard (optional, for dashboards with API key authentication)</value>
@@ -242,12 +242,12 @@
     <comment>CLI error when the telemetry API rejects authentication to the Dashboard.</comment>
   </data>
   <data name="DashboardAuthFailedHint" xml:space="preserve">
-    <value>Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard's configured API key.</value>
-    <comment>Recovery instruction shown after Dashboard telemetry API authentication fails. Keep the option names `--dashboard-url` and `--api-key` and the example login URL `http://localhost:18888/login?t=TOKEN` unchanged.</comment>
+    <value>Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</value>
+    <comment>Hint after a dashboard authentication failure. {0} is --dashboard-url. {1} is an example login URL (http://localhost:18888/login?t=TOKEN). {2} is --api-key.</comment>
   </data>
   <data name="DashboardAuthFailedAnonymousHint" xml:space="preserve">
-    <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
-    <comment>Alternative recovery instruction after telemetry API authentication fails, for users who choose anonymous access. Keep the runnable command `aspire dashboard run --allow-anonymous`, the environment variable `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`, and the literal setting `true` unchanged.</comment>
+    <value>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</value>
+    <comment>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</comment>
   </data>
   <data name="DashboardUrlNotReachable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</value>
@@ -262,8 +262,8 @@
     <comment>CLI error when the Dashboard is reachable but its telemetry API is disabled. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</comment>
   </data>
   <data name="DashboardApiNotEnabledHint" xml:space="preserve">
-    <value>Start the dashboard with 'aspire dashboard run' or set Dashboard:Api:Enabled to true.</value>
-    <comment>Recovery instruction for a disabled Dashboard telemetry API. Keep the runnable command `aspire dashboard run`, the configuration key `Dashboard:Api:Enabled`, and the setting `true` unchanged.</comment>
+    <value>Start the dashboard with '{0}' or set {1} to {2}.</value>
+    <comment>Hint when the dashboard telemetry API is disabled. {0} is the command aspire dashboard run. {1} is the configuration key Dashboard:Api:Enabled. {2} is its fixed value true.</comment>
   </data>
   <data name="DashboardConnectionFailed" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</value>
@@ -286,8 +286,8 @@
     <comment>CLI error when the Dashboard URL cannot be used. {0} is a display-safe input value (for example, `localhost:18888`) or a localized fallback such as “not an absolute HTTP(S) URL”.</comment>
   </data>
   <data name="DashboardUrlInvalidHint" xml:space="preserve">
-    <value>Specify an absolute URL like 'http://localhost:18888'.</value>
-    <comment>Recovery instruction shown for invalid Dashboard URL input. Keep the example absolute URL `http://localhost:18888` unchanged.</comment>
+    <value>Specify an absolute URL like '{0}'.</value>
+    <comment>Hint when the given dashboard URL is invalid. {0} is an example absolute URL (http://localhost:18888).</comment>
   </data>
   <data name="InvalidDashboardUrlDisplayValue" xml:space="preserve">
     <value>not an absolute HTTP(S) URL</value>
@@ -306,8 +306,8 @@
     <comment>Recovery instruction after the CLI cannot exchange an invalid or expired browser login token for API access.</comment>
   </data>
   <data name="DashboardLoginTokenFailedAnonymousHint" xml:space="preserve">
-    <value>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</value>
-    <comment>Alternative recovery instruction when a Dashboard login token cannot be exchanged. Keep the runnable command `aspire dashboard run --allow-anonymous`, the environment variable `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`, and the literal setting `true` unchanged.</comment>
+    <value>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</value>
+    <comment>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</comment>
   </data>
   <data name="TracesViewOptionDescription" xml:space="preserve">
     <value>Trace view (Full or Summary). Summary shows one entry per trace with its root span, slowest span and first failed span, as text or with --format Json.</value>

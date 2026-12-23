@@ -88,7 +88,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Start the dashboard with &apos;aspire dashboard run&apos; or set Dashboard:Api:Enabled to true..
+        ///   Looks up a localized string similar to Start the dashboard with &apos;{0}&apos; or set {1} to {2}..
         /// </summary>
         internal static string DashboardApiNotEnabledHint {
             get {
@@ -106,7 +106,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Alternatively, allow anonymous access with &apos;aspire dashboard run --allow-anonymous&apos; or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true..
+        ///   Looks up a localized string similar to Alternatively, allow anonymous access with &apos;{0}&apos; or by setting the {1} environment variable to {2}..
         /// </summary>
         internal static string DashboardAuthFailedAnonymousHint {
             get {
@@ -115,7 +115,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard&apos;s configured API key..
+        ///   Looks up a localized string similar to Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard&apos;s configured API key..
         /// </summary>
         internal static string DashboardAuthFailedHint {
             get {
@@ -160,7 +160,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Alternatively, allow anonymous access with &apos;aspire dashboard run --allow-anonymous&apos; or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true..
+        ///   Looks up a localized string similar to Alternatively, allow anonymous access with &apos;{0}&apos; or by setting the {1} environment variable to {2}..
         /// </summary>
         internal static string DashboardLoginTokenFailedAnonymousHint {
             get {
@@ -232,7 +232,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Specify an absolute URL like &apos;http://localhost:18888&apos;..
+        ///   Looks up a localized string similar to Specify an absolute URL like &apos;{0}&apos;..
         /// </summary>
         internal static string DashboardUrlInvalidHint {
             get {
@@ -259,7 +259,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized..
+        ///   Looks up a localized string similar to Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized..
         /// </summary>
         internal static string DashboardUrlOptionDescription {
             get {
@@ -367,7 +367,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --severity value &apos;{0}&apos; is not valid. Valid values are: {1}..
+        ///   Looks up a localized string similar to The {2} value &apos;{0}&apos; is not valid. Valid values are: {1}..
         /// </summary>
         internal static string InvalidSeverity {
             get {
@@ -376,7 +376,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --limit value must be a positive number..
+        ///   Looks up a localized string similar to The {0} value must be a positive number..
         /// </summary>
         internal static string LimitMustBePositive {
             get {
@@ -412,7 +412,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details.
+        ///   Looks up a localized string similar to Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details.
         /// </summary>
         internal static string SearchOptionDescription {
             get {

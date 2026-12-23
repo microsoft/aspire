@@ -83,9 +83,9 @@
         <note>Help for the --file-based option of aspire init. Keep apphost.cs as the exact file name and .NET and C# as technology names.</note>
       </trans-unit>
       <trans-unit id="FileBasedRequiresCSharp">
-        <source>The --file-based option requires C#. Select --language csharp or omit --file-based.</source>
-        <target state="needs-review-translation">La opción --file-based requiere C#. Seleccione --language csharp u omita --file-based.</target>
-        <note>Validation error from aspire init when --file-based is requested with a non-C# language. Keep --file-based and --language csharp unchanged as CLI syntax; csharp is the language ID.</note>
+        <source>The {0} option requires C#. Select {1} or omit {0}.</source>
+        <target state="new">The {0} option requires C#. Select {1} or omit {0}.</target>
+        <note>Error selecting a file-based AppHost for a language other than C#. {0} is the file-based AppHost flag (--file-based). {1} is the option that selects C# (--language csharp).</note>
       </trans-unit>
       <trans-unit id="FixOrRemoveConfigAndRerun">
         <source>Fix or remove {0} and re-run `aspire init`.</source>

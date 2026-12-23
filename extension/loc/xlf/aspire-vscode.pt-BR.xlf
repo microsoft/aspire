@@ -70,10 +70,6 @@
         <source xml:lang="en">Aspire config info timed out after {0} seconds.</source>
         <target state="translated">As informações de configuração do Aspire atingiram o tempo limite após {0} segundos.</target>
       </trans-unit>
-      <trans-unit id="++CODE++5d30519d106178d103d1c6f1a4fe7a1ffd28cf66560c817b516d70a6952163ca">
-        <source xml:lang="en">Aspire launch configuration already exists in launch.json.</source>
-        <target state="translated">Já existe uma configuração de inicialização do Aspire no launch.json.</target>
-      </trans-unit>
       <trans-unit id="++CODE++5a8b4f2105eee1e055623643a34c408fb487620bf0e74b35023acab223a9d130">
         <source xml:lang="en">Aspire restore completed</source>
         <target state="translated">A restauração do Aspire foi concluída</target>
@@ -141,14 +137,6 @@
       <trans-unit id="++CODE++2be871369b295daf8bcf2ad23d72e005695a8ef9e21d4270fb3592f3853e0334">
         <source xml:lang="en">Authorization header is required.</source>
         <target state="translated">O cabeçalho de autorização é obrigatório.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++1dd362e290f0fe050271be9b08d9eff2e5f99afac88df3a96cd8e293c5f70c9c">
-        <source xml:lang="en">Azure Functions launch arguments containing "!" are not supported by cmd.exe because delayed environment variable expansion may change them. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
-        <target state="translated">Azure Functions argumentos de inicialização contendo "!" não têm suporte por cmd.exe porque a expansão atrasada da variável de ambiente pode alterá-los. Configure terminal.integrated.automationProfile.windows para usar o PowerShell e tente novamente.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++da58910c8d9bf0266a86a7a79d56d989a4eab33011a2697e56f9446ca0c49e22">
-        <source xml:lang="en">Azure Functions launch arguments containing "%" are not supported by cmd.exe. Configure terminal.integrated.automationProfile.windows to use PowerShell and try again.</source>
-        <target state="translated">Não há suporte para argumentos de inicialização do Azure Functions que contenham "%" no cmd.exe. Configure terminal.integrated.automationProfile.windows para usar o PowerShell e tente novamente.</target>
       </trans-unit>
       <trans-unit id="++CODE++2675f4f45ccd04abb93fbfa0b95ba3189e0ac3c1a88f482c5717ecc5d93ab5f5">
         <source xml:lang="en">Azure Functions returned an invalid worker process ID: {0}.</source>
@@ -375,10 +363,6 @@
         <source xml:lang="en">Enter the pipeline step to execute</source>
         <target state="translated">Insira a etapa do pipeline a ser executada</target>
       </trans-unit>
-      <trans-unit id="++CODE++e9cf49b459d40084fdfca5c484338928b1cfabbc5c44de49ea0355fc2c54cb6b">
-        <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
-        <target state="translated">Erro ao obter as informações de configuração do Aspire: {0}. Tente atualizar a CLI do Aspire com: aspire update</target>
-      </trans-unit>
       <trans-unit id="++CODE++e896fec969dd81d8386dec73692c2ceccbe4890145d70af23349299127636140">
         <source xml:lang="en">Error retrieving AppHosts in the current workspace. Debug options may be incomplete.</source>
         <target state="translated">Erro ao recuperar AppHosts no workspace atual. As opções de depuração podem estar incompletas.</target>
@@ -403,21 +387,9 @@
         <source xml:lang="en">Failed to clean up temporary MSBuild directory '{0}': {1}</source>
         <target state="translated">Falha ao limpar o diretório temporário do MSBuild "{0}": {1}</target>
       </trans-unit>
-      <trans-unit id="++CODE++348cb6a555d1dd751ed8b0ebddbe469897daa8b4b17736788fef2ed2b6c54e6a">
-        <source xml:lang="en">Failed to configure launch.json: {0}.</source>
-        <target state="translated">Falha ao configurar launch.json: {0}.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++9499be8d1a124c6dbd5ab047cbd6c3a0e93fce5d8e93a7c6c218d572ca80091e">
-        <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: aspire update</source>
-        <target state="translated">Falha ao obter as informações de configuração do Aspire (código de saída: {0}). Tente atualizar a CLI do Aspire com: aspire update</target>
-      </trans-unit>
       <trans-unit id="++CODE++03a41461bcc026311cb3979468bdfc3199ac8e8494771ceb7a5184880a0c4c4e">
         <source xml:lang="en">Failed to get RPC server address. The extension may not function correctly.</source>
         <target state="translated">Falha ao obter o endereço do servidor RPC. É possível que a extensão não funcione corretamente.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++5cbd3b6b1b16a280e04c0a0f8400705d6db27fad94761457b74e601465888a67">
-        <source xml:lang="en">Failed to get TargetPath: {0}.</source>
-        <target state="translated">Falha ao obter o TargetPath: {0}.</target>
       </trans-unit>
       <trans-unit id="++CODE++5ac81156620b85573a2c0cd8c294da4064c24f1c2d6e217a602a2c30e8668a3a">
         <source xml:lang="en">Failed to inspect runtimeconfig for {0}: {1}</source>
@@ -438,10 +410,6 @@
       <trans-unit id="++CODE++9617e1e1a7e3aec673f995a53ef84fb9c84e05b23efc37cd3c47a68d1b457ad2">
         <source xml:lang="en">Failed to open resource source: {0}</source>
         <target state="translated">Falha ao abrir a origem do recurso: {0}</target>
-      </trans-unit>
-      <trans-unit id="++CODE++9b45fa0e91f81b4ed9aeedcd01664303af8dbb165ddad8693a72850149595162">
-        <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: aspire update</source>
-        <target state="translated">Falha ao analisar as informações de configuração do Aspire: {0}. Tente atualizar a CLI do Aspire com: aspire update</target>
       </trans-unit>
       <trans-unit id="++CODE++f340f2776d97758c14759b50aadbcd8888ee0447148c7e510c94243eabd39ccb">
         <source xml:lang="en">Failed to parse {0} output: {1}</source>
@@ -474,10 +442,6 @@
       <trans-unit id="++CODE++b318f2d9ac21dc88a3628d3b18a78fe2efda1080aabe1526a4f19f59fc80415c">
         <source xml:lang="en">Failed to stop the previous AppHost watcher: {0}</source>
         <target state="translated">Falha ao interromper o observador do AppHost anterior: {0}</target>
-      </trans-unit>
-      <trans-unit id="++CODE++f9ea4d8634455d1f6545ae9e4d08d7af933b598ad5cdd5b141774f2190b8c95b">
-        <source xml:lang="en">Forwards aspire.aspireCliExecutablePath as AspireCliPath so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
-        <target state="translated">Encaminha aspire.aspireCliExecutablePath como AspireCliPath para que a resolução do pacote do MSBuild e os terminais integrados usem a CLI do Aspire configurada.</target>
       </trans-unit>
       <trans-unit id="++CODE++21550583390e8417ea0c53f70ea6269dc28183e57bb890027379daec0d7735c6">
         <source xml:lang="en">Go AppHosts require Go debugger support. Set up {0} in the Extensions view, then start the AppHost again.</source>
@@ -542,10 +506,6 @@
       <trans-unit id="++CODE++3674c8f61b7fb1520594c7a6dc7f40c70fbd92c37f29287ae66b6f10b9073a01">
         <source xml:lang="en">Launch Microsoft Edge as a child debug session.</source>
         <target state="translated">Inicie o Microsoft Edge como uma sessão de depuração filho.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++d086740ebb6c13edb10bae2187081585e787e0d945707c10bcf99df7bc1ca164">
-        <source xml:lang="en">Launch profile '{0}' contains property values that dotnet run does not support.</source>
-        <target state="translated">O perfil de inicialização '{0}' contém valores de propriedade que dotnet run não suporta.</target>
       </trans-unit>
       <trans-unit id="++CODE++977bc0e8a7770dc847329304ba88ed64d266ad7f7bce072e43a23ccd07b2eeb6">
         <source xml:lang="en">Launch profile '{0}' could not be uniquely resolved from the project launch settings.</source>
@@ -763,14 +723,6 @@
         <source xml:lang="en">Running AppHosts</source>
         <target state="translated">AppHosts em execução</target>
       </trans-unit>
-      <trans-unit id="++CODE++044b65ffbbe493741c30ff658c439407259eee698ff04f0cd9bda79a81e257ac">
-        <source xml:lang="en">Running aspire restore ({0}/{1} projects) ...</source>
-        <target state="translated">Executando a restauração do Aspire ({0}/{1} projetos)...</target>
-      </trans-unit>
-      <trans-unit id="++CODE++192b6b196f235019208b53ed6cab429e54925bcf02e0d940f65ce146262a904d">
-        <source xml:lang="en">Running aspire restore on {0} ...</source>
-        <target state="translated">Executando o aspire restore em {0}...</target>
-      </trans-unit>
       <trans-unit id="++CODE++8b64c2e116eaf08d31c36e602f08c03315b482cef3a08894f350e6ef6d76d6af">
         <source xml:lang="en">Running pipeline step...</source>
         <target state="translated">Executando a etapa do pipeline...</target>
@@ -972,14 +924,6 @@
         <source xml:lang="en">The command completed, but its output could not be opened: {0}</source>
         <target state="translated">O comando foi concluído, mas não foi possível abrir a saída: {0}</target>
       </trans-unit>
-      <trans-unit id="++CODE++f38b7e0792d992b73a8d9cdbdf6b888b80e41893fb54d52dc7c05938718d217a">
-        <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that aspire.aspireCliExecutablePath points to the aspire executable itself and that it runs.</source>
-        <target state="translated">Não foi possível usar o caminho configurado para a CLI do Aspire, então outra CLI do Aspire está sendo executada: {0}. Verifique se aspire.aspireCliExecutablePath aponta para o próprio executável do Aspire e se ele pode ser executado.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++18a1cc8802c2689f88be1f10dceac35331afebd1699fff8bd700c5bd63a3e1ec">
-        <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure terminal.integrated.automationProfile to use PowerShell, Command Prompt, bash, zsh, fish, or WSL.</source>
-        <target state="translated">O shell de tarefas configurado do VS Code não tem suporte para argumentos de inicialização do Azure Functions. Configure terminal.integrated.automationProfile para usar PowerShell, Prompt de Comando, bash, zsh, fish ou WSL.</target>
-      </trans-unit>
       <trans-unit id="++CODE++f25804bdf46373d3c5fdafd895655237c61bc040f3e3549f8c44eef7afb47521">
         <source xml:lang="en">The cppvsdbg debugger cannot debug Rust target {0} because GNU Windows targets use DWARF symbols. Install CodeLLDB or build an MSVC Rust target such as x86_64-pc-windows-msvc.</source>
         <target state="translated">O depurador cppvsdbg não pode depurar o destino Rust {0} porque os destinos GNU do Windows usam símbolos DWARF. Instale o CodeLLDB ou compile um destino Rust para MSVC, como x86_64-pc-windows-msvc.</target>
@@ -1159,18 +1103,6 @@
         <source xml:lang="en">Workspace resources require Aspire CLI {0} or newer. Update the Aspire CLI and refresh the Aspire panel.</source>
         <target state="translated">Os recursos do espaço de trabalho exigem a CLI do Aspire {0} ou mais recente. Atualize a CLI do Aspire e atualize o painel do Aspire.</target>
       </trans-unit>
-      <trans-unit id="++CODE++e9b5cbe768517be886d452935934a48229c142aa7916b62954990f15eb105d34">
-        <source xml:lang="en">Workspace view selected because aspire ls found one buildable AppHost.</source>
-        <target state="translated">A exibição do espaço de trabalho foi selecionada porque o aspire ls encontrou um AppHost compilável.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++6bfc5465257bcc80adccd4ee6c4b4b0e6551d96548f1a7095e8fbb78763e13d0">
-        <source xml:lang="en">Workspace view selected because aspire ls found one buildable {0} AppHost.</source>
-        <target state="translated">A exibição do espaço de trabalho foi selecionada porque o aspire ls encontrou um AppHost {0} compilável.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++0ec7600b2034714dc0f7330ae674e6b8cce52b46e1087be2ce959a183415cd87">
-        <source xml:lang="en">Workspace view selected because aspire ls found {0} buildable AppHosts.</source>
-        <target state="translated">A exibição do espaço de trabalho foi selecionada porque o aspire ls encontrou {0} AppHosts compiláveis.</target>
-      </trans-unit>
       <trans-unit id="++CODE++85a39ab345d672ff8ca9b9c6876f3adcacf45ee7c1e2dbd2408fd338bd55e07e">
         <source xml:lang="en">Yes</source>
         <target state="translated">Sim</target>
@@ -1199,10 +1131,6 @@
         <source xml:lang="en">appHostPath must be a non-empty absolute path</source>
         <target state="translated">appHostPath deve ser um caminho absoluto não vazio</target>
       </trans-unit>
-      <trans-unit id="++CODE++93ba27cdb4aab5818aa50412190dde389d9d06f05e4e87eeec254e46befe4356">
-        <source xml:lang="en">aspire restore failed for {0}: {1}</source>
-        <target state="translated">falha na restauração do Aspire para {0}: {1}</target>
-      </trans-unit>
       <trans-unit id="++CODE++837f85b8a9a95124b36c01986fb990bba13c95f9df9a2ed7b4952bc08efc9e60">
         <source xml:lang="en">cargo build failed in {0} with error: {1}.</source>
         <target state="translated">Falha no cargo build em {0}, com o erro: {1}.</target>
@@ -1218,10 +1146,6 @@
       <trans-unit id="++CODE++6d5e6bea57eb8acd862708c93d8a0e804525640f9764888d51da48f7d7ed7285">
         <source xml:lang="en">cargo build in {0} could not determine which target to debug. Available targets: {1}. Call WithCargoBinTarget to specify one.</source>
         <target state="translated">A execução de cargo build em {0} não conseguiu determinar qual destino depurar. Destinos disponíveis: {1}. Chame WithCargoBinTarget para especificar um.</target>
-      </trans-unit>
-      <trans-unit id="++CODE++8ddbb76c3d081365d461d9af4a30ff4a576bf9bbe9ca3670fcbdacadc8e0aeae">
-        <source xml:lang="en">dotnet msbuild returned an invalid run-command response.</source>
-        <target state="translated">O dotnet msbuild retornou uma resposta inválida do comando de execução.</target>
       </trans-unit>
       <trans-unit id="++CODE++1fdaa44026b7ed1a2aa5f6a1d7734015362db477f18b51b5a3b59fc84360d0c2">
         <source xml:lang="en">timed out after {0}ms</source>
@@ -1263,10 +1187,6 @@
         <source xml:lang="en">⚠️ Set up {0} debugger</source>
         <target state="translated">⚠️ Configurar o depurador de {0}</target>
       </trans-unit>
-      <trans-unit id="++CODE++b4ee7edfcba62da38930013c02af295b25c577c65a0af303aa60ed4f271bb7ca">
-        <source xml:lang="en">Arguments containing %NAME% cannot be forwarded through a Windows .cmd or .bat shim, because cmd.exe expands them before the Aspire CLI receives the value. Configure {0} to point at aspire.exe instead of the .cmd shim and try again.</source>
-        <note>{0} is the ID of a VS Code setting.</note>
-      </trans-unit>
       <trans-unit id="++CODE++5434b6aaf15e2376bbfd3a29848fd4c73fba695285faa970c9c1b68b6b4630e8">
         <source xml:lang="en">Enter a number using invariant culture, for example {0}, {1}, or {2}.</source>
         <note>{0}, {1}, and {2} are example numbers that the input accepts, such as -1.5 with a period.</note>
@@ -1274,10 +1194,6 @@
       <trans-unit id="++CODE++63e6c51323e1bdcd80aff12373dfc5f27baa9499f7055aa82eb0bfb34a0fd620">
         <source xml:lang="en">Go</source>
         <note>Name of the Go programming language, not the verb.</note>
-      </trans-unit>
-      <trans-unit id="++CODE++7f7b98b081dbccf18cfa1c29f80bb870662a93e572e307e6b1ec6332396d3760">
-        <source xml:lang="en">Launch profile '{0}' uses commandName '{1}' but does not specify an executablePath. Add an executablePath to the launch profile.</source>
-        <note>{0} is the launch profile name. {1} is a commandName value. commandName and executablePath are launchSettings.json property names.</note>
       </trans-unit>
       <trans-unit id="++CODE++e48acba2f0c010f4dd52f6b4b07563ae3b9b22edebc4f310ba4bc471e3b33c80">
         <source xml:lang="en">Authorization header must start with '{0}'.</source>
@@ -1387,10 +1303,6 @@
         <source xml:lang="en">Failed to open resource command log file {0}: {1}</source>
         <note>Warning notification. {0} is a log file path. {1} is the error message, usually in English.</note>
       </trans-unit>
-      <trans-unit id="++CODE++89967a90818046a7c709eaed94e0f933ab15ab8a847fad2fed54c43bc631bfde">
-        <source xml:lang="en">Launch profile '{0}' uses a commandName that {1} does not support. Use '{2}' or '{3}'.</source>
-        <note>{0} is the launch profile name. {1} is the dotnet run command. {2} and {3} are commandName values. commandName is a launchSettings.json property name.</note>
-      </trans-unit>
       <trans-unit id="++CODE++ca7e3dbfb5e05fa78af4873ef42d0724d4abc635502fcf0c38e822fb127a08a5">
         <source xml:lang="en">PID: {0}</source>
         <note>Shown next to a running AppHost in the Aspire panel and the Dashboard picker. {0} is the operating system process ID.</note>
@@ -1450,6 +1362,94 @@
       <trans-unit id="++CODE++dfa210afad37166fc21785cbbdb3201c546769562952098f73a40d07339b384f">
         <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
         <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++ef8450e658541f6717ceae78f54fd36fbe07a158fa48822ff9e72605433ab8d0">
+        <source xml:lang="en">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</source>
+        <note>{0} is an example of Windows variable syntax; {1} and {2} are file extensions; {3} is the Windows shell executable; {4} is the setting ID; {5} is the Aspire CLI executable.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++23b451539f805b0f9cbed1220fd72b617370f892a51841632a9be626df2cdd78">
+        <source xml:lang="en">Aspire launch configuration already exists in {0}.</source>
+        <note>{0} is the launch configuration file name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++444d2f239989cac066f5f9193e5bdf9a66df7df47832e9667081650805d2738a">
+        <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</source>
+        <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++470f8cfef1322a0cc0b45c3eac90f05dc6267283f6249e3a7a216c7076e51934">
+        <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</source>
+        <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++f626e93f37c2ef01062edb6440c67d888c62d0c40ff6c48222c31c2311934f58">
+        <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
+        <note>{0} is the error; {1} is the CLI command.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++35065dff8a406c23b7a706f37e9d6cbdc8e76bbf7f9b099e483296d2b8c5e391">
+        <source xml:lang="en">Failed to configure {0}: {1}.</source>
+        <note>{0} is the launch configuration file name; {1} is the error.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++8679371b5d2952bf1b2b37a08331e3ddf1a1484ef04e4675dc7e19e81fcd0975">
+        <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}</source>
+        <note>{0} is the exit code; {1} is the CLI command.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++00602b8fd62b2eb62d0dd270eb97592385583c094afd7839346cc76f279c4eea">
+        <source xml:lang="en">Failed to get {1}: {0}.</source>
+        <note>{0} is the error; {1} is the MSBuild property name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++1a73bcd23912e4518e273cfe05429399569a82388765a9a96d0432734e6fa54e">
+        <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
+        <note>{0} is the parse error; {1} is the CLI command.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++340b99488a9fdbf12315ca17a42294fa97d190af49619d35ea69a9482cef65d5">
+        <source xml:lang="en">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
+        <note>{0} is the setting ID; {1} is the environment variable name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++e5148ccd0cc6b089b0fa212d952d0cecc82540930bd0bb4fcb7ebda680f6f763">
+        <source xml:lang="en">Launch profile '{0}' contains property values that {1} does not support.</source>
+        <note>{0} is the launch profile name; {1} is the CLI command.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++efd7a749a24db9b256b523403114108725a9be502033a722feb82dbe69717a60">
+        <source xml:lang="en">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</source>
+        <note>{0} is the launch profile name; {1} is the CLI command; {2} and {3} are property values; {4} is the launchSettings.json property name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++7fd4e1ba5e853be746425b356ff1c7faa2a8fd3c7447f5e15b9c23ddb5ef4c68">
+        <source xml:lang="en">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</source>
+        <note>{0} is the launch profile name; {1} is a property value; {2} and {3} are launchSettings.json property names.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++5e976be6a074b9b936ac35d10b901441e025558bcc704337a5200abc704033c6">
+        <source xml:lang="en">Running {0} ({1}/{2} projects) ...</source>
+        <note>{0} is the CLI command; {1} is the number of finished projects; {2} is the total.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++17d5c2a18a67d29fb241eb93d58f9fb6814afe602c955483313fedff23093a0c">
+        <source xml:lang="en">Running {0} on {1} ...</source>
+        <note>{0} is the CLI command; {1} is the configuration path.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++abb7be4092aa2ad4343b35702e3e7b6ec3635ed78bd99ab0132752ac7b8d8415">
+        <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.</source>
+        <note>{0} is the configured path; {1} is the setting ID; {2} is the executable name.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++210ccb4b9d2ceb901be9671e86b2f199dd867aa11fddef8b2504e9b6a4774cfd">
+        <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</source>
+        <note>{0} is the setting ID; {1}, {2}, and {3} are shell names.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++25d94ce411a543f147ffc7a7513b0df917f2d65e70388537e323e6195556a483">
+        <source xml:lang="en">Workspace view selected because {0} found one buildable AppHost.</source>
+        <note>{0} is the CLI command.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++2fbba077fdb155c95cb94dce643888dd717048de28f067cc0f025250dc1674db">
+        <source xml:lang="en">Workspace view selected because {0} found one buildable {1} AppHost.</source>
+        <note>{0} is the CLI command; {1} is the AppHost language.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++91076f9a6b3a52cca943207cf7fc853ca5298206b72fab6490c439f2e6dadfd4">
+        <source xml:lang="en">Workspace view selected because {0} found {1} buildable AppHosts.</source>
+        <note>{0} is the CLI command; {1} is the number of AppHosts.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++3f0e5d9089f7e697125c6f67f5f76a59c14e8b3f354591d618e83cfbe5d9e8e1">
+        <source xml:lang="en">{0} failed for {1}: {2}</source>
+        <note>{0} is the CLI command; {1} is the configuration path; {2} is the error.</note>
+      </trans-unit>
+      <trans-unit id="++CODE++0fbcb1ffba9d5a4982a06a29f45591dce08b3aa9fa4d83fb9040ddf23940a363">
+        <source xml:lang="en">{0} returned an invalid run-command response.</source>
+        <note>{0} is the CLI command.</note>
       </trans-unit>
     </body>
   </file>

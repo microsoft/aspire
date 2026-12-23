@@ -136,10 +136,6 @@
     <value>Unexpected code path.</value>
     <comment>Internal update diagnostic for a branch that should not be reached. Code path means a program execution branch, not a file path.</comment>
   </data>
-  <data name="CentralPackageManagementNotSupported" xml:space="preserve">
-    <value>Central package management is currently not supported by 'aspire update'.</value>
-    <comment>Update diagnostic for a project that manages package versions centrally. Keep the command aspire update unchanged.</comment>
-  </data>
   <data name="CouldNotFindPackageVersionInDirectoryPackagesProps" xml:space="preserve">
     <value>Could not find PackageVersion element for '{0}' in {1}</value>
     <comment>Error in aspire update when a central package version entry cannot be located. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the central package configuration path (for example, C:/repo/Directory.Packages.props). Keep the XML element name PackageVersion unchanged.</comment>

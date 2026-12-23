@@ -394,7 +394,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Run &apos;aspire run&apos; to start your AppHost..
+        ///   Looks up a localized string similar to Run &apos;{0}&apos; to start your AppHost..
         /// </summary>
         internal static string RunAspireRun {
             get {
@@ -403,7 +403,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Run &apos;cd &quot;{0}&quot;&apos; and then &apos;aspire run&apos; to start your AppHost..
+        ///   Looks up a localized string similar to Run &apos;{0}&apos; and then &apos;{1}&apos; to start your AppHost..
         /// </summary>
         internal static string RunCdThenAspireRun {
             get {
@@ -426,15 +426,6 @@ namespace Aspire.Cli.Resources {
         internal static string Skip {
             get {
                 return ResourceManager.GetString("Skip", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to [yellow]--source was used for the initial scaffold restore only and is not persisted. Later &apos;aspire restore&apos; / &apos;aspire add&apos; will use the channel feeds configured for this project.[/].
-        /// </summary>
-        internal static string SourceOverrideNotPersistedWarning {
-            get {
-                return ResourceManager.GetString("SourceOverrideNotPersistedWarning", resourceCulture);
             }
         }
         

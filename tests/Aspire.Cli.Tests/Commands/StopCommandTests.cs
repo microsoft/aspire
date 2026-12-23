@@ -376,7 +376,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         var displayedMessage = Assert.Single(interactionService.DisplayedMessages);
         Assert.Equal(
-            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("Resolved.AppHost", "Resolved.AppHost.csproj")),
+            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("Resolved.AppHost", "Resolved.AppHost.csproj"), "aspire run"),
             displayedMessage.Message);
     }
 
@@ -568,7 +568,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         var displayedMessage = Assert.Single(interactionService.DisplayedMessages);
         Assert.Equal(
-            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj")),
+            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj"), "aspire run"),
             displayedMessage.Message);
     }
 
@@ -766,7 +766,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, exitCode);
         AssertDcpCleanupInvocation(processFactory, expectedWorkloadId, deleteVolumes);
-        Assert.Contains(interactionService.DisplayedMessages, message => message.Message == string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj")));
+        Assert.Contains(interactionService.DisplayedMessages, message => message.Message == string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "AppHost.csproj"), "aspire run"));
         Assert.Contains(interactionService.DisplayedSuccess, message => message == string.Format(CultureInfo.CurrentCulture, StopCommandStrings.PersistentResourcesCleaned, appHostFile.Name));
     }
 
@@ -1258,7 +1258,7 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         Assert.False(appHostInfoInspected);
         var displayedMessage = Assert.Single(interactionService.DisplayedMessages);
         Assert.Equal(
-            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "apphost.ts")),
+            string.Format(SharedCommandStrings.AppHostNotRunningAtPath, Path.Combine("AppHost", "apphost.ts"), "aspire run"),
             displayedMessage.Message);
     }
 

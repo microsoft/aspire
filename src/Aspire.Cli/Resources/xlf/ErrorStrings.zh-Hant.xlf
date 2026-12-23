@@ -48,14 +48,14 @@
         <note>CLI warning after a failed or partial certificate trust attempt. {0} is the tool's result identifier, for example PartiallyFailedToTrustTheCertificate, not necessarily a numeric exit code.</note>
       </trans-unit>
       <trans-unit id="CertificatesNotTrustedNonInteractive">
-        <source>Developer certificates are not trusted. Trust them interactively by running 'aspire certs trust'.</source>
-        <target state="needs-review-translation">開發人員憑證不受信任。執行 'aspire certs trust'，以互動方式信任它們。</target>
-        <note>CLI warning when certificates are not trusted and the current session cannot show the OS trust prompt. Keep the command aspire certs trust unchanged.</note>
+        <source>Developer certificates are not trusted. Trust them interactively by running '{0}'.</source>
+        <target state="new">Developer certificates are not trusted. Trust them interactively by running '{0}'.</target>
+        <note>Non-interactive warning when development certificates are not trusted. {0} is the certificate trust command (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="CertificatesPartiallyTrustedNonInteractive">
-        <source>Developer certificates are only partially trusted. Trust them interactively by running 'aspire certs trust'.</source>
-        <target state="needs-review-translation">開發人員憑證只受到部分信任。執行 'aspire certs trust'，以互動方式信任它們。</target>
-        <note>CLI warning when certificates are only partially trusted and the current session cannot show the OS trust prompt. Keep the command aspire certs trust unchanged.</note>
+        <source>Developer certificates are only partially trusted. Trust them interactively by running '{0}'.</source>
+        <target state="new">Developer certificates are only partially trusted. Trust them interactively by running '{0}'.</target>
+        <note>Non-interactive warning when development certificates are only partly trusted. {0} is the certificate trust command (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="CodegenDebugHeader">
         <source>Diagnostic details:</source>
@@ -208,9 +208,9 @@
         <note>{0} is the global settings file path, {1} is the configured key such as appHost.path or appHostPath.</note>
       </trans-unit>
       <trans-unit id="HostingIntegrationsFeatureNotEnabled">
-        <source>Hosting integrations authored outside .NET are experimental and disabled by default. Run 'aspire config set features.experimentalHostingIntegrations true' to enable them.</source>
-        <target state="needs-review-translation">在 .NET 外部撰寫的主機整合是實驗性且預設為停用。執行 'aspire config set features.experimentalHostingIntegrations true' 以啟用它們。</target>
-        <note>CLI error when experimental hosting integrations authored outside .NET are used or scaffolded while disabled. Preserve the literal command aspire config set features.experimentalHostingIntegrations true.</note>
+        <source>Hosting integrations authored outside .NET are experimental and disabled by default. Run '{0}' to enable them.</source>
+        <target state="new">Hosting integrations authored outside .NET are experimental and disabled by default. Run '{0}' to enable them.</target>
+        <note>Error when hosting integrations authored outside .NET are disabled. {0} is the command that enables the preview feature (aspire config set features.experimentalHostingIntegrations true).</note>
       </trans-unit>
       <trans-unit id="IntegrationBuildFailed">
         <source>The integration project could not be built.</source>
@@ -333,9 +333,9 @@
         <note>CLI analysis error for a project that exists but does not contain an Aspire AppHost.</note>
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
-        <source>The --log-file path '{0}' is reserved. Choose a path outside the Aspire home's logs and cli directories.</source>
-        <target state="translated">--log-file 路徑 '{0}' 為保留路徑。請選擇 Aspire 主目錄中 logs 和 cli 目錄以外的路徑。</target>
-        <note>{0} is the rejected log file path. Do not translate --log-file.</note>
+        <source>The {1} path '{0}' is reserved. Choose a path outside the Aspire home's {2} and {3} directories.</source>
+        <target state="new">The {1} path '{0}' is reserved. Choose a path outside the Aspire home's {2} and {3} directories.</target>
+        <note>Error when the requested log path is reserved. {0} is the requested file path (for example, /tmp/aspire.log). {1} is the file path flag (--log-file). {2} is the log directory name (logs). {3} is the CLI directory name (cli).</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">
         <source>SDK API export cannot export {0} because that package supplies the selected language's code generator instead of an integration API surface.</source>

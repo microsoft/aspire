@@ -95,7 +95,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
         // Validate --limit value
         if (limit.HasValue && limit.Value < 1)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, TelemetryCommandStrings.LimitMustBePositive);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.LimitMustBePositive, "--limit"));
         }
 
         // Validate --severity before contacting the dashboard. Older dashboards treat an unknown level as
@@ -107,7 +107,7 @@ internal sealed class TelemetryLogsCommand : BaseCommand
             {
                 return CommandResult.Failure(
                     CliExitCodes.InvalidCommand,
-                    string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSeverity, severity, string.Join(", ", TelemetryLogSeverity.Names)));
+                    string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.InvalidSeverity, severity, string.Join(", ", TelemetryLogSeverity.Names), "--severity"));
             }
 
             severity = minimumSeverity.ToString();

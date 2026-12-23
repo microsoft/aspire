@@ -97,7 +97,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Container runtime could not be found. See https://aka.ms/aspire/containers for more details on supported container runtimes..
+        ///   Looks up a localized string similar to Container runtime could not be found. See {0} for more details on supported container runtimes..
         /// </summary>
         internal static string ContainerRuntimeNotInstalledMessage {
             get {
@@ -142,11 +142,11 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Are you sure you want to delete the value for parameter `{0}`?.
+        ///   Looks up a localized string similar to Are you sure you want to delete the value for parameter {0}?.
         /// </summary>
-        internal static string DeleteParameterMessage {
+        internal static string DeleteParameterMessageWithName {
             get {
-                return ResourceManager.GetString("DeleteParameterMessage", resourceCulture);
+                return ResourceManager.GetString("DeleteParameterMessageWithName", resourceCulture);
             }
         }
         
@@ -169,7 +169,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The most recent development certificate isn&apos;t fully trusted. See https://aka.ms/aspire/devcerts for more information..
+        ///   Looks up a localized string similar to The most recent development certificate isn&apos;t fully trusted. See {0} for more information..
         /// </summary>
         internal static string DeveloperCertificateNotFullyTrustedMessage {
             get {
@@ -187,7 +187,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to No trusted development certificate was found. See https://aka.ms/aspire/devcerts for more information..
+        ///   Looks up a localized string similar to No trusted development certificate was found. See {0} for more information..
         /// </summary>
         internal static string NoDeveloperCertificateTrustedMessage {
             get {
@@ -232,7 +232,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Delete a value that is saved in [user secrets](https://aka.ms/aspire/user-secrets)..
+        ///   Looks up a localized string similar to Delete a value that is saved in [user secrets]({0})..
         /// </summary>
         internal static string ParametersInputsDeleteDescription {
             get {
@@ -250,7 +250,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Please provide values for the unresolved parameters. Parameters can be saved to [user secrets](https://aka.ms/aspire/user-secrets) for future use..
+        ///   Looks up a localized string similar to Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use..
         /// </summary>
         internal static string ParametersInputsMessage {
             get {
@@ -286,7 +286,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Save value to [user secrets](https://aka.ms/aspire/user-secrets) for future use..
+        ///   Looks up a localized string similar to Save value to [user secrets]({0}) for future use..
         /// </summary>
         internal static string ParametersInputsRememberDescriptionConfigured {
             get {
@@ -295,7 +295,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Requires user secrets to be configured for the AppHost. Run `aspire secret set &lt;key&gt; &lt;value&gt;` to initialize user secrets, or see [user secrets](https://aka.ms/aspire/user-secrets) for more information..
+        ///   Looks up a localized string similar to Requires user secrets to be configured for the AppHost. Run `{0}` to initialize user secrets, or see [user secrets]({1}) for more information..
         /// </summary>
         internal static string ParametersInputsRememberDescriptionNotConfigured {
             get {

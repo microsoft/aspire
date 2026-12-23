@@ -244,7 +244,7 @@ internal sealed class GuestAppHostProject : IAppHostProject, IGuestAppHostSdkGen
         if (integrations.Any(i => i.Source == IntegrationSource.Npm)
             && !KnownFeatures.IsHostingIntegrationsEnabled(_features, config))
         {
-            throw new InvalidOperationException(ErrorStrings.HostingIntegrationsFeatureNotEnabled);
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"));
         }
 
         var codeGenPackage = await _languageDiscovery.GetPackageForLanguageAsync(_resolvedLanguage.LanguageId, cancellationToken);

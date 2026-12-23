@@ -250,29 +250,29 @@ Rerun in an interactive terminal.</target>
         <note>CLI error returned by aspire init when scaffolding the AppHost fails; it refers to creation, not launching an existing AppHost.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
-        <source>The --apphost option specified a project that does not exist.</source>
-        <target state="needs-review-translation">Opcja --apphost określiła projekt, który nie istnieje.</target>
-        <note>CLI error when the supplied AppHost path does not resolve to an eligible file. Keep --apphost unchanged as a CLI option.</note>
+        <source>The {0} option specified a project that does not exist.</source>
+        <target state="new">The {0} option specified a project that does not exist.</target>
+        <note>Error when the selected AppHost project does not exist. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
-        <source>The --apphost option was not specified and multiple AppHost project files were detected.</source>
-        <target state="needs-review-translation">Nie określono opcji --apphost i wykryto wiele plików projektu AppHost.</target>
-        <note>CLI discovery error when automatic selection is ambiguous and no explicit AppHost path was supplied. Keep --apphost unchanged as a CLI option.</note>
+        <source>The {0} option was not specified and multiple AppHost project files were detected.</source>
+        <target state="new">The {0} option was not specified and multiple AppHost project files were detected.</target>
+        <note>Error when automatic discovery finds multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
-        <source>The --apphost option was not specified and no AppHost project files were detected.</source>
-        <target state="needs-review-translation">Nie określono opcji --apphost i nie wykryto żadnych plików projektu AppHost.</target>
-        <note>CLI discovery error when automatic search finds no AppHost and the user supplied no explicit AppHost. Keep --apphost unchanged as a CLI option.</note>
+        <source>The {0} option was not specified and no AppHost project files were detected.</source>
+        <target state="new">The {0} option was not specified and no AppHost project files were detected.</target>
+        <note>Error when automatic discovery does not find an AppHost. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
-        <source>The --apphost option specified a directory that contains multiple AppHost project files.</source>
-        <target state="needs-review-translation">Opcja --apphost wskazuje katalog zawierający wiele plików projektów AppHost.</target>
-        <note>CLI error when the directory explicitly provided via --apphost contains more than one candidate. Keep --apphost unchanged as a CLI option.</note>
+        <source>The {0} option specified a directory that contains multiple AppHost project files.</source>
+        <target state="new">The {0} option specified a directory that contains multiple AppHost project files.</target>
+        <note>Error when the specified directory contains multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsNoAppHosts">
-        <source>The --apphost option specified a directory that does not contain any AppHost project files.</source>
-        <target state="needs-review-translation">Opcja --apphost określiła katalog, który nie zawiera żadnych plików projektu AppHost.</target>
-        <note>CLI error when the directory explicitly provided via --apphost contains no candidate AppHost files. Keep --apphost unchanged as a CLI option.</note>
+        <source>The {0} option specified a directory that does not contain any AppHost project files.</source>
+        <target state="new">The {0} option specified a directory that does not contain any AppHost project files.</target>
+        <note>Error when the specified directory contains no AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="PromptUnavailableInNonInteractiveMode">
         <source>Cannot show the prompt in non-interactive mode: {0}</source>

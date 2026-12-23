@@ -47,11 +47,6 @@
         <target state="needs-review-translation">Güncelleştirmeler uygulanıyor...</target>
         <note>Progress message in aspire update while executing the selected edits. Describes updates in progress, not successful completion.</note>
       </trans-unit>
-      <trans-unit id="CentralPackageManagementNotSupported">
-        <source>Central package management is currently not supported by 'aspire update'.</source>
-        <target state="needs-review-translation">Merkezi paket yönetimi şu anda 'aspire update' tarafından desteklenmiyor.</target>
-        <note>Update diagnostic for a project that manages package versions centrally. Keep the command aspire update unchanged.</note>
-      </trans-unit>
       <trans-unit id="ChannelFeedAlreadyConfiguredFormat">
         <source>Cannot modify '{0}' because channel source '{1}' is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead.</source>
         <target state="needs-review-translation">Kanal kaynağı '{1}' devre dışı bırakıldığından, kaynak veya paket eşlemeleri devralındığından ya da kullanıcıya ait olduğundan '{0}' değiştirilemiyor. Bunun yerine NuGet yapılandırmasını el ile güncelleştirin.</target>

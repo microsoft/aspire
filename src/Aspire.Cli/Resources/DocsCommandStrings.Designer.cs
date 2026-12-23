@@ -70,7 +70,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Documentation page &apos;{0}&apos; not found. Use &apos;aspire docs list&apos; to see available pages..
+        ///   Looks up a localized string similar to Documentation page &apos;{0}&apos; not found. Use &apos;{1}&apos; to see available pages..
         /// </summary>
         internal static string DocumentNotFound {
             get {

@@ -18,9 +18,9 @@
         <note>CLI error when the Dashboard is reachable but its telemetry API is disabled. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
-        <source>Start the dashboard with 'aspire dashboard run' or set Dashboard:Api:Enabled to true.</source>
-        <target state="needs-review-translation">使用 'aspire dashboard run' 或將 Dashboard:Api:Enabled 設定為 true，以啟動儀表板。</target>
-        <note>Recovery instruction for a disabled Dashboard telemetry API. Keep the runnable command `aspire dashboard run`, the configuration key `Dashboard:Api:Enabled`, and the setting `true` unchanged.</note>
+        <source>Start the dashboard with '{0}' or set {1} to {2}.</source>
+        <target state="new">Start the dashboard with '{0}' or set {1} to {2}.</target>
+        <note>Hint when the dashboard telemetry API is disabled. {0} is the command aspire dashboard run. {1} is the configuration key Dashboard:Api:Enabled. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
         <source>Could not fetch telemetry data from the dashboard. Authentication failed.</source>
@@ -28,14 +28,14 @@
         <note>CLI error when the telemetry API rejects authentication to the Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
-        <source>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</source>
-        <target state="needs-review-translation">或者，使用 'aspire dashboard run --allow-anonymous' 或將 ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS 環境變數設定為 true，以允許匿名存取。</target>
-        <note>Alternative recovery instruction after telemetry API authentication fails, for users who choose anonymous access. Keep the runnable command `aspire dashboard run --allow-anonymous`, the environment variable `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`, and the literal setting `true` unchanged.</note>
+        <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
+        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <note>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
-        <source>Authenticate with the dashboard either with a --dashboard-url including a valid login token (e.g. http://localhost:18888/login?t=TOKEN), or with an --api-key matching the dashboard's configured API key.</source>
-        <target state="needs-review-translation">使用包含有效登入權杖 (例如 http://localhost:18888/login?t=TOKEN) 的 --dashboard-url，或符合儀表板的已設定 API 金鑰的 --api-key，透過儀表板進行驗證。</target>
-        <note>Recovery instruction shown after Dashboard telemetry API authentication fails. Keep the option names `--dashboard-url` and `--api-key` and the example login URL `http://localhost:18888/login?t=TOKEN` unchanged.</note>
+        <source>Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</source>
+        <target state="new">Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</target>
+        <note>Hint after a dashboard authentication failure. {0} is --dashboard-url. {1} is an example login URL (http://localhost:18888/login?t=TOKEN). {2} is --api-key.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
         <source>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</source>
@@ -58,9 +58,9 @@
         <note>CLI error when the Dashboard refuses the browser login token provided in the URL as invalid or expired.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
-        <source>Alternatively, allow anonymous access with 'aspire dashboard run --allow-anonymous' or by setting the ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS environment variable to true.</source>
-        <target state="needs-review-translation">或者，使用 'aspire dashboard run --allow-anonymous' 或將 ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS 環境變數設定為 true，以允許匿名存取。</target>
-        <note>Alternative recovery instruction when a Dashboard login token cannot be exchanged. Keep the runnable command `aspire dashboard run --allow-anonymous`, the environment variable `ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS`, and the literal setting `true` unchanged.</note>
+        <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
+        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <note>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
         <source>Ensure you are using the login URL from the currently running dashboard instance.</source>
@@ -98,9 +98,9 @@
         <note>CLI error when the Dashboard URL cannot be used. {0} is a display-safe input value (for example, `localhost:18888`) or a localized fallback such as “not an absolute HTTP(S) URL”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalidHint">
-        <source>Specify an absolute URL like 'http://localhost:18888'.</source>
-        <target state="needs-review-translation">指定絕對 URL，例如 'http://localhost:18888'。</target>
-        <note>Recovery instruction shown for invalid Dashboard URL input. Keep the example absolute URL `http://localhost:18888` unchanged.</note>
+        <source>Specify an absolute URL like '{0}'.</source>
+        <target state="new">Specify an absolute URL like '{0}'.</target>
+        <note>Hint when the given dashboard URL is invalid. {0} is an example absolute URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachable">
         <source>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</source>
@@ -113,9 +113,9 @@
         <note>Recovery instruction after the CLI reports that the supplied address does not appear to identify a Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
-        <source>Base URL of a standalone Aspire Dashboard (e.g. http://localhost:18888). Login URLs are also accepted and automatically normalized.</source>
-        <target state="needs-review-translation">獨立 Aspire 儀表板的基本 URL (例如 http://localhost:18888)。登入 URL 也會被接受並自動標準化。</target>
-        <note>Shared CLI help for the `--dashboard-url` option used to reach a standalone Aspire Dashboard. Keep the example base URL `http://localhost:18888` unchanged.</note>
+        <source>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</source>
+        <target state="new">Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</target>
+        <note>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>View OpenTelemetry data (logs, spans, traces) from a running AppHost</source>
@@ -173,14 +173,14 @@
         <note>Short fallback phrase substituted for invalid Dashboard URL input when the original value cannot safely be displayed. It appears in quotes within the error; keep the protocol names HTTP and HTTPS recognizable.</note>
       </trans-unit>
       <trans-unit id="InvalidSeverity">
-        <source>The --severity value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="needs-review-translation">--severity 值 '{0}' 無效。有效值為: {1}。</target>
-        <note>Validation error for `aspire otel logs --severity`. {0} is the submitted value (for example, `verbose`); {1} is the list of accepted names (for example, `Trace, Debug, Information, Warning, Error, Critical`). Keep both substitutions and `--severity` unchanged.</note>
+        <source>The {2} value '{0}' is not valid. Valid values are: {1}.</source>
+        <target state="new">The {2} value '{0}' is not valid. Valid values are: {1}.</target>
+        <note>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
-        <source>The --limit value must be a positive number.</source>
-        <target state="needs-review-translation">--limit 值必須是正數。</target>
-        <note>CLI validation error for a zero or negative `--limit` on a telemetry command. Keep `--limit` unchanged.</note>
+        <source>The {0} value must be a positive number.</source>
+        <target state="new">The {0} value must be a positive number.</target>
+        <note>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of items to return</source>
@@ -198,9 +198,9 @@
         <note>Help text for the optional `resource` positional filter in `aspire otel` subcommands. The name identifies a service or other AppHost resource, for example `api`.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
-        <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="needs-review-translation">搜尋和篩選遙測欄位，例如記錄訊息、屬性值、名稱、來源和 ID。支援全文檢索搜尋和欄位篩選。請參閱 https://aka.ms/aspire/cli-search 以取得詳細資料</target>
-        <note>Help text for the `--search` option on telemetry commands. Keep the documentation URL `https://aka.ms/aspire/cli-search` unchanged.</note>
+        <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</source>
+        <target state="new">Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</target>
+        <note>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>view telemetry for</source>

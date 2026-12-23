@@ -148,7 +148,7 @@ internal sealed partial class StopCommand : BaseCommand
         if (parseResult.GetResult(s_startedAtOption) is { Implicit: false } ||
             parseResult.GetResult(s_formatOption) is { Implicit: false })
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, StopCommandStrings.ProtocolRequiresExactIdentity);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, StopCommandStrings.ProtocolRequiresExactIdentity, "--protocol-version 1", "--format json", "--apphost", "--pid", "--started-at", "--all", "--force"));
         }
 
         var passedAppHostProjectFile = parseResult.GetValue(s_appHostOption);
@@ -498,7 +498,7 @@ internal sealed partial class StopCommand : BaseCommand
             // Reachable when the AppHost exits between being resolved and these connections being
             // enumerated. Reporting it as not running is the right outcome for that race.
             var displayPath = Path.GetRelativePath(ExecutionContext.WorkingDirectory.FullName, appHostFile.FullName);
-            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath));
+            InteractionService.DisplayMessage(KnownEmojis.Information, string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath, "aspire run"));
 
             return new StopAppHostResult(CliExitCodes.Success, null);
         }

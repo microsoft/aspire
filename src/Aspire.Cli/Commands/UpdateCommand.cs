@@ -121,7 +121,7 @@ internal sealed class UpdateCommand : BaseCommand
         {
             if (result.GetValue(RootCommand.NonInteractiveOption) && !result.GetValue(s_yesOption) && !result.GetValue(s_dryRunOption))
             {
-                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name));
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, Name, "--yes", "--non-interactive"));
             }
         });
 
@@ -233,7 +233,7 @@ internal sealed class UpdateCommand : BaseCommand
             var requestedFile = parseResult.GetValue(s_appHostOption);
             if (requestedFile is not null && !requestedFile.Exists && !Directory.Exists(requestedFile.FullName))
             {
-                return CommandResult.Failure(CliExitCodes.FailedToFindProject, InteractionServiceStrings.ProjectOptionDoesntExist);
+                return CommandResult.Failure(CliExitCodes.FailedToFindProject, string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"));
             }
 
             var directory = await ResolveConfigSourceDirectoryAsync(requestedFile, cancellationToken);

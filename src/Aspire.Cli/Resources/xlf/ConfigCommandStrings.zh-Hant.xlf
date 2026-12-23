@@ -223,9 +223,9 @@
         <note>Help for the positional value in aspire config set; this is the new setting value, not its key.</note>
       </trans-unit>
       <trans-unit id="SetFeatureHint">
-        <source>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</source>
-        <target state="needs-review-translation">使用 'aspire config set features.&lt;name&gt; true|false' 來啟用或停用功能。</target>
-        <note>Hint below the feature flags in aspire config list --all. Keep aspire config set features.&lt;name&gt; true|false unchanged; &lt;name&gt; stands for a feature name and the pipe separates the two accepted values, not HTML or a shell pipeline.</note>
+        <source>Use '{0}' to enable or disable a feature.</source>
+        <target state="new">Use '{0}' to enable or disable a feature.</target>
+        <note>Hint in the feature flag listing. {0} is the example command to change a feature flag (aspire config set features.&lt;name&gt; true|false).</note>
       </trans-unit>
     </body>
   </file>

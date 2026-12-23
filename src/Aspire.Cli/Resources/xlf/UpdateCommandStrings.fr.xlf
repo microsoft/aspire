@@ -47,11 +47,6 @@
         <target state="needs-review-translation">Application en cours des mises à jour...</target>
         <note>Progress message in aspire update while executing the selected edits. Describes updates in progress, not successful completion.</note>
       </trans-unit>
-      <trans-unit id="CentralPackageManagementNotSupported">
-        <source>Central package management is currently not supported by 'aspire update'.</source>
-        <target state="needs-review-translation">Actuellement, la gestion centralisée des packages n’est pas prise en charge par « aspire update ».</target>
-        <note>Update diagnostic for a project that manages package versions centrally. Keep the command aspire update unchanged.</note>
-      </trans-unit>
       <trans-unit id="ChannelFeedAlreadyConfiguredFormat">
         <source>Cannot modify '{0}' because channel source '{1}' is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead.</source>
         <target state="needs-review-translation">Impossible de modifier '{0}', car le '{1}' source du canal est désactivé, ou les mappages de la source ou de son package sont hérités ou appartiennent à l’utilisateur. Mettez à jour la configuration NuGet manuellement à la place.</target>

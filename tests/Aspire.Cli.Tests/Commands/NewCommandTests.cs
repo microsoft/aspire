@@ -1479,9 +1479,6 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.NotNull(interactionService);
         Assert.Single(interactionService.DisplayedMessages,
             message => message.Message == $"[yellow]{SharedCommandStrings.SourceTrustWarning}[/]");
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
     [Fact]
@@ -1607,38 +1604,6 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.False(Directory.Exists(Path.Combine(workspace.WorkspaceRoot.FullName, "output")));
         Assert.NotNull(interactionService);
         Assert.Contains(interactionService!.DisplayedErrors, error => error.Contains(expectedSource, StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task NewCommandWithEmptyTemplateWithoutSourceOverrideDoesNotWarn()
-    {
-        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
-        TestInteractionService? interactionService = null;
-
-        var services = CreateServiceCollection(workspace, options =>
-        {
-            options.InteractionServiceFactory = _ => interactionService = new TestInteractionService();
-        });
-
-        services.AddSingleton<IScaffoldingService>(new TestScaffoldingService
-        {
-            ScaffoldAsyncCallback = (context, _) =>
-            {
-                File.WriteAllText(Path.Combine(context.TargetDirectory.FullName, "apphost.mts"), "// test apphost");
-                return Task.FromResult(true);
-            }
-        });
-
-        using var provider = services.BuildServiceProvider();
-        var command = provider.GetRequiredService<NewCommand>();
-        var result = command.Parse("new aspire-empty --name TestApp --output ./output --language typescript --localhost-tld false --suppress-agent-init");
-
-        var exitCode = await result.InvokeAsync().DefaultTimeout();
-        Assert.Equal(CliExitCodes.Success, exitCode);
-        Assert.NotNull(interactionService);
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
     [Fact]
@@ -2364,10 +2329,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         // A local --source directory is enumerated directly rather than searched, so the template
         // package has to exist on disk for version resolution to succeed.
         File.WriteAllText(Path.Combine(sourceOverride, "Aspire.ProjectTemplates.9.2.0.nupkg"), string.Empty);
-        TestInteractionService? interactionService = null;
         var services = CreateServiceCollection(workspace, options =>
         {
-            options.InteractionServiceFactory = _ => interactionService = new TestInteractionService();
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
             {
                 SearchPackagesAsyncCallback = (dir, query, exactMatch, prerelease, take, skip, nugetSource, useCache, runnerOptions, cancellationToken) =>
@@ -2412,10 +2375,6 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.Success, exitCode);
         Assert.Equal(sourceOverride, projectFactory.Project.LastPackageSourceOverride);
         AssertSourceOverrideNuGetConfig(Path.Combine(workspace.WorkspaceRoot.FullName, "output"), sourceOverride);
-        Assert.NotNull(interactionService);
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
     }
 
     [Fact]
@@ -2470,11 +2429,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task NewCommandWithTypeScriptStarterAndFailedRestoreDoesNotWarnAboutSourceOverride()
+    public async Task NewCommandWithTypeScriptStarterAndSourceOverrideReportsFailedRestore()
     {
-        // The warning is only meaningful when the scaffold succeeded — surfacing it on a failed
-        // restore would just add noise behind a more prominent error. Pin that the starter path
-        // mirrors the empty-template path here.
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var sourceOverride = Path.Combine(workspace.WorkspaceRoot.FullName, "source-feed");
         Directory.CreateDirectory(sourceOverride);
@@ -2523,9 +2479,8 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
         Assert.NotNull(interactionService);
-        Assert.DoesNotContain(
-            interactionService!.DisplayedMessages,
-            entry => entry.Message == TemplatingStrings.SourceOverrideNotPersistedWarning);
+        Assert.Collection(interactionService!.DisplayedErrors,
+            error => Assert.Equal("Automatic 'aspire restore' failed for the new TypeScript starter project. Run 'aspire restore' in the project directory for more details.", error));
     }
 
     [Fact]
@@ -2680,7 +2635,7 @@ public class NewCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
         Assert.NotNull(testInteractionService);
         Assert.Contains(testInteractionService.DisplayedErrors,
-            e => string.Equals(e, NewCommandStrings.NonInteractiveTemplateRequired, StringComparison.Ordinal));
+            e => string.Equals(e, string.Format(CultureInfo.CurrentCulture, NewCommandStrings.NonInteractiveTemplateRequired, "aspire new <template>"), StringComparison.Ordinal));
         Assert.NotNull(availableTemplatesMessage);
         Assert.Contains(KnownTemplateId.TypeScriptEmptyAppHost, availableTemplatesMessage);
         Assert.Contains(KnownTemplateId.JavaEmptyAppHost, availableTemplatesMessage);

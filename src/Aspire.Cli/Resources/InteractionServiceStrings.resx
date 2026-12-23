@@ -198,28 +198,28 @@
     <comment>{0} is a path. Informational message after saving an AppHost selection in an existing workspace configuration file. For example, {0} is 'aspire.config.json'; the relative path already includes quotes and Spectre.Console bold markup supplied by code.</comment>
   </data>
   <data name="ProjectOptionDoesntExist" xml:space="preserve">
-    <value>The --apphost option specified a project that does not exist.</value>
-    <comment>CLI error when the supplied AppHost path does not resolve to an eligible file. Keep --apphost unchanged as a CLI option.</comment>
+    <value>The {0} option specified a project that does not exist.</value>
+    <comment>Error when the selected AppHost project does not exist. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts" xml:space="preserve">
-    <value>The --apphost option specified a directory that contains multiple AppHost project files.</value>
-    <comment>CLI error when the directory explicitly provided via --apphost contains more than one candidate. Keep --apphost unchanged as a CLI option.</comment>
+    <value>The {0} option specified a directory that contains multiple AppHost project files.</value>
+    <comment>Error when the specified directory contains multiple AppHosts. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectOptionSpecifiedDirectoryContainsNoAppHosts" xml:space="preserve">
-    <value>The --apphost option specified a directory that does not contain any AppHost project files.</value>
-    <comment>CLI error when the directory explicitly provided via --apphost contains no candidate AppHost files. Keep --apphost unchanged as a CLI option.</comment>
+    <value>The {0} option specified a directory that does not contain any AppHost project files.</value>
+    <comment>Error when the specified directory contains no AppHosts. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="NoSupportedAppHostsFound" xml:space="preserve">
     <value>No supported app hosts were found.</value>
     <comment>CLI discovery error when none of the detected AppHosts can be supported by this installation; it does not necessarily mean there are no files.</comment>
   </data>
   <data name="ProjectOptionNotSpecifiedMultipleAppHostsFound" xml:space="preserve">
-    <value>The --apphost option was not specified and multiple AppHost project files were detected.</value>
-    <comment>CLI discovery error when automatic selection is ambiguous and no explicit AppHost path was supplied. Keep --apphost unchanged as a CLI option.</comment>
+    <value>The {0} option was not specified and multiple AppHost project files were detected.</value>
+    <comment>Error when automatic discovery finds multiple AppHosts. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectOptionNotSpecifiedNoAppHostsFound" xml:space="preserve">
-    <value>The --apphost option was not specified and no AppHost project files were detected.</value>
-    <comment>CLI discovery error when automatic search finds no AppHost and the user supplied no explicit AppHost. Keep --apphost unchanged as a CLI option.</comment>
+    <value>The {0} option was not specified and no AppHost project files were detected.</value>
+    <comment>Error when automatic discovery does not find an AppHost. {0} is the AppHost selection flag (--apphost).</comment>
   </data>
   <data name="ProjectCouldNotBeBuilt" xml:space="preserve">
     <value>The project could not be built.</value>

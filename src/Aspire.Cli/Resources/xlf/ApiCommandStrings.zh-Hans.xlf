@@ -3,9 +3,9 @@
   <file datatype="xml" source-language="en" target-language="zh-Hans" original="../ApiCommandStrings.resx">
     <body>
       <trans-unit id="ApiNotFound">
-        <source>API item '{0}' not found. Use 'aspire docs api search' or 'aspire docs api list &lt;scope&gt;' to find available identifiers.</source>
-        <target state="needs-review-translation">找不到 API 项“{0}”。使用 'aspire docs api search' 或 'aspire docs api list &lt;scope&gt;' 查找可用标识符。</target>
-        <note>Error when aspire docs api get cannot find the requested item. {0} is the requested API identifier (for example, csharp/aspire.azure.ai.inference/aspireazureaiinferenceextensions). Keep the commands aspire docs api search and aspire docs api list &lt;scope&gt; unchanged; &lt;scope&gt; denotes a shell argument, not HTML.</note>
+        <source>API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</source>
+        <target state="new">API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</target>
+        <note>API lookup error. {0} is the requested API identifier (for example, AddRedis). {1} is the search command (aspire docs api search). {2} is the scoped list command (aspire docs api list &lt;scope&gt;).</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Browse and search Aspire API reference documentation from aspire.dev</source>

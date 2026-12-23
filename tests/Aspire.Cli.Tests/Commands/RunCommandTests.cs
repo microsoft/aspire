@@ -1525,8 +1525,9 @@ public class RunCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
 
         Assert.Equal(expectedExitCode, exitCode);
-        var expectedMessage = InteractionServiceStrings.ResourceManager.GetString(expectedMessageResource);
-        Assert.NotNull(expectedMessage);
+        var expectedFormat = InteractionServiceStrings.ResourceManager.GetString(expectedMessageResource);
+        Assert.NotNull(expectedFormat);
+        var expectedMessage = string.Format(CultureInfo.CurrentCulture, expectedFormat, "--apphost");
         Assert.Equal([expectedMessage], interaction.DisplayedErrors);
 
         var telemetryLogs = telemetryLogger.Collector.GetSnapshot().Skip(initialTelemetryLogCount).ToArray();

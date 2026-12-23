@@ -80,7 +80,7 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
                 CultureInfo.CurrentCulture,
                 TelemetryCommandStrings.InvalidSeverity,
                 "Warnng",
-                "Trace, Debug, Information, Warning, Error, Critical"),
+                "Trace, Debug, Information, Warning, Error, Critical", "--severity"),
             errorMessage);
     }
 

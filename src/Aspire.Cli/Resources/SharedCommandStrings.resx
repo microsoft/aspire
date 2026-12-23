@@ -154,8 +154,8 @@
     <comment>CLI error when all running AppHosts are in a different Git worktree. Keep `--apphost &lt;path&gt;` and `--all` unchanged as CLI syntax.</comment>
   </data>
   <data name="AppHostNotRunningAtPath" xml:space="preserve">
-    <value>No AppHost is currently running for '{0}'. Use 'aspire run' to start it first.</value>
-    <comment>CLI message when the specified AppHost is not running. {0} is the AppHost project path, for example `src/MyApp.AppHost/apphost.cs`. Keep the runnable command `aspire run` unchanged.</comment>
+    <value>No AppHost is currently running for '{0}'. Use '{1}' to start it first.</value>
+    <comment>CLI message when the specified AppHost is not running. {0} is the AppHost path (for example, apphost.cs). {1} is the command that starts the AppHost (aspire run).</comment>
   </data>
   <data name="AppHostOptionDescription" xml:space="preserve">
     <value>The path to the Aspire AppHost project file or a directory to search</value>
@@ -278,8 +278,8 @@
     <comment>Pipeline command validation error when an output format is specified outside list mode. Keep the flags `--format` and `--list-steps` unchanged.</comment>
   </data>
   <data name="NonInteractiveRequiresYesFormat" xml:space="preserve">
-    <value>The {0} command requires --yes when the --non-interactive option is specified.</value>
-    <comment>CLI validation error when the user requests non-interactive execution of a command that requires confirmation. {0} is the literal subcommand name (for example, `update`). Keep it and the flags `--yes` and `--non-interactive` unchanged.</comment>
+    <value>The {0} command requires {1} when the {2} option is specified.</value>
+    <comment>Error when a destructive command needs confirmation without prompts. {0} is the command name (for example, destroy). {1} is the confirmation flag (--yes). {2} is the option that disables prompts (--non-interactive).</comment>
   </data>
   <data name="UnrecognizedOptionDidYouMeanFormat" xml:space="preserve">
     <value>Unrecognized option '{0}'. Did you mean '{1}'?</value>

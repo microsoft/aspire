@@ -73,20 +73,20 @@
     <comment>CLI help for aspire agent init, which sets up the selected AI agent clients and their skills.</comment>
   </data>
   <data name="DeprecatedConfigUpdate_Description" xml:space="preserve">
-    <value>Update {0} config to use new 'agent mcp' command</value>
-    <comment>Notification in aspire agent init when an existing MCP configuration is migrated. {0} is the agent's display name (for example, Claude Code). Keep the command name agent mcp unchanged.</comment>
+    <value>Update {0} config to use new '{1}' command</value>
+    <comment>Change listed by Aspire agent setup. {0} is the client name (for example, Claude Code); {1} is the replacement CLI subcommand (agent mcp).</comment>
   </data>
   <data name="DeprecatedConfigWarning" xml:space="preserve">
-    <value>{0} config uses deprecated 'mcp start' command</value>
-    <comment>Warning in aspire doctor about an old MCP command in an agent's configuration. {0} is the agent's display name (for example, Claude Code). Keep mcp start unchanged.</comment>
+    <value>{0} config uses deprecated '{1}' command</value>
+    <comment>Warning in aspire doctor. {0} is the client name (for example, Claude Code); {1} is the deprecated CLI subcommand (mcp start).</comment>
   </data>
   <data name="DeprecatedConfigFix" xml:space="preserve">
     <value>Run '{0}' interactively, select {1}, and enable MCP configuration</value>
     <comment>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</comment>
   </data>
   <data name="DeprecatedConfigManualFix" xml:space="preserve">
-    <value>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</value>
-    <comment>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json). Keep the command names 'mcp start' and 'agent mcp' unchanged.</comment>
+    <value>Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</value>
+    <comment>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json); {1} is the deprecated CLI subcommand (mcp start); {2} is its replacement (agent mcp).</comment>
   </data>
   <data name="ConfigUpdatesSelectPrompt" xml:space="preserve">
     <value>The following agent configurations use the deprecated 'mcp start' command. Update them?</value>

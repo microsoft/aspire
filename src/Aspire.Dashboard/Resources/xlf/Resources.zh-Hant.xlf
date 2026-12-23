@@ -1023,9 +1023,9 @@
         <note>Opens a dialog showing the currently visible resource graph as Mermaid source, with separate actions to copy the source or download it as a .mmd file.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphExportMermaidDescription">
-        <source>Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid](https://aka.ms/aspire/about-mermaid).</source>
-        <target state="translated">Mermaid 是一種以文字定義圖表的格式。[深入了解 Mermaid](https://aka.ms/aspire/about-mermaid) (英文)。</target>
-        <note>Markdown description displayed above the Mermaid source in the resource graph export dialog. Preserve the Markdown link syntax and documentation URL.</note>
+        <source>Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid]({0}).</source>
+        <target state="new">Mermaid is a text-based format for defining diagrams. [Learn more about Mermaid]({0}).</target>
+        <note>Description above the Mermaid source in the resource graph export dialog. {0} is the documentation URL (https://aka.ms/aspire/about-mermaid). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphResetButton">
         <source>Reset</source>

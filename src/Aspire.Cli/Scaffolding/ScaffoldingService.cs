@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -146,7 +147,7 @@ internal sealed class ScaffoldingService : IScaffoldingService
         if (integrations.Any(i => i.Source == IntegrationSource.Npm)
             && !KnownFeatures.IsHostingIntegrationsEnabled(_features, config))
         {
-            throw new InvalidOperationException(ErrorStrings.HostingIntegrationsFeatureNotEnabled);
+            throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, ErrorStrings.HostingIntegrationsFeatureNotEnabled, "aspire config set features.experimentalHostingIntegrations true"));
         }
 
         if (codeGenPackage is not null)

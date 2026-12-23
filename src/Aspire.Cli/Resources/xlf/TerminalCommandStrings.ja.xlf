@@ -8,9 +8,9 @@
         <note>Progress message in aspire terminal attach and aspire terminal tape play while querying the matched resource for live terminal endpoints.</note>
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
-        <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use 'aspire ps' or 'aspire describe' to check the current resource instances.</source>
-        <target state="needs-review-translation">レプリカ メタデータが見つからないか、無効であるか、利用できないため、インスタンス '{0}' のターミナル エンドポイントを解決できません。'aspire ps' または 'aspire describe' を使用して、現在のリソース インスタンスを確認してください。</target>
-        <note>Error in aspire terminal attach or aspire terminal tape play when an instance's replica metadata cannot be mapped to an endpoint. {0} is the exact instance ID (for example, shell-abc123). Keep aspire ps and aspire describe unchanged.</note>
+        <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use '{1}' or '{2}' to check the current resource instances.</source>
+        <target state="new">Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use '{1}' or '{2}' to check the current resource instances.</target>
+        <note>Error when the selected resource instance has no resolvable terminal endpoint. {0} is the resource instance ID (for example, shell-def456). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="LookingUpResource">
         <source>Looking up resource...</source>
@@ -28,14 +28,14 @@
         <note>Error in aspire terminal attach or aspire terminal tape play when a name matches multiple running instances. {0} is the requested name (for example, shell); {1} is a comma-separated list of exact instance IDs (for example, shell-abc123, shell-def456). Keep the IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
-        <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use 'aspire ps' or 'aspire describe' to discover instance IDs.</source>
-        <target state="needs-review-translation">シングルトンのリソース表示名、またはレプリカの正確なリソース インスタンス ID。'aspire ps' または 'aspire describe' を使用して、インスタンス ID を検出します。</target>
-        <note>Help for the resource argument shared by aspire terminal attach and aspire terminal tape play. A replica requires its exact instance ID rather than the shared display name. Keep aspire ps and aspire describe unchanged.</note>
+        <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</source>
+        <target state="new">The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</target>
+        <note>Help for the resource argument of a terminal command. {0} is the AppHost list command (aspire ps). {1} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
-        <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from 'aspire ps' or 'aspire describe'.</source>
-        <target state="needs-review-translation">リソース '{0}' に複数のターミナル インスタンスがあります。'aspire ps' または 'aspire describe' の正確なインスタンス ID を指定してください。</target>
-        <note>Error in aspire terminal attach or aspire terminal tape play when a resource name does not select one terminal instance. {0} is the resource name entered by the user (for example, shell). Keep aspire ps and aspire describe unchanged.</note>
+        <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</source>
+        <target state="new">Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</target>
+        <note>Error when a resource name does not uniquely identify a terminal instance. {0} is the resource name (for example, shell). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
