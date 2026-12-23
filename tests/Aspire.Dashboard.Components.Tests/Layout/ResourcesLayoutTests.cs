@@ -1543,6 +1543,22 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ShiftClick_Twice_StartsFromRowTheFirstRangeUsed()
+    {
+        // A link to "api" doesn't say which of its rows was meant. The first range picks Beta's, and the next one must too.
+        var cut = await RenderTagGroupsAsync(selected: "api",
+            ("api", "Alpha"), ("worker", "Alpha"), ("api", "Beta"), ("cache", "Beta"), ("db", "Gamma"));
+        await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames.Order());
+
+        await cut.Find(".resource-tag-group[aria-label='Gamma'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+
+        Assert.Equal(["api", "cache", "db"], cut.Instance.SelectedResourceNames.Order());
+    }
+
+    [Fact]
     public async Task ShiftClick_AfterCtrlClickingGroup_StartsFromGroupsLastRow()
     {
         var cut = await RenderTagGroupsAsync(selected: "c", ("a", "Alpha"), ("b", "Alpha"), ("c", "Alpha"), ("d", "Beta"));

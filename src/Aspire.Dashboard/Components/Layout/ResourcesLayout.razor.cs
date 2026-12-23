@@ -3078,7 +3078,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return null;
         }
 
-        _selectionAnchor = anchor;
+        // Keep the row the range actually started at, so the next Shift+click doesn't pick the resource's row in another group.
+        _selectionAnchor = new(rows[anchorIndex].Name, rows[anchorIndex].Key);
         var end = Math.Max(anchorIndex, rows.FindLastIndex(IsTarget));
         start = Math.Min(anchorIndex, start);
         return rows[start..(end + 1)].Select(row => row.Name).Distinct(StringComparers.ResourceName).ToList();
