@@ -4,12 +4,12 @@
     <body>
       <trans-unit id="AllowAnonymousOptionDescription">
         <source>Allow anonymous access to the dashboard</source>
-        <target state="needs-review-translation">Autoriser l’accès anonyme au tableau de bord</target>
+        <target state="translated">Autoriser l’accès anonyme au tableau de bord</target>
         <note>Help for dashboard run --allow-anonymous. This enables access without requiring dashboard credentials.</note>
       </trans-unit>
       <trans-unit id="ApplicationNameOptionDescription">
         <source>The application name displayed in the dashboard and used to scope persisted dashboard data</source>
-        <target state="needs-review-translation">Nom de l’application affiché dans le tableau de bord et utilisé pour définir l’étendue des données persistantes du tableau de bord</target>
+        <target state="translated">Nom de l’application affiché dans le tableau de bord et utilisé pour définir l’étendue des données persistantes du tableau de bord</target>
         <note>Help for dashboard run --application-name. The name both appears in the UI and distinguishes one application's persisted data from another's.</note>
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
@@ -19,72 +19,72 @@
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
-        <target state="needs-review-translation">Le tableau de bord Aspire nécessite le pack CLI. Le pack est introuvable.</target>
+        <target state="translated">Le tableau de bord Aspire nécessite le pack CLI. Le pack est introuvable.</target>
         <note>Standalone dashboard launch error when the installed CLI lacks the bundle containing the dashboard binary and its dependencies.</note>
       </trans-unit>
       <trans-unit id="ConfigFilePathOptionDescription">
         <source>The path for a JSON configuration file</source>
-        <target state="needs-review-translation">Chemin d’accès à un fichier config JSON</target>
+        <target state="translated">Chemin d’accès à un fichier config JSON</target>
         <note>Help for dashboard run --config-file-path. This is the location of a configuration file in JSON format, not a URL; keep JSON unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedAddressInUse">
         <source>Dashboard could not start because a configured port is already in use. Use a different port or stop the conflicting process.</source>
-        <target state="needs-review-translation">Impossible de démarrer le tableau de bord, car un port configuré est déjà utilisé. Utilisez un autre port ou arrêtez le processus en conflit.</target>
+        <target state="translated">Impossible de démarrer le tableau de bord, car un port configuré est déjà utilisé. Utilisez un autre port ou arrêtez le processus en conflit.</target>
         <note>Dashboard run error specific to an address-in-use exit code. One of the configured listener ports is occupied, not necessarily the browser-facing port.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedUnexpectedError">
         <source>Dashboard exited unexpectedly due to an error. See logs for details.</source>
-        <target state="needs-review-translation">Le tableau de bord s’est arrêté de manière inattendue en raison d’une erreur. Consultez les journaux d’activité pour en découvrir les détails.</target>
+        <target state="translated">Le tableau de bord s’est arrêté de manière inattendue en raison d’une erreur. Consultez les journaux d’activité pour en découvrir les détails.</target>
         <note>Dashboard run error for the process's generic unexpected-failure exit code. The logs are the standalone dashboard's logs.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedValidationFailure">
         <source>Dashboard configuration is invalid. Check the provided options and try again.</source>
-        <target state="needs-review-translation">La configuration du tableau de bord n’est pas valide. Vérifiez les options fournies et réessayez.</target>
+        <target state="translated">La configuration du tableau de bord n’est pas valide. Vérifiez les options fournies et réessayez.</target>
         <note>Dashboard run error for the process's configuration-validation exit code. The provided options are the user's dashboard settings.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedWithError">
         <source>Dashboard exited with exit code {0}.</source>
-        <target state="needs-review-translation">Le tableau de bord s’est arrêté avec le code de sortie {0}.</target>
+        <target state="translated">Le tableau de bord s’est arrêté avec le code de sortie {0}.</target>
         <note>Dashboard launch or profiling error when the dashboard process returns an unrecognized failure code. {0} is the numeric exit code, for example 1.</note>
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Failed to start Aspire dashboard: {0}</source>
-        <target state="needs-review-translation">Nous n’avons pas pu lancer le tableau de bord Aspire : {0}</target>
+        <target state="translated">Nous n’avons pas pu lancer le tableau de bord Aspire : {0}</target>
         <note>Dashboard launch error when starting the child process throws an exception. {0} is the underlying error text, for example Access is denied.</note>
       </trans-unit>
       <trans-unit id="DashboardLabel">
         <source>Dashboard</source>
-        <target state="needs-review-translation">Tableau de bord</target>
+        <target state="translated">Tableau de bord</target>
         <note>Row label next to the browser link in the CLI dashboard startup summary. This is the dashboard UI address, not an action. The CLI adds the colon and terminal formatting.</note>
       </trans-unit>
       <trans-unit id="DashboardStartTimedOut">
         <source>Dashboard did not become ready within the expected time.</source>
-        <target state="needs-review-translation">Le tableau de bord n’est pas devenu disponible dans les délais prévus.</target>
+        <target state="translated">Le tableau de bord n’est pas devenu disponible dans les délais prévus.</target>
         <note>Dashboard launch or profiling error after the process has started but does not signal readiness before the timeout.</note>
       </trans-unit>
       <trans-unit id="DashboardStarted">
         <source>Dashboard started (PID {0}).</source>
-        <target state="needs-review-translation">Tableau de bord démarré (PID {0}).</target>
+        <target state="translated">Tableau de bord démarré (PID {0}).</target>
         <note>Standalone dashboard startup confirmation. {0} is the operating system process ID, for example 12480. PID refers to the process ID.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage the Aspire dashboard (Preview)</source>
-        <target state="needs-review-translation">Gérer le tableau de bord Aspire (Préversion)</target>
+        <target state="translated">Gérer le tableau de bord Aspire (Préversion)</target>
         <note>Description of the preview dashboard command group in root CLI help; it manages the standalone dashboard, not an AppHost's dashboard.</note>
       </trans-unit>
       <trans-unit id="EnsuringDashboardBundle">
         <source>Preparing dashboard bits...</source>
-        <target state="needs-review-translation">Préparation des composants du tableau de bord en cours…</target>
+        <target state="translated">Préparation des composants du tableau de bord en cours…</target>
         <note>CLI progress text while the bundle files required to run the standalone dashboard are being prepared.</note>
       </trans-unit>
       <trans-unit id="FrontendUrlOptionDescription">
         <source>One or more HTTP endpoints through which the dashboard frontend is served</source>
-        <target state="needs-review-translation">Un ou plusieurs points de terminaison HTTP via lesquels l’interface du tableau de bord est fournie</target>
+        <target state="translated">Un ou plusieurs points de terminaison HTTP via lesquels l’interface du tableau de bord est fournie</target>
         <note>Help for dashboard run --frontend-url. Describes the browser-facing listeners, not the endpoints that ingest telemetry; HTTP is a protocol name.</note>
       </trans-unit>
       <trans-unit id="LogsLabel">
         <source>Logs</source>
-        <target state="needs-review-translation">Journaux d’activité</target>
+        <target state="translated">Journaux d’activité</target>
         <note>Row label next to the local dashboard log file link in the CLI startup summary. It names the file contents, not a command. The CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
@@ -94,42 +94,42 @@
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>
-        <target state="needs-review-translation">OTLP/gRPC</target>
+        <target state="translated">OTLP/gRPC</target>
         <note>Row label next to the gRPC telemetry ingestion address in the CLI dashboard startup summary. Keep OTLP/gRPC unchanged; the CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcUrlOptionDescription">
         <source>The OTLP/gRPC endpoint. This endpoint hosts an OTLP service and receives telemetry using gRPC</source>
-        <target state="needs-review-translation">Point de terminaison OTLP/gRPC. Ce point de terminaison héberge un service OTLP et reçoit la télémétrie en utilisant gRPC</target>
+        <target state="translated">Point de terminaison OTLP/gRPC. Ce point de terminaison héberge un service OTLP et reçoit la télémétrie en utilisant gRPC</target>
         <note>Help for dashboard run --otlp-grpc-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/gRPC, OTLP and gRPC unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpHttpLabel">
         <source>OTLP/HTTP</source>
-        <target state="needs-review-translation">OTLP/HTTP</target>
+        <target state="translated">OTLP/HTTP</target>
         <note>Row label next to the HTTP telemetry ingestion address in the CLI dashboard startup summary. Keep OTLP/HTTP unchanged; the CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="OtlpHttpUrlOptionDescription">
         <source>The OTLP/HTTP endpoint. This endpoint hosts an OTLP service and receives telemetry using Protobuf over HTTP</source>
-        <target state="needs-review-translation">Point de terminaison OTLP/HTTP. Ce point de terminaison héberge un service OTLP et reçoit la télémétrie en utilisant Protobuf via HTTP</target>
+        <target state="translated">Point de terminaison OTLP/HTTP. Ce point de terminaison héberge un service OTLP et reçoit la télémétrie en utilisant Protobuf via HTTP</target>
         <note>Help for dashboard run --otlp-http-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/HTTP, OTLP, Protobuf and HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistenceModeOptionDescription">
         <source>The dashboard data persistence mode: None, Run, or Resume</source>
-        <target state="needs-review-translation">Le mode de persistance des données du tableau de bord : Aucun, Exécuter ou Reprendre</target>
+        <target state="translated">Le mode de persistance des données du tableau de bord : Aucun, Exécuter ou Reprendre</target>
         <note>Help for dashboard run --persistence. None, Run and Resume are accepted mode values; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="RunDescription">
         <source>Start the Aspire dashboard (Preview)</source>
-        <target state="needs-review-translation">Démarrer le tableau de bord Aspire (Préversion)</target>
+        <target state="translated">Démarrer le tableau de bord Aspire (Préversion)</target>
         <note>Description of the run subcommand in dashboard help. It starts the standalone dashboard; run is an action, not a status.</note>
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="needs-review-translation">Démarrage du tableau de bord...</target>
+        <target state="translated">Démarrage du tableau de bord...</target>
         <note>CLI progress text while the standalone dashboard process starts and the CLI waits for it to be ready.</note>
       </trans-unit>
       <trans-unit id="StoppingDashboard">
         <source>Stopping dashboard.</source>
-        <target state="needs-review-translation">Arrêt du tableau de bord.</target>
+        <target state="translated">Arrêt du tableau de bord.</target>
         <note>CLI cancellation message while the standalone dashboard is being stopped, for example after Ctrl+C. This is in-progress status, not a command or success message.</note>
       </trans-unit>
     </body>

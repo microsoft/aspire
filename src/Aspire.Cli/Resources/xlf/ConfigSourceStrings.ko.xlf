@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="AlreadyUpToDate">
         <source>Configuration is already up to date with its source.</source>
-        <target state="needs-review-translation">구성이 이미 원본과 동기화되어 최신 상태입니다.</target>
+        <target state="translated">구성이 이미 원본과 동기화되어 최신 상태입니다.</target>
         <note>Result of aspire update --config-source when applying the saved source does not change the local configuration.</note>
       </trans-unit>
       <trans-unit id="AppliedVersionMissing">
@@ -19,12 +19,12 @@
       </trans-unit>
       <trans-unit id="AuthenticationFailed">
         <source>Git could not authenticate to the configuration source. Configure your Git credential helper or SSH authentication and retry.</source>
-        <target state="needs-review-translation">Git이 구성 원본에 대해 인증할 수 없습니다. Git 자격 증명 도우미 또는 SSH 인증을 구성하고 다시 시도하세요.</target>
+        <target state="translated">Git이 구성 원본에 대해 인증할 수 없습니다. Git 자격 증명 도우미 또는 SSH 인증을 구성하고 다시 시도하세요.</target>
         <note>Error when Git authentication fails while reading an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="BindingChanged">
         <source>The saved configuration source changed while fetching. No source settings were applied. Retry using the saved source binding.</source>
-        <target state="needs-review-translation">가져오는 동안 저장된 구성 원본이 변경되었습니다. 원본 설정이 적용되지 않았습니다. 저장된 소스 바인딩을 사용하여 다시 시도하세요.</target>
+        <target state="translated">가져오는 동안 저장된 구성 원본이 변경되었습니다. 원본 설정이 적용되지 않았습니다. 저장된 소스 바인딩을 사용하여 다시 시도하세요.</target>
         <note>Error when the stored association with a configuration source changes while Aspire is fetching from it; the fetched settings were not written.</note>
       </trans-unit>
       <trans-unit id="Candidate">
@@ -45,17 +45,17 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="CheckFailedWithoutDetails">
         <source>The configuration source update check failed. Continuing with the saved configuration.</source>
-        <target state="needs-review-translation">구성 원본 업데이트 검사에 실패했습니다. 저장된 구성으로 계속합니다.</target>
+        <target state="translated">구성 원본 업데이트 검사에 실패했습니다. 저장된 구성으로 계속합니다.</target>
         <note>Warning when the configuration-source update check fails without displaying exception details and Aspire continues with the saved settings.</note>
       </trans-unit>
       <trans-unit id="ConfigLockFailed">
         <source>The settings file could not be locked. No source settings were applied. Retry when other configuration writers have finished.</source>
-        <target state="needs-review-translation">설정 파일을 잠글 수 없습니다. 소스 설정이 적용되지 않았습니다. 다른 구성 작성기가 완료되면 다시 시도하세요.</target>
+        <target state="translated">설정 파일을 잠글 수 없습니다. 소스 설정이 적용되지 않았습니다. 다른 구성 작성기가 완료되면 다시 시도하세요.</target>
         <note>Error when Aspire cannot obtain exclusive access to the settings file before applying a configuration source.</note>
       </trans-unit>
       <trans-unit id="ConfigurationFile">
         <source>Configuration file</source>
-        <target state="needs-review-translation">구성 파일</target>
+        <target state="translated">구성 파일</target>
         <note>Label next to the repository-relative configuration file path in the proposed source details.</note>
       </trans-unit>
       <trans-unit id="ConsentRequired">
@@ -65,7 +65,7 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="DefaultBranch">
         <source>default branch</source>
-        <target state="needs-review-translation">기본 분기</target>
+        <target state="translated">기본 분기</target>
         <note>Fallback value for the Git ref in configuration source details when no branch or commit was specified; a description, not a literal branch name.</note>
       </trans-unit>
       <trans-unit id="DoctorAdoptFix">
@@ -75,7 +75,7 @@ Source origin: {3}</source>
       </trans-unit>
       <trans-unit id="DoctorAvailable">
         <source>A configuration source is available on this machine.</source>
-        <target state="needs-review-translation">이 컴퓨터에서 사용할 수 있는 구성 원본이 있습니다.</target>
+        <target state="translated">이 컴퓨터에서 사용할 수 있는 구성 원본이 있습니다.</target>
         <note>Machine-level configuration-source status in aspire doctor when a source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorBindingDetails">
@@ -91,17 +91,17 @@ Applied version: {3}</source>
       </trans-unit>
       <trans-unit id="DoctorBound">
         <source>AppHost uses a saved configuration source.</source>
-        <target state="needs-review-translation">AppHost는 저장된 구성 원본을 사용합니다.</target>
+        <target state="translated">AppHost는 저장된 구성 원본을 사용합니다.</target>
         <note>Per-AppHost status in aspire doctor when the project has a saved association with a configuration source.</note>
       </trans-unit>
       <trans-unit id="DoctorCandidateFailed">
         <source>The machine configuration source could not be resolved.</source>
-        <target state="needs-review-translation">컴퓨터 구성 원본을 확인할 수 없습니다.</target>
+        <target state="translated">컴퓨터 구성 원본을 확인할 수 없습니다.</target>
         <note>Machine-level check in aspire doctor when a possible configuration source cannot be determined, distinct from knowing there is no source.</note>
       </trans-unit>
       <trans-unit id="DoctorOptOut">
         <source>AppHost has explicitly opted out of configuration sources.</source>
-        <target state="needs-review-translation">AppHost에서 구성 원본을 사용하지 않도록 명시적으로 선택했습니다.</target>
+        <target state="translated">AppHost에서 구성 원본을 사용하지 않도록 명시적으로 선택했습니다.</target>
         <note>Per-AppHost status in aspire doctor when the project explicitly declined configuration sources, not when it has yet to choose.</note>
       </trans-unit>
       <trans-unit id="DoctorProjectDetails">
@@ -113,27 +113,27 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="DoctorProjectFailed">
         <source>The AppHost configuration source could not be inspected.</source>
-        <target state="needs-review-translation">AppHost 구성 원본을 확인할 수 없습니다.</target>
+        <target state="translated">AppHost 구성 원본을 확인할 수 없습니다.</target>
         <note>Per-AppHost diagnostic in aspire doctor when the project's configuration-source settings cannot be checked.</note>
       </trans-unit>
       <trans-unit id="DoctorUnavailable">
         <source>No configuration source is available on this machine.</source>
-        <target state="needs-review-translation">이 컴퓨터에서 사용할 수 있는 구성 원본이 없습니다.</target>
+        <target state="translated">이 컴퓨터에서 사용할 수 있는 구성 원본이 없습니다.</target>
         <note>Machine-level configuration-source status in aspire doctor when no source is available.</note>
       </trans-unit>
       <trans-unit id="DoctorUnbound">
         <source>A configuration source is available, but this AppHost has not selected a configuration source.</source>
-        <target state="needs-review-translation">사용할 수 있는 구성 원본이 있지만 이 AppHost에서 구성 원본을 선택하지 않았습니다.</target>
+        <target state="translated">사용할 수 있는 구성 원본이 있지만 이 AppHost에서 구성 원본을 선택하지 않았습니다.</target>
         <note>Per-AppHost status in aspire doctor when a source is available but the project has not chosen one.</note>
       </trans-unit>
       <trans-unit id="EmployeeOrigin">
         <source>Microsoft employee default</source>
-        <target state="needs-review-translation">Microsoft 직원 기본값</target>
+        <target state="translated">Microsoft 직원 기본값</target>
         <note>Value under Source origin when Aspire offered the default configuration source for Microsoft employees rather than an explicitly configured source.</note>
       </trans-unit>
       <trans-unit id="Explanation">
         <source>A configuration source was detected on your machine. It lets an organization share Aspire settings to customize your development experience.</source>
-        <target state="needs-review-translation">컴퓨터에서 구성 원본이 감지되었습니다. 조직에서 Aspire 설정을 공유하여 사용자의 개발 환경을 사용자 지정할 수 있습니다.</target>
+        <target state="translated">컴퓨터에서 구성 원본이 감지되었습니다. 조직에서 Aspire 설정을 공유하여 사용자의 개발 환경을 사용자 지정할 수 있습니다.</target>
         <note>Introduction shown above details of an available Git configuration source before Aspire asks whether to use its settings.</note>
       </trans-unit>
       <trans-unit id="FeatureDisabled">
@@ -148,7 +148,7 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="GitTimeout">
         <source>The configuration source Git operation timed out. Check repository access and Git credentials, then retry.</source>
-        <target state="needs-review-translation">구성 원본 Git 작업 시간이 초과되었습니다. 리포지토리 액세스 및 Git 자격 증명을 확인한 후 다시 시도하세요.</target>
+        <target state="translated">구성 원본 Git 작업 시간이 초과되었습니다. 리포지토리 액세스 및 Git 자격 증명을 확인한 후 다시 시도하세요.</target>
         <note>Error when a Git operation for an Aspire configuration source exceeds its time limit.</note>
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
@@ -158,7 +158,7 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="InitUseSourcePrompt">
         <source>Initialize Aspire using configuration from this source?</source>
-        <target state="needs-review-translation">이 원본의 구성을 사용하여 Aspire를 초기화할까요?</target>
+        <target state="translated">이 원본의 구성을 사용하여 Aspire를 초기화할까요?</target>
         <note>Yes/no prompt in aspire init asking whether to apply the proposed Git configuration source while initializing Aspire in an existing project.</note>
       </trans-unit>
       <trans-unit id="InvalidBinding">
@@ -168,17 +168,17 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="InvalidCache">
         <source>The configuration source cache is invalid. Restore or remove its cache entry and retry.</source>
-        <target state="needs-review-translation">구성 원본 캐시가 잘못되었습니다. 캐시 항목을 복원하거나 제거하고 다시 시도하세요.</target>
+        <target state="translated">구성 원본 캐시가 잘못되었습니다. 캐시 항목을 복원하거나 제거하고 다시 시도하세요.</target>
         <note>Error when Aspire cannot use the saved cache entry for a Git configuration source; the cache is distinct from the AppHost's settings file.</note>
       </trans-unit>
       <trans-unit id="InvalidConfiguration">
         <source>The source configuration must be a valid Aspire JSON object.</source>
-        <target state="needs-review-translation">원본 구성은 유효한 표시 Aspire JSON 개체여야 합니다.</target>
+        <target state="translated">원본 구성은 유효한 표시 Aspire JSON 개체여야 합니다.</target>
         <note>Error when the loaded source file cannot be used as an Aspire configuration JSON object.</note>
       </trans-unit>
       <trans-unit id="InvalidPath">
         <source>The configuration file must be a nonempty repository-relative path using '/' separators, without '.', '..', or empty path segments.</source>
-        <target state="needs-review-translation">구성 파일은 '.', '..' 또는 빈 경로 세그먼트 없이 '/' 구분 기호를 사용하는 비어 있지 않은 리포지토리 상대 경로여야 합니다.</target>
+        <target state="translated">구성 파일은 '.', '..' 또는 빈 경로 세그먼트 없이 '/' 구분 기호를 사용하는 비어 있지 않은 리포지토리 상대 경로여야 합니다.</target>
         <note>Validation error for a configuration file path within the source repository. Keep the path syntax literals '/', '.', and '..' unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidReadmeUrl">
@@ -188,17 +188,17 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="InvalidRef">
         <source>The configuration source ref must be a branch name or full commit SHA, not an empty value, tag, revision expression, or command option.</source>
-        <target state="needs-review-translation">구성 원본 참조는 빈 값, 태그, 수정 식 또는 명령 옵션이 아닌 분기 이름 또는 전체 커밋 SHA여야 합니다.</target>
+        <target state="translated">구성 원본 참조는 빈 값, 태그, 수정 식 또는 명령 옵션이 아닌 분기 이름 또는 전체 커밋 SHA여야 합니다.</target>
         <note>Validation error for the Git revision of a configuration source; ref means a branch or full commit SHA in this context, not a file path.</note>
       </trans-unit>
       <trans-unit id="InvalidRepository">
         <source>The configuration source must be an absolute local repository path or an HTTPS or SSH Git repository address without passwords, tokens, queries, or fragments.</source>
-        <target state="needs-review-translation">구성 원본은 절대 로컬 리포지토리 경로 또는 암호, 토큰, 쿼리 또는 조각이 없는 HTTPS 또는 SSH Git 리포지토리 주소여야 합니다.</target>
+        <target state="translated">구성 원본은 절대 로컬 리포지토리 경로 또는 암호, 토큰, 쿼리 또는 조각이 없는 HTTPS 또는 SSH Git 리포지토리 주소여야 합니다.</target>
         <note>Validation error when the Git repository address for a configuration source is neither an accepted local path nor an accepted remote address.</note>
       </trans-unit>
       <trans-unit id="MissingFile">
         <source>The configuration file is missing or is not a Git blob at the selected Git branch or commit.</source>
-        <target state="needs-review-translation">선택한 Git 분기 또는 커밋에 구성 파일이 없거나 Git BLOB이 아닙니다.</target>
+        <target state="translated">선택한 Git 분기 또는 커밋에 구성 파일이 없거나 Git BLOB이 아닙니다.</target>
         <note>Error when the selected Git branch or commit does not contain a regular file at the configuration path; blob is the Git object type for file contents.</note>
       </trans-unit>
       <trans-unit id="NestedSource">
@@ -208,12 +208,12 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="NewUseSourcePrompt">
         <source>Create app using configuration from this source?</source>
-        <target state="needs-review-translation">이 원본의 구성을 사용하여 앱을 만들까요?</target>
+        <target state="translated">이 원본의 구성을 사용하여 앱을 만들까요?</target>
         <note>Yes/no prompt in aspire new asking whether to use the proposed Git configuration source when creating an app.</note>
       </trans-unit>
       <trans-unit id="NoBinding">
         <source>No configuration source to update.</source>
-        <target state="needs-review-translation">업데이트할 구성 원본이 없습니다.</target>
+        <target state="translated">업데이트할 구성 원본이 없습니다.</target>
         <note>Information from aspire update --config-source when there is no saved association with a configuration source to refresh.</note>
       </trans-unit>
       <trans-unit id="NoCandidate">
@@ -223,27 +223,27 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="ReadmeLink">
         <source>Read more about this configuration source</source>
-        <target state="needs-review-translation">이 구성 원본에 대해 자세히 알아보기</target>
+        <target state="translated">이 구성 원본에 대해 자세히 알아보기</target>
         <note>Clickable text for the configuration source README link shown with source details; translate the link text, not the destination URL supplied by the caller.</note>
       </trans-unit>
       <trans-unit id="RefreshOptionDescription">
         <source>Apply allowed settings from the nearest local saved Git configuration source, replacing local edits to supplied settings, without updating packages or the CLI.</source>
-        <target state="needs-review-translation">패키지나 CLI를 업데이트하지 않은 상태에서 기존에 로컬에서 편집했던 설정 내용을 새로 적용되는 설정으로 대체하여 가장 가까운 로컬 저장 Git 구성 원본에서 허용된 설정을 적용합니다.</target>
+        <target state="translated">패키지나 CLI를 업데이트하지 않은 상태에서 기존에 로컬에서 편집했던 설정 내용을 새로 적용되는 설정으로 대체하여 가장 가까운 로컬 저장 Git 구성 원본에서 허용된 설정을 적용합니다.</target>
         <note>Help for --config-source in aspire update; this mode refreshes settings from the saved Git source without changing package versions or the CLI.</note>
       </trans-unit>
       <trans-unit id="RepositoryUnavailable">
         <source>Git could not read the configuration source repository. Check repository access, network connectivity, and Git authentication, then retry.</source>
-        <target state="needs-review-translation">Git에서 구성 원본 리포지토리를 읽을 수 없습니다. 리포지토리 액세스, 네트워크 연결 및 Git 인증을 확인한 후 다시 시도하세요.</target>
+        <target state="translated">Git에서 구성 원본 리포지토리를 읽을 수 없습니다. 리포지토리 액세스, 네트워크 연결 및 Git 인증을 확인한 후 다시 시도하세요.</target>
         <note>Error when Git cannot access the repository that supplies an Aspire configuration source.</note>
       </trans-unit>
       <trans-unit id="SourceOrigin">
         <source>Source origin</source>
-        <target state="needs-review-translation">원본 출처</target>
+        <target state="translated">원본 출처</target>
         <note>Label in the proposed source details for how Aspire discovered the source, such as an environment variable or an employee default, not the Git remote name.</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListUseSourcePrompt">
         <source>Include template sources from this configuration source?</source>
-        <target state="needs-review-translation">이 구성 원본의 템플릿 원본을 포함할까요?</target>
+        <target state="translated">이 구성 원본의 템플릿 원본을 포함할까요?</target>
         <note>Yes/no prompt in aspire template source list asking whether to include template sources defined in the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="UpdateAvailable">
@@ -253,17 +253,17 @@ Settings file: {1}</source>
       </trans-unit>
       <trans-unit id="UpdateUseSourcePrompt">
         <source>Update app to use configuration from this source?</source>
-        <target state="needs-review-translation">이 원본의 구성을 사용하도록 앱을 업데이트하시겠습니까?</target>
+        <target state="translated">이 원본의 구성을 사용하도록 앱을 업데이트하시겠습니까?</target>
         <note>Yes/no prompt in aspire update asking whether an AppHost should adopt the proposed Git configuration source.</note>
       </trans-unit>
       <trans-unit id="Updated">
         <source>Configuration updated to the latest version from its source.</source>
-        <target state="needs-review-translation">구성이 원본에서 최신 버전으로 업데이트되었습니다.</target>
+        <target state="translated">구성이 원본에서 최신 버전으로 업데이트되었습니다.</target>
         <note>Success message from aspire update --config-source after applying settings from the saved source and changing the local configuration.</note>
       </trans-unit>
       <trans-unit id="UseSourceOptionDescription">
         <source>Use the proposed Git configuration source. Specify false to decline it.</source>
-        <target state="needs-review-translation">제안된 Git 구성 원본을 사용합니다. 거절하려면 false를 지정하십시오.</target>
+        <target state="translated">제안된 Git 구성 원본을 사용합니다. 거절하려면 false를 지정하십시오.</target>
         <note>CLI help for --use-config-source in aspire new, init, update, and template source list. Keep the Boolean argument false unchanged.</note>
       </trans-unit>
     </body>
