@@ -243,7 +243,14 @@ only ever show that release. Fetch
   (by `(MAJOR, MINOR, PATCH)` tuple) than the current
   `latestAspireReleaseVersion`.
 
-Otherwise leave the badge unchanged. This keeps backport servicing patches and
+If the `/releases/latest` call fails or its response has no `tag_name`
+matching `^v\d+\.\d+\.\d+$`, **fail closed**: write a diagnostic to the run
+summary so a maintainer can retry, and stop without emitting a safe output.
+Do not fall back to a support-only PR, because that would leave the badge
+stale without anyone noticing.
+
+After a successful lookup, if either condition is false, leave the badge
+unchanged. This keeps backport servicing patches and
 replays of older tags from labeling the install command with a version the
 installer doesn't resolve.
 
@@ -375,6 +382,10 @@ Emit a `create_pull_request` safe output with:
       alignment is preserved.
     - `aspire-versions.mjs`: confirm the header CLI badge shows the new version
       and the Install CLI dialog shows the Pacific Time release date.
+    - `aspire-versions.mjs`: immediately before merging, confirm the proposed
+      `latestAspireReleaseVersion` still matches
+      `https://github.com/microsoft/aspire/releases/latest`. If a newer release
+      has shipped, close this draft and rerun the workflow for the latest tag.
 
 The `safe-outputs.create-pull-request` configuration sets `draft: true`,
 `reviewers: IEvangelist`, the `[support] ` title prefix, the `docs-from-code`
