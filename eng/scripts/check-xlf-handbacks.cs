@@ -602,8 +602,9 @@ static string[]? FormattedHelpLinks(string format, string id)
     var document = Markdown.Parse(markdown, Tokens.DashboardHelpPipeline);
     // The dashboard's copy button copies the fenced block, so the command placeholder must stay
     // alone in it: "Ejecute {2}:\n```bash\nlisto\n```" keeps every token but copies prose.
+    // Only ASCII whitespace is trimmed; a pasted NBSP or U+3000 makes the shell reject the command.
     var fencedCommand = document.Descendants<FencedCodeBlock>()
-        .Any(block => block.Lines.ToString().Trim() == command)
+        .Any(block => block.Lines.ToString().Trim(' ', '\t', '\r', '\n') == command)
         ? [standalone ? "```{0}```" : "```{2}```"]
         : Array.Empty<string>();
     return document.Descendants<LinkInline>()

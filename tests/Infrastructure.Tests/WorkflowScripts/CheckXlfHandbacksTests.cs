@@ -453,16 +453,19 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)));
     }
 
-    [Fact]
+    [Theory]
     [RequiresTools(["git"])]
-    public async Task ReportsDashboardHelpCommandMovedOutOfItsCodeBlock()
+    [InlineData("Ejecute {2}:\n\n```bash\nlisto\n```\n\nVea {3} y {4}.")]
+    [InlineData("Ejecute:\n\n```bash\n\u00A0{2}\n```\n\nVea {3} y {4}.")]
+    [InlineData("Ejecute:\n\n```bash\n{2}\u3000\n```\n\nVea {3} y {4}.")]
+    public async Task ReportsDashboardHelpCommandMovedOutOfItsCodeBlock(string target)
     {
         const string catalog = "src/Aspire.Dashboard/Resources/xlf/Dialogs.es.xlf";
         const string AppHost = "Run:\n\n```bash\n{2}\n```\n\nSee {3} and {4}.";
         const string Standalone = "Run:\n\n```bash\n{0}\n```\n\nSee {3} and {4}.";
         var baseline = Commit();
         Write(catalog, Document(
-            Unit("AIAgentsDialogAppHostDescription", AppHost, "Ejecute {2}:\n\n```bash\nlisto\n```\n\nVea {3} y {4}.") +
+            Unit("AIAgentsDialogAppHostDescription", AppHost, target) +
             Unit("AIAgentsDialogStandaloneDescription", Standalone, "Ejecute:\n\n```bash\n{0}\n```\n\nVea {3} y {4}.")));
 
         var result = await RunAsync("--base", baseline);
