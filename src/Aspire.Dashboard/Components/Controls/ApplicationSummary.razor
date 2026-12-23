@@ -127,6 +127,7 @@
     private RenderFragment HeroSection(HealthSummary summary) => __builder =>
     {
         var heroState = GetHeroStateClass(summary);
+        var healthBuckets = GetHealthBucketCounts(summary);
         <section class="home-hero @heroState" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeSummaryLandmark)]">
             <div class="home-hero-main">
                 <span class="home-hero-icon" aria-hidden="true">
@@ -143,23 +144,19 @@
             @if (summary.FilterTotal > 0)
             {
                 <div class="home-health-bar" role="@(CanFilterByStatus ? "group" : "img")" aria-label="@Loc[nameof(Dashboard.Resources.Resources.HomeResourceStatesLabel)]">
-                    @HealthBarSegment(HealthBucket.Running, summary.Running, summary.FilterTotal, "state-success")
-                    @HealthBarSegment(HealthBucket.Pending, summary.Pending, summary.FilterTotal, "state-pending")
-                    @HealthBarSegment(HealthBucket.Attention, summary.FilterAttention, summary.FilterTotal, "state-error")
-                    @HealthBarSegment(HealthBucket.Finished, summary.Finished, summary.FilterTotal, "state-neutral")
-                    @HealthBarSegment(HealthBucket.NotStarted, summary.NotStarted, summary.FilterTotal, "state-neutral")
-                    @HealthBarSegment(HealthBucket.Unknown, summary.Unknown, summary.FilterTotal, "state-neutral")
+                    @foreach (var (bucket, count, stateClass) in healthBuckets)
+                    {
+                        @HealthBarSegment(bucket, count, summary.FilterTotal, stateClass)
+                    }
                 </div>
             }
             @if (summary.FilterTotal > 0 || (CanFilterByStatus && OverviewStatusFilter is not null))
             {
                 <ul class="home-legend" aria-label="@(CanFilterByStatus ? Loc[nameof(Dashboard.Resources.Resources.HomeStatusFilterLabel)].Value : null)">
-                    @HealthLegendItem(HealthBucket.Running, summary.Running, "state-success")
-                    @HealthLegendItem(HealthBucket.Pending, summary.Pending, "state-pending")
-                    @HealthLegendItem(HealthBucket.Attention, summary.FilterAttention, "state-error")
-                    @HealthLegendItem(HealthBucket.Finished, summary.Finished, "state-neutral")
-                    @HealthLegendItem(HealthBucket.NotStarted, summary.NotStarted, "state-neutral")
-                    @HealthLegendItem(HealthBucket.Unknown, summary.Unknown, "state-neutral")
+                    @foreach (var (bucket, count, stateClass) in healthBuckets)
+                    {
+                        @HealthLegendItem(bucket, count, stateClass)
+                    }
                 </ul>
             }
         </section>

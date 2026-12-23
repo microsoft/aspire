@@ -1704,8 +1704,7 @@
     flex-shrink: 0;
 }
 
-.resource-row-meta,
-.resource-row-error-meta-spacer {
+.resource-row-meta {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
@@ -1733,13 +1732,13 @@
 
 /* The types line up at their ends, before the state dots, and each takes only the width it needs, so an error badge sits
    right next to the type and the name gets the rest. */
-:is(.resource-row-meta, .resource-row-error-meta-spacer) .resource-row-type {
+.resource-row-meta .resource-row-type {
     max-width: var(--resource-row-type-max-width, var(--resource-row-meta-type-width));
     white-space: nowrap;
 }
 
 /* The full-page list has room for the type at the size of its other columns. */
-.resource-row-table :is(.resource-row-meta, .resource-row-error-meta-spacer) {
+.resource-row-table .resource-row-meta {
     --resource-row-type-max-width: calc(var(--resource-row-meta-type-width) + 6px);
     font-size: var(--resource-row-font-size);
 }
@@ -2115,7 +2114,7 @@
 
     /* A long type can also use some of the name's share, which is at its full 260px from here. That leaves a name about
        170px after its icon, and fits built-in types up to "Azure Database for PostgreSQL Database" on wide canvases. */
-    .resource-row-table :is(.resource-row-meta, .resource-row-error-meta-spacer) {
+    .resource-row-table .resource-row-meta {
         --resource-row-type-max-width: calc(var(--resource-row-meta-type-width) + 42px);
     }
 
@@ -2401,7 +2400,7 @@
         pointer-events: none;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) :is(.resource-row-meta, .resource-row-error-meta-spacer) {
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .resource-row-meta {
         display: none;
     }
 
