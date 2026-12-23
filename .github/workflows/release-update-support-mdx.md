@@ -259,32 +259,45 @@ If the release is not badge-eligible, leave the badge unchanged and skip the
 installer check below. This keeps backport servicing patches and replays of
 older tags from touching the badge.
 
-If the release is badge-eligible, confirm the deployed stable installer
-resolves this version before changing the badge:
+If the release is badge-eligible, confirm that every platform's deployed
+stable installer resolves this version before changing the badge. The Install
+CLI dialog shows one version for macOS, Linux, and Windows, so a single
+platform matching isn't enough.
 
-1. Download the deployed Bash installer with
-   `curl -sSL https://aspire.dev/install.sh` (it redirects to a script
-   published under `https://ci.dot.net/public/aspire/`). Read how it resolves
-   an unpinned stable install. Don't run it.
-2. If that script queries GitHub's latest release first (for example
+1. Download both deployed installers without running them:
+   `curl -sSL https://aspire.dev/install.sh` (macOS and Linux) and
+   `curl -sSL https://aspire.dev/install.ps1` (Windows). Both redirect to
+   scripts published under `https://ci.dot.net/public/aspire/`. For each,
+   read how it resolves an unpinned stable install.
+2. If a script queries GitHub's latest release first (for example
    `api.github.com/repos/microsoft/aspire/releases/latest` or
    `github.com/microsoft/aspire/releases/latest/download/...`), the
-   `/releases/latest` check above already confirms the version.
-3. If it uses the `https://aka.ms/dotnet/9/aspire/ga/daily` channel, run
-   `curl -sS -o /dev/null -w '%{redirect_url}' https://aka.ms/dotnet/9/aspire/ga/daily/aspire-cli-linux-x64.tar.gz`
-   (do **not** follow the redirect). The result looks like
-   `https://ci.dot.net/public/aspire/17.0.2-preview.1.26615.6/aspire-cli-linux-x64-17.0.2.tar.gz`;
-   the version is the `MAJOR.MINOR.PATCH` in the file name after
-   `aspire-cli-linux-x64-`. It must equal the new release's version.
+   `/releases/latest` check above already confirms that script's version.
+3. If a script uses the `https://aka.ms/dotnet/9/aspire/ga/daily` channel,
+   check the redirect target of each archive it can download, without
+   following the redirect:
+   - `install.sh`: `aspire-cli-linux-x64.tar.gz`,
+     `aspire-cli-linux-arm64.tar.gz`, `aspire-cli-osx-arm64.tar.gz`, and
+     `aspire-cli-osx-x64.tar.gz`
+   - `install.ps1`: `aspire-cli-win-x64.zip` and `aspire-cli-win-arm64.zip`
 
-If the installer check confirms the version, update the badge in Step 5d.
-Otherwise (a request fails, the script's source can't be determined, no
-version can be parsed, or the channel still serves an older version), **do
+   For example,
+   `curl -sS -o /dev/null -w '%{redirect_url}' https://aka.ms/dotnet/9/aspire/ga/daily/aspire-cli-linux-x64.tar.gz`
+   returns a URL like
+   `https://ci.dot.net/public/aspire/17.0.2-preview.1.26615.6/aspire-cli-linux-x64-17.0.2.tar.gz`.
+   The version is the `MAJOR.MINOR.PATCH` after `aspire-cli-<rid>-` in the
+   file name. Every archive must resolve the new release's version.
+
+If every check confirms the version, update the badge in Step 5d.
+Otherwise (a request fails, a script's source can't be determined, no
+version can be parsed, or any archive still serves an older version), **do
 not** fail the run: leave the badge unchanged, continue with the
 `support.mdx` update so support history is recorded on time, and mark the
-badge as **pending**. Write the reason and both versions to the run summary
-and include them in the PR body (see Step 7). A maintainer reruns the workflow
-with this tag once the installer catches up.
+badge as **pending**. Write the reason, the failing platform, and both
+versions to the run summary and include them in the PR body (see Step 7).
+A maintainer can retry the badge by rerunning the workflow with this tag once
+the installers catch up, but only while this tag is still GitHub's latest
+release and after any open `[support]` draft for this tag has been merged.
 
 ## Step 4: Reconcile against any open automation PR (stale-state guard)
 
@@ -301,6 +314,12 @@ requests whose title starts with `[support] ` and which modify
     match what you would produce in Step 5), this run is a duplicate. **No-op**: write
     "Open PR `<url>` already reflects Aspire `<version>`" to the run summary
     and stop without emitting a safe output.
+  - If the open PR's `support.mdx` already matches what you would produce in
+    Step 5 for this same release and only the CLI badge constants differ
+    (for example, an earlier run for this tag opened a support-only draft
+    with the badge pending), **fail closed** with a diagnostic: "Open PR
+    `<url>` for Aspire `<version>` is still awaiting merge; merge it, then
+    rerun this workflow for `<tag>` to update the CLI badge."
   - Otherwise the existing PR represents a different (likely earlier) release
     that has not been merged yet. **Fail closed**: write a diagnostic naming
     the open PR and the new release, and stop. A maintainer should reconcile
@@ -323,6 +342,12 @@ imports, and frontmatter.
 
 Preserve the existing column padding (number of spaces) in every table row
 you touch so the diff stays minimal and the table stays visually aligned.
+
+For the patch paths (5a and 5c), if the target row's `Latest patch version`
+is already numerically **greater** than the new release's version (for
+example, rerunning `v17.0.2` after `17.0.3` is recorded), leave `support.mdx`
+completely untouched, including the `Last updated` badge, and note in the run
+summary that the support page already records a newer patch.
 
 Then apply 5d if Step 3 decided the CLI badge must change.
 
@@ -376,7 +401,11 @@ what's-new release process.
 
 After applying the edits, diff the workspace against the base branch (`main`).
 
-- If there are **no** changes, write
+- If there are **no** changes and Step 3 marked the CLI badge **pending**,
+  write "No support page edit needed for Aspire `<version>`; CLI badge is
+  still pending: `<reason>`" to the run summary, and stop without emitting a
+  safe output.
+- If there are **no** changes otherwise, write
   "aspire.dev already reflects Aspire `<version>`; no PR" to the run summary
   and stop without emitting a safe output.
 - Otherwise note which of the two files changed and continue to Step 7.
@@ -409,8 +438,9 @@ Emit a `create_pull_request` safe output with:
   - When `aspire-versions.mjs` changed, the note: `The header CLI badge date
     uses the **Pacific Time** calendar date of `published_at`.`
   - When Step 3 marked the badge **pending**, a note: `CLI badge not updated:
-    <reason> (installer resolves <installer-version>, release is <version>).
-    Rerun this workflow for <tag> once the installer serves it.`
+    <reason> (<platform> installer resolves <installer-version>, release is
+    <version>). After this PR merges, rerun this workflow for <tag> once every
+    installer serves it, but only while <tag> is still the latest release.`
   - A reviewer checklist containing only the items for the changed files:
     - `support.mdx`: confirm the `Last updated` badge date matches the release
       date, the table rows reflect the intended classification, and column
@@ -419,11 +449,10 @@ Emit a `create_pull_request` safe output with:
       and the Install CLI dialog shows the Pacific Time release date.
     - `aspire-versions.mjs`: immediately before merging, confirm the proposed
       `latestAspireReleaseVersion` still matches
-      `https://github.com/microsoft/aspire/releases/latest` and is what the
-      deployed `https://aspire.dev/install.sh` installs (via GitHub's latest
-      release or the redirect target of
-      `https://aka.ms/dotnet/9/aspire/ga/daily/aspire-cli-linux-x64.tar.gz`,
-      whichever source that script uses). If a newer release
+      `https://github.com/microsoft/aspire/releases/latest` and is what both
+      deployed installers (`https://aspire.dev/install.sh` and
+      `https://aspire.dev/install.ps1`) install on every platform, repeating
+      the Step 3 installer checks. If a newer release
       has shipped: close a badge-only draft; for a draft that also changes
       `support.mdx`, revert the stale `aspire-versions.mjs` changes and merge
       the `support.mdx` changes first, so its support history isn't lost.
