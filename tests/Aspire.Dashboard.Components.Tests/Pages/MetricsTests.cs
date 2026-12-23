@@ -1368,20 +1368,7 @@ public partial class MetricsTests : DashboardTestContext
 
         try
         {
-            var cut = Render<ChartContainer>(builder =>
-            {
-                builder.Add(component => component.ResourceKey, resource.ResourceKey);
-                builder.Add(component => component.MeterName, "test-meter");
-                builder.Add(component => component.InstrumentName, "instrument-1");
-                builder.Add(component => component.Duration, TimeSpan.FromMinutes(5));
-                builder.Add(component => component.ActiveView, MetricViewKind.Table);
-                builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
-                builder.Add(component => component.ShowRunningTotal, true);
-                builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-                builder.Add(component => component.ShowChangePerIntervalOption, true);
-                builder.Add(component => component.Resources, [resource]);
-                builder.Add(component => component.PinResourceNames, [resource.ResourceName]);
-            });
+            var cut = RenderChartContainer(resource, "instrument-1");
             cut.WaitForAssertion(() => Assert.Equal("instrument-1", cut.Find(".metrics-chart-title h3").TextContent));
             await timeProvider.TimerCreated.Task.DefaultTimeout();
 
@@ -1410,6 +1397,189 @@ public partial class MetricsTests : DashboardTestContext
             // Unblock the fetch so disposing the component, which awaits the tick loop, cannot hang.
             releaseSelectionFetch.TrySetResult();
         }
+    }
+
+    [Fact]
+    public async Task ChartContainer_SupersededSelectionStillLoading_ResumesPollingAndKeepsFilters()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var timeProvider = new SignalingFakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(timeProvider);
+
+        var fetchCount = 0;
+        var supersededFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSupersededFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tickFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<ITelemetryRepository>(provider =>
+        {
+            var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
+            return new TestTelemetryRepository(inner)
+            {
+                GetInstrumentAsyncHandler = async (request, cancellationToken) =>
+                {
+                    switch (Interlocked.Increment(ref fetchCount))
+                    {
+                        case 2:
+                            supersededFetchStarted.TrySetResult();
+                            await releaseSupersededFetch.Task.WaitAsync(cancellationToken);
+                            break;
+                        case 4:
+                            tickFetchStarted.TrySetResult();
+                            break;
+                    }
+
+                    return await inner.GetInstrumentAsync(request, cancellationToken);
+                }
+            };
+        });
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics =
+                        {
+                            CreateSumMetric(metricName: "instrument-1", startTime: DateTime.UtcNow, attributes: [KeyValuePair.Create("key", "value-1")]),
+                            CreateSumMetric(metricName: "instrument-2", startTime: DateTime.UtcNow, attributes: [KeyValuePair.Create("key", "value-1")]),
+                            CreateSumMetric(metricName: "instrument-2", startTime: DateTime.UtcNow, attributes: [KeyValuePair.Create("key", "value-2")])
+                        }
+                    }
+                }
+            }
+        });
+        var resource = telemetryRepository.GetResources().Single();
+
+        try
+        {
+            var cut = RenderChartContainer(resource, "instrument-1");
+            cut.WaitForAssertion(() => Assert.Equal("instrument-1", cut.Find(".metrics-chart-title h3").TextContent));
+            await timeProvider.TimerCreated.Task.DefaultTimeout();
+
+            // Capture the superseded selection's own task, so the test knows when it has finished with the filters.
+            var supersededSelection = cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(ChartContainer.InstrumentName)] = "instrument-2",
+                [nameof(ChartContainer.Duration)] = TimeSpan.FromHours(12)
+            })));
+            await supersededFetchStarted.Task.DefaultTimeout();
+
+            // Only the duration changes here, but the filters must still reset for the instrument that never loaded.
+            cut.Render(builder =>
+            {
+                builder.Add(component => component.InstrumentName, "instrument-2");
+                builder.Add(component => component.Duration, TimeSpan.FromMinutes(1));
+            });
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal("instrument-2", cut.Find(".metrics-chart-title h3").TextContent);
+                Assert.Equal(["value-1", "value-2"], Assert.Single(cut.Instance.DimensionFilters).SelectedValues.Select(v => v.Value).Order());
+            });
+
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await tickFetchStarted.Task.DefaultTimeout();
+
+            var filter = Assert.Single(cut.Instance.DimensionFilters);
+            filter.SetSelectedValues(filter.Values.Where(v => v.Value == "value-1"));
+
+            releaseSupersededFetch.TrySetResult();
+            await supersededSelection.DefaultTimeout();
+            Assert.Equal("value-1", Assert.Single(Assert.Single(cut.Instance.DimensionFilters).SelectedValues).Value);
+        }
+        finally
+        {
+            // Unblock the fetch so disposing the component, which awaits the tick loop, cannot hang.
+            releaseSupersededFetch.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task ChartContainer_InstrumentFirstLoadedByTick_ResetsFiltersOnce()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var timeProvider = new SignalingFakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(timeProvider);
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddInstrumentAsync("instrument-1");
+        var resource = telemetryRepository.GetResources().Single();
+
+        var cut = RenderChartContainer(resource, "instrument-1");
+        cut.WaitForAssertion(() => Assert.Equal("instrument-1", cut.Find(".metrics-chart-title h3").TextContent));
+        await timeProvider.TimerCreated.Task.DefaultTimeout();
+        SelectOnlyFirstValue();
+
+        // The instrument doesn't exist when it's selected, so a later tick loads it.
+        cut.Render(builder => builder.Add(component => component.InstrumentName, "instrument-2"));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".metrics-chart-title")));
+        await AddInstrumentAsync("instrument-2");
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("instrument-2", cut.Find(".metrics-chart-title h3").TextContent);
+            Assert.Equal(["value-1", "value-2"], GetSelectedValues());
+        });
+
+        SelectOnlyFirstValue();
+        await cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.FromDictionary(new Dictionary<string, object?>
+        {
+            [nameof(ChartContainer.Duration)] = TimeSpan.FromMinutes(1)
+        }))).DefaultTimeout();
+        Assert.Equal(["value-1"], GetSelectedValues());
+
+        IEnumerable<string?> GetSelectedValues() => Assert.Single(cut.Instance.DimensionFilters).SelectedValues.Select(v => v.Value).Order();
+
+        void SelectOnlyFirstValue()
+        {
+            var filter = Assert.Single(cut.Instance.DimensionFilters);
+            filter.SetSelectedValues(filter.Values.Where(v => v.Value == "value-1"));
+        }
+
+        Task AddInstrumentAsync(string name) => telemetryRepository.AddMetricsAsync(new AddContext(),
+        [
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics =
+                        {
+                            CreateSumMetric(metricName: name, startTime: DateTime.UtcNow, attributes: [KeyValuePair.Create("key", "value-1")]),
+                            CreateSumMetric(metricName: name, startTime: DateTime.UtcNow, attributes: [KeyValuePair.Create("key", "value-2")])
+                        }
+                    }
+                }
+            }
+        ]);
+    }
+
+    private IRenderedComponent<ChartContainer> RenderChartContainer(OtlpResource resource, string instrumentName)
+    {
+        return Render<ChartContainer>(builder =>
+        {
+            builder.Add(component => component.ResourceKey, resource.ResourceKey);
+            builder.Add(component => component.MeterName, "test-meter");
+            builder.Add(component => component.InstrumentName, instrumentName);
+            builder.Add(component => component.Duration, TimeSpan.FromMinutes(5));
+            builder.Add(component => component.ActiveView, MetricViewKind.Table);
+            builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
+            builder.Add(component => component.ShowRunningTotal, true);
+            builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
+            builder.Add(component => component.ShowChangePerIntervalOption, true);
+            builder.Add(component => component.Resources, [resource]);
+            builder.Add(component => component.PinResourceNames, [resource.ResourceName]);
+        });
     }
 
     [Fact]
