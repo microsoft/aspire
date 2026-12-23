@@ -35,4 +35,7 @@ if [[ ${#files[@]} -eq 0 ]]; then
 fi
 
 echo "Linting ${#files[@]} handwritten workflow files."
-actionlint -shellcheck= -pyflakes= "${files[@]}"
+# Remove this exception once actionlint supports `$/`: https://github.com/rhysd/actionlint/issues/711.
+actionlint -shellcheck= -pyflakes= \
+  -ignore 'reusable workflow call "\$/[^"]+" at "uses" is not following the format' \
+  "${files[@]}"
