@@ -302,6 +302,8 @@ public static partial class SqlServerBuilderExtensions
         {
             // c.f. https://learn.microsoft.com/sql/linux/sql-server-linux-docker-container-configure?view=sql-server-ver15&pivots=cs1-bash#mount-a-host-directory-as-data-volume
 
+            source = Path.GetFullPath(source, builder.ApplicationBuilder.AppHostDirectory);
+
             foreach (var dir in new string[] { "data", "log", "secrets" })
             {
                 var path = Path.Combine(source, dir);
