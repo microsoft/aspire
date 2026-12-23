@@ -287,6 +287,11 @@
         <target state="needs-review-translation">开始时间: {0}</target>
         <note>Subtitle under the application or telemetry source summary headline. {0} is a localized time, with a date when needed (for example, 10:42 AM), from the earliest resource creation time or the selected run's start time for a telemetry-only summary.</note>
       </trans-unit>
+      <trans-unit id="HomeStatusFilterLabel">
+        <source>Filter resources by status</source>
+        <target state="new">Filter resources by status</target>
+        <note>Accessible label for the group of status count buttons in the Dashboard resource overview.</note>
+      </trans-unit>
       <trans-unit id="HomeSummaryLandmark">
         <source>Summary</source>
         <target state="needs-review-translation">摘要</target>
@@ -512,10 +517,20 @@
         <target state="needs-review-translation">展开子资源</target>
         <note>Menu command in the resource tree or table that expands the display of child rows.</note>
       </trans-unit>
+      <trans-unit id="ResourceFilterNonZeroExitCodeTooltip">
+        <source>Reported a non-zero exit code.</source>
+        <target state="new">Reported a non-zero exit code.</target>
+        <note>Tooltip for the Exited (Non-zero) and Finished (Non-zero) checkboxes in the Dashboard resource list's State filter. It describes the matching resources.</note>
+      </trans-unit>
       <trans-unit id="ResourceFilterOptionEmpty">
         <source>(Unset)</source>
         <target state="needs-review-translation">(取消设置)</target>
         <note>Checkbox label for resources with no value for the selected filter property, such as an unset state. The parentheses set this fallback apart from an actual value.</note>
+      </trans-unit>
+      <trans-unit id="ResourceFilterStateWithOverviewStatus">
+        <source>{0} ({1})</source>
+        <target state="new">{0} ({1})</target>
+        <note>Checkbox label in the Dashboard resource list's State filter when the same state name appears in more than one Overview status. {0} is the resource state name (for example, Initializing). {1} is the Overview status label (for example, Pending).</note>
       </trans-unit>
       <trans-unit id="ResourceGraphGameExit">
         <source>Exit</source>
@@ -811,6 +826,26 @@
         <source>{0} (persistent)</source>
         <target state="translated">{0}(持久)</target>
         <note>{0} is the resource type, for example Container. Persistence describes the container lifetime, not durable data.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStateExitedNonZero">
+        <source>Exited (Non-zero)</source>
+        <target state="new">Exited (Non-zero)</target>
+        <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource exited and reported an exit code other than zero.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStateFinishedNonZero">
+        <source>Finished (Non-zero)</source>
+        <target state="new">Finished (Non-zero)</target>
+        <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource finished and reported an exit code other than zero.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStateRunningDegraded">
+        <source>Running (Degraded)</source>
+        <target state="new">Running (Degraded)</target>
+        <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report a degraded status, which is less severe than unhealthy.</note>
+      </trans-unit>
+      <trans-unit id="ResourceStateRunningUnhealthy">
+        <source>Running (Unhealthy)</source>
+        <target state="new">Running (Unhealthy)</target>
+        <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report an unhealthy status.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsAdd">
         <source>Add tag</source>

@@ -1033,6 +1033,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Reset filters.
+        /// </summary>
+        public static string ResourcePaneResetFilters {
+            get {
+                return ResourceManager.GetString("ResourcePaneResetFilters", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Resize resource list.
         /// </summary>
         public static string ResourcePaneResize {

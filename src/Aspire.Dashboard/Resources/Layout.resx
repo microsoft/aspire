@@ -473,6 +473,10 @@
     <value>Reset</value>
     <comment>Button at the bottom of dashboard filter popovers that restores default filter choices.</comment>
   </data>
+  <data name="ResourcePaneResetFilters" xml:space="preserve">
+    <value>Reset filters</value>
+    <comment>Tooltip and accessible name of an icon button beside the search box in the Dashboard resource picker. It's an action that clears every active resource filter</comment>
+  </data>
   <data name="ResourceTabHome" xml:space="preserve">
     <value>Home</value>
     <comment>Mobile navigation menu item that returns to the standalone resource list, not the current resource's Overview tab.</comment>

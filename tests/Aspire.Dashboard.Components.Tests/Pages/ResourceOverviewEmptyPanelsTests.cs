@@ -583,6 +583,36 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(KnownResourceState.Exited, -1, "Exited (Non-zero)")]
+    [InlineData(KnownResourceState.Finished, 1, "Finished (Non-zero)")]
+    [InlineData(KnownResourceState.Exited, 0, "Exited")]
+    [InlineData(KnownResourceState.Finished, null, "Finished")]
+    public async Task StoppedResource_ShowsSameStateInPickerAndStatusCard(KnownResourceState state, int? exitCode, string expectedLabel)
+    {
+        var properties = new Dictionary<string, ResourcePropertyViewModel>();
+        if (exitCode is int code)
+        {
+            properties.Add(KnownProperties.Resource.ExitCode, new(KnownProperties.Resource.ExitCode, Value.ForNumber(code),
+                isValueSensitive: false, knownProperty: null, sortOrder: 0, displayName: null, isHighlighted: false));
+        }
+
+        SetupOverview(new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("test", state: state, properties: properties)],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, true) : (false, null);
+        var cut = RenderOverview(s_viewport);
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+
+        await cut.Find("#resourcePanePickerButton").ClickAsync(new());
+
+        var status = cut.FindComponent<OverviewStatusCard>();
+        var stateCell = Assert.Single(status.FindAll("td.nameColumn"), cell => cell.TextContent.Trim() == "State").NextElementSibling!;
+        Assert.Equal(expectedLabel, stateCell.TextContent.Trim());
+        Assert.Equal(expectedLabel, cut.Find(".resource-picker-popover [data-resource-name='test'] .state-dot + span").TextContent);
+    }
+
+    [Theory]
     [InlineData("2026-06-15T09:04:05.1234567+02:00", "2026-06-15T09:04:05.1234567+02:00")]
     [InlineData(null, "2026-06-15T07:04:05.0000000Z")]
     public void Status_SourceAndStartTimeVisualizersUseRawValues(string? startProperty, string expectedStart)

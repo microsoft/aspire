@@ -141,9 +141,33 @@
     <value>State</value>
     <comment>Heading for the resource lifecycle state checkboxes in the Resources filters, such as running or stopped. Separate from health status.</comment>
   </data>
+  <data name="ResourceStateExitedNonZero" xml:space="preserve">
+    <value>Exited (Non-zero)</value>
+    <comment>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource exited and reported an exit code other than zero.</comment>
+  </data>
+  <data name="ResourceStateFinishedNonZero" xml:space="preserve">
+    <value>Finished (Non-zero)</value>
+    <comment>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource finished and reported an exit code other than zero.</comment>
+  </data>
+  <data name="ResourceFilterNonZeroExitCodeTooltip" xml:space="preserve">
+    <value>Reported a non-zero exit code.</value>
+    <comment>Tooltip for the Exited (Non-zero) and Finished (Non-zero) checkboxes in the Dashboard resource list's State filter. It describes the matching resources.</comment>
+  </data>
   <data name="ResourceFilterOptionEmpty" xml:space="preserve">
     <value>(Unset)</value>
     <comment>Checkbox label for resources with no value for the selected filter property, such as an unset state. The parentheses set this fallback apart from an actual value.</comment>
+  </data>
+  <data name="ResourceFilterStateWithOverviewStatus" xml:space="preserve">
+    <value>{0} ({1})</value>
+    <comment>Checkbox label in the Dashboard resource list's State filter when the same state name appears in more than one Overview status. {0} is the resource state name (for example, Initializing). {1} is the Overview status label (for example, Pending).</comment>
+  </data>
+  <data name="ResourceStateRunningDegraded" xml:space="preserve">
+    <value>Running (Degraded)</value>
+    <comment>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report a degraded status, which is less severe than unhealthy.</comment>
+  </data>
+  <data name="ResourceStateRunningUnhealthy" xml:space="preserve">
+    <value>Running (Unhealthy)</value>
+    <comment>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report an unhealthy status.</comment>
   </data>
   <data name="ResourcesStateColumnHeader" xml:space="preserve">
     <value>State</value>
@@ -788,6 +812,10 @@
   <data name="HomeResourceStatesLabel" xml:space="preserve">
     <value>Resource states</value>
     <comment>Accessible name of the health summary bar chart that shows the distribution of resource states.</comment>
+  </data>
+  <data name="HomeStatusFilterLabel" xml:space="preserve">
+    <value>Filter resources by status</value>
+    <comment>Accessible label for the group of status count buttons in the Dashboard resource overview.</comment>
   </data>
   <data name="HomeLiveActivity" xml:space="preserve">
     <value>Live activity</value>

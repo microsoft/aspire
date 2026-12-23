@@ -31,14 +31,13 @@
                                  ImmediateDelay="@FluentUIExtensions.InputDelay"
                                  Name="resource-pane-search"
                                  AutoComplete="off"
-                                 @ref="_resourcePaneSearch"
                                  @bind-Value="_filter.TextFilter">
                     <StartTemplate>
                         <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                     </StartTemplate>
                 </FluentTextInput>
 
-                @if (DashboardClient.IsEnabled && !showCollapsedPane)
+                @if (DashboardClient.IsEnabled)
                 {
                     var filterTitle = ControlsStringsLoc[nameof(ControlsStrings.ChartContainerFiltersHeader)];
                     <ResourcePaneFilter ButtonId="@FilterButtonId"
@@ -49,7 +48,12 @@
                                         ShowHiddenResourcesChanged="@SetShowHiddenResourcesFromFilterAsync"
                                         GetHiddenResourceCount="@GetHiddenResourceCount"
                                         @* The popover stays open when a value changes. Handling the callback re-renders the pane. *@
-                                        OnChanged="@(() => Task.CompletedTask)" />
+                                        OnChanged="@(() => Task.CompletedTask)"
+                                        ResetOnly="@showCollapsedPane"
+                                        OnReset="@OnPaneFiltersReset" />
+                }
+                @if (DashboardClient.IsEnabled && !showCollapsedPane)
+                {
                     <AspireMenuButton MenuButtonId="@GroupingButtonId"
                                       ButtonClass="resource-pane-button"
                                       ButtonAppearance="@(_grouping == ResourcePaneGrouping.None ? ButtonAppearance.Default : ButtonAppearance.Primary)"

@@ -63,6 +63,7 @@ internal static class ResourceSetupHelpers
         SetupResourcesPage(context, viewport, dashboardClient, configureServices: configureServices);
         context.Services.AddLogging();
         FluentUISetupHelpers.SetupFluentTextField(context);
+        FluentUISetupHelpers.SetupFluentList(context);
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Utilities.Attributes.observeAttributeChange", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.TextInput.attachImmediateEvent", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("Microsoft.FluentUI.Blazor.Components.Tabs.ObserveTabsChanged", _ => true).SetVoidResult();
@@ -73,6 +74,7 @@ internal static class ResourceSetupHelpers
         module.SetupVoid("registerPaneInteractions", _ => true).SetVoidResult();
         module.SetupVoid("unregisterPaneInteractions", _ => true).SetVoidResult();
         module.SetupVoid("setResourcePickerOpen", _ => true).SetVoidResult();
+        module.SetupVoid("focusResourcePaneSearch", _ => true).SetVoidResult();
         module.SetupVoid("scrollSidebarToSelection", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourcePicker", _ => true).SetVoidResult();
         module.SetupVoid("restoreResourceContextMenuFocus", _ => true).SetVoidResult();
