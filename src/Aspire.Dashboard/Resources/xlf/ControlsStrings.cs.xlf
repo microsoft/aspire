@@ -4,207 +4,207 @@
     <body>
       <trans-unit id="ActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="needs-review-translation">Strukturované protokoly</target>
+        <target state="translated">Strukturované protokoly</target>
         <note>Trace or span menu option that opens the structured logs associated with that trace or span. Use the same wording as the Structured logs page title.</note>
       </trans-unit>
       <trans-unit id="ActionViewDetailsText">
         <source>View details</source>
-        <target state="needs-review-translation">Zobrazit podrobnosti</target>
+        <target state="translated">Zobrazit podrobnosti</target>
         <note>Item in a row's action menu that opens the selected resource, trace, span, or log entry in a details view.</note>
       </trans-unit>
       <trans-unit id="ActionsButtonText">
         <source>Actions</source>
-        <target state="needs-review-translation">Akce</target>
+        <target state="translated">Akce</target>
         <note>Label or accessible name for a button that opens a menu of available actions, not a command that immediately changes data.</note>
       </trans-unit>
       <trans-unit id="ActionsColumnHeader">
         <source>Actions</source>
-        <target state="needs-review-translation">Akce</target>
+        <target state="translated">Akce</target>
         <note>Heading of the table column containing action menus for rows such as logs, traces, and spans.</note>
       </trans-unit>
       <trans-unit id="ApplicationLower">
         <source>application</source>
-        <target state="needs-review-translation">aplikace</target>
+        <target state="translated">aplikace</target>
         <note>Lowercase descriptor shown in parentheses after a name in the resource picker if the item is an application grouping rather than a single instance.</note>
       </trans-unit>
       <trans-unit id="ChartContainerAllTags">
         <source>All tags</source>
-        <target state="needs-review-translation">Všechny značky</target>
+        <target state="translated">Všechny značky</target>
         <note>Accessible label for the metric dimension filter button when all tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
       <trans-unit id="ChartContainerFilteredTags">
         <source>Filtered tags</source>
-        <target state="needs-review-translation">Vyfiltrované značky</target>
+        <target state="translated">Vyfiltrované značky</target>
         <note>Accessible label for the metric dimension filter button when only some tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
       <trans-unit id="ChartContainerFiltersHeader">
         <source>Filters</source>
-        <target state="needs-review-translation">Filtry</target>
+        <target state="translated">Filtry</target>
         <note>Heading above metric dimension filters, also used as the label for opening the filters in the compact page toolbar.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Table tab</source>
-        <target state="needs-review-translation">Graf. Pokud chcete použít přístupné zobrazení, přejděte prosím na kartu Tabulka.</target>
+        <target state="translated">Graf. Pokud chcete použít přístupné zobrazení, přejděte prosím na kartu Tabulka.</target>
         <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphTab">
         <source>Graph</source>
-        <target state="needs-review-translation">Graf</target>
+        <target state="translated">Graf</target>
         <note>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
-        <target state="needs-review-translation">Některé histogramy nemají společné hranice intervalů. Pro tyto intervaly nelze vypočítat percentily. Pomocí možnosti Zobrazit počet zobrazíte počty pozorování.</target>
+        <target state="translated">Některé histogramy nemají společné hranice intervalů. Pro tyto intervaly nelze vypočítat percentily. Pomocí možnosti Zobrazit počet zobrazíte počty pozorování.</target>
         <note>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOptionsHeader">
         <source>Options</source>
-        <target state="needs-review-translation">Možnosti</target>
+        <target state="translated">Možnosti</target>
         <note>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowDescription">
         <source>Some dimensions for the metric have been dropped by the OpenTelemetry SDK.</source>
-        <target state="needs-review-translation">Sada OpenTelemetry SDK zrušila některé dimenze metriky.</target>
+        <target state="translated">Sada OpenTelemetry SDK zrušila některé dimenze metriky.</target>
         <note>Explanation in the Metrics chart when limiting the number of metric dimension combinations caused some dimensions to be dropped. OpenTelemetry is the name of the standard; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowLink">
         <source>For more information, see &lt;a href="{0}" target="_blank"&gt;OpenTelemetry specification cardinality limits&lt;/a&gt;.</source>
-        <target state="needs-review-translation">Další informace najdete v tématu &lt;a href="{0}" target="_blank"&gt;Omezení kardinality specifikace OpenTelemetry&lt;/a&gt;.</target>
+        <target state="translated">Další informace najdete v tématu &lt;a href="{0}" target="_blank"&gt;Omezení kardinality specifikace OpenTelemetry&lt;/a&gt;.</target>
         <note>Help text accompanying the Metrics cardinality warning. {0} is the documentation URL (https://aka.ms/aspire/cardinality-limits); keep it in the HTML href attribute. Keep the &lt;a&gt; and &lt;/a&gt; tags and target="_blank" unchanged. Translate the visible link text except for OpenTelemetry, the name of the standard.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowTitle">
         <source>Cardinality capping has been detected</source>
-        <target state="needs-review-translation">Zjistilo se omezování kardinality</target>
+        <target state="translated">Zjistilo se omezování kardinality</target>
         <note>Warning heading above a metric chart when the SDK limited how many distinct dimension combinations were recorded. "Cardinality" is the number of distinct combinations.</note>
       </trans-unit>
       <trans-unit id="ChartContainerShowChangePerIntervalLabel">
         <source>Show change per interval</source>
-        <target state="needs-review-translation">Zobrazit změnu za interval</target>
+        <target state="translated">Zobrazit změnu za interval</target>
         <note>Metrics counter switch that displays the change within each interval instead of a cumulative running total.</note>
       </trans-unit>
       <trans-unit id="ChartContainerShowCountLabel">
         <source>Show count</source>
-        <target state="needs-review-translation">Zobrazit počet</target>
+        <target state="translated">Zobrazit počet</target>
         <note>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</note>
       </trans-unit>
       <trans-unit id="ChartContainerTableTab">
         <source>Table</source>
-        <target state="needs-review-translation">Tabulka</target>
+        <target state="translated">Tabulka</target>
         <note>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnableToDisplay">
         <source>Unable to display chart</source>
-        <target state="needs-review-translation">Graf nelze zobrazit.</target>
+        <target state="translated">Graf nelze zobrazit.</target>
         <note>Message shown in place of a metric chart when it cannot be rendered.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerInterval">
         <source>{0} per interval</source>
-        <target state="needs-review-translation">{0} za interval</target>
+        <target state="translated">{0} za interval</target>
         <note>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ClearAllResources">
         <source>Remove all telemetry</source>
-        <target state="needs-review-translation">Odebrat veškerou telemetrii</target>
+        <target state="translated">Odebrat veškerou telemetrii</target>
         <note>Remove data menu action that clears dashboard telemetry for all resources, not the resources themselves.</note>
       </trans-unit>
       <trans-unit id="ClearPendingSelectedResource">
         <source>Remove telemetry for resource</source>
-        <target state="needs-review-translation">Odebrat telemetrii pro prostředek</target>
+        <target state="translated">Odebrat telemetrii pro prostředek</target>
         <note>Disabled item in the Remove data menu when no specific resource is selected; only that resource's telemetry would be removed.</note>
       </trans-unit>
       <trans-unit id="ClearSelectedResource">
         <source>Remove telemetry for {0}</source>
-        <target state="needs-review-translation">Odebrat telemetrii pro prostředek {0}</target>
+        <target state="translated">Odebrat telemetrii pro prostředek {0}</target>
         <note>Remove data menu action that clears dashboard telemetry for one selected resource. {0} is that resource's name (for example, api); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="ClearSignalsButtonTitle">
         <source>Remove data</source>
-        <target state="needs-review-translation">Odebrat data</target>
+        <target state="translated">Odebrat data</target>
         <note>Label for the telemetry toolbar button that opens the menu for removing captured telemetry data.</note>
       </trans-unit>
       <trans-unit id="CollapseAllSpansText">
         <source>Collapse all</source>
-        <target state="needs-review-translation">Sbalit vše</target>
+        <target state="translated">Sbalit vše</target>
         <note>Trace details toolbar action that closes all expanded span rows in the trace waterfall.</note>
       </trans-unit>
       <trans-unit id="DetailsColumnHeader">
         <source>Details</source>
-        <target state="needs-review-translation">Podrobnosti</target>
+        <target state="translated">Podrobnosti</target>
         <note>Heading of the resource health-check results column containing the check's description or diagnostic details.</note>
       </trans-unit>
       <trans-unit id="Download">
         <source>Download</source>
-        <target state="needs-review-translation">Stáhnout</target>
+        <target state="translated">Stáhnout</target>
         <note>Button and accessible name in the text visualizer that saves the displayed content as a file.</note>
       </trans-unit>
       <trans-unit id="DurationColumnHeader">
         <source>Duration</source>
-        <target state="needs-review-translation">Doba trvání</target>
+        <target state="translated">Doba trvání</target>
         <note>Traces table heading for elapsed trace duration; also labels the Metrics toolbar selector for the time range to display.</note>
       </trans-unit>
       <trans-unit id="EndpointNameColumnHeader">
         <source>Endpoint name</source>
-        <target state="needs-review-translation">Název koncového bodu</target>
+        <target state="translated">Název koncového bodu</target>
         <note>Heading for the named endpoint associated with each link in the resource details URLs table, not the link text or address.</note>
       </trans-unit>
       <trans-unit id="EventColumnHeader">
         <source>Event</source>
-        <target state="needs-review-translation">Událost</target>
+        <target state="translated">Událost</target>
         <note>Heading for the column containing each event recorded on a span, including its name and any attributes.</note>
       </trans-unit>
       <trans-unit id="ExceptionDetailsTitle">
         <source>Exception details</source>
-        <target state="needs-review-translation">Podrobnosti o výjimce</target>
+        <target state="translated">Podrobnosti o výjimce</target>
         <note>Title for the exception details dialog and tooltip for the control that opens it. It shows the captured exception text.</note>
       </trans-unit>
       <trans-unit id="ExpandAllSpansText">
         <source>Expand all</source>
-        <target state="needs-review-translation">Rozbalit vše</target>
+        <target state="translated">Rozbalit vše</target>
         <note>Trace details toolbar action that opens all nested span rows in the trace waterfall.</note>
       </trans-unit>
       <trans-unit id="ExportEnv">
         <source>Export .env</source>
-        <target state="needs-review-translation">Exportovat .env</target>
+        <target state="translated">Exportovat .env</target>
         <note>Resource menu action that exports environment variables to a file in dotenv format. Keep the literal filename .env unchanged.</note>
       </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
-        <target state="needs-review-translation">Graf prostředků. Seznam prostředků zobrazuje stejné prostředky ve formátu pro usnadnění přístupu.</target>
+        <target state="translated">Graf prostředků. Seznam prostředků zobrazuje stejné prostředky ve formátu pro usnadnění přístupu.</target>
         <note>Screen-reader label for the application overview's resource relationship graph. It points to the resource list as the accessible alternative.</note>
       </trans-unit>
       <trans-unit id="ParameterDeleteValueAction">
         <source>Delete value</source>
-        <target state="needs-review-translation">Odstranit hodnotu</target>
+        <target state="translated">Odstranit hodnotu</target>
         <note>Resource parameter action to remove its saved value, leaving the parameter itself in place.</note>
       </trans-unit>
       <trans-unit id="ParameterEditValueAction">
         <source>Edit value</source>
-        <target state="needs-review-translation">Upravit hodnotu</target>
+        <target state="translated">Upravit hodnotu</target>
         <note>Resource parameter action to open the editor for an existing value.</note>
       </trans-unit>
       <trans-unit id="PauseWarningText">
         <source>{0} capture paused</source>
-        <target state="needs-review-translation">Zachytávání dat typu {0} je pozastavené.</target>
+        <target state="translated">Zachytávání dat typu {0} je pozastavené.</target>
         <note>Banner title and tooltip text while data capture is paused. {0} is the localized type of captured data (for example, Console logs or Metrics).</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
-        <target state="needs-review-translation">Graf. Pokud chcete použít přístupné zobrazení, přejděte prosím na kartu Prostředky.</target>
+        <target state="translated">Graf. Pokud chcete použít přístupné zobrazení, přejděte prosím na kartu Prostředky.</target>
         <note>Screen-reader label for the resource graph tab panel, pointing to the accessible Resources table tab. Match the translation of ResourcesContainerTableTab.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphTab">
         <source>Graph</source>
-        <target state="needs-review-translation">Graf</target>
+        <target state="translated">Graf</target>
         <note>Tab on the Resources page that shows a visual graph of resources and their relationships. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerParametersTab">
         <source>Parameters</source>
-        <target state="needs-review-translation">Parametry</target>
+        <target state="translated">Parametry</target>
         <note>Tab on the Resources page that lists the application's configurable parameters and their values.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerTableTab">
         <source>Resources</source>
-        <target state="needs-review-translation">Prostředky</target>
+        <target state="translated">Prostředky</target>
         <note>Tab on the Resources page that shows resources in a table rather than as a relationship graph.</note>
       </trans-unit>
       <trans-unit id="ScrollToBottom">
@@ -214,7 +214,7 @@
       </trans-unit>
       <trans-unit id="SummaryDetailsViewCloseViewWithShortcut">
         <source>Close (Esc)</source>
-        <target state="needs-review-translation">Zavřít (Esc)</target>
+        <target state="translated">Zavřít (Esc)</target>
         <note>Tooltip of a close button that the Escape key also triggers. Esc is the keyboard key name; use its familiar localized equivalent if applicable.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerContentLabel">
@@ -224,217 +224,217 @@
       </trans-unit>
       <trans-unit id="ViewJson">
         <source>View JSON</source>
-        <target state="needs-review-translation">Zobrazit JSON</target>
+        <target state="translated">Zobrazit JSON</target>
         <note>Item in a telemetry or resource action menu that opens its JSON representation. Keep the data format name JSON unchanged.</note>
       </trans-unit>
       <trans-unit id="FilterPlaceholder">
         <source>Filter...</source>
-        <target state="needs-review-translation">Filtrovat…</target>
+        <target state="translated">Filtrovat…</target>
         <note>Placeholder in dashboard search boxes for narrowing a list or details panel by the typed text. "Filter" is a verb.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesFilterToggleShowAll">
         <source>Show all properties</source>
-        <target state="needs-review-translation">Zobrazit všechny vlastnosti</target>
+        <target state="translated">Zobrazit všechny vlastnosti</target>
         <note>Resource properties menu action that expands the list to include additional properties beyond the core set.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesFilterToggleShowSpecOnly">
         <source>Show core properties</source>
-        <target state="needs-review-translation">Zobrazit základní vlastnosti</target>
+        <target state="translated">Zobrazit základní vlastnosti</target>
         <note>Resource properties menu action that narrows the list to core properties, hiding additional internal details.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesHideVariableValues">
         <source>Hide sensitive values</source>
-        <target state="needs-review-translation">Skrýt citlivé hodnoty</target>
+        <target state="translated">Skrýt citlivé hodnoty</target>
         <note>Resource details menu action that masks sensitive data in the properties or environment variables list; it does not delete the values.</note>
       </trans-unit>
       <trans-unit id="EnvironmentVariablesShowVariableValues">
         <source>Show sensitive values</source>
-        <target state="needs-review-translation">Zobrazit citlivé hodnoty</target>
+        <target state="translated">Zobrazit citlivé hodnoty</target>
         <note>Resource details menu action that reveals currently masked sensitive data in the properties or environment variables list.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellGrowAriaLabelText">
         <source>Grow column width</source>
-        <target state="needs-review-translation">Zvětšit šířku sloupce</target>
+        <target state="translated">Zvětšit šířku sloupce</target>
         <note>Accessible name for the button that increases a data grid column's width by one step.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResetAriaLabelText">
         <source>Reset column widths</source>
-        <target state="needs-review-translation">Obnovit šířky sloupců</target>
+        <target state="translated">Obnovit šířky sloupců</target>
         <note>Accessible name for the button that restores the data grid's column widths to their defaults.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeButtonText">
         <source>Resize</source>
-        <target state="needs-review-translation">Změnit velikost</target>
+        <target state="translated">Změnit velikost</target>
         <note>Action in a data grid's column header menu that opens the column-width controls.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeDiscreteLabel">
         <source>Column width</source>
-        <target state="needs-review-translation">Šířka sloupce</target>
+        <target state="translated">Šířka sloupce</target>
         <note>Label for the column width controls in a data grid's header menu when resizing in steps.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellResizeLabel">
         <source>Column width (in pixels)</source>
-        <target state="needs-review-translation">Šířka sloupce (v pixelech)</target>
+        <target state="translated">Šířka sloupce (v pixelech)</target>
         <note>Label for the numeric column width input in a data grid's header menu. Width is measured in pixels.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellShrinkAriaLabelText">
         <source>Shrink column width</source>
-        <target state="needs-review-translation">Zmenšit šířku sloupce</target>
+        <target state="translated">Zmenšit šířku sloupce</target>
         <note>Accessible name for the button that decreases a data grid column's width by one step.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortAscendingButtonText">
         <source>Sort (ascending)</source>
-        <target state="needs-review-translation">Seřadit (vzestupně)</target>
+        <target state="translated">Seřadit (vzestupně)</target>
         <note>Action in a data grid's column header menu to sort from smallest to largest, such as A to Z.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortButtonText">
         <source>Sort</source>
-        <target state="needs-review-translation">Seřadit</target>
+        <target state="translated">Seřadit</target>
         <note>Action in a data grid's column header menu to sort rows by that column. "Sort" is a verb.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSortDescendingButtonText">
         <source>Sort (descending)</source>
-        <target state="needs-review-translation">Seřadit (sestupně)</target>
+        <target state="translated">Seřadit (sestupně)</target>
         <note>Action in a data grid's column header menu to sort from largest to smallest, such as Z to A.</note>
       </trans-unit>
       <trans-unit id="FluentDataGridHeaderCellSubmitAriaLabelText">
         <source>Set column widths</source>
-        <target state="needs-review-translation">Nastavení šířek sloupců</target>
+        <target state="translated">Nastavení šířek sloupců</target>
         <note>Accessible name for the button that applies edited column widths in a data grid.</note>
       </trans-unit>
       <trans-unit id="GenAIDetailsTitle">
         <source>GenAI details</source>
-        <target state="needs-review-translation">Podrobnosti GenAI</target>
+        <target state="translated">Podrobnosti GenAI</target>
         <note>Title or action label for the generative AI details visualizer opened from telemetry such as a log or span. GenAI means generative artificial intelligence.</note>
       </trans-unit>
       <trans-unit id="GridValueCopied">
         <source>Copied!</source>
-        <target state="needs-review-translation">Zkopírováno!</target>
+        <target state="translated">Zkopírováno!</target>
         <note>Brief button feedback confirming that content has been copied to the system clipboard.</note>
       </trans-unit>
       <trans-unit id="GridValueCopyToClipboard">
         <source>Copy to clipboard</source>
-        <target state="needs-review-translation">Zkopírovat do schránky</target>
+        <target state="translated">Zkopírovat do schránky</target>
         <note>Label or tooltip for a copy action in dashboard grids, dialogs, and terminals. It copies the associated displayed content to the system clipboard.</note>
       </trans-unit>
       <trans-unit id="GridValueMaskHideValue">
         <source>Hide value</source>
-        <target state="needs-review-translation">Skrýt hodnotu</target>
+        <target state="translated">Skrýt hodnotu</target>
         <note>Tooltip and accessible label for the eye button that masks a single visible sensitive value without clearing it.</note>
       </trans-unit>
       <trans-unit id="GridValueMaskShowValue">
         <source>Show value</source>
-        <target state="needs-review-translation">Zobrazit hodnotu</target>
+        <target state="translated">Zobrazit hodnotu</target>
         <note>Tooltip and accessible label for the eye button that reveals a single masked value, such as a secret parameter or environment variable.</note>
       </trans-unit>
       <trans-unit id="HideHiddenResources">
         <source>Hide hidden resources</source>
-        <target state="needs-review-translation">Skrýt skryté prostředky</target>
+        <target state="translated">Skrýt skryté prostředky</target>
         <note>Menu action that excludes resources marked hidden, restoring the default visibility without removing resources.</note>
       </trans-unit>
       <trans-unit id="LabelAll">
         <source>(All)</source>
-        <target state="needs-review-translation">(vše)</target>
+        <target state="translated">(vše)</target>
         <note>Special dashboard filter option, such as a resource, log severity, or span type selector, that includes every value. Parentheses distinguish it from a literal item name.</note>
       </trans-unit>
       <trans-unit id="LabelEmpty">
         <source>(Empty)</source>
-        <target state="needs-review-translation">(prázdné)</target>
+        <target state="translated">(prázdné)</target>
         <note>Special Metrics dimension filter label for a tag value that is present but is an empty string. Distinct from "(Unset)", where no tag value was supplied.</note>
       </trans-unit>
       <trans-unit id="LabelNone">
         <source>(None)</source>
-        <target state="needs-review-translation">(žádné)</target>
+        <target state="translated">(žádné)</target>
         <note>Special option in a dashboard picker when no resource or terminal is selected. Parentheses distinguish the option from an item's actual name.</note>
       </trans-unit>
       <trans-unit id="LabelOther">
         <source>(Other)</source>
-        <target state="needs-review-translation">Jiné</target>
+        <target state="translated">Jiné</target>
         <note>Special span-type filter option for spans not classified under one of the named types such as HTTP or Database. Parentheses mark it as a catch-all category.</note>
       </trans-unit>
       <trans-unit id="LabelValueUnset">
         <source>(Unset)</source>
-        <target state="needs-review-translation">(nenastaveno)</target>
+        <target state="translated">(nenastaveno)</target>
         <note>Special Metrics dimension filter label for a tag that was not supplied. "Unset" indicates the value has not been set, not an action. Distinct from "(Empty)".</note>
       </trans-unit>
       <trans-unit id="LinkAddressColumnHeader">
         <source>Address</source>
-        <target state="needs-review-translation">Adresa</target>
+        <target state="translated">Adresa</target>
         <note>Heading for the actual destination URL in the resource details URLs table, distinct from the user-visible link label.</note>
       </trans-unit>
       <trans-unit id="LinkTextColumnHeader">
         <source>Text</source>
-        <target state="needs-review-translation">Text</target>
+        <target state="translated">Text</target>
         <note>Heading for the visible display label of a hyperlink in the resource details URLs table, not the destination URL.</note>
       </trans-unit>
       <trans-unit id="Loading">
         <source>Loading...</source>
-        <target state="needs-review-translation">Načítání…</target>
+        <target state="translated">Načítání…</target>
         <note>Temporary status shown while dashboard data or a dialog's content is loading. Do not phrase as an action the user should take.</note>
       </trans-unit>
       <trans-unit id="MetricTableExemplarsColumnHeader">
         <source>Exemplars</source>
-        <target state="needs-review-translation">Příklady</target>
+        <target state="translated">Příklady</target>
         <note>Heading in the Metrics data table for exemplars: sampled metric measurements that can be associated with individual traces.</note>
       </trans-unit>
       <trans-unit id="MetricTableNoMetricsFound">
         <source>No metrics data found</source>
-        <target state="needs-review-translation">Nenašla se žádná data metrik.</target>
+        <target state="translated">Nenašla se žádná data metrik.</target>
         <note>Empty-state message in the Metrics data table or exemplar dialog when no data is available for the displayed selection.</note>
       </trans-unit>
       <trans-unit id="MetricTableShowOnlyValueChanges">
         <source>Only show value updates</source>
-        <target state="needs-review-translation">Zobrazit jenom aktualizace hodnot</target>
+        <target state="translated">Zobrazit jenom aktualizace hodnot</target>
         <note>Switch in the Metrics table to hide rows whose measured value has not changed since the preceding measurement.</note>
       </trans-unit>
       <trans-unit id="MetricTableStartColumnHeader">
         <source>Time</source>
-        <target state="needs-review-translation">Čas</target>
+        <target state="translated">Čas</target>
         <note>Heading for the time column in the Metrics table; it shows the end time of each plotted measurement interval.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueDecreased">
         <source>Value decreased</source>
-        <target state="needs-review-translation">Hodnota se snížila.</target>
+        <target state="translated">Hodnota se snížila.</target>
         <note>Accessible description of the downward-change indicator beside a Metrics table value that is lower than the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueIncreased">
         <source>Value increased</source>
-        <target state="needs-review-translation">Hodnota se zvýšila.</target>
+        <target state="translated">Hodnota se zvýšila.</target>
         <note>Accessible description of the upward-change indicator beside a Metrics table value that is higher than the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableValueNoChange">
         <source>Value did not change</source>
-        <target state="needs-review-translation">Hodnota se nezměnila.</target>
+        <target state="translated">Hodnota se nezměnila.</target>
         <note>Accessible description of the indicator beside a Metrics table value that is unchanged from the preceding value.</note>
       </trans-unit>
       <trans-unit id="MetricTableViewExemplarsLabel">
         <source>View exemplars</source>
-        <target state="needs-review-translation">Zobrazit příklady</target>
+        <target state="translated">Zobrazit příklady</target>
         <note>Accessible label for the Metrics table button that opens the exemplars dialog for a measurement interval. "View" is an action.</note>
       </trans-unit>
       <trans-unit id="NameColumnHeader">
         <source>Name</source>
-        <target state="needs-review-translation">Název</target>
+        <target state="translated">Název</target>
         <note>Table column heading for item names, such as property, resource, trace, or health-check names. "Name" is a noun.</note>
       </trans-unit>
       <trans-unit id="PageToolbarLandmark">
         <source>Page toolbar</source>
-        <target state="needs-review-translation">Panel nástrojů stránky</target>
+        <target state="translated">Panel nástrojů stránky</target>
         <note>Accessible name of the page's main toolbar landmark, containing filters and actions above the page content. Not a visible button label.</note>
       </trans-unit>
       <trans-unit id="ParameterSetValueAction">
         <source>Click to set parameter value</source>
-        <target state="needs-review-translation">Kliknutím nastavte hodnotu parametru.</target>
+        <target state="translated">Kliknutím nastavte hodnotu parametru.</target>
         <note>Tooltip for the control on an unset resource parameter that opens the editor to enter a value.</note>
       </trans-unit>
       <trans-unit id="ParameterValueNotSet">
         <source>Value not set</source>
-        <target state="needs-review-translation">Hodnota není nastavená.</target>
+        <target state="translated">Hodnota není nastavená.</target>
         <note>Status displayed in place of a resource parameter value that has not been configured; this is not an edit action.</note>
       </trans-unit>
       <trans-unit id="PauseButtonTitle">
         <source>Pause incoming data</source>
-        <target state="needs-review-translation">Obnovit příchozí data</target>
+        <target state="translated">Obnovit příchozí data</target>
         <note>Tooltip for the data-capture control in a resource overview. It pauses incoming data capture; it does not stop the resource.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartCount">
@@ -444,12 +444,12 @@
       </trans-unit>
       <trans-unit id="PlotlyChartExemplar">
         <source>Exemplar</source>
-        <target state="needs-review-translation">Příklad</target>
+        <target state="translated">Příklad</target>
         <note>Fallback tooltip title for a metric exemplar marker when no trace or span information is available. An exemplar is a sampled measurement.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartExemplars">
         <source>Exemplars</source>
-        <target state="needs-review-translation">Příklady</target>
+        <target state="translated">Příklady</target>
         <note>Name of the Metrics plot series that marks exemplars, sampled measurements that can link to traces.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartLength">
@@ -459,12 +459,12 @@
       </trans-unit>
       <trans-unit id="PlotlyChartTime">
         <source>Time</source>
-        <target state="needs-review-translation">Čas</target>
+        <target state="translated">Čas</target>
         <note>Label for the time axis of the Metrics plot.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartTrace">
         <source>Trace</source>
-        <target state="needs-review-translation">Trasování</target>
+        <target state="translated">Trasování</target>
         <note>Tooltip prefix followed by a shortened trace ID when an exemplar references a trace but the corresponding span is unavailable.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartValue">
@@ -474,282 +474,282 @@
       </trans-unit>
       <trans-unit id="PropertyGridValueColumnHeader">
         <source>Value</source>
-        <target state="needs-review-translation">Hodnota</target>
+        <target state="translated">Hodnota</target>
         <note>Heading for the column holding the value paired with each property or parameter name.</note>
       </trans-unit>
       <trans-unit id="ResourceActions">
         <source>Resource actions</source>
-        <target state="needs-review-translation">Akce prostředku</target>
+        <target state="translated">Akce prostředku</target>
         <note>Title for the menu of commands applicable to the selected resource, such as in Console logs or Terminals.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsBackReferences">
         <source>Back references</source>
-        <target state="needs-review-translation">Zpětné odkazy</target>
+        <target state="translated">Zpětné odkazy</target>
         <note>Heading for incoming relationships in resource details: other resources that reference the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsEnvironmentVariablesHeader">
         <source>Environment variables</source>
-        <target state="needs-review-translation">Proměnné prostředí</target>
+        <target state="translated">Proměnné prostředí</target>
         <note>Heading for the resource details or overview section listing environment variable names and values.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsReferences">
         <source>References</source>
-        <target state="needs-review-translation">Odkazy</target>
+        <target state="translated">Odkazy</target>
         <note>Heading for outgoing relationships in resource details: resources that the selected resource references.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsResourceHeader">
         <source>Resource</source>
-        <target state="needs-review-translation">Prostředek</target>
+        <target state="translated">Prostředek</target>
         <note>Heading for resource properties in the details pane; also the table column label for the resource at either end of a listed relationship.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsStateDescriptionHeader">
         <source>State details</source>
-        <target state="needs-review-translation">Podrobnosti o stavu</target>
+        <target state="translated">Podrobnosti o stavu</target>
         <note>Label for the resource details field that explains its current state, such as why the resource is waiting or stopped.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsTypeHeader">
         <source>Type</source>
-        <target state="needs-review-translation">Typ</target>
+        <target state="translated">Typ</target>
         <note>Heading for the kind of resource relationship in the References and Back references tables, rather than the resource's own type.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsUrlsHeader">
         <source>URLs</source>
-        <target state="needs-review-translation">Adresy URL</target>
+        <target state="translated">Adresy URL</target>
         <note>Heading for the expandable list of links and endpoint addresses in resource details. URL is the web address abbreviation.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsVolumesHeader">
         <source>Volumes</source>
-        <target state="needs-review-translation">Svazky</target>
+        <target state="translated">Svazky</target>
         <note>Heading for the resource details or overview section listing the container's mounted volumes and bind mounts.</note>
       </trans-unit>
       <trans-unit id="ResourceDropdownReplicaAccessibleTitle">
         <source>{0} (replica of {1})</source>
-        <target state="needs-review-translation">{0} (replika sady {1})</target>
+        <target state="translated">{0} (replika sady {1})</target>
         <note>Screen-reader label for a replica option in the resource picker. {0} is the individual replica's name (for example, api-1); {1} is the replica set name (for example, api). Keep the supplied resource names unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceGraphNoEndpoints">
         <source>No endpoints</source>
-        <target state="needs-review-translation">Žádné koncové body</target>
+        <target state="translated">Žádné koncové body</target>
         <note>Message in the resource graph when a resource has no network endpoints to list.</note>
       </trans-unit>
       <trans-unit id="ResourceHealthChecksHeader">
         <source>Health checks</source>
-        <target state="needs-review-translation">Kontroly stavu</target>
+        <target state="translated">Kontroly stavu</target>
         <note>Heading for the resource details or overview section listing configured health checks and their results.</note>
       </trans-unit>
       <trans-unit id="ResourceLabel">
         <source>Resource</source>
-        <target state="needs-review-translation">Prostředek</target>
+        <target state="translated">Prostředek</target>
         <note>Label for the resource picker in Console logs and Terminals. A resource is an app component such as a service or container.</note>
       </trans-unit>
       <trans-unit id="ResumeButtonTitle">
         <source>Resume incoming data</source>
-        <target state="needs-review-translation">Obnovit příchozí data</target>
+        <target state="translated">Obnovit příchozí data</target>
         <note>Label or tooltip for resuming incoming data capture after a pause. It does not restart the resource.</note>
       </trans-unit>
       <trans-unit id="SelectAResource">
         <source>Select a resource</source>
-        <target state="needs-review-translation">Vybrat prostředek</target>
+        <target state="translated">Vybrat prostředek</target>
         <note>Accessible label that prompts the user to choose a resource from the trace, metrics, or structured logs picker.</note>
       </trans-unit>
       <trans-unit id="ShowHiddenResources">
         <source>Show hidden resources</source>
-        <target state="needs-review-translation">Zobrazit skryté prostředky</target>
+        <target state="translated">Zobrazit skryté prostředky</target>
         <note>Filter or menu action that includes resources normally hidden by default. Use the same wording in Columns.HiddenResourceIconTooltip.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsBacklinksHeader">
         <source>Backlinks</source>
-        <target state="needs-review-translation">Zpětné odkazy</target>
+        <target state="translated">Zpětné odkazy</target>
         <note>Heading in the span details pane for incoming links from other spans to this span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsContextHeader">
         <source>Context</source>
-        <target state="needs-review-translation">Kontext</target>
+        <target state="translated">Kontext</target>
         <note>Heading for the expandable section containing trace context properties associated with the selected span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsDetailsColumnHeader">
         <source>Details</source>
-        <target state="needs-review-translation">Podrobnosti</target>
+        <target state="translated">Podrobnosti</target>
         <note>Heading of the column with a control for opening the linked span's details in the span links and backlinks tables.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsDurationLabel">
         <source>Duration</source>
-        <target state="needs-review-translation">Doba trvání</target>
+        <target state="translated">Doba trvání</target>
         <note>Label preceding the elapsed duration of the selected span in the span details toolbar.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsEventsHeader">
         <source>Events</source>
-        <target state="needs-review-translation">Události</target>
+        <target state="translated">Události</target>
         <note>Heading for the expandable section listing events recorded during the selected span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsLinksHeader">
         <source>Links</source>
-        <target state="needs-review-translation">Odkazy</target>
+        <target state="translated">Odkazy</target>
         <note>Heading in the span details pane for outgoing links from this span to other spans.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsResourceHeader">
         <source>Resource</source>
-        <target state="needs-review-translation">Prostředek</target>
+        <target state="translated">Prostředek</target>
         <note>Heading for the expandable section of span details containing attributes of the resource that emitted the span.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsResourceLabel">
         <source>Resource</source>
-        <target state="needs-review-translation">Prostředek</target>
+        <target state="translated">Prostředek</target>
         <note>Label preceding the name of the resource that emitted the span in the span details toolbar.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanColumnHeader">
         <source>Span</source>
-        <target state="needs-review-translation">Rozpětí</target>
+        <target state="translated">Rozpětí</target>
         <note>Heading of the column showing the linked span's name or ID in the span links and backlinks tables.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanHeader">
         <source>Span</source>
-        <target state="needs-review-translation">Rozpětí</target>
+        <target state="translated">Rozpětí</target>
         <note>Heading for the expandable section of span details containing the selected span's own properties and attributes.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsSpanPrefix">
         <source>Span</source>
-        <target state="needs-review-translation">Rozpětí</target>
+        <target state="translated">Rozpětí</target>
         <note>Prefix before a shortened span ID in the span links table when no span title is available, as in "Span: abc123". "Span" is a noun.</note>
       </trans-unit>
       <trans-unit id="SpanDetailsStartTimeLabel">
         <source>Start time</source>
-        <target state="needs-review-translation">Počáteční čas</target>
+        <target state="translated">Počáteční čas</target>
         <note>Label in the span details toolbar before the span's start offset relative to the beginning of the trace, not an absolute clock time.</note>
       </trans-unit>
       <trans-unit id="SpanTypeCloud">
         <source>Cloud</source>
-        <target state="needs-review-translation">Cloud</target>
+        <target state="translated">Cloud</target>
         <note>Span-type filter category for operations against cloud services. "Cloud" means cloud computing, not weather.</note>
       </trans-unit>
       <trans-unit id="SpanTypeDatabase">
         <source>Database</source>
-        <target state="needs-review-translation">Databáze</target>
+        <target state="translated">Databáze</target>
         <note>Span-type filter category for operations against a database, such as executing a query.</note>
       </trans-unit>
       <trans-unit id="SpanTypeGenAI">
         <source>Gen AI</source>
-        <target state="needs-review-translation">Generativní AI</target>
+        <target state="translated">Generativní AI</target>
         <note>Span-type filter category for generative artificial intelligence operations, such as calling a language model. Gen AI means generative AI.</note>
       </trans-unit>
       <trans-unit id="SpanTypeHttp">
         <source>HTTP</source>
-        <target state="needs-review-translation">HTTP</target>
+        <target state="translated">HTTP</target>
         <note>Span-type filter category for HTTP request spans. Keep the protocol abbreviation HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="SpanTypeMessaging">
         <source>Messaging</source>
-        <target state="needs-review-translation">Zasílání zpráv</target>
+        <target state="translated">Zasílání zpráv</target>
         <note>Span-type filter category for operations involving messages, such as producing to or receiving from a queue.</note>
       </trans-unit>
       <trans-unit id="SpanTypeRpc">
         <source>RPC</source>
-        <target state="needs-review-translation">RPC</target>
+        <target state="translated">RPC</target>
         <note>Span-type filter category for remote procedure calls. RPC is the technical abbreviation for remote procedure call.</note>
       </trans-unit>
       <trans-unit id="StateColumnHeader">
         <source>State</source>
-        <target state="needs-review-translation">Stav</target>
+        <target state="translated">Stav</target>
         <note>Heading for the health-check results column in resource details. It shows the check's current status, such as healthy or unhealthy.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsContextHeader">
         <source>Context</source>
-        <target state="needs-review-translation">Kontext</target>
+        <target state="translated">Kontext</target>
         <note>Heading for the expandable section containing contextual properties attached to the selected structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsExceptionHeader">
         <source>Exception</source>
-        <target state="needs-review-translation">Výjimka</target>
+        <target state="translated">Výjimka</target>
         <note>Heading for the expandable section containing exception information attached to a structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsLogEntryHeader">
         <source>Log entry</source>
-        <target state="needs-review-translation">Položka protokolu</target>
+        <target state="translated">Položka protokolu</target>
         <note>Heading for the expandable section containing the selected structured log entry's own fields and attributes.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsResourceHeader">
         <source>Resource</source>
-        <target state="needs-review-translation">Prostředek</target>
+        <target state="translated">Prostředek</target>
         <note>Heading for the expandable section listing attributes of the resource that emitted the structured log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsResourceLabel">
         <source>Resource</source>
-        <target state="needs-review-translation">Prostředek</target>
+        <target state="translated">Prostředek</target>
         <note>Label before the name of the emitting resource in the structured log entry details toolbar.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsDetailsTimestampLabel">
         <source>Timestamp</source>
-        <target state="needs-review-translation">Časové razítko</target>
+        <target state="translated">Časové razítko</target>
         <note>Label before the selected structured log entry's timestamp in the details toolbar.</note>
       </trans-unit>
       <trans-unit id="TimeOffsetColumnHeader">
         <source>Time offset</source>
-        <target state="needs-review-translation">Časový posun</target>
+        <target state="translated">Časový posun</target>
         <note>Heading for the time column in the span events table. It shows elapsed time from the start of the selected span, not a clock timestamp.</note>
       </trans-unit>
       <trans-unit id="TimestampColumnHeader">
         <source>Timestamp</source>
-        <target state="needs-review-translation">Časové razítko</target>
+        <target state="translated">Časové razítko</target>
         <note>Heading of the timestamp column in the Traces list, showing when each trace's first span started.</note>
       </trans-unit>
       <trans-unit id="ToggleNesting">
         <source>Toggle nesting</source>
-        <target state="needs-review-translation">Přepnout vnoření</target>
+        <target state="translated">Přepnout vnoření</target>
         <note>Accessible name for a row button that expands or collapses its nested entries, such as child resources, child spans, or telemetry data in Manage data.</note>
       </trans-unit>
       <trans-unit id="ViewAction">
         <source>View</source>
-        <target state="needs-review-translation">Zobrazit</target>
+        <target state="translated">Zobrazit</target>
         <note>Action button or action-column label for opening a related resource or an exemplar's trace. "View" is a verb.</note>
       </trans-unit>
       <trans-unit id="ViewLogsLink">
         <source>View logs</source>
-        <target state="needs-review-translation">Zobrazit protokoly</target>
+        <target state="translated">Zobrazit protokoly</target>
         <note>Link label that invites the user to open the corresponding logs view. "View" is an action.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewCloseView">
         <source>Close</source>
-        <target state="needs-review-translation">Zavřít</target>
+        <target state="translated">Zavřít</target>
         <note>Tooltip and accessible name for the button that dismisses the details pane, not the browser window.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewSplitHorizontal">
         <source>Split horizontal</source>
-        <target state="needs-review-translation">Rozdělit vodorovně</target>
+        <target state="translated">Rozdělit vodorovně</target>
         <note>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a horizontal split.</note>
       </trans-unit>
       <trans-unit id="SummaryDetailsViewSplitVertical">
         <source>Split vertical</source>
-        <target state="needs-review-translation">Rozdělit svisle</target>
+        <target state="translated">Rozdělit svisle</target>
         <note>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a vertical split.</note>
       </trans-unit>
       <trans-unit id="ViewStructuredLogsText">
         <source>View structured logs</source>
-        <target state="needs-review-translation">Zobrazit strukturované protokoly</target>
+        <target state="translated">Zobrazit strukturované protokoly</target>
         <note>Action label for opening structured log entries, as distinct from the raw Console logs view.</note>
       </trans-unit>
       <trans-unit id="VolumeMountTypeColumnHeader">
         <source>Mount type</source>
-        <target state="needs-review-translation">Typ připojení</target>
+        <target state="translated">Typ připojení</target>
         <note>Heading for the mount kind in the resource details Volumes table, for example a bind mount or volume.</note>
       </trans-unit>
       <trans-unit id="VolumeMountTypeReadOnlyTitle">
         <source>Read-only</source>
-        <target state="needs-review-translation">Jen pro čtení</target>
+        <target state="translated">Jen pro čtení</target>
         <note>Tooltip and accessible label on the lock icon indicating that writes are not allowed on this container mount.</note>
       </trans-unit>
       <trans-unit id="VolumePathColumnHeader">
         <source>Path</source>
-        <target state="needs-review-translation">Cesta</target>
+        <target state="translated">Cesta</target>
         <note>Heading for the target path inside the container in the resource details Volumes table, not the path on the host machine.</note>
       </trans-unit>
       <trans-unit id="VolumeRevealFailed">
         <source>Couldn't open '{0}'. It may not exist on this machine.</source>
-        <target state="needs-review-translation">Nepodařilo se otevřít {0}. Je možné, že na tomto počítači neexistuje.</target>
+        <target state="translated">Nepodařilo se otevřít {0}. Je možné, že na tomto počítači neexistuje.</target>
         <note>Error toast after opening a bind mount's source in the file browser fails. {0} is the unchanged host file path (for example, C:\data\cache).</note>
       </trans-unit>
       <trans-unit id="VolumeRevealInFileExplorer">
         <source>Reveal in file explorer</source>
-        <target state="needs-review-translation">Zobrazit v Průzkumníkovi souborů</target>
+        <target state="translated">Zobrazit v Průzkumníkovi souborů</target>
         <note>Tooltip and accessible name for the button that opens the bind mount's source location in the operating system's file browser.</note>
       </trans-unit>
     </body>
