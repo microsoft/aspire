@@ -128,7 +128,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string? _persistedPaneMode;
     private bool _hasLocation;
     private string? _lastLocation;
-    private string? _sidebarSelectionLocation;
+    // Set when the sidebar should scroll to the selection the next time it can.
+    private bool _revealSidebarSelection = true;
     private string? _preserveSidebarScrollLocation;
     private bool _isDisposed;
     private IReadOnlyList<string> _selectedResourceNames = [];
@@ -604,10 +605,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _lastLocation = location;
-        if (string.Equals(location, _preserveSidebarScrollLocation, StringComparison.Ordinal))
-        {
-            _sidebarSelectionLocation = location;
-        }
+        var preserveSidebarScroll = string.Equals(location, _preserveSidebarScrollLocation, StringComparison.Ordinal);
         _preserveSidebarScrollLocation = null;
 
         // Only a row selection owns this reveal. Tab changes and unrelated navigation
@@ -645,7 +643,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // Modifier selection changes the URL without dismissing the picker. Other navigation still closes it.
         _isResourcePickerOpen = _isResourcePickerOpen && string.Equals(location, _resourcePickerSelectionLocation, StringComparison.Ordinal);
         _resourcePickerSelectionLocation = null;
-        if (previousTab != CurrentTab || !previousSelection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName))
+        var selectionChanged = !previousSelection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName);
+        if (selectionChanged)
+        {
+            // Changing the tab or a filter keeps the selection, so it must not move the list.
+            _revealSidebarSelection = !preserveSidebarScroll;
+        }
+        if (previousTab != CurrentTab || selectionChanged)
         {
             // Reused pages must replace subscriptions and terminal state before an
             // asynchronous operation can expose their previous resource's content.
@@ -696,13 +700,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
         var registrationChanged = showResizer != _isResizerRegistered || !_arePaneInteractionsRegistered;
-        // The initial snapshot may arrive before the selected resource. Wait for it before consuming the location.
-        var sidebarSelectionLocation = showResizer && _isLoaded && _selectedItems.Any(item => item.Resource is not null || item.TelemetryOnly is not null)
-            ? _lastLocation
-            : null;
-        var scrollSidebar = sidebarSelectionLocation is not null &&
-            !string.Equals(sidebarSelectionLocation, _sidebarSelectionLocation, StringComparison.Ordinal);
-        _sidebarSelectionLocation = sidebarSelectionLocation;
+        // The initial snapshot may arrive before the selected resource. Wait for it before scrolling.
+        var scrollSidebar = _revealSidebarSelection && showResizer && _isLoaded &&
+            _selectedItems.Any(item => item.Resource is not null || item.TelemetryOnly is not null);
+        if (!showResizer)
+        {
+            // The list may be re-created before the sidebar shows again, which loses its scroll position.
+            _revealSidebarSelection = true;
+        }
+        else if (scrollSidebar)
+        {
+            _revealSidebarSelection = false;
+        }
         if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
             _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar)
         {
@@ -740,9 +749,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 await search.Element.FocusAsync();
             }
-            if (scrollSidebar && string.Equals(sidebarSelectionLocation, _sidebarSelectionLocation, StringComparison.Ordinal))
+            if (scrollSidebar)
             {
-                await _jsModule.InvokeVoidAsync("scrollSidebarToSelection", _layoutElement, sidebarSelectionLocation);
+                await _jsModule.InvokeVoidAsync("scrollSidebarToSelection", _layoutElement);
             }
             if (!_isTabOverflowRegistered)
             {

@@ -3407,7 +3407,39 @@ public class ResourcesLayoutTests : DashboardTestContext
             () => cut.InvokeAsync(() => JSInterop.Invocations["scrollSidebarToSelection"].Count == 1),
             "The sidebar didn't scroll after the selected resource arrived.");
         Assert.Equal("page", cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("aria-current"));
-        Assert.Equal(navigation.Uri, Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]).Arguments[1]);
+    }
+
+    [Fact]
+    public async Task Sidebar_ScrollsOnlyWhenSelectionChanges()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]));
+
+        NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: "error"));
+        Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]);
+
+        await cut.InvokeAsync(() => cut.Find("[data-resource-name='cache'] .resource-row-link").Click(new MouseEventArgs { CtrlKey = true }));
+        cut.Render();
+        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
+        NavigateTo(cut.Instance.GetTabUrl(ResourceTab.Traces));
+        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
+        Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]);
+
+        NavigateTo(DashboardUrls.TracesUrl("cache"));
+        cut.WaitForAssertion(() => Assert.Equal(2, JSInterop.Invocations["scrollSidebarToSelection"].Count));
+
+        void NavigateTo(string url)
+        {
+            navigation.NavigateTo(url);
+            cut.Render();
+        }
     }
 
     [Fact]

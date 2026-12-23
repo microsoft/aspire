@@ -155,12 +155,11 @@ export function setResourcePickerOpen(layoutElement, dotNetRef, open) {
     }
 }
 
-export function scrollSidebarToSelection(layout, location) {
-    if (layout?.dataset.paneLocation === location) {
-        const sidebar = layout.querySelector(":scope:not(.pane-full-canvas) > .resource-pane:not([hidden])");
-        if (sidebar) {
-            scrollPaneToSelection(sidebar);
-        }
+export function scrollSidebarToSelection(layout) {
+    // The sidebar can be collapsed while this call is on its way.
+    const sidebar = layout?.querySelector(":scope > .resource-pane");
+    if (sidebar) {
+        scrollPaneToSelection(sidebar);
     }
 }
 
