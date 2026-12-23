@@ -57,8 +57,9 @@ public static class AspireSeqExtensions
 
         if (!string.IsNullOrEmpty(settings.ServerUrl))
         {
-            settings.Logs.Endpoint = new Uri($"{settings.ServerUrl}/ingest/otlp/v1/logs");
-            settings.Traces.Endpoint = new Uri($"{settings.ServerUrl}/ingest/otlp/v1/traces");
+            var serverUrl = settings.ServerUrl.TrimEnd('/');
+            settings.Logs.Endpoint = new Uri($"{serverUrl}/ingest/otlp/v1/logs");
+            settings.Traces.Endpoint = new Uri($"{serverUrl}/ingest/otlp/v1/traces");
         }
         if (!string.IsNullOrEmpty(settings.ApiKey))
         {
