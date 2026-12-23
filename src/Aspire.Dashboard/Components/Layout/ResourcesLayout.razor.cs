@@ -1988,6 +1988,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private void CloseDrawer() => _isDrawerOpen = false;
 
+    private void OnPaneFiltersReset()
+    {
+        // Resetting from the picker removes the focused button, so move focus to the search box beside it.
+        if (_isResourcePickerOpen)
+        {
+            _focusResourcePaneSearch = true;
+        }
+    }
+
     private void ToggleResourcePicker()
     {
         _isResourcePickerOpen = !_isResourcePickerOpen;
@@ -1997,17 +2006,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal Task ToggleOverviewStatusFilterAsync(HealthBucket status) => InvokeAsync(() =>
     {
         _filter.SetStatusPreset(OverviewStatusFilter == status ? null : status);
-        if (OverviewStatusFilter is not null)
+        if (OverviewStatusFilter is not null && !ViewportInformation.IsDesktop)
         {
-            if (!ViewportInformation.IsDesktop)
-            {
-                OpenDrawer();
-                _focusResourcePaneSearch = true;
-            }
-            else if (_isPaneCollapsed && !_isResourcePickerOpen)
-            {
-                ToggleResourcePicker();
-            }
+            OpenDrawer();
+            _focusResourcePaneSearch = true;
         }
 
         StateHasChanged();

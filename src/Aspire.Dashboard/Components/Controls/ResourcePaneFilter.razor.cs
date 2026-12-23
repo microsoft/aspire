@@ -86,6 +86,19 @@ public partial class ResourcePaneFilter
     [Parameter, EditorRequired]
     public required Func<int> GetHiddenResourceCount { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether to show only a button that resets the filters, while any are set. Used in the resource
+    /// picker, which is itself a popup, so the filter popover isn't opened from it.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required bool ResetOnly { get; set; }
+
+    /// <summary>
+    /// Raised after the filters are reset.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnReset { get; set; }
+
     private bool IsFiltered =>
         ShowHiddenResources ||
         Groups().Any(group => group.Preset is not null || group.Values.Values.Any(isVisible => !isVisible) || HidesTrailingOption(group));
@@ -193,6 +206,7 @@ public partial class ResourcePaneFilter
         }
 
         await OnChanged.InvokeAsync();
+        await OnReset.InvokeAsync();
     }
 
     private static async Task SetGroupAsync(FilterGroup group, bool isVisible)

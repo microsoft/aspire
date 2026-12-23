@@ -370,6 +370,59 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData("preset")]
+    [InlineData("state")]
+    [InlineData("hidden")]
+    public async Task CollapsedPane_PickerShowsResetButtonOnlyWhileFiltered(string filter)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.FailedToStart),
+                ModelTestHelpers.CreateResource("cache", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("internal", state: KnownResourceState.Running, hidden: true)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceListUrl());
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-resource-name]").Count));
+
+        if (filter == "state")
+        {
+            var running = GetFilterCheckboxes(OpenFilter(cut), "states").Single(box => box.Instance.Label == "Running");
+            await running.InvokeAsync(() => running.Instance.ValueChanged.InvokeAsync(false));
+        }
+        else if (filter == "hidden")
+        {
+            await cut.InvokeAsync(() => cut.Instance.ShowHiddenResourcesChanged.InvokeAsync(true));
+        }
+
+        await cut.Find(".resource-pane-toggle-button").ClickAsync(new MouseEventArgs());
+        if (filter == "preset")
+        {
+            // Filtering from the Overview applies to the picker without opening it over the page.
+            await cut.Instance.ToggleOverviewStatusFilterAsync(HealthBucket.Attention);
+            Assert.Equal(HealthBucket.Attention, cut.Instance.OverviewStatusFilter);
+            Assert.Empty(cut.FindAll(".resource-pane"));
+        }
+
+        await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
+        Assert.Equal(filter == "hidden" ? 3 : 1, cut.FindAll(".resource-picker-popover [data-resource-name]").Count);
+        Assert.Empty(cut.FindAll("#resourcePaneFilterButton"));
+        Assert.Empty(cut.FindAll("#resourcePaneGroupingButton"));
+
+        var focusCount = GetSearchFocusCount();
+        await cut.Find(".resource-picker-popover .resource-pane-filter-reset").ClickAsync(new MouseEventArgs());
+
+        Assert.Equal(2, cut.FindAll(".resource-picker-popover [data-resource-name]").Count);
+        Assert.Empty(cut.FindAll(".resource-pane-filter-reset"));
+        cut.WaitForAssertion(() => Assert.Equal(focusCount + 1, GetSearchFocusCount()));
+
+        int GetSearchFocusCount() => JSInterop.Invocations.Count(call => call.Identifier == "focusResourcePaneSearch");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task CollapsedPane_ModifierDeselectingLastResourceKeepsPickerOpen(bool appHostEnabled)

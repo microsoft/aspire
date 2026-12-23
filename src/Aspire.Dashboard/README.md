@@ -12,10 +12,12 @@ When the resource list is collapsed, click the resource name or **All resources*
 the list below it. Selecting a resource closes the popup without expanding the sidebar.
 Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-selection, including on resource groups.
 Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
-The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
+The popup includes search, and a **Reset filters** button while any filter is set. Filter and grouping buttons are
+available only in the sidebar or mobile drawer.
 
 In **All resources > Overview**, select a status count such as **2 Not started** to filter the
-resource list to that status. The selected count stays pressed.
+resource list to that status. The selected count stays pressed. If the resource list is collapsed, it stays
+closed; open it from the toolbar to see the matching resources.
 The selection is reflected under **Filters > State**. **Running** includes running resources that
 do not report **Unhealthy**. **Running (Unhealthy)** appears only when there are unhealthy running
 resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching

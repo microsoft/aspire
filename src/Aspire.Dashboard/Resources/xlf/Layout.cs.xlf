@@ -542,6 +542,11 @@
         <target state="needs-review-translation">Vymažte hledání, filtry a seskupení a přesouvejte prostředky v rámci stejného nadřazeného prvku.</target>
         <note>Warning toast after a resource row can't be reordered. Users can reorder only siblings in an unfiltered, ungrouped resource list.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneResetFilters">
+        <source>Reset filters</source>
+        <target state="new">Reset filters</target>
+        <note>Tooltip and accessible name of an icon button beside the search box in the Dashboard resource picker. It's an action that clears every active resource filter</note>
+      </trans-unit>
       <trans-unit id="ResourcePaneResize">
         <source>Resize resource list</source>
         <target state="needs-review-translation">Změnit velikost seznamu prostředků</target>

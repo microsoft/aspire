@@ -148,10 +148,9 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public async Task Render_StatusCounts_FilterResourcePaneAndCanBeCleared(bool isDesktop, bool paneCollapsed)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Render_StatusCounts_FilterResourcePaneAndCanBeCleared(bool isDesktop)
     {
         var viewport = new ViewportInformation(IsDesktop: isDesktop, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var resourceSubscriptions = new ConcurrentBag<Channel<IReadOnlyList<ResourceViewModelChange>>>();
@@ -184,7 +183,6 @@ public class ApplicationSummaryTests : DashboardTestContext
             storage.OnGetUnprotectedAsync = key => key switch
             {
                 BrowserStorageKeys.ResourcePaneGrouping => (true, "State"),
-                BrowserStorageKeys.ResourcePaneCollapsed => (true, paneCollapsed),
                 _ => (false, null)
             };
         }
@@ -267,7 +265,7 @@ public class ApplicationSummaryTests : DashboardTestContext
             Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
         });
 
-        if (isDesktop && !paneCollapsed)
+        if (isDesktop)
         {
             await cut.InvokeAsync(() => cut.FindAll("button.home-legend-button")[2].ClickAsync(new()));
             await cut.InvokeAsync(() => cut.Find("#resourcePaneFilterButton").ClickAsync(new()));
