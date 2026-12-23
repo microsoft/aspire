@@ -1,0 +1,33 @@
+{
+  "previous_date_utc": "2026-12-23 07:52:42 UTC",
+  "docker": {
+    "docker version": {"exit_code": 0, "first_5_lines": ["Client: Docker Engine - Community", " Version:           29.4.2", " API version:       1.54", " Go version:        go1.26.2", " Git commit:        055a478"]},
+    "docker info --format '{{.ServerVersion}} {{.OperatingSystem}}'": {"exit_code": 0, "first_5_lines": ["29.4.2 Ubuntu 26.04.1 LTS"]},
+    "docker run --rm busybox echo busybox-ok": {"exit_code": 0, "first_5_lines": ["Unable to find image 'busybox:latest' locally", "latest: Pulling from library/busybox", "0fbb91084aa0: Pulling fs layer", "0fbb91084aa0: Download complete", "4b6f5f3bbe4c: Download complete"], "echo_output_seen": "busybox-ok"},
+    "docker run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0 echo mcr-ok": {"exit_code": 0, "first_5_lines": ["Unable to find image 'mcr.microsoft.com/dotnet/runtime-deps:10.0' locally", "10.0: Pulling from dotnet/runtime-deps", "42824113757a: Pulling fs layer", "527fd98733ef: Pulling fs layer", "b03472112815: Pulling fs layer"], "echo_output_seen": "mcr-ok"}
+  },
+  "ci_access": {
+    "run_id": 51230331641,
+    "steps": [
+      {"tool": "github-mcp-server-actions_get (get_workflow_run)", "worked": true, "result": "CI run 41775, event pull_request (PR #23497, branch fix/text-visualizer-invalid-surrogate), status completed, conclusion failure"},
+      {"tool": "github-mcp-server-actions_list (list_workflow_jobs, filter latest and all)", "worked": false, "result": "total_count 0, no jobs returned"},
+      {"tool": "github-mcp-server-get_job_logs (run_id, failed_only=true, tail_lines=20)", "worked": false, "result": "No failed jobs found in this workflow run (total_jobs 0)"},
+      {"tool": "github-mcp-server-actions_get (get_workflow_run_logs_url)", "worked": false, "result": "404 Not Found"},
+      {"tool": "github-mcp-server-actions_get (get_workflow_run_usage)", "worked": true, "result": "run_duration_ms 5584000, billable empty"},
+      {"tool": "github-mcp-server-pull_request_read (get_check_runs, PR 23497, pages 1-2)", "worked": true, "result": "166 check runs, none belonging to run 51230331641; they come from later runs on the PR's current head"}
+    ],
+    "failed_jobs_listed": false,
+    "last_20_log_lines_fetched": false,
+    "failing_test_or_step": null,
+    "side_observation": "Not from the requested run: PR #23497's current check runs include one failed check, 'Native AOT, generated SDK, Docker, DCP, CLI and Dashboard' (run 51240948354). Its log was not fetched."
+  },
+  "model": "unknown (Claude-based GitHub Copilot coding agent; exact model version not exposed)",
+  "elapsed_minutes": 2,
+  "notes": [
+    "Continuity check FAILED: .factory-probe/result.json is not on this branch (copilot/automated-infrastructure-probe-round-2). This branch is origin/main c4c8d2c plus an empty 'Initial plan' commit. The file exists only on origin/copilot/automated-infrastructure-probe (commit 440c97511e, not an ancestor of HEAD). previous_date_utc was read from that commit.",
+    "The clone was shallow; git fetch --unshallow was needed to find the earlier probe commit.",
+    "All four docker commands exited 0 well within the 5 minute limit. Image pull progress lines made up the first 5 lines; the echo outputs busybox-ok and mcr-ok both appeared.",
+    "The requested CI run's metadata is readable, but its job list is empty and its logs return 404, so the jobs or logs may have expired or may not be accessible to this token.",
+    "No existing file was modified; only .factory-probe/result2.json was added."
+  ]
+}
