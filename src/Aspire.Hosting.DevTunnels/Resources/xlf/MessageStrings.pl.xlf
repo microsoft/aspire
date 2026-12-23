@@ -4,122 +4,122 @@
     <body>
       <trans-unit id="AuthenticationExpiredNotification">
         <source>Dev tunnels authentication has expired. Restart the dev tunnel resources to re-authenticate.</source>
-        <target state="needs-review-translation">Uwierzytelnianie tuneli deweloperskich wygasło. Uruchom ponownie zasoby tunelu deweloperskiego, aby przeprowadzić ponowne uwierzytelnienie.</target>
+        <target state="translated">Uwierzytelnianie tuneli deweloperskich wygasło. Uruchom ponownie zasoby tunelu deweloperskiego, aby przeprowadzić ponowne uwierzytelnienie.</target>
         <note>Dashboard notification when an existing Dev Tunnels login expires while resources are running.</note>
       </trans-unit>
       <trans-unit id="AuthenticationRequiredNotification">
         <source>Dev tunnels requires authentication to continue:</source>
-        <target state="needs-review-translation">Tunele deweloperskie wymagają uwierzytelniania, aby kontynuować:</target>
+        <target state="translated">Tunele deweloperskie wymagają uwierzytelniania, aby kontynuować:</target>
         <note>Dashboard prompt immediately above the sign-in options required to start using Dev Tunnels.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHealthy">
         <source>Dev tunnel '{0}' is active with {1} host connections and {2} ports.</source>
-        <target state="needs-review-translation">Tunel dewelopera „{0}” jest aktywny z {1} połączeniami hosta i {2} portami.</target>
+        <target state="translated">Tunel dewelopera „{0}” jest aktywny z {1} połączeniami hosta i {2} portami.</target>
         <note>Healthy status text for a tunnel. {0} is the tunnel ID, such as api-tunnel; {1} is the number of connected hosts, such as 2; {2} is the number of tunnel ports, such as 3.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHostDisconnected">
         <source>The local host for dev tunnel '{0}' is disconnected.</source>
-        <target state="needs-review-translation">Lokalny host tunelu deweloperskiego „{0}” jest odłączony.</target>
+        <target state="translated">Lokalny host tunelu deweloperskiego „{0}” jest odłączony.</target>
         <note>Unhealthy status when the local process hosting the tunnel has disconnected. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHostHealthy">
         <source>Dev tunnel '{0}' is connected and hosting all expected ports.</source>
-        <target state="needs-review-translation">Tunel deweloperski „{0}” jest połączony i udostępnia wszystkie oczekiwane porty.</target>
+        <target state="translated">Tunel deweloperski „{0}” jest połączony i udostępnia wszystkie oczekiwane porty.</target>
         <note>Healthy status for a tunnel host connected and exposing the configured ports. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHostNotReady">
         <source>Waiting for dev tunnel '{0}' to connect and expose its ports.</source>
-        <target state="needs-review-translation">Oczekiwanie na połączenie tunelu deweloperskiego „{0}” i udostępnienie jego portów.</target>
+        <target state="translated">Oczekiwanie na połączenie tunelu deweloperskiego „{0}” i udostępnienie jego portów.</target>
         <note>Tunnel host health status while the connection and port publication are still pending. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelPortHealthy">
         <source>Dev tunnel port '{0}' on dev tunnel '{1}' is active.</source>
-        <target state="needs-review-translation">Port tunelu deweloperskiego „{0}” w tunelu deweloperskim „{1}” jest aktywny.</target>
+        <target state="translated">Port tunelu deweloperskiego „{0}” w tunelu deweloperskim „{1}” jest aktywny.</target>
         <note>Healthy status for a tunnel port resource. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelPortUnhealthy_Error">
         <source>Failed to check port '{0}' on dev tunnel '{1}': {2}</source>
-        <target state="needs-review-translation">Nie można sprawdzić portu „{0}” w tunelu deweloperskim „{1}”: {2}</target>
+        <target state="translated">Nie można sprawdzić portu „{0}” w tunelu deweloperskim „{1}”: {2}</target>
         <note>Tunnel port health status when its check returns an error. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel; {2} is the diagnostic, such as 'Connection timed out'.</note>
       </trans-unit>
       <trans-unit id="DevTunnelPortUnhealthy_StatusUnknown">
         <source>Dev tunnel port '{0}' on dev tunnel '{1}' status is not known.</source>
-        <target state="needs-review-translation">Stan portu tunelu deweloperskiego „{0}” w tunelu deweloperskim „{1}” jest nieznany.</target>
+        <target state="translated">Stan portu tunelu deweloperskiego „{0}” w tunelu deweloperskim „{1}” jest nieznany.</target>
         <note>Health status when the state of a tunnel port cannot be determined. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelUnhealthy_Error">
         <source>Failed to check dev tunnel '{0}': {1}</source>
-        <target state="needs-review-translation">Nie można sprawdzić tunelu deweloperskiego „{0}”: {1}</target>
+        <target state="translated">Nie można sprawdzić tunelu deweloperskiego „{0}”: {1}</target>
         <note>Tunnel health status when checking the host process or endpoint returns an error. {0} is the tunnel ID, such as api-tunnel; {1} is the diagnostic, such as 'Connection timed out'.</note>
       </trans-unit>
       <trans-unit id="DevTunnelUnhealthy_NoActiveHostConnections">
         <source>Dev tunnel '{0}' has no active host connections.</source>
-        <target state="needs-review-translation">Tunel dewelopera „{0}” nie ma aktywnych połączeń hosta.</target>
+        <target state="translated">Tunel dewelopera „{0}” nie ma aktywnych połączeń hosta.</target>
         <note>Unhealthy status for a tunnel with no connected hosts. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelUnhealthy_PortInactive">
         <source>Dev tunnel '{0}' port '{1}' is not active.</source>
-        <target state="needs-review-translation">Port „{1}” tunelu deweloperskiego „{0}” nie jest aktywny.</target>
+        <target state="translated">Port „{1}” tunelu deweloperskiego „{0}” nie jest aktywny.</target>
         <note>Unhealthy status when an expected tunnel port is not active. {0} is the tunnel ID, such as api-tunnel; {1} is the port number, such as 8080.</note>
       </trans-unit>
       <trans-unit id="DevtunnelCliVersionNotSupported">
         <source>The installed devtunnel CLI version {0} is not supported. Version {1} or higher is required.</source>
-        <target state="needs-review-translation">Zainstalowana wersja {0} interfejsu wiersza polecenia tunelu deweloperskiego nie jest obsługiwana. Wymagana jest wersja {1} lub nowsza.</target>
+        <target state="translated">Zainstalowana wersja {0} interfejsu wiersza polecenia tunelu deweloperskiego nie jest obsługiwana. Wymagana jest wersja {1} lub nowsza.</target>
         <note>Validation error when the installed Dev Tunnels CLI is too old. {0} is the installed version, such as 1.0.900; {1} is the minimum supported version, such as 1.0.1000. Keep the executable name devtunnel unchanged.</note>
       </trans-unit>
       <trans-unit id="LoginWithGitHub">
         <source>Login with GitHub</source>
-        <target state="needs-review-translation">Zaloguj się za pomocą usługi GitHub</target>
+        <target state="translated">Zaloguj się za pomocą usługi GitHub</target>
         <note>Dev Tunnels authentication button that signs in with a GitHub account. Keep GitHub unchanged.</note>
       </trans-unit>
       <trans-unit id="LoginWithMicrosoft">
         <source>Login with Microsoft</source>
-        <target state="needs-review-translation">Zaloguj się za pomocą konta Microsoft</target>
+        <target state="translated">Zaloguj się za pomocą konta Microsoft</target>
         <note>Dev Tunnels authentication button that signs in with a Microsoft account. Keep Microsoft unchanged.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandClose">
         <source>Close</source>
-        <target state="needs-review-translation">Zamknij</target>
+        <target state="translated">Zamknij</target>
         <note>Button that dismisses the dashboard dialog listing tunnel port URLs.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandDescription">
         <source>Opens available public, inspect, and local URLs for the dev tunnel port.</source>
-        <target state="needs-review-translation">Otwiera dostępne publiczne, inspekcyjne i lokalne adresy URL portu tunelu deweloperskiego.</target>
+        <target state="translated">Otwiera dostępne publiczne, inspekcyjne i lokalne adresy URL portu tunelu deweloperskiego.</target>
         <note>Tooltip for the dashboard tunnel port command that opens a list of URLs. The inspect URL opens the tunnel traffic inspector.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandDisplayName">
         <source>Show tunnel URLs</source>
-        <target state="needs-review-translation">Pokaż adresy URL tunelu</target>
+        <target state="translated">Pokaż adresy URL tunelu</target>
         <note>Dashboard tunnel port command label that opens a dialog with addresses for the port; translate as an action.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandInspectUrlLabel">
         <source>Inspect URL</source>
-        <target state="needs-review-translation">Sprawdź adres URL</target>
+        <target state="translated">Sprawdź adres URL</target>
         <note>Label in the tunnel URLs dialog for the URL of the request inspection page, not a command to inspect a URL.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandInteractionUnavailable">
         <source>Dev tunnel URLs can only be shown in an interactive environment.</source>
-        <target state="needs-review-translation">Adresy URL tunelu deweloperskiego można wyświetlać tylko w środowisku interaktywnym.</target>
+        <target state="translated">Adresy URL tunelu deweloperskiego można wyświetlać tylko w środowisku interaktywnym.</target>
         <note>Command failure when the Show tunnel URLs action cannot open a dialog because interactions are unavailable.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandLocalEndpointUrlLabel">
         <source>Local endpoint URL</source>
-        <target state="needs-review-translation">Adres URL lokalnego punktu końcowego</target>
+        <target state="translated">Adres URL lokalnego punktu końcowego</target>
         <note>Label in the tunnel URLs dialog for the address used to reach the original endpoint locally.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandResultHeading">
         <source>Dev tunnel URLs</source>
-        <target state="needs-review-translation">Adresy URL tunelu deweloperskiego</target>
+        <target state="translated">Adresy URL tunelu deweloperskiego</target>
         <note>Heading above the addresses displayed when the user runs the Show tunnel URLs dashboard command.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandTunnelUrlLabel">
         <source>Tunnel URL</source>
-        <target state="needs-review-translation">Adres URL tunelu</target>
+        <target state="translated">Adres URL tunelu</target>
         <note>Label in the tunnel URLs dialog for the browser address exposed through the tunnel, rather than the local address.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandUnavailable">
         <source>Dev tunnel URLs are not available yet.</source>
-        <target state="needs-review-translation">Adresy URL tunelu deweloperskiego nie są jeszcze dostępne.</target>
+        <target state="translated">Adresy URL tunelu deweloperskiego nie są jeszcze dostępne.</target>
         <note>Command result when URLs for the selected tunnel port have not been allocated yet.</note>
       </trans-unit>
     </body>

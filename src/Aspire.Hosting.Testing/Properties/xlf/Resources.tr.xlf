@@ -4,52 +4,52 @@
     <body>
       <trans-unit id="ApplicationNotStartedExceptionMessage">
         <source>The application must be started before resolving endpoints or connection strings.</source>
-        <target state="needs-review-translation">Uç noktalarını veya bağlantı dizelerini çözümlemeden önce uygulama başlatmalıdır.</target>
+        <target state="translated">Uç noktalarını veya bağlantı dizelerini çözümlemeden önce uygulama başlatmalıdır.</target>
         <note>Testing API exception when a test tries to resolve a resource address before starting the distributed application.</note>
       </trans-unit>
       <trans-unit id="DashboardDisabledExceptionMessage">
         <source>The dashboard is not enabled for this application.</source>
-        <target state="needs-review-translation">Pano bu uygulama için etkin değil.</target>
+        <target state="translated">Pano bu uygulama için etkin değil.</target>
         <note>Testing API exception when a test requests the dashboard URL for an application with the dashboard disabled.</note>
       </trans-unit>
       <trans-unit id="DashboardTestingPublishModeExceptionMessage">
         <source>Dashboard testing is not supported in publish mode.</source>
-        <target state="needs-review-translation">Yayımlama modunda pano testi desteklenmiyor.</target>
+        <target state="translated">Yayımlama modunda pano testi desteklenmiyor.</target>
         <note>Testing builder exception when dashboard testing is enabled for an AppHost configured to publish, not run.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlApplicationNotStartedExceptionMessage">
         <source>The application must be started before retrieving the dashboard URL.</source>
-        <target state="needs-review-translation">Uygulamanın pano URL’si alınmadan önce başlatılması gerekir.</target>
+        <target state="translated">Uygulamanın pano URL’si alınmadan önce başlatılması gerekir.</target>
         <note>Testing API exception when a test requests the dashboard address before the application starts.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlPublishModeExceptionMessage">
         <source>The dashboard URL is not available in publish mode.</source>
-        <target state="needs-review-translation">Pano URL’si yayımlama modunda kullanılamıyor.</target>
+        <target state="translated">Pano URL’si yayımlama modunda kullanılamıyor.</target>
         <note>Testing API exception when a test requests a running dashboard address while the AppHost is publishing rather than running resources.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlUnavailableExceptionMessage">
         <source>The dashboard URL is not available.</source>
-        <target state="needs-review-translation">Pano URL’si kullanılamıyor.</target>
+        <target state="translated">Pano URL’si kullanılamıyor.</target>
         <note>Testing API exception when no dashboard address was available to return to a test.</note>
       </trans-unit>
       <trans-unit id="EndpointForResourceNotFoundExceptionMessage">
         <source>Endpoint '{0}' for resource '{1}' not found.</source>
-        <target state="needs-review-translation">'{1}' kaynağı için '{0}' uç noktası bulunamadı.</target>
+        <target state="translated">'{1}' kaynağı için '{0}' uç noktası bulunamadı.</target>
         <note>Testing API exception when a named endpoint cannot be resolved. {0} is the endpoint name, such as https; {1} is the resource name, such as frontend.</note>
       </trans-unit>
       <trans-unit id="ResourceDoesNotExposeConnectionStringExceptionMessage">
         <source>Resource '{0}' does not expose a connection string.</source>
-        <target state="needs-review-translation">'{0}' kaynağı, bir bağlantı dizesi göstermez.</target>
+        <target state="translated">'{0}' kaynağı, bir bağlantı dizesi göstermez.</target>
         <note>Testing API exception when requesting a connection string from a resource that does not supply one. {0} is the resource name, such as frontend.</note>
       </trans-unit>
       <trans-unit id="ResourceHasNoAllocatedEndpointsExceptionMessage">
         <source>Resource '{0}' has no allocated endpoints.</source>
-        <target state="needs-review-translation">'{0}' kaynağında ayrılmış uç nokta yok.</target>
+        <target state="translated">'{0}' kaynağında ayrılmış uç nokta yok.</target>
         <note>Testing API exception when the requested resource has no network endpoints assigned. {0} is the resource name, such as worker.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFoundExceptionMessage">
         <source>Resource '{0}' not found.</source>
-        <target state="needs-review-translation">'{0}' kaynağı bulunamadı.</target>
+        <target state="translated">'{0}' kaynağı bulunamadı.</target>
         <note>Testing API exception when the application model does not contain the requested resource. {0} is the resource name, such as frontend.</note>
       </trans-unit>
     </body>

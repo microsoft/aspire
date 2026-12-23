@@ -4,122 +4,122 @@
     <body>
       <trans-unit id="AuthenticationExpiredNotification">
         <source>Dev tunnels authentication has expired. Restart the dev tunnel resources to re-authenticate.</source>
-        <target state="needs-review-translation">開発トンネル認証の有効期限が切れました。開発トンネル リソースを再起動して再認証してください。</target>
+        <target state="translated">開発トンネル認証の有効期限が切れました。開発トンネル リソースを再起動して再認証してください。</target>
         <note>Dashboard notification when an existing Dev Tunnels login expires while resources are running.</note>
       </trans-unit>
       <trans-unit id="AuthenticationRequiredNotification">
         <source>Dev tunnels requires authentication to continue:</source>
-        <target state="needs-review-translation">開発トンネルを続行するには、認証が必要です。</target>
+        <target state="translated">開発トンネルを続行するには、認証が必要です。</target>
         <note>Dashboard prompt immediately above the sign-in options required to start using Dev Tunnels.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHealthy">
         <source>Dev tunnel '{0}' is active with {1} host connections and {2} ports.</source>
-        <target state="needs-review-translation">開発トンネル '{0}' は、{1} 個のホスト接続と {2} 個のポートでアクティブです。</target>
+        <target state="translated">開発トンネル '{0}' は、{1} 個のホスト接続と {2} 個のポートでアクティブです。</target>
         <note>Healthy status text for a tunnel. {0} is the tunnel ID, such as api-tunnel; {1} is the number of connected hosts, such as 2; {2} is the number of tunnel ports, such as 3.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHostDisconnected">
         <source>The local host for dev tunnel '{0}' is disconnected.</source>
-        <target state="needs-review-translation">開発トンネル '{0}' のローカル ホストが切断されています。</target>
+        <target state="translated">開発トンネル '{0}' のローカル ホストが切断されています。</target>
         <note>Unhealthy status when the local process hosting the tunnel has disconnected. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHostHealthy">
         <source>Dev tunnel '{0}' is connected and hosting all expected ports.</source>
-        <target state="needs-review-translation">開発トンネル '{0}' は接続されており、想定されるすべてのポートをホストしています。</target>
+        <target state="translated">開発トンネル '{0}' は接続されており、想定されるすべてのポートをホストしています。</target>
         <note>Healthy status for a tunnel host connected and exposing the configured ports. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelHostNotReady">
         <source>Waiting for dev tunnel '{0}' to connect and expose its ports.</source>
-        <target state="needs-review-translation">開発トンネル '{0}' が接続され、ポートが公開されるのを待機しています。</target>
+        <target state="translated">開発トンネル '{0}' が接続され、ポートが公開されるのを待機しています。</target>
         <note>Tunnel host health status while the connection and port publication are still pending. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelPortHealthy">
         <source>Dev tunnel port '{0}' on dev tunnel '{1}' is active.</source>
-        <target state="needs-review-translation">開発トンネル '{1}' の開発トンネル ポート '{0}' がアクティブです。</target>
+        <target state="translated">開発トンネル '{1}' の開発トンネル ポート '{0}' がアクティブです。</target>
         <note>Healthy status for a tunnel port resource. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelPortUnhealthy_Error">
         <source>Failed to check port '{0}' on dev tunnel '{1}': {2}</source>
-        <target state="needs-review-translation">開発トンネル '{1}' のポート '{0}' を確認できませんでした: {2}</target>
+        <target state="translated">開発トンネル '{1}' のポート '{0}' を確認できませんでした: {2}</target>
         <note>Tunnel port health status when its check returns an error. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel; {2} is the diagnostic, such as 'Connection timed out'.</note>
       </trans-unit>
       <trans-unit id="DevTunnelPortUnhealthy_StatusUnknown">
         <source>Dev tunnel port '{0}' on dev tunnel '{1}' status is not known.</source>
-        <target state="needs-review-translation">開発トンネル '{1}' の開発トンネル ポート '{0}' の状態が不明です。</target>
+        <target state="translated">開発トンネル '{1}' の開発トンネル ポート '{0}' の状態が不明です。</target>
         <note>Health status when the state of a tunnel port cannot be determined. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelUnhealthy_Error">
         <source>Failed to check dev tunnel '{0}': {1}</source>
-        <target state="needs-review-translation">開発トンネル '{0}' を確認できませんでした: {1}</target>
+        <target state="translated">開発トンネル '{0}' を確認できませんでした: {1}</target>
         <note>Tunnel health status when checking the host process or endpoint returns an error. {0} is the tunnel ID, such as api-tunnel; {1} is the diagnostic, such as 'Connection timed out'.</note>
       </trans-unit>
       <trans-unit id="DevTunnelUnhealthy_NoActiveHostConnections">
         <source>Dev tunnel '{0}' has no active host connections.</source>
-        <target state="needs-review-translation">開発トンネル '{0}' にアクティブなホスト接続がありません。</target>
+        <target state="translated">開発トンネル '{0}' にアクティブなホスト接続がありません。</target>
         <note>Unhealthy status for a tunnel with no connected hosts. {0} is the tunnel ID, such as api-tunnel.</note>
       </trans-unit>
       <trans-unit id="DevTunnelUnhealthy_PortInactive">
         <source>Dev tunnel '{0}' port '{1}' is not active.</source>
-        <target state="needs-review-translation">開発トンネル '{0}' のポート '{1}' はアクティブではありません。</target>
+        <target state="translated">開発トンネル '{0}' のポート '{1}' はアクティブではありません。</target>
         <note>Unhealthy status when an expected tunnel port is not active. {0} is the tunnel ID, such as api-tunnel; {1} is the port number, such as 8080.</note>
       </trans-unit>
       <trans-unit id="DevtunnelCliVersionNotSupported">
         <source>The installed devtunnel CLI version {0} is not supported. Version {1} or higher is required.</source>
-        <target state="needs-review-translation">インストールされている devtunnel CLI バージョン {0} はサポートされていません。バージョン {1} 以上が必要です。</target>
+        <target state="translated">インストールされている devtunnel CLI バージョン {0} はサポートされていません。バージョン {1} 以上が必要です。</target>
         <note>Validation error when the installed Dev Tunnels CLI is too old. {0} is the installed version, such as 1.0.900; {1} is the minimum supported version, such as 1.0.1000. Keep the executable name devtunnel unchanged.</note>
       </trans-unit>
       <trans-unit id="LoginWithGitHub">
         <source>Login with GitHub</source>
-        <target state="needs-review-translation">GitHub でログイン</target>
+        <target state="translated">GitHub でログイン</target>
         <note>Dev Tunnels authentication button that signs in with a GitHub account. Keep GitHub unchanged.</note>
       </trans-unit>
       <trans-unit id="LoginWithMicrosoft">
         <source>Login with Microsoft</source>
-        <target state="needs-review-translation">Microsoft でログインする</target>
+        <target state="translated">Microsoft でログインする</target>
         <note>Dev Tunnels authentication button that signs in with a Microsoft account. Keep Microsoft unchanged.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandClose">
         <source>Close</source>
-        <target state="needs-review-translation">閉じる</target>
+        <target state="translated">閉じる</target>
         <note>Button that dismisses the dashboard dialog listing tunnel port URLs.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandDescription">
         <source>Opens available public, inspect, and local URLs for the dev tunnel port.</source>
-        <target state="needs-review-translation">開発トンネル ポートで使用できる公開、検査、ローカル URL を開きます。</target>
+        <target state="translated">開発トンネル ポートで使用できる公開、検査、ローカル URL を開きます。</target>
         <note>Tooltip for the dashboard tunnel port command that opens a list of URLs. The inspect URL opens the tunnel traffic inspector.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandDisplayName">
         <source>Show tunnel URLs</source>
-        <target state="needs-review-translation">トンネル URL の表示</target>
+        <target state="translated">トンネル URL の表示</target>
         <note>Dashboard tunnel port command label that opens a dialog with addresses for the port; translate as an action.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandInspectUrlLabel">
         <source>Inspect URL</source>
-        <target state="needs-review-translation">URL の検査</target>
+        <target state="translated">URL の検査</target>
         <note>Label in the tunnel URLs dialog for the URL of the request inspection page, not a command to inspect a URL.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandInteractionUnavailable">
         <source>Dev tunnel URLs can only be shown in an interactive environment.</source>
-        <target state="needs-review-translation">開発トンネルの URL は、対話型環境でのみ表示できます。</target>
+        <target state="translated">開発トンネルの URL は、対話型環境でのみ表示できます。</target>
         <note>Command failure when the Show tunnel URLs action cannot open a dialog because interactions are unavailable.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandLocalEndpointUrlLabel">
         <source>Local endpoint URL</source>
-        <target state="needs-review-translation">ローカル エンドポイント URL</target>
+        <target state="translated">ローカル エンドポイント URL</target>
         <note>Label in the tunnel URLs dialog for the address used to reach the original endpoint locally.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandResultHeading">
         <source>Dev tunnel URLs</source>
-        <target state="needs-review-translation">開発トンネル URL</target>
+        <target state="translated">開発トンネル URL</target>
         <note>Heading above the addresses displayed when the user runs the Show tunnel URLs dashboard command.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandTunnelUrlLabel">
         <source>Tunnel URL</source>
-        <target state="needs-review-translation">トンネル URL</target>
+        <target state="translated">トンネル URL</target>
         <note>Label in the tunnel URLs dialog for the browser address exposed through the tunnel, rather than the local address.</note>
       </trans-unit>
       <trans-unit id="ShowTunnelUrlsCommandUnavailable">
         <source>Dev tunnel URLs are not available yet.</source>
-        <target state="needs-review-translation">開発トンネル URL はまだ利用できません。</target>
+        <target state="translated">開発トンネル URL はまだ利用できません。</target>
         <note>Command result when URLs for the selected tunnel port have not been allocated yet.</note>
       </trans-unit>
     </body>
