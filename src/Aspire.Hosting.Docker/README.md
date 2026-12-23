@@ -39,6 +39,8 @@ External HTTP endpoints with an explicit published port default to `http://local
 External HTTP(S) endpoints without a known published port require an explicit input. Internal and non-HTTP(S) endpoint references are rejected.
 Generated input names include a stable suffix for hyphenated endpoint names so different resource/endpoint combinations cannot share an input.
 
+When publishing updates an existing `.env` file, Aspire preserves values written as either `KEY=value` or `KEY: value` and writes entries using `=`.
+
 ### Dashboard login after deployment
 
 After `aspire deploy`, the deployment summary shows the dashboard's mapped host URL and a login entry based on the dashboard's configured frontend authentication:
