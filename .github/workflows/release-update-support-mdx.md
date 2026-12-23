@@ -73,6 +73,10 @@ network:
   allowed:
     - defaults
     - github
+    # The CLI badge check reads the redirect target of the stable installer's
+    # aka.ms download link (without following it) to confirm which version
+    # unpinned stable installs actually resolve.
+    - aka.ms
 
 tools:
   github:
@@ -233,24 +237,39 @@ row in the Out of support versions table. If no matching row exists, **fail
 closed** with a diagnostic.
 
 Independently, decide whether the CLI badge must change. The stable install
-commands are unpinned and resolve GitHub's latest release, so the badge must
-only ever show that release. Fetch
+commands are unpinned, so the badge must only ever show the version those
+commands actually install. Fetch
 `GET /repos/microsoft/aspire/releases/latest` and update the badge only when
-**both** of these are true:
+**all** of these are true:
 
 - The latest release's `tag_name` equals this run's tag.
 - The new release's `MAJOR.MINOR.PATCH` is numerically **strictly greater**
   (by `(MAJOR, MINOR, PATCH)` tuple) than the current
   `latestAspireReleaseVersion`.
+- The deployed stable installer resolves this version. The `aspire.dev`
+  install scripts download unpinned stable builds from the
+  `https://aka.ms/dotnet/9/aspire/ga/daily` channel, which can lag the GitHub
+  release. Run
+  `curl -sS -o /dev/null -w '%{redirect_url}' https://aka.ms/dotnet/9/aspire/ga/daily/aspire-cli-linux-x64.tar.gz`
+  (do **not** follow the redirect). The result looks like
+  `https://ci.dot.net/public/aspire/17.0.2-preview.1.26615.6/aspire-cli-linux-x64-17.0.2.tar.gz`;
+  the version is the `MAJOR.MINOR.PATCH` in the file name after
+  `aspire-cli-linux-x64-`. It must equal the new release's version.
 
 If the `/releases/latest` call fails or its response has no `tag_name`
-matching `^v\d+\.\d+\.\d+$`, **fail closed**: write a diagnostic to the run
-summary so a maintainer can retry, and stop without emitting a safe output.
-Do not fall back to a support-only PR, because that would leave the badge
-stale without anyone noticing.
+matching `^v\d+\.\d+\.\d+$`, or the `aka.ms` request fails or its redirect
+target doesn't contain a parseable version, **fail closed**: write a
+diagnostic to the run summary so a maintainer can retry, and stop without
+emitting a safe output. Do not fall back to a support-only PR, because that
+would leave the badge stale without anyone noticing.
 
-After a successful lookup, if either condition is false, leave the badge
-unchanged. This keeps backport servicing patches and
+If the `aka.ms` channel resolves an **older** version than this release while
+the first two conditions hold, the installer hasn't caught up yet. Also fail
+closed with a diagnostic naming both versions so a maintainer can rerun the
+workflow once the channel updates.
+
+After successful lookups, if the first or second condition is false, leave
+the badge unchanged. This keeps backport servicing patches and
 replays of older tags from labeling the install command with a version the
 installer doesn't resolve.
 
@@ -383,8 +402,10 @@ Emit a `create_pull_request` safe output with:
     - `aspire-versions.mjs`: confirm the header CLI badge shows the new version
       and the Install CLI dialog shows the Pacific Time release date.
     - `aspire-versions.mjs`: immediately before merging, confirm the proposed
-      `latestAspireReleaseVersion` still matches
-      `https://github.com/microsoft/aspire/releases/latest`. If a newer release
+      `latestAspireReleaseVersion` still matches both
+      `https://github.com/microsoft/aspire/releases/latest` and the version
+      in the redirect target of
+      `https://aka.ms/dotnet/9/aspire/ga/daily/aspire-cli-linux-x64.tar.gz`. If a newer release
       has shipped: close a badge-only draft; for a draft that also changes
       `support.mdx`, revert the stale `aspire-versions.mjs` changes and merge
       the `support.mdx` changes first, so its support history isn't lost.
