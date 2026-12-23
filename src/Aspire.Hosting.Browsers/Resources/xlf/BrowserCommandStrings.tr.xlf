@@ -4,12 +4,12 @@
     <body>
       <trans-unit id="CaptureScreenshotDescription">
         <source>Capture a screenshot from the active tracked browser session and save it as a PNG artifact.</source>
-        <target state="needs-review-translation">Etkin izlenen tarayıcı oturumundan bir ekran görüntüsü yakalayın ve bunu PNG yapıtı olarak kaydedin.</target>
+        <target state="translated">Etkin izlenen tarayıcı oturumundan bir ekran görüntüsü yakalayın ve bunu PNG yapıtı olarak kaydedin.</target>
         <note>Tooltip for the dashboard resource command that saves an image of the tracked browser. Keep the image format name PNG unchanged.</note>
       </trans-unit>
       <trans-unit id="CaptureScreenshotName">
         <source>Capture screenshot</source>
-        <target state="needs-review-translation">Ekran görüntüsü yakala</target>
+        <target state="translated">Ekran görüntüsü yakala</target>
         <note>Dashboard command label that takes and saves a screenshot of the tracked browser session; translate as an action.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserApplied">
@@ -19,72 +19,72 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserDescription">
         <source>Choose an installed Chromium-based browser or enter an executable path.</source>
-        <target state="needs-review-translation">Yüklü Chromium tabanlı bir tarayıcı seçin veya yürütülebilir bir yol girin.</target>
+        <target state="translated">Yüklü Chromium tabanlı bir tarayıcı seçin veya yürütülebilir bir yol girin.</target>
         <note>Help text below the browser selection field. Keep the Chromium project name unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserLabel">
         <source>Browser</source>
-        <target state="needs-review-translation">Tarayıcı</target>
+        <target state="translated">Tarayıcı</target>
         <note>Label of the tracked browser settings field used to select the browser executable.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserBrowserRequired">
         <source>Browser is required.</source>
-        <target state="needs-review-translation">Tarayıcı gereklidir.</target>
+        <target state="translated">Tarayıcı gereklidir.</target>
         <note>Validation error below the browser field when the user has not selected or entered a browser.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserChromeOption">
         <source>Google Chrome (chrome)</source>
-        <target state="needs-review-translation">Google Chrome (chrome)</target>
+        <target state="translated">Google Chrome (chrome)</target>
         <note>Browser picker option for Google Chrome. Keep the product name and executable identifier chrome unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserChromiumOption">
         <source>Chromium (chromium)</source>
-        <target state="needs-review-translation">Chromium (chromium)</target>
+        <target state="translated">Chromium (chromium)</target>
         <note>Browser picker option for Chromium. Keep the product name and executable identifier chromium unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserDefaultProfileOption">
         <source>Browser default profile</source>
-        <target state="needs-review-translation">Tarayıcı varsayılan profili</target>
+        <target state="translated">Tarayıcı varsayılan profili</target>
         <note>Profile picker option to let the browser choose its default user profile.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserDescription">
         <source>Choose the browser, profile, user data mode, and scope used by tracked browser sessions.</source>
-        <target state="needs-review-translation">İzlenen tarayıcı oturumları tarafından kullanılan tarayıcıyı, profili, kullanıcı verileri modunu ve kapsamı seçin.</target>
+        <target state="translated">İzlenen tarayıcı oturumları tarafından kullanılan tarayıcıyı, profili, kullanıcı verileri modunu ve kapsamı seçin.</target>
         <note>Tooltip for the dashboard BrowserLogs resource command that opens the tracked browser settings form.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserEdgeOption">
         <source>Microsoft Edge (msedge)</source>
-        <target state="needs-review-translation">Microsoft Edge (msedge)</target>
+        <target state="translated">Microsoft Edge (msedge)</target>
         <note>Browser picker option for Microsoft Edge. Keep the product name and executable identifier msedge unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserGlobalScopeOption">
         <source>All BrowserLogs resources</source>
-        <target state="needs-review-translation">Tüm BrowserLogs kaynakları</target>
+        <target state="translated">Tüm BrowserLogs kaynakları</target>
         <note>Scope option in the tracked browser settings form. Keep the resource type name BrowserLogs unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserGlobalScopeResult">
         <source>all BrowserLogs resources</source>
-        <target state="needs-review-translation">tüm BrowserLogs kaynakları</target>
+        <target state="translated">tüm BrowserLogs kaynakları</target>
         <note>Scope phrase inserted into a sentence such as 'Applied tracked browser settings for all BrowserLogs resources.' Keep the type name BrowserLogs unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserInteractionUnavailable">
         <source>Tracked browser settings cannot be configured because dashboard interactions are not available.</source>
-        <target state="needs-review-translation">Pano etkileşimleri kullanılamadığından izlenen tarayıcı ayarları yapılandırılamıyor.</target>
+        <target state="translated">Pano etkileşimleri kullanılamadığından izlenen tarayıcı ayarları yapılandırılamıyor.</target>
         <note>Dashboard resource command failure if the tracked browser settings form cannot be displayed.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserName">
         <source>Configure tracked browser</source>
-        <target state="needs-review-translation">İzlenen tarayıcıyı yapılandır</target>
+        <target state="translated">İzlenen tarayıcıyı yapılandır</target>
         <note>Dashboard BrowserLogs resource command and settings prompt title. Refers to the browser session that Aspire monitors for logs.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileDescription">
         <source>Choose a Chromium profile from the Aspire-managed browser hive, or enter a profile directory/name.</source>
-        <target state="needs-review-translation">Aspire tarafından yönetilen tarayıcı kovanından bir Chromium profili seçin veya bir profil dizini/adı girin.</target>
+        <target state="translated">Aspire tarafından yönetilen tarayıcı kovanından bir Chromium profili seçin veya bir profil dizini/adı girin.</target>
         <note>Help text under the profile field. A browser hive is the browser data storage managed by Aspire. Keep the Chromium and Aspire product names unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileLabel">
         <source>Profile</source>
-        <target state="needs-review-translation">Profil</target>
+        <target state="translated">Profil</target>
         <note>Tracked browser form label for choosing a Chromium user profile, not an Aspire launch profile.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileOptionWithDisplayName">
@@ -94,12 +94,12 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserProfileRequiresShared">
         <source>Profiles can only be selected when user data mode is Shared.</source>
-        <target state="needs-review-translation">Profiller yalnızca kullanıcı veri modu Paylaşılan olduğunda seçilebilir.</target>
+        <target state="translated">Profiller yalnızca kullanıcı veri modu Paylaşılan olduğunda seçilebilir.</target>
         <note>Validation error below the profile field when the chosen data mode does not support selecting a browser profile. Shared is a mode identifier; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserPromptMessage">
         <source>Choose tracked browser settings. Resource-specific settings override global BrowserLogs settings.</source>
-        <target state="needs-review-translation">İzlenen tarayıcı ayarlarını seçin. Kaynağa özgü ayarlar genel BrowserLogs ayarlarını geçersiz kılar.</target>
+        <target state="translated">İzlenen tarayıcı ayarlarını seçin. Kaynağa özgü ayarlar genel BrowserLogs ayarlarını geçersiz kılar.</target>
         <note>Instructions in the tracked browser settings form. Keep BrowserLogs, the resource type name, unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserResourceScopeOption">
@@ -109,7 +109,7 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveButton">
         <source>Apply</source>
-        <target state="needs-review-translation">Uygula</target>
+        <target state="translated">Uygula</target>
         <note>Submit button that applies the tracked browser settings to the selected scope.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveFailed">
@@ -119,17 +119,17 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured">
         <source>Save these settings to [user secrets](https://aka.ms/aspire/user-secrets) so future AppHost runs use them.</source>
-        <target state="needs-review-translation">Gelecekteki AppHost çalıştırmalarının kullanması için bu ayarları [kullanıcı gizli dizilerine](https://aka.ms/aspire/user-secrets) kaydedin.</target>
+        <target state="translated">Gelecekteki AppHost çalıştırmalarının kullanması için bu ayarları [kullanıcı gizli dizilerine](https://aka.ms/aspire/user-secrets) kaydedin.</target>
         <note>Help for the tracked browser form's save checkbox when persistence is available. Preserve the Markdown link syntax and keep https://aka.ms/aspire/user-secrets unchanged; translate the link label.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured">
         <source>User secrets are not configured for this AppHost, so settings can only apply to this running AppHost.</source>
-        <target state="needs-review-translation">Bu AppHost için kullanıcı gizli dizileri yapılandırılmadığından ayarlar yalnızca bu çalışan bu AppHost işlemine uygulanabilir.</target>
+        <target state="translated">Bu AppHost için kullanıcı gizli dizileri yapılandırılmadığından ayarlar yalnızca bu çalışan bu AppHost işlemine uygulanabilir.</target>
         <note>Help for the disabled save checkbox in the tracked browser form; settings can still be applied to the current AppHost run.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsLabel">
         <source>Save to AppHost user secrets</source>
-        <target state="needs-review-translation">AppHost kullanıcı gizli dizilerine kaydet</target>
+        <target state="translated">AppHost kullanıcı gizli dizilerine kaydet</target>
         <note>Checkbox in the tracked browser form to persist the settings in the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaved">
@@ -139,32 +139,32 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserScopeLabel">
         <source>Scope</source>
-        <target state="needs-review-translation">Kapsam</target>
+        <target state="translated">Kapsam</target>
         <note>Label for the tracked browser form field that controls whether settings apply to one resource or all BrowserLogs resources.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserDataModeLabel">
         <source>User data mode</source>
-        <target state="needs-review-translation">Kullanıcı veri modu</target>
+        <target state="translated">Kullanıcı veri modu</target>
         <note>Tracked browser form label for choosing whether the browser's data directory is shared or isolated.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserDataModeRequired">
         <source>User data mode must be Shared or Isolated.</source>
-        <target state="needs-review-translation">Kullanıcı verileri modu Paylaşılan veya Yalıtılmış olmalıdır.</target>
+        <target state="translated">Kullanıcı verileri modu Paylaşılan veya Yalıtılmış olmalıdır.</target>
         <note>Tracked browser form validation error for an invalid data directory mode. Shared and Isolated are mode identifiers; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserUserSecretsUnavailable">
         <source>Tracked browser settings cannot be saved because the AppHost does not have user secrets configured.</source>
-        <target state="needs-review-translation">AppHost yapılandırılmış kullanıcı gizli dizileri içermediğinden izlenen tarayıcı ayarları kaydedilemiyor.</target>
+        <target state="translated">AppHost yapılandırılmış kullanıcı gizli dizileri içermediğinden izlenen tarayıcı ayarları kaydedilemiyor.</target>
         <note>Validation error on the tracked browser form when the user requests saving but the AppHost has no .NET user secrets store configured.</note>
       </trans-unit>
       <trans-unit id="OpenTrackedBrowserDescription">
         <source>Open the app in a tracked browser session and stream browser logs to this resource.</source>
-        <target state="needs-review-translation">Uygulamayı izlenen bir tarayıcı oturumunda açın ve tarayıcı günlüklerini bu kaynağa akışla aktarın.</target>
+        <target state="translated">Uygulamayı izlenen bir tarayıcı oturumunda açın ve tarayıcı günlüklerini bu kaynağa akışla aktarın.</target>
         <note>Tooltip for the dashboard BrowserLogs resource command that opens the app in a browser monitored by Aspire.</note>
       </trans-unit>
       <trans-unit id="OpenTrackedBrowserName">
         <source>Open tracked browser</source>
-        <target state="needs-review-translation">İzlenen tarayıcıyı aç</target>
+        <target state="translated">İzlenen tarayıcıyı aç</target>
         <note>Dashboard resource command label. Opens the app in a browser session that sends logs to Aspire; translate as an action.</note>
       </trans-unit>
     </body>

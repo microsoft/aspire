@@ -4,701 +4,701 @@
     <body>
       <trans-unit id="CancelCommandConfirmation">
         <source>This requests cancellation of the active Azure operation that includes this resource, or the active Azure deployment for this resource. If the operation includes other Azure resources, they will be canceled too. Azure may continue work that cannot be canceled immediately, and resources already created are not deleted. Do you want to continue?</source>
-        <target state="needs-review-translation">Esto solicita la cancelación de la operación de Azure activa que incluye este recurso o la implementación de Azure activa para este recurso. Si la operación incluye otros recursos de Azure, también se cancelarán. Azure puede continuar con las tareas que no se puedan cancelar de inmediato, y los recursos ya creados no se eliminan. ¿Desea continuar?</target>
+        <target state="translated">Esto solicita la cancelación de la operación de Azure activa que incluye este recurso o la implementación de Azure activa para este recurso. Si la operación incluye otros recursos de Azure, también se cancelarán. Azure puede continuar con las tareas que no se puedan cancelar de inmediato, y los recursos ya creados no se eliminan. ¿Desea continuar?</target>
         <note>Dashboard confirmation before requesting cancellation from a resource. The underlying operation can affect multiple resources, and cancellation does not roll back resources already created.</note>
       </trans-unit>
       <trans-unit id="CancelCommandDescription">
         <source>Requests cancellation of the active Azure operation or deployment for this resource.</source>
-        <target state="needs-review-translation">Solicita la cancelación de la implementación o la operación de Azure activa para este recurso.</target>
+        <target state="translated">Solicita la cancelación de la implementación o la operación de Azure activa para este recurso.</target>
         <note>Description of the per-resource cancellation action in the dashboard; the request can apply to an Azure operation or to the Azure deployment itself.</note>
       </trans-unit>
       <trans-unit id="CancelCommandName">
         <source>Cancel</source>
-        <target state="needs-review-translation">Cancelar</target>
+        <target state="translated">Cancelar</target>
         <note>Action label on an Azure-backed resource in the dashboard; requests cancellation of its active Azure operation, not dismissal of a dialog.</note>
       </trans-unit>
       <trans-unit id="CancelCommandSuccess">
         <source>Azure cancellation requested.</source>
-        <target state="needs-review-translation">Cancelación de Azure solicitada.</target>
+        <target state="translated">Cancelación de Azure solicitada.</target>
         <note>Success message returned when cancellation has been requested from an Azure-backed resource; it is not confirmation that Azure has stopped all work.</note>
       </trans-unit>
       <trans-unit id="ChangeAzureContextCommandConfirmation">
         <source>This updates the Azure context for this AppHost and reprovisions all Azure resources using the values you enter next.</source>
-        <target state="needs-review-translation">Esto actualiza el contexto de Azure para este AppHost y vuelve a aprovisionar todos los recursos de Azure con los valores que escriba a continuación.</target>
+        <target state="translated">Esto actualiza el contexto de Azure para este AppHost y vuelve a aprovisionar todos los recursos de Azure con los valores que escriba a continuación.</target>
         <note>Message for the dashboard's environment-wide change-context command dialog; the new settings entered there will be used to reprovision the Azure resources.</note>
       </trans-unit>
       <trans-unit id="ChangeAzureContextCommandDescription">
         <source>Updates the Azure tenant, subscription, resource group, or location for this AppHost and reprovisions all Azure resources.</source>
-        <target state="needs-review-translation">Novedades el inquilino de Azure, la suscripción, el grupo de recursos o la ubicación de este AppHost y vuelve a aprovisionar todos los recursos de Azure.</target>
+        <target state="translated">Novedades el inquilino de Azure, la suscripción, el grupo de recursos o la ubicación de este AppHost y vuelve a aprovisionar todos los recursos de Azure.</target>
         <note>Description of the change-context action on the dashboard's Azure environment resource; the new settings apply to the AppHost rather than just one resource.</note>
       </trans-unit>
       <trans-unit id="ChangeAzureContextCommandName">
         <source>Change Azure context</source>
-        <target state="needs-review-translation">Cambio del contexto de Azure</target>
+        <target state="translated">Cambio del contexto de Azure</target>
         <note>Action label on the dashboard's Azure environment resource for changing provisioning settings before reprovisioning the AppHost's Azure resources.</note>
       </trans-unit>
       <trans-unit id="ChangeAzureContextCommandSuccess">
         <source>Azure context updated and resources reprovisioned.</source>
-        <target state="needs-review-translation">Se ha actualizado el contexto de Azure y se han reaprovisionado los recursos.</target>
+        <target state="translated">Se ha actualizado el contexto de Azure y se han reaprovisionado los recursos.</target>
         <note>Success message returned after the environment-wide change-context command updates Azure provisioning settings and reprovisions the resources.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationCommandDescription">
         <source>Changes the Azure location for this resource. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost.</source>
-        <target state="needs-review-translation">Cambia la ubicación de Azure para este recurso. Si Aspire tiene que eliminar y volver a crear el recurso de Azure existente, es posible que los datos que contenga se pierdan de forma definitiva.</target>
+        <target state="translated">Cambia la ubicación de Azure para este recurso. Si Aspire tiene que eliminar y volver a crear el recurso de Azure existente, es posible que los datos que contenga se pierdan de forma definitiva.</target>
         <note>Description of the per-resource location change action in the dashboard, shown before selecting a destination region and acknowledging possible deletion.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationCommandName">
         <source>Change location</source>
-        <target state="needs-review-translation">Cambiar ubicación</target>
+        <target state="translated">Cambiar ubicación</target>
         <note>Action label on an individual Azure-backed resource in the dashboard; changes its Azure region, not the environment's default region.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationCommandSuccess">
         <source>Azure resource location updated and reprovisioning completed.</source>
-        <target state="needs-review-translation">Se ha actualizado la ubicación de los recursos de Azure y se ha completado el reaprovisionamiento.</target>
+        <target state="translated">Se ha actualizado la ubicación de los recursos de Azure y se ha completado el reaprovisionamiento.</target>
         <note>Success message returned after the individual resource's location change and reprovisioning have finished.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationConfirmDeleteDescription">
         <source>Allow Aspire to delete and recreate the existing Azure resource when changing its location. Any data in the deleted resource may be permanently lost.</source>
-        <target state="needs-review-translation">Permitir que Aspire elimine y vuelva a crear el recurso de Azure existente al cambiar su ubicación. Los datos del recurso eliminado se pueden perder permanentemente.</target>
+        <target state="translated">Permitir que Aspire elimine y vuelva a crear el recurso de Azure existente al cambiar su ubicación. Los datos del recurso eliminado se pueden perder permanentemente.</target>
         <note>Help text for the deletion consent checkbox in the change-location dialog. Recreation does not recover data from the deleted Azure resource.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationConfirmDeleteLabel">
         <source>Allow deletion and possible permanent data loss</source>
-        <target state="needs-review-translation">Permitir la eliminación y la posible pérdida definitiva de datos</target>
+        <target state="translated">Permitir la eliminación y la posible pérdida definitiva de datos</target>
         <note>Checkbox label next to the destination region input in the dashboard change-location dialog; opting in permits destruction of the existing resource if necessary.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationDeleteConfirmationRequiredFormat">
         <source>Changing the location of Azure resource '{0}' requires deleting and recreating it. Any data in the deleted resource may be permanently lost. Set the '{1}' command argument to true to continue.</source>
-        <target state="needs-review-translation">Para cambiar la ubicación de Azure recurso '{0}' es necesario eliminarlo y volver a crearlo. Los datos del recurso eliminado se pueden perder permanentemente. Establezca el argumento del comando '{1}' en true para continuar.</target>
+        <target state="translated">Para cambiar la ubicación de Azure recurso '{0}' es necesario eliminarlo y volver a crearlo. Los datos del recurso eliminado se pueden perder permanentemente. Establezca el argumento del comando '{1}' en true para continuar.</target>
         <note>Command error when an existing live deployment target must be deleted to change regions but the caller has not explicitly consented. {0} is the AppHost provisioning resource name (for example, storage). {1} is the argument identifier (for example, confirmDelete); keep it and the Boolean literal true unchanged.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationKeyVaultUnsupported">
         <source>Azure Key Vault resources cannot change location because soft-deleted vault names remain reserved globally. Use delete, reprovision, or forget state to recover this resource.</source>
-        <target state="needs-review-translation">Los recursos de Azure Key Vault no pueden cambiar de ubicación, ya que los nombres de los almacenes eliminados temporalmente siguen estando reservados a nivel global. Use eliminar, volver a aprovisionar u olvidar el estado para recuperar este recurso.</target>
+        <target state="translated">Los recursos de Azure Key Vault no pueden cambiar de ubicación, ya que los nombres de los almacenes eliminados temporalmente siguen estando reservados a nivel global. Use eliminar, volver a aprovisionar u olvidar el estado para recuperar este recurso.</target>
         <note>Command error rejecting a region change that would affect Azure Key Vault. Delete, reprovision, and forget state refer to recovery actions for the resource; these are not literal command identifiers. Keep the Azure Key Vault product name unchanged.</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationPromptMessage">
         <source>Select or enter a new Azure location for '{0}'. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost.</source>
-        <target state="needs-review-translation">Seleccione o escriba una nueva ubicación de Azure para '{0}'. Si Aspire debe eliminar y volver a crear el recurso de Azure existente, es posible que se pierdan permanentemente los datos que contenga.</target>
+        <target state="translated">Seleccione o escriba una nueva ubicación de Azure para '{0}'. Si Aspire debe eliminar y volver a crear el recurso de Azure existente, es posible que se pierdan permanentemente los datos que contenga.</target>
         <note>Instructions above the region selector and deletion consent field in the per-resource location-change inputs prompt. {0} is the AppHost resource name supplied to the action (for example, storage).</note>
       </trans-unit>
       <trans-unit id="ChangeResourceLocationPromptTitle">
         <source>Change Azure resource location</source>
-        <target state="needs-review-translation">Cambio de la ubicación de los recursos de Azure</target>
+        <target state="translated">Cambio de la ubicación de los recursos de Azure</target>
         <note>Title of the separate inputs prompt when the per-resource location change is invoked without supplied command arguments.</note>
       </trans-unit>
       <trans-unit id="ContextPropertyLocationDisplayName">
         <source>Azure location</source>
-        <target state="needs-review-translation">Ubicación de Azure</target>
+        <target state="translated">Ubicación de Azure</target>
         <note>Highlighted Dashboard resource-details label for the Azure provisioning region of the environment or resource, distinct from a pending operation's target region.</note>
       </trans-unit>
       <trans-unit id="ContextPropertyResourceGroupDisplayName">
         <source>Azure resource group</source>
-        <target state="needs-review-translation">Grupo de recursos de Azure</target>
+        <target state="translated">Grupo de recursos de Azure</target>
         <note>Highlighted Dashboard resource-details label for the resource group name in the Azure provisioning context.</note>
       </trans-unit>
       <trans-unit id="ContextPropertySubscriptionIdDisplayName">
         <source>Azure subscription ID</source>
-        <target state="needs-review-translation">Id. de suscripción de Azure</target>
+        <target state="translated">Id. de suscripción de Azure</target>
         <note>Highlighted Dashboard resource-details label for the subscription identifier used to provision the environment or resource, not the subscription display name.</note>
       </trans-unit>
       <trans-unit id="ContextPropertyTenantDomainDisplayName">
         <source>Azure tenant domain</source>
-        <target state="needs-review-translation">Dominio de inquilino de Azure</target>
+        <target state="translated">Dominio de inquilino de Azure</target>
         <note>Highlighted Dashboard resource-details label for the Azure directory tenant's domain, distinct from its GUID.</note>
       </trans-unit>
       <trans-unit id="ContextPropertyTenantIdDisplayName">
         <source>Azure tenant ID</source>
-        <target state="needs-review-translation">Id. de inquilino de Azure</target>
+        <target state="translated">Id. de inquilino de Azure</target>
         <note>Highlighted Dashboard resource-details label for the Azure directory tenant identifier, distinct from its domain name.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourceCommandConfirmation">
         <source>This cancels the cached Azure deployment, deletes Azure resources targeted by this resource's deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state. Do you want to continue?</source>
-        <target state="needs-review-translation">Esto cancela la implementación de Azure almacenada en caché, elimina los recursos de Azure a los que se dirige la implementación de este recurso, purga los almacenes de claves recuperables para que sus nombres puedan reutilizarse y borra el estado de la implementación almacenado en caché. ¿Desea continuar?</target>
+        <target state="translated">Esto cancela la implementación de Azure almacenada en caché, elimina los recursos de Azure a los que se dirige la implementación de este recurso, purga los almacenes de claves recuperables para que sus nombres puedan reutilizarse y borra el estado de la implementación almacenado en caché. ¿Desea continuar?</target>
         <note>Dashboard confirmation before deleting the targets of this resource's deployment, including purging recoverable vaults and clearing the cached deployment state.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourceCommandDescription">
         <source>Cancels the cached Azure deployment, deletes Azure resources targeted by the deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state for this resource.</source>
-        <target state="needs-review-translation">Cancela la implementación de Azure en caché, elimina los recursos de Azure de destino de la implementación, purga las instancias de Key Vault recuperables para que sus nombres se puedan volver a usar y borra el estado de implementación en caché de este recurso.</target>
+        <target state="translated">Cancela la implementación de Azure en caché, elimina los recursos de Azure de destino de la implementación, purga las instancias de Key Vault recuperables para que sus nombres se puedan volver a usar y borra el estado de implementación en caché de este recurso.</target>
         <note>Description of the per-resource delete action in the dashboard. Purging refers to permanently removing soft-deleted Key Vaults so their names can be reused.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourceCommandName">
         <source>Delete Azure resource</source>
-        <target state="needs-review-translation">Eliminación de un recurso de Azure</target>
+        <target state="translated">Eliminación de un recurso de Azure</target>
         <note>Action label on a single Azure-backed resource in the dashboard; deletes targets of that resource's deployment, not the whole resource group.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourceCommandSuccess">
         <source>Azure resources deleted and provisioning state reset.</source>
-        <target state="needs-review-translation">Recursos de Azure eliminados y restablecimiento del estado de aprovisionamiento.</target>
+        <target state="translated">Recursos de Azure eliminados y restablecimiento del estado de aprovisionamiento.</target>
         <note>Success message returned by the per-resource delete command after its Azure deployment targets have been deleted and cached deployment state has been reset.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourcesCommandConfirmation">
         <source>This deletes the current Azure resource group and every Azure resource inside it for this AppHost, then clears the cached deployment state. Do you want to continue?</source>
-        <target state="needs-review-translation">Esto elimina el grupo de recursos de Azure actual y todos los recursos de Azure que contiene para este AppHost, y a continuación borra el estado de implementación almacenado en caché. ¿Desea continuar?</target>
+        <target state="translated">Esto elimina el grupo de recursos de Azure actual y todos los recursos de Azure que contiene para este AppHost, y a continuación borra el estado de implementación almacenado en caché. ¿Desea continuar?</target>
         <note>Dashboard confirmation before deleting the AppHost's current Azure resource group and everything inside it, not just resources tracked by Aspire.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourcesCommandDescription">
         <source>Deletes the current Azure resource group for this AppHost, clears cached deployment state, and leaves the Azure context intact for reprovisioning.</source>
-        <target state="needs-review-translation">Elimina el grupo de recursos de Azure actual de este AppHost, borra el estado de implementación almacenado en caché y mantiene intacto el contexto de Azure para volver a aprovisionarlo.</target>
+        <target state="translated">Elimina el grupo de recursos de Azure actual de este AppHost, borra el estado de implementación almacenado en caché y mantiene intacto el contexto de Azure para volver a aprovisionarlo.</target>
         <note>Description of the environment-wide delete action on the dashboard. It keeps the Azure context settings so the AppHost can provision into that context again.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourcesCommandName">
         <source>Delete Azure resources</source>
-        <target state="needs-review-translation">Eliminación de recursos de Azure</target>
+        <target state="translated">Eliminación de recursos de Azure</target>
         <note>Action label on the dashboard's Azure environment resource for deleting the current resource group; distinguish it from the per-resource delete action.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourcesCommandSuccess">
         <source>Azure resources deleted and provisioning state reset.</source>
-        <target state="needs-review-translation">Recursos de Azure eliminados y restablecimiento del estado de aprovisionamiento.</target>
+        <target state="translated">Recursos de Azure eliminados y restablecimiento del estado de aprovisionamiento.</target>
         <note>Environment-wide delete command success message used when there are no out-of-group resources to report as remaining.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourcesRemainingResourcesFormat">
         <source>Resource-group deletion completed. These resources were not deleted: {0}.</source>
-        <target state="needs-review-translation">Eliminación del grupo de recursos completada. Estos recursos no se eliminaron: {0}.</target>
+        <target state="translated">Eliminación del grupo de recursos completada. Estos recursos no se eliminaron: {0}.</target>
         <note>Environment-wide delete command result when tenant-scoped resources remain outside the resource group. {0} is a comma-separated list formatted as resource name: provider type (object ID), for example, identity: Microsoft.Graph/servicePrincipals (12345678-1234-1234-1234-123456789abc). A literal ? in place of the ID means it is unknown; leave the generated list unchanged.</note>
       </trans-unit>
       <trans-unit id="DeleteAzureResourcesRemainingResourcesWarning">
         <source>The listed resources were not deleted because they exist outside the resource group. Delete them separately using their service's portal or API.</source>
-        <target state="needs-review-translation">Los recursos enumerados no se eliminaron porque existen fuera del grupo de recursos. Elimínelos por separado mediante el portal o la API de su servicio.</target>
+        <target state="translated">Los recursos enumerados no se eliminaron porque existen fuera del grupo de recursos. Elimínelos por separado mediante el portal o la API de su servicio.</target>
         <note>Warning in the environment-wide delete command's structured result shown when tenant-scoped resources remain. The listed objects must be cleaned up separately because resource-group deletion cannot remove them. Keep the acronym API unchanged.</note>
       </trans-unit>
       <trans-unit id="DeploymentOperationCanceledResourcesFormat">
         <source>Canceled Azure resources: {0}</source>
-        <target state="needs-review-translation">Recursos de Azure cancelados: {0}</target>
+        <target state="translated">Recursos de Azure cancelados: {0}</target>
         <note>Highlighted deployment diagnostics property value on the dashboard when Azure reports canceled deployment targets. {0} is a comma-separated list of target labels, for example, cache (Microsoft.Cache/redis), storageacct (Microsoft.Storage/storageAccounts); keep the generated names, type identifiers, and resource IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="DeploymentOperationFailedResourcesFormat">
         <source>Failed Azure resources: {0}</source>
-        <target state="needs-review-translation">Recursos de Azure con errores: {0}</target>
+        <target state="translated">Recursos de Azure con errores: {0}</target>
         <note>Highlighted deployment diagnostics property value on the dashboard when Azure reports failed deployment targets. {0} is a comma-separated list of target labels, for example, cache (Microsoft.Cache/redis), storageacct (Microsoft.Storage/storageAccounts); keep the generated names, type identifiers, and resource IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="DeploymentOperationRunningResourcesFormat">
         <source>Provisioning Azure resources: {0}</source>
-        <target state="needs-review-translation">Aprovisionamiento de recursos de Azure: {0}</target>
+        <target state="translated">Aprovisionamiento de recursos de Azure: {0}</target>
         <note>Highlighted deployment diagnostics property value on the dashboard listing targets still being provisioned. {0} is a comma-separated list of target labels, for example, cache (Microsoft.Cache/redis), storageacct (Microsoft.Storage/storageAccounts); keep the generated names, type identifiers, and resource IDs unchanged.</note>
       </trans-unit>
       <trans-unit id="DeploymentOperationSummaryDisplayName">
         <source>Azure deployment diagnostics</source>
-        <target state="needs-review-translation">Diagnósticos de implementación de Azure</target>
+        <target state="translated">Diagnósticos de implementación de Azure</target>
         <note>Highlighted Dashboard resource-details label for a summary of failed, canceled, or running targets in the Azure Resource Manager deployment.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyCodeDisplayName">
         <source>Azure error code</source>
-        <target state="needs-review-translation">Código de error de Azure</target>
+        <target state="translated">Código de error de Azure</target>
         <note>Dashboard provisioning failure details label for the Azure service error code, distinct from the numerical HTTP response status.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyCorrelationIdDisplayName">
         <source>Azure correlation ID</source>
-        <target state="needs-review-translation">Id. de correlación de Azure</target>
+        <target state="translated">Id. de correlación de Azure</target>
         <note>Dashboard provisioning failure details label for the Azure correlation identifier used to trace related requests, not the ID of an individual request.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyCurrentLocationDisplayName">
         <source>Azure current location</source>
-        <target state="needs-review-translation">Ubicación actual de Azure</target>
+        <target state="translated">Ubicación actual de Azure</target>
         <note>Dashboard provisioning failure details label for the Azure region associated with the existing resource, distinct from the list of supported regions.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyFailedResourcesDisplayName">
         <source>Failed Azure resources</source>
-        <target state="needs-review-translation">Recursos de Azure con errores</target>
+        <target state="translated">Recursos de Azure con errores</target>
         <note>Highlighted property label on the dashboard's Azure environment resource for the names of AppHost resources that reported provisioning failures.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyHttpStatusDisplayName">
         <source>Azure HTTP status</source>
-        <target state="needs-review-translation">Estado HTTP de Azure</target>
+        <target state="translated">Estado HTTP de Azure</target>
         <note>Dashboard provisioning failure details label for the numerical HTTP response status returned by Azure. Keep HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyMessageDisplayName">
         <source>Azure error message</source>
-        <target state="needs-review-translation">Mensaje de error de Azure</target>
+        <target state="translated">Mensaje de error de Azure</target>
         <note>Dashboard provisioning failure details label for the descriptive error text, as opposed to the separate service error code.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyOperationDisplayName">
         <source>Azure operation</source>
-        <target state="needs-review-translation">Operación de Azure</target>
+        <target state="translated">Operación de Azure</target>
         <note>Dashboard provisioning failure details label for the operation that produced the error, not the separate active-operation name property.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyProviderDisplayName">
         <source>Azure provider</source>
-        <target state="needs-review-translation">Proveedor de Azure</target>
+        <target state="translated">Proveedor de Azure</target>
         <note>Dashboard provisioning failure details label identifying the provider associated with the error, not the affected resource type.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyRecommendedActionsDisplayName">
         <source>Azure recommended actions</source>
-        <target state="needs-review-translation">Acciones recomendadas de Azure</target>
+        <target state="translated">Acciones recomendadas de Azure</target>
         <note>Dashboard provisioning failure details label for suggested recovery steps the user can take after an Azure error.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyRequestIdDisplayName">
         <source>Azure request ID</source>
-        <target state="needs-review-translation">Id. de solicitud de Azure</target>
+        <target state="translated">Id. de solicitud de Azure</target>
         <note>Dashboard provisioning failure details label for the identifier of the individual request that failed, distinct from its correlation ID.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyResourceNameDisplayName">
         <source>Azure resource name</source>
-        <target state="needs-review-translation">Nombre del recurso de Azure</target>
+        <target state="translated">Nombre del recurso de Azure</target>
         <note>Dashboard provisioning failure details label for the name of the Azure resource involved in the failure, not its full resource identifier.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyResourceTypeDisplayName">
         <source>Azure resource type</source>
-        <target state="needs-review-translation">Tipo de recurso de Azure</target>
+        <target state="translated">Tipo de recurso de Azure</target>
         <note>Dashboard provisioning failure details label for the Azure resource type involved in the failure, such as a storage account.</note>
       </trans-unit>
       <trans-unit id="FailurePropertySupportedLocationsDisplayName">
         <source>Azure supported locations</source>
-        <target state="needs-review-translation">Ubicaciones admitidas de Azure</target>
+        <target state="translated">Ubicaciones admitidas de Azure</target>
         <note>Dashboard provisioning failure details label for the Azure regions supported for the operation or resource, not the region where the resource is currently deployed.</note>
       </trans-unit>
       <trans-unit id="FailurePropertyTargetResourceIdDisplayName">
         <source>Azure target resource ID</source>
-        <target state="needs-review-translation">Id. de recurso de destino de Azure</target>
+        <target state="translated">Id. de recurso de destino de Azure</target>
         <note>Dashboard provisioning failure details label for the Azure resource identifier of the failed operation's target, not its short name.</note>
       </trans-unit>
       <trans-unit id="ForgetStateCommandConfirmation">
         <source>This clears the cached Azure deployment state for this resource and resets its provisioning snapshot.</source>
-        <target state="needs-review-translation">Esto borra el estado de implementación de Azure almacenado en caché para este recurso y restablece su instantánea de aprovisionamiento.</target>
+        <target state="translated">Esto borra el estado de implementación de Azure almacenado en caché para este recurso y restablece su instantánea de aprovisionamiento.</target>
         <note>Dashboard confirmation before clearing one resource's cached deployment state and resetting the dashboard state that describes its provisioning.</note>
       </trans-unit>
       <trans-unit id="ForgetStateCommandDescription">
         <source>Clears the cached Azure deployment state for this resource so it can be provisioned again using the current Azure context.</source>
-        <target state="needs-review-translation">Borra el estado de implementación de Azure almacenado en caché para este recurso para que se pueda aprovisionar de nuevo con el contexto actual de Azure.</target>
+        <target state="translated">Borra el estado de implementación de Azure almacenado en caché para este recurso para que se pueda aprovisionar de nuevo con el contexto actual de Azure.</target>
         <note>Description of the per-resource Forget state action in the dashboard; forgetting cached state lets the resource be provisioned again under the existing Azure context.</note>
       </trans-unit>
       <trans-unit id="ForgetStateCommandName">
         <source>Forget state</source>
-        <target state="needs-review-translation">Olvidar estado</target>
+        <target state="translated">Olvidar estado</target>
         <note>Action label on an individual Azure-backed resource in the dashboard; discards locally cached deployment information rather than deleting the live resource.</note>
       </trans-unit>
       <trans-unit id="ForgetStateCommandSuccess">
         <source>Azure resource provisioning state reset.</source>
-        <target state="needs-review-translation">Se ha restablecido el estado de aprovisionamiento de los recursos de Azure.</target>
+        <target state="translated">Se ha restablecido el estado de aprovisionamiento de los recursos de Azure.</target>
         <note>Success message returned by the per-resource Forget state command once local deployment state has been cleared, not a report of cloud deletion.</note>
       </trans-unit>
       <trans-unit id="GetAzureResourceCommandDescription">
         <source>Returns cached deployment state and live Azure existence information for this resource.</source>
-        <target state="needs-review-translation">Devuelve el estado de implementación en caché y la información de existencia de Azure activa para este recurso.</target>
+        <target state="translated">Devuelve el estado de implementación en caché y la información de existencia de Azure activa para este recurso.</target>
         <note>Description of the per-resource information action in the dashboard; the result combines locally cached deployment state with a live check in Azure.</note>
       </trans-unit>
       <trans-unit id="GetAzureResourceCommandName">
         <source>Get Azure resource</source>
-        <target state="needs-review-translation">Obtenga un recurso de Azure</target>
+        <target state="translated">Obtenga un recurso de Azure</target>
         <note>Action label on an individual Azure-backed resource in the dashboard; retrieves deployment and live existence information without provisioning or modifying the resource.</note>
       </trans-unit>
       <trans-unit id="GetAzureResourceCommandSuccess">
         <source>Azure resource information retrieved.</source>
-        <target state="needs-review-translation">Se ha recuperado la información sobre los recursos de Azure.</target>
+        <target state="translated">Se ha recuperado la información sobre los recursos de Azure.</target>
         <note>Success message returned alongside the per-resource information result. Retrieving the information does not mean the live Azure resource was found.</note>
       </trans-unit>
       <trans-unit id="InputsMessage">
         <source>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
 To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</source>
-        <target state="needs-review-translation">Seleccione el inquilino de Azure, la suscripción, el grupo de recursos y la ubicación que Aspire debe usar para el aprovisionamiento.
+        <target state="translated">Seleccione el inquilino de Azure, la suscripción, el grupo de recursos y la ubicación que Aspire debe usar para el aprovisionamiento.
 
 Para obtener más información, consulte el [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</target>
         <note>Instructions above the run-mode Azure context inputs in the dashboard. Preserve the blank line and Markdown link syntax [label](URL); translate the link label but keep https://aka.ms/aspire/azure/provisioning unchanged.</note>
       </trans-unit>
       <trans-unit id="InputsPrimaryButtonText">
         <source>Save</source>
-        <target state="needs-review-translation">Guardar</target>
+        <target state="translated">Guardar</target>
         <note>Primary button in the run-mode Azure context dialog; submits the chosen tenant, subscription, resource group, and location.</note>
       </trans-unit>
       <trans-unit id="InputsSecondaryButtonText">
         <source>Cancel</source>
-        <target state="needs-review-translation">Cancelar</target>
+        <target state="translated">Cancelar</target>
         <note>Secondary button in the run-mode Azure context dialog; closes the dialog without saving the entered settings, not a request to cancel a deployment.</note>
       </trans-unit>
       <trans-unit id="InputsTitle">
         <source>Configure Azure context</source>
-        <target state="needs-review-translation">Configurar el contexto de Azure</target>
+        <target state="translated">Configurar el contexto de Azure</target>
         <note>Title of the run-mode Azure provisioning inputs dialog, also used for the separate tenant-scoped suffix prompt in publish mode.</note>
       </trans-unit>
       <trans-unit id="LocationDialogTitle">
         <source>Azure location and resource group</source>
-        <target state="needs-review-translation">Ubicación y grupo de recursos de Azure</target>
+        <target state="translated">Ubicación y grupo de recursos de Azure</target>
         <note>Title of the publish-mode region prompt shown after choosing a new resource group name, when there is no existing group location to reuse.</note>
       </trans-unit>
       <trans-unit id="LocationLabel">
         <source>Location</source>
-        <target state="needs-review-translation">Ubicación</target>
+        <target state="translated">Ubicación</target>
         <note>Field label for the Azure region used for provisioning, including in the dashboard change-location command and publish-mode region prompt.</note>
       </trans-unit>
       <trans-unit id="LocationPlaceholder">
         <source>Select location</source>
-        <target state="needs-review-translation">Seleccionar ubicación</target>
+        <target state="translated">Seleccionar ubicación</target>
         <note>Hint in the empty Azure region field in the dashboard's Azure context and change-location dialogs; asks for a provisioning region, not a geographical address.</note>
       </trans-unit>
       <trans-unit id="LocationSelectionMessage">
         <source>Select your Azure location and specify resource group:</source>
-        <target state="needs-review-translation">Seleccione la ubicación de Azure y especifique el grupo de recursos:</target>
+        <target state="translated">Seleccione la ubicación de Azure y especifique el grupo de recursos:</target>
         <note>Instruction above the region selector in publish-mode provisioning setup after entering a new resource group name.</note>
       </trans-unit>
       <trans-unit id="NotificationMessage">
         <source>The model contains Azure resources that require an Azure Subscription.</source>
-        <target state="needs-review-translation">El modelo contiene recursos de Azure que requieren una suscripción de Azure.</target>
+        <target state="translated">El modelo contiene recursos de Azure que requieren una suscripción de Azure.</target>
         <note>Body of the dashboard warning that offers to open Azure context setup when the AppHost cannot yet provision its Azure resources. The model means the AppHost's application model.</note>
       </trans-unit>
       <trans-unit id="NotificationPrimaryButtonText">
         <source>Configure</source>
-        <target state="needs-review-translation">Configurar</target>
+        <target state="translated">Configurar</target>
         <note>Primary button in the missing Azure context notification; opens the Azure provisioning inputs dialog rather than starting provisioning immediately.</note>
       </trans-unit>
       <trans-unit id="NotificationTitle">
         <source>Azure provisioning</source>
-        <target state="needs-review-translation">Aprovisionamiento de Azure</target>
+        <target state="translated">Aprovisionamiento de Azure</target>
         <note>Title of the dashboard warning notification posted when the AppHost has Azure resources but provisioning context is not configured.</note>
       </trans-unit>
       <trans-unit id="OperationAlreadyRunningOrQueued">
         <source>Azure operation '{0}' is already running or queued for the same resource scope. Wait for it to finish or run '{2}' before starting '{1}'.</source>
-        <target state="needs-review-translation">Azure operación '{0}' ya se está ejecutando o está en cola para el mismo ámbito de recurso. Espere a que finalice o ejecute '{2}' antes de iniciar '{1}'.</target>
+        <target state="translated">Azure operación '{0}' ya se está ejecutando o está en cola para el mismo ámbito de recurso. Espere a que finalice o ejecute '{2}' antes de iniciar '{1}'.</target>
         <note>Command error when an Azure operation overlaps the scope of one already active or queued. {0} is the display name of the existing operation (for example, Reprovision Azure resource); {1} is the requested operation's display name (for example, Change Azure resource location); {2} is the cancellation command identifier (for example, cancel-azure-operation), which must stay unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseApplyingAzureContext">
         <source>Applying Azure context</source>
-        <target state="needs-review-translation">Aplicación del contexto de Azure</target>
+        <target state="translated">Aplicación del contexto de Azure</target>
         <note>Azure operation phase shown in dashboard resource details after the missing-context notification's setup dialog saves settings and Aspire applies them to the environment.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseChangingAzureContext">
         <source>Changing Azure context</source>
-        <target state="needs-review-translation">Cambio del contexto de Azure</target>
+        <target state="translated">Cambio del contexto de Azure</target>
         <note>Azure operation phase shown in dashboard resource details while changing existing environment provisioning settings and preparing resources to be provisioned again.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseChangingLocationToFormat">
         <source>Changing location to {0}</source>
-        <target state="needs-review-translation">Cambio de ubicación a {0}</target>
+        <target state="translated">Cambio de ubicación a {0}</target>
         <note>Active Azure operation status in dashboard resource details when the region change begins. {0} is the requested Azure region identifier (for example, eastus); keep that identifier unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseDeletingAzureResource">
         <source>Deleting Azure resource</source>
-        <target state="needs-review-translation">Eliminación de un recurso de Azure</target>
+        <target state="translated">Eliminación de un recurso de Azure</target>
         <note>Azure operation phase shown in dashboard resource details when deleting an individual deployment's targets or removing the old deployment target before a region change.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseDeletingAzureResources">
         <source>Deleting Azure resources</source>
-        <target state="needs-review-translation">Eliminación de recursos de Azure</target>
+        <target state="translated">Eliminación de recursos de Azure</target>
         <note>Azure operation phase shown in dashboard resource details when the environment-wide delete action deletes the current resource group and resets deployment state.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat">
         <source>Deleting existing Azure resource before changing location to {0}</source>
-        <target state="needs-review-translation">Eliminando el recurso de Azure existente antes de cambiar la ubicación a {0}</target>
+        <target state="translated">Eliminando el recurso de Azure existente antes de cambiar la ubicación a {0}</target>
         <note>Active Azure operation status in dashboard resource details during deletion of the existing deployment target before moving it. {0} is the destination Azure region identifier (for example, eastus), not the old region; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseProvisioningAzureResources">
         <source>Provisioning Azure resources</source>
-        <target state="needs-review-translation">Aprovisionamiento de recursos de Azure</target>
+        <target state="translated">Aprovisionamiento de recursos de Azure</target>
         <note>Azure operation phase shown in dashboard resource details during the environment's provisioning pass, as distinct from the action that explicitly clears state and reprovisions all resources.</note>
       </trans-unit>
       <trans-unit id="OperationPhasePurgingDeletedKeyVault">
         <source>Purging deleted Key Vault</source>
-        <target state="needs-review-translation">Purgar un almacén de claves eliminado</target>
+        <target state="translated">Purgar un almacén de claves eliminado</target>
         <note>Azure operation phase shown in dashboard resource details when reprovisioning must permanently remove a soft-deleted Key Vault before Azure will allow its name to be reused. Keep the Key Vault product name unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationPhasePurgingRecoverableKeyVaultFormat">
         <source>Purging recoverable Key Vault {0}</source>
-        <target state="needs-review-translation">Purgar el almacén de claves recuperable {0}</target>
+        <target state="translated">Purgar el almacén de claves recuperable {0}</target>
         <note>Active Azure operation status in dashboard resource details while a soft-deleted vault is being purged before retrying provisioning. {0} is the Azure Key Vault instance name from the resource ID (for example, kv-aspire-dev); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseReprovisioning">
         <source>Reprovisioning</source>
-        <target state="needs-review-translation">Reaprovisionamiento</target>
+        <target state="translated">Reaprovisionamiento</target>
         <note>Azure operation phase shown in dashboard resource details when reprovisioning an individual resource, including after updating its region override.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseReprovisioningAzureResources">
         <source>Reprovisioning Azure resources</source>
-        <target state="needs-review-translation">Reasignación de recursos de Azure</target>
+        <target state="translated">Reasignación de recursos de Azure</target>
         <note>Azure operation phase shown in dashboard resource details when the reprovision-all action clears deployment state and provisions all Azure resources again under the current context.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseReprovisioningInLocationFormat">
         <source>Reprovisioning in {0}</source>
-        <target state="needs-review-translation">Reaprovisionamiento en {0}</target>
+        <target state="translated">Reaprovisionamiento en {0}</target>
         <note>Active Azure operation status in dashboard resource details as Aspire prepares to provision again in the new region. {0} is the destination Azure region identifier (for example, eastus); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="OperationPhaseResettingProvisioningState">
         <source>Resetting provisioning state</source>
-        <target state="needs-review-translation">Restableciendo el estado de aprovisionamiento</target>
+        <target state="translated">Restableciendo el estado de aprovisionamiento</target>
         <note>Azure operation phase shown in dashboard resource details while the environment-wide reset clears stored context and deployment records.</note>
       </trans-unit>
       <trans-unit id="OperationPropertyNameDisplayName">
         <source>Azure operation</source>
-        <target state="needs-review-translation">Operación de Azure</target>
+        <target state="translated">Operación de Azure</target>
         <note>Highlighted Dashboard resource-details label for the name of the current Azure operation, not the value of its phase or status.</note>
       </trans-unit>
       <trans-unit id="OperationPropertyPhaseDisplayName">
         <source>Azure operation phase</source>
-        <target state="needs-review-translation">Fase de operación de Azure</target>
+        <target state="translated">Fase de operación de Azure</target>
         <note>Highlighted Dashboard resource-details label for the current step within an active Azure operation, such as deleting an existing resource before reprovisioning.</note>
       </trans-unit>
       <trans-unit id="OperationPropertyStartedAtDisplayName">
         <source>Azure operation started</source>
-        <target state="needs-review-translation">Operación de Azure iniciada</target>
+        <target state="translated">Operación de Azure iniciada</target>
         <note>Highlighted Dashboard resource-details label for the date and time the current Azure operation began, not the resource's creation time.</note>
       </trans-unit>
       <trans-unit id="OperationPropertyStatusDisplayName">
         <source>Azure operation status</source>
-        <target state="needs-review-translation">Estado de la operación de Azure</target>
+        <target state="translated">Estado de la operación de Azure</target>
         <note>Highlighted Dashboard resource-details label for the active Azure operation's status, such as running or canceling; this is separate from the resource's overall state.</note>
       </trans-unit>
       <trans-unit id="OperationPropertyTargetLocationDisplayName">
         <source>Azure operation target location</source>
-        <target state="needs-review-translation">Ubicación de destino de la operación de Azure</target>
+        <target state="translated">Ubicación de destino de la operación de Azure</target>
         <note>Highlighted Dashboard resource-details label for the destination Azure region of an active resource location change, not the currently deployed region.</note>
       </trans-unit>
       <trans-unit id="ReprovisionAllCommandConfirmation">
         <source>This clears the cached Azure deployment state for this AppHost and reprovisions all Azure resources again using the current Azure tenant, subscription, resource group, and location.</source>
-        <target state="needs-review-translation">Esto borra el estado de implementación de Azure almacenado en caché para este AppHost y vuelve a aprovisionar todos los recursos de Azure con el inquilino, la suscripción, el grupo de recursos y la ubicación actuales de Azure.</target>
+        <target state="translated">Esto borra el estado de implementación de Azure almacenado en caché para este AppHost y vuelve a aprovisionar todos los recursos de Azure con el inquilino, la suscripción, el grupo de recursos y la ubicación actuales de Azure.</target>
         <note>Dashboard confirmation before clearing cached deployment state and reprovisioning all Azure resources for the AppHost using the current settings.</note>
       </trans-unit>
       <trans-unit id="ReprovisionAllCommandDescription">
         <source>Clears the cached Azure deployment state for this AppHost and provisions all Azure resources again using the current Azure context.</source>
-        <target state="needs-review-translation">Borra el estado de implementación de Azure almacenado en caché para este AppHost y vuelve a aprovisionar todos los recursos de Azure con el contexto actual de Azure.</target>
+        <target state="translated">Borra el estado de implementación de Azure almacenado en caché para este AppHost y vuelve a aprovisionar todos los recursos de Azure con el contexto actual de Azure.</target>
         <note>Description of the environment-wide reprovision action in the dashboard; cached deployment state is cleared but the existing Azure context is reused.</note>
       </trans-unit>
       <trans-unit id="ReprovisionAllCommandName">
         <source>Reprovision all</source>
-        <target state="needs-review-translation">Reaprovisionar todo</target>
+        <target state="translated">Reaprovisionar todo</target>
         <note>Action label on the dashboard's Azure environment resource for provisioning all of the AppHost's Azure resources again.</note>
       </trans-unit>
       <trans-unit id="ReprovisionAllCommandSuccess">
         <source>Azure reprovisioning completed.</source>
-        <target state="needs-review-translation">Se ha completado el reaprovisionamiento de Azure.</target>
+        <target state="translated">Se ha completado el reaprovisionamiento de Azure.</target>
         <note>Success message returned when the Azure environment's reprovision-all command finishes.</note>
       </trans-unit>
       <trans-unit id="ReprovisionResourceCommandConfirmation">
         <source>This clears the cached Azure deployment state for this resource and reprovisions it again using the current Azure tenant, subscription, resource group, and location.</source>
-        <target state="needs-review-translation">Esto borra el estado de implementación de Azure almacenado en caché para este recurso y lo vuelve a aprovisionar con el inquilino, la suscripción, el grupo de recursos y la ubicación actuales de Azure.</target>
+        <target state="translated">Esto borra el estado de implementación de Azure almacenado en caché para este recurso y lo vuelve a aprovisionar con el inquilino, la suscripción, el grupo de recursos y la ubicación actuales de Azure.</target>
         <note>Dashboard confirmation before reprovisioning a single resource using the currently configured Azure tenant, subscription, resource group, and region.</note>
       </trans-unit>
       <trans-unit id="ReprovisionResourceCommandDescription">
         <source>Clears the cached Azure deployment state for this resource and provisions it again using the current Azure context.</source>
-        <target state="needs-review-translation">Borra el estado de implementación de Azure almacenado en caché para este recurso y lo vuelve a aprovisionar utilizando el contexto actual de Azure.</target>
+        <target state="translated">Borra el estado de implementación de Azure almacenado en caché para este recurso y lo vuelve a aprovisionar utilizando el contexto actual de Azure.</target>
         <note>Description of the dashboard action to clear one resource's cached deployment state and provision it again without selecting a new environment context.</note>
       </trans-unit>
       <trans-unit id="ReprovisionResourceCommandName">
         <source>Reprovision</source>
-        <target state="needs-review-translation">Reaprovisionar</target>
+        <target state="translated">Reaprovisionar</target>
         <note>Action label on a single Azure-backed resource in the dashboard for provisioning it again under the current Azure context.</note>
       </trans-unit>
       <trans-unit id="ReprovisionResourceCommandSuccess">
         <source>Azure resource reprovisioning completed.</source>
-        <target state="needs-review-translation">Se ha completado el reaprovisionamiento del recurso de Azure.</target>
+        <target state="translated">Se ha completado el reaprovisionamiento del recurso de Azure.</target>
         <note>Success message returned once reprovisioning requested from an individual Azure-backed resource has completed.</note>
       </trans-unit>
       <trans-unit id="ResetProvisioningStateCommandConfirmation">
         <source>This only clears the cached Azure tenant, subscription, resource group, location, and deployment state stored for this AppHost. Live Azure resources are not deleted and may be left orphaned. Do you want to continue?</source>
-        <target state="needs-review-translation">Esto solo borra de la caché el inquilino de Azure, la suscripción, el grupo de recursos, la ubicación y el estado de la implementación almacenados para este AppHost. Los recursos de Azure activos no se eliminan y pueden quedar huérfanos. ¿Desea continuar?</target>
+        <target state="translated">Esto solo borra de la caché el inquilino de Azure, la suscripción, el grupo de recursos, la ubicación y el estado de la implementación almacenados para este AppHost. Los recursos de Azure activos no se eliminan y pueden quedar huérfanos. ¿Desea continuar?</target>
         <note>Dashboard confirmation before resetting all locally stored Azure provisioning information for this AppHost. Live Azure resources may remain without local records.</note>
       </trans-unit>
       <trans-unit id="ResetProvisioningStateCommandDescription">
         <source>Clears the cached Azure context and deployment state for this AppHost. This does not delete live Azure resources and may leave them orphaned.</source>
-        <target state="needs-review-translation">Borra el contexto de Azure y el estado de implementación almacenados en caché para este AppHost. Esto no elimina los recursos activos de Azure y puede dejar algunos de ellos huérfanos.</target>
+        <target state="translated">Borra el contexto de Azure y el estado de implementación almacenados en caché para este AppHost. Esto no elimina los recursos activos de Azure y puede dejar algunos de ellos huérfanos.</target>
         <note>Description of the reset action on the dashboard's Azure environment resource; distinguish clearing local cached data from deleting cloud resources.</note>
       </trans-unit>
       <trans-unit id="ResetProvisioningStateCommandName">
         <source>Reset provisioning state</source>
-        <target state="needs-review-translation">Restablecer estado de aprovisionamiento</target>
+        <target state="translated">Restablecer estado de aprovisionamiento</target>
         <note>Action label on the dashboard's Azure environment resource for clearing the AppHost's local provisioning context and deployment state, not for deleting live Azure resources.</note>
       </trans-unit>
       <trans-unit id="ResetProvisioningStateCommandSuccess">
         <source>Azure provisioning state reset.</source>
-        <target state="needs-review-translation">Se ha restablecido el estado de aprovisionamiento de Azure.</target>
+        <target state="translated">Se ha restablecido el estado de aprovisionamiento de Azure.</target>
         <note>Success message returned by the environment-wide reset command after the AppHost's Azure provisioning state has been cleared.</note>
       </trans-unit>
       <trans-unit id="ResourceGroupDialogTitle">
         <source>Azure resource group</source>
-        <target state="needs-review-translation">Grupo de recursos de Azure</target>
+        <target state="translated">Grupo de recursos de Azure</target>
         <note>Title of the publish-mode prompt to choose a resource group in the selected subscription or name a new group.</note>
       </trans-unit>
       <trans-unit id="ResourceGroupLabel">
         <source>Resource group</source>
-        <target state="needs-review-translation">Grupo de recursos</target>
+        <target state="translated">Grupo de recursos</target>
         <note>Field label for the Azure resource group name in provisioning setup; users can select an existing group or enter a new name.</note>
       </trans-unit>
       <trans-unit id="ResourceGroupPlaceholder">
         <source>Select or enter resource group</source>
-        <target state="needs-review-translation">Seleccionar o introducir un grupo de recursos</target>
+        <target state="translated">Seleccionar o introducir un grupo de recursos</target>
         <note>Hint in the empty resource group input in Azure provisioning setup or Change Azure context; both an existing choice and a new name are allowed.</note>
       </trans-unit>
       <trans-unit id="ResourceGroupSelectionMessage">
         <source>Select your Azure resource group or enter a new name:</source>
-        <target state="needs-review-translation">Seleccione su grupo de recursos de Azure o escriba un nombre nuevo:</target>
+        <target state="translated">Seleccione su grupo de recursos de Azure o escriba un nombre nuevo:</target>
         <note>Instruction above the publish-mode resource group input; an existing group supplies its location, while a new name is followed by region selection.</note>
       </trans-unit>
       <trans-unit id="ResourceStateAzureDeploymentCanceled">
         <source>Azure deployment canceled</source>
-        <target state="needs-review-translation">Implementación de Azure cancelada</target>
+        <target state="translated">Implementación de Azure cancelada</target>
         <note>Dashboard terminal state when Azure reports that an earlier deployment Aspire resumed tracking was canceled; not the in-progress cancellation status.</note>
       </trans-unit>
       <trans-unit id="ResourceStateAzureDeploymentFailed">
         <source>Azure deployment failed</source>
-        <target state="needs-review-translation">Error en la implementación de Azure</target>
+        <target state="translated">Error en la implementación de Azure</target>
         <note>Dashboard error state when Azure Resource Manager reports failure for a deployment or one of its operations, including when Aspire resumes tracking an earlier deployment.</note>
       </trans-unit>
       <trans-unit id="ResourceStateCanceled">
         <source>Canceled</source>
-        <target state="needs-review-translation">Cancelado</target>
+        <target state="translated">Cancelado</target>
         <note>Dashboard terminal state for an Azure resource or environment after provisioning, deletion, or another Azure operation is canceled; not an action label.</note>
       </trans-unit>
       <trans-unit id="ResourceStateCanceling">
         <source>Canceling</source>
-        <target state="needs-review-translation">Cancelando</target>
+        <target state="translated">Cancelando</target>
         <note>Dashboard in-progress resource state and active Azure operation status after cancellation is requested but before it is complete.</note>
       </trans-unit>
       <trans-unit id="ResourceStateChangingLocation">
         <source>Changing location</source>
-        <target state="needs-review-translation">Cambiando ubicación</target>
+        <target state="translated">Cambiando ubicación</target>
         <note>Dashboard in-progress state for an Azure-backed resource while its deployment region is being changed; also used as the phase label for that operation.</note>
       </trans-unit>
       <trans-unit id="ResourceStateCompilingArmTemplate">
         <source>Compiling ARM template</source>
-        <target state="needs-review-translation">Compilación de la plantilla de ARM</target>
+        <target state="translated">Compilación de la plantilla de ARM</target>
         <note>Dashboard in-progress state for an Azure resource while Bicep is compiled to an Azure Resource Manager template. Keep the acronym ARM unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceStateCreatingArmDeployment">
         <source>Creating ARM Deployment</source>
-        <target state="needs-review-translation">Crear la implementación de ARM</target>
+        <target state="translated">Crear la implementación de ARM</target>
         <note>Dashboard in-progress state for an Azure resource while the provisioner creates the Azure Resource Manager deployment. Keep the acronym ARM unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceStateDeleting">
         <source>Deleting</source>
-        <target state="needs-review-translation">Eliminando</target>
+        <target state="translated">Eliminando</target>
         <note>Dashboard in-progress state while Aspire deletes an Azure resource or the Azure environment's resource group.</note>
       </trans-unit>
       <trans-unit id="ResourceStateDrifted">
         <source>Drifted</source>
-        <target state="needs-review-translation">Desviado</target>
+        <target state="translated">Desviado</target>
         <note>Dashboard state on the Azure environment resource after drift detection finds that Aspire's cached deployment state no longer matches Azure because at least one tracked resource is missing.</note>
       </trans-unit>
       <trans-unit id="ResourceStateFailedToDelete">
         <source>Failed to Delete</source>
-        <target state="needs-review-translation">Error al eliminar</target>
+        <target state="translated">Error al eliminar</target>
         <note>Dashboard error state when deletion of a resource or the environment's resource group fails.</note>
       </trans-unit>
       <trans-unit id="ResourceStateFailedToProvision">
         <source>Failed to Provision</source>
-        <target state="needs-review-translation">Error al aprovisionar</target>
+        <target state="translated">Error al aprovisionar</target>
         <note>Dashboard error state when Azure provisioning fails for a resource or the environment and there is no more specific deployment failure state to show.</note>
       </trans-unit>
       <trans-unit id="ResourceStateMissingInAzure">
         <source>Missing in Azure</source>
-        <target state="needs-review-translation">Falta en Azure</target>
+        <target state="translated">Falta en Azure</target>
         <note>Dashboard state for an individual resource when drift detection checks its cached Azure resource ID and finds that the live resource no longer exists.</note>
       </trans-unit>
       <trans-unit id="ResourceStateMissingSubscriptionConfiguration">
         <source>Missing subscription configuration</source>
-        <target state="needs-review-translation">Falta la configuración de suscripción</target>
+        <target state="translated">Falta la configuración de suscripción</target>
         <note>Dashboard error state for an Azure-backed resource when provisioning cannot proceed because required Azure subscription configuration is missing.</note>
       </trans-unit>
       <trans-unit id="ResourceStateProvisioned">
         <source>Provisioned</source>
-        <target state="needs-review-translation">Aprovisionado</target>
+        <target state="translated">Aprovisionado</target>
         <note>Dashboard success state after an individual Azure deployment completes or is reused; not a command to provision it.</note>
       </trans-unit>
       <trans-unit id="ResourceStateProvisionedMultipleAzureResourcesFormat">
         <source>Provisioned {0} Azure resources</source>
-        <target state="needs-review-translation">Se han aprovisionado {0} recursos de Azure</target>
+        <target state="translated">Se han aprovisionado {0} recursos de Azure</target>
         <note>Dashboard in-progress state showing completed Azure deployment operations while the overall deployment is still being monitored. {0} is the number of successful operations (for example, 4).</note>
       </trans-unit>
       <trans-unit id="ResourceStateProvisioningMultipleAzureResourcesFormat">
         <source>Provisioning {0} Azure resources</source>
-        <target state="needs-review-translation">Aprovisionamiento de {0} recursos de Azure</target>
+        <target state="translated">Aprovisionamiento de {0} recursos de Azure</target>
         <note>Dashboard in-progress state when multiple named Azure deployment targets are still being provisioned. {0} is their count (for example, 3). Begin with the exact translated Provisioning prefix, including its trailing space.</note>
       </trans-unit>
       <trans-unit id="ResourceStateProvisioningPrefix">
         <source>Provisioning </source>
-        <target state="needs-review-translation">Aprovisionamiento </target>
+        <target state="translated">Aprovisionamiento </target>
         <note>Machine-checked prefix for in-progress Azure deployment states in the dashboard. Preserve the trailing space and use the exact same translated prefix at the start of the singular and plural Provisioning state formats.</note>
       </trans-unit>
       <trans-unit id="ResourceStateProvisioningResourceFormat">
         <source>Provisioning {0}</source>
-        <target state="needs-review-translation">Aprovisionamiento {0}</target>
+        <target state="translated">Aprovisionamiento {0}</target>
         <note>Dashboard in-progress state when exactly one Azure deployment target is still being provisioned. {0} is the target label (for example, storageacct (Microsoft.Storage/storageAccounts)); keep the generated name, type, or ID unchanged. Begin with the exact translated Provisioning prefix, including its trailing space.</note>
       </trans-unit>
       <trans-unit id="ResourceStateStarting">
         <source>Starting</source>
-        <target state="needs-review-translation">Iniciando</target>
+        <target state="translated">Iniciando</target>
         <note>Dashboard state shown as Azure provisioning begins, before the resource's deployment steps run; this is not an action to start an app.</note>
       </trans-unit>
       <trans-unit id="ResourceStateWaitingForDeployment">
         <source>Waiting for Deployment</source>
-        <target state="needs-review-translation">En espera para implementación</target>
+        <target state="translated">En espera para implementación</target>
         <note>Dashboard in-progress state for an Azure resource while Aspire waits for Azure Resource Manager to report deployment progress or completion.</note>
       </trans-unit>
       <trans-unit id="SubscriptionDialogTitle">
         <source>Azure subscription</source>
-        <target state="needs-review-translation">Suscripción de Azure</target>
+        <target state="translated">Suscripción de Azure</target>
         <note>Title of the publish-mode Azure subscription prompt, shared by the selection list and the manual ID entry fallback.</note>
       </trans-unit>
       <trans-unit id="SubscriptionIdLabel">
         <source>Subscription ID</source>
-        <target state="needs-review-translation">Id. de suscripción</target>
+        <target state="translated">Id. de suscripción</target>
         <note>Field label for the Azure subscription identifier in provisioning setup and Change Azure context; the value is an ID, even when the choices display subscription names.</note>
       </trans-unit>
       <trans-unit id="SubscriptionIdPlaceholder">
         <source>Select subscription ID</source>
-        <target state="needs-review-translation">Seleccionar id. de suscripción</target>
+        <target state="translated">Seleccionar id. de suscripción</target>
         <note>Hint in the empty subscription ID input in Azure context setup or Change Azure context; also used in the publish-mode manual entry field.</note>
       </trans-unit>
       <trans-unit id="SubscriptionManualEntryMessage">
         <source>Enter your Azure subscription ID:</source>
-        <target state="needs-review-translation">Escriba su id. de suscripción de Azure:</target>
+        <target state="translated">Escriba su id. de suscripción de Azure:</target>
         <note>Instruction in the publish-mode fallback prompt to type the subscription identifier when no subscription choices are offered.</note>
       </trans-unit>
       <trans-unit id="SubscriptionSelectionMessage">
         <source>Select your Azure subscription:</source>
-        <target state="needs-review-translation">Seleccione su suscripción de Azure:</target>
+        <target state="translated">Seleccione su suscripción de Azure:</target>
         <note>Instruction above the list of available subscriptions for the selected Azure tenant in publish-mode provisioning setup.</note>
       </trans-unit>
       <trans-unit id="TenantDialogTitle">
         <source>Azure tenant</source>
-        <target state="needs-review-translation">Inquilino de Azure</target>
+        <target state="translated">Inquilino de Azure</target>
         <note>Title of the publish-mode Azure tenant prompt, shared by the tenant selection list and the manual ID entry fallback.</note>
       </trans-unit>
       <trans-unit id="TenantLabel">
         <source>Tenant ID</source>
-        <target state="needs-review-translation">Id. de inquilino</target>
+        <target state="translated">Id. de inquilino</target>
         <note>Field label for the Azure directory tenant identifier in provisioning setup and Change Azure context; it is not the tenant domain or display name.</note>
       </trans-unit>
       <trans-unit id="TenantManualEntryMessage">
         <source>Enter your Azure tenant ID:</source>
-        <target state="needs-review-translation">Escriba el identificador de inquilino de Azure:</target>
+        <target state="translated">Escriba el identificador de inquilino de Azure:</target>
         <note>Instruction in the publish-mode fallback prompt to type the tenant identifier when no tenant choices are offered.</note>
       </trans-unit>
       <trans-unit id="TenantPlaceholder">
         <source>Select tenant ID</source>
-        <target state="needs-review-translation">Seleccionar id. de inquilino</target>
+        <target state="translated">Seleccionar id. de inquilino</target>
         <note>Hint in the empty tenant ID input in Azure context setup or Change Azure context; also used in the publish-mode manual entry field.</note>
       </trans-unit>
       <trans-unit id="TenantResourceSuffixDescription">
         <source>Optional. Appended to the names of tenant-wide resources created by this AppHost. Leave empty to use the names from AppHost code unchanged. Changing the suffix targets different resources; previous resources are not renamed or deleted.</source>
-        <target state="needs-review-translation">Opcional. Anexado a los nombres de los recursos de todo el inquilino creados por este AppHost. Déjelo vacío para usar los nombres del código AppHost sin cambios. El cambio de sufijo tiene como destino diferentes recursos; Los recursos anteriores no se cambian de nombre ni se eliminan.</target>
+        <target state="translated">Opcional. Anexado a los nombres de los recursos de todo el inquilino creados por este AppHost. Déjelo vacío para usar los nombres del código AppHost sin cambios. El cambio de sufijo tiene como destino diferentes recursos; Los recursos anteriores no se cambian de nombre ni se eliminan.</target>
         <note>Help text beneath the tenant-scoped suffix field in the dashboard's Azure context inputs. Explain that this targets resources by name; it does not rename or delete previously provisioned resources.</note>
       </trans-unit>
       <trans-unit id="TenantResourceSuffixLabel">
         <source>Tenant-scoped resource suffix</source>
-        <target state="needs-review-translation">Sufijo de recurso con ámbito de inquilino</target>
+        <target state="translated">Sufijo de recurso con ámbito de inquilino</target>
         <note>Label for the optional text field that adds a suffix to names of tenant-wide Azure resources in provisioning setup.</note>
       </trans-unit>
       <trans-unit id="TenantResourceSuffixSelectionMessage">
         <source>Add a suffix to tenant-wide resources created by this AppHost (optional).</source>
-        <target state="needs-review-translation">Agregue un sufijo a los recursos de todo el inquilino creados por este AppHost (opcional).</target>
+        <target state="translated">Agregue un sufijo a los recursos de todo el inquilino creados por este AppHost (opcional).</target>
         <note>Instruction above the optional tenant-scoped suffix input in publish-mode provisioning setup, shown when an AppHost resource requires this setting and none was supplied.</note>
       </trans-unit>
       <trans-unit id="TenantSelectionMessage">
         <source>Select your Azure tenant:</source>
-        <target state="needs-review-translation">Seleccione el inquilino de Azure:</target>
+        <target state="translated">Seleccione el inquilino de Azure:</target>
         <note>Instruction above the list of available Azure tenants in publish-mode provisioning setup, before asking for a subscription.</note>
       </trans-unit>
       <trans-unit id="ValidationResourceGroupNameInvalid">
         <source>Resource group name must be a valid Azure resource group name.</source>
-        <target state="needs-review-translation">El nombre del grupo de recursos debe ser un nombre de grupo de recursos de Azure válido.</target>
+        <target state="translated">El nombre del grupo de recursos debe ser un nombre de grupo de recursos de Azure válido.</target>
         <note>Field validation error in Azure provisioning setup or Change Azure context when the entered resource group name does not meet Azure's naming rules.</note>
       </trans-unit>
       <trans-unit id="ValidationSubscriptionIdInvalid">
         <source>Subscription ID must be a valid GUID.</source>
-        <target state="needs-review-translation">El identificador de suscripción debe ser un GUID válido.</target>
+        <target state="translated">El identificador de suscripción debe ser un GUID válido.</target>
         <note>Field validation error after entering an invalid Azure subscription ID in provisioning setup or Change Azure context. Keep the identifier-format acronym GUID unchanged.</note>
       </trans-unit>
       <trans-unit id="ValidationTenantIdInvalid">
         <source>Tenant ID must be a valid GUID.</source>
-        <target state="needs-review-translation">El identificador de inquilino debe ser un GUID válido.</target>
+        <target state="translated">El identificador de inquilino debe ser un GUID válido.</target>
         <note>Field validation error after entering an invalid Azure tenant ID in provisioning setup or Change Azure context. Keep the identifier-format acronym GUID unchanged.</note>
       </trans-unit>
     </body>
