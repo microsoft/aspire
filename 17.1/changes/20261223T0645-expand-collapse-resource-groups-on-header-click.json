@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Clicking a group header in the dashboard resource list now expands or collapses the group instead of selecting every resource in it.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🗂️",
+  "firstMergedAt": "2026-12-23T06:45:40Z",
+  "lastMergedAt": "2026-12-23T06:45:40Z",
+  "name": "Resource group headers expand/collapse on click",
+  "owner": "jamesnk",
+  "prs": [
+    23460
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "CLI treats redirected stdio as non-interactive",
+  "mergedAt": "2026-12-23T08:30:58Z",
+  "number": 23397,
+  "runDate": "2026-12-23T12:10:00Z",
+  "status": "included",
+  "title": "CLI treats redirected stdio as non-interactive"
+}

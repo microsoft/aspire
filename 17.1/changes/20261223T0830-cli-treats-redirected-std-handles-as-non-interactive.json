@@ -1,0 +1,19 @@
+{
+  "area": "CLI",
+  "areaEmoji": "💻",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "When stdin, stdout or stderr is redirected, CLI commands that hit a prompt no longer crash with an unexpected error and are handled as non-interactive.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔀",
+  "firstMergedAt": "2026-12-23T08:30:58Z",
+  "lastMergedAt": "2026-12-23T08:30:58Z",
+  "name": "CLI treats redirected stdio as non-interactive",
+  "owner": "jamesnk",
+  "prs": [
+    23397
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "Selecting a dimmed resource, or opening Terminals for a resource without a terminal, no longer jumps to Overview or clears the selection; the page explains why there is no data.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🎯",
+  "firstMergedAt": "2026-12-23T06:43:17Z",
+  "lastMergedAt": "2026-12-23T06:43:17Z",
+  "name": "Dashboard keeps resource selection on unavailable tabs",
+  "owner": "jamesnk",
+  "prs": [
+    23433
+  ]
+}
