@@ -232,6 +232,22 @@ Evidence policy is separate from the result format:
 | `OptionalDiagnostics` | Remaining capacity | Absence or acquisition failure is diagnostic-only |
 | `RequiredForInterruptedExecution` | Remaining capacity | Test evidence unavailable, including omission due to limits |
 
+For C# jobs, `AspireCiWorkflowConventions` keeps the expected logs artifact
+identity but uses `OptionalDiagnostics` only when a completed job concluded
+with `failure`, `cancelled` or `timed_out` and the step metadata confirms
+testing never started. All four execution steps from
+`.github/workflows/run-tests.yml` must be present, completed and skipped, with
+at least one step that failed, was cancelled or timed out before the first
+execution step. A later log upload failure does not invalidate that proof.
+All step statuses, conclusions and source numbers must be known and consistent.
+Unknown or absent metadata, renamed or missing execution steps, and any
+non-skipped step that is unnamed or matches the test-execution naming pattern
+(including additional steps) still require TRX. Cancellation or timeout during
+test execution requires TRX just like any other non-skipped test execution.
+`artifact-plan` diagnostics expose `results_required` independently of the
+producer identity. Current-attempt filtering and run/SHA validation still apply
+to optional diagnostic archives; stale uploads cannot contribute observations.
+
 These are inherited safety limits, not financial or analysis quotas: at most
 20 selected artifacts, 100 MiB per archive, 1 GiB cumulative downloaded archives,
 10,000 ZIP entries per archive, and 1 GiB cumulative expanded result data.
@@ -272,8 +288,9 @@ attempt, workflow path, processing stage, and relevant job/artifact names.
 Parsing errors additionally identify artifact ID and result file; conflicting
 execution errors identify the job, execution and source artifacts. Text stays
 bounded, redacted and inert in workflow logs, and the same failures are captured
-in the collection problems. A setup or unexplained acquisition failure leaves evidence unavailable, never
-complete merely because no reports were read.
+in the collection problems. An artifact-acquisition setup failure or unexplained
+required-result absence leaves evidence unavailable, never complete merely
+because no reports were read.
 Result-file names in diagnostics are generated safe extraction names, not
 original ZIP-entry paths; the artifact ID identifies the archive to inspect.
 
