@@ -983,7 +983,7 @@ internal sealed class AzureAppServiceWebsiteContext(
 
     private ProvisioningParameter AllocateParameter(IManifestExpressionProvider parameter, SecretType secretType = SecretType.None)
     {
-        return parameter.AsProvisioningParameter(Infra, isSecure: secretType == SecretType.Normal);
+        return parameter.AsProvisioningParameter(Infra, isSecure: secretType != SecretType.None);
     }
 
     private RoleAssignment AddDashboardPermissionAndSettings(object webSite, ProvisioningParameter acrClientIdParameter, bool isSlot, BicepValue<string>? deploymentSlot = null)

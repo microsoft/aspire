@@ -16,6 +16,7 @@ param plain_value string
 @secure()
 param secret_value string
 
+@secure()
 param vault_secrets_password string
 
 param api_identity_outputs_id string
