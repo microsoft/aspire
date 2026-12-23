@@ -56,6 +56,50 @@ public sealed class ParameterInteractionStateTests
     }
 
     [Fact]
+    public void TrySetCurrent_InputNamedAfterAnotherParameter_MatchedToItsOwnParameter()
+    {
+        var state = new ParameterInteractionState();
+        using var panel = state.RegisterPanel();
+        panel.SetParameterNames(["Value"]);
+        var inputsDialog = new InteractionInputsDialog();
+        inputsDialog.InputItems.Add(new InteractionInput { Name = "Value", InputType = InputType.Text, RelatedResourceName = "region" });
+        var interaction = CreateInputsInteraction(1, inputsDialog);
+
+        // The input is named after the resolved parameter the form shows, but it's for region, which the form doesn't
+        // show. The prompt must stay in the dialog.
+        Assert.False(state.TrySetCurrent(interaction));
+
+        panel.SetParameterNames(["Value", "region"]);
+        Assert.True(state.TrySetCurrent(interaction));
+        Assert.Equal(["region"], ParameterInteractionState.GetParameterInputs(interaction)!.Keys);
+    }
+
+    [Fact]
+    public void TrySetCurrent_InputWithoutParameter_NotShownInline()
+    {
+        var state = new ParameterInteractionState();
+        using var panel = state.RegisterPanel();
+        panel.SetParameterNames(["first"]);
+        var inputsDialog = new InteractionInputsDialog();
+        inputsDialog.InputItems.Add(new InteractionInput { Name = "first", InputType = InputType.Text });
+
+        Assert.False(state.TrySetCurrent(CreateInputsInteraction(1, inputsDialog)));
+    }
+
+    [Fact]
+    public void TrySetCurrent_ParameterNamedLikeSaveInput_ShownInline()
+    {
+        var state = new ParameterInteractionState();
+        using var panel = state.RegisterPanel();
+        panel.SetParameterNames([ParameterInteractionState.SaveToUserSecretsInputName]);
+        var inputsDialog = new InteractionInputsDialog();
+        inputsDialog.InputItems.Add(new InteractionInput { Name = "SaveToUserSecrets2", InputType = InputType.Text, RelatedResourceName = ParameterInteractionState.SaveToUserSecretsInputName });
+        inputsDialog.InputItems.Add(new InteractionInput { Name = ParameterInteractionState.SaveToUserSecretsInputName, InputType = InputType.Boolean });
+
+        Assert.True(state.TrySetCurrent(CreateInputsInteraction(1, inputsDialog)));
+    }
+
+    [Fact]
     public void PanelDisposed_CurrentReleased()
     {
         var state = new ParameterInteractionState();
@@ -196,6 +240,7 @@ public sealed class ParameterInteractionStateTests
         using var panel = state.RegisterPanel();
         panel.SetParameterNames(["first", "second"]);
 
+        Assert.True(state.TryRequestPrompt(1));
         await state.BeginInteractionAsync(panel).DefaultTimeout();
         await state.BeginInteractionAsync(panel).DefaultTimeout();
 
@@ -215,6 +260,7 @@ public sealed class ParameterInteractionStateTests
         using var panel = state.RegisterPanel();
         panel.SetParameterNames(["first"]);
 
+        Assert.True(state.TryRequestPrompt(1));
         await state.BeginInteractionAsync(panel).DefaultTimeout();
 
         Assert.Equal(0, acceptCount);
@@ -231,7 +277,7 @@ public sealed class ParameterInteractionStateTests
             return Task.CompletedTask;
         });
 
-        // The user dismissed the notification before opening the form.
+        Assert.True(state.TryRequestPrompt(1));
         state.Clear(1);
 
         using var panel = state.RegisterPanel();
@@ -242,7 +288,7 @@ public sealed class ParameterInteractionStateTests
     }
 
     [Fact]
-    public async Task BeginInteractionAsync_NextNotificationAfterCompletion_AcceptsNextNotification()
+    public async Task BeginInteractionAsync_ReplacedNotification_RequiresNewExplicitRequest()
     {
         var state = new ParameterInteractionState();
         var acceptedNotifications = new List<int>();
@@ -254,25 +300,39 @@ public sealed class ParameterInteractionStateTests
             acceptedNotifications.Add(1);
             return Task.CompletedTask;
         });
-        await state.BeginInteractionAsync(panel).DefaultTimeout();
-        state.Clear(1);
+        Assert.True(state.TryRequestPrompt(1));
 
-        // The AppHost sends a new notification when a parameter is still missing after the previous prompt.
         state.SetNotification(2, ["first"], () =>
         {
             acceptedNotifications.Add(2);
             return Task.CompletedTask;
         });
+        Assert.False(state.TryRequestPrompt(1));
+        await state.BeginInteractionAsync(panel).DefaultTimeout();
+        Assert.Empty(acceptedNotifications);
+
+        Assert.True(state.TryRequestPrompt(2));
         await state.BeginInteractionAsync(panel).DefaultTimeout();
 
-        Assert.Equal([1, 2], acceptedNotifications);
+        Assert.Equal([2], acceptedNotifications);
     }
 
     private static InteractionsInputsDialogViewModel CreateInputsInteraction(int interactionId, params string[] inputNames)
     {
         var inputsDialog = new InteractionInputsDialog();
-        inputsDialog.InputItems.AddRange(inputNames.Select(name => new InteractionInput { Name = name, InputType = InputType.Text }));
+        // Every input is for the parameter it's named after, except the save-values checkbox.
+        inputsDialog.InputItems.AddRange(inputNames.Select(name => new InteractionInput
+        {
+            Name = name,
+            InputType = InputType.Text,
+            RelatedResourceName = name == ParameterInteractionState.SaveToUserSecretsInputName ? string.Empty : name
+        }));
 
+        return CreateInputsInteraction(interactionId, inputsDialog);
+    }
+
+    private static InteractionsInputsDialogViewModel CreateInputsInteraction(int interactionId, InteractionInputsDialog inputsDialog)
+    {
         return new InteractionsInputsDialogViewModel
         {
             Interaction = new WatchInteractionsResponseUpdate { InteractionId = interactionId, InputsDialog = inputsDialog },

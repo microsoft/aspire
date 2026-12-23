@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIRECERTIFICATES001
-#pragma warning disable ASPIREPERSISTENCE001 // Resource lifetime APIs are experimental.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -365,7 +364,7 @@ public class DistributedApplicationTests
     public async Task BeforeResourceStartedEvent_NotFiredForExplicitStartOnInitialCreation(bool cancelStartupAfterStart)
     {
         const string testName = "before-start-event-explicit-start";
-        using var testProgram = CreateTestProgram(testName, randomizePorts: false);
+        using var testProgram = CreateTestProgram(testName, randomizePorts: true);
 
         var explicitStartEventCount = 0;
         var normalEventCount = 0;
@@ -1543,7 +1542,8 @@ public class DistributedApplicationTests
     }
 
     [Theory]
-    [InlineData("localhost", "127.0.0.1")]
+    [InlineData("localhost", "localhost")]
+    [InlineData("apphost.dev.localhost", "localhost")]
     [InlineData("127.0.0.1", "127.0.0.1")]
     [InlineData("[::1]", "[::1]")]
     public async Task StartAsync_ResourceServiceEndpointUrl_RandomizePortsIgnoresConfiguredPort(string host, string expectedHost)

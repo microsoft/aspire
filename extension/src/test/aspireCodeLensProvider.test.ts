@@ -187,6 +187,36 @@ suite('AspireCodeLensProvider builder lens', () => {
         harness.dispose();
     });
 
+    test('shows an unresolved parameters warning lens until the resource starts', async () => {
+        const docPath = p('repo', 'AppHost', 'AppHost.cs');
+        const hostPath = p('repo', 'AppHost', 'AppHost.csproj');
+        const resource = makeResource('cache', { state: ResourceState.UnresolvedParameters });
+        const harness = createHarness({
+            appHosts: [{ ...makeAppHost(hostPath), resources: [resource] }],
+        });
+
+        try {
+            const doc = createMockDocument(APP_HOST_DOC, docPath);
+            const lenses = await harness.provider.provideCodeLenses(doc, cancellationToken) as vscode.CodeLens[];
+            const stateLenses = lenses.filter(lens => lens.command?.command === 'aspire-vscode.codeLensRevealResource');
+
+            assert.strictEqual(stateLenses.length, 1);
+            assert.deepStrictEqual(stateLenses[0].command, {
+                title: '$(warning)\u200A Unresolved parameters',
+                command: 'aspire-vscode.codeLensRevealResource',
+                tooltip: 'cache: Unresolved parameters',
+                arguments: ['cache', hostPath],
+            });
+
+            resource.state = ResourceState.Running;
+            const runningLenses = await harness.provider.provideCodeLenses(doc, cancellationToken) as vscode.CodeLens[];
+            const runningStateLenses = runningLenses.filter(lens => lens.command?.command === 'aspire-vscode.codeLensRevealResource');
+            assert.deepStrictEqual(runningStateLenses.map(lens => lens.command?.title), ['$(pass)\u200A Running']);
+        } finally {
+            harness.dispose();
+        }
+    });
+
     test('shows Go builder and resource lenses and running gutter state', async () => {
         const appHostPath = p('repo', 'AppHost', 'apphost.go');
         const harness = createHarness({
@@ -728,41 +758,48 @@ suite('AspireCodeLensProvider resource lens anchoring', () => {
         }
     });
 
-    test('emits an Azure Functions install lens when one required debugger extension is missing', async () => {
-        const getExtensionStub = sinon.stub(vscode.extensions, 'getExtension').callsFake(extensionId =>
-            extensionId === 'ms-dotnettools.csharp'
-                ? { id: extensionId } as vscode.Extension<unknown>
-                : undefined);
-        const docPath = p('repo', 'AppHost', 'AppHost.cs');
-        const hostPath = p('repo', 'AppHost', 'AppHost.csproj');
-        const harness = createHarness({
-            workspaceAppHostPath: hostPath,
-            workspaceResources: [
-                makeResource('functions', {
-                    properties: { [launchConfigurationTypePropertyName]: 'azure-functions' },
-                }),
-            ],
-        });
-
-        try {
-            const doc = createMockDocument(
-                'var builder = DistributedApplication.CreateBuilder(args);\nbuilder.AddAzureFunctionsProject("functions", "../functions");',
-                docPath);
-            const lenses = await harness.provider.provideCodeLenses(doc, cancellationToken) as vscode.CodeLens[];
-            const installLenses = lenses.filter(lens => lens.command?.command === 'aspire-vscode.installDebuggerExtension');
-
-            assert.strictEqual(installLenses.length, 1);
-            assert.strictEqual(installLenses[0].command?.title, '⚠️ Set up Azure Functions debugger');
-            assert.deepStrictEqual(installLenses[0].command?.arguments?.[0], {
-                debuggerName: 'Azure Functions',
-                debuggerType: 'azure-functions',
-                extensionIds: ['ms-dotnettools.csharp', 'ms-azuretools.vscode-azurefunctions'],
+    for (const [method, launchType, language] of [
+        ['AddAzureFunctionsProject', 'azure-functions', 'csharp'],
+        ['AddDotnetAzureFunction', 'azure-functions-with-external-build.v1', 'csharp'],
+        ['addDotnetAzureFunction', 'azure-functions-with-external-build.v1', 'typescript'],
+    ]) {
+        test(`emits an Azure Functions install lens for ${method} when one debugger prerequisite is missing`, async () => {
+            const getExtensionStub = sinon.stub(vscode.extensions, 'getExtension').callsFake(extensionId =>
+                extensionId === 'ms-dotnettools.csharp'
+                    ? { id: extensionId } as vscode.Extension<unknown>
+                    : undefined);
+            const isTypeScript = language === 'typescript';
+            const docPath = p('repo', 'AppHost', isTypeScript ? 'apphost.ts' : 'AppHost.cs');
+            const hostPath = p('repo', 'AppHost', isTypeScript ? 'apphost.ts' : 'AppHost.csproj');
+            const harness = createHarness({
+                workspaceAppHostPath: hostPath,
+                workspaceResources: [
+                    makeResource('functions', {
+                        properties: { [launchConfigurationTypePropertyName]: launchType },
+                    }),
+                ],
             });
-        } finally {
-            harness.dispose();
-            getExtensionStub.restore();
-        }
-    });
+
+            try {
+                const doc = createMockDocument(
+                    `${isTypeScript ? 'const builder = await createBuilder();' : 'var builder = DistributedApplication.CreateBuilder(args);'}\nbuilder.${method}("functions", "../functions/Functions.csproj");`,
+                    docPath);
+                const lenses = await harness.provider.provideCodeLenses(doc, cancellationToken) as vscode.CodeLens[];
+                const installLenses = lenses.filter(lens => lens.command?.command === 'aspire-vscode.installDebuggerExtension');
+
+                assert.strictEqual(installLenses.length, 1);
+                assert.strictEqual(installLenses[0].command?.title, '⚠️ Set up Azure Functions debugger');
+                assert.deepStrictEqual(installLenses[0].command?.arguments?.[0], {
+                    debuggerName: 'Azure Functions',
+                    debuggerType: 'azure-functions',
+                    extensionIds: ['ms-dotnettools.csharp', 'ms-azuretools.vscode-azurefunctions'],
+                });
+            } finally {
+                harness.dispose();
+                getExtensionStub.restore();
+            }
+        });
+    }
 
     test('emits resource state and action lenses for a running Rust AppHost', async () => {
         const appHostPath = p('repo', 'AppHost', 'apphost.rs');

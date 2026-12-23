@@ -1,0 +1,57 @@
+﻿// Resource: consumer-identity
+@description('The location for the resource(s) to be deployed.')
+param location string = resourceGroup().location
+
+resource consumer_identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
+  name: take('consumer_identity-${uniqueString(resourceGroup().id)}', 128)
+  location: location
+}
+
+output id string = consumer_identity.id
+
+output clientId string = consumer_identity.properties.clientId
+
+output principalId string = consumer_identity.properties.principalId
+
+output principalName string = consumer_identity.name
+
+output name string = consumer_identity.name
+
+// Resource: consumer-roles-registry
+@description('The location for the resource(s) to be deployed.')
+param location string = resourceGroup().location
+
+param registryName string
+
+param principalId string
+
+resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' existing = {
+  name: registryName
+}
+
+resource registry_AcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, principalId, subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d'))
+  properties: {
+    principalId: principalId
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+    principalType: 'ServicePrincipal'
+  }
+  scope: registry
+}
+
+// Resource: registry
+@description('The location for the resource(s) to be deployed.')
+param location string = resourceGroup().location
+
+param registryName string
+
+resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' existing = {
+  name: registryName
+}
+
+output name string = registry.name
+
+output loginServer string = registry.properties.loginServer
+
+output id string = registry.id
+

@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Bundles;
 using Aspire.Cli.Configuration;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
@@ -20,14 +19,15 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
     internal const string ExecutableEnvironmentVariable = "ASPIRE_CLI_NATIVE_APPHOST_SERVER";
     internal const string OperationEnvironmentVariable = "ASPIRE_NATIVE_OPERATION";
     private readonly string _executable;
-    private readonly IProcessExecutionFactory _processes;
+    private readonly IChildProcessFactory _processes;
     private readonly ILogger _logger;
+    private readonly ITemporaryStorage _temporaryStorage;
     private DirectoryInfo? _directory;
     private string? _generatedSdkDirectory;
     private int _preparationCount;
     private readonly List<string> _socketPaths = [];
 
-    public NativeAppHostServerProject(string appPath, string executable, IProcessExecutionFactory processes, ILogger logger)
+    public NativeAppHostServerProject(string appPath, string executable, IChildProcessFactory processes, ITemporaryStorage temporaryStorage, ILogger logger)
     {
         if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable))
         {
@@ -36,6 +36,7 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
         AppDirectoryPath = appPath;
         _executable = executable;
         _processes = processes;
+        _temporaryStorage = temporaryStorage;
         _logger = logger;
     }
 
@@ -44,7 +45,7 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
     public string GetInstanceIdentifier() => AppDirectoryPath;
 
     internal static async Task<NativeAppHostServerProject> CreateAsync(string appPath, IBundleService bundleService,
-        IEnvironment environment, IProcessExecutionFactory processes, ILogger logger, CancellationToken cancellationToken)
+        IEnvironment environment, IChildProcessFactory processes, ITemporaryStorage temporaryStorage, ILogger logger, CancellationToken cancellationToken)
     {
         // Developer overrides still borrow bundle tooling for provider SDK preparation.
         var lease = await bundleService.EnsureExtractedAndAcquireLayoutAsync("cli", "apphost-server-v2", cancellationToken).ConfigureAwait(false);
@@ -62,7 +63,7 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
                 }
             }
 
-            return new(appPath, path, processes, logger) { LayoutLease = lease };
+            return new(appPath, path, processes, temporaryStorage, logger) { LayoutLease = lease };
         }
         catch
         {
@@ -118,7 +119,7 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
             {
                 throw new InvalidOperationException("AppHost Server v2 provider SDK generation requires the matching Aspire bundle tooling and ATS contract.");
             }
-            _directory ??= Directory.CreateTempSubdirectory("aspire-apphost-server-");
+            _directory ??= _temporaryStorage.CreateTempSubdirectory("server-");
             var generatedSdkDirectory = Path.Combine(_directory.FullName, $"sdk-{++_preparationCount}");
             var requestPath = Path.Combine(_directory.FullName, "codegen-request.json");
             await File.WriteAllTextAsync(requestPath, new JsonObject
@@ -139,7 +140,7 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
             start.ArgumentList.Add("apphost-codegen-v2");
             start.ArgumentList.Add(requestPath);
             LayoutLease!.AddEnvironment(start);
-            await using var execution = _processes.CreateExecution(start, new ProcessInvocationOptions
+            await using var execution = _processes.Create(start, new ChildProcessOptions
             {
                 StandardOutputCallback = output.AppendOutput,
                 StandardErrorCallback = output.AppendError
@@ -252,17 +253,15 @@ internal sealed class NativeAppHostServerProject : IAppHostServerProject, IDispo
         }
         startInfo.Environment["REMOTE_APP_HOST_SOCKET_PATH"] = socketPath;
         var output = new OutputCollector();
-        var execution = _processes.CreateExecution(startInfo, new ProcessInvocationOptions
+        var execution = _processes.Create(startInfo, new ChildProcessOptions
         {
             StandardOutputCallback = line => { output.AppendOutput(line); _logger.LogDebug("Native AppHost stdout: {Line}", line); },
             StandardErrorCallback = line => { output.AppendError(line); _logger.LogDebug("Native AppHost stderr: {Line}", line); },
             Lifetime = ChildProcessLifetime.AppHost,
             IsolateConsole = runControl?.IsolateConsole ?? false,
             KillOnParentExit = runControl?.KillOnParentExit ?? false,
-            GracefulShutdownSignaler = runControl?.GracefulShutdownSignaler,
-            ShutdownService = runControl?.ShutdownService,
             KillEntireProcessTreeOnCancel = true
-        });
+        }.WithGracefulShutdown(runControl?.GracefulShutdownSignaler, runControl?.ShutdownService));
         try
         {
             await execution.StartAsync(CancellationToken.None).ConfigureAwait(false);

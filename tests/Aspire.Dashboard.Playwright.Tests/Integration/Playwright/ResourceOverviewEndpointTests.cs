@@ -17,7 +17,6 @@ public sealed class ResourceOverviewEndpointTests : PlaywrightTestsBase<Resource
     private const string Mask = "\u25cf\u25cf\u25cf\u25cf\u25cf\u25cf\u25cf\u25cf";
     private const string MaskedPublicUrl = "https://localhost:7443/catalog?api-version=" + Mask + "&token=" + Mask;
     private const string InternalUrl = "http://catalog:8080/catalog?token=example";
-    private const string MaskedInternalUrl = "http://catalog:8080/catalog?token=" + Mask;
     private const string TcpUrl = "tcp://localhost:6379/?token=example";
     private const string MaskedTcpUrl = "tcp://localhost:6379/?token=" + Mask;
     private static readonly string s_longAddress = "https://localhost:7443/" + new string('a', 160) + "/openapi";
@@ -35,7 +34,7 @@ public sealed class ResourceOverviewEndpointTests : PlaywrightTestsBase<Resource
     [InlineData(390, 844)]
     [InlineData(768, 1024)]
     [InlineData(1440, 900)]
-    public async Task Endpoints_ShowMaskedAddressesAndFullTooltipsOnHoverAndKeyboardFocus(int width, int height)
+    public async Task Endpoints_ShowDisplayNameLinksAndUrlTooltipsOnHoverAndKeyboardFocus(int width, int height)
     {
         await RunTestAsync(async page =>
         {
@@ -43,18 +42,17 @@ public sealed class ResourceOverviewEndpointTests : PlaywrightTestsBase<Resource
             await page.GotoAsync("/resources/catalog", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30_000 });
 
             var card = page.Locator("[aria-labelledby='overview-endpoints-title']");
-            var rows = card.Locator(".overview-endpoint");
+            var rows = card.Locator(".overview-compact-grid tbody tr");
+            // The two "Catalog API" URLs share an endpoint name and display name, so they're listed once.
             await Assertions.Expect(rows).ToHaveCountAsync(5, new() { Timeout = 30_000 });
 
             var catalog = rows.Filter(new() { Has = page.GetByText("Catalog API", new() { Exact = true }) });
-            await Assertions.Expect(catalog.Locator(".overview-list-label")).ToHaveTextAsync("https");
-            var link = catalog.GetByRole(AriaRole.Link, new() { Name = MaskedPublicUrl, Exact = true });
-            await Assertions.Expect(link).ToBeVisibleAsync();
+            await Assertions.Expect(catalog.Locator(".nameColumn .grid-value")).ToHaveTextAsync("https");
+            await Assertions.Expect(catalog.Locator(".valueColumn .grid-value")).ToHaveAttributeAsync("data-tooltip", MaskedPublicUrl);
+            var link = catalog.GetByRole(AriaRole.Link, new() { Name = "Catalog API", Exact = true });
             await Assertions.Expect(link).ToHaveAttributeAsync("href", PublicUrl);
             await Assertions.Expect(link).ToHaveAttributeAsync("target", "_blank");
             await Assertions.Expect(link).ToHaveAttributeAsync("rel", "noreferrer noopener");
-            await Assertions.Expect(link).ToHaveAttributeAsync("data-tooltip", MaskedPublicUrl);
-            await Assertions.Expect(catalog.Locator(".overview-endpoint-address")).ToHaveTextAsync([MaskedPublicUrl, MaskedInternalUrl]);
 
             var tooltip = page.Locator(".dashboard-tooltip");
             await link.ScrollIntoViewIfNeededAsync();
@@ -63,69 +61,72 @@ public sealed class ResourceOverviewEndpointTests : PlaywrightTestsBase<Resource
             await Assertions.Expect(tooltip).ToHaveTextAsync(MaskedPublicUrl);
             await page.Keyboard.PressAsync("Escape");
             await Assertions.Expect(tooltip).ToHaveCountAsync(0);
-            var secondary = catalog.Locator("span.overview-endpoint-address");
             await AssertKeyboardTooltipAfterScrollingAsync(link, MaskedPublicUrl, scrollToEnd: true);
-            await AssertKeyboardTooltipAfterScrollingAsync(secondary, MaskedInternalUrl, scrollToEnd: true);
 
             var tcp = rows.Filter(new() { Has = page.GetByText("Cache connection", new() { Exact = true }) });
-            await Assertions.Expect(tcp.Locator(".overview-endpoint-address")).ToHaveTextAsync(MaskedTcpUrl);
+            await Assertions.Expect(tcp.Locator(".nameColumn .grid-value")).ToHaveTextAsync("tcp");
+            await Assertions.Expect(tcp.Locator(".valueColumn .grid-value")).ToHaveAttributeAsync("data-tooltip", MaskedTcpUrl);
             await Assertions.Expect(tcp.GetByRole(AriaRole.Link)).ToHaveCountAsync(0);
-            await Assertions.Expect(tcp.Locator(".overview-badge")).ToHaveTextAsync("Internal");
-            await AssertKeyboardTooltipAfterScrollingAsync(tcp.Locator(".overview-endpoint-address"), MaskedTcpUrl, scrollToEnd: false);
+            await AssertKeyboardTooltipAfterScrollingAsync(tcp.GetByText("Cache connection", new() { Exact = true }), MaskedTcpUrl, scrollToEnd: false);
+            var badge = tcp.Locator(".overview-badge");
+            await Assertions.Expect(badge).ToHaveTextAsync("Internal");
+            await AssertKeyboardTooltipAfterScrollingAsync(badge, Aspire.Dashboard.Resources.Resources.ResourceOverviewInternalEndpointTooltip, scrollToEnd: false);
+            await page.Mouse.MoveAsync(0, 0);
+            // The row's hidden visualizer button must not cover the badge.
+            await badge.HoverAsync();
+            await Assertions.Expect(tooltip).ToHaveTextAsync(Aspire.Dashboard.Resources.Resources.ResourceOverviewInternalEndpointTooltip);
             await page.Mouse.MoveAsync(0, 0);
 
-            var docs = rows.Filter(new() { Has = page.GetByText("Documentation", new() { Exact = true }) });
-            await Assertions.Expect(docs.Locator(".overview-list-label")).ToHaveTextAsync("Documentation");
-            await Assertions.Expect(docs.GetByRole(AriaRole.Link)).ToHaveTextAsync("https://localhost:7443/docs");
+            var docs = rows.Filter(new() { Has = page.GetByRole(AriaRole.Link, new() { Name = "Documentation", Exact = true }) });
+            await Assertions.Expect(docs.Locator(".nameColumn .grid-value")).ToHaveTextAsync("Documentation");
+            await Assertions.Expect(docs.GetByRole(AriaRole.Link)).ToHaveAttributeAsync("href", "https://localhost:7443/docs");
 
             var plain = rows.Filter(new() { Has = page.GetByText("http", new() { Exact = true }) });
             await Assertions.Expect(plain.GetByRole(AriaRole.Link)).ToHaveTextAsync("http://localhost:5080");
 
-            var longAddress = card.GetByRole(AriaRole.Link, new() { Name = s_maskedLongUrl, Exact = true });
-            await Assertions.Expect(longAddress).ToHaveAttributeAsync("href", s_longUrl);
-            await longAddress.Locator("..").ScrollIntoViewIfNeededAsync();
-            await Assertions.Expect(longAddress).ToBeVisibleAsync();
-            await Assertions.Expect(longAddress.Locator("..").Locator(".overview-endpoint-name")).ToHaveTextAsync(s_longFriendlyName);
+            var longLink = card.GetByRole(AriaRole.Link, new() { Name = s_longFriendlyName, Exact = true });
+            await Assertions.Expect(longLink).ToHaveAttributeAsync("href", s_longUrl);
+            await longLink.ScrollIntoViewIfNeededAsync();
+            await Assertions.Expect(longLink).ToBeVisibleAsync();
 
-            // Ellipsis clips only the displayed address. The complete masked value remains available through
-            // the shared tooltip on hover and keyboard focus, while the link retains the original destination.
+            // Ellipsis clips only the displayed name. It must not widen the card or the page.
             Assert.True(await card.EvaluateAsync<bool>("card => card.scrollWidth <= card.clientWidth"));
-            Assert.True(await card.Locator(".overview-list").EvaluateAsync<bool>("list => list.scrollWidth <= list.clientWidth"));
-            foreach (var address in await card.Locator(".overview-endpoint-address").AllAsync())
-            {
-                Assert.True(await address.EvaluateAsync<bool>(
-                    "el => { const range = document.createRange(); range.selectNodeContents(el); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size === 1; }"));
-            }
-            Assert.True(await longAddress.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth"));
+            Assert.True(await card.Locator(".overview-compact-grid").EvaluateAsync<bool>("grid => grid.scrollWidth <= grid.clientWidth"));
+            Assert.True(await longLink.Locator("..").EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth"));
             Assert.True(await page.Locator(".resource-overview").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
             Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
 
-            await longAddress.HoverAsync();
+            await longLink.HoverAsync();
             await Assertions.Expect(tooltip).ToBeVisibleAsync();
             await Assertions.Expect(tooltip).ToHaveTextAsync(s_maskedLongUrl);
             // Escape while the tooltip shows dismisses it. Once nothing is shown, Escape would close the content.
             await page.Keyboard.PressAsync("Escape");
             await page.Mouse.MoveAsync(0, 0);
-            await longAddress.FocusAsync();
-            await Assertions.Expect(longAddress).ToBeFocusedAsync();
+            await longLink.FocusAsync();
+            await Assertions.Expect(longLink).ToBeFocusedAsync();
             await Assertions.Expect(tooltip).ToBeVisibleAsync();
             await Assertions.Expect(tooltip).ToHaveTextAsync(s_maskedLongUrl);
-            await Assertions.Expect(longAddress).ToHaveAttributeAsync("href", s_longUrl);
 
-            async Task AssertKeyboardTooltipAfterScrollingAsync(ILocator address, string expectedText, bool scrollToEnd)
+            // The visualizer has the full URL, behind a warning because the card masks part of it.
+            await catalog.Locator(".valueColumn").HoverAsync();
+            await catalog.Locator(".valueColumn .grid-value-visualizer-button").ClickAsync();
+            await page.Locator(".text-visualizer-unmask-content").ClickAsync();
+            await Assertions.Expect(page.Locator(".text-visualizer-container")).ToContainTextAsync(PublicUrl);
+
+            async Task AssertKeyboardTooltipAfterScrollingAsync(ILocator target, string expectedText, bool scrollToEnd)
             {
-                var list = card.Locator(".overview-list");
+                var list = card.Locator(".overview-compact-grid");
                 // Force the target out of view independently of the responsive card height so
                 // keyboard focus always exercises the scroll-triggered tooltip repositioning.
                 await list.EvaluateAsync("list => list.style.maxHeight = '60px'");
-                await address.EvaluateAsync("address => address.focus({ preventScroll: true })");
+                await target.EvaluateAsync("target => target.focus({ preventScroll: true })");
                 await page.Keyboard.PressAsync("Shift+Tab");
                 await list.EvaluateAsync("(list, end) => list.scrollTop = end ? list.scrollHeight : 0", scrollToEnd);
                 await AfterScrollEventsAsync();
                 var before = await list.EvaluateAsync<double>("list => list.scrollTop");
 
                 await page.Keyboard.PressAsync("Tab");
-                await Assertions.Expect(address).ToBeFocusedAsync();
+                await Assertions.Expect(target).ToBeFocusedAsync();
                 // Scroll events are dispatched after focus. Wait through rendering frames so a tooltip
                 // that appears briefly during focus but is cleared by scrolling cannot pass this assertion.
                 await AfterScrollEventsAsync();

@@ -170,6 +170,12 @@ internal sealed class DcpResourceLifecycle(
                     await CreateReplicaAsync(replica).ConfigureAwait(false);
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Cancellation means the caller is shutting down or abandoning the start, not that the resource
+                // failed. CreateReplicaAsync already lets it through for the same reason.
+                throw;
+            }
             catch (Exception ex)
             {
                 activity.SetError(ex);

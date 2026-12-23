@@ -23,6 +23,9 @@ public partial class KubernetesServiceTests
     [InlineData("LogicalContainerExec")]
     [InlineData("ServiceEndpoint")]
     [InlineData("PhysicalContainerVolume")]
+    [InlineData("LogicalContainerTunnelProxy")]
+    [InlineData("ProjectProcess")]
+    [InlineData("ProjectContainer")]
     [InlineData("V1Cluster")]
     [InlineData("V1Namespaced")]
     public Task ResourceOperationsUseTypeMetadata(string kind)
@@ -39,6 +42,9 @@ public partial class KubernetesServiceTests
             "LogicalContainerExec" => AssertResourceRoutesAsync(V2.LogicalContainerExec.Create("resource", "app", "container"), namespaced + "/logicalcontainerexecs", logs: true),
             "ServiceEndpoint" => AssertResourceRoutesAsync(V2.ServiceEndpoint.Create("resource", "app", "service"), namespaced + "/serviceendpoints", logs: false),
             "PhysicalContainerVolume" => AssertResourceRoutesAsync(V2.PhysicalContainerVolume.Create("resource", "app", "data"), namespaced + "/physicalcontainervolumes", logs: false),
+            "LogicalContainerTunnelProxy" => AssertResourceRoutesAsync(V2.LogicalContainerTunnelProxy.Create("resource", "app", "network"), namespaced + "/logicalcontainertunnelproxies", logs: true, logSource: V2.Logs.System),
+            "ProjectProcess" => AssertResourceRoutesAsync(V2.ProjectProcess.Create("resource", "app", "/src"), namespaced + "/projectprocesses", logs: true),
+            "ProjectContainer" => AssertResourceRoutesAsync(V2.ProjectContainer.Create("resource", "app", "/src"), namespaced + "/projectcontainers", logs: true, logSource: V2.Logs.StartupStdout),
             "V1Cluster" => AssertResourceRoutesAsync(Container.Create("resource", "image"), "/apis/usvc-dev.developer.microsoft.com/v1/containers", logs: true),
             "V1Namespaced" => AssertResourceRoutesAsync(CreateNamespacedV1Container(), "/apis/usvc-dev.developer.microsoft.com/v1/namespaces/app/containers", logs: true),
             _ => throw new InvalidOperationException(kind)
@@ -53,7 +59,7 @@ public partial class KubernetesServiceTests
         return container;
     }
 
-    private async Task AssertResourceRoutesAsync<T>(T resource, string collectionPath, bool logs)
+    private async Task AssertResourceRoutesAsync<T>(T resource, string collectionPath, bool logs, string logSource = "stdout")
         where T : CustomResource, IKubernetesStaticMetadata
     {
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
@@ -117,7 +123,7 @@ public partial class KubernetesServiceTests
 
         if (logs)
         {
-            await using var stream = await service.GetLogStreamAsync(resource, "stdout", cts.Token, follow: false, timestamps: true, lineNumbers: true, limit: 3, skip: 1);
+            await using var stream = await service.GetLogStreamAsync(resource, logSource, cts.Token, follow: false, timestamps: true, lineNumbers: true, limit: 3, skip: 1);
             using var reader = new StreamReader(stream);
             Assert.Equal("resource output\n", await reader.ReadToEndAsync(cts.Token));
         }
@@ -127,7 +133,7 @@ public partial class KubernetesServiceTests
         [
             $"POST {collectionPath}", $"GET {collectionPath}/resource", $"PATCH {collectionPath}/resource",
             $"GET {collectionPath}", $"GET {collectionPath}?watch=true",
-            .. logs ? new[] { $"GET {collectionPath}/resource/log?follow=false&timestamps=true&source=stdout&line_numbers=true&limit=3&skip=1" } : [],
+            .. logs ? new[] { $"GET {collectionPath}/resource/log?follow=false&timestamps=true&source={logSource}&line_numbers=true&limit=3&skip=1" } : [],
             $"DELETE {collectionPath}/resource"
         ];
         Assert.Equal(expected, requests.ToArray());
@@ -235,6 +241,72 @@ public partial class KubernetesServiceTests
     }
 
     [Fact]
+    public async Task NamespacedV2KindsRequireNamespaceForObjectOperations()
+    {
+        var (service, _, fileSystem) = CreateService();
+        using var disposableFileSystem = fileSystem;
+        using var disposableService = service;
+        var resource = V2.LogicalProcess.Create("resource", "app");
+        resource.Metadata.NamespaceProperty = null;
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync(resource));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetAsync<V2.LogicalProcess>("resource"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.DeleteAsync<V2.LogicalProcess>("resource", ""));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PatchAsync(resource, new V1Patch("[]", V1Patch.PatchType.JsonPatch)));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.GetLogStreamAsync(resource, "stdout"));
+
+        var testService = new TestKubernetesService();
+        await Assert.ThrowsAsync<ArgumentException>(() => testService.CreateAsync(resource));
+        await Assert.ThrowsAsync<ArgumentException>(() => testService.GetAsync<V2.LogicalProcess>("resource"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task NamespacedV2KindsListAndWatchAcrossNamespacesWithoutNamespace(string? namespaceParameter)
+    {
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+        var (service, kubeconfigPath, fileSystem) = CreateService();
+        using var disposableFileSystem = fileSystem;
+        using var disposableService = service;
+        var json = KubernetesJson.Serialize(V2.LogicalProcess.Create("resource", "app"));
+        var requests = new ConcurrentQueue<string>();
+        await using var server = await StartServerAsync(cts.Token, requestHandler: async context =>
+        {
+            requests.Enqueue($"{context.Request.Method} {context.Request.Path}{context.Request.QueryString}");
+            context.Response.ContentType = "application/json";
+            if (context.Request.Query["watch"] == "true")
+            {
+                await context.Response.WriteAsync($$"""{"type":"ADDED","object":{{json}}}""" + "\n", context.RequestAborted);
+                await context.Response.Body.FlushAsync(context.RequestAborted);
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+                }
+                catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+                {
+                    // Closing the enumerator closes its HTTP/2 stream.
+                }
+            }
+            else
+            {
+                await context.Response.WriteAsync($$"""{"items":[{{json}}]}""", context.RequestAborted);
+            }
+        });
+        WriteKubeconfig(kubeconfigPath, server.Port);
+
+        Assert.Equal("app", Assert.Single(await service.ListAsync<V2.LogicalProcess>(namespaceParameter, cts.Token)).Namespace());
+        await using (var watch = service.WatchAsync<V2.LogicalProcess>(namespaceParameter, cts.Token).GetAsyncEnumerator())
+        {
+            Assert.True(await watch.MoveNextAsync());
+            Assert.Equal("app", watch.Current.Item2.Namespace());
+        }
+
+        const string collectionPath = "/apis/usvc-dev.developer.microsoft.com/v2/logicalprocesses";
+        Assert.Equal([$"GET {collectionPath}", $"GET {collectionPath}?watch=true"], requests.ToArray());
+    }
+
+    [Fact]
     public async Task TestServiceSeparatesKindsVersionsAndNamespaces()
     {
         var service = new TestKubernetesService();
@@ -257,11 +329,15 @@ public partial class KubernetesServiceTests
         Assert.Empty(await service.ListAsync<V2.LogicalContainer>("first"));
 
         var recreated = await service.CreateAsync(first);
+        var createdVersion = recreated.Metadata.ResourceVersion;
         var patched = await service.PatchAsync(recreated, new V1Patch(
             System.Text.Json.Nodes.JsonNode.Parse("""[{"op":"add","path":"/spec/stop","value":true}]""")!.AsArray(), V1Patch.PatchType.JsonPatch));
         Assert.True(patched.Spec.Stop);
-        Assert.NotEqual(recreated.Metadata.ResourceVersion, patched.Metadata.ResourceVersion);
+        Assert.NotEqual(createdVersion, patched.Metadata.ResourceVersion);
         Assert.True((await service.GetAsync<V2.LogicalContainer>("same", "first")).Spec.Stop);
+        var createdRecord = service.CreatedResources.OfType<V2.LogicalContainer>().Last(r => r.Namespace() == "first");
+        Assert.True(createdRecord.Spec.Stop);
+        Assert.Equal(patched.Metadata.ResourceVersion, createdRecord.Metadata.ResourceVersion);
 
         using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
         await using var watch = service.WatchAsync<V2.LogicalContainer>("second", cts.Token).GetAsyncEnumerator();

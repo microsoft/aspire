@@ -1,5 +1,6 @@
 ﻿{
   "spec": {
+    "processName": "demo/server:1",
     "mode": "persistent",
     "lifecycleKey": "process-key",
     "process": {
@@ -10,7 +11,7 @@
       ],
       "workingDirectory": "/src",
       "ambientEnvironment": {
-        "behavior": "DoNotInherit"
+        "behavior": "Inherit"
       },
       "env": [
         {
@@ -22,7 +23,7 @@
     "ports": [
       {
         "address": "localhost",
-        "port": 0,
+        "port": 8081,
         "name": "http",
         "serviceRef": "app/service"
       },
@@ -43,6 +44,20 @@
     "stop": true
   },
   "status": {
+    "effectiveArgs": [
+      "--port",
+      "8081"
+    ],
+    "effectiveEnv": [
+      {
+        "name": "INHERITED",
+        "value": "ambient"
+      },
+      {
+        "name": "EMPTY",
+        "value": ""
+      }
+    ],
     "ports": [
       {
         "name": "http",
@@ -72,7 +87,7 @@
         "lastTransitionTime": "2026-11-09T12:00:02Z",
         "message": "Exited",
         "observedGeneration": 1,
-        "reason": "ProcessExited",
+        "reason": "Completed",
         "status": "False",
         "type": "Ready"
       }

@@ -140,6 +140,7 @@ export const goResourceAttachProvider: ResourceAttachProvider =
 
 export function createGoRunProcessIdentity(): LaunchedChildProcessIdentity {
     return {
+        canVerifyLineageInCyclicListing: true,
         isLauncher: process => isGoToolProcess(process),
         isCandidate: process => isGoBuildApplication(process),
     };

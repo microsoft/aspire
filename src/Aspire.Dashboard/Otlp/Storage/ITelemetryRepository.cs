@@ -34,11 +34,23 @@ public interface ITelemetryRepository : IDisposable
 
     Subscription OnNewResources(Func<Task> callback);
     Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
+
+    /// <summary>
+    /// Subscribes to changes in the counts returned by <see cref="GetResourceUnviewedErrorLogsCount"/>. New logs that
+    /// don't change the counts, such as informational logs, don't raise a notification.
+    /// </summary>
+    Subscription OnUnviewedErrorLogsChanged(Func<Task> callback);
     Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
     Subscription OnNewTraces(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
 
     Task<PagedResult<OtlpLogEntry>> GetLogsAsync(GetLogsContext context, CancellationToken cancellationToken);
     Task<PagedResult<LogSummary>> GetLogSummariesAsync(GetLogsContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets how many logs match <paramref name="context"/> at each log level. Paging values in the context are ignored.
+    /// </summary>
+    Task<Dictionary<LogLevel, int>> GetLogLevelCountsAsync(GetLogsContext context, CancellationToken cancellationToken);
+    Task<OverviewLogs> GetOverviewLogsAsync(List<ResourceKey> resourceKeys, int recentCount, bool errorsOnly, CancellationToken cancellationToken);
     OtlpLogEntry? GetLog(long logId);
     Task<List<OtlpLogEntry>> GetLogsForSpanAsync(string traceId, string spanId, CancellationToken cancellationToken);
     Task<List<OtlpLogEntry>> GetLogsForTraceAsync(string traceId, CancellationToken cancellationToken);

@@ -20,8 +20,11 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The translator note check compares a PR merge commit with its first parent.
+          fetch-depth: 2
       - name: Setup Node.js environment
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.x'
       - name: Install Corepack
@@ -94,5 +97,44 @@ jobs:
             Write-Host "corepack yarn install failed with exit code $exitCode. Retrying in ${delay}s (attempt $($attempt + 1) of 3)."
             Start-Sleep -Seconds $delay
           }
+      - name: Check VS Code translator notes
+        # A PR checkout is the synthetic merge commit. Its first parent is the target branch, so
+        # this diff contains only the English strings the PR adds or changes, including after the
+        # target branch moves on. Other events have no PR change set to check. The check parses
+        # TypeScript sources, so it runs after dependencies are installed.
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # rev-list prints "<merge> <target-branch parent> <PR head>".
+          read -r -a parents <<< "$(git rev-list --parents -n 1 HEAD)"
+          if [ "${#parents[@]}" -ne 3 ] || [ "${parents[2]}" != "$PR_HEAD_SHA" ]; then
+            echo "::error::Expected the checked-out PR merge commit with $PR_HEAD_SHA as its second parent."
+            exit 1
+          fi
+          node scripts/check-translator-notes.cjs --base HEAD^1 --head HEAD
+      - name: Verify localization catalogs are current
+        # OneLoc submits the committed loc/xlf catalogs without running the
+        # exporter, and `yarn test` regenerates them before the catalog tests
+        # run. Regenerate here and fail if the committed files were stale.
+        run: |
+          corepack yarn run localize
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $stale = git status --porcelain --untracked-files=all -- loc 'package.nls*.json'
+          if ($stale) {
+            $stale | Write-Host
+            Write-Error 'Localization catalogs are out of date. Run "yarn run localize" in extension/ and commit the changes.'
+            exit 1
+          }
+      - name: Download VS Code for unit tests
+        # The VS Code releases service sometimes answers with a non-JSON body, which
+        # @vscode/test-electron does not retry. Downloading with a bounded retry first leaves the
+        # pinned build in .vscode-test, so the test run itself makes no releases-service request.
+        run: |
+          node ./scripts/download-unit-test-vscode.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run tests
         run: corepack yarn test

@@ -37,6 +37,7 @@ export interface AspireResourceState {
     resourceType: string;
     state: string | null;
     projectPath: string | null;
+    launchConfigurationType?: string | null;
     dashboardUrl: string | null;
     urls: readonly AspireResourceUrlState[] | null;
     commands: Record<string, AspireResourceCommandState> | null;
@@ -141,7 +142,13 @@ export type AspireExtensionE2ETerminalCommand = AspireTerminalCommandEvent & Asp
 
 export type AspireExtensionE2EDebugLaunch = AppHostLaunchRequestedEvent & AspireExtensionE2ESequence;
 
-export type AspireExtensionE2EDebugConsoleOutput = AspireDebugConsoleOutputEvent & AspireExtensionE2ESequence;
+export type AspireExtensionE2EDebugConsoleOutput = AspireDebugConsoleOutputEvent & AspireExtensionE2ESequence & {
+    /**
+     * Set when this chunk continues a line that an earlier chunk of the same debug session, source and category
+     * started. That earlier chunk can already be gone from the bounded capture.
+     */
+    startsMidLine?: boolean;
+};
 
 export interface AspireExtensionE2EStoppingPathEvent extends AspireExtensionE2ESequence {
     appHostPath: string;
@@ -167,9 +174,25 @@ export interface AspireExtensionE2ECodeLensProbeResult {
 export interface AspireDebugConsoleOutputEvent {
     debugSessionId: string;
     appHostPath: string | undefined;
+    source: AspireDebugConsoleOutputSource;
     category: 'stdout' | 'stderr';
     output: string;
 }
+
+/**
+ * Identifies the part of the extension that wrote a debug console chunk. Several sources write to the same
+ * debug session and category, and a source can write part of a line before another source writes a whole
+ * line, so each source's chunks must be joined separately to rebuild its lines:
+ * - `cli`: whole lines from the Aspire CLI, both its stdout and stderr and the lines it displays through the
+ *   interaction service.
+ * - `cliMessage`: messages the CLI writes through the interaction service. These can be partial lines, such as
+ *   `Dashboard: ` followed by the URL.
+ * - `appHost`: AppHost output rendered by the AppHost log coordinator.
+ * - `appHostAdapter`: output of a non-.NET AppHost, forwarded unchanged from its debug adapter.
+ * - `build`: output of builds that the extension runs, such as `dotnet build` and `cargo build`.
+ * - `extension`: the extension's own status messages.
+ */
+export type AspireDebugConsoleOutputSource = 'cli' | 'cliMessage' | 'appHost' | 'appHostAdapter' | 'build' | 'extension';
 
 export interface AspireExtensionE2EControlStatus {
     revision: number;

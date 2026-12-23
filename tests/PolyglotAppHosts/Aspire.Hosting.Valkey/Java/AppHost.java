@@ -7,7 +7,7 @@ void main() throws Exception {
         valkey
             .withDataVolume(new WithDataVolumeOptions().name("valkey-data"))
             .withDataBindMount(".", true)
-            .withPersistence(new WithPersistenceOptions().interval(100000000.0).keysChangedThreshold(1.0));
+            .withPersistence(new WithPersistenceOptions().interval(10000.0).keysChangedThreshold(1.0));
         // ---- Property access on ValkeyResource ----
         var _endpoint = valkey.primaryEndpoint();
         var _host = valkey.host();

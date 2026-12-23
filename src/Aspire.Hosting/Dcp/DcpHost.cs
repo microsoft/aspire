@@ -14,6 +14,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Diagnostics;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Resources;
+using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -43,6 +44,8 @@ internal sealed class DcpHost
     private string? _dcpTlsCertFile;
     private string? _dcpTlsKeyFile;
     private Task? _logProcessorTask;
+
+    internal MsBuildNodeReuseIsolation? MsBuildNodeReuseIsolation { get; } = MsBuildNodeReuseIsolation.CreateForCurrentPlatform();
 
     public DcpHost(
         ILoggerFactory loggerFactory,
@@ -77,17 +80,18 @@ internal sealed class DcpHost
 
     internal async Task EnsureDcpContainerRuntimeAsync(CancellationToken cancellationToken)
     {
+        // If we don't have any resources that need a container then we only need to validate the DCP
+        // installation. Probing the container runtime could fail startup when its CLI is unresponsive.
+        if (!_applicationModel.Resources.Any(c => c.IsContainer()))
+        {
+            await _dependencyCheckService.GetDcpVersionAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         // Ensure DCP is installed and has all required dependencies
         var dcpInfo = await _dependencyCheckService.GetDcpInfoAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (dcpInfo is null)
-        {
-            return;
-        }
-
-        // If we don't have any resources that need a container then we
-        // don't need to check for a healthy container runtime.
-        if (!_applicationModel.Resources.Any(c => c.IsContainer()))
         {
             return;
         }
@@ -281,6 +285,7 @@ internal sealed class DcpHost
             _logger.LogError(ex, "Failed to enable orchestration logging.");
         }
 
+        MsBuildNodeReuseIsolation?.StartDcpRun(dcpProcessSpec.EnvironmentVariables);
         var (dcpLauncherResult, _) = ProcessUtil.Run(dcpProcessSpec);
 
         // DCP now owns DCP_SESSION_FOLDER: the detached apiserver reads the kubeconfig there during its own cleanup,
@@ -358,11 +363,12 @@ internal sealed class DcpHost
         // Currently this contains the Unix socket for logging and the kubeconfig
         dcpProcessSpec.EnvironmentVariables.Add("DCP_SESSION_FOLDER", locations.DcpSessionDir);
 
+        var removeMsBuildPaths = ShouldRemoveInheritedMsBuildPaths(_configuration);
         foreach (DictionaryEntry de in Environment.GetEnvironmentVariables())
         {
             var key = de.Key?.ToString();
             var val = de.Value?.ToString();
-            if (key is not null && val is not null && !DcpEnvironmentVariables.IsExcluded(key))
+            if (key is not null && val is not null && !DcpEnvironmentVariables.IsExcluded(key, removeMsBuildPaths))
             {
                 dcpProcessSpec.EnvironmentVariables[key] = val;
             }
@@ -394,6 +400,16 @@ internal sealed class DcpHost
         }
 
         return dcpProcessSpec;
+    }
+
+    private static bool ShouldRemoveInheritedMsBuildPaths(IConfiguration configuration)
+    {
+        DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
+            configuration[KnownConfigNames.DebugSessionInfo],
+            out var ideCapabilities);
+        return MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
+            hasIdeSession: !string.IsNullOrEmpty(configuration[KnownConfigNames.DebugSessionPort]),
+            ideCapabilities);
     }
 
     private void ConfigureBundledConPty(IDictionary<string, string> environmentVariables)

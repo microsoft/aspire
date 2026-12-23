@@ -69,6 +69,12 @@ public static class AzureNetworkSecurityPerimeterExtensions
     ///     })
     ///     .WithAccessRule(new AzureNspAccessRule
     ///     {
+    ///         Name = "allow-azure-monitor",
+    ///         Direction = NetworkSecurityPerimeterAccessRuleDirection.Inbound,
+    ///         ServiceTags = { AzureServiceTags.AzureMonitor }
+    ///     })
+    ///     .WithAccessRule(new AzureNspAccessRule
+    ///     {
     ///         Name = "allow-outbound-fqdn",
     ///         Direction = NetworkSecurityPerimeterAccessRuleDirection.Outbound,
     ///         FullyQualifiedDomainNames = { "*.blob.core.windows.net" }
@@ -115,6 +121,14 @@ public static class AzureNetworkSecurityPerimeterExtensions
     /// in the perimeter profile.
     /// </para>
     /// <para>
+    /// In <see cref="NetworkSecurityPerimeterAssociationAccessMode.Enforced"/> mode, resources that support it
+    /// (Azure Key Vault, Storage, Cosmos DB, Event Hubs, Service Bus, and SQL Server) also set their public network
+    /// access to <c>SecuredByPerimeter</c>, so they aren't publicly reachable before the association deploys or if it
+    /// is removed. This takes precedence over the <c>Disabled</c> setting used for private endpoints; Private Link
+    /// traffic is still allowed. To use a different value, set the property in <c>ConfigureInfrastructure</c>.
+    /// This applies only when publishing; in run mode the perimeter isn't deployed and the resource stays publicly accessible.
+    /// </para>
+    /// <para>
     /// In <see cref="NetworkSecurityPerimeterAssociationAccessMode.Learning"/> mode, traffic that would
     /// be blocked by the perimeter rules is logged but not denied. This is useful when onboarding
     /// resources to identify required access rules before switching to enforced mode.
@@ -154,6 +168,16 @@ public static class AzureNetworkSecurityPerimeterExtensions
             associationName,
             target.Resource.Id,
             accessMode));
+
+        // Only Enforced mode secures the resource by perimeter. In Learning (transition) mode the resource must
+        // keep falling back to its own firewall settings, which SecuredByPerimeter would prevent.
+        // This is only done in publish mode. In run mode the perimeter isn't deployed, so the target resource
+        // needs to stay accessible over the public internet for the local app to reach it.
+        if (accessMode == NetworkSecurityPerimeterAssociationAccessMode.Enforced &&
+            target.ApplicationBuilder.ExecutionContext.IsPublishMode)
+        {
+            target.Resource.Annotations.Add(new NetworkSecurityPerimeterEnforcedAnnotation(nsp.Resource));
+        }
 
         return target;
     }
@@ -215,6 +239,16 @@ public static class AzureNetworkSecurityPerimeterExtensions
             foreach (var subReference in rule.SubscriptionReferences)
             {
                 accessRule.Subscriptions.Add(new WritableSubResource { Id = subReference.AsProvisioningParameter(infra) });
+            }
+
+            foreach (var serviceTag in rule.ServiceTags)
+            {
+                accessRule.ServiceTags.Add(serviceTag);
+            }
+
+            foreach (var serviceTagReference in rule.ServiceTagReferences)
+            {
+                accessRule.ServiceTags.Add(serviceTagReference.AsProvisioningParameter(infra));
             }
 
             foreach (var fqdn in rule.FullyQualifiedDomainNames)

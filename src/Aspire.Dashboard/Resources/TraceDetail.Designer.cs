@@ -61,6 +61,33 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Showing &lt;strong&gt;{0} spans&lt;/strong&gt;.
+        /// </summary>
+        public static string TotalItemsFooterPluralText {
+            get {
+                return ResourceManager.GetString("TotalItemsFooterPluralText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Showing &lt;strong&gt;{0} span&lt;/strong&gt;.
+        /// </summary>
+        public static string TotalItemsFooterSingularText {
+            get {
+                return ResourceManager.GetString("TotalItemsFooterSingularText", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Breadcrumb.
+        /// </summary>
+        public static string TraceDetailBreadcrumb {
+            get {
+                return ResourceManager.GetString("TraceDetailBreadcrumb", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Depth.
         /// </summary>
         public static string TraceDetailDepthHeader {

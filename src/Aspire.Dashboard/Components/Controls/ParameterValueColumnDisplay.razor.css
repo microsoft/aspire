@@ -1,0 +1,14 @@
+.cellText ::deep .value-not-set-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--colorBrandBackground);
+    text-decoration: underline;
+    cursor: pointer;
+    font: inherit;
+}
+
+.cellText ::deep .value-not-set-link:hover {
+    color: var(--colorBrandBackgroundHover);
+}

@@ -65,7 +65,7 @@ var responses = client.GetProjectResponsesClientForAgent(new AgentReference("my-
 var response = await responses.CreateResponseAsync("Hello!");
 ```
 
-Hosted Responses agents use `GetProjectResponsesClientForAgentEndpoint("my-agent")` instead. Responses APIs may require an `OPENAI001` experimental-API warning suppression.
+Hosted Responses agents use `GetProjectResponsesClientForAgentEndpoint("my-agent")` instead. Responses APIs may require an `OPENAI001` experimental-API warning suppression, and the agent- and model-scoped Responses client methods (`GetProjectResponsesClientForAgent`, `GetProjectResponsesClientForAgentEndpoint`, and `GetProjectResponsesClientForModel`) require suppressing the `AAIP002` evaluation-API diagnostic.
 
 When manually adapting a model Responses client with `GetProjectResponsesClientForModel("chat").AsIChatClient()`, also supply `ChatOptions.ModelId = "chat"` on requests. The Microsoft.Extensions.AI adapter does not infer the model from the project SDK's defaults. This is not required by the `AddChatClient("chat")` helper, which uses the Chat Completions API.
 

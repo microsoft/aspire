@@ -7,6 +7,7 @@ using k8s;
 using System.Threading.Channels;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -45,6 +46,7 @@ internal sealed class TestKubernetesService : IKubernetesService
     private readonly Dictionary<(Type Type, string Namespace, string Name), CustomResource> _resources = [];
     private readonly Func<CustomResource, string, bool?, Stream> _startStream;
     private readonly bool _ignoreDeletes;
+    private int _cleanupResourcesCallCount;
     private readonly Action<CustomResource>? _beforeCreate;
     private readonly Func<CustomResource, CancellationToken, Task>? _beforeCreateAsync;
     private readonly bool _allocateServiceAddresses;
@@ -82,7 +84,7 @@ internal sealed class TestKubernetesService : IKubernetesService
 
     public Task<T> GetAsync<T>(string name, string? namespaceParameter = null, CancellationToken _ = default) where T : CustomResource, IKubernetesStaticMetadata
     {
-        namespaceParameter = KubernetesService.GetMetadataFor<T>().GetNamespace(namespaceParameter);
+        namespaceParameter = KubernetesService.GetMetadataFor<T>().GetObjectNamespace(namespaceParameter);
         lock (CreatedResources)
         {
             if (_resources.TryGetValue((typeof(T), namespaceParameter ?? "", name), out var resource))
@@ -99,7 +101,7 @@ internal sealed class TestKubernetesService : IKubernetesService
 
     public async Task<T> CreateAsync<T>(T obj, CancellationToken cancellationToken = default) where T : CustomResource, IKubernetesStaticMetadata
     {
-        var namespaceParameter = KubernetesService.GetMetadataFor<T>().GetNamespace(obj.Namespace());
+        var namespaceParameter = KubernetesService.GetMetadataFor<T>().GetObjectNamespace(obj.Namespace());
         _beforeCreate?.Invoke(obj);
         if (_beforeCreateAsync is not null)
         {
@@ -347,7 +349,7 @@ internal sealed class TestKubernetesService : IKubernetesService
                 Response = new HttpResponseMessageWrapper(new HttpResponseMessage { StatusCode = System.Net.HttpStatusCode.NotFound }, "API not found")
             };
         }
-        namespaceParameter = KubernetesService.GetMetadataFor<T>().GetNamespace(namespaceParameter);
+        namespaceParameter = KubernetesService.GetMetadataFor<T>().GetCollectionNamespace(namespaceParameter);
         lock (CreatedResources)
         {
             return Task.FromResult(_resources.Values.OfType<T>().Where(r =>
@@ -357,7 +359,7 @@ internal sealed class TestKubernetesService : IKubernetesService
 
     public async IAsyncEnumerable<(WatchEventType, T)> WatchAsync<T>(string? namespaceParameter = null, [EnumeratorCancellation] CancellationToken cancellationToken = default) where T : CustomResource, IKubernetesStaticMetadata
     {
-        namespaceParameter = KubernetesService.GetMetadataFor<T>().GetNamespace(namespaceParameter);
+        namespaceParameter = KubernetesService.GetMetadataFor<T>().GetCollectionNamespace(namespaceParameter);
         var chan = Channel.CreateUnbounded<(WatchEventType, CustomResource)>();
         var watchIndex = _watchCounts.AddOrUpdate(typeof(T), 1, static (_, count) => count + 1);
 
@@ -421,7 +423,7 @@ internal sealed class TestKubernetesService : IKubernetesService
         long? skip = null
     ) where T : CustomResource, IKubernetesStaticMetadata
     {
-        KubernetesService.GetMetadataFor<T>().GetNamespace(obj.Namespace());
+        KubernetesService.GetMetadataFor<T>().GetObjectNamespace(obj.Namespace());
         return Task.FromResult(_startStream(obj, logStreamType, follow));
     }
 
@@ -508,7 +510,7 @@ internal sealed class TestKubernetesService : IKubernetesService
                 PushResourceModified(proxy);
             }
 
-            if (obj.ApiVersion == Aspire.Hosting.Dcp.Model.V2.Dcp.GroupVersion.ToString())
+            if (KubernetesService.GetMetadataFor<T>().GroupVersion.Equals(Aspire.Hosting.Dcp.Model.V2.Dcp.GroupVersion))
             {
                 lock (CreatedResources)
                 {
@@ -525,12 +527,20 @@ internal sealed class TestKubernetesService : IKubernetesService
                             container.Status.Phase = V2.LogicalContainerPhase.Exited;
                         }
                     }
-                    StampResourceVersion(result);
-                    _resources[(typeof(T), obj.Namespace() ?? "", obj.Metadata.Name)] = result;
-                    PushResourceModified(result);
-                }
 
-                return result;
+                    // CreatedResources holds the stored instance, so apply the patch to it in place rather than
+                    // replacing it; otherwise tests inspecting CreatedResources would see the pre-patch object.
+                    foreach (var property in resourceType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (property.CanRead && property.CanWrite && property.GetIndexParameters().Length == 0)
+                        {
+                            property.SetValue(res, property.GetValue(result));
+                        }
+                    }
+
+                    StampResourceVersion(res);
+                    PushResourceModified(res);
+                }
             }
 
             return res;
@@ -556,8 +566,11 @@ internal sealed class TestKubernetesService : IKubernetesService
         return Task.CompletedTask;
     }
 
+    public int CleanupResourcesCallCount => Volatile.Read(ref _cleanupResourcesCallCount);
+
     public Task CleanupResourcesAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref _cleanupResourcesCallCount);
         return StopServerAsync("Full", cancellationToken);
     }
 

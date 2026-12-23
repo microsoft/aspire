@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Model;
+using V2EnvVar = Aspire.Hosting.Dcp.Model.V2.EnvVar;
 
 namespace Aspire.Hosting.Dcp;
 
@@ -40,6 +41,16 @@ internal static class DcpSnapshotUtilities
     }
 
     internal static ImmutableArray<EnvironmentVariableSnapshot> GetEnvironmentVariables(List<EnvVar>? effectiveSource, List<EnvVar>? specSource)
+        => GetEnvironmentVariables(effectiveSource, specSource, static env => env.Name, static env => env.Value);
+
+    internal static ImmutableArray<EnvironmentVariableSnapshot> GetEnvironmentVariables(List<V2EnvVar>? effectiveSource, List<V2EnvVar>? specSource)
+        => GetEnvironmentVariables(effectiveSource, specSource, static env => env.Name, static env => env.Value);
+
+    private static ImmutableArray<EnvironmentVariableSnapshot> GetEnvironmentVariables<TEnvVar>(
+        IReadOnlyList<TEnvVar>? effectiveSource,
+        IReadOnlyList<TEnvVar>? specSource,
+        Func<TEnvVar, string?> getName,
+        Func<TEnvVar, string?> getValue)
     {
         if (effectiveSource is null or { Count: 0 })
         {
@@ -49,10 +60,11 @@ internal static class DcpSnapshotUtilities
         var environment = ImmutableArray.CreateBuilder<EnvironmentVariableSnapshot>(effectiveSource.Count);
         foreach (var env in effectiveSource)
         {
-            if (env.Name is not null)
+            if (getName(env) is { } name)
             {
-                var isFromSpec = specSource?.Any(e => string.Equals(e.Name, env.Name, StringComparison.Ordinal)) is true or null;
-                environment.Add(new(env.Name, env.Value ?? "", isFromSpec));
+                // Without a requested spec to compare against, report every variable as requested rather than inherited.
+                var isFromSpec = specSource?.Any(e => string.Equals(getName(e), name, StringComparison.Ordinal)) is true or null;
+                environment.Add(new(name, getValue(env) ?? "", isFromSpec));
             }
         }
 

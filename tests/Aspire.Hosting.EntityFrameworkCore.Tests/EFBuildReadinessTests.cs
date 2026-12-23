@@ -6,6 +6,7 @@
 #pragma warning disable ASPIREPROJECTS001, ASPIREDOTNETTOOL
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.EntityFrameworkCore.Tests.TestServices;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
@@ -89,9 +90,11 @@ public class EFBuildReadinessTests
     public async Task CustomBuildWarningDoesNotBypassAutomaticMigrationFailure(bool succeed)
     {
         using var builder = TestDistributedApplicationBuilder.Create();
-        builder.Configuration["DEBUG_SESSION_PORT"] = "localhost:12345";
-        var project = builder.AddDotnetProject("api", new Projects.ServiceA().ProjectPath,
-            options => options.ExcludeLaunchProfile = true).WithBuildEnvironment("BUILD_FLAVOR", "custom");
+        var projectPath = new Projects.ServiceA().ProjectPath;
+        var project = builder.AddResource(new DotnetProjectResource("api", Path.GetDirectoryName(projectPath)!))
+            .WithAnnotation(new CustomBuildProjectMetadata { ProjectPath = projectPath })
+            .WithProjectDefaults(new ProjectResourceOptions { ExcludeLaunchProfile = true })
+            .WithBuildEnvironment("BUILD_FLAVOR", "custom");
         var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
         project.WaitFor(migrations);
         var tool = new TestEfTool
@@ -114,6 +117,40 @@ public class EFBuildReadinessTests
             await Assert.ThrowsAsync<DistributedApplicationException>(
                 () => app.ResourceNotifications.WaitForDependenciesAsync(project.Resource, token));
         }
+    }
+
+    [Fact]
+    public async Task SuccessfulAutomaticMigrationReportsExitCodeZeroUntilNextOperationStarts()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var buildCompletion = Task.CompletedTask;
+        var project = builder.AddProject<Projects.ServiceA>("api")
+            .WithAnnotation(new DotnetProgramBuildCompletionAnnotation((_, token) => buildCompletion.WaitAsync(token)));
+        var migrations = project.AddEFMigrations("migrations").RunDatabaseUpdateOnStart();
+        var tool = new TestEfTool();
+        migrations.Resource.ToolResource = tool.Resource;
+        using var app = builder.Build();
+        var token = TestContext.Current.CancellationToken;
+
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()), token);
+        var finished = await app.ResourceNotifications.WaitForResourceAsync(
+            migrations.Resource.Name, e => e.Snapshot.State?.Text == KnownResourceStates.Finished, token);
+        Assert.Equal(0, finished.Snapshot.ExitCode);
+
+        var nextBuild = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        buildCompletion = nextBuild.Task;
+        var nextOperation = app.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync(
+            migrations.Resource, "ef-database-update", token);
+        var running = await app.ResourceNotifications.WaitForResourceAsync(
+            migrations.Resource.Name, e => e.Snapshot.State?.Text == KnownResourceStates.Running, token);
+        Assert.Null(running.Snapshot.ExitCode);
+
+        nextBuild.SetResult();
+        Assert.True((await nextOperation.WaitAsync(token)).Success);
+        Assert.True(app.ResourceNotifications.TryGetCurrentState(migrations.Resource.Name, out var state));
+        Assert.Equal(KnownResourceStates.Finished, state.Snapshot.State?.Text);
+        Assert.Equal(0, state.Snapshot.ExitCode);
     }
 
     [Theory]

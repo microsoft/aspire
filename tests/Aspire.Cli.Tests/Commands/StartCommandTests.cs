@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
@@ -15,6 +14,7 @@ using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -168,7 +168,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             DisplayName = "TypeScript (Node.js)",
             SupportsLaunchProfiles = false
         };
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
         };
@@ -178,7 +178,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             options.ProjectLocatorFactory = _ => projectLocator;
             options.AppHostProjectFactory = _ => projectFactory;
         });
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
         using var provider = services.BuildServiceProvider();
         var executionContext = provider.GetRequiredService<CliExecutionContext>();
         var socketPath = CreateMatchingSocketFile(appHostFile, executionContext.HomeDirectory);
@@ -263,7 +263,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) =>
                 Task.FromResult(new AppHostProjectSearchResult(appHostFile, [appHostFile]))
         };
-        var processFactory = new TestProcessExecutionFactory
+        var processFactory = new TestChildProcessFactory
         {
             DefaultExitCode = CliExitCodes.FailedToDotnetRunAppHost
         };
@@ -272,7 +272,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         {
             options.ProjectLocatorFactory = _ => projectLocator;
         });
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(processFactory));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(processFactory));
 
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
@@ -296,17 +296,19 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
     public async Task StartCommand_WhenMultipleProjectFilesFound_NonInteractive_ReturnsNonZeroExitCode()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
 
-        // Create two real apphost project files in the workspace
         var appHost1Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost1");
-        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "AppHost1.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var appHost2Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost2");
-        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "AppHost2.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
-            // Use the real ProjectLocator (default) so it discovers both apphosts
+            // Keep filesystem discovery real without launching Git in this non-repository workspace.
+            options.GitRepositoryFactory = _ => new TestGitRepository();
+            options.InteractionServiceFactory = _ => interactionService;
             options.CliHostEnvironmentFactory = sp =>
             {
                 var configuration = sp.GetRequiredService<IConfiguration>();
@@ -321,22 +323,25 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
     public async Task StartCommand_WhenMultipleProjectFilesFound_JsonFormat_ReturnsNonZeroExitCode()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
 
-        // Create two real apphost project files in the workspace
         var appHost1Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost1");
-        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "AppHost1.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost1Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var appHost2Dir = workspace.WorkspaceRoot.CreateSubdirectory("AppHost2");
-        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "AppHost2.csproj"), "fake");
+        await File.WriteAllTextAsync(Path.Combine(appHost2Dir.FullName, "apphost.cs"), "#:sdk Aspire.AppHost.Sdk");
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.GitRepositoryFactory = _ => new TestGitRepository();
+            options.InteractionServiceFactory = _ => interactionService;
             options.CliHostEnvironmentFactory = sp =>
             {
                 var configuration = sp.GetRequiredService<IConfiguration>();
@@ -351,6 +356,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(InteractionServiceStrings.ProjectOptionNotSpecifiedMultipleAppHostsFound, Assert.Single(interactionService.DisplayedErrors));
     }
 
     [Fact]
@@ -382,7 +388,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             };
         });
 
-        services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(new TestDetachedProcessFactory(() => { })));
+        services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(new TestDetachedProcessFactory(() => { })));
 
         // Replace TimeProvider with one that immediately exceeds the backchannel wait
         // timeout if the fake process ever stops exiting immediately.
@@ -594,7 +600,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             },
             configureServices: services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
+                services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new InstantTimeoutTimeProvider()));
             });
         var command = provider.GetRequiredService<RootCommand>();
@@ -630,7 +636,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             configureOptions: testOptions => testOptions.ProjectLocatorFactory = _ => projectLocator,
             configureServices: services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IProcessExecutionFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
+                services.Replace(ServiceDescriptor.Singleton<IChildProcessFactory>(new TestDetachedProcessFactory(() => detachedLauncherCalled = true)));
                 services.Replace(ServiceDescriptor.Singleton<TimeProvider>(new InstantTimeoutTimeProvider()));
             });
         var command = provider.GetRequiredService<RootCommand>();
@@ -751,20 +757,9 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
         return childArguments[runIndex..];
     }
 
-    private sealed class TestDetachedProcessFactory(Action onStart) : IProcessExecutionFactory
+    private sealed class TestDetachedProcessFactory(Action onStart) : IChildProcessFactory
     {
-        public IProcessExecution CreateExecution(string fileName, string[] args, IDictionary<string, string>? env, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
-        {
-            _ = fileName;
-            _ = args;
-            _ = env;
-            _ = workingDirectory;
-
-            Assert.True(options.Detached);
-            return new TestDetachedProcessExecution(onStart);
-        }
-
-        public IProcessExecution CreateExecution(ProcessStartInfo startInfo, ProcessInvocationOptions options)
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
         {
             _ = startInfo;
 
@@ -772,7 +767,7 @@ public class StartCommandTests(ITestOutputHelper outputHelper)
             return new TestDetachedProcessExecution(onStart);
         }
 
-        private sealed class TestDetachedProcessExecution(Action onStart) : IProcessExecution
+        private sealed class TestDetachedProcessExecution(Action onStart) : IChildProcess
         {
             public string FileName => "test";
 

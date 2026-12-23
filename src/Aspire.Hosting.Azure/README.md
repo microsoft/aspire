@@ -69,6 +69,37 @@ const bicepResource = await builder.addBicepTemplate("bicep", "template.bicep")
                            .withParameter("parametername", "parametervalue");
 ```
 
+## Federated identity credentials
+
+Add a federated identity credential to a user-assigned managed identity with `WithFederatedCredential`. Issuer and
+subject values can be literal strings, parameters, or reference expressions. When the audience is omitted, Aspire
+selects the token-exchange audience for the target Azure cloud. Specify `audience` explicitly to override that default.
+
+**C#**
+
+```csharp
+var identity = builder.AddAzureUserAssignedIdentity("mi")
+    .WithFederatedCredential(
+        "azure-devops",
+        "https://login.microsoftonline.com/<tenant>/v2.0",
+        "/eid1/c/pub/t/<organization>/sc/<service-connection-id>");
+```
+
+**TypeScript**
+
+```typescript
+const identity = await builder.addAzureUserAssignedIdentity("mi");
+await identity.withFederatedCredential(
+    "azure-devops",
+    "https://login.microsoftonline.com/<tenant>/v2.0",
+    "/eid1/c/pub/t/<organization>/sc/<service-connection-id>");
+```
+
+The same method can add credentials to an identity marked with `AsExisting`; Aspire creates only the federated
+credential resources in that case. Azure allows up to 20 credentials per identity and validates credential names
+and issuer-subject uniqueness during deployment. When the audience is omitted, Aspire provides defaults for Azure
+public, US Government, and China clouds; set an audience explicitly when deploying to another Azure cloud.
+
 ## Additional documentation
 
 * https://aspire.dev/integrations/gallery/

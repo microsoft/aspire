@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
@@ -8,6 +9,12 @@ import * as ts from 'typescript';
 import * as vm from 'vm';
 import { error as webDriverError, WebDriver } from 'selenium-webdriver';
 import { blazorWasmDebugProofResponseAllowanceMs, blazorWasmDebugProofTimeoutMs, getBlazorWasmDebugProofCleanupTimeoutMs, getBlazorWasmDebugProofControlTimeoutMs } from '../testing/blazorWasmDebugProofTimeouts';
+import { parseSdkSerializedArguments } from '../debugger/languages/dotnet';
+
+const { createBrowserDebuggerAppHostProject, selectCompanionPackageVersion } = require(path.resolve(__dirname, '..', '..', 'scripts', 'e2e-apphost-sdk-version.js')) as {
+    createBrowserDebuggerAppHostProject(appHostSdkVersion: string, blazorPackageVersion: string): string;
+    selectCompanionPackageVersion(appHostSdkVersion: string, availablePackageVersions: string[]): string;
+};
 
 function removeDirectorySafely(directory: string): void {
     try {
@@ -345,7 +352,7 @@ suite('E2E launch profile', () => {
 
             const missingSpec = path.join(fixtureRoot, 'usefulnessSurvey.e2e.test.js');
             assert.notStrictEqual(result.status, 0);
-            assert.ok(result.stderr.includes(`did not match compiled test files for: ${missingSpec}`), result.stderr);
+            assert.ok(result.stderr.includes(`did not match compiled test files for: ${missingSpec.split(path.sep).join('/')}`), result.stderr);
             assert.deepStrictEqual(fs.readdirSync(tempRoot), []);
             assert.ok(fs.existsSync(path.join(fixtureRoot, 'cliPathRejectionNotification.e2e.test.js')));
             assert.ok(!fs.existsSync(missingSpec));
@@ -722,7 +729,7 @@ suite('E2E launch profile', () => {
         assert.ok(debuggerPrerequisitesIndex < azureFunctionsPrerequisitesIndex);
         assert.ok(azureFunctionsPrerequisitesIndex < runStepIndex);
         assert.ok(workflow.includes('global-json-file: global.json'));
-        assert.deepStrictEqual(runnerTargetFrameworks, ['net11.0', 'net10.0', 'net10.0-windows10.0.19041.0', 'net10.0', 'net10.0', 'net10.0']);
+        assert.deepStrictEqual(runnerTargetFrameworks, ['net10.0', 'net10.0-windows10.0.19041.0', 'net10.0', 'net10.0', 'net10.0']);
         assert.deepStrictEqual(fixtureTargetFrameworks, ['net10.0', 'net10.0']);
         assert.ok(debuggerPrerequisiteStep.includes('if: ${{ matrix.installDotnetDebugger || matrix.installAzureFunctions || matrix.installResourceDebug }}'));
         assert.ok(debuggerPrerequisiteStep.includes('vscode-dotnet-runtime/3.1.0/vspackage'));
@@ -741,8 +748,8 @@ suite('E2E launch profile', () => {
         assert.strictEqual(debuggerPrerequisiteStep.includes('vscode-azureresourcegroups'), false);
         assert.strictEqual(debuggerPrerequisiteStep.includes('vscode-azurefunctions'), false);
         assert.ok(azureFunctionsPrerequisiteStep.includes('if: ${{ matrix.installAzureFunctions || matrix.installAzureFunctionsCoreTools }}'));
-        assert.ok(azureFunctionsPrerequisiteStep.includes("core_tools_version='4.12.1'"));
-        assert.ok(azureFunctionsPrerequisiteStep.includes('faf8fb8d50b5293df338bec70594b12f45730e9fe251805298859b2238cf627e'));
+        assert.ok(azureFunctionsPrerequisiteStep.includes("core_tools_version='4.17.0'"));
+        assert.ok(azureFunctionsPrerequisiteStep.includes('39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3'));
         assert.ok(azureFunctionsPrerequisiteStep.includes('vscode-azureresourcegroups/0.12.7/vspackage'));
         assert.ok(azureFunctionsPrerequisiteStep.includes('e4a2e7ab012de3777e1ac1781e2c25d65f150ad6f3770e8cfcc5a3d3658df35a'));
         assert.ok(azureFunctionsPrerequisiteStep.includes('vscode-azurefunctions/1.22.0/vspackage'));
@@ -762,10 +769,6 @@ suite('E2E launch profile', () => {
         assert.ok(runner.includes("path: resolveRequiredVsixPath('ASPIRE_EXTENSION_E2E_CSHARP_VSIX', selectingFeatureFlag)"));
         assert.ok(runner.includes("path: resolveRequiredVsixPath('ASPIRE_EXTENSION_E2E_AZURE_RESOURCE_GROUPS_VSIX', 'ASPIRE_EXTENSION_E2E_ENABLE_AZURE_FUNCTIONS')"));
         assert.ok(runner.includes("path: resolveRequiredVsixPath('ASPIRE_EXTENSION_E2E_AZURE_FUNCTIONS_VSIX', 'ASPIRE_EXTENSION_E2E_ENABLE_AZURE_FUNCTIONS')"));
-        assert.ok(runner.includes("const executable = isWindows ? (process.env.ComSpec || 'cmd.exe') : displayName;"));
-        assert.ok(runner.includes("const args = isWindows ? ['/d', '/s', '/c', 'func.cmd --version'] : ['--version'];"));
-        assert.ok(runner.includes("const certificatePassword = String.raw`Aspire E2E p@ss'\\word`;"));
-        assert.ok(runner.includes('commandLineArgs: `--useHttps --cert "${certificatePath}" --password "${certificatePassword}"`'));
         assert.ok(runStep.includes('ASPIRE_EXTENSION_E2E_SHARD: ${{ matrix.shardName }}'));
         assert.ok(runStep.includes('ASPIRE_EXTENSION_E2E_SPEC: ${{ matrix.spec }}'));
         assert.ok(runStep.includes('ASPIRE_EXTENSION_E2E_BROWSER: ${{ matrix.browser }}'));
@@ -784,6 +787,8 @@ suite('E2E launch profile', () => {
         const compactRunner = runner.replace(/\s+/g, ' ');
         const globalJson = JSON.parse(fs.readFileSync(path.join(extensionRoot, '..', 'global.json'), 'utf8'));
         const repositoryTargetFramework = `net${globalJson.sdk.version.split('.')[0]}.0`;
+        const appHostSdkVersion = '17.0.0-ci';
+        const appHostProject = createBrowserDebuggerAppHostProject(appHostSdkVersion, appHostSdkVersion);
 
         assert.ok(runner.includes("const enableBrowserDebuggerE2E = shardName === 'browser-debugger';"));
         assert.ok(runner.includes(`const browserDebuggerTargetFramework = '${repositoryTargetFramework}';`));
@@ -793,19 +798,19 @@ suite('E2E launch profile', () => {
         assert.ok(compactRunner.includes("runDotnetForFixture(['new', 'blazorwasm', '--name', 'StandaloneClient', '--output', standaloneDirectory, '--framework', browserDebuggerTargetFramework, '--no-https', '--no-restore']);"));
         assert.ok(compactRunner.includes("runDotnetForFixture(['new', 'blazor', '--name', 'HostedGlobal', '--output', hostedGlobalDirectory, '--framework', browserDebuggerTargetFramework, '--interactivity', 'WebAssembly', '--all-interactive', '--no-https', '--no-restore']);"));
         assert.ok(compactRunner.includes("runDotnetForFixture(['new', 'blazor', '--name', 'HostedPerPage', '--output', hostedPerPageDirectory, '--framework', browserDebuggerTargetFramework, '--interactivity', 'WebAssembly', '--no-https', '--no-restore']);"));
-        assert.ok(runner.includes(`<TargetFramework>${repositoryTargetFramework}</TargetFramework>`));
+        assert.ok(appHostProject.includes(`<TargetFramework>${repositoryTargetFramework}</TargetFramework>`));
         assert.ok(runner.includes("process.env.ASPIRE_EXTENSION_E2E_SKIP_RESTORE_PREWARM === 'true' && !enableBrowserDebuggerE2E"));
         assert.ok(runner.includes('targetFramework !== browserDebuggerTargetFramework'));
         assert.ok(!runner.includes('addNet10WebAssemblyDiscoveryTargets'));
         assert.ok(runner.includes('currentCount = 42; // ASPIRE_E2E_MANAGED_BREAKPOINT'));
         assert.ok(runner.includes('<Routes\\s+@rendermode\\s*=\\s*["\']InteractiveWebAssembly["\']\\s*\\/>'));
         assert.ok(runner.includes('@rendermode\\s+InteractiveWebAssembly'));
-        assert.ok(runner.includes('<PackageReference Include="Aspire.Hosting.Blazor" Version="${resolvedAppHostSdkVersion}" />'));
-        assert.ok(runner.includes('<ProjectReference Include="../StandaloneClient/StandaloneClient.csproj" />'));
-        assert.ok(runner.includes('<ProjectReference Include="../HostedGlobal/HostedGlobal/HostedGlobal.csproj" />'));
-        assert.ok(runner.includes('<ProjectReference Include="../HostedGlobal/HostedGlobal.Client/HostedGlobal.Client.csproj" />'));
-        assert.ok(runner.includes('<ProjectReference Include="../HostedPerPage/HostedPerPage/HostedPerPage.csproj" />'));
-        assert.ok(runner.includes('<ProjectReference Include="../HostedPerPage/HostedPerPage.Client/HostedPerPage.Client.csproj" />'));
+        assert.ok(appHostProject.includes(`<PackageReference Include="Aspire.Hosting.Blazor" Version="${appHostSdkVersion}" />`));
+        assert.ok(appHostProject.includes('<ProjectReference Include="../StandaloneClient/StandaloneClient.csproj" />'));
+        assert.ok(appHostProject.includes('<ProjectReference Include="../HostedGlobal/HostedGlobal/HostedGlobal.csproj" />'));
+        assert.ok(appHostProject.includes('<ProjectReference Include="../HostedGlobal/HostedGlobal.Client/HostedGlobal.Client.csproj" />'));
+        assert.ok(appHostProject.includes('<ProjectReference Include="../HostedPerPage/HostedPerPage/HostedPerPage.csproj" />'));
+        assert.ok(appHostProject.includes('<ProjectReference Include="../HostedPerPage/HostedPerPage.Client/HostedPerPage.Client.csproj" />'));
         assert.ok(runner.includes('builder.AddBlazorWasmProject<Projects.StandaloneClient>("standalone")'));
         assert.ok(runner.includes('builder.AddDotnetProject("hosted-global", "../HostedGlobal/HostedGlobal/HostedGlobal.csproj")'));
         assert.ok(runner.includes('builder.AddDotnetProject("hosted-per-page", "../HostedPerPage/HostedPerPage/HostedPerPage.csproj")'));
@@ -864,13 +869,118 @@ result = resolveDebuggerVsixPaths();`, sandbox);
         });
     }
 
-    for (const [includeAzureFunctions, includeWinUi, includeResourceDebug] of [
-        [false, false, false],
-        [true, false, false],
-        [false, true, false],
-        [false, false, true],
+    for (const spec of ['out\\test-e2e\\test-e2e\\azureFunctions.e2e.test.js', 'out/test-e2e/test-e2e/azureFunctions.e2e.test.js']) {
+        test(`normalizes the Windows E2E spec glob before passing it to ExTester: ${spec}`, () => {
+            const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
+            const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
+            const declaration = source.statements.find(statement => ts.isVariableStatement(statement) &&
+                statement.declarationList.declarations.some(item => ts.isIdentifier(item.name) && item.name.text === 'testSpec'));
+            const normalize = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'toPosixPath');
+            assert.ok(declaration);
+            assert.ok(normalize);
+            const sandbox = { path: path.win32, process: { env: { ASPIRE_EXTENSION_E2E_SPEC: spec } }, result: '' };
+            vm.runInNewContext(`${normalize.getText(source)}\n${declaration.getText(source)}\nresult = testSpec;`, sandbox);
+            assert.strictEqual(sandbox.result, 'out/test-e2e/test-e2e/azureFunctions.e2e.test.js');
+        });
+    }
+
+    for (const scenario of ['windows-native', 'windows-npm', 'linux-native', 'windows-broken-native', 'windows-inaccessible-native']) {
+        test(`probes Core Tools without changing installation method: ${scenario}`, () => {
+            const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
+            const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
+            const validate = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'validateAzureFunctionsCoreTools');
+            assert.ok(validate);
+            const calls: Array<{ executable: string; args: string[] }> = [];
+            const run = () => vm.runInNewContext(`${validate.getText(source)}\nvalidateAzureFunctionsCoreTools();`, {
+                isWindows: scenario !== 'linux-native',
+                process: { env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe' } },
+                extensionRoot: 'extension',
+                getAspireCliEnvironment: () => ({}),
+                spawnSync: (executable: string, args: string[]) => {
+                    calls.push({ executable, args: Array.from(args) });
+                    if (scenario === 'windows-npm' && executable === 'func.exe') {
+                        return { error: { code: 'ENOENT', message: 'not found' } };
+                    }
+                    if (scenario === 'windows-broken-native') {
+                        return { status: 7, stdout: '', stderr: 'broken installation' };
+                    }
+                    if (scenario === 'windows-inaccessible-native') {
+                        return { error: { code: 'EACCES', message: 'access denied' } };
+                    }
+                    return { status: 0, stdout: '4.17.0' };
+                },
+            });
+            if (scenario === 'windows-broken-native') {
+                assert.throws(run, /Core Tools failed --version with code 7/);
+            } else if (scenario === 'windows-inaccessible-native') {
+                assert.throws(run, /Unable to execute Azure Functions Core Tools \(func.exe\): access denied/);
+            } else {
+                run();
+            }
+            assert.deepStrictEqual(calls, [
+                { executable: scenario === 'linux-native' ? 'func' : 'func.exe', args: ['--version'] },
+                ...(scenario === 'windows-npm'
+                    ? [{ executable: 'C:\\Windows\\System32\\cmd.exe', args: ['/d', '/s', '/c', 'func.cmd --version'] }]
+                    : []),
+            ]);
+        });
+    }
+
+    for (const missingAsset of [undefined, 'dashboard', 'terminalhost', 'apphost-server']) {
+        test(`uses an explicit runtime layout with a source-built CLI: ${missingAsset ?? 'complete'}`, () => {
+            const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
+            const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
+            const prepare = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'prepareCliBundle');
+            assert.ok(prepare);
+            const bundleRoot = path.resolve('runtime-layout');
+            const calls: unknown[] = [];
+            const sandbox = {
+                path,
+                process: { platform: 'win32', env: { AspireCliBundlePath: bundleRoot } },
+                fs: { existsSync: (file: string) => missingAsset === undefined || path.dirname(file) !== path.join(bundleRoot, missingAsset) },
+                console: { log: () => undefined },
+                spawnSync: (...args: unknown[]) => calls.push(args),
+            };
+            const run = () => vm.runInNewContext(`${prepare.getText(source)}\nprepareCliBundle('fresh-cli.exe');`, sandbox);
+            if (missingAsset === undefined) {
+                run();
+            } else {
+                assert.throws(run, /explicit AspireCliBundlePath layout is incomplete/);
+            }
+            assert.deepStrictEqual(calls, []);
+        });
+    }
+
+    test('still extracts the embedded runtime when no explicit layout is supplied', () => {
+        const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
+        const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
+        const prepare = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'prepareCliBundle');
+        assert.ok(prepare);
+        const calls: unknown[][] = [];
+        vm.runInNewContext(`${prepare.getText(source)}\nprepareCliBundle('bundled-cli.exe');`, {
+            path,
+            process: { platform: 'win32', env: {} },
+            fs: { existsSync: () => false },
+            extensionRoot: 'extension',
+            getAspireCliEnvironment: () => ({ ASPIRE_HOME: 'run-home' }),
+            spawnSync: (...args: unknown[]) => {
+                calls.push(args);
+                return { status: 0 };
+            },
+        });
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(calls[0][0], 'bundled-cli.exe');
+        assert.deepStrictEqual(Array.from(calls[0][1] as string[]), ['setup', '--install-path', 'run-home']);
+    });
+
+    for (const [includeAzureFunctions, includeWinUi, legacyFunctions, includeResourceDebug] of [
+        [false, false, false, false],
+        [true, false, false, false],
+        [true, false, true, false],
+        [false, true, false, false],
+        [false, false, false, true],
     ]) {
-        test(`generates V2 path resources with Dotnet references (Functions=${includeAzureFunctions}, WinUI=${includeWinUi}, ResourceDebug=${includeResourceDebug})`, () => {
+        test(`generates path-resource fixtures (Functions=${includeAzureFunctions}, WinUI=${includeWinUi}, legacy=${legacyFunctions}, ResourceDebug=${includeResourceDebug})`, () => {
             const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
             const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
             const writer = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'writeAppHostProject');
@@ -880,7 +990,10 @@ result = resolveDebuggerVsixPaths();`, sandbox);
 writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includeWinUi}, ${includeResourceDebug});`, {
                 path,
                 workspaceRoot: 'workspace',
+                shortRunRoot: 'run-root',
+                matchedTestSpecs: [],
                 csharpFileHeader: '',
+                process: { env: { ASPIRE_EXTENSION_E2E_SKIP_CURRENT_CLI_REGRESSIONS: legacyFunctions ? 'true' : 'false' } },
                 fs: {
                     mkdirSync: () => undefined,
                     writeFileSync: (file: string, content: string) => files.set(file, content),
@@ -890,8 +1003,11 @@ writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includ
             const appHost = files.get(path.join('workspace', 'AppHost', 'AppHost.cs'));
             assert.ok(project);
             assert.ok(appHost);
-            assert.strictEqual(project.match(/<Project Sdk="([^"]+)">/)?.[1], includeAzureFunctions ? 'Aspire.AppHost.Sdk/13.6.0-test' : 'Microsoft.NET.Sdk');
-            assert.deepStrictEqual([...project.matchAll(/<PackageReference Include="Aspire.Hosting.AppHost" Version="([^"]+)"/g)].map(match => match[1]), includeAzureFunctions ? [] : ['13.6.0-test']);
+            assert.strictEqual(project.match(/<Project Sdk="([^"]+)">/)?.[1], legacyFunctions ? 'Aspire.AppHost.Sdk/13.6.0-test' : 'Microsoft.NET.Sdk');
+            assert.strictEqual(project.match(/<Configuration>([^<]+)<\/Configuration>/)?.[1], includeAzureFunctions && !legacyFunctions ? 'Release' : undefined);
+            assert.strictEqual(project.match(/<Optimize>([^<]+)<\/Optimize>/)?.[1], includeAzureFunctions && !legacyFunctions ? 'false' : undefined);
+            assert.strictEqual(project.match(/<DebugType>([^<]+)<\/DebugType>/)?.[1], includeAzureFunctions && !legacyFunctions ? 'portable' : undefined);
+            assert.deepStrictEqual([...project.matchAll(/<PackageReference Include="Aspire.Hosting.AppHost" Version="([^"]+)"/g)].map(match => match[1]), legacyFunctions ? [] : ['13.6.0-test']);
             assert.match(project, /<PackageReference Include="Aspire.Hosting.Dotnet" Version="13.6.0-test"/);
             assert.deepStrictEqual([...project.matchAll(/<PackageReference Include="Aspire.Hosting.Go" Version="([^"]+)"/g)].map(match => match[1]), includeResourceDebug ? ['13.6.0-test'] : []);
             assert.deepStrictEqual([...project.matchAll(/<ProjectReference Include="([^"]+)"/g)].map(match => match[1]), []);
@@ -902,10 +1018,125 @@ writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includ
                 ...(includeResourceDebug ? [['e2e-custom-output-worker', '../AspireE2E.CustomOutputWorker/AspireE2E.CustomOutputWorker.csproj']] : []),
             ]);
             assert.strictEqual(appHost.includes('options => options.LaunchProfileName = "E2E"'), includeWinUi);
-            assert.strictEqual(appHost.includes('builder.AddAzureFunctionsProject("e2e-functions", "../AspireE2E.Functions/AspireE2E.Functions.csproj")'), includeAzureFunctions);
+            assert.strictEqual(appHost.includes('builder.AddAzureFunctionsProject("e2e-functions", "../AspireE2E.Functions/AspireE2E.Functions.csproj")'), legacyFunctions);
+            assert.strictEqual(appHost.includes('builder.AddDotnetAzureFunction("e2e-functions", "../AspireE2E.Functions/AspireE2E.Functions.csproj")'), includeAzureFunctions && !legacyFunctions);
+            assert.strictEqual(appHost.includes('typeof(Program).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()'), includeAzureFunctions && !legacyFunctions);
+            assert.strictEqual(appHost.includes('File.WriteAllText(Path.Combine(builder.AppHostDirectory, "apphost-build-configuration.txt"), appHostConfiguration)'), includeAzureFunctions && !legacyFunctions);
+            assert.strictEqual(appHost.includes('.WithBuildEnvironment("ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR", "custom")'), includeAzureFunctions && !legacyFunctions);
+            assert.strictEqual(appHost.includes('.WithReplicas(1)'), includeAzureFunctions && !legacyFunctions);
             assert.strictEqual(appHost.includes('builder.AddGoApp("e2e-go", "../AspireE2E.Go", gcFlags: "all=-N -l")'), includeResourceDebug);
         });
     }
+
+    for (const fixturePath of [
+        { path, workspaceRoot: 'workspace with spaces' },
+        { path: path.win32, workspaceRoot: 'C:\\Users\\O\u2019Neil\\workspace with spaces' },
+    ]) {
+        test(`generates the Functions workload with SDK-only CORS and lossless certificate arguments (${fixturePath.workspaceRoot})`, () => {
+            const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
+            const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
+            const writer = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'writeAzureFunctionsProject');
+            assert.ok(writer);
+            const files = new Map<string, string>();
+            const certificateCalls: Array<{ command: string; args: string[] }> = [];
+            vm.runInNewContext(`${writer.getText(source)}\nwriteAzureFunctionsProject('Functions');`, {
+                ...fixturePath,
+                csharpFileHeader: '',
+                run: (command: string, args: string[]) => certificateCalls.push({ command, args: Array.from(args) }),
+                fs: {
+                    mkdirSync: () => undefined,
+                    writeFileSync: (file: string, content: string) => files.set(file, content),
+                },
+            });
+            const projectDirectory = fixturePath.path.join(fixturePath.workspaceRoot, 'Functions');
+            const project = files.get(fixturePath.path.join(projectDirectory, 'Functions.csproj'))!;
+            const sourceCode = files.get(fixturePath.path.join(projectDirectory, 'HttpsFunction.cs'))!;
+            const profiles = JSON.parse(files.get(fixturePath.path.join(projectDirectory, 'Properties', 'launchSettings.json'))!);
+            const certificatePath = fixturePath.path.join(projectDirectory, 'https-e2e.pfx');
+            const certificatePassword = String.raw`Aspire E2E p@ss'\"word`;
+            assert.deepStrictEqual(parseSdkSerializedArguments(profiles.profiles.Functions.commandLineArgs), [
+                '--useHttps', '--cert', certificatePath, '--password', certificatePassword,
+            ]);
+            assert.deepStrictEqual(certificateCalls, [{
+                command: 'dotnet',
+                args: ['dev-certs', 'https', '--export-path', certificatePath, '--password', certificatePassword],
+            }]);
+            assert.match(project, /Microsoft.Azure.Functions.Worker.Sdk" Version="2.0.7"/);
+            assert.match(project, /<RunArguments>--cors https:\/\/aspire-functions-e2e\.invalid<\/RunArguments>/);
+            assert.match(project, /<OutputPath Condition="'\$\(ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR\)' == 'custom'">bin\/custom\/\$\(Configuration\)\//);
+            assert.match(project, /<OutputPath Condition="'\$\(ASPIRE_FUNCTIONS_E2E_RUNTIME_ONLY\)' != ''">bin\/wrong\/\$\(Configuration\)\//);
+            assert.match(project, /AfterTargets="Build" Condition="'\$\(DesignTimeBuild\)' != 'true'"/);
+            assert.match(project, /Lines="\$\(Configuration\)\|\$\(ASPIRE_FUNCTIONS_E2E_BUILD_FLAVOR\)\|\$\(TargetPath\)"/);
+            assert.ok(sourceCode.includes('Route = "build-proof"'));
+            assert.ok(sourceCode.includes('assembly.Location, Environment.CurrentDirectory'));
+        });
+    }
+
+    test('observes SDK-only CORS in the running Functions host and after restarting its task', () => {
+        const spec = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'test-e2e', 'azureFunctions.e2e.test.ts'), 'utf8');
+        const scenario = getTestBlock(spec, 'runs and stops an HTTPS Functions resource through the real VS Code task in NoDebug mode');
+        assert.ok(scenario.includes('await assertSdkCorsOrigin(httpsUrl);'));
+        assert.ok(scenario.includes('await assertSdkCorsOrigin(restartedUrl);'));
+        assert.ok(spec.includes("getHttpResponse(new URL('/api/https-proof', httpsUrl).toString(), { Origin: origin })"));
+        assert.ok(spec.includes("assert.strictEqual(response.headers['access-control-allow-origin'], origin)"));
+    });
+
+    test('HTTP fixture probes expose response headers while retaining redirects, cookies and request-scoped TLS options', async () => {
+        const helpers = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'test-e2e', 'helpers', 'assertions.ts'), 'utf8');
+        const source = ts.createSourceFile('assertions.ts', helpers, ts.ScriptTarget.Latest, true);
+        const declaration = source.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'getHttpResponse');
+        assert.ok(declaration);
+        const compiled = ts.transpileModule(declaration.getText(source), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        }).outputText;
+        const requests: Array<{ path: string; origin?: string; cookie?: string }> = [];
+        const server = http.createServer((request, response) => {
+            requests.push({ path: request.url!, origin: request.headers.origin, cookie: request.headers.cookie });
+            if (request.url === '/redirect') {
+                response.writeHead(302, { location: '/proof', 'set-cookie': 'fixture=1; Path=/' }).end();
+            } else if (request.url === '/error') {
+                response.writeHead(500).end('fixture error');
+            } else {
+                response.setHeader('access-control-allow-origin', request.headers.origin!);
+                response.end('Functions fixture response');
+            }
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const address = server.address();
+        assert.ok(address && typeof address !== 'string');
+        const origin = 'https://aspire-functions-e2e.invalid';
+        const previousGlobalTlsSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+        const fixtureCertificate = Buffer.from('fixture certificate');
+        const trustedCertificates: Array<Buffer | undefined> = [];
+        const exported: {
+            getHttpResponse?: (url: string, headers?: Record<string, string>) => Promise<{ body: string; headers: http.IncomingHttpHeaders }>;
+        } = {};
+        vm.runInNewContext(compiled, {
+            exports: exported, http, URL, Buffer,
+            readTrustedDevCertificate: () => fixtureCertificate,
+            https: {
+                get: (url: URL, options: { headers: Record<string, string>; ca: Buffer | undefined }, callback: (response: http.IncomingMessage) => void) => {
+                    trustedCertificates.push(options.ca);
+                    return http.get(`http://127.0.0.1:${address.port}${url.pathname}`, { headers: options.headers }, callback);
+                },
+            },
+        });
+
+        try {
+            assert.ok(exported.getHttpResponse);
+            const response = await exported.getHttpResponse(`https://127.0.0.1:${address.port}/redirect`, { Origin: origin });
+            assert.strictEqual(response.body, 'Functions fixture response');
+            assert.strictEqual(response.headers['access-control-allow-origin'], origin);
+            assert.deepStrictEqual(requests, [
+                { path: '/redirect', origin, cookie: undefined }, { path: '/proof', origin, cookie: 'fixture=1' },
+            ]);
+            assert.deepStrictEqual(trustedCertificates, [fixtureCertificate, fixtureCertificate]);
+            assert.strictEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, previousGlobalTlsSetting);
+            await assert.rejects(exported.getHttpResponse(`http://127.0.0.1:${address.port}/error`), /HTTP 500: fixture error/);
+        } finally {
+            await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        }
+    });
 
     for (const enableBrowserDebuggerE2E of [false, true]) {
         test(`prewarms the fixture with ${enableBrowserDebuggerE2E ? 'restore and build before browser debugging' : 'restore only for other shards'}`, () => {
@@ -1114,13 +1345,22 @@ writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includ
     }
 }`],
         ]);
+        const requestedPackageIds: string[] = [];
         vm.runInNewContext(`${declarations.join('\n')}
             configureStandaloneBasePath('/app');
             replaceCounterHandler('Counter.razor');
-            writeBrowserDebuggerAppHostProject('AppHost', '13.6.0-test');`, {
+            writeBrowserDebuggerAppHostProject('AppHost', '13.6.0');`, {
             path,
             workspaceRoot: '/app',
             csharpFileHeader: '',
+            createBrowserDebuggerAppHostProject,
+            selectCompanionPackageVersion,
+            getAvailableCompanionPackageVersions: (appHostSdkVersion: string, packageId: string) => {
+                assert.strictEqual(appHostSdkVersion, '13.6.0');
+                requestedPackageIds.push(packageId);
+                return ['13.6.0-ci'];
+            },
+            console: { log: () => undefined },
             fs: {
                 mkdirSync: () => undefined,
                 readFileSync: (filePath: string) => files.get(filePath),
@@ -1128,6 +1368,9 @@ writeAppHostProject('AppHost', '13.6.0-test', ${includeAzureFunctions}, ${includ
             },
         });
         assert.strictEqual(files.get(indexPath), '<html><head><base href="/standalone/" /></head></html>');
+        // Release branding stabilizes the AppHost SDK while Aspire.Hosting.Blazor keeps its -ci suffix.
+        assert.deepStrictEqual(requestedPackageIds, ['Aspire.Hosting.Blazor']);
+        assert.strictEqual(files.get(path.join('/app', 'AppHost', 'AppHost.csproj')), createBrowserDebuggerAppHostProject('13.6.0', '13.6.0-ci'));
         assert.strictEqual(files.get('Counter.razor'), `<button class="btn btn-primary" @onclick="IncrementCount" data-aspire-e2e-interactive="@(isInteractive ? "true" : "false")">Click me</button>
 @code {
     private int currentCount = 0;
@@ -1380,7 +1623,9 @@ builder.Build().Run();
         assert.ok(runner.includes('<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>'));
         assert.ok(runner.includes('<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260209005" />'));
         assert.ok(runner.includes('<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />'));
-        assert.ok(runner.includes('File.WriteAllText(readyFile, $"ready:{Environment.ProcessId}");'));
+        assert.ok(runner.includes('File.WriteAllText(pendingReadyFile, $"ready:{Environment.ProcessId}");'));
+        assert.ok(runner.includes('File.Move(pendingReadyFile, readyFile, overwrite: true);'));
+        assert.ok(!runner.includes('File.WriteAllText(readyFile,'));
         assert.ok(spec.includes('this.timeout(1_200_000);'));
         assert.ok(spec.includes("const symbol = 'InitializeComponent';"));
         assert.ok(spec.includes("name: 'getDefinitions'"));
@@ -1390,6 +1635,56 @@ builder.Build().Run();
         assert.ok(spec.includes("await waitForReadyMarker(readyMarkerPath, 240000);"));
         assert.ok(spec.includes("await waitForResourceState('e2e-winui', ['Running'], 30000);"));
     });
+
+    for (const [mode, spec] of [
+        ['ordinary', 'treeActions.e2e.test.js'],
+        ['java', 'treeActions.e2e.test.js'],
+        ['ordinary', 'appHostLifecycleTools.e2e.test.js'],
+        ['ordinary', 'diagnosticLogs.e2e.test.js'],
+    ]) {
+        test(`owns resource source fixtures for ${spec} in ${mode} mode`, () => {
+            const runner = fs.readFileSync(path.resolve(__dirname, '..', '..', 'scripts', 'run-e2e.js'), 'utf8');
+            const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true);
+            const names = new Set(['writeAppHostProject', 'cleanupTemporaryRunRoot']);
+            const declarations = source.statements.filter(statement => ts.isFunctionDeclaration(statement) && names.has(statement.name?.text ?? ''));
+            assert.strictEqual(declarations.length, names.size);
+            const shortRunRoot = path.resolve('owned-run-root');
+            const javaScratchWorkspaceRoot = path.resolve('java-e2e-workspace');
+            const workspaceRoot = mode === 'java' ? javaScratchWorkspaceRoot : path.join(shortRunRoot, 'workspace');
+            const directories: string[] = [];
+            const removed: string[] = [];
+            const files = new Map<string, string>();
+            vm.runInNewContext(`${declarations.map(declaration => declaration.getText(source)).join('\n')}
+writeAppHostProject('AspireE2E.AppHost', '13.6.0', false, false, false);
+cleanupTemporaryRunRoot();`, {
+                path, shortRunRoot, workspaceRoot, javaScratchWorkspaceRoot, Buffer,
+                matchedTestSpecs: [path.resolve(spec)],
+                process: { env: {}, platform: process.platform },
+                isWindows: process.platform === 'win32',
+                enableJavaE2E: mode === 'java',
+                csharpFileHeader: '',
+                isWorkspaceRootOwnedByRunner: () => true,
+                removePathWithoutFollowingLinks: (directory: string) => removed.push(directory),
+                fs: {
+                    mkdirSync: (directory: string) => directories.push(directory),
+                    writeFileSync: (file: string, content: string) => files.set(file, content),
+                },
+            });
+            const outsideWorkspaceSourcePath = path.join(shortRunRoot, 'e2e-outside-workspace-source');
+            assert.ok(directories.includes(outsideWorkspaceSourcePath));
+            assert.deepStrictEqual(removed, mode === 'java' ? [javaScratchWorkspaceRoot, shortRunRoot] : [shortRunRoot]);
+            const appHostSource = files.get(path.join(workspaceRoot, 'AspireE2E.AppHost', 'AppHost.cs'));
+            assert.ok(appHostSource);
+            assert.ok(appHostSource.includes(`new("project.path", ${JSON.stringify(outsideWorkspaceSourcePath)})`));
+            const includeLanguageSources = spec === 'treeActions.e2e.test.js';
+            assert.deepStrictEqual(
+                [...appHostSource.matchAll(/\("(python|java)", Path.Combine/g)].map(match => match[1]),
+                includeLanguageSources ? ['python', 'java'] : []);
+            assert.deepStrictEqual(
+                [...files.keys()].filter(file => /\.(py|java)$/.test(file)).map(file => path.basename(file)),
+                includeLanguageSources ? ['main.py', 'App.java'] : []);
+        });
+    }
 
     for (const arch of ['x64', 'arm64']) {
         test(`isolates WinUI design-time intermediates without moving restore assets on ${arch}`, () => {
@@ -1861,6 +2156,100 @@ builder.Build().Run();
         });
     }
 
+    test('reports the Java debug startup timeout failure separately from its cleanup failure', async () => {
+        const extensionRoot = path.resolve(__dirname, '..', '..');
+        const specSource = fs.readFileSync(path.join(extensionRoot, 'src', 'test-e2e', 'javaAppHostDebugStartupTimeout.e2e.test.ts'), 'utf8');
+        const fixturesSource = ts.createSourceFile(
+            'fixtures.ts',
+            fs.readFileSync(path.join(extensionRoot, 'src', 'test-e2e', 'helpers', 'fixtures.ts'), 'utf8'),
+            ts.ScriptTarget.Latest,
+            true);
+        const cleanupFunctionNames = new Set(['runE2eTeardown', 'formatE2eTeardownFailureMessage', 'redactE2eTeardownFailure']);
+        const cleanupDeclarations = fixturesSource.statements.filter((statement): statement is ts.FunctionDeclaration =>
+            ts.isFunctionDeclaration(statement) && statement.name !== undefined && cleanupFunctionNames.has(statement.name.text));
+        assert.strictEqual(cleanupDeclarations.length, cleanupFunctionNames.size);
+        const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 };
+        const runE2eTeardown = vm.runInNewContext(
+            `${ts.transpileModule(cleanupDeclarations.map(declaration => declaration.getText(fixturesSource)).join('\n'), { compilerOptions }).outputText}\nrunE2eTeardown;`,
+            { exports: {}, Error, AggregateError });
+
+        // Mirrors https://github.com/microsoft/aspire/issues/21411: the Java debug launch never
+        // reaches the AppHost, then stopDebugging fails because the session never started.
+        const launchFailure = new Error('Timed out waiting for Debug Console output JAVA_TIMEOUT_E2E_DELAY_START.');
+        const stopFailure = new Error('Failed to apply E2E control revision 1: E2E control command failed.');
+        const appHostSourcePath = '/workspace/JavaSpringBoot.AppHost.Java/AppHost.java';
+        const originalSource = '    var builder = DistributedApplication.CreateBuilder();\n';
+        const writes: string[] = [];
+        const cleanups: string[] = [];
+        const noOperation = () => undefined;
+        const helpers = {
+            runE2eTeardown,
+            getCommandInvocationCount: () => 0,
+            waitForCommandOutcome: noOperation,
+            waitForDebugConsoleOutput: async () => { throw launchFailure; },
+            waitForDebugSessionStartup: noOperation,
+            waitForNoDebugSessions: async () => { cleanups.push('waitForNoDebugSessions'); },
+            waitForNoRunningAppHost: async () => { cleanups.push('waitForNoRunningAppHost'); },
+            waitForRepositoryIdle: async () => { cleanups.push('waitForRepositoryIdle'); },
+            executeE2eControlCommand: async (command: { name: string }) => {
+                if (command.name === 'stopDebugging') {
+                    cleanups.push('stopDebugging');
+                    throw stopFailure;
+                }
+            },
+            writeFileWithRetry: (filePath: string, contents: string) => {
+                assert.strictEqual(filePath, appHostSourcePath);
+                writes.push(contents);
+            },
+            getJavaAppHostSourcePath: () => appHostSourcePath,
+            prepareJavaWorkspace: noOperation,
+            waitForJavaLanguageServerImport: noOperation,
+            readCliLogs: () => '',
+            readExtensionLogs: () => '',
+        };
+        const modules = new Map<string, unknown>([
+            ['assert', assert],
+            ['fs', { readFileSync: () => originalSource }],
+            ['./helpers/assertions', helpers],
+            ['./helpers/fixtures', helpers],
+            ['./helpers/java', helpers],
+            ['./helpers/logs', helpers],
+        ]);
+        const context = {
+            timeout: noOperation,
+            skip: () => assert.fail('The Java startup timeout proof must execute.'),
+        };
+        type E2eCallback = (this: typeof context) => Promise<void>;
+        const tests = new Map<string, E2eCallback>();
+        const teardowns: E2eCallback[] = [];
+        vm.runInNewContext(ts.transpileModule(specSource, { compilerOptions }).outputText, {
+            exports: {},
+            Error,
+            AggregateError,
+            process: { env: { ASPIRE_EXTENSION_E2E_UNSET_CLI_START_TIMEOUT: 'true' } },
+            require: (name: string) => {
+                assert.ok(modules.has(name), `Unexpected E2E import: ${name}`);
+                return modules.get(name);
+            },
+            suite: (_name: string, body: () => void) => body.call(context),
+            suiteSetup: noOperation,
+            test: (name: string, body: E2eCallback) => tests.set(name, body),
+            teardown: (body: E2eCallback) => teardowns.push(body),
+        });
+
+        const javaTest = tests.get('debug startup waits past the old 60 second guest backchannel timeout');
+        assert.ok(javaTest);
+        await assert.rejects(javaTest.call(context), error => error === launchFailure);
+        assert.strictEqual(teardowns.length, 1, 'Cleanup must run in a teardown hook so its failure cannot replace the test failure.');
+        await assert.rejects(teardowns[0].call(context), (error: unknown) => {
+            assert.ok(error instanceof AggregateError);
+            assert.deepStrictEqual(Array.from(error.errors), [`Error: ${stopFailure.message}`]);
+            return true;
+        });
+        assert.strictEqual(writes.at(-1), originalSource, 'Teardown must restore the original AppHost source.');
+        assert.deepStrictEqual(cleanups, ['stopDebugging', 'waitForNoDebugSessions', 'waitForNoRunningAppHost', 'waitForRepositoryIdle']);
+    });
+
     test('keeps CLI status surface coverage in the deterministic ProgressNotifier unit test', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const debugDashboard = fs.readFileSync(path.join(extensionRoot, 'src', 'test-e2e', 'debugDashboard.e2e.test.ts'), 'utf8');
@@ -2135,6 +2524,35 @@ builder.Build().Run();
         assert.ok(runner.includes('source.replace(argsDeclarationPattern, () => replacement)'));
     });
 
+    test('disables updates in the actual ExTester launch patch before pinned cache artifacts can change', () => {
+        const extensionRoot = path.resolve(__dirname, '..', '..');
+        const runner = fs.readFileSync(path.join(extensionRoot, 'scripts', 'run-e2e.js'), 'utf8');
+        const source = ts.createSourceFile('run-e2e.js', runner, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+        const patcher = source.statements.find(statement =>
+            ts.isFunctionDeclaration(statement) && statement.name?.text === 'patchExtesterLaunchLocale');
+        assert.ok(patcher);
+        let browserSource = "const args = ['--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(this.storagePath, 'settings')}`];";
+        const workspaceRoot = '/workspace/$&/fixture';
+        const context = {
+            path,
+            workspaceRoot,
+            extesterModule: path.join(extensionRoot, 'node_modules', 'vscode-extension-tester'),
+            fs: {
+                readFileSync: () => browserSource,
+                writeFileSync: (_file: string, value: string) => { browserSource = value; },
+            },
+            console: { log: () => { } },
+        };
+        runInNewContext(`${patcher.getText(source)}; patchExtesterLaunchLocale();`, context);
+        const args: string[] = runInNewContext(`${browserSource}\nargs`, { path, storagePath: '/storage' });
+        assert.ok(args.includes('--disable-updates'));
+        assert.ok(args.includes('--disable-telemetry'));
+        assert.ok(args.includes(workspaceRoot));
+        const firstPatch = browserSource;
+        runInNewContext(`${patcher.getText(source)}; patchExtesterLaunchLocale();`, context);
+        assert.strictEqual(browserSource, firstPatch);
+    });
+
     test('keeps the slow zero-to-running shard timeout above its composed wait budgets', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const zeroToRunning = fs.readFileSync(path.join(extensionRoot, 'src', 'test-e2e', 'zeroToRunning.e2e.test.ts'), 'utf8');
@@ -2169,7 +2587,9 @@ builder.Build().Run();
         assert.ok(!workspaceTargetProofSource.includes('const wrapperPath = path.join(folderPath, `aspire-${folderName}`);'));
         const workspaceRouting = getTestBlock(workspaceTargetProofSource, 'isolates folder terminals and keeps global commands window scoped');
         assert.ok(workspaceRouting.includes("const folderC = createFolderFixture(runRoot, 'folder-c');"));
-        assert.ok(workspaceRouting.includes("const workspaceFolderLabels = ['folder-a', 'folder-b', 'folder-c'] as const;"));
+        assert.ok(workspaceRouting.includes("const eligibleWorkspaceFolderLabels = ['folder-b', 'folder-c'] as const;"));
+        assert.ok(workspaceRouting.includes("await invokeCreateWithAspireInitForFolder('folder-b', folderB, eligibleWorkspaceFolderLabels);"));
+        assert.ok(workspaceRouting.includes('await invokeCreateWithAspireInitCancellation(eligibleWorkspaceFolderLabels);'));
         assert.ok(workspaceRouting.includes("await invokeNewForFolder('folder-c', folderC);"));
         assert.ok(!workspaceRouting.includes("await invokeNewForFolder('folder-b', folderB);"));
         assert.ok(workspaceRouting.includes('assert.ok(!updateCommand.commandLine.includes(folderC.wrapperPath), updateCommand.commandLine);'));

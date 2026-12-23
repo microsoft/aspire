@@ -15,8 +15,23 @@ export function readCliLogs(): string {
 
     return fs.readdirSync(logsRoot, { withFileTypes: true })
         .filter(entry => entry.isFile() && entry.name.endsWith('.log'))
-        .map(entry => fs.readFileSync(path.join(logsRoot, entry.name), 'utf8'))
+        .map(entry => readLogIfPresent(path.join(logsRoot, entry.name)))
         .join('\n');
+}
+
+function readLogIfPresent(logPath: string): string {
+    try {
+        return fs.readFileSync(logPath, 'utf8');
+    } catch (error) {
+        // The CLI deletes the automatic log of a short-lived command that succeeds when it exits, and the
+        // extension keeps spawning such commands (for example `aspire ps` and `aspire describe --follow`).
+        // A file listed by readdirSync can therefore disappear before it is read; a deleted log has nothing to report.
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            return '';
+        }
+
+        throw error;
+    }
 }
 
 export function readExtensionLogs(): string {

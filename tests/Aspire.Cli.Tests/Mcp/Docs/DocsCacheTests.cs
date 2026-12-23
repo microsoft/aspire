@@ -98,6 +98,29 @@ public class DocsCacheTests(ITestOutputHelper outputHelper)
         Assert.Contains($"index_{friendlyStem}_fingerprint.txt", cacheFiles);
     }
 
+    [Fact]
+    public async Task SetIndexAsync_RoundTripsSourceUrlThroughDisk()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using (var writeMemoryCache = new MemoryCache(new MemoryCacheOptions()))
+        {
+            await CreateCache(workspace, writeMemoryCache).SetIndexAsync(
+            [
+                new LlmsDocument { Title = "With Source", Slug = "with-source", Content = "# With Source", Sections = [], SourceUrl = "https://aspire.dev/with-source/" },
+                new LlmsDocument { Title = "Without Source", Slug = "without-source", Content = "# Without Source", Sections = [] }
+            ]).DefaultTimeout();
+        }
+
+        // A fresh memory cache forces the index to be read back from the JSON file.
+        using var readMemoryCache = new MemoryCache(new MemoryCacheOptions());
+        var documents = await CreateCache(workspace, readMemoryCache).GetIndexAsync().DefaultTimeout();
+
+        Assert.NotNull(documents);
+        Assert.Collection(documents,
+            d => Assert.Equal("https://aspire.dev/with-source/", d.SourceUrl),
+            d => Assert.Null(d.SourceUrl));
+    }
+
     private static string SanitizeForFileName(string value)
     {
         var result = new char[value.Length];

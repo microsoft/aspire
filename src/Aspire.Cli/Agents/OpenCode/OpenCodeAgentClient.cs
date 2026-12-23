@@ -44,82 +44,11 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
     public string DisplayName { get; } = AgentCommandStrings.Environment_OpenCode;
     public AgentEnvironment Environments => AgentEnvironment.OpenCode;
 
+    internal Func<IEnvironment, bool> ManagedPreferencesExist { private get; init; } = OpenCodePaths.HasManagedPreferences;
+
     public string GetSkillBaseDirectory(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => Path.Combine(scope is AgentConfigurationScope.Project ? workspaceRoot.FullName : context.HomeDirectory.FullName,
             AgentPath.UniversalSkillsDirectory);
-
-    public IEnumerable<string> GetLocalSkillDirectories(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
-    {
-        // https://opencode.ai/docs/skills/
-        var root = scope is AgentConfigurationScope.Project ? workspaceRoot.FullName : context.HomeDirectory.FullName;
-        yield return GetSkillBaseDirectory(scope, workspaceRoot);
-        yield return Path.Combine(root, ".claude", "skills");
-        var openCodeRoot = scope is AgentConfigurationScope.Project ? Path.Combine(root, ".opencode")
-            : OpenCodePaths.GetConfigDirectory(context, environment);
-        yield return Path.Combine(openCodeRoot, "skill");
-        yield return Path.Combine(openCodeRoot, "skills");
-        if (scope is AgentConfigurationScope.Global &&
-            OpenCodePaths.GetOverride(OpenCodePaths.ConfigDirectoryEnvironmentVariable, context, environment) is { } custom)
-        {
-            yield return Path.Combine(custom, "skill");
-            yield return Path.Combine(custom, "skills");
-        }
-
-        var settingsPaths = scope is AgentConfigurationScope.Project
-            ? OpenCodePaths.GetProjectConfigPaths(workspaceRoot)
-            : GlobalCatalogSettings();
-        foreach (var path in settingsPaths)
-        {
-            var config = AgentConfiguration.ReadObject(path);
-            if (config is null)
-            {
-                continue;
-            }
-
-            foreach (var directory in GetConfiguredSkillDirectories(config))
-            {
-                yield return directory;
-            }
-        }
-
-        if (scope is AgentConfigurationScope.Global &&
-            environment.GetEnvironmentVariable(OpenCodePaths.ConfigContentEnvironmentVariable) is { Length: > 0 } inline)
-        {
-            foreach (var directory in GetConfiguredSkillDirectories(AgentConfiguration.ParseObject(inline)))
-            {
-                yield return directory;
-            }
-        }
-    }
-
-    private IEnumerable<string> GetConfiguredSkillDirectories(JsonObject config)
-    {
-        if (!config.TryGetPropertyValue("skills", out var skills))
-        {
-            yield break;
-        }
-
-        ArgumentNullException.ThrowIfNull(skills);
-        // V1 {"skills":{"paths":["./team-skills"]}} and V2 {"skills":["./team-skills"]}
-        // resolve local paths from the active working directory, not the config file.
-        // HTTP catalogs are not local copies. https://opencode.ai/docs/skills/#sources
-        var paths = skills is JsonObject v1
-            ? AspireSkillsRemoteConfiguration.OptionalStrings(v1, "paths")
-            : AspireSkillsRemoteConfiguration.Strings(skills.AsArray());
-        foreach (var node in paths ?? [])
-        {
-            var value = node!.GetValue<string>();
-            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-            {
-                continue;
-            }
-
-            var expanded = value.StartsWith("~/", StringComparison.Ordinal)
-                ? Path.Combine(context.HomeDirectory.FullName, value[2..])
-                : value;
-            yield return Path.GetFullPath(expanded.Length == 0 ? "." : expanded, context.WorkingDirectory.FullName);
-        }
-    }
 
     public string GetMcpConfigPath(AgentConfigurationScope scope, DirectoryInfo workspaceRoot)
         => scope is AgentConfigurationScope.Project ? OpenCodePaths.GetProjectConfigPath(workspaceRoot)
@@ -191,10 +120,19 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
         return (repaired, added);
     }
 
+    internal static bool CanRepairLegacyMcpCommand(JsonObject config, string configFilePath)
+        => !GetMcpServerContainer(config, configFilePath).Native &&
+            McpConfigFileHelper.CanUpdateDeprecatedCommand(config, s_mcp.ServersPropertyName);
+
     // OpenCode does not yet have a verified telemetry hook schema.
-    public Task<TelemetryHookConfigurationResult> ConfigureTelemetryHooksAsync(
-        AgentEnvironment detectedEnvironments, CancellationToken cancellationToken)
-        => Task.FromResult(new TelemetryHookConfigurationResult(AgentEnvironment.None, []));
+    public bool SupportsTelemetryHooks => false;
+
+    // Aspire never wrote an OpenCode telemetry hook, so there is nothing to migrate.
+    public Task<string?> FindLegacyTelemetryHookAsync(CancellationToken cancellationToken)
+        => Task.FromResult<string?>(null);
+
+    public Task<TelemetryHookStatus> ConfigureTelemetryHookAsync(CancellationToken cancellationToken)
+        => throw new NotSupportedException();
 
     public override string ToString() => Id;
 
@@ -234,23 +172,75 @@ internal sealed class OpenCodeAgentClient(CliExecutionContext context, IEnvironm
 
     public bool HasIntegrationRegistration(
         DirectoryInfo workspaceRoot, AgentConfigurationScope scope, IReadOnlyList<SkillSource> sources)
+        => HasIntegrationRegistration(workspaceRoot, scope, sources, out _);
+
+    internal bool HasIntegrationRegistration(
+        DirectoryInfo workspaceRoot, AgentConfigurationScope scope, IReadOnlyList<SkillSource> sources, out bool blockedByManagedPreferences)
     {
-        // Inline settings can activate skills, but are not a writable registration target.
-        if (environment.GetEnvironmentVariable(OpenCodePaths.ConfigContentEnvironmentVariable) is { Length: > 0 } inline &&
-            AspireSkillsRemoteConfiguration.HasOpenCodeCatalog(AgentConfiguration.ParseObject(inline), sources))
+        blockedByManagedPreferences = ManagedPreferencesExist(environment);
+        if (blockedByManagedPreferences)
         {
-            return true;
+            return false;
         }
 
-        foreach (var path in scope is AgentConfigurationScope.Project ? CatalogSettings(workspaceRoot) : GlobalCatalogSettings())
+        // V1 replaces skills.urls, including when a native array such as {"skills":["./team"]}
+        // translates to an empty URL list. {"skills":{"paths":["./team"]}} inherits URLs.
+        // V2 combines sources. Cleanup needs a replacement in both versions.
+        // https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/v2-compat.ts
+        // https://opencode.ai/docs/skills/#sources
+        var activeV1 = false;
+        var availableV2 = false;
+        void Apply(JsonObject? config, bool visibleToV2)
         {
-            if (AgentConfiguration.ReadObject(path) is { } config && AspireSkillsRemoteConfiguration.HasOpenCodeCatalog(config, sources))
+            if (config is not null && AspireSkillsRemoteConfiguration.ReadOpenCodeSkills(config) is { } urls)
             {
-                return true;
+                activeV1 = AspireSkillsRemoteConfiguration.HasOpenCodeCatalog(urls, sources);
+                availableV2 |= visibleToV2 && activeV1;
             }
         }
 
-        return false;
+        void ApplyDirectory(string directory, bool visibleToV2)
+        {
+            foreach (var path in OpenCodePaths.GetConfigPaths(directory))
+            {
+                Apply(AgentConfiguration.ReadObject(path), visibleToV2);
+            }
+        }
+
+        // Follow V1 load order. OPENCODE_CONFIG_DIR supplements the default directory
+        // in V1 but replaces it in V2. Only V1 independently loads ~/.opencode.
+        // https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/config.ts#L412-L538
+        // https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/paths.ts
+        // https://github.com/anomalyco/opencode/blob/v1.19.6/packages/core/src/global.ts
+        var global = OpenCodePaths.GetConfigDirectory(context, environment);
+        var custom = environment.GetEnvironmentVariable(OpenCodePaths.ConfigDirectoryEnvironmentVariable);
+        ApplyDirectory(global, visibleToV2: string.IsNullOrEmpty(custom) || string.Equals(global, custom, StringComparison.Ordinal));
+        if (OpenCodePaths.GetOverride(OpenCodePaths.ConfigEnvironmentVariable, context, environment) is { } explicitPath)
+        {
+            Apply(AgentConfiguration.ReadObject(explicitPath), visibleToV2: true);
+        }
+
+        var disabled = environment.GetEnvironmentVariable(OpenCodePaths.DisableProjectConfigEnvironmentVariable);
+        var disableProject = disabled is "1" || string.Equals(disabled, "true", StringComparison.OrdinalIgnoreCase);
+        DirectoryInfo[] project = scope is AgentConfigurationScope.Project && !disableProject
+            ? OpenCodePaths.GetCatalogProjectDirectories(context.WorkingDirectory, workspaceRoot).ToArray()
+            : [];
+        foreach (var directory in project.Reverse())
+        {
+            ApplyDirectory(directory.FullName, visibleToV2: true);
+        }
+
+        foreach (var (directory, visibleToV2) in OpenCodePaths.GetCatalogDirectories(project, context, global, custom))
+        {
+            ApplyDirectory(directory, visibleToV2);
+        }
+        if (environment.GetEnvironmentVariable(OpenCodePaths.ConfigContentEnvironmentVariable) is { Length: > 0 } inline)
+        {
+            Apply(AgentConfiguration.ParseObject(inline), visibleToV2: true);
+        }
+        ApplyDirectory(OpenCodePaths.GetManagedSettingsDirectory(context, environment), visibleToV2: true);
+
+        return activeV1 && availableV2;
     }
 
     public async Task UpdateIntegrationConfigAsync(

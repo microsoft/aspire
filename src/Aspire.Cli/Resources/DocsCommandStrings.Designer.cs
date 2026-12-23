@@ -77,6 +77,15 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DocumentNotFound", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Source: {0}.
+        /// </summary>
+        internal static string DocumentSource {
+            get {
+                return ResourceManager.GetString("DocumentSource", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to Output format (Table or Json).
@@ -232,7 +241,7 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The slug of the documentation page (e.g., &apos;redis-integration&apos;).
+        ///   Looks up a localized string similar to The slug, page URL, or site path of the documentation page (e.g., &apos;redis-integration&apos; or &apos;/integrations/caching/redis/&apos;).
         /// </summary>
         internal static string SlugArgumentDescription {
             get {

@@ -18,6 +18,11 @@ internal interface ICliHostEnvironment
     bool SupportsInteractiveInput { get; }
 
     /// <summary>
+    /// Gets whether child processes can prompt for terminal input without the extension backchannel.
+    /// </summary>
+    bool SupportsInteractiveTerminalInput => SupportsInteractiveInput;
+
+    /// <summary>
     /// Gets whether the host supports interactive output (e.g., spinners, progress bars).
     /// </summary>
     bool SupportsInteractiveOutput { get; }
@@ -58,6 +63,11 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
     public bool SupportsInteractiveInput { get; }
 
     /// <summary>
+    /// Gets whether child processes can prompt for terminal input without the extension backchannel.
+    /// </summary>
+    public bool SupportsInteractiveTerminalInput { get; }
+
+    /// <summary>
     /// Gets whether the host supports interactive output (e.g., spinners, progress bars).
     /// </summary>
     public bool SupportsInteractiveOutput { get; }
@@ -74,6 +84,10 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
 
     internal CliHostEnvironment(IConfiguration configuration, bool nonInteractive, bool isOutputRedirected)
     {
+        SupportsInteractiveTerminalInput = !nonInteractive &&
+            !IsNonInteractiveConfigured(configuration) &&
+            (IsPlaygroundMode(configuration) || !IsCI(configuration));
+
         // If --non-interactive is explicitly set, disable interactive input and output.
         // ANSI support is still determined from the host configuration so explicit
         // output settings such as NO_COLOR or ASPIRE_ANSI_PASS_THRU continue to apply.
@@ -114,21 +128,20 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
 
     private static bool DetectInteractiveInput(IConfiguration configuration)
     {
-        // Check if explicitly disabled via configuration
-        var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
-        if (!string.IsNullOrEmpty(nonInteractive) &&
-            (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-             nonInteractive.Equals("1", StringComparison.Ordinal)))
-        {
-            return false;
-        }
-
         // The extension backchannel provides input independently of the terminal, so ambient CI
-        // markers must not suppress prompts when the extension explicitly enables them.
+        // markers, including ASPIRE_NON_INTERACTIVE inherited for console-output suppression,
+        // must not suppress prompts when the extension explicitly enables them. An explicit CLI
+        // --non-interactive option is handled by the constructor before this detection runs.
         if (configuration[KnownConfigNames.ExtensionEndpoint] is not null &&
             configuration[KnownConfigNames.ExtensionPromptEnabled] is "true")
         {
             return true;
+        }
+
+        // Check if explicitly disabled via configuration.
+        if (IsNonInteractiveConfigured(configuration))
+        {
+            return false;
         }
 
         // Check if running in CI environment (no interactive input possible)
@@ -140,13 +153,18 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         return true;
     }
 
+    private static bool IsNonInteractiveConfigured(IConfiguration configuration)
+    {
+        var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
+        return !string.IsNullOrEmpty(nonInteractive) &&
+               (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                nonInteractive.Equals("1", StringComparison.Ordinal));
+    }
+
     private static bool DetectInteractiveOutput(IConfiguration configuration, bool isOutputRedirected)
     {
         // Check if explicitly disabled via configuration
-        var nonInteractive = configuration["ASPIRE_NON_INTERACTIVE"];
-        if (!string.IsNullOrEmpty(nonInteractive) &&
-            (nonInteractive.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-             nonInteractive.Equals("1", StringComparison.Ordinal)))
+        if (IsNonInteractiveConfigured(configuration))
         {
             return false;
         }

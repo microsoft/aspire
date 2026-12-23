@@ -8,8 +8,9 @@
 
     @if (EnableMasking && IsMasked)
     {
-        <span class="grid-value masked" id="@_cellTextId">
-            @DashboardUIHelpers.GetMaskingText(length: 8).MarkupString
+        var mask = DashboardUIHelpers.GetMaskingText(length: 8);
+        <span class="grid-value masked" id="@_cellTextId" data-tooltip="@(ShowToolTip && ToolTip is not null ? mask.Text : null)">
+            @mask.MarkupString
         </span>
     }
     else
@@ -48,13 +49,14 @@
 
     <div @onclick:stopPropagation="true" @onkeydown:stopPropagation="true" class="button-container">
 
-        <span class="defaultHidden">
+        <span class="grid-value-visualizer">
             <FluentButton Appearance="ButtonAppearance.Transparent"
                           IconOnly="true"
                           Disabled="@(ValueToVisualize is null && Value is null)"
                           OnClick="OpenTextVisualizerAsync"
-                          aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]">
-                <FluentIcon Icon="Icons.Regular.Size16.SlideSearch" Color="Color.Primary" />
+                          aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]"
+                          Class="grid-value-visualizer-button">
+                <FluentIcon Icon="Icons.Regular.Size16.SlideSearch" Color="Color.Custom" CustomColor="currentColor" />
             </FluentButton>
         </span>
 

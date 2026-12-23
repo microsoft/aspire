@@ -93,7 +93,7 @@ The `packages` field points the CLI at a **flat directory of `.nupkg` files** (f
 
 This lets a locally built CLI test against packages it just built (or against a PR's CI-built packages staged into a directory) without copying them into a hive. It pairs with `ASPIRE_CLI_CHANNEL` for the "PR build identity + locally built packages" and "released repro with a CLI+hosting fix spanning packages" scenarios (see the `cli-channel-debugging` skill for the full matrix).
 
-For an existing C# AppHost, an unqualified `aspire update` uses current native NuGet configuration and does not enumerate identity or hive feeds. Applying a synthesized package channel requires an explicit `--channel` or legacy `--quality` option; feeds are persisted only when the desired policy differs. See [shared policy previews and .NET persistence](polyglot-integration-restore.md#shared-policy-previews-and-net-persistence).
+For an existing C# AppHost, `aspire update` without a command-line or configured channel uses current native NuGet configuration and does not enumerate identity or hive feeds. Applying a synthesized package channel requires an explicit `--channel` or legacy `--quality` option, or an Aspire channel setting from project or global configuration. Explicit options take precedence over configuration; feeds are persisted only when the desired policy differs, and unsafe changes are rejected in either case. See [shared policy previews and .NET persistence](polyglot-integration-restore.md#shared-policy-previews-and-net-persistence).
 
 **Cleanliness guardrail (fail-fast).** A flat directory has no "latest stable vs latest prerelease" semantics: if the same `Aspire*` package id appears with more than one version, NuGet would silently resolve the highest and mask the intended version. The CLI therefore **fails fast** at channel-resolution time when the directory is missing, or when any `Aspire*` package id carries more than one distinct version anywhere under the directory (the check recurses, matching how local package discovery walks subdirectories), with a diagnostic listing the conflicting ids and versions (e.g. `Aspire.Hosting (13.4.1, 13.4.2)`). Only `Aspire*` packages are checked because the synthesized channel only routes those to the directory. This is intentional friction — `localhive.sh` accumulates auto-versioned builds in `Shipping`, so the directory must be cleaned (or freshly packed) before it can be used as an override.
 
@@ -162,7 +162,7 @@ The sidecar and environment variables are convenience inputs, not security bound
 
 This is essential because the overrides exist to make a single binary lie about its identity *for this process invocation only*. A peer probe under `ASPIRE_CLI_CHANNEL=staging` set by a user shell must still report each peer's real identity, not the parent's override. Without stripping, `aspire doctor` becomes useless under any developer's shell with the override set.
 
-Stripping happens in the CLI's process-launch helpers (`ProcessExecutionFactory` / `DotNetCliRunner` / `PeerInstallProbe` / etc.) at the env-dictionary construction site, before the child process is started. Tests assert peer identity is preserved when the parent shell has overrides set.
+Stripping happens in the CLI's process-launch helpers (`CliChildProcessFactory` / `DotNetCliRunner` / `PeerInstallProbe` / etc.) at the env-dictionary construction site, before the child process is started. Tests assert peer identity is preserved when the parent shell has overrides set.
 
 ### Why a separate file is rejected
 

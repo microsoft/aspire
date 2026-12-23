@@ -8,6 +8,11 @@ namespace Aspire.Hosting.Dcp.Model.V2;
 
 internal sealed class LogicalProcessSpec
 {
+    // Immutable, opaque host-scoped identity for persistent reuse, independent of Kubernetes metadata.
+    // Required in persistent mode; do not template-expand or normalize it.
+    [JsonPropertyName("processName")]
+    public string? ProcessName { get; set; }
+
     [JsonPropertyName("mode")]
     public string? Mode { get; set; }
 
@@ -39,7 +44,7 @@ internal sealed class LogicalProcessSpec
     public bool Stop { get; set; }
 }
 
-internal sealed class LogicalProcessConfig
+internal class LogicalProcessConfig
 {
     [JsonPropertyName("executablePath")]
     public string ExecutablePath { get; set; } = "";
@@ -59,6 +64,14 @@ internal sealed class LogicalProcessConfig
 
 internal sealed class LogicalProcessStatus
 {
+    // Prepared launch values, not runtime-inspected values. EffectiveEnv includes permitted
+    // inherited variables; DCP_ and DEBUG_SESSION-prefixed variables are excluded by DCP.
+    [JsonPropertyName("effectiveArgs")]
+    public List<string>? EffectiveArgs { get; set; }
+
+    [JsonPropertyName("effectiveEnv")]
+    public List<EnvVar>? EffectiveEnv { get; set; }
+
     [JsonPropertyName("ports")]
     public List<LogicalPortStatus>? Ports { get; set; }
 
@@ -106,6 +119,18 @@ internal static class LogicalProcessPhase
     public const string Exited = "Exited";
     public const string Unknown = "Unknown";
     public const string Failed = "Failed";
+}
+
+internal static class LogicalProcessReason
+{
+    public const string Starting = "Starting";
+    public const string Running = "Running";
+    public const string Completed = "Completed";
+    public const string Stopping = "Stopping";
+    public const string Stopped = "Stopped";
+    public const string FailedToStart = "FailedToStart";
+    public const string Missing = "Missing";
+    public const string LookupFailed = "LookupFailed";
 }
 
 internal sealed class LogicalProcess(LogicalProcessSpec spec) : CustomResource<LogicalProcessSpec, LogicalProcessStatus>(spec), IKubernetesStaticMetadata

@@ -1,8 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+extern alias HostingCore;
+
 #pragma warning disable ASPIREEXTENSION001
-#pragma warning disable ASPIREPERSISTENCE001
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREPROJECTS001
 #pragma warning disable ASPIRECONTAINERRUNTIME001
@@ -25,6 +26,7 @@ using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ProcessSpec = HostingCore::Aspire.Hosting.Dcp.Process.ProcessSpec;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
@@ -663,6 +665,9 @@ public class DotnetProjectResourceTests(ITestOutputHelper outputHelper)
             builder.AppHostAssembly?.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration,
             launchConfig.BuildConfiguration);
         Assert.True(launchConfig.SuppressBuild);
+        Assert.Equal(
+            """["MSBuildSDKsPath","MSBuildExtensionsPath"]""",
+            JsonSerializer.SerializeToElement(launchConfig).GetProperty("build_environment_suppress").GetRawText());
     }
 
     [Fact]
@@ -808,8 +813,8 @@ public class DotnetProjectResourceTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task AddDotnetProject_InDebugSession_OmitsDotnetRunScaffoldingWhenLegacyProjectLaunchIsSupported()
     {
-        // An IDE that supports only ordinary project launch owns both building and launching the resource. The
-        // coordinated-build path is disabled for this session, so only the user's program arguments are emitted.
+        // A legacy project-only IDE owns the launch request, so only the user's program arguments are emitted.
+        // Aspire can still prebuild the project through the build-only coordinator.
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
 
         builder.Configuration["DEBUG_SESSION_PORT"] = "5678";

@@ -105,7 +105,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         var metadata = GetMetadataFor<T>();
         var resourceType = metadata.Resource;
         var groupVersion = metadata.GroupVersion;
-        namespaceParameter = metadata.GetNamespace(namespaceParameter);
+        namespaceParameter = metadata.GetObjectNamespace(namespaceParameter);
 
         return ExecuteWithRetry(
             DcpApiOperationType.Get,
@@ -138,7 +138,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var metadata = GetMetadataFor<T>();
-        var namespaceParameter = metadata.GetNamespace(obj.Namespace());
+        var namespaceParameter = metadata.GetObjectNamespace(obj.Namespace());
         var name = obj.Metadata.Name;
         var recoveryTimeout = dcpOptions.Value.KubernetesCreateRecoveryTimeout;
 
@@ -211,7 +211,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         var metadata = GetMetadataFor<T>();
         var resourceType = metadata.Resource;
         var groupVersion = metadata.GroupVersion;
-        var namespaceParameter = metadata.GetNamespace(obj.Namespace());
+        var namespaceParameter = metadata.GetObjectNamespace(obj.Namespace());
 
         return ExecuteWithRetry(
            DcpApiOperationType.Patch,
@@ -248,7 +248,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         var metadata = GetMetadataFor<T>();
         var resourceType = metadata.Resource;
         var groupVersion = metadata.GroupVersion;
-        namespaceParameter = metadata.GetNamespace(namespaceParameter);
+        namespaceParameter = metadata.GetCollectionNamespace(namespaceParameter);
 
         return ExecuteWithRetry(
             DcpApiOperationType.List,
@@ -292,7 +292,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         var metadata = GetMetadataFor<T>();
         var resourceType = metadata.Resource;
         var groupVersion = metadata.GroupVersion;
-        namespaceParameter = metadata.GetNamespace(namespaceParameter);
+        namespaceParameter = metadata.GetObjectNamespace(namespaceParameter);
 
         return ExecuteWithRetry(
             DcpApiOperationType.Delete,
@@ -331,7 +331,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         var metadata = GetMetadataFor<T>();
         var resourceType = metadata.Resource;
         var groupVersion = metadata.GroupVersion;
-        namespaceParameter = metadata.GetNamespace(namespaceParameter);
+        namespaceParameter = metadata.GetCollectionNamespace(namespaceParameter);
 
         using var watchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var channel = Channel.CreateUnbounded<(WatchEventType, T)>(new UnboundedChannelOptions
@@ -418,7 +418,7 @@ internal sealed class KubernetesService(ILogger<KubernetesService> logger, IOpti
         var metadata = GetMetadataFor<T>();
         var resourceType = metadata.Resource;
         var groupVersion = metadata.GroupVersion;
-        var namespaceParameter = metadata.GetNamespace(obj.Namespace());
+        var namespaceParameter = metadata.GetObjectNamespace(obj.Namespace());
 
         List<(string name, string value)> queryParams = [
             (name: "follow", value: follow == true ? "true": "false"),

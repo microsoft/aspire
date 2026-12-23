@@ -2,8 +2,9 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as https from 'https';
 import * as path from 'path';
+import type { TLSSocket } from 'tls';
 import * as vscode from 'vscode';
-import { randomUUID } from 'crypto';
+import { randomUUID, X509Certificate } from 'crypto';
 import { WebSocket, type RawData } from 'ws';
 
 import { AspireExtensionContext } from '../AspireExtensionContext';
@@ -33,8 +34,10 @@ import { isEnabledCommand } from '../views/treePresentation';
 import { blazorWasmDebugProofTimeoutMs, getBlazorWasmDebugProofCleanupTimeoutMs } from './blazorWasmDebugProofTimeouts';
 import type { BlazorWasmDebuggerStatus } from './blazorWasmDebuggerSetup';
 import { getPsFollowProcessLogPath, type PsFollowProcessEvent } from './psFollowProcessLog';
+import { DashboardLoginTokenStreamRedactor, getDebugConsoleStreamKey } from './dashboardLoginTokenRedaction';
 import { proveDotnetResourceLaunch } from './dotnetResourceLaunchProof';
 import { attachWhenResourceResponds, runAttachedResourceDetachSequence } from './attachedResourceDetachSequence';
+import { ResumeInterruptedInspectionRequests, type ResumeInterruptionClassification } from './resumeInterruptedInspectionRequests';
 
 let atomicWriteSequence = 0;
 
@@ -89,6 +92,7 @@ export function createE2eStateFileBridge(
   const terminalCommands: AspireExtensionE2ETerminalCommand[] = [];
   const debugLaunches: AspireExtensionE2EDebugLaunch[] = [];
   const debugConsoleOutputs: AspireExtensionE2EDebugConsoleOutput[] = [];
+  const debugConsoleCaptureState = createDebugConsoleCaptureState();
   const stoppingPathEvents: AspireExtensionE2EStoppingPathEvent[] = [];
   const taskProcessEvents: AspireExtensionE2ETaskProcessEvent[] = [];
   // VS Code's browser debug sessions are not part of the extension's state snapshot, so they are
@@ -170,10 +174,7 @@ export function createE2eStateFileBridge(
     writeStateFile();
   });
   const debugConsoleOutputSubscription = aspireContext.onDidReceiveDebugConsoleOutput(event => {
-    debugConsoleOutputs.push(cloneDebugConsoleOutputEvent(event, ++debugConsoleOutputSequence));
-    if (debugConsoleOutputs.length > 500) {
-      debugConsoleOutputs.shift();
-    }
+    appendDebugConsoleOutput(debugConsoleOutputs, debugConsoleCaptureState, event, ++debugConsoleOutputSequence);
     writeStateFile();
   });
   const terminalCommandSubscription = terminalProvider.onDidSendAspireCommand(event => {
@@ -1331,6 +1332,42 @@ interface DebugAdapterOutputEvent {
   output: string;
 }
 
+// The debug type that extension.ts registers for AspireDebugSession.
+const aspireDebugSessionType = 'aspire';
+
+/**
+ * Converts a debug adapter `output` event to proof diagnostics, or returns undefined when the event is not recorded.
+ *
+ * Proof results end up in the state file, and from there in E2E failure messages and uploaded artifacts, so dashboard
+ * login tokens are redacted per debug session and category, including a token split across events:
+ *   { session: 'coreclr-1', category: 'stdout', output: 'Login to the dashboard at https://localhost:17410/login?t=' }
+ *   { session: 'coreclr-1', category: 'stdout', output: '0123456789abcdef\n' }
+ * Each debug adapter writes one stream per category. The Aspire session is the exception: its output events mix
+ * CLI, AppHost, build and extension output without saying which part wrote them, so they are not recorded here.
+ * The bridge already captures that output, tagged by source and redacted, in debugConsoleOutputs.
+ */
+export function captureDebugAdapterOutput(
+  session: Pick<vscode.DebugSession, 'id' | 'type'>,
+  body: { category?: unknown; output?: unknown } | undefined,
+  tokenRedactor: DashboardLoginTokenStreamRedactor,
+  maxOutputLength = Number.POSITIVE_INFINITY,
+): DebugAdapterOutputEvent | undefined {
+  if (session.type === aspireDebugSessionType) {
+    return undefined;
+  }
+
+  // An output event without a category is 'console' output:
+  // https://microsoft.github.io/debug-adapter-protocol/specification#Events_Output
+  const category = typeof body?.category === 'string' ? body.category : 'console';
+  const output = tokenRedactor.redact(`${session.id}\0${category}`, String(body?.output ?? ''));
+  return {
+    sessionId: session.id,
+    sessionType: session.type,
+    // Trim only after redacting, so trimming cannot separate a token from the '?t=' that identifies it.
+    output: output.length > maxOutputLength ? output.slice(-maxOutputLength) : output,
+  };
+}
+
 interface DebugAdapterMessageSummary {
   sessionId: string;
   sessionType: string;
@@ -1365,6 +1402,8 @@ async function proveAttachedResourceDebugging(
   const terminatedSessionIds = new Set<string>();
   const attachRequests: DebugAdapterMessageSummary[] = [];
   const debugAdapterResponses: DebugAdapterMessageSummary[] = [];
+  const resumeInterruptedInspectionResponses: Array<DebugAdapterMessageSummary & { classification: ResumeInterruptionClassification }> = [];
+  const resumeInterruptedInspectionRequests = new ResumeInterruptedInspectionRequests();
   const breakpointResponses: DebugAdapterMessageSummary[] = [];
   const stoppedEvents: DebugAdapterStoppedEvent[] = [];
   const pendingBreakpointRequests = new Map<string, { sourcePath?: string; lines: number[]; afterRemoval: boolean }>();
@@ -1382,6 +1421,7 @@ async function proveAttachedResourceDebugging(
     createDebugAdapterTracker(session) {
       return {
         onWillReceiveMessage(message) {
+          resumeInterruptedInspectionRequests.onRequest(session.id, message);
           if (message?.type === 'request' && message.command === 'attach') {
             attachRequests.push({
               sessionId: session.id,
@@ -1403,15 +1443,23 @@ async function proveAttachedResourceDebugging(
           }
         },
         onDidSendMessage(message) {
+          resumeInterruptedInspectionRequests.onEvent(session.id, message);
+          const resumeInterruption = resumeInterruptedInspectionRequests.onResponse(session.id, message);
           if (message?.type === 'response' && message.success === false) {
-            debugAdapterResponses.push({
+            const failedResponse: DebugAdapterMessageSummary = {
               sessionId: session.id,
               sessionType: session.type,
               sessionName: session.name,
               command: message.command,
               success: false,
               body: redactDebugAdapterArguments(message),
-            });
+            };
+            if (resumeInterruption) {
+              resumeInterruptedInspectionResponses.push({ ...failedResponse, classification: resumeInterruption });
+            }
+            else {
+              debugAdapterResponses.push(failedResponse);
+            }
           }
           if (message?.type === 'response' && message.command === 'setBreakpoints') {
             const breakpointResponse = {
@@ -1589,6 +1637,7 @@ async function proveAttachedResourceDebugging(
         extensionLogOutputChannel.info(`Resource debug E2E ${expectedDebugType} adapter acknowledged breakpoint removal.`);
       },
       continueExecution: async () => {
+        resumeInterruptedInspectionRequests.expectProofResume(attachedSessionForDetach.id);
         await attachedSessionForDetach.customRequest('continue', { threadId: breakpointHit.stoppedEvent.threadId });
       },
       waitForResourceResponse: async phase => {
@@ -1602,6 +1651,11 @@ async function proveAttachedResourceDebugging(
         return body;
       },
       detach: async () => {
+        // Stopping at the breakpoint opened Run and Debug and hid the Aspire view, so the attach session is
+        // the only thing keeping resource state live. Show the Aspire view before detaching, as a user
+        // checking on the resource afterwards would, so the post-detach response check and later attaches
+        // still read live resource state.
+        await vscode.commands.executeCommand('workbench.view.extension.aspire-panel');
         await vscode.debug.stopDebugging(attachedSessionForDetach);
         await waitForE2eValue(
           `${expectedDebugType} attach session termination`,
@@ -1630,6 +1684,7 @@ async function proveAttachedResourceDebugging(
       attachRequests,
       breakpointResponses,
       debugAdapterResponses,
+      resumeInterruptedInspectionResponses,
       resourceResponseAfterDetach: responseBody,
       sessionTerminated: true,
     };
@@ -1640,6 +1695,7 @@ async function proveAttachedResourceDebugging(
       attachRequests,
       breakpointResponses,
       debugAdapterResponses,
+      resumeInterruptedInspectionResponses,
       stoppedEvents,
       terminatedSessionIds: [...terminatedSessionIds],
       toolPayload,
@@ -1697,6 +1753,7 @@ async function proveAppHostAndResourceDebugging(command: AppHostAndResourceDebug
   const breakpointResponses: DebugAdapterMessageSummary[] = [];
   const terminatedSessions: vscode.DebugSession[] = [];
   const outputEvents: DebugAdapterOutputEvent[] = [];
+  const outputRedactor = new DashboardLoginTokenStreamRedactor();
 
   const isProofSession = (session: vscode.DebugSession | undefined): boolean => {
     while (session) {
@@ -1767,11 +1824,10 @@ async function proveAppHostAndResourceDebugging(command: AppHostAndResourceDebug
         },
         onDidSendMessage(message) {
           if (message?.type === 'event' && message.event === 'output' && isProofSession(session)) {
-            pushBounded(outputEvents, {
-              sessionId: session.id,
-              sessionType: session.type,
-              output: String(message.body?.output ?? '').slice(-4000),
-            }, 100);
+            const output = captureDebugAdapterOutput(session, message.body, outputRedactor, 4000);
+            if (output) {
+              pushBounded(outputEvents, output, 100);
+            }
           }
           if (message?.type === 'response' && message.success === false) {
             debugAdapterResponses.push({
@@ -2006,6 +2062,7 @@ async function proveBlazorWasmDebugging(command: BlazorWasmDebugProofCommand, ap
   const breakpointResponses: DebugAdapterMessageSummary[] = [];
   const stoppedEvents: DebugAdapterStoppedEvent[] = [];
   const outputEvents: DebugAdapterOutputEvent[] = [];
+  const outputRedactor = new DashboardLoginTokenStreamRedactor();
   const stackTraceResponses: DebugAdapterStackTraceResponse[] = [];
   let rootSessionForCleanup: vscode.DebugSession | undefined;
 
@@ -2164,11 +2221,10 @@ async function proveBlazorWasmDebugging(command: BlazorWasmDebugProofCommand, ap
             }, 100);
           }
           if (message?.type === 'event' && message.event === 'output') {
-            pushBounded(outputEvents, {
-              sessionId: session.id,
-              sessionType: session.type,
-              output: String(message.body?.output ?? ''),
-            }, 200);
+            const output = captureDebugAdapterOutput(session, message.body, outputRedactor);
+            if (output) {
+              pushBounded(outputEvents, output, 200);
+            }
           }
         }
       };
@@ -2440,7 +2496,7 @@ async function closeBrowserPageThroughCdp(proxy: BrowserCdpProxy, timeoutMs: num
         // Events and replies for other request IDs are not acknowledgements of our close.
         const response = JSON.parse(data.toString()) as { id?: number; error?: unknown };
         if (response?.id === 1) {
-          finish(response.error === undefined
+          finish(response.error === undefined || isCdpProxyTargetClosedError(response.error)
             ? undefined
             : new Error(`Browser CDP Page.close failed: ${JSON.stringify(response.error)}`));
         }
@@ -2469,6 +2525,16 @@ async function closeBrowserPageThroughCdp(proxy: BrowserCdpProxy, timeoutMs: num
     socket.on('error', onError);
     socket.on('close', onClose);
   });
+}
+
+// Page.close can also destroy its target before the browser replies while the proxy socket stays
+// open. js-debug then rejects the pending request with this error instead of closing the socket.
+// Like a close after Page.close, it only ends the transport operation; the caller still requires
+// root, page, and Mono termination.
+// https://github.com/microsoft/vscode-js-debug/blob/v1.117.0/src/cdp/connection.ts#L385-L388
+function isCdpProxyTargetClosedError(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return code === 0 && message === 'Connection is closed';
 }
 
 function findSuccessfulBreakpointResponse(
@@ -2650,6 +2716,7 @@ async function proveResourceDebugging(command: ResourceDebugProofCommand, aspire
   const debugAdapterResponses: DebugAdapterMessageSummary[] = [];
   const stoppedEvents: DebugAdapterStoppedEvent[] = [];
   const outputEvents: DebugAdapterOutputEvent[] = [];
+  const outputRedactor = new DashboardLoginTokenStreamRedactor();
   const breakpointRequests: DebugAdapterMessageSummary[] = [];
   const breakpointResponses: DebugAdapterMessageSummary[] = [];
   let resourceCommandResult: Awaited<ReturnType<typeof runAspireCliForE2E>> | undefined;
@@ -2711,13 +2778,12 @@ async function proveResourceDebugging(command: ResourceDebugProofCommand, aspire
             });
           }
           if (message?.type === 'event' && message.event === 'output') {
-            outputEvents.push({
-              sessionId: session.id,
-              sessionType: session.type,
-              output: String(message.body?.output ?? ''),
-            });
-            if (outputEvents.length > 200) {
-              outputEvents.shift();
+            const output = captureDebugAdapterOutput(session, message.body, outputRedactor);
+            if (output) {
+              outputEvents.push(output);
+              if (outputEvents.length > 200) {
+                outputEvents.shift();
+              }
             }
           }
         }
@@ -2951,32 +3017,68 @@ async function runAspireCliForE2E(
  * breakpoint and never gets a response, so awaiting it would deadlock against the wait it is meant
  * to satisfy; each attempt is abandoned after a short timeout and another is sent behind it.
  */
-async function withResourceTraffic<T>(
+export async function withResourceTraffic<T>(
   requestUrl: string,
   resourceName: string,
   waitForHit: () => Promise<T>
 ): Promise<T> {
   extensionLogOutputChannel.info(`Resource debug E2E traffic target resolved for resource '${resourceName}'.`);
 
+  const usesHttps = new URL(requestUrl).protocol === 'https:';
+  const pinnedFingerprint = usesHttps ? readE2eDevelopmentCertificateFingerprint() : undefined;
   let driving = true;
-  let firstAttempt = true;
+  let firstResponse = true;
+  const reportedFailures = new Set<string>();
   const driver = (async () => {
     while (driving) {
       try {
-        const response = await fetch(requestUrl, { signal: AbortSignal.timeout(2000) });
-        if (firstAttempt) {
-          firstAttempt = false;
-          extensionLogOutputChannel.info(`Resource debug E2E first traffic response for resource '${resourceName}': HTTP ${response.status}.`);
+        let statusCode: number | undefined;
+        if (usesHttps) {
+          // fetch cannot take per-request TLS options, so HTTPS traffic uses https.get.
+          statusCode = await new Promise<number | undefined>((resolve, reject) => {
+            const request = https.get(requestUrl, {
+              // The extension host runs on Electron, whose BoringSSL doesn't accept the ASP.NET Core development
+              // certificate as a `ca` trust anchor: it is a self-signed end-entity certificate whose key usage
+              // excludes certificate signing, so requests that pass it as `ca` fail with
+              // UNABLE_TO_VERIFY_LEAF_SIGNATURE and never reach the handler. OpenSSL, which the test process
+              // uses, accepts it. Instead of chain validation, accept only a server that presents exactly the
+              // exported certificate. The check runs when the response arrives; the request is a GET that
+              // only drives the handler.
+              ...(pinnedFingerprint ? { rejectUnauthorized: false } : {}),
+              signal: AbortSignal.timeout(2000),
+            }, response => {
+              if (pinnedFingerprint && (response.socket as TLSSocket).getPeerCertificate().fingerprint256 !== pinnedFingerprint) {
+                response.destroy();
+                reject(Object.assign(
+                  new Error('The resource presented a certificate other than the exported development certificate.'),
+                  { code: 'ERR_E2E_UNEXPECTED_CERTIFICATE' }));
+                return;
+              }
+
+              response.once('error', reject);
+              response.once('end', () => resolve(response.statusCode));
+              response.resume();
+            });
+            request.once('error', reject);
+          });
+        } else {
+          statusCode = (await fetch(requestUrl, { signal: AbortSignal.timeout(2000) })).status;
+        }
+        if (firstResponse) {
+          firstResponse = false;
+          extensionLogOutputChannel.info(`Resource debug E2E first traffic response for resource '${resourceName}': HTTP ${statusCode}.`);
         }
       }
       catch (error) {
-        if (firstAttempt) {
-          firstAttempt = false;
-          extensionLogOutputChannel.info(`Resource debug E2E first traffic attempt for resource '${resourceName}' failed: ${error instanceof Error ? error.name : typeof error}.`);
-        }
         // Connection refused until the server is listening, and aborted once a request parks on the
         // breakpoint. Neither says anything about whether the breakpoint bound, so both are ignored
-        // and the wait below is left to decide.
+        // and the wait below is left to decide. Each kind of failure is still logged once, so a failure
+        // that repeats until the timeout, such as a rejected certificate, shows up in the extension log.
+        const failure = (error as NodeJS.ErrnoException | undefined)?.code ?? (error instanceof Error ? error.name : typeof error);
+        if (!reportedFailures.has(failure)) {
+          reportedFailures.add(failure);
+          extensionLogOutputChannel.info(`Resource debug E2E traffic attempt for resource '${resourceName}' failed: ${failure}.`);
+        }
       }
 
       await delay(500);
@@ -2990,6 +3092,17 @@ async function withResourceTraffic<T>(
     driving = false;
     await driver;
   }
+}
+
+/**
+ * HTTPS resources in the E2E AppHost, such as the Azure Functions host, serve the ASP.NET Core development
+ * certificate, which clean machines and hosted runners do not trust. The runner exports its public PEM
+ * before VS Code starts, and resource traffic accepts only a server that presents exactly that certificate.
+ * When the export is unavailable, the default trust store applies.
+ */
+function readE2eDevelopmentCertificateFingerprint(): string | undefined {
+  const certificatePath = process.env.ASPIRE_EXTENSION_E2E_DEV_CERT_PATH;
+  return certificatePath ? new X509Certificate(fs.readFileSync(certificatePath)).fingerprint256 : undefined;
 }
 
 async function resolveResourceRequestUrl(
@@ -3047,6 +3160,13 @@ async function stopDebuggingForE2E(
   appHostLaunchService: AppHostLaunchService,
   appHostTreeProvider: AspireAppHostTreeProvider
 ): Promise<void> {
+  // Earlier test steps can leave the Aspire view hidden: opening the workspace folder or reloading the
+  // window restarts VS Code with Explorer showing, and some tests switch to Explorer on purpose. Once the
+  // last debug session ends with the view hidden, nothing is watching the AppHost list, so it stops
+  // refreshing and the stopped AppHost never leaves the snapshot. Show the Aspire view, as a user
+  // watching the AppHost stop would.
+  await vscode.commands.executeCommand('workbench.view.extension.aspire-panel');
+
   const trackedSessions = aspireContext.aspireDebugSessions;
   if (trackedSessions.length > 0) {
     const stoppedDebugSessionIds = new Set(trackedSessions.map(debugSession => debugSession.debugSessionId));
@@ -3749,14 +3869,72 @@ function cloneDebugLaunchEvent(event: AppHostLaunchRequestedEvent, sequence: num
   };
 }
 
-function cloneDebugConsoleOutputEvent(event: AspireDebugConsoleOutputEvent, sequence: number): AspireExtensionE2EDebugConsoleOutput {
+function cloneDebugConsoleOutputEvent(event: AspireDebugConsoleOutputEvent, sequence: number, output: string): AspireExtensionE2EDebugConsoleOutput {
   return {
     sequence,
     debugSessionId: event.debugSessionId,
     appHostPath: event.appHostPath,
+    source: event.source,
     category: event.category,
-    output: event.output,
+    output,
   };
+}
+
+const maxDebugConsoleOutputs = 500;
+
+/**
+ * Per-stream state of the bounded debug console capture. Both parts outlive eviction from the capture.
+ */
+export interface DebugConsoleCaptureState {
+  /** Streams whose last captured chunk ended mid-line. */
+  readonly streamsEndingMidLine: Set<string>;
+  /** Redacts dashboard login tokens per stream, including tokens split across chunks. */
+  readonly tokenRedactor: DashboardLoginTokenStreamRedactor;
+}
+
+export function createDebugConsoleCaptureState(): DebugConsoleCaptureState {
+  return { streamsEndingMidLine: new Set<string>(), tokenRedactor: new DashboardLoginTokenStreamRedactor() };
+}
+
+/**
+ * Appends a debug console chunk to the bounded E2E capture, evicting the oldest chunk once the capture is full.
+ *
+ * Several sources write raw chunks to the debug console, so one line can span several chunks of the same debug
+ * session, source and category, with chunks of other sources in between. For example, this output:
+ *   { debugSessionId: 's1', source: 'appHostAdapter', category: 'stdout', output: 'Login at https://localhost:17410/login?t=' }
+ *   { debugSessionId: 's1', source: 'cli', category: 'stdout', output: 'AppHost started\n' }
+ *   { debugSessionId: 's1', source: 'appHostAdapter', category: 'stdout', output: '0123456789abcdef\n' }
+ * is captured as 'Login at https://localhost:17410/login?t=', 'AppHost started\n' and '<redacted>\n', and the
+ * third chunk is stamped with startsMidLine.
+ *
+ * The capture is written to the state file, which E2E failure messages and uploaded artifacts include, so
+ * dashboard login tokens are redacted before a chunk is stored. startsMidLine lets readers tell the tail of a
+ * line whose start was evicted from a whole line.
+ */
+export function appendDebugConsoleOutput(
+  outputs: AspireExtensionE2EDebugConsoleOutput[],
+  captureState: DebugConsoleCaptureState,
+  event: AspireDebugConsoleOutputEvent,
+  sequence: number,
+): void {
+  const streamKey = getDebugConsoleStreamKey(event);
+  const output = cloneDebugConsoleOutputEvent(event, sequence, captureState.tokenRedactor.redact(streamKey, event.output));
+  if (captureState.streamsEndingMidLine.has(streamKey)) {
+    output.startsMidLine = true;
+  }
+
+  outputs.push(output);
+  if (outputs.length > maxDebugConsoleOutputs) {
+    outputs.shift();
+  }
+
+  // Line boundaries come from the raw chunk. Redaction never removes a newline, which ends a token.
+  if (event.output.endsWith('\n')) {
+    captureState.streamsEndingMidLine.delete(streamKey);
+  }
+  else if (event.output.length > 0) {
+    captureState.streamsEndingMidLine.add(streamKey);
+  }
 }
 
 async function prepareBlazorWasmDebugger(): Promise<BlazorWasmDebuggerStatus> {

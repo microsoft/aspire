@@ -19,6 +19,9 @@ on:
       - .github/actionlint.yaml
       - .github/workflows/validate-agentic-workflows.yml
       - .github/workflows/auto-sec/*.js
+      - .github/workflows/dotnet-servicing-update/**
+      - .github/workflows/milestone-changelog/**
+      - tools/Aspire.TestTools/ProcessRunner.cs
 
 permissions:
   contents: read
@@ -38,9 +41,9 @@ jobs:
       # workflows are byte-for-byte comparable with what a contributor generates locally; see
       # .github/workflows/README.md.
       - name: Install gh-aw extension
-        uses: github/gh-aw-actions/setup-cli@f3b81cdb3070066a47faa9bdf440f4f1dc78b1f0 # v0.89.17
+        uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5 # v1.4.8
         with:
-          version: v0.89.17
+          version: v1.2.2
 
       - name: Compile agentic workflows (schema and action-pin validation)
         env:
@@ -67,14 +70,19 @@ jobs:
           fi
 
       - name: Lint generated agentic workflows
-        run: gh aw lint --shellcheck
+        # gh aw lint scans every workflow in the directory by default, including
+        # handwritten ones that ci.yml's actionlint gate owns. Lint only generated files.
+        run: gh aw lint --shellcheck .github/workflows/*.lock.yml .github/workflows/agentics-maintenance*.yml
 
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Restore
         run: ./restore.sh
+
+      - name: Test milestone changelog helper
+        run: dotnet run .github/workflows/milestone-changelog/tests/changelog.tests.cs
 
       - name: Run Infrastructure.Tests agentic workflow contracts
         # Class-level traits include generated-workflow, trigger/drift, and process-runner contracts.

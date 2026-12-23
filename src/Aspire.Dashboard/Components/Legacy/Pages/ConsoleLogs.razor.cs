@@ -362,8 +362,9 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                         }
 
                         // Check if log entry is not displayed because of pause.
-                        if (_logEntries.ProcessPauseFilters(logEntry))
+                        if (_logEntries.FindPauseFilter(logEntry) is { } pause)
                         {
+                            pause.FilteredCount++;
                             continue;
                         }
 
@@ -588,6 +589,7 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
                 showTerminalItem: true,
                 showConsoleLogsItem: false,
                 showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_resourceMenuItems, selectedResource, _resourceByName);
         }
     }
 
@@ -986,11 +988,8 @@ public sealed partial class ConsoleLogs : ComponentBase, IComponentWithTelemetry
         await ConsoleLogsManager.UpdateFiltersAsync(newFilters);
     }
 
-    private string? PauseText => PauseManager.ConsoleLogPauseIntervals.LastOrDefault() is { End: null } pause
-        ? string.Format(
-            CultureInfo.CurrentCulture,
-            Loc[nameof(Dashboard.Resources.ConsoleLogs.PauseInProgressText)],
-            FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, pause.Start))
+    private DateTime? PausedAt => PauseManager.ConsoleLogPauseIntervals.LastOrDefault() is { End: null } pause
+        ? pause.Start
         : null;
 
     private void OnPausedChanged(bool isPaused)
