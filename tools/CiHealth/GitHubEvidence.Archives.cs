@@ -36,6 +36,14 @@ internal static partial class GitHubEvidence
             return WithCompleteness(Evidence("missing_artifact", 0), ["missing_artifact"]);
         }
 
+        var availableSourceNames = artifacts.Where(artifact =>
+                Priority(artifact) == 1 && !IsInfrastructureArtifact(Text(artifact["name"])) &&
+                (artifact["expired"] is not JsonValue expiry ||
+                 !expiry.TryGetValue<bool>(out var expired) || !expired) &&
+                window.Value.Contains(Text(artifact["created_at"])))
+            .Select(artifact => Text(artifact["name"]))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
         using var deadline = new CancellationTokenSource(s_inspectionTime, timeProvider);
         using var downloadCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         var budget = new ArchiveBudget(timeProvider, deadline.Token);
@@ -179,7 +187,17 @@ internal static partial class GitHubEvidence
                         {
                             // Older producers could silently publish a partial aggregate.
                             findings.Add("unverifiable_provenance");
-                            break;
+                            if (result.Failed > 0)
+                            {
+                                // A positive legacy aggregate is already a useful lower bound;
+                                // avoid reading its potentially large log set.
+                                break;
+                            }
+                        }
+                        if (result.ExpectedSources is { } expectedSources &&
+                            expectedSources.Any(source => !availableSourceNames.Contains(source)))
+                        {
+                            findings.Add("missing_artifact");
                         }
                         if (result.CoveredArtifacts is not null)
                         {
@@ -295,21 +313,50 @@ internal static partial class GitHubEvidence
             }
             budget.UncompressedRemaining -= uncompressed;
 
+            var markerEntries = isAggregate
+                ? entries.Where(entry => entry.FullName == "ci-health-aggregate.json").ToArray()
+                : [];
+            if (markerEntries.Length > 0)
+            {
+                result.MarkerPresent = true;
+                if (markerEntries.Length == 1)
+                {
+                    result.CoveredArtifacts = ReadAggregateMarker(
+                        markerEntries[0], budget, runId, attempt, result, out var identityMismatch, cancellationToken);
+                    if (identityMismatch)
+                    {
+                        // The artifact API is run-wide; a timestamp-adjacent aggregate from
+                        // another attempt must never contribute any report counts.
+                        result.Incomplete.Add("unverifiable_provenance");
+                        return result;
+                    }
+                    if (result.CoveredArtifacts is null)
+                    {
+                        result.Incomplete.Add("malformed_result");
+                    }
+                }
+                else
+                {
+                    foreach (var markerEntry in markerEntries)
+                    {
+                        _ = ReadAggregateMarker(markerEntry, budget, runId, attempt, result,
+                            out var identityMismatch, cancellationToken);
+                        if (identityMismatch)
+                        {
+                            result.Incomplete.Add("unverifiable_provenance");
+                            return result;
+                        }
+                    }
+                    result.ExpectedSources = null;
+                    result.Incomplete.Add("malformed_result");
+                }
+            }
+
             foreach (var entry in entries)
             {
                 CheckDeadline(budget, cancellationToken);
                 if (isAggregate && entry.FullName == "ci-health-aggregate.json")
                 {
-                    if (result.MarkerPresent)
-                    {
-                        result.Incomplete.Add("malformed_result");
-                    }
-                    result.MarkerPresent = true;
-                    result.CoveredArtifacts = ReadAggregateMarker(entry, budget, runId, attempt, result, cancellationToken);
-                    if (result.CoveredArtifacts is null)
-                    {
-                        result.Incomplete.Add("malformed_result");
-                    }
                     continue;
                 }
                 var isTrx = entry.FullName.EndsWith(".trx", StringComparison.OrdinalIgnoreCase);
@@ -349,11 +396,12 @@ internal static partial class GitHubEvidence
     }
 
     private static Dictionary<long, string>? ReadAggregateMarker(ZipArchiveEntry entry, ArchiveBudget budget,
-        long runId, long? attempt, ArchiveResult result, CancellationToken cancellationToken)
+        long runId, long? attempt, ArchiveResult result, out bool identityMismatch, CancellationToken cancellationToken)
     {
         // The producer records artifact IDs and download outcomes, for example:
-        // {"version":1,"run_id":1,"attempt":1,"downloads":{...},"sources":[{"id":2,"name":"logs-a-ubuntu-latest","covered":true}]}.
+        // {"version":1,"run_id":1,"attempt":1,"downloads":{...},"expected_sources_known":true,"expected_sources":["logs-a-ubuntu-latest"],"sources":[{"id":2,"name":"logs-a-ubuntu-latest","covered":true}]}.
         // Match both ID and name against the current listing; new or replaced artifacts remain gaps.
+        identityMismatch = false;
         if (entry.Length > 1024 * 1024 || entry.IsEncrypted)
         {
             return null;
@@ -367,13 +415,70 @@ internal static partial class GitHubEvidence
             var root = marker.RootElement;
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1 ||
-                !root.TryGetProperty("run_id", out var run) || run.ValueKind != JsonValueKind.Number || !run.TryGetInt64(out var id) || id != runId ||
-                !root.TryGetProperty("attempt", out var attemptValue) || attemptValue.ValueKind != JsonValueKind.Number || !attemptValue.TryGetInt64(out var n) || n != attempt ||
-                !root.TryGetProperty("downloads", out var downloads) || downloads.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("run_id", out var run) || run.ValueKind != JsonValueKind.Number || !run.TryGetInt64(out var id) ||
+                !root.TryGetProperty("attempt", out var attemptValue) || attemptValue.ValueKind != JsonValueKind.Number || !attemptValue.TryGetInt64(out var n))
+            {
+                return null;
+            }
+            if (id != runId || attempt is not { } expectedAttempt || n != expectedAttempt)
+            {
+                identityMismatch = true;
+                return null;
+            }
+            if (!root.TryGetProperty("downloads", out var downloads) || downloads.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("sources", out var sources) || sources.ValueKind != JsonValueKind.Array)
             {
                 return null;
             }
+
+            if (root.TryGetProperty("expected_sources_known", out var expectedSourcesKnown))
+            {
+                if (expectedSourcesKnown.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return null;
+                }
+                if (expectedSourcesKnown.GetBoolean())
+                {
+                    if (!root.TryGetProperty("expected_sources", out var expectedSources) ||
+                        expectedSources.ValueKind != JsonValueKind.Array)
+                    {
+                        return null;
+                    }
+                    var expectedNames = new HashSet<string>(StringComparer.Ordinal);
+                    var expected = new List<string>();
+                    foreach (var source in expectedSources.EnumerateArray())
+                    {
+                        if (source.ValueKind != JsonValueKind.String ||
+                            source.GetString() is not { } name ||
+                            !name.StartsWith("logs-", StringComparison.Ordinal) ||
+                            IsInfrastructureArtifact(name) || !expectedNames.Add(name))
+                        {
+                            return null;
+                        }
+                        expected.Add(name);
+                    }
+                    result.ExpectedSources = expected;
+                }
+                else
+                {
+                    if (!root.TryGetProperty("expected_sources", out var expectedSources) ||
+                        expectedSources.ValueKind != JsonValueKind.Array || expectedSources.GetArrayLength() != 0)
+                    {
+                        return null;
+                    }
+                    result.MarkerIncomplete = true;
+                }
+            }
+            else
+            {
+                if (root.TryGetProperty("expected_sources", out _))
+                {
+                    return null;
+                }
+                // Older markers could not distinguish a complete matrix from missing uploads.
+                result.MarkerIncomplete = true;
+            }
+
             var covered = new Dictionary<long, string>();
             var successfulSuffixes = new List<string>();
             foreach (var os in new[] { "ubuntu-latest", "windows-latest", "macos-latest" })
@@ -519,6 +624,7 @@ internal static partial class GitHubEvidence
         public bool Unverifiable { get; set; }
         public bool MarkerPresent { get; set; }
         public bool MarkerIncomplete { get; set; }
+        public List<string>? ExpectedSources { get; set; }
         public Dictionary<long, string>? CoveredArtifacts { get; set; }
         public List<string> Incomplete { get; } = [];
         public string Reason => Failed > 0 ? "structured_failed_test" : Incomplete.Count > 0 ? Incomplete[0] :

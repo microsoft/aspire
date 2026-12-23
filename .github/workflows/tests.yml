@@ -143,6 +143,17 @@ jobs:
           $matrix = Get-Content -Raw "${{ github.workspace }}/all_tests.json"
           $splitScript = "${{ github.workspace }}/eng/scripts/split-test-matrix-by-deps.ps1"
           & $splitScript -AllTestsMatrix $matrix -OutputToGitHubEnv
+      - name: Create expected test artifact manifest
+        continue-on-error: true
+        run: python3 .github/workflows/ci_health_artifact_coverage.py --write-expected all_tests.json artifacts/ci-health/expected-test-artifacts.json
+      - name: Upload expected test artifact manifest
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-health-expected-test-artifacts
+          path: artifacts/ci-health/expected-test-artifacts.json
+          if-no-files-found: ignore
+          retention-days: 1
 
   # Posts the "selected tests" PR comment. Deliberately isolated from setup_for_tests: that
   # job checks out and runs PR-authored code, so it must not hold pull-requests:write. This job runs
@@ -817,7 +828,7 @@ jobs:
 
   extension_e2e_tests:
     name: Run VS Code extension E2E tests
-    uses: $/.github/workflows/extension-e2e-tests.yml
+    uses: ./.github/workflows/extension-e2e-tests.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
     # The reusable workflow packages and uploads its own VSIX before matrix
     # fan-out. Unit-test failures therefore remain an independent signal, while
     # every artifact-producing prerequisite is required to succeed.
@@ -836,13 +847,13 @@ jobs:
     name: TypeScript SDK Unit Tests
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_sdk == 'true' }}
-    uses: $/.github/workflows/typescript-sdk-tests.yml
+    uses: ./.github/workflows/typescript-sdk-tests.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
 
   typescript_api_compat:
     name: TypeScript API Compatibility
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_api_compat == 'true' }}
-    uses: $/.github/workflows/typescript-api-compat.yml
+    uses: ./.github/workflows/typescript-api-compat.yml # zizmor: ignore[self-repository] actionlint skips $/ input validation; keep ./ until supported (https://github.com/rhysd/actionlint/issues/711).
 
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
@@ -891,13 +902,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test CI health artifact coverage producer
+        run: python3 -m unittest discover -s .github/workflows -p 'test_ci_health_artifact_coverage.py'
+
       - name: Create test results directory
         if: ${{ always() }}
         shell: bash
         run: |
           mkdir -p "$GITHUB_WORKSPACE/testresults"
           # A failed inventory must not make a new aggregate look like a legacy one.
-          printf '{"version":1,"run_id":%s,"attempt":%s,"downloads":{"ubuntu-latest":"unknown","windows-latest":"unknown","macos-latest":"unknown"},"sources":[]}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$GITHUB_WORKSPACE/testresults/ci-health-aggregate.json"
+          printf '{"version":1,"run_id":%s,"attempt":%s,"downloads":{"ubuntu-latest":"unknown","windows-latest":"unknown","macos-latest":"unknown"},"expected_sources_known":false,"expected_sources":[],"sources":[]}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$GITHUB_WORKSPACE/testresults/ci-health-aggregate.json"
 
       - name: Capture test artifact inventory
         id: test_artifact_inventory
@@ -906,6 +920,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-before.json"
+
+      - name: Capture current attempt jobs
+        id: current_attempt_job_inventory
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" > "$RUNNER_TEMP/test-jobs-current-attempt.json"
+
+      - name: Download expected test artifact manifest
+        id: download_expected_artifacts
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-health-expected-test-artifacts
+          path: ${{ runner.temp }}/ci-health-expected
 
       - name: Download Linux test results
         id: download_linux_results
@@ -940,89 +971,13 @@ jobs:
           LINUX_OUTCOME: ${{ steps.download_linux_results.outcome }}
           WINDOWS_OUTCOME: ${{ steps.download_windows_results.outcome }}
           MACOS_OUTCOME: ${{ steps.download_macos_results.outcome }}
+          EXPECTED_ARTIFACTS_OUTCOME: ${{ steps.download_expected_artifacts.outcome }}
+          EXPECTED_ARTIFACTS_PATH: ${{ runner.temp }}/ci-health-expected/expected-test-artifacts.json
+          CURRENT_ATTEMPT_JOBS_OUTCOME: ${{ steps.current_attempt_job_inventory.outcome }}
+          CURRENT_ATTEMPT_JOBS_PATH: ${{ runner.temp }}/test-jobs-current-attempt.json
         run: |
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-after.json"
-          python3 - <<'PY'
-          import json, os
-          import xml.etree.ElementTree as ElementTree
-          from pathlib import Path
-
-          def inventory(path):
-              pages = json.loads(Path(path).read_text())
-              artifacts = [artifact for page in pages for artifact in page["artifacts"]]
-              if not pages or len(artifacts) != pages[0]["total_count"] or len(artifacts) > 1000:
-                  raise ValueError("Incomplete or oversized artifact inventory")
-              latest = {}
-              for artifact in artifacts:
-                  name = artifact["name"]
-                  # These contain runsheet/enumeration logs and metadata, not test reports.
-                  if (name.startswith("logs-") and name.lower() not in
-                      {"logs-enumerate-tests-linux", "logs-enumerate-tests-windows",
-                       "logs-enumerate-tests-macos", "logs-runsheet"}
-                      and artifact["id"] > latest.get(name, 0)):
-                      latest[name] = artifact["id"]
-              return latest
-
-          # A stable inventory brackets the actions' own artifact listings; a race
-          # invalidates coverage rather than certifying an unknown set of downloads.
-          before = inventory(os.environ["RUNNER_TEMP"] + "/test-artifacts-before.json")
-          after = inventory(os.environ["RUNNER_TEMP"] + "/test-artifacts-after.json")
-          stable = before == after
-          suffixes = {
-              "-ubuntu-latest": os.environ["LINUX_OUTCOME"],
-              "-windows-latest": os.environ["WINDOWS_OUTCOME"],
-              "-macos-latest": os.environ["MACOS_OUTCOME"],
-          }
-          result_directories = {
-              "-ubuntu-latest": Path(os.environ["GITHUB_WORKSPACE"], "testresults", "ubuntu-latest"),
-              "-windows-latest": Path(os.environ["GITHUB_WORKSPACE"], "testresults", "windows-latest"),
-              "-macos-latest": Path(os.environ["GITHUB_WORKSPACE"], "testresults", "macos-latest"),
-          }
-          sources_by_os = {
-              suffix: [name for name in before if name.endswith(suffix)]
-              for suffix in suffixes
-          }
-
-          def report_directory(name, suffix):
-              root = result_directories[suffix]
-              # download-artifact omits the artifact subdirectory for a single match.
-              # https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/src/download-artifact.ts#L189-L194
-              return root / name if len(sources_by_os[suffix]) > 1 else root
-
-          def has_report(directory):
-              for path in directory.rglob("*"):
-                  if not path.is_file() or path.suffix.casefold() not in {".trx", ".xml"}:
-                      continue
-                  try:
-                      with path.open("rb") as stream:
-                          _, root = next(ElementTree.iterparse(stream, events=("start",)))
-                  except (ElementTree.ParseError, LookupError, OSError, StopIteration, ValueError):
-                      continue
-
-                  # The collector validates full documents; this gate recognizes <TestRun>,
-                  # <testsuite>, or <testsuites> roots rather than unrelated XML.
-                  if root.tag.rsplit("}", 1)[-1] in {"TestRun", "testsuite", "testsuites"}:
-                      return True
-              return False
-
-          sources = [
-              {"id": artifact_id, "name": name,
-               "covered": stable and any(
-                   name.endswith(suffix) and outcome == "success" and
-                   has_report(report_directory(name, suffix))
-                   for suffix, outcome in suffixes.items())}
-              for name, artifact_id in sorted(before.items())
-          ]
-          marker = {"version": 1, "run_id": int(os.environ["GITHUB_RUN_ID"]),
-                    "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
-                    "downloads": {suffix[1:]: outcome for suffix, outcome in suffixes.items()},
-                    "sources": sources}
-          destination = Path(os.environ["GITHUB_WORKSPACE"], "testresults", "ci-health-aggregate.json")
-          temporary = destination.with_suffix(".tmp")
-          temporary.write_text(
-              json.dumps(marker, separators=(",", ":")) + "\n", encoding="utf-8")
-          temporary.replace(destination)
-          PY
+          python3 .github/workflows/ci_health_artifact_coverage.py
 
       - name: Upload test results
         if: ${{ always() }}

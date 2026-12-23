@@ -64,7 +64,6 @@ internal static partial class GitHubEvidence
             catch (GitHubApiException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return ReuseVerifiedFailure();
             }
         }
 
