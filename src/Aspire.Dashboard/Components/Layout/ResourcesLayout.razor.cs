@@ -135,8 +135,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
     private SelectionAnchor? _selectionAnchor;
-    // The location this layout navigated to for a selection it made. The anchor only describes that selection, so any
-    // other navigation that changes the selection, such as Back, Forward or a link, drops it.
+    // The location this layout navigated to for a selection it made. The anchor only describes that history entry, so
+    // arriving anywhere else, such as with Back, Forward or a link, drops it, even when the selection is the same.
     private string? _selectionAnchorLocation;
     private double? _paneWidthPreference;
     private ElementReference _layoutElement;
@@ -647,10 +647,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _isResourcePickerOpen = _isResourcePickerOpen && string.Equals(location, _resourcePickerSelectionLocation, StringComparison.Ordinal);
         _resourcePickerSelectionLocation = null;
         var selectionChanged = !previousSelection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName);
-        if (selectionChanged && !string.Equals(location, _selectionAnchorLocation, StringComparison.Ordinal))
+        if (!string.Equals(location, _selectionAnchorLocation, StringComparison.Ordinal))
         {
-            // History can return to a selection whose anchor row was clicked later, in another group. Ranges then start
-            // from the selected resource without a remembered row.
+            // History can return to an entry from before the anchor row was clicked, in another group, and still select
+            // the same resources. The browser doesn't say whether a navigation went back, so any navigation the layout
+            // didn't make drops the row. Ranges then start from the selected resource without a remembered row.
             _selectionAnchor = null;
         }
         _selectionAnchorLocation = null;
@@ -3368,6 +3369,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     private sealed class RowHandlers
     {
+        private const int MaxCachedSectionClicks = 32;
         private readonly ResourcesLayout _layout;
         private readonly string _resourceName;
         private readonly Dictionary<string, EventCallback<MouseEventArgs>> _commands = new(StringComparers.CommandName);
@@ -3390,6 +3392,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             if (!_clicks.TryGetValue(sectionKey, out var callback))
             {
+                // Sections come and go with tag edits and custom states, and a resource rarely has a row in more than a
+                // few at once. Start over rather than keep every section it was ever in. A callback that's still
+                // rendered keeps working because it finds the resource when it runs, and the next render replaces it.
+                if (_clicks.Count >= MaxCachedSectionClicks)
+                {
+                    _clicks.Clear();
+                }
+
                 callback = EventCallback.Factory.Create<MouseEventArgs>(_layout, e =>
                     _layout._resourceByName.TryGetValue(_resourceName, out var resource)
                         ? _layout.OnRowClickAsync(e, _layout.GetResourceName(resource), sectionKey)

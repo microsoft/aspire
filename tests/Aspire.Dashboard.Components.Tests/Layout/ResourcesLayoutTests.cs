@@ -1559,6 +1559,54 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ShiftClick_AfterHistoryReturnsToSameSelection_DoesNotStartFromLaterClickedRow()
+    {
+        var cut = await RenderTagGroupsAsync(selected: "tag-c",
+            ("tag-a", "Alpha"), ("tag-c", "Alpha"), ("tag-b", "Beta"), ("tag-c", "Beta"));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        // The same selection at another location, like a pane or tab change in the query.
+        var start = navigation.Uri + "?pane=tags";
+        await cut.InvokeAsync(() => navigation.NavigateTo(start));
+        cut.Render();
+
+        await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-row-link[aria-label='tag-c']").ClickAsync(new MouseEventArgs());
+        cut.Render();
+        Assert.NotEqual(start, navigation.Uri);
+
+        // Back to the entry before the Beta click, which still selects tag-c.
+        await cut.InvokeAsync(() => navigation.NavigateTo(start));
+        cut.Render();
+        Assert.Equal(["tag-c"], cut.Instance.SelectedResourceNames);
+
+        await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-row-link[aria-label='tag-a']").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+
+        Assert.Equal(["tag-a", "tag-c"], cut.Instance.SelectedResourceNames.Order());
+    }
+
+    [Fact]
+    public async Task RowClick_AfterManyTagChanges_SelectsFromCurrentGroup()
+    {
+        var cut = await RenderTagGroupsAsync(selected: "db", ("api", "Tag0"), ("worker", "Other"), ("db", "Other"));
+        var tags = Services.GetRequiredService<ResourceTagStore>();
+        // More sections than a resource's cached click handlers, so the cache starts over while rows are rendered.
+        for (var i = 1; i <= 40; i++)
+        {
+            await cut.InvokeAsync(() => tags.AddTagAsync("api", $"Tag{i}"));
+            await cut.InvokeAsync(() => tags.RemoveTagAsync("api", $"Tag{i - 1}"));
+            cut.Render();
+        }
+
+        await cut.Find(".resource-tag-group[aria-label='Tag40'] .resource-row-link[aria-label='api']").ClickAsync(new MouseEventArgs());
+        cut.Render();
+        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
+
+        await cut.Find(".resource-tag-group[aria-label='Other'] .resource-row-link[aria-label='worker']").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+        Assert.Equal(["api", "worker"], cut.Instance.SelectedResourceNames.Order());
+    }
+
+    [Fact]
     public async Task ShiftClick_AfterCtrlClickingGroup_StartsFromGroupsLastRow()
     {
         var cut = await RenderTagGroupsAsync(selected: "c", ("a", "Alpha"), ("b", "Alpha"), ("c", "Alpha"), ("d", "Beta"));
@@ -2498,12 +2546,11 @@ public class ResourcesLayoutTests : DashboardTestContext
             item => Assert.Equal("Stop", item.Text));
         var command = menu.Instance.Items[^1];
         Assert.Equal("1 of 3", command.Description);
-        Assert.False(command.IsDisabled);
+        FindEnabledMenuItem(menu, "Stop");
 
         await cut.InvokeAsync(() => tags.AddTagAsync("cache", "Backend"));
         cut.WaitForAssertion(() => Assert.Equal("4", cut.Find($"{backendGroup} .resource-tag-count").TextContent));
-        var openCommand = Assert.Single(menu.Instance.Items, item => item.Text == "Stop");
-        await cut.InvokeAsync(openCommand.OnClick!);
+        await ActivateMenuItemAsync(menu, "Stop");
 
         Assert.Equal(["api"], executed);
     }
@@ -2540,9 +2587,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.WaitForElement($".resource-pane-group[aria-label='{groupName}'] .resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
-        var action = Assert.Single(menu.Instance.Items, item => item.Text == "Refresh");
-        Assert.False(action.IsDisabled);
-        await cut.InvokeAsync(action.OnClick!);
+        await ActivateMenuItemAsync(menu, "Refresh");
 
         Assert.Equal(expected, executed.Order());
     }
@@ -2570,6 +2615,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.Find(".resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
+        FindEnabledMenuItem(menu, "Refresh");
+        // The model's delegate returns the command's task, which the rendered item's event doesn't.
         var action = Assert.Single(menu.Instance.Items, item => item.Text == "Refresh");
         Task execution = null!;
         await cut.InvokeAsync(() => { execution = action.OnClick!(); });
@@ -2985,10 +3032,22 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.Find($".resource-pane-group[aria-label='{groupName}'] .resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
-        // Activate the rendered item, not the menu model's delegate, so a disabled item fails instead of still selecting.
-        var selectAll = menu.FindAll("fluent-menu-item").Single(e => e.TextContent.Trim() == "Select all");
-        Assert.False(selectAll.HasAttribute("disabled"));
-        await cut.InvokeAsync(() => selectAll.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = selectAll.Id, Text = "Select all" }));
+        await ActivateMenuItemAsync(menu, "Select all");
+    }
+
+    // Finds a menu item as it's rendered, so an item rendered as a header or disabled fails the test rather than still
+    // running its action through the menu model.
+    private static AngleSharp.Dom.IElement FindEnabledMenuItem(IRenderedComponent<AspireMenu> menu, string text)
+    {
+        var element = menu.FindAll("fluent-menu-item").Single(e => e.TextContent.Contains(text, StringComparison.Ordinal));
+        Assert.False(element.HasAttribute("disabled"));
+        return element;
+    }
+
+    private static Task ActivateMenuItemAsync(IRenderedComponent<AspireMenu> menu, string text)
+    {
+        var element = FindEnabledMenuItem(menu, text);
+        return menu.InvokeAsync(() => element.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = element.Id, Text = text }));
     }
 
     // The filters are a popover that stays open while values change. Expands only the given group, so the checkboxes
