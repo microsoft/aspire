@@ -664,7 +664,9 @@ internal sealed partial class AnalysisPublisher
             tableJobs = MarkdownFormatting.CodeSpan(storedJob.Replace("|", "\\|", StringComparison.Ordinal));
         }
         var pr = GetValueText(occurrence["pr_number"]);
-        var scope = pr != "0" ? $"#{pr}" : analysis.Run.Scope == RunScope.Main ? "main" : "unavailable";
+        var scope = pr != "0" ? $"#{pr}" : analysis.Run.Scope == RunScope.Main
+            ? CauseIssueRenderer.OccurrenceBranch(analysis.Bundle.Run.HeadBranch)
+            : "unavailable";
         var row = CauseIssueRenderer.OccurrenceRow(date, GetValueText(runId), Text(occurrence["run_url"])!, tableJobs, scope);
         var canonical = CauseIssueRenderer.RenderCanonicalIssue(
             history,
@@ -674,7 +676,8 @@ internal sealed partial class AnalysisPublisher
             EnumText(analysis.Run.Scope),
             pr,
             displayJobs,
-            row);
+            row,
+            analysis.Bundle.Run.WorkflowPath);
         var body = canonical.Body!;
         var scheduled = analysis.Bundle.Run.Event == "schedule";
         var scheduledRecurrence = scheduled && Text(issue?["state"]) == "closed";

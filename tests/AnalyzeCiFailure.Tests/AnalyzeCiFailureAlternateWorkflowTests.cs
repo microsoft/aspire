@@ -285,7 +285,7 @@ public sealed partial class AnalyzeCiFailureCollectionTests
 
     [Theory]
     [InlineData("schedule", "main")]
-    [InlineData("push", "release/13.0")]
+    [InlineData("push", "feature/13.0")]
     [InlineData("workflow_dispatch", "main")]
     [RequiresTools(["git"])]
     public async Task AlternateWorkflowCannotBroadenSupportedReportingScopes(string eventName, string branch)

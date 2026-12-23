@@ -11,9 +11,10 @@ on:
   # auto-rerun-transient-ci-failures.yml, because strict mode requires a positive branch scope for
   # workflow_run and pull-request head branches can have any name.
   workflow_run:
-    workflows: ["CI", "Outerloop Tests", "Quarantined Tests", "Daily CLI Smoke Tests", "Deployment E2E Tests", "Update actionlint"]
+    workflows: ["CI", "Outerloop Tests", "Quarantined Tests", "Daily CLI Smoke Tests", "Deployment E2E Tests", "Update actionlint", "Generate API Diffs", "Generate ATS Diffs", "Refresh Manifests", "Update Dependencies", "Update Microsoft Foundry Models", "Update Azure VM Sizes", "Deployment Environment Cleanup", "Labeler: Cache Retention", "Warm CLI E2E Image Cache", "Locker - Lock stale issues and PRs", "Backmerge Release to Main"]
     types: [completed]
-    branches: [main]
+    # Scheduled workflows run on main; CI pushes to main and servicing branches are analyzed.
+    branches: [main, "release/**"]
   workflow_dispatch:
     inputs:
       run_id:
@@ -119,8 +120,9 @@ jobs:
             (github.event.workflow_run.name == 'CI'
                 && github.event.workflow_run.event == 'push'
                 && github.event.workflow_run.run_attempt <= 3)
-            || (contains(fromJSON('["Outerloop Tests","Quarantined Tests","Daily CLI Smoke Tests","Deployment E2E Tests","Update actionlint"]'), github.event.workflow_run.name)
-                && github.event.workflow_run.event == 'schedule')
+            || (contains(fromJSON('["Outerloop Tests","Quarantined Tests","Daily CLI Smoke Tests","Deployment E2E Tests","Update actionlint","Generate API Diffs","Generate ATS Diffs","Refresh Manifests","Update Dependencies","Update Microsoft Foundry Models","Update Azure VM Sizes","Deployment Environment Cleanup","Labeler: Cache Retention","Warm CLI E2E Image Cache","Locker - Lock stale issues and PRs","Backmerge Release to Main"]'), github.event.workflow_run.name)
+                && github.event.workflow_run.event == 'schedule'
+                && github.event.workflow_run.head_branch == 'main')
           )
         )
       )
@@ -378,7 +380,7 @@ post-steps:
 
 # Analyze CI Failure
 
-Analyze the failed workflow run in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from the trusted workflow path, `event` and `head_branch`; never infer or change it from associated PRs.
+Analyze the failed workflow run in **microsoft/aspire**. Determine the current failure mechanism, classify the evidence, and write the analysis files. The run scope is derived from the trusted workflow path, `event` and `head_branch`; never infer or change it from associated PRs. The main scope also covers CI pushes to `release/*` servicing branches: there, "main" in the rules below means the run's own branch, and cause issues name that branch.
 
 ## Read the prepared evidence
 

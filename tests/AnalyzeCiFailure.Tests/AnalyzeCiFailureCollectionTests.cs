@@ -93,6 +93,25 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
         Assert.Single(CollectionRequests);
     }
 
+    // CI pushes to servicing branches are published as cause issues like main; other branch pushes are not analyzed.
+    [Theory]
+    [InlineData("main", true)]
+    [InlineData("release-push", true)]
+    [InlineData("feature-push", false)]
+    [RequiresTools(["git"])]
+    public async Task CiPushIsAnalyzedOnlyOnMainAndReleaseBranches(string scenario, bool admitted)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var outputs = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output"));
+        Assert.Contains(admitted ? "has_work=true" : "has_work=false", outputs);
+        if (admitted)
+        {
+            Assert.Contains("run_scope=main", outputs);
+        }
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task CompletedJobsCannotClaimRunnerLossFromMatchingWorkflowAnnotations()

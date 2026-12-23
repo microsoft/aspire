@@ -23,6 +23,13 @@ internal static partial class CauseIssueRenderer
     internal static string OccurrenceRow(string date, string runId, string runUrl, string tableJobs, string context)
         => $"| {date} | [{runId}]({runUrl}) | {tableJobs} | {context} |";
 
+    /// <summary>
+    /// The occurrence context for a branch run: <c>main</c>, or a servicing branch such as <c>release/13.2</c>.
+    /// Branch names outside that shape render as <c>unavailable</c> so the row stays parseable.
+    /// </summary>
+    internal static string OccurrenceBranch(string? branch)
+        => branch is not null && OccurrenceBranchRegex().IsMatch(branch) ? branch : "unavailable";
+
     /// <summary>Carries a rendered cause issue body, title and labels, including an unavailable body when rendering is unsafe.</summary>
     internal sealed record IssueDraft(string? Body, string Title, string Labels);
 
@@ -41,7 +48,8 @@ internal static partial class CauseIssueRenderer
         string scope,
         string pr,
         string jobs,
-        string row)
+        string row,
+        string? workflowPath)
     {
         cause = (JsonObject)DiagnosticTextSanitizer.SanitizeCause(cause)!;
         var id = Text(cause["id"])!;
@@ -53,21 +61,30 @@ internal static partial class CauseIssueRenderer
         {
             title = id;
         }
+        var branch = context?.HeadBranch is { Length: > 0 } headBranch ? DiagnosticTextSanitizer.Sanitize(headBranch, limit: 200) : "main";
+        var mainBranch = branch == "main";
         if (main && context?.Event != "schedule")
         {
-            title = "Main branch CI failure at " + (AsString(context?.HeadSha) ?? "unknown");
+            title = (mainBranch ? "Main branch" : branch) + " CI failure at " + (AsString(context?.HeadSha) ?? "unknown");
         }
         var total = cause.ContainsKey("occurrences") ? (cause["occurrences"] as JsonArray)?.Count ?? 0 : 1;
         if (!(total > 0))
         {
             throw new ValidationException("invalid stored occurrence history");
         }
-        var buildContext = new StringBuilder();
+        var filePath = WorkflowIssueIdentity.FilePath(workflowPath);
+        var buildContext = new StringBuilder()
+            .Append("Workflow: [").Append(WorkflowIssueIdentity.DisplayName(workflowPath)).Append("](")
+            .Append(runUrl[..Math.Max(0, runUrl.IndexOf("/actions/runs/", StringComparison.Ordinal))]).Append("/actions/workflows/")
+            .Append(filePath[(filePath.LastIndexOf('/') + 1)..]).Append(") (`").Append(filePath).Append("`)\n");
+        if (scope != "pull-request")
+        {
+            buildContext.Append("Affected branch: `").Append(branch.Replace("`", "", StringComparison.Ordinal)).Append("`\n");
+        }
         if (main)
         {
-            buildContext.Append("Affected branch: `main`\n")
-                .Append("Last successful main SHA: `").Append(AsString(evidence.LastSuccess?.HeadSha) ?? "unknown").Append("`\n")
-                .Append("Failed main SHA: `").Append(AsString(context?.HeadSha) ?? "unknown").Append("`\n");
+            buildContext.Append("Last successful ").Append(branch).Append(" SHA: `").Append(AsString(evidence.LastSuccess?.HeadSha) ?? "unknown").Append("`\n")
+                .Append("Failed ").Append(branch).Append(" SHA: `").Append(AsString(context?.HeadSha) ?? "unknown").Append("`\n");
             if (evidence.CandidateState == CandidateHistoryState.Available && AsNormalizedNumber(evidence.TriggeringMerge?.Number) is not null)
             {
                 buildContext.Append("Triggering merge PR (context only, not necessarily causal): #")
@@ -89,7 +106,7 @@ internal static partial class CauseIssueRenderer
             error = "No diagnostic pattern recorded.";
         }
         error = main && context?.Event != "schedule"
-            ? "The main branch CI run failed. See the linked workflow run and trusted commit context above for diagnostics."
+            ? $"The {branch} branch CI run failed. See the linked workflow run and trusted commit context above for diagnostics."
             : DiagnosticTextSanitizer.Sanitize(error, limit: 500, multiline: true);
         var body = MarkdownTemplate.Render(
             "CauseIssue",
@@ -100,12 +117,12 @@ internal static partial class CauseIssueRenderer
             ("ERROR", MarkdownFormatting.Indent(error)),
             ("DESCRIPTION", MarkdownFormatting.CodeSpan(title)),
             ("OCCURRENCES", OccurrenceSection([row], total).TrimEnd('\n')));
-        var issueTitle = (main ? "[Main CI Failure] " : "[CI Failure] ") + title;
+        var issueTitle = $"[{WorkflowIssueIdentity.TitleTag(workflowPath, branch)}] {title}";
         if (!(issueTitle.EnumerateRunes().Count() <= 256))
         {
             throw new ValidationException("IssueDraft title exceeds GitHub's 256-character limit");
         }
-        var labels = "ci-failure-cause" + (main ? ",main-ci-break" : type == "flaky-test" ? ",test-failure" : "");
+        var labels = "ci-failure-cause" + (main && mainBranch ? ",main-ci-break" : main ? "" : type == "flaky-test" ? ",test-failure" : "");
 
         return new IssueDraft(body, issueTitle, labels);
     }
@@ -382,7 +399,10 @@ internal static partial class CauseIssueRenderer
     [GeneratedRegex(@"^Showing [0-9]+ most recent of [0-9]+ occurrences\.\z")]
     private static partial Regex OccurrenceSummaryRegex();
 
-    [GeneratedRegex(@"^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| \[(?<run>[0-9]+)\]\(https://github\.com/[^\n]+\) \| .* \| (main|unavailable|#[0-9]+) \|\z")]
+    [GeneratedRegex(@"^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| \[(?<run>[0-9]+)\]\(https://github\.com/[^\n]+\) \| .* \| (main|release/[A-Za-z0-9._-]+|unavailable|#[0-9]+) \|\z")]
     private static partial Regex OccurrenceRowRegex();
+
+    [GeneratedRegex(@"^(main|release/[A-Za-z0-9._-]+)\z")]
+    private static partial Regex OccurrenceBranchRegex();
 
 }

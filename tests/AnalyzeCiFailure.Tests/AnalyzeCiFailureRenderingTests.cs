@@ -194,11 +194,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "main",
             pr: "0",
             jobs: "Build",
-            row: "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |");
+            row: "| 2026-08-31 | [123](https://github.com/microsoft/aspire/actions/runs/123) | Build | main |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
-            "[Main CI Failure] Main branch CI failure at trusted-failure",
+            "[CI] Main branch CI failure at trusted-failure",
             issue.Title);
         Assert.Equal("ci-failure-cause,main-ci-break", issue.Labels);
         Assert.Equal(
@@ -209,6 +210,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ## Build Information
 
             Build: https://github.com/microsoft/aspire/actions/runs/123
+            Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
             Affected branch: `main`
             Last successful main SHA: `trusted-success`
             Failed main SHA: `trusted-failure`
@@ -267,11 +269,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "main",
             pr: "0",
             jobs: "Build",
-            row: "| occurrence |");
+            row: "| occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
-            "[Main CI Failure] Main branch CI failure at trusted-failure",
+            "[CI] Main branch CI failure at trusted-failure",
             issue.Title);
         Assert.Equal(
             """
@@ -281,6 +284,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ## Build Information
 
             Build: https://github.com/microsoft/aspire/actions/runs/123
+            Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
             Affected branch: `main`
             Last successful main SHA: `trusted-success`
             Failed main SHA: `trusted-failure`
@@ -334,7 +338,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: "Tests",
-            row: "| current occurrence |");
+            row: "| current occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Contains(
@@ -489,7 +494,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: "Tests",
-            row: "| occurrence |");
+            row: "| occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
@@ -500,6 +506,7 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             ## Build Information
 
             Build: https://github.com/microsoft/aspire/actions/runs/123
+            Workflow: [CI](https://github.com/microsoft/aspire/actions/workflows/ci.yml) (`.github/workflows/ci.yml`)
             Build error leg or test failing: Tests / `` Tests.`![img](https://evil.example/image.png) ``
             Pull request: #42
 
@@ -871,7 +878,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: "Tests",
-            row: $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |");
+            row: $"| 2026-08-04 | [123](https://github.com/microsoft/aspire/actions/runs/123) | {new string('x', count: 65000)} | #42 |",
+            workflowPath: ".github/workflows/ci.yml");
 
         var body = Assert.IsType<string>(issue.Body);
         Assert.Null(CauseIssueRenderer.FitIssue(body, []));
@@ -910,11 +918,12 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "main",
             pr: "0",
             jobs: "Build",
-            row: "| occurrence |");
+            row: "| occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(issue.Body), []));
         Assert.Equal(
-            "[Main CI Failure] Main branch CI failure at failed",
+            "[CI] Main branch CI failure at failed",
             issue.Title);
     }
 
@@ -973,7 +982,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: build,
-            row: "| build occurrence |");
+            row: "| build occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
         var testIssue = CauseIssueRenderer.RenderCanonicalIssue(
             testCause,
             null,
@@ -982,7 +992,8 @@ public sealed class AnalyzeCiFailureRenderingTests(ITestOutputHelper output) : A
             scope: "pull-request",
             pr: "42",
             jobs: test,
-            row: "| test occurrence |");
+            row: "| test occurrence |",
+            workflowPath: ".github/workflows/ci.yml");
 
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(buildIssue.Body), []));
         Assert.NotNull(CauseIssueRenderer.FitIssue(Assert.IsType<string>(testIssue.Body), []));

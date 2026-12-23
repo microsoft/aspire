@@ -15,6 +15,13 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
     internal const string FinalResultsJob = "Final Results";
     internal const string CiWorkflowPath = ".github/workflows/ci.yml";
 
+    /// <summary>
+    /// Branches whose CI pushes are analyzed and published as cause issues: main and servicing branches such as
+    /// release/13.2. Pull-request runs are analyzed separately whatever their head branch.
+    /// </summary>
+    internal static bool IsTrackedPushBranch(string? branch)
+        => branch == "main" || branch is { Length: > 8 } && branch.StartsWith("release/", StringComparison.Ordinal);
+
     public string WorkflowPath => CiWorkflowPath;
 
     public bool IsAggregationJob(JsonObject job)

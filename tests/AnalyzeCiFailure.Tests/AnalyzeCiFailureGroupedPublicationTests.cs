@@ -150,7 +150,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             request =>
             request!["method"]!.GetValue<string>() == "PATCH" && request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues/77" &&
             request["body"]!["title"] is not null)!;
-        Assert.Equal("[Main CI Failure] Main branch CI failure at failed-sha", edit["body"]!["title"]!.GetValue<string>());
+        Assert.Equal("[CI] Main branch CI failure at failed-sha", edit["body"]!["title"]!.GetValue<string>());
         Assert.All(
             requests.Where(request => request["method"]!.GetValue<string>() == "PATCH" &&
                 request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues/", StringComparison.Ordinal)),
@@ -730,7 +730,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         var create = Assert.Single(PublicationMutations);
         Assert.Equal("POST", create["method"]!.GetValue<string>());
         Assert.Equal("/repos/microsoft/aspire/issues", create["path"]!.GetValue<string>());
-        Assert.Equal("[CI Failure] Debugger timeout", create["body"]!["title"]!.GetValue<string>());
+        Assert.Equal("[CI] Debugger timeout", create["body"]!["title"]!.GetValue<string>());
         Assert.Equal(["ci-failure-cause", "test-failure"], create["body"]!["labels"]!.AsArray().Select(label => label!.GetValue<string>()));
         var storedPath = Path.Combine(storedDirectory, "debugger-timeout.json");
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(storedPath))!;

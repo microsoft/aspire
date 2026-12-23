@@ -99,8 +99,8 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
     [InlineData("advanced", "attempt advanced from 1 to 2")]
     [InlineData("in-progress", "no longer a completed failure")]
     [InlineData("other-workflow", "belongs to workflow '.github/workflows/other.yml'")]
-    [InlineData("pull-request", "not a push to main")]
-    [InlineData("other-branch", "not a push to main")]
+    [InlineData("pull-request", "not a push to main or a release branch")]
+    [InlineData("other-branch", "not a push to main or a release branch")]
     [InlineData("main-moved", "main moved from A to B")]
     public async Task MainBranchEffectsSkipStaleRunAttempts(string scenario, string? expected)
     {
@@ -167,7 +167,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
         RunStatus = scenario == "in-progress" ? "in_progress" : "completed",
         RunPath = scenario == "other-workflow" ? ".github/workflows/other.yml" : ".github/workflows/ci.yml",
         RunEvent = scenario == "pull-request" ? "pull_request" : "push",
-        RunHeadBranch = scenario == "other-branch" ? "release/13.0" : "main",
+        RunHeadBranch = scenario == "other-branch" ? "feature/other" : "main",
         MainHead = scenario == "main-moved" ? "B" : "A",
     };
 

@@ -151,8 +151,12 @@ different target frameworks. Selection and availability checks use every
 job/artifact expectation; finding one artifact cannot satisfy another.
 Scheduled workflows are declared in the embedded catalogue
 [`Workflows/scheduled-workflows.json`](../../tools/AnalyzeCiFailure/Workflows/scheduled-workflows.json)
-rather than in per-workflow classes. Each entry gives the workflow path, its
-display name, optional non-gating jobs, and one of these test-job kinds:
+rather than in per-workflow classes. It covers the test workflows (Outerloop,
+Quarantine, daily smoke, deployment) and the scheduled automation workflows
+(API and ATS diffs, manifests, dependency and model updates, cleanup, cache,
+locker, backmerge, actionlint). Each entry gives the workflow path, its
+display name, a `titleTag` for issue titles, optional non-gating jobs, and one
+of these test-job kinds:
 
 | `testJobs.kind` | Recognized job | Expected artifact |
 |---|---|---|
@@ -235,17 +239,37 @@ To analyze another scheduled workflow whose jobs fit a catalogued kind:
    repository-pinned gh-aw compiler. gh-aw frontmatter cannot read the catalogue;
    `AnalyzeCiFailureScheduledWorkflowCatalogTests` fails when the catalogue, the
    two lists, or the workflow display name disagree.
-3. Remove any in-pipeline failure reporter from the source workflow and mark its
-   watchdog entry `selfReports: true` in
+3. Remove any in-pipeline failure reporter from the source workflow and add a
+   watchdog entry with the same `titleTag` in
    `.github/workflows/monitor-scheduled-workflows.config.json`, so the analyzer
-   is the only issue filer and the watchdog backstops only startup failures and
-   timeouts.
+   is the only issue filer and the watchdog backstops startup failures,
+   timeouts and runs that were never analyzed.
 
-Scheduled entries support only `schedule` runs on main. Main history searches
-the failed run's workflow ID for successful runs on main with the same event
-(`push` for CI and `schedule` for scheduled workflows). Release-branch and
-dispatch-triggered source runs remain unsupported. Workflows share the
-repository's cause-history branch.
+Scheduled entries support only `schedule` runs on main. CI is analyzed for
+pushes to `main` and to `release/*` servicing branches; both use the main scope
+(serialized analysis, retry policy, cause issues), with branch history,
+staleness and the issue's branch lines taken from the run's own branch. Branch
+history searches the failed run's workflow ID for successful runs on that
+branch with the same event (`push` for CI and `schedule` for scheduled
+workflows). Dispatch-triggered source runs and other branches remain
+unsupported. Workflows and branches share the repository's cause-history
+branch, so one cause seen on main and a servicing branch is tracked in one issue.
+
+### Cause issue titles and bodies
+
+Cause issue titles start with a bracketed tag naming the source workflow:
+`[CI]` for main and pull-request CI runs, `[CI release/13.2]` for a servicing
+branch, and the catalogue `titleTag` for scheduled workflows, such as
+`[Outerloop]`, `[Quarantine]`, `[Daily Smoke]`, `[Deployment E2E]` or
+`[actionlint]`. A run-level aggregate issue uses the same tag. The
+**Build Information** section starts with the run link, then
+`Workflow: [<name>](<runs page>) (<path>)` and, for branch runs,
+`Affected branch: <branch>`; the occurrence table lists each failing run.
+Titles are display-only: issues are matched by the `ci-failure-cause` marker
+and the stored issue URL, so issues filed under the earlier `[CI Failure]` and
+`[Main CI Failure]` prefixes keep receiving occurrences. A non-main title is set
+when the issue is created; a main-repository-breakage title is refreshed on each
+update.
 
 A workflow whose jobs fit no catalogued kind needs a new kind, or its own
 `IGitHubWorkflowConventions` implementation selected explicitly from verified

@@ -57,13 +57,14 @@ public abstract partial class AnalyzeCiFailureScenario
             ["path"] = ".github/workflows/" + (scheduledWorkflow ?? (outerloop ? "tests-outerloop.yml" : "ci.yml")),
             ["event"] = scenario switch
             {
-                "main" or "outerloop-push" => "push",
+                "main" or "outerloop-push" or "release-push" or "feature-push" => "push",
                 "outerloop-pr" => "pull_request",
                 "outerloop-dispatch" => "workflow_dispatch",
                 _ when outerloop || scheduledWorkflow is not null || scenario == "ci-schedule" => "schedule",
                 _ => "pull_request",
             },
-            ["head_branch"] = scenario == "outerloop-branch" ? "feature" :
+            ["head_branch"] = scenario == "outerloop-branch" || scenario == "feature-push" ? "feature" :
+                scenario == "release-push" ? "release/13.2" :
                 outerloop || scheduledWorkflow is not null || scenario is "main" or "ci-schedule" ? "main" : "feature",
             ["head_sha"] = "failed-sha",
             ["workflow_id"] = 7,

@@ -88,7 +88,7 @@ internal sealed partial class AnalysisPublisher
                 OverflowIssueRenderer.Merge(Text(previous?["body"]), pageMarker, content)));
         }
         return new(existing, body, continuations,
-            $"[CI Failure] {causes.Count.ToString(CultureInfo.InvariantCulture)} independent causes in run {runId}",
+            $"[{WorkflowIssueIdentity.TitleTag(analysis.Bundle.Run.WorkflowPath, analysis.Bundle.Run.HeadBranch)}] {causes.Count.ToString(CultureInfo.InvariantCulture)} independent causes in run {runId}",
             ScheduledIssueLabels(analysis, "ci-failure-cause", cause: null));
 
         IEnumerable<string> Rows()

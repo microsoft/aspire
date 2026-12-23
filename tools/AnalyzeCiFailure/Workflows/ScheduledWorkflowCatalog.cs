@@ -30,6 +30,7 @@ internal enum ScheduledTestJobKind
 internal sealed record ScheduledWorkflowEntry(
     string Path,
     string Name,
+    string TitleTag,
     IReadOnlyList<string> NonGatingJobs,
     ScheduledTestJobKind TestJobKind,
     string? JobPrefix,
@@ -59,6 +60,8 @@ internal static class ScheduledWorkflowCatalog
     internal static IGitHubWorkflowConventions? ForPath(string? path)
         => Find(path) is { } entry ? new AspireScheduledWorkflowConventions(entry) : null;
 
+    internal static ScheduledWorkflowEntry? EntryForPath(string? path) => Find(path);
+
     private static ScheduledWorkflowEntry? Find(string? path)
         => path is null ? null : Entries.FirstOrDefault(entry => entry.Path == path);
 
@@ -76,9 +79,10 @@ internal static class ScheduledWorkflowCatalog
         {
             if (node is not JsonObject workflow ||
                 Text(workflow["path"]) is not { Length: > 0 } path || !path.StartsWith(".github/workflows/", StringComparison.Ordinal) ||
-                Text(workflow["name"]) is not { Length: > 0 } name)
+                Text(workflow["name"]) is not { Length: > 0 } name ||
+                Text(workflow["titleTag"]) is not { Length: > 0 } titleTag || titleTag.IndexOfAny(['[', ']', '\n', '\r']) >= 0)
             {
-                throw new InvalidOperationException("Each scheduled workflow needs a .github/workflows/ path and a name.");
+                throw new InvalidOperationException("Each scheduled workflow needs a .github/workflows/ path, a name and a bracket-free titleTag.");
             }
             if (path == AspireCiWorkflowConventions.CiWorkflowPath || entries.Any(entry => entry.Path == path || entry.Name == name))
             {
@@ -95,7 +99,7 @@ internal static class ScheduledWorkflowCatalog
                 "matrix-job-artifact" => ScheduledTestJobKind.MatrixJobArtifact,
                 var other => throw new InvalidOperationException($"'{path}' has unsupported testJobs kind '{other}'."),
             };
-            var entry = new ScheduledWorkflowEntry(path, name, nonGating, kind,
+            var entry = new ScheduledWorkflowEntry(path, name, titleTag, nonGating, kind,
                 Text(testJobs?["jobPrefix"]), Text(testJobs?["jobName"]), Text(testJobs?["testStepPrefix"]), Text(testJobs?["artifactPrefix"]));
             var complete = kind switch
             {

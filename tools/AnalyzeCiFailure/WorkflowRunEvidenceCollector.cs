@@ -139,7 +139,8 @@ internal sealed partial class WorkflowRunEvidenceCollector
         RunScope? runScope = Text(run["event"]) switch
         {
             "schedule" when ScheduledWorkflowCatalog.IsSupportedPath(_workflow.WorkflowPath) && Text(run["head_branch"]) == "main" => RunScope.Main,
-            "push" when !ScheduledWorkflowCatalog.IsSupportedPath(_workflow.WorkflowPath) && Text(run["head_branch"]) == "main" => RunScope.Main,
+            "push" when !ScheduledWorkflowCatalog.IsSupportedPath(_workflow.WorkflowPath) &&
+                AspireCiWorkflowConventions.IsTrackedPushBranch(Text(run["head_branch"])) => RunScope.Main,
             "pull_request" or "pull_request_target" when !ScheduledWorkflowCatalog.IsSupportedPath(_workflow.WorkflowPath) => RunScope.PullRequest,
             _ => null,
         };
@@ -369,7 +370,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
     private async Task CollectMainBranchComparisonContextAsync(AnalysisGitHubClient gitHub, JsonObject run, long runId)
     {
-        var mainHistory = new BranchHistoryReader(gitHub, _repository);
+        var mainHistory = new BranchHistoryReader(gitHub, _repository, Text(run["head_branch"]) ?? "");
         var headSha = Text(run["head_sha"]) ?? "";
         JsonObject triggeringMergePr = [];
         try
