@@ -145,6 +145,40 @@ public class DcpResourceLifecycleTests
     }
 
     [Fact]
+    public async Task CanceledCreationPropagatesWithoutReportingStartupFailure()
+    {
+        var resource = new ExecutableResource("app", "app", ".");
+        using var first = CreateProcess(resource, "app-0");
+        using var second = CreateProcess(resource, "app-1");
+        var failures = new ConcurrentQueue<OnResourceFailedToStartContext>();
+        var events = new DcpExecutorEvents();
+        events.Subscribe<OnResourceFailedToStartContext>(context =>
+        {
+            failures.Enqueue(context);
+            return Task.CompletedTask;
+        });
+        var lifecycle = CreateLifecycle(events);
+        using var cancellation = new CancellationTokenSource();
+
+        var creation = lifecycle.CreateResourcesAsync(
+            [first, second], _ => KnownResourceTypes.Executable, _ => true, _ => false,
+            _ => snapshot => snapshot,
+            (_, _, cancellationToken) =>
+            {
+                cancellation.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+                return Task.CompletedTask;
+            },
+            CancellationToken.None, cancellation.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => creation).DefaultTimeout();
+        // WaitAsync surfaces cancellation before the replica group finishes. Initialization is marked after
+        // any failure is published, so waiting for it makes the absence of failures deterministic.
+        await Task.WhenAll(first.Initialized, second.Initialized).DefaultTimeout();
+        Assert.Empty(failures);
+    }
+
+    [Fact]
     public async Task EndpointEventsDeduplicateReplicasAndPreserveCrossResourceVisibility()
     {
         var first = new ExecutableResource("first", "app", ".");
