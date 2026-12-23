@@ -384,19 +384,22 @@ internal sealed partial class StopCommand : BaseCommand
             return new StopAppHostResult(CliExitCodes.FailedToFindProject, null);
         }
 
-        // In non-interactive mode, only consider in-scope AppHosts (under current directory)
-        // to avoid accidentally stopping unrelated AppHosts
-        var inScopeConnections = allConnections.Where(c => c.Connection!.IsInScope).ToArray();
-        if (inScopeConnections.Length == 0 && treatNotRunningAsSuccess)
+        // Redirection prevents showing the picker, but a configured sibling still counts
+        // toward ambiguity. Keep directory-only selection in explicit non-interactive mode.
+        var (inScopeConnections, _) = await _connectionResolver.PartitionConnectionsByScopeAsync(
+            allConnections.Select(result => result.Connection!),
+            includeConfiguredAppHost: _hostEnvironment.SupportsInteractiveTerminalInput,
+            cancellationToken).ConfigureAwait(false);
+        if (inScopeConnections.Count == 0 && treatNotRunningAsSuccess)
         {
             InteractionService.DisplayMessage(KnownEmojis.Information, SharedCommandStrings.AppHostNotRunning);
             return new StopAppHostResult(CliExitCodes.Success, null);
         }
 
         // Single in-scope AppHost: auto-select it
-        if (inScopeConnections.Length == 1)
+        if (inScopeConnections.Count == 1)
         {
-            var connection = inScopeConnections[0].Connection!;
+            var connection = inScopeConnections[0];
             var appHostFile = GetAppHostFile(connection);
             if (appHostFile is not null)
             {

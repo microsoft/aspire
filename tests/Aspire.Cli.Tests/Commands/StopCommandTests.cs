@@ -886,6 +886,53 @@ public class StopCommandTests(ITestOutputHelper outputHelper)
         AssertDcpCleanupInvocation(processFactory, expectedWorkloadId);
     }
 
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("stop --force --volumes")]
+    public async Task StopCommand_RedirectedInputWithConfiguredSibling_DoesNotStopAppHosts(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        workspace.WorkspaceRoot.CreateSubdirectory(".git");
+        var workingDirectory = workspace.WorkspaceRoot.CreateSubdirectory("working");
+        var localAppHostPath = Path.Combine(workingDirectory.FullName, "Local.AppHost.csproj");
+        var configuredAppHostPath = Path.Combine(workspace.WorkspaceRoot.CreateSubdirectory("sibling").FullName, "Configured.AppHost.csproj");
+        await File.WriteAllTextAsync(localAppHostPath, "<Project />");
+        await File.WriteAllTextAsync(configuredAppHostPath, "<Project />");
+        var local = CreateConnection(localAppHostPath, int.MaxValue - 1);
+        var configured = CreateConnection(configuredAppHostPath, int.MaxValue - 2, isInScope: false);
+        local.SocketPath = CreateMatchingSocketFile(localAppHostPath, workspace, 1);
+        configured.SocketPath = CreateMatchingSocketFile(configuredAppHostPath, workspace, 2);
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection(local.SocketPath, local);
+        monitor.AddConnection(configured.SocketPath, configured);
+        var interactionService = new TestInteractionService();
+        var processFactory = new TestChildProcessFactory();
+        var services = CreateStopForceServices(workspace, interactionService, processFactory, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => new TestCliHostEnvironment(supportsInteractiveTerminalInput: true);
+            options.CliExecutionContextFactory = _ => TestExecutionContextHelper.CreateExecutionContext(workingDirectory, homeDirectory: workspace.WorkspaceRoot);
+            options.AuxiliaryBackchannelMonitorFactory = _ => monitor;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                GetAppHostFromSettingsAsyncCallback = _ => Task.FromResult<FileInfo?>(new(configuredAppHostPath))
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(0, local.StopAppHostCallCount);
+        Assert.Equal(0, configured.StopAppHostCallCount);
+        Assert.True(File.Exists(local.SocketPath));
+        Assert.True(File.Exists(configured.SocketPath));
+        Assert.Empty(processFactory.CreatedExecutions);
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.InvariantCulture, StopCommandStrings.MultipleAppHostsNonInteractive, "--apphost", "--all"),
+            Assert.Single(interactionService.DisplayedErrors));
+    }
+
     [Fact]
     public async Task StopCommand_ForceNonInteractiveWithoutRunningAppHostFallsBackToProjectDiscovery()
     {

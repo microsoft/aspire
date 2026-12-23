@@ -471,8 +471,10 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
         Assert.Equal(InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, result.ErrorMessage);
     }
 
-    [Fact]
-    public async Task ResolveConnectionAsync_NonInteractiveWithOnlyOutOfScopeAppHosts_ReturnsNotFoundError()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResolveConnectionAsync_WithoutPickerWithOnlyOutOfScopeAppHosts_ReturnsModeSpecificError(bool supportsInteractiveTerminalInput)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
@@ -484,7 +486,7 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
             new TestInteractionService(),
             new TestProjectLocator(),
             executionContext,
-            TestHelpers.CreateNonInteractiveHostEnvironment(),
+            new TestCliHostEnvironment(supportsInteractiveTerminalInput: supportsInteractiveTerminalInput),
             NullLogger<AppHostConnectionResolver>.Instance,
             new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             TestConfigSourceServices.Create(executionContext));
@@ -498,8 +500,10 @@ public class AppHostConnectionResolverTests(ITestOutputHelper outputHelper)
 
         Assert.False(result.Success);
         Assert.True(result.IsProjectResolutionError);
-        Assert.Equal(SharedCommandStrings.AppHostNotRunning, result.ErrorMessage);
-        Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
+        Assert.Equal(
+            supportsInteractiveTerminalInput ? SharedCommandStrings.RunningAppHostSelectionUnavailable : SharedCommandStrings.AppHostNotRunning,
+            result.ErrorMessage);
+        Assert.Equal(supportsInteractiveTerminalInput ? CliExitCodes.MissingRequiredArgument : CliExitCodes.FailedToFindProject, result.ExitCode);
     }
 
     [Theory]
