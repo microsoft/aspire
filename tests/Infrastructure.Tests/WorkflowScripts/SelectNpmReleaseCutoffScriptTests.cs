@@ -11,12 +11,11 @@ namespace Infrastructure.Tests;
 [SkipOnPlatform(TestPlatforms.Windows, "The script runs in the Linux validation image and uses a bash npm stub.")]
 public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) : IDisposable
 {
-    private static readonly string s_scriptPath = Path.Combine(
+    private static readonly string s_scriptsDirectory = Path.Combine(
         RepoRoot.Path,
         ".github",
         "workflows",
-        "polyglot-validation",
-        "select-npm-release-cutoff.sh");
+        "polyglot-validation");
 
     private readonly TemporaryWorkspace _workspace = TemporaryWorkspace.Create(output);
 
@@ -36,18 +35,20 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         AssertAge(attempts[0], TimeSpan.FromHours(24));
     }
 
-    [Fact]
+    [Theory]
+    [InlineData("2026-12-02T17:10:00Z")]
+    [InlineData("2026-12-02T17:14:39.122Z")]
     [RequiresTools(["bash"])]
-    public async Task KeepsInheritedCutoffUnchangedWhenItResolves()
+    public async Task KeepsInheritedCutoffUnchangedWhenItResolves(string inheritedCutoff)
     {
         var project = CreateProject("web");
         var npm = await CreateNpmStubAsync(["ok"]);
 
-        var result = await RunAsync(npm, [project], inheritedCutoff: "2026-12-02T17:10:00Z");
+        var result = await RunAsync(npm, [project], inheritedCutoff: inheritedCutoff);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(["2026-12-02T17:10:00Z"], npm.ReadAttempts());
-        Assert.Equal("2026-12-02T17:10:00Z", result.Stdout.Trim());
+        Assert.Equal([inheritedCutoff], npm.ReadAttempts());
+        Assert.Equal(inheritedCutoff, result.Stdout.Trim());
     }
 
     [Fact]
@@ -65,17 +66,21 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         Assert.Contains("@babel/code-frame@^7.29.17", result.Stderr);
     }
 
-    [Fact]
-    [RequiresTools(["bash"])]
-    public async Task FindsNarrowWorkingWindowBetweenPinnedPackageAndSplitDependency()
+    [Theory]
+    [InlineData("release-boundary")]
+    [InlineData("ancestor-boundary")]
+    [InlineData("alias-boundary")]
+    [RequiresTools(["bash", "node"])]
+    public async Task FindsNarrowWorkingWindowBetweenPinnedPackageAndSplitDependency(string outcome)
     {
         var project = CreateProject("web");
-        var npm = await CreateNpmStubAsync(Enumerable.Repeat("window", 8).ToArray());
+        var npm = await CreateNpmStubAsync(Enumerable.Repeat(outcome, 14).ToArray());
 
         var result = await RunAsync(npm, [project], inheritedCutoff: "2026-12-02T17:19:44Z");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("2026-12-02T17:09:44Z", result.Stdout.Trim());
+        Assert.Equal("2026-12-02T17:14:39.122Z", result.Stdout.Trim());
+        Assert.Equal(result.Stdout.Trim(), npm.ReadAttempts()[^1]);
     }
 
     [Fact]
@@ -91,6 +96,96 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("2026-12-02T17:09:44Z", result.Stdout.Trim());
+    }
+
+    [Fact]
+    [RequiresTools(["bash", "node", "tar"])]
+    public async Task NuxtValidationAppliesOlderCutoffOnlyToWebInstaller()
+    {
+        const string baseCutoff = "2026-12-02T17:19:44Z";
+        const string webCutoff = "2026-12-02T17:14:44Z";
+        var bin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "bin")).FullName;
+        var appHost = Directory.CreateDirectory(Path.Combine(_workspace.Path, "playground", "NuxtApp")).FullName;
+        var web = Directory.CreateDirectory(Path.Combine(appHost, "web")).FullName;
+        Directory.CreateDirectory(Path.Combine(_workspace.Path, "src", "Aspire.Hosting.Nuxt"));
+        File.Copy(Path.Combine(RepoRoot.Path, "playground", "NuxtApp", "apphost.mts"), Path.Combine(appHost, "apphost.mts"));
+        File.WriteAllText(Path.Combine(appHost, "aspire.config.json"), """{"packages":{"@aspire/nuxt":{}}}""");
+        File.WriteAllText(Path.Combine(web, "package.json"), "{}");
+        File.WriteAllText(Path.Combine(appHost, "verify.mjs"), "");
+
+        var sdk = Path.Combine(_workspace.Path, "aspire.mjs");
+        File.WriteAllText(sdk, """
+            import { appendFileSync } from 'node:fs';
+            const resource = name => new Proxy({
+                then: undefined,
+                getEndpoint() {},
+                withNpm({ installArgs }) {
+                    appendFileSync(process.env.CALLS, `${name}: ${installArgs.join(' ')}\n`);
+                }
+            }, { get: (target, key) => key in target ? target[key] : () => resource(name) });
+            export const createBuilder = () => ({
+                addDockerComposeEnvironment() {},
+                addJavaScriptApp: () => resource('api'),
+                addNuxtApp: () => resource('web'),
+                build: () => ({ run() {} })
+            });
+            """);
+
+        const string toolStub = """
+            #!/usr/bin/env bash
+            set -eu
+            case "${0##*/} $1" in
+                'npm pack') echo '[{"filename":"nuxt.tgz"}]' ;;
+                'npm install')
+                    case " $* " in
+                        *' --package-lock-only '*)
+                            if [[ " $* " == *" --before=$npm_config_before "* ]]; then
+                                echo 'npm error code ETARGET' >&2
+                                exit 1
+                            fi ;;
+                        *) printf 'apphost install: %s\n' "$npm_config_before" >> "$CALLS" ;;
+                    esac ;;
+                'aspire restore') printf 'restore: %s\n' "$npm_config_before" >> "$CALLS" ;;
+                'aspire start')
+                    printf 'start: %s\n' "$npm_config_before" >> "$CALLS"
+                    modules="$(dirname "$3")/.aspire/modules"
+                    mkdir -p "$modules"
+                    cp "$TEST_SDK" "$modules/aspire.mjs"
+                    # This fixture uses JavaScript syntax. Run its unchanged contents on Node 20 too.
+                    cp "$3" "${3%.mts}.mjs"
+                    node "${3%.mts}.mjs" ;;
+                'aspire publish')
+                    printf 'publish: %s\n' "$npm_config_before" >> "$CALLS"
+                    mkdir -p "$5"
+                    echo '  NUXT_API_BASE: "http://api:8000"' > "$5/docker-compose.yaml" ;;
+                'aspire stop'|'npx --no-install') ;;
+                'docker '*) [[ "$2" != inspect ]] ;;
+                *) echo "Unexpected invocation: $0 $*" >&2; exit 99 ;;
+            esac
+            """;
+        foreach (var tool in new[] { "npm", "npx", "aspire", "docker" })
+        {
+            await ExecutableFile.WriteAsync(Path.Combine(bin, tool), toolStub);
+        }
+
+        var calls = Path.Combine(_workspace.Path, "calls");
+        var result = await RunBashAsync(
+            [Path.Combine(s_scriptsDirectory, "test-nuxt-integration.sh"), _workspace.Path],
+            new Dictionary<string, string>
+            {
+                ["PATH"] = bin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
+                ["CALLS"] = calls,
+                ["TEST_SDK"] = sdk,
+                ["npm_config_before"] = baseCutoff,
+                ["NPM_RELEASE_CUTOFF_OFFSETS_MINUTES"] = "0 5",
+                ["ASPIRE_VALIDATION_NUXT_WEB_NPM_BEFORE"] = string.Empty
+            });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            [$"restore: {baseCutoff}", $"apphost install: {baseCutoff}", $"restore: {baseCutoff}",
+             $"start: {baseCutoff}", $"web: --before={webCutoff}", $"publish: {baseCutoff}"],
+            File.ReadAllLines(calls));
     }
 
     [Fact]
@@ -261,6 +356,20 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         File.WriteAllLines(stub.OutcomesPath, outcomes);
         await ExecutableFile.WriteAsync(Path.Combine(directory, "npm"), $$"""
             #!/usr/bin/env bash
+            if [[ "$1" == view ]]; then
+                case "$2" in
+                    @babel/core@7.29.17)
+                        if [[ "$(head -n 1 "{{stub.OutcomesPath}}")" != release-boundary ]]; then
+                            echo '{"7.29.17":"2026-12-02T17:05:00.000Z"}'
+                        else
+                            echo '{"7.29.17":"2026-12-02T17:14:39.123Z"}'
+                        fi ;;
+                    @nuxt/kit@4.5.3) echo '{"4.5.3":"2026-12-02T17:14:39.123Z"}' ;;
+                    nuxt@4.5.2) echo '{"4.5.2":"2026-12-02T17:12:00.000Z"}' ;;
+                    *) echo "unexpected npm view $*" >&2; exit 99 ;;
+                esac
+                exit 0
+            fi
             before=""
             for arg in "$@"; do
                 case "$arg" in --before=*) before="${arg#--before=}" ;; esac
@@ -288,6 +397,34 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
                         exit 1
                     fi
                     echo '{}' > package-lock.json ;;
+                release-boundary|ancestor-boundary|alias-boundary)
+                    # The neighboring default probes (17:14:44Z and 17:09:44Z) straddle the whole window.
+                    stamp="$before"
+                    if [[ "$stamp" != *.* ]]; then stamp="${stamp%Z}.000Z"; fi
+                    if [[ "$stamp" < "2026-12-02T17:12:00.000Z" ]]; then
+                        echo "npm error code ETARGET"
+                        echo "npm error notarget No matching version found for nuxt@4.5.2 with a date before $before."
+                        exit 1
+                    elif [[ "$stamp" > "2026-12-02T17:14:39.122Z" ]]; then
+                        if [[ "$outcome" == ancestor-boundary ]]; then
+                            # An older broken parent only enters the graph after a newer release is selected.
+                            echo "npm silly placeDep ROOT @nuxt/kit@4.5.3 OK for: nuxt@4.5.2 want: ^4.5.2"
+                            echo "npm silly placeDep ROOT @babel/core@7.29.17 OK for: @nuxt/kit@4.5.3 want: ^7.29.17"
+                        elif [[ "$outcome" == alias-boundary ]]; then
+                            echo "npm silly placeDep ROOT kit@4.5.3 OK for: nuxt@4.5.2 want: npm:@nuxt/kit@^4.5.2"
+                            echo "npm silly placeDep ROOT @babel/core@7.29.17 OK for: kit@4.5.3 want: ^7.29.17"
+                        fi
+                        if [[ "$outcome" == alias-boundary ]]; then
+                            echo "npm silly placeDep node_modules/@babel/core shim@ OK for: @babel/core@7.29.17 want: npm:@babel/code-frame@^7.29.17"
+                        else
+                            echo "npm silly placeDep node_modules/@babel/core @babel/code-frame@ OK for: @babel/core@7.29.17 want: ^7.29.17"
+                        fi
+                        echo "npm silly placeDep node_modules/optional-parent optional-child@ OK for: optional-parent@1.0.0 want: ^1.0.0"
+                        echo "npm error code ETARGET"
+                        echo "npm error notarget No matching version found for @babel/code-frame@^7.29.17 with a date before $before."
+                        exit 1
+                    fi
+                    echo '{}' > package-lock.json ;;
                 e401) echo "npm error code E401"; exit 1 ;;
                 *) echo "unexpected npm call $call" >&2; exit 99 ;;
             esac
@@ -305,10 +442,15 @@ public sealed class SelectNpmReleaseCutoffScriptTests(ITestOutputHelper output) 
         environment["npm_config_before"] = inheritedCutoff ?? string.Empty;
         environment["NPM_RELEASE_CUTOFF_OFFSETS_MINUTES"] = offsetsMinutes ?? string.Empty;
 
+        return await RunBashAsync([Path.Combine(s_scriptsDirectory, "select-npm-release-cutoff.sh"), .. projects], environment);
+    }
+
+    private async Task<ScriptResult> RunBashAsync(IReadOnlyList<string> args, Dictionary<string, string> environment)
+    {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var execution = await ProcessRunner.RunAsync(
             "bash",
-            [s_scriptPath, .. projects],
+            args,
             _workspace.Path,
             environment,
             cancellationToken: timeout.Token);

@@ -64,15 +64,11 @@ RUN chmod +x /scripts/setup-local-cli.sh /scripts/test-typescript.sh /scripts/te
 
 # Entrypoint: Set up Aspire CLI and run validation
 # Bundle extraction happens lazily on first command that needs the layout
-# The workflow limits every npm invocation to releases at least a day old (npm_config_before). That fixed
-# cutoff can split the Nuxt fixture's large dependency graph, so only the Nuxt step moves to an older
-# cutoff chosen by select-npm-release-cutoff.sh; the other steps keep the workflow's cutoff.
 ENTRYPOINT ["/bin/bash", "-c", "\
     set -e && \
     /scripts/setup-local-cli.sh && \
     /scripts/test-typescript.sh && \
     /scripts/test-typescript-playground.sh && \
     /scripts/test-typescript-integrations.sh /workspace && \
-    nuxt_npm_cutoff=\"$(/scripts/select-npm-release-cutoff.sh /workspace/playground/NuxtApp/web)\" && \
-    npm_config_before=\"$nuxt_npm_cutoff\" /scripts/test-nuxt-integration.sh /workspace \
+    /scripts/test-nuxt-integration.sh /workspace \
 "]
