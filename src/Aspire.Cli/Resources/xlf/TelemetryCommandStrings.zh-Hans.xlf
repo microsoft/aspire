@@ -4,17 +4,17 @@
     <body>
       <trans-unit id="ApiKeyOptionDescription">
         <source>API key for authenticating with the dashboard (optional, for dashboards with API key authentication)</source>
-        <target state="needs-review-translation">用于向仪表板进行身份验证的 API 密钥(可选，适用于使用 API 密钥身份验证的仪表板)</target>
+        <target state="translated">用于向仪表板进行身份验证的 API 密钥(可选，适用于使用 API 密钥身份验证的仪表板)</target>
         <note>Help text for `--api-key` on Dashboard API commands. It means the credential configured for API requests, not a browser login token.</note>
       </trans-unit>
       <trans-unit id="ConfiguredDashboardDisplayValue">
         <source>the configured dashboard</source>
-        <target state="needs-review-translation">已配置的仪表板</target>
+        <target state="translated">已配置的仪表板</target>
         <note>Noun phrase substituted for the Dashboard address in telemetry errors when a safe URL is not available, for example in “Unable to connect to '{0}'.”</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabled">
         <source>Could not fetch telemetry data from the dashboard. The dashboard at '{0}' does not have the telemetry API enabled.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。“{0}”处的仪表板未启用遥测 API。</target>
+        <target state="translated">无法从仪表板提取遥测数据。“{0}”处的仪表板未启用遥测 API。</target>
         <note>CLI error when the Dashboard is reachable but its telemetry API is disabled. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
         <source>Could not fetch telemetry data from the dashboard. Authentication failed.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。身份验证失败。</target>
+        <target state="translated">无法从仪表板提取遥测数据。身份验证失败。</target>
         <note>CLI error when the telemetry API rejects authentication to the Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
@@ -39,22 +39,22 @@
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
         <source>Could not fetch telemetry data from the dashboard. Unable to connect to '{0}'.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。无法连接到“{0}”。</target>
+        <target state="translated">无法从仪表板提取遥测数据。无法连接到“{0}”。</target>
         <note>CLI error when the telemetry client cannot connect to the Dashboard over the network. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailedHint">
         <source>Verify the dashboard is running and the URL is correct.</source>
-        <target state="needs-review-translation">验证仪表板是否正在运行，以及 URL 是否正确。</target>
+        <target state="translated">验证仪表板是否正在运行，以及 URL 是否正确。</target>
         <note>Recovery instruction after the CLI reports a Dashboard network connection failure.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionLost">
         <source>The connection to the dashboard was lost. The dashboard might have stopped or restarted, or it might have failed while reading telemetry. Check the dashboard logs for details.</source>
-        <target state="needs-review-translation">与仪表板的连接已断开。仪表板可能已停止或重新启动，或者读取遥测时可能已失败。有关详细信息，请查看仪表板日志。</target>
+        <target state="translated">与仪表板的连接已断开。仪表板可能已停止或重新启动，或者读取遥测时可能已失败。有关详细信息，请查看仪表板日志。</target>
         <note>Error on stderr when a telemetry follow stream loses its Dashboard connection after connecting successfully.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailed">
         <source>Could not fetch telemetry data from the dashboard. The login token in the URL is invalid or expired.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。URL 中的登录令牌无效或已过期。</target>
+        <target state="translated">无法从仪表板提取遥测数据。URL 中的登录令牌无效或已过期。</target>
         <note>CLI error when the Dashboard refuses the browser login token provided in the URL as invalid or expired.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
@@ -64,37 +64,37 @@
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
         <source>Ensure you are using the login URL from the currently running dashboard instance.</source>
-        <target state="needs-review-translation">确保使用当前正在运行的仪表板实例中的登录 URL。</target>
+        <target state="translated">确保使用当前正在运行的仪表板实例中的登录 URL。</target>
         <note>Recovery instruction after the CLI cannot exchange an invalid or expired browser login token for API access.</note>
       </trans-unit>
       <trans-unit id="DashboardNotAvailable">
         <source>Could not fetch telemetry data from the dashboard. The dashboard is not available.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。仪表板不可用。</target>
+        <target state="translated">无法从仪表板提取遥测数据。仪表板不可用。</target>
         <note>CLI error when a running AppHost does not have a Dashboard available to serve telemetry.</note>
       </trans-unit>
       <trans-unit id="DashboardNotAvailableHint">
         <source>Ensure the AppHost is running with the dashboard enabled.</source>
-        <target state="needs-review-translation">请确保 AppHost 在运行时启用了仪表板。</target>
+        <target state="translated">请确保 AppHost 在运行时启用了仪表板。</target>
         <note>Recovery instruction shown after the error indicating that the AppHost's Dashboard is unavailable.</note>
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOut">
         <source>Could not fetch telemetry data from the dashboard. The request to '{0}' timed out.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。对“{0}”的请求超时。</target>
+        <target state="translated">无法从仪表板提取遥测数据。对“{0}”的请求超时。</target>
         <note>CLI error when a Dashboard telemetry request exceeds its deadline. {0} is the sanitized Dashboard URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardRequestTimedOutHint">
         <source>Verify the dashboard is running and responsive.</source>
-        <target state="needs-review-translation">验证仪表板是否正在运行且响应正常。</target>
+        <target state="translated">验证仪表板是否正在运行且响应正常。</target>
         <note>Recovery instruction shown after a Dashboard telemetry request times out.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlAndAppHostExclusive">
         <source>The --dashboard-url and --apphost options cannot be used together. Specify one or the other.</source>
-        <target state="needs-review-translation">--dashboard-url 和 --apphost 选项不能一起使用。请指定二者之一。</target>
+        <target state="translated">--dashboard-url 和 --apphost 选项不能一起使用。请指定二者之一。</target>
         <note>CLI validation error when both a standalone Dashboard and an AppHost are explicitly targeted. Keep `--dashboard-url` and `--apphost` unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalid">
         <source>Could not fetch telemetry data from the dashboard. The value '{0}' is not a valid URL.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。值“{0}”不是有效的 URL。</target>
+        <target state="translated">无法从仪表板提取遥测数据。值“{0}”不是有效的 URL。</target>
         <note>CLI error when the Dashboard URL cannot be used. {0} is a display-safe input value (for example, `localhost:18888`) or a localized fallback such as “not an absolute HTTP(S) URL”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlInvalidHint">
@@ -104,12 +104,12 @@
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachable">
         <source>Could not fetch telemetry data from the dashboard. The specified URL '{0}' does not appear to be a valid dashboard address.</source>
-        <target state="needs-review-translation">无法从仪表板提取遥测数据。指定的 URL '{0}' 似乎不是有效的仪表板地址。</target>
+        <target state="translated">无法从仪表板提取遥测数据。指定的 URL '{0}' 似乎不是有效的仪表板地址。</target>
         <note>CLI error when the supplied URL does not appear to identify a Dashboard. {0} is the sanitized URL or a localized fallback, for example `http://localhost:18888` or “the configured dashboard”.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlNotReachableHint">
         <source>Verify the URL is correct.</source>
-        <target state="needs-review-translation">验证 URL 是否正确。</target>
+        <target state="translated">验证 URL 是否正确。</target>
         <note>Recovery instruction after the CLI reports that the supplied address does not appear to identify a Dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
@@ -119,57 +119,57 @@
       </trans-unit>
       <trans-unit id="Description">
         <source>View OpenTelemetry data (logs, spans, traces) from a running AppHost</source>
-        <target state="needs-review-translation">查看正在运行的 AppHost 中的 OpenTelemetry 数据(日志、跨度、跟踪)</target>
+        <target state="translated">查看正在运行的 AppHost 中的 OpenTelemetry 数据(日志、跨度、跟踪)</target>
         <note>Description of the `aspire otel` command group in CLI help. OpenTelemetry data includes structured logs, individual spans, and traces.</note>
       </trans-unit>
       <trans-unit id="FailedToFetchTelemetry">
         <source>Failed to fetch telemetry: {0}</source>
-        <target state="needs-review-translation">未能获取遥测数据: {0}</target>
+        <target state="translated">未能获取遥测数据: {0}</target>
         <note>Fallback CLI error when a Dashboard telemetry request fails. {0} is a bounded diagnostic reason (for example, `HTTP 500 (InternalServerError)` or `request error (ConnectionError)`).</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream telemetry in real-time as it arrives</source>
-        <target state="needs-review-translation">在遥测数据到来时，将其实时流式传输</target>
+        <target state="translated">在遥测数据到来时，将其实时流式传输</target>
         <note>Help text for `--follow` in `aspire otel logs` and `aspire otel spans`. It describes continuously displaying records as they arrive.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">输出格式(表格或 Json)</target>
+        <target state="translated">输出格式(表格或 Json)</target>
         <note>Help text for `--format` on telemetry commands. Keep `Table` and `Json` unchanged as accepted output format values.</note>
       </trans-unit>
       <trans-unit id="HasErrorOptionDescription">
         <source>Filter by error status (true to show only errors, false to exclude errors)</source>
-        <target state="needs-review-translation">按错误状态筛选(true 表示仅显示错误，false 表示排除错误)</target>
+        <target state="translated">按错误状态筛选(true 表示仅显示错误，false 表示排除错误)</target>
         <note>Help text for `--has-error` on span and trace commands. Keep `true` and `false` unchanged as option values.</note>
       </trans-unit>
       <trans-unit id="HeaderDuration">
         <source>Duration</source>
-        <target state="needs-review-translation">持续时间</target>
+        <target state="translated">持续时间</target>
         <note>Noun column header for the trace duration displayed in the `aspire otel traces` table.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="needs-review-translation">名称</target>
+        <target state="translated">名称</target>
         <note>Noun column header in the trace table, where each cell identifies the resource and span name along with the trace ID.</note>
       </trans-unit>
       <trans-unit id="HeaderSpans">
         <source>Spans</source>
-        <target state="needs-review-translation">范围</target>
+        <target state="translated">范围</target>
         <note>Plural noun column header for the count of spans (timed operations) in each row of the trace table.</note>
       </trans-unit>
       <trans-unit id="HeaderStatus">
         <source>Status</source>
-        <target state="needs-review-translation">状态</target>
+        <target state="translated">状态</target>
         <note>Noun column header in the trace table indicating whether any span recorded an error.</note>
       </trans-unit>
       <trans-unit id="HeaderTimestamp">
         <source>Timestamp</source>
-        <target state="needs-review-translation">时间戳</target>
+        <target state="translated">时间戳</target>
         <note>Noun column header for the trace start time in the `aspire otel traces` table.</note>
       </trans-unit>
       <trans-unit id="InvalidDashboardUrlDisplayValue">
         <source>not an absolute HTTP(S) URL</source>
-        <target state="needs-review-translation">不是绝对 HTTP(S) URL</target>
+        <target state="translated">不是绝对 HTTP(S) URL</target>
         <note>Short fallback phrase substituted for invalid Dashboard URL input when the original value cannot safely be displayed. It appears in quotes within the error; keep the protocol names HTTP and HTTPS recognizable.</note>
       </trans-unit>
       <trans-unit id="InvalidSeverity">
@@ -184,17 +184,17 @@
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of items to return</source>
-        <target state="needs-review-translation">要返回的最大项目数</target>
+        <target state="translated">要返回的最大项目数</target>
         <note>Help text for `--limit` in `aspire otel` subcommands. The items counted are logs, spans, or traces depending on the command.</note>
       </trans-unit>
       <trans-unit id="LogsDescription">
         <source>View structured logs from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">查看仪表板遥测 API 中的结构化日志</target>
+        <target state="translated">查看仪表板遥测 API 中的结构化日志</target>
         <note>Description of `aspire otel logs` in CLI help. These are structured telemetry logs, not process standard output.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>Filter by resource name</source>
-        <target state="needs-review-translation">按资源名称筛选</target>
+        <target state="translated">按资源名称筛选</target>
         <note>Help text for the optional `resource` positional filter in `aspire otel` subcommands. The name identifies a service or other AppHost resource, for example `api`.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
@@ -204,32 +204,32 @@
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>view telemetry for</source>
-        <target state="needs-review-translation">查看以下项的遥测:</target>
+        <target state="translated">查看以下项的遥测:</target>
         <note>Verb phrase used in the running AppHost picker for telemetry commands, as in “Select an AppHost to view telemetry for:”. It takes AppHost as its target.</note>
       </trans-unit>
       <trans-unit id="SeverityOptionDescription">
         <source>Filter logs by minimum severity ({0})</source>
-        <target state="needs-review-translation">按最低严重性({0})筛选日志</target>
+        <target state="translated">按最低严重性({0})筛选日志</target>
         <note>Help text for `--severity` on `aspire otel logs`. {0} is the comma-separated list of accepted names, for example `Trace, Debug, Information, Warning, Error, Critical`; keep those names unchanged.</note>
       </trans-unit>
       <trans-unit id="SpansDescription">
         <source>View spans from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">查看仪表板遥测 API 中的跨度</target>
+        <target state="translated">查看仪表板遥测 API 中的跨度</target>
         <note>Description of `aspire otel spans` in CLI help. A span is a single timed operation within a distributed trace.</note>
       </trans-unit>
       <trans-unit id="TraceIdArgumentDescription">
         <source>The trace ID to view. If not specified, lists all traces.</source>
-        <target state="needs-review-translation">要查看的跟踪 ID。如果未指定，则列出所有跟踪。</target>
+        <target state="translated">要查看的跟踪 ID。如果未指定，则列出所有跟踪。</target>
         <note>Help text for a trace ID argument when viewing a single trace; when omitted, the view is a list of traces.</note>
       </trans-unit>
       <trans-unit id="TraceIdOptionDescription">
         <source>Filter by trace ID</source>
-        <target state="needs-review-translation">按跟踪 ID 筛选</target>
+        <target state="translated">按跟踪 ID 筛选</target>
         <note>Help text for `--trace-id` on telemetry commands. It selects records belonging to the specified distributed trace ID.</note>
       </trans-unit>
       <trans-unit id="TraceNotFound">
         <source>Trace with ID '{0}' was not found.</source>
-        <target state="needs-review-translation">找不到 ID 为 "{0}" 的跟踪。</target>
+        <target state="translated">找不到 ID 为 "{0}" 的跟踪。</target>
         <note>CLI error from `aspire otel traces` when no trace matches the requested ID. {0} is the trace identifier as entered, for example `4bf92f3577b34da6a3ce929d0e0e4736`; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="TraceSummaryFirstErrorSpanLabel">
@@ -264,7 +264,7 @@
       </trans-unit>
       <trans-unit id="TracesDescription">
         <source>View traces from the Dashboard telemetry API</source>
-        <target state="needs-review-translation">查看仪表板遥测 API 中的跟踪</target>
+        <target state="translated">查看仪表板遥测 API 中的跟踪</target>
         <note>Description of `aspire otel traces` in CLI help. A trace groups related spans across services.</note>
       </trans-unit>
       <trans-unit id="TracesViewOptionDescription">
@@ -274,7 +274,7 @@
       </trans-unit>
       <trans-unit id="UnexpectedContentType">
         <source>Dashboard API returned unexpected content type '{0}'. Expected JSON response.</source>
-        <target state="needs-review-translation">仪表板 API 返回了意外的内容类型 '{0}'。预期的 JSON 响应。</target>
+        <target state="translated">仪表板 API 返回了意外的内容类型 '{0}'。预期的 JSON 响应。</target>
         <note>Error when a Dashboard telemetry API response does not return JSON. {0} is the HTTP media type from the response, for example `text/html`; keep it unchanged.</note>
       </trans-unit>
     </body>

@@ -4,257 +4,257 @@
     <body>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="needs-review-translation">AppHost</target>
+        <target state="translated">AppHost</target>
         <note>Label before the selected AppHost project path in the aspire test startup details.</note>
       </trans-unit>
       <trans-unit id="AppHostExitedEarly">
         <source>The AppHost exited before all test resources completed.</source>
-        <target state="needs-review-translation">AppHost se cerró antes de que se completaran todos los recursos de prueba.</target>
+        <target state="translated">AppHost se cerró antes de que se completaran todos los recursos de prueba.</target>
         <note>Error in aspire test when the AppHost process stops before all test resources complete, regardless of the AppHost's own exit code.</note>
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="needs-review-translation">El proceso AppHost se cerró con código {0}.</target>
+        <target state="translated">El proceso AppHost se cerró con código {0}.</target>
         <note>Error in aspire test when the AppHost process returns a nonzero exit code. {0} is the process exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="AppHostIncompatible">
         <source>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</source>
-        <target state="needs-review-translation">Este AppHost no admite aspire test. Actualice su paquete Aspire.Hosting a una versión compatible con la duración de los recursos de prueba.</target>
+        <target state="translated">Este AppHost no admite aspire test. Actualice su paquete Aspire.Hosting a una versión compatible con la duración de los recursos de prueba.</target>
         <note>Error in aspire test when the connected AppHost does not expose test resource lifetime support. Keep the command aspire test and the package ID Aspire.Hosting unchanged.</note>
       </trans-unit>
       <trans-unit id="ArtifactFailure">
         <source>Failed to create or write test run artifacts: {0}</source>
-        <target state="needs-review-translation">No se pudieron crear o escribir artefactos de serie de pruebas: {0}</target>
+        <target state="translated">No se pudieron crear o escribir artefactos de serie de pruebas: {0}</target>
         <note>Error in aspire test when creating the run's output directory or writing its artifacts fails. {0} is the underlying error (for example, Access to the path was denied.).</note>
       </trans-unit>
       <trans-unit id="Cancelled">
         <source>cancelled</source>
-        <target state="needs-review-translation">cancelada</target>
+        <target state="translated">cancelada</target>
         <note>Human-readable outcome label in aspire test indicating that the operation was cancelled. It describes a completed cancellation, not a command to cancel.</note>
       </trans-unit>
       <trans-unit id="CommandTimedOut">
         <source>The test command exceeded its {0}-second --timeout-seconds deadline.</source>
-        <target state="needs-review-translation">El comando de prueba superó su fecha límite de {0}-second --timeout-seconds.</target>
+        <target state="translated">El comando de prueba superó su fecha límite de {0}-second --timeout-seconds.</target>
         <note>Error in aspire test when the overall command deadline expires. Do not localize --timeout-seconds. It is a command-line option. {0} is the user-supplied time limit in seconds (for example, 300).</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="needs-review-translation">Conectando a AppHost...</target>
+        <target state="translated">Conectando a AppHost...</target>
         <note>Progress animation in aspire test while establishing the connection to the newly launched AppHost.</note>
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="needs-review-translation">Panel</target>
+        <target state="translated">Panel</target>
         <note>Label before the Aspire Dashboard URL in the aspire test startup details. It names the linked UI, not an action.</note>
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="needs-review-translation">Error al iniciar el panel de Aspire o está deshabilitado.</target>
+        <target state="translated">Error al iniciar el panel de Aspire o está deshabilitado.</target>
         <note>Warning in aspire test after dashboard startup fails or is disabled. The tests can continue without the dashboard.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</source>
-        <target state="needs-review-translation">Ejecutar un AppHost hasta que finalicen todos los recursos marcados con WithTesting() y sus recopiladores (versión preliminar)</target>
+        <target state="translated">Ejecutar un AppHost hasta que finalicen todos los recursos marcados con WithTesting() y sus recopiladores (versión preliminar)</target>
         <note>Help summary for aspire test. WithTesting() is the API that marks resources to await; keep it unchanged. Collectors publish test results or artifacts, and Preview describes feature maturity.</note>
       </trans-unit>
       <trans-unit id="Error">
         <source>error</source>
-        <target state="needs-review-translation">error</target>
+        <target state="translated">error</target>
         <note>Human-readable test outcome in aspire test for a collector-reported error, distinct from a failed assertion.</note>
       </trans-unit>
       <trans-unit id="ExitCode">
         <source>Exit code</source>
-        <target state="needs-review-translation">Código de salida</target>
+        <target state="translated">Código de salida</target>
         <note>Column label in human-readable aspire test results for the numeric process exit code.</note>
       </trans-unit>
       <trans-unit id="Failed">
         <source>failed</source>
-        <target state="needs-review-translation">con error</target>
+        <target state="translated">con error</target>
         <note>Human-readable outcome label in aspire test indicating failure of a test, resource result, or run. It is not a JSON status token.</note>
       </trans-unit>
       <trans-unit id="FormatDescription">
         <source>Output format for test results (JSON or table; table renders log-style text)</source>
-        <target state="needs-review-translation">Formato de salida de los resultados de las pruebas (JSON o tabla; la tabla muestra el texto en formato de registro)</target>
+        <target state="translated">Formato de salida de los resultados de las pruebas (JSON o tabla; la tabla muestra el texto en formato de registro)</target>
         <note>Help for aspire test --format. Keep the accepted format names JSON and table unchanged; table means log-style human-readable lines here, not a grid.</note>
       </trans-unit>
       <trans-unit id="IncompatibleOptions">
         <source>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</source>
-        <target state="needs-review-translation">aspire test no admite la ejecución desacoplada, la captura de perfiles ni las sesiones de depuración administradas por extensiones.</target>
+        <target state="translated">aspire test no admite la ejecución desacoplada, la captura de perfiles ni las sesiones de depuración administradas por extensiones.</target>
         <note>Option validation error in aspire test when requested run behaviors are not supported for testing. Keep the command aspire test unchanged.</note>
       </trans-unit>
       <trans-unit id="Incomplete">
         <source>incomplete</source>
-        <target state="needs-review-translation">incompleta</target>
+        <target state="translated">incompleta</target>
         <note>Human-readable outcome label in aspire test when there is no complete result. It describes an unfinished collection or run, not a failed assertion.</note>
       </trans-unit>
       <trans-unit id="Inconclusive">
         <source>inconclusive</source>
-        <target state="needs-review-translation">no concluyente</target>
+        <target state="translated">no concluyente</target>
         <note>Human-readable test outcome in aspire test when a collector cannot establish a definite pass or fail.</note>
       </trans-unit>
       <trans-unit id="InvalidStartupTimeout">
         <source>{0} must be a positive integer number of seconds for test AppHost startup.</source>
-        <target state="needs-review-translation">{0} debe ser un número entero positivo de segundos para el inicio de AppHost de prueba.</target>
+        <target state="translated">{0} debe ser un número entero positivo de segundos para el inicio de AppHost de prueba.</target>
         <note>Validation error in aspire test for an invalid startup-timeout setting. {0} is the environment variable name ASPIRE_CLI_START_TIMEOUT; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidTimeoutSeconds">
         <source>--timeout-seconds must be an integer between 1 and {0}.</source>
-        <target state="needs-review-translation">--timeout-seconds debe ser un número entero entre 1 y {0}.</target>
+        <target state="translated">--timeout-seconds debe ser un número entero entre 1 y {0}.</target>
         <note>Validation error in aspire test for a timeout outside the allowed range. Do not localize --timeout-seconds. It is a command-line option. {0} is the inclusive upper bound in seconds (for example, 4294967).</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="needs-review-translation">Se ha encontrado una instancia en ejecución de este AppHost y se detendrá. Para ejecutar varias instancias aisladas simultáneamente, ejecute desde directorios diferentes, como directorios de árbol de trabajo de Git.</target>
+        <target state="translated">Se ha encontrado una instancia en ejecución de este AppHost y se detendrá. Para ejecutar varias instancias aisladas simultáneamente, ejecute desde directorios diferentes, como directorios de árbol de trabajo de Git.</target>
         <note>Warning in aspire test before stopping an existing run of the same AppHost so the test run can start in isolation. Keep the tool name git unchanged.</note>
       </trans-unit>
       <trans-unit id="KeepAliveDescription">
         <source>Keep the CLI and AppHost running after tests complete for dashboard inspection</source>
-        <target state="needs-review-translation">Mantenga la CLI y AppHost en ejecución después de que se completen las pruebas para la inspección del panel</target>
+        <target state="translated">Mantenga la CLI y AppHost en ejecución después de que se completen las pruebas para la inspección del panel</target>
         <note>Help for aspire test --keep-alive, which leaves both processes running so the user can inspect the completed run in the dashboard.</note>
       </trans-unit>
       <trans-unit id="KeepAliveDisconnected">
         <source>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</source>
-        <target state="needs-review-translation">AppHost se desconectó mientras se mantiene activo para la inspección de pruebas y no finalizó el apagado.</target>
+        <target state="translated">AppHost se desconectó mientras se mantiene activo para la inspección de pruebas y no finalizó el apagado.</target>
         <note>Error in aspire test --keep-alive when the AppHost connection drops during inspection and the process does not finish shutting down.</note>
       </trans-unit>
       <trans-unit id="KeepAliveMessage">
         <source>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</source>
-        <target state="needs-review-translation">Las pruebas se han completado. La CLI y AppHost todavía se están ejecutando para su inspección. Presione Ctrl+C para detener.</target>
+        <target state="translated">Las pruebas se han completado. La CLI y AppHost todavía se están ejecutando para su inspección. Presione Ctrl+C para detener.</target>
         <note>After-run message in aspire test --keep-alive telling the user how to stop inspection mode. Ctrl+C is the terminal interrupt shortcut; preserve the key combination.</note>
       </trans-unit>
       <trans-unit id="LogCaptureFailed">
         <source>No longer receiving logs from the test AppHost.</source>
-        <target state="needs-review-translation">Ya no recibe registros del AppHost de prueba.</target>
+        <target state="translated">Ya no recibe registros del AppHost de prueba.</target>
         <note>Warning in aspire test when the CLI can no longer stream logs from the AppHost. It does not report test failure.</note>
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="needs-review-translation">Registros</target>
+        <target state="translated">Registros</target>
         <note>Label before the test AppHost's log-file link in the aspire test startup details.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the AppHost before testing</source>
-        <target state="needs-review-translation">No compile ni restaure AppHost antes de realizar las pruebas</target>
+        <target state="translated">No compile ni restaure AppHost antes de realizar las pruebas</target>
         <note>Help for aspire test --no-build. This disables both the app build and package restore before the test run.</note>
       </trans-unit>
       <trans-unit id="Outcome">
         <source>Outcome</source>
-        <target state="needs-review-translation">Resultado</target>
+        <target state="translated">Resultado</target>
         <note>Column label in human-readable aspire test results for the test outcome, such as passed or failed, distinct from the resource's runtime state.</note>
       </trans-unit>
       <trans-unit id="OutputDirectory">
         <source>Test output: {0}</source>
-        <target state="needs-review-translation">Salida de prueba: {0}</target>
+        <target state="translated">Salida de prueba: {0}</target>
         <note>Line in aspire test showing where it writes this run's artifacts. {0} is the run directory path (for example, ~/.aspire/testruns/run-id), possibly supplied as a Spectre.Console hyperlink; keep the placeholder whole.</note>
       </trans-unit>
       <trans-unit id="PartialResourceResults">
         <source>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</source>
-        <target state="needs-review-translation">Recurso {0}: {1}; Publicado hasta ahora: {2} aprobados, {3} fallidos, {4} otros</target>
+        <target state="translated">Recurso {0}: {1}; Publicado hasta ahora: {2} aprobados, {3} fallidos, {4} otros</target>
         <note>Per-resource summary in aspire test when only partial published results are available; it does not imply collector completion. {0} is the resource name (for example, smoke-tests); {1} is its localized outcome (for example, incomplete); {2} is the passed count (for example, 8); {3} is the failed count (for example, 1); {4} is the other count (for example, 2), which counts published skipped results. Keep the Spectre.Console-formatted placeholders whole.</note>
       </trans-unit>
       <trans-unit id="Passed">
         <source>passed</source>
-        <target state="needs-review-translation">correcto</target>
+        <target state="translated">correcto</target>
         <note>Human-readable outcome label in aspire test for a successful test, resource result, or run. It is not a JSON status token.</note>
       </trans-unit>
       <trans-unit id="Pending">
         <source>pending</source>
-        <target state="needs-review-translation">pendiente</target>
+        <target state="translated">pendiente</target>
         <note>Fallback outcome label in aspire test for an outstanding or otherwise unclassified result. Describes a state, not an action.</note>
       </trans-unit>
       <trans-unit id="PublishedResult">
         <source>Test {0} / {1}: {2}</source>
-        <target state="needs-review-translation">Prueba {0} / {1}: {2}</target>
+        <target state="translated">Prueba {0} / {1}: {2}</target>
         <note>A line in the live aspire test output for one result received from a collector. {0} is the resource name (for example, smoke-tests); {1} is the test name (for example, HomePageLoads); {2} is the localized outcome (for example, passed). Keep the Spectre.Console-formatted placeholders whole and the slash separator between resource and test name.</note>
       </trans-unit>
       <trans-unit id="PublishedSummary">
         <source>Published test results: {0} passed, {1} failed, {2} skipped</source>
-        <target state="needs-review-translation">Resultados de pruebas publicados: {0} superadas, {1} con errores, {2} omitidas</target>
+        <target state="translated">Resultados de pruebas publicados: {0} superadas, {1} con errores, {2} omitidas</target>
         <note>Aggregate of published results in the aspire test console summary. {0} is the passed count (for example, 12); {1} is the failed count (for example, 1), including inconclusive, error, timed out, and cancelled results; {2} is the skipped count (for example, 2). Each published result is counted once. Keep the Spectre.Console-formatted placeholders whole.</note>
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="needs-review-translation">Salida de inicio reciente de AppHost</target>
+        <target state="translated">Salida de inicio reciente de AppHost</target>
         <note>Heading above the last lines captured from the AppHost when startup fails during aspire test. The CLI adds a colon after this heading.</note>
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="needs-review-translation">Recurso</target>
+        <target state="translated">Recurso</target>
         <note>Column label in human-readable aspire test results for the AppHost resource running tests.</note>
       </trans-unit>
       <trans-unit id="ResourceResults">
         <source>Resource {0}: {1}; {2} passed, {3} failed, {4} other</source>
-        <target state="needs-review-translation">Recurso {0}: {1}; {2} aprobados, {3} fallidos, {4} otros</target>
+        <target state="translated">Recurso {0}: {1}; {2} aprobados, {3} fallidos, {4} otros</target>
         <note>Final per-resource summary in aspire test after the test resource and its collector complete. {0} is the resource name (for example, smoke-tests); {1} is its localized outcome (for example, failed); {2} is the passed count (for example, 12); {3} is the failed count (for example, 1); {4} is the other count (for example, 2), which counts published skipped results. Keep the Spectre.Console-formatted placeholders whole.</note>
       </trans-unit>
       <trans-unit id="ResourceStatus">
         <source>Resource {0}: {1}</source>
-        <target state="needs-review-translation">Recurso {0}: {1}</target>
+        <target state="translated">Recurso {0}: {1}</target>
         <note>State-change line for a test resource in aspire test. {0} is the resource name, optionally with its instance ID (for example, smoke-tests); {1} is the reported state (for example, Running). Keep the Spectre.Console-formatted placeholders whole.</note>
       </trans-unit>
       <trans-unit id="RunningHeader">
         <source>Tests are running</source>
-        <target state="needs-review-translation">Las pruebas se están ejecutando</target>
+        <target state="translated">Las pruebas se están ejecutando</target>
         <note>Heading in normal aspire test console output as a test run begins. Describes the current state, not an action.</note>
       </trans-unit>
       <trans-unit id="ShutdownTimeout">
         <source>The test AppHost did not shut down within {0} seconds.</source>
-        <target state="needs-review-translation">El AppHost de prueba no se cerró en un plazo de {0} segundos.</target>
+        <target state="translated">El AppHost de prueba no se cerró en un plazo de {0} segundos.</target>
         <note>Error in aspire test when an AppHost left running for inspection does not finish shutting down in time. {0} is the graceful shutdown budget in seconds (for example, 5).</note>
       </trans-unit>
       <trans-unit id="Skipped">
         <source>skipped</source>
-        <target state="needs-review-translation">omitida</target>
+        <target state="translated">omitida</target>
         <note>Human-readable test outcome in aspire test when a test was skipped instead of run. Describes a result, not a skip action.</note>
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="needs-review-translation">Iniciando el panel...</target>
+        <target state="translated">Iniciando el panel...</target>
         <note>Progress animation in aspire test while the Aspire Dashboard process is starting alongside the test AppHost.</note>
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="needs-review-translation">Estado</target>
+        <target state="translated">Estado</target>
         <note>Column label in human-readable aspire test results for a resource's runtime state, such as Running or Exited, distinct from its test outcome.</note>
       </trans-unit>
       <trans-unit id="SummaryFile">
         <source>Summary JSON: {0}</source>
-        <target state="needs-review-translation">JSON de resumen: {0}</target>
+        <target state="translated">JSON de resumen: {0}</target>
         <note>Line in aspire test pointing to its machine-readable summary. {0} is the summary file path (for example, ~/.aspire/testruns/run-id/summary.json), possibly supplied as a Spectre.Console hyperlink; keep the placeholder whole. JSON is the file format name.</note>
       </trans-unit>
       <trans-unit id="SummaryHeader">
         <source>Test run {0}</source>
-        <target state="needs-review-translation">Serie de pruebas {0}</target>
+        <target state="translated">Serie de pruebas {0}</target>
         <note>Heading in the aspire test console summary. {0} is the localized, color-formatted run outcome (for example, passed); keep the Spectre.Console-formatted placeholder whole.</note>
       </trans-unit>
       <trans-unit id="TerminalResourceStatus">
         <source>Resource {0}: {1} (exit code {2})</source>
-        <target state="needs-review-translation">Recurso {0}: {1} (código de salida {2})</target>
+        <target state="translated">Recurso {0}: {1} (código de salida {2})</target>
         <note>Final-state line for a test resource in aspire test. {0} is the resource name, optionally with its instance ID (for example, smoke-tests); {1} is the reported state (for example, Exited); {2} is its process exit code or a localized fallback (for example, 0 or unknown). Keep the markup-bearing placeholders whole.</note>
       </trans-unit>
       <trans-unit id="TimedOut">
         <source>timed out</source>
-        <target state="needs-review-translation">tiempo de espera agotado</target>
+        <target state="translated">tiempo de espera agotado</target>
         <note>Human-readable test or run outcome in aspire test when a deadline was exceeded. It describes a result, not a timeout setting.</note>
       </trans-unit>
       <trans-unit id="TimeoutSecondsDescription">
         <source>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</source>
-        <target state="needs-review-translation">Limita todo el comando de prueba, incluida la compilación, el inicio, la recopilación y la inspección del estado activo, a este número de segundos (sin límite de forma predeterminada)</target>
+        <target state="translated">Limita todo el comando de prueba, incluida la compilación, el inicio, la recopilación y la inspección del estado activo, a este número de segundos (sin límite de forma predeterminada)</target>
         <note>Help for aspire test --timeout-seconds. This is a deadline for the entire invocation, including any time spent inspecting the completed run in keep-alive mode, not only the startup or test execution time.</note>
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="needs-review-translation">Se ha agotado el tiempo de espera de {0} mientras se iniciaba AppHost. Si AppHost todavía se está compilando o iniciando, establezca {1} en un valor mayor e inténtelo de nuevo.</target>
+        <target state="translated">Se ha agotado el tiempo de espera de {0} mientras se iniciaba AppHost. Si AppHost todavía se está compilando o iniciando, establezca {1} en un valor mayor e inténtelo de nuevo.</target>
         <note>Error in aspire test if the AppHost does not become ready in time. {0} is the startup timeout in seconds (for example, 120); keep the unit of seconds. {1} is the environment variable name ASPIRE_CLI_START_TIMEOUT; do not translate it.</note>
       </trans-unit>
       <trans-unit id="UnknownExitCode">
         <source>unknown</source>
-        <target state="needs-review-translation">desconocido</target>
+        <target state="translated">desconocido</target>
         <note>Fallback in the exit-code portion of an aspire test resource status line when the process did not report a code. Describes unavailable data, not a result category.</note>
       </trans-unit>
       <trans-unit id="UnrecognizedAppHost">
         <source>The selected AppHost type is not supported for testing.</source>
-        <target state="needs-review-translation">El tipo AppHost seleccionado no se admite para las pruebas.</target>
+        <target state="translated">El tipo AppHost seleccionado no se admite para las pruebas.</target>
         <note>Error in aspire test when the selected AppHost cannot be launched as a supported testable project type.</note>
       </trans-unit>
     </body>
