@@ -244,6 +244,12 @@ class AspireClient {
         handleWrappers.put(typeId, factory);
     }
 
+    // Wraps a handle as the class registered for its type ID, or returns null when none is registered.
+    static Object wrapHandle(Handle handle, AspireClient client) {
+        BiFunction<Handle, AspireClient, Object> factory = handleWrappers.get(handle.getTypeId());
+        return factory != null ? factory.apply(handle, client) : null;
+    }
+
     public AspireClient(String socketPath) {
         this.socketPath = socketPath;
     }

@@ -41,6 +41,22 @@ class ResourceBuilderBase extends HandleWrapperBase {
     ResourceBuilderBase(Handle handle, AspireClient client) {
         super(handle, client);
     }
+
+    /**
+     * Returns this resource as {@code type}, such as {@code ContainerResource.class}, or null when it is
+     * not a resource of that type. A resource typed as an interface, such as the {@code IResource} that
+     * {@code getResources} and {@code createResourceBuilder} return, can be a resource of another type,
+     * as in a C# AppHost. The result refers to the same resource and has the methods of {@code type},
+     * which is the resource's own class or a class it extends.
+     */
+    public <T extends ResourceBuilderBase> T as(Class<T> type) {
+        if (type.isInstance(this)) {
+            return type.cast(this);
+        }
+        // The host tags the handle with the resource's own type, or its nearest exported base type.
+        Object wrapper = AspireClient.wrapHandle(getHandle(), getClient());
+        return type.isInstance(wrapper) ? type.cast(wrapper) : null;
+    }
 }
 
 /**

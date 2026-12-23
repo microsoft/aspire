@@ -3100,6 +3100,91 @@ public class AtsJavaCodeGeneratorTests
     }
 
     [Fact]
+    public async Task GeneratedResource_ConvertsToItsOwnTypeFromAnAppHost()
+    {
+        // getResources and createResourceBuilder return IResource, which in Java is a class of its own and
+        // not a supertype of ContainerResource, whose constructor is package-private. An AppHost, which is
+        // outside the aspire package, reaches the ContainerResource methods through as(Class), which goes
+        // by the type the host tagged the handle with.
+        var context = new AtsContext
+        {
+            Capabilities = [],
+            HandleTypes =
+            [
+                new AtsTypeInfo { AtsTypeId = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource", ClrType = typeof(IResource), IsInterface = true },
+                new AtsTypeInfo { AtsTypeId = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource", ClrType = typeof(ContainerResource) }
+            ],
+            DtoTypes = [],
+            EnumTypes = []
+        };
+
+        var files = _generator.GenerateDistributedApplication(context);
+        Assert.Contains("public <T extends ResourceBuilderBase> T as(Class<T> type)", files["aspire/ResourceBuilderBase.java"], StringComparison.Ordinal);
+        Assert.Contains("public class IResource extends ResourceBuilderBase", files["aspire/IResource.java"], StringComparison.Ordinal);
+        Assert.Contains("public class ContainerResource extends ResourceBuilderBase", files["aspire/ContainerResource.java"], StringComparison.Ordinal);
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(
+            context,
+            "aspire/ResourceBuilderBase.java",
+            "aspire/IResource.java",
+            "aspire/ContainerResource.java");
+        workspace.WriteSource(
+            "aspire/ResourceConversionProbeSupport.java",
+            """
+            package aspire;
+
+            public class ResourceConversionProbeSupport {
+                private static final AspireClient CLIENT = new AspireClient("ignored");
+
+                static {
+                    AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource", IResource::new);
+                    AspireClient.registerHandleWrapper("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource", ContainerResource::new);
+                }
+
+                public static IResource resource(String typeId) {
+                    return new IResource(new Handle("resource", typeId), CLIENT);
+                }
+
+                public static boolean sameResource(HandleWrapperBase left, HandleWrapperBase right) {
+                    return left.getHandle() == right.getHandle() && left.getClient() == right.getClient();
+                }
+            }
+            """);
+        workspace.WriteSource(
+            "ResourceConversionProbe.java",
+            """
+            import aspire.*;
+
+            public class ResourceConversionProbe {
+                public static void main(String[] args) {
+                    IResource resource = ResourceConversionProbeSupport.resource("Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource");
+                    ContainerResource container = resource.as(ContainerResource.class);
+                    if (container == null || !ResourceConversionProbeSupport.sameResource(resource, container)) {
+                        throw new IllegalStateException("a container typed as IResource did not convert to ContainerResource");
+                    }
+                    if (container.as(ContainerResource.class) != container || resource.as(IResource.class) != resource) {
+                        throw new IllegalStateException("converting to the wrapper's own type made a new wrapper");
+                    }
+                    IResource other = ResourceConversionProbeSupport.resource("Aspire.Hosting/Aspire.Hosting.ApplicationModel.IResource");
+                    if (other.as(ContainerResource.class) != null) {
+                        throw new IllegalStateException("a resource that is not a container converted to ContainerResource");
+                    }
+                    System.out.println("OK");
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var run = await workspace.RunClassAsync("ResourceConversionProbe", TimeSpan.FromSeconds(6));
+
+        Assert.True(run.TimedOut is false, $"Probe timed out. stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.True(
+            run.ExitCode == 0,
+            $"Probe failed with exit code {run.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.Equal("OK", run.StdOut.Trim());
+    }
+
+    [Fact]
     public async Task GeneratedCapabilities_NullablePrimitiveResultsReturnNull()
     {
         var parameterValue = Assert.Single(ScanCapabilitiesFromHostingAssembly(),
