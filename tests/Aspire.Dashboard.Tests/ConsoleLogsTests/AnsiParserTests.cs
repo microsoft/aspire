@@ -29,12 +29,12 @@ public class AnsiParserTests
     [InlineData("\x1B[2~", "")]
     [InlineData("\x1B[?25h", "")]
     [InlineData("\x1B[?25l", "")]
-    [InlineData("\x1B[23m", "")]
-    [InlineData("\x1B[2m\x1B[23m", "")]
-    [InlineData("Real Text Before\x1B[2m\x1B[23m", "Real Text Before")]
-    [InlineData("\x1B[2m\x1B[23mReal Text After", "Real Text After")]
-    [InlineData("\x1B[2mReal Text Between\x1B[23m", "Real Text Between")]
-    [InlineData("Real Text Before\x1B[2mReal Text Between\x1B[23mReal Text After", "Real Text BeforeReal Text BetweenReal Text After")]
+    [InlineData("\x1B[25m", "")]
+    [InlineData("\x1B[2m\x1B[25m", "")]
+    [InlineData("Real Text Before\x1B[2m\x1B[25m", "Real Text Before")]
+    [InlineData("\x1B[2m\x1B[25mReal Text After", "Real Text After")]
+    [InlineData("\x1B[2mReal Text Between\x1B[25m", "Real Text Between")]
+    [InlineData("Real Text Before\x1B[2mReal Text Between\x1B[25mReal Text After", "Real Text BeforeReal Text BetweenReal Text After")]
     public void ConvertToHtml_IgnoresUnsupportedButValidCodes(string input, string expectedOutput)
     {
         var result = AnsiParser.ConvertToHtml(input);
@@ -319,6 +319,14 @@ public class AnsiParserTests
         Assert.Equal(default, result.ResidualState);
     }
 
+    [Fact]
+    public void ConvertToHtml_StyleEndsWhileBold_ClosesSpanOnce()
+    {
+        var result = AnsiParser.ConvertToHtml("\x1B[1;4mstyled\x1B[24mplain");
+
+        Assert.Equal("<span class=\"ansi-underline\">styled</span>plain", result.ConvertedText);
+    }
+
     [Theory]
     [InlineData("\x1B[38;5;196mred\x1B[32mgreen", "<span style=\"color: #ff0000\">red</span><span class=\"ansi-fg-green\">green</span>")]
     [InlineData("\x1B[48;5;196mred\x1B[42mgreen", "<span style=\"background-color: #ff0000\">red</span><span class=\"ansi-bg-green\">green</span>")]
@@ -326,12 +334,30 @@ public class AnsiParserTests
     [InlineData("\x1B[48;2;10;31;42mtext", "<span style=\"background-color: #0a1f2a\">text</span>")]
     [InlineData("\x1B[38;2;10;31;42;4mtext", "<span class=\"ansi-underline\" style=\"color: #0a1f2a\">text</span>")]
     [InlineData("\x1B[38;2;300;0;0mtext", "text")]
+    [InlineData("\x1B[32mgreen\x1B[38;5;196mred", "<span class=\"ansi-fg-green\">green</span><span style=\"color: #ff0000\">red</span>")]
+    [InlineData("\x1B[42mgreen\x1B[48;5;196mred", "<span class=\"ansi-bg-green\">green</span><span style=\"background-color: #ff0000\">red</span>")]
+    [InlineData("\x1B[38;2;300;0;0;4mtext", "<span class=\"ansi-underline\">text</span>")]
+    [InlineData("\x1B[38;5;9999999999;4mtext", "<span class=\"ansi-underline\">text</span>")]
     [InlineData("\x1B[38;2;10;31mtext", "text")]
     public void ConvertToHtml_ReplacesColors(string input, string expectedOutput)
     {
         var result = AnsiParser.ConvertToHtml(input);
 
         Assert.Equal(expectedOutput, result.ConvertedText);
+    }
+
+    [Theory]
+    [InlineData("\x1B[38m")] // Color without a mode
+    [InlineData("\x1B[38;m")]
+    [InlineData("\x1B[38;4m")] // Unknown color mode
+    [InlineData("\x1B[38;3;10;20;30m")]
+    [InlineData("\x1B[38;2;10;4m")] // Cut-off color
+    [InlineData("\x1B[>4;m")] // Keyboard setting, not a style
+    public void ConvertToHtml_IncompleteOrUnknownSequence_KeepsStyle(string sequence)
+    {
+        var result = AnsiParser.ConvertToHtml($"\x1B[31mte{sequence}xt");
+
+        Assert.Equal("<span class=\"ansi-fg-red\">text</span>", result.ConvertedText);
     }
 
     [Fact]

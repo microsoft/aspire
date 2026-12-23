@@ -211,23 +211,30 @@ internal sealed class AnsiParser
             var parameter = parameters[i];
 
             // If Xterm color sequence: 38;5;{code} or 38;2;{red};{green};{blue} (48 for background)
-            if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode && i + 2 < parameters.Length)
+            if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode)
             {
-                var hexColor = GetXtermHexColor(parameters.AsSpan(i + 1));
-                if (hexColor is not null)
+                var arguments = parameters.AsSpan(i + 1);
+                if (GetXtermHexColor(arguments) is { } hexColor)
                 {
                     if (parameter == XtermBackgroundSequenceCode)
                     {
                         newState.XtermBackgroundColor = hexColor;
+                        newState.BackgroundColor = null;
                     }
                     else
                     {
                         newState.XtermForegroundColor = hexColor;
+                        newState.ForegroundColor = null;
                     }
                 }
 
-                // Skip ahead over the parameters that are part of the Xterm color sequence
-                i += parameters[i + 1] == XtermRgbMode ? 4 : 2;
+                // The length of an unknown or cut-off color is unknown, so ignore the rest instead of reading it as styles.
+                i += arguments switch
+                {
+                    [XtermPaletteMode, _, ..] => 2,
+                    [XtermRgbMode, _, _, _, ..] => 4,
+                    _ => arguments.Length
+                };
             }
             else if (TryGetForegroundColor(parameter, out var color))
             {
@@ -321,19 +328,16 @@ internal sealed class AnsiParser
         {
             if (span[i] == ParametersSeparatorChar || i == paramsEndPosition)
             {
-                // An omitted parameter is 0, for example \x1B[m is the same as \x1B[0m
-                if (currentParamStartPosition == i)
+                var parameterText = span[currentParamStartPosition..i];
+                if (parameterText.IsEmpty)
                 {
+                    // An omitted parameter is 0, for example \x1B[m is the same as \x1B[0m
                     ret.Add(0);
                 }
-                // Try to parse the parameter
-                else if (int.TryParse(
-                    span[currentParamStartPosition..i],
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var parameterValue))
+                else
                 {
-                    // Add the parameter to the list
-                    ret.Add(parameterValue);
+                    // An invalid parameter becomes -1, so the ones after it keep their position
+                    ret.Add(int.TryParse(parameterText, System.Globalization.CultureInfo.InvariantCulture, out var parameterValue) ? parameterValue : -1);
                 }
 
                 // Move current parameter start to the next character
@@ -343,7 +347,8 @@ internal sealed class AnsiParser
 
         // Advance the position in the span to the end of the control sequence
         position += paramsEndPosition;
-        parameters = [.. ret];
+        // A private sequence such as \x1B[>4;m sets keyboard options, not styles.
+        parameters = span[2] is >= '<' and <= '?' ? [] : [.. ret];
         finalByte = span[paramsEndPosition];
 
         return true;
@@ -463,7 +468,8 @@ internal sealed class AnsiParser
     private static string ProcessStateChange(ParserState currentState, ParserState newState)
     {
         var closeSpanIfNeeded = "";
-        if (currentState != default)
+        // Bright alone doesn't open a span, it only changes the shade of a color.
+        if (currentState with { Bright = false } != default)
         {
             closeSpanIfNeeded += "</span>";
         }
