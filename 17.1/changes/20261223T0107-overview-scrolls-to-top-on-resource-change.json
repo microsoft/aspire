@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "The resource overview page now returns to the top when a different resource is selected, so the new resource's status and header are visible.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "📜",
+  "firstMergedAt": "2026-12-23T01:07:17Z",
+  "lastMergedAt": "2026-12-23T01:07:17Z",
+  "name": "Overview scrolls to top on resource change",
+  "owner": "JamesNK",
+  "prs": [
+    23469
+  ]
+}

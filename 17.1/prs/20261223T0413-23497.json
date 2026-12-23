@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Text visualizer handles incomplete surrogate pairs",
+  "mergedAt": "2026-12-23T04:13:37Z",
+  "number": 23497,
+  "runDate": "2026-12-23T06:10:00Z",
+  "status": "included",
+  "title": "Format JSON with an incomplete surrogate pair in the text visualizer"
+}

@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Overview scrolls to top on resource change",
+  "mergedAt": "2026-12-23T01:07:17Z",
+  "number": 23469,
+  "runDate": "2026-12-23T06:10:00Z",
+  "status": "included",
+  "title": "Scroll dashboard overview to top when the selected resource changes"
+}

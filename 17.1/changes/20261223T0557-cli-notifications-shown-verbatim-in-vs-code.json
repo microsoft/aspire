@@ -1,0 +1,19 @@
+{
+  "area": "Extensions",
+  "areaEmoji": "🧩",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [],
+  "description": "CLI notification text is no longer run through emoji shortcode formatting, so paths like :rocket: display correctly.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "💬",
+  "firstMergedAt": "2026-12-23T05:57:51Z",
+  "lastMergedAt": "2026-12-23T05:57:51Z",
+  "name": "CLI notifications shown verbatim in VS Code",
+  "owner": "spboyer",
+  "prs": [
+    23438
+  ]
+}

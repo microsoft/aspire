@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Formatting JSON that contains half of an emoji no longer crashes the dashboard page.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "😀",
+  "firstMergedAt": "2026-12-23T04:13:37Z",
+  "lastMergedAt": "2026-12-23T04:13:37Z",
+  "name": "Text visualizer handles incomplete surrogate pairs",
+  "owner": "JamesNK",
+  "prs": [
+    23497
+  ]
+}

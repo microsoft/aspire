@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "The resource sidebar scrolls selected resources into view (including from deep links), makes returning to All resources easier, and sizes more sensibly.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🧭",
+  "firstMergedAt": "2026-12-23T03:42:38Z",
+  "lastMergedAt": "2026-12-23T03:42:38Z",
+  "name": "Better resource navigation and sidebar sizing",
+  "owner": "JamesNK",
+  "prs": [
+    23367
+  ]
+}

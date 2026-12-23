@@ -1,0 +1,9 @@
+{
+  "author": "gabisonia",
+  "comment": "Azurite health checks with reused persistent containers",
+  "mergedAt": "2026-12-23T05:58:00Z",
+  "number": 23404,
+  "runDate": "2026-12-23T06:10:00Z",
+  "status": "included",
+  "title": "Fix Azurite health checks when reusing a running persistent container"
+}

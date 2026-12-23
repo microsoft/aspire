@@ -1,0 +1,9 @@
+{
+  "author": "JamesNK",
+  "comment": "Trivial tooltip text change",
+  "mergedAt": "2026-12-23T03:44:51Z",
+  "number": 23492,
+  "runDate": "2026-12-23T06:10:00Z",
+  "status": "excluded",
+  "title": "Shorten the internal endpoint tooltip in the resource overview"
+}

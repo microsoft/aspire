@@ -1,0 +1,21 @@
+{
+  "area": "Integrations",
+  "areaEmoji": "🔌",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@gabisonia"
+  ],
+  "description": "Azurite storage health checks now work when an AppHost reuses a running persistent container.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "💾",
+  "firstMergedAt": "2026-12-23T05:58:00Z",
+  "lastMergedAt": "2026-12-23T05:58:00Z",
+  "name": "Azurite health checks with reused persistent containers",
+  "owner": "adamint",
+  "prs": [
+    23404
+  ]
+}

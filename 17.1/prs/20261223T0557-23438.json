@@ -1,0 +1,9 @@
+{
+  "author": "spboyer",
+  "comment": "CLI notifications shown verbatim in VS Code",
+  "mergedAt": "2026-12-23T05:57:51Z",
+  "number": 23438,
+  "runDate": "2026-12-23T06:10:00Z",
+  "status": "included",
+  "title": "Show CLI notification text verbatim in the VS Code extension"
+}
