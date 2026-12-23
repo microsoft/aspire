@@ -331,6 +331,80 @@ public class ApplicationSummaryTests : DashboardTestContext
             });
     }
 
+    [Fact]
+    public async Task Render_HealthBarSegments_ToggleMatchingStatusButton()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("web", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("build", state: KnownResourceState.Building),
+                ModelTestHelpers.CreateResource("broken", state: KnownResourceState.FailedToStart),
+                ModelTestHelpers.CreateResource("job", state: KnownResourceState.Finished),
+                ModelTestHelpers.CreateResource("worker", state: KnownResourceState.NotStarted),
+                ModelTestHelpers.CreateResource("mystery", state: KnownResourceState.Unknown)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources");
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Overview>(0);
+            body.CloseComponent();
+        }));
+
+        var expected = new (string Tooltip, string[] Rows)[]
+        {
+            ("2 Running", ["api", "web"]),
+            ("1 Pending", ["build"]),
+            ("1 Need attention", ["broken"]),
+            ("1 Finished", ["job"]),
+            ("1 Not started", ["worker"]),
+            ("1 Unknown", ["mystery"])
+        };
+        cut.WaitForAssertion(() => Assert.Equal(expected.Select(e => e.Tooltip),
+            cut.FindAll("button.home-health-segment").Select(segment => segment.GetAttribute("data-tooltip"))));
+
+        foreach (var (index, (_, rows)) in expected.Index())
+        {
+            await ClickSegmentAsync(index);
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal(rows, GetPaneRowNames());
+                Assert.Equal([index], GetPressedIndexes("button.home-legend-button"));
+                Assert.Equal([index], GetPressedIndexes("button.home-health-segment"));
+            });
+        }
+
+        await ClickSegmentAsync(expected.Length - 1);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(["api", "broken", "build", "job", "mystery", "web", "worker"], GetPaneRowNames());
+            Assert.Empty(GetPressedIndexes("button.home-legend-button"));
+            Assert.Empty(GetPressedIndexes("button.home-health-segment"));
+        });
+
+        Task ClickSegmentAsync(int index) =>
+            cut.InvokeAsync(() => cut.FindAll("button.home-health-segment")[index].ClickAsync(new()));
+
+        IEnumerable<int> GetPressedIndexes(string selector) => cut.FindAll(selector).Index()
+            .Where(button => button.Item.GetAttribute("aria-pressed") == "true").Select(button => button.Index);
+
+        IEnumerable<string> GetPaneRowNames() => cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-name")
+            .Select(name => name.TextContent.Trim()).Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Render_HealthBarWithoutResourceList_SegmentsHaveTooltipsButNoButtons()
+    {
+        var cut = RenderSummary();
+
+        cut.WaitForAssertion(() => Assert.Equal(["1 Running", "1 Need attention"],
+            cut.FindAll("span.home-health-segment").Select(segment => segment.GetAttribute("data-tooltip"))));
+        Assert.Empty(cut.FindAll("button.home-health-segment"));
+    }
+
     [Theory]
     [InlineData("Failed to Provision", "error")]
     [InlineData("Unsupported: iOS requires macOS", "warning")]
