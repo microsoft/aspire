@@ -860,7 +860,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    RenderRowMeta(__builder, item, isSpacer: false);
+                    RenderRowMeta(__builder, item);
                 }
                 else
                 {
@@ -892,7 +892,7 @@
             </a>
             @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
             @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
-            @{ RenderRowErrorOverlay(__builder, item); }
+            @{ RenderRowErrorLink(__builder, item); }
         </div>
     }
 
@@ -921,7 +921,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    RenderRowMeta(__builder, item, isSpacer: false);
+                    RenderRowMeta(__builder, item);
                 }
                 else
                 {
@@ -939,7 +939,7 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
-            @{ RenderRowErrorOverlay(__builder, item); }
+            @{ RenderRowErrorLink(__builder, item); }
             @* Sibling links, not nested anchors: opening an endpoint must not change the row selection. *@
             <div class="resource-row-wide-metadata">
                 <span class="resource-row-health">
@@ -1110,12 +1110,11 @@
         }
     }
 
-    // The type and state dot at the end of a compact row. The spacer is a hidden copy that takes the same width, which holds
-    // the error badge just before the real one (see RenderRowErrorOverlay).
-    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item, bool isSpacer)
+    // The type and state dot at the end of a compact row.
+    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         var resource = item.Resource;
-        <span class="@(isSpacer ? "resource-row-meta resource-row-error-meta-spacer" : "resource-row-meta")" aria-hidden="@(isSpacer ? "true" : null)">
+        <span class="resource-row-meta">
             @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left out, which leaves
                its name the room. *@
             @if (!resource.IsParameter)
@@ -1140,25 +1139,8 @@
         }
     }
 
-    // Overlays the error badge on the end of the row link, over its spacer. While a sidebar row's actions show, the badge
-    // follows them instead (see ResourcesLayout.razor.css). In a compact row the badge goes just before the type, whose width
-    // depends on its text, so a hidden copy of the type and state dot follows the badge and holds it in place.
-    private void RenderRowErrorOverlay(RenderTreeBuilder __builder, ResourceRowContext item)
-    {
-        if (item.ErrorCount > 0)
-        {
-            <span class="resource-row-error-overlay">
-                @{ RenderRowErrorLink(__builder, item); }
-                @if (IsCompact)
-                {
-                    RenderRowMeta(__builder, item, isSpacer: true);
-                }
-            </span>
-        }
-    }
-
-    // Reserves the error badge's width in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
-    // overlaid here.
+    // Reserves the error badge's place in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
+    // positioned over it, except while a sidebar row's actions show, when it follows them (see ResourcesLayout.razor.css).
     private static void RenderRowErrorSpacer(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         if (item.ErrorCount > 0)

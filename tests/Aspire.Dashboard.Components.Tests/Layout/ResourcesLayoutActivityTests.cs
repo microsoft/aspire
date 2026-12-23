@@ -191,7 +191,7 @@ public class ResourcesLayoutActivityTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             // The badge links to the resource's error logs, outside the row link so it doesn't select the row.
-            var errorLink = cut.Find("[data-resource-name='service-0-TestId'] > .resource-row-error-overlay > a.resource-row-error-link");
+            var errorLink = cut.Find("[data-resource-name='service-0-TestId'] > a.resource-row-error-link");
             Assert.Equal("1", errorLink.TextContent);
             Assert.Equal("/structuredlogs/resource/service-0-TestId?logLevel=error", errorLink.GetAttribute("href"));
         });

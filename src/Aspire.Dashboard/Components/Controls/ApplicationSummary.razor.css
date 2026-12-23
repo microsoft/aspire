@@ -364,13 +364,10 @@
     height: 100%;
 }
 
-.home-health-segment + .home-health-segment {
+/* Neutral statuses come last and share a color, so with no gap between them they read as one stretch of the line while
+   staying separate targets. */
+.home-health-segment:not(.state-neutral) + .home-health-segment {
     margin-inline-start: 3px;
-}
-
-/* Neutral statuses share a color, so they read as one stretch of the line while staying separate targets. */
-.home-health-segment.state-neutral + .home-health-segment.state-neutral {
-    margin-inline-start: 0;
 }
 
 .home-health-segment::before {
@@ -397,18 +394,14 @@
     cursor: pointer;
 }
 
-.home-health-button::before {
-    transition: height 120ms ease, background-color 120ms ease;
-}
-
 .home-health-button:hover::before {
     height: 12px;
     background: color-mix(in srgb, var(--home-state-color) 80%, var(--colorNeutralForeground1));
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: no-preference) {
     .home-health-button::before {
-        transition: none;
+        transition: height 120ms ease, background-color 120ms ease;
     }
 }
 
