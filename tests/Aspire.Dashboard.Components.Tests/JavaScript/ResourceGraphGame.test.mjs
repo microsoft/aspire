@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
     enemyPoints,
-    attachResourceGraphGame,
     buildFormation,
     computeWorldSize,
     firewallCollision,
@@ -14,7 +13,6 @@ import {
     eraseFirewall,
     extraLives,
     isButtonTarget,
-    isLaunchKey,
     isPausable,
     marchInterval,
     MAX_ENEMIES,
@@ -25,6 +23,7 @@ import {
     saveBestScore,
     textWidth,
 } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game.js";
+import { attachResourceGraphGame, isLaunchKey } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game-launcher.js";
 
 test("formation repeats tiny graphs and grows with waves", () => {
     const one = buildFormation(1, 1);
@@ -151,6 +150,28 @@ test("attaching wires the play button and the launch key once", () => {
     attachResourceGraphGame(graph);
     assert.deepEqual(containerListeners, ["keydown"]);
     assert.deepEqual(buttonListeners, ["click"]);
+});
+
+test("launching loads the game, unless the graph was rendered again meanwhile", async () => {
+    for (const [connectedAfterLoad, expectedLaunches] of [[true, 1], [false, 0]]) {
+        let launches = 0;
+        let click;
+        const button = { addEventListener: (_, listener) => click = listener };
+        const container = {
+            addEventListener: () => { },
+            querySelector: () => button,
+            // The game asks whether the graph is shown first. Answering no ends the launch there.
+            get isConnected() { launches++; return false; },
+        };
+        const svg = { isConnected: true, closest: () => container };
+        attachResourceGraphGame({ svg: { node: () => svg } });
+
+        const launched = click({ currentTarget: button });
+        assert.equal(launches, 0);
+        svg.isConnected = connectedAfterLoad;
+        await launched;
+        assert.equal(launches, expectedLaunches);
+    }
 });
 
 function outageWith(results = () => true) {

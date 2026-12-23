@@ -6,7 +6,7 @@
 // The game is self-contained plain JavaScript drawn on a canvas overlay. It never changes the graph's data or d3 state:
 // while it runs it only sets inline opacity/visibility on the graph SVG and its controls, and restores the previous
 // style attributes on exit. Until the game is launched there is no animation frame, no keyboard listener and no audio
-// context, only the listeners that launch it.
+// context, only the listeners in app-resourcegraph-game-launcher.js, which load this file when they launch it.
 //
 // Hard core is a mode picked on the start screen in which the game has real consequences: destroying an enemy stops its
 // resource, and clearing the wave starts the stopped resources again. It is off every time the game opens.
@@ -90,16 +90,6 @@ export function computeWorldSize(rectWidth, rectHeight) {
         width: Math.max(MIN_WORLD_WIDTH, Math.floor(rectWidth / pixelScale)),
         height: Math.max(MIN_WORLD_HEIGHT, Math.floor(rectHeight / pixelScale)),
     };
-}
-
-/**
- * Whether a key press on the focused graph starts the game. Keys typed in a control inside the graph, such as the zoom
- * buttons, stay with that control.
- */
-export function isLaunchKey(event) {
-    return (event.key === 'o' || event.key === 'O') &&
-        !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
-        !event.target?.closest?.('a, button, fluent-button, [role="button"], input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 }
 
 /**
@@ -888,7 +878,6 @@ function restoreStyle(element, style) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 let activeGame = null;
-const attachedGraphs = new WeakSet();
 
 class ResourceGraphGame {
     constructor(graph, svg, container, opener, strings, onClosed) {
@@ -2296,38 +2285,8 @@ class ResourceGraphGame {
 // Launch
 // ---------------------------------------------------------------------------------------------------------------------
 
-/**
- * Wires up the graph's Play button and the O key on the focused graph. These listeners are all that exists until the game
- * is launched.
- */
-export function attachResourceGraphGame(graph, strings) {
-    const svg = typeof graph?.svg?.node === 'function' ? graph.svg.node() : null;
-    const container = svg?.closest?.('.resource-graph-container');
-    if (!container || attachedGraphs.has(svg)) {
-        return;
-    }
-    attachedGraphs.add(svg);
-
-    // The container outlives this SVG when the graph is rendered again, hence the isConnected checks. stopPropagation
-    // keeps the key from reaching the dashboard's global shortcuts, where O opens the telemetry sources.
-    const onKeyDown = (event) => {
-        if (!activeGame && svg.isConnected && isLaunchKey(event)) {
-            event.preventDefault();
-            event.stopPropagation();
-            launchGame(graph, svg, null, strings);
-        }
-    };
-    const onPlayClick = (event) => {
-        if (svg.isConnected) {
-            launchGame(graph, svg, event.currentTarget, strings);
-        }
-    };
-
-    container.addEventListener('keydown', onKeyDown);
-    container.querySelector('.graph-game')?.addEventListener('click', onPlayClick);
-}
-
-function launchGame(graph, svg, opener, strings) {
+/** Starts the game, unless it is already running or the graph is hidden. */
+export function launchGame(graph, svg, opener, strings) {
     if (activeGame) {
         return;
     }

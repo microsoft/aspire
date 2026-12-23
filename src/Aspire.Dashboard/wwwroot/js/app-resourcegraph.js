@@ -1,5 +1,5 @@
 import './d3.v7.min.js'
-import { attachResourceGraphGame } from './app-resourcegraph-game.js'
+import { attachResourceGraphGame } from './app-resourcegraph-game-launcher.js'
 
 let resourceGraph = null;
 const resourceNodeRadius = 53;
