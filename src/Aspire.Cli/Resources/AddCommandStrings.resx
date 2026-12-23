@@ -119,42 +119,55 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Add a hosting integration to the AppHost</value>
+    <comment>Command description in CLI help for aspire add; a hosting integration is an AppHost package, not a package dependency of an individual service.</comment>
   </data>
   <data name="IntegrationCommandDescription" xml:space="preserve">
     <value>Manage Aspire hosting integrations</value>
+    <comment>CLI help for the aspire integration command group, which contains list and search.</comment>
   </data>
   <data name="IntegrationListDescription" xml:space="preserve">
     <value>List available Aspire hosting integrations</value>
+    <comment>CLI help for aspire integration list, which shows available packages without a search query.</comment>
   </data>
   <data name="IntegrationSearchDescription" xml:space="preserve">
     <value>Search available Aspire hosting integrations</value>
+    <comment>CLI help for aspire integration search, which filters available packages by a search query.</comment>
   </data>
   <data name="IntegrationSearchQueryArgumentDescription" xml:space="preserve">
     <value>The integration search query.</value>
+    <comment>Help for the positional query in aspire integration search; the user can enter a term such as redis.</comment>
   </data>
   <data name="IntegrationArgumentDescription" xml:space="preserve">
     <value>The name of the integration to add (e.g. redis, postgres)</value>
+    <comment>Help for the positional package or friendly name in aspire add. Keep the example integration names redis and postgres unchanged.</comment>
   </data>
   <data name="ProjectArgumentDescription" xml:space="preserve">
     <value>The Aspire AppHost project file, or a directory to search, to add the integration to</value>
+    <comment>Help for --apphost (also --project) in aspire add; the path identifies the AppHost that receives the new package.</comment>
   </data>
   <data name="IntegrationSearchAppHostOptionDescription" xml:space="preserve">
     <value>The Aspire AppHost project file, or a directory to search, for channel-aware integration discovery</value>
+    <comment>Help for --apphost (also --project) in aspire integration list/search; the path helps select the package channel and language, not an installation target.</comment>
   </data>
   <data name="VersionArgumentDescription" xml:space="preserve">
     <value>The version of the integration to add</value>
+    <comment>Help for --version in aspire add; this refers to the version of the integration package, not the Aspire CLI version.</comment>
   </data>
   <data name="SourceArgumentDescription" xml:space="preserve">
     <value>The NuGet source to use for the integration</value>
+    <comment>Help for --source in aspire add; this identifies the NuGet package feed to search.</comment>
   </data>
   <data name="IntegrationSourceExplanation" xml:space="preserve">
     <value>One or more integration sources are configured. An integration source lets an organization share integrations to customize your development experience.</value>
+    <comment>Information shown with configured integration sources during aspire add; an integration source supplies available hosting integration packages.</comment>
   </data>
   <data name="SourceWithCredentialsNotSupported" xml:space="preserve">
     <value>The --source URL includes credentials, a query string, or a fragment. Configure credentials with NuGet credential providers or user-level NuGet configuration, then pass the feed URL without embedded secrets.</value>
+    <comment>Error when aspire add rejects a feed URL with embedded credentials, a query, or a fragment. Keep the --source option name unchanged.</comment>
   </data>
   <data name="AllArgumentDescription" xml:space="preserve">
     <value>Include all integrations, even those not marked compatible with the AppHost language</value>
+    <comment>Help for --all in aspire add and aspire integration list/search; this bypasses the AppHost-language compatibility filter.</comment>
   </data>
   <data name="IntegrationNotPolyglotCompatible" xml:space="preserve">
     <value>The '{0}' integration is not available for {1} AppHosts because it does not expose a compatible API surface. Use --all to add it anyway.</value>
@@ -162,6 +175,7 @@
   </data>
   <data name="NoPolyglotCompatibleIntegrationsFound" xml:space="preserve">
     <value>No integrations compatible with this AppHost language were found. Use --all to list all integrations.</value>
+    <comment>Error in aspire add or aspire integration list/search when the AppHost-language filter leaves no results. Keep --all unchanged.</comment>
   </data>
   <data name="PolyglotIntegrationsHidden" xml:space="preserve">
     <value>{0} integration(s) not compatible with this AppHost language were hidden. Use --all to show them.</value>
@@ -169,25 +183,35 @@
   </data>
   <data name="FormatOptionDescription" xml:space="preserve">
     <value>Output format (Table or Json)</value>
+    <comment>Help for --format in aspire integration list/search. Keep the accepted option values Table and Json unchanged.</comment>
   </data>
   <data name="SearchingForAspirePackages" xml:space="preserve">
     <value>Searching for Aspire integrations...</value>
+    <comment>Progress status during package discovery in aspire add or aspire integration list/search.</comment>
   </data>
   <data name="SearchingForSpecifiedPackageVersion" xml:space="preserve">
     <value>Searching for version '{1}' of {0}...</value>
     <comment>{0} is the package name, {1} is the requested version.</comment>
   </data>
   <data name="NoIntegrationPackagesFound" xml:space="preserve">
-    <value>No integration packages were found. Please check your internet connection or NuGet source configuration.</value>
+    <value>No integration packages were found. Check your integration sources and package patterns.</value>
+    <comment>Shown by 'aspire add' when every configured package source was searched successfully but none contained an Aspire integration package. 'Integration sources' and 'package patterns' refer to the integrationSources and patterns settings in aspire.config.json.</comment>
+  </data>
+  <data name="IntegrationSearchIncomplete" xml:space="preserve">
+    <value>The integration search was incomplete and returned no packages. Resolve the search warnings and try again.</value>
+    <comment>Shown by 'aspire add' when a package source failed or the search result limit was reached, and no integration packages were returned. 'Search warnings' refers to the warnings printed just before this message.</comment>
   </data>
   <data name="NoPackagesFound" xml:space="preserve">
     <value>No packages found.</value>
+    <comment>Error when the chosen package filters return no packages to add or list.</comment>
   </data>
   <data name="UnexpectedNumberOfPackagesFound" xml:space="preserve">
     <value>Unexpected number of packages found.</value>
+    <comment>Internal aspire add error when the package selection flow has no distinct candidates to choose from.</comment>
   </data>
   <data name="AddingAspireIntegration" xml:space="preserve">
     <value>Adding Aspire hosting integration...</value>
+    <comment>Progress status while aspire add modifies the AppHost to include the selected integration.</comment>
   </data>
   <data name="PackageInstallationFailed" xml:space="preserve">
     <value>The package installation failed with exit code {0}.</value>
@@ -199,9 +223,11 @@
   </data>
   <data name="ErrorOccurredWhileAddingPackage" xml:space="preserve">
     <value>An error occurred while adding the package: {0}</value>
+    <comment>Error in aspire add when the operation throws. {0} is the underlying exception message (for example, Access to the path was denied.).</comment>
   </data>
   <data name="ErrorOccurredWhileSearchingIntegrations" xml:space="preserve">
     <value>An error occurred while searching integrations: {0}</value>
+    <comment>Error in aspire integration list/search when package discovery throws. {0} is the underlying exception message (for example, The operation timed out.).</comment>
   </data>
   <data name="SelectAVersionOfPackage" xml:space="preserve">
     <value>Select a version of {0}:</value>
@@ -209,6 +235,7 @@
   </data>
   <data name="SelectAnIntegrationToAdd" xml:space="preserve">
     <value>Select an integration to add:</value>
+    <comment>Interactive aspire add selection prompt above the list of matching integrations.</comment>
   </data>
   <data name="NoPackagesMatchedSearchTerm" xml:space="preserve">
     <value>No packages matched your search term '{0}'. Showing all available packages.</value>
@@ -228,12 +255,15 @@
   </data>
   <data name="HeaderName" xml:space="preserve">
     <value>Name</value>
+    <comment>Column heading in the integration list/search results; the human-friendly integration name, such as redis, not the NuGet package ID.</comment>
   </data>
   <data name="HeaderPackage" xml:space="preserve">
     <value>Package</value>
+    <comment>Column heading in the integration list/search results; the NuGet package ID, such as Aspire.Hosting.Redis.</comment>
   </data>
   <data name="HeaderVersion" xml:space="preserve">
     <value>Version</value>
+    <comment>Column heading in the integration list/search results; the version of each NuGet package, not the CLI version.</comment>
   </data>
   <data name="SpecifiedVersionNotFoundForPackage" xml:space="preserve">
     <value>The requested version '{1}' was not found for package '{0}'.</value>
@@ -257,14 +287,18 @@
   </data>
   <data name="NonInteractiveRequiresIntegrationName" xml:space="preserve">
     <value>An integration name is required in non-interactive mode. Specify an exact package ID or friendly name, for example 'aspire add redis'.</value>
+    <comment>Error when aspire add cannot ask the user to select an integration because it is running non-interactively. Keep the runnable example aspire add redis unchanged.</comment>
   </data>
   <data name="UsePrereleasePackages" xml:space="preserve">
     <value>Use pre-release packages</value>
+    <comment>Action choice in the aspire add package picker that switches to pre-release packages, not a status or a package name.</comment>
   </data>
   <data name="StoppedRunningInstance" xml:space="preserve">
     <value>Stopped a running Aspire AppHost instance to allow package modification.</value>
+    <comment>Information from aspire add after it stops a running AppHost so the package can be changed.</comment>
   </data>
   <data name="UnableToStopRunningInstances" xml:space="preserve">
     <value>Unable to stop one or more running Aspire AppHost instances. Please stop the application and try again.</value>
+    <comment>Error in aspire add when it cannot stop one or more running AppHost instances before modifying the package.</comment>
   </data>
 </root>

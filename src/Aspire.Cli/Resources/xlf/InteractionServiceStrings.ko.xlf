@@ -4,372 +4,396 @@
     <body>
       <trans-unit id="AppHostConnectionLost">
         <source>The connection to the AppHost was lost: {0}</source>
-        <target state="translated">AppHost에 대한 연결이 끊어졌습니다. {0}</target>
-        <note />
+        <target state="needs-review-translation">AppHost에 대한 연결이 끊어졌습니다. {0}</target>
+        <note>Pipeline command error when an established AppHost connection breaks during execution. {0} is the disconnection exception message (for example, Connection reset by peer).</note>
       </trans-unit>
       <trans-unit id="AppHostConnectionLostGeneric">
         <source>The connection to the application was lost.</source>
-        <target state="translated">애플리케이션 연결이 끊어졌습니다.</target>
-        <note />
+        <target state="needs-review-translation">애플리케이션 연결이 끊어졌습니다.</target>
+        <note>End-of-stream notice from CLI follow commands when the AppHost connection breaks but the CLI cannot confirm that the AppHost exited.</note>
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleConsiderUpgrading">
         <source>The AppHost version is not compatible. Please upgrade the AppHost or Aspire CLI.</source>
-        <target state="translated">AppHost 버전이 호환되지 않습니다. AppHost 또는 Aspire CLI를 업그레이드해 주세요.</target>
-        <note />
+        <target state="needs-review-translation">AppHost 버전이 호환되지 않습니다. AppHost 또는 Aspire CLI를 업그레이드해 주세요.</target>
+        <note>General compatibility error shown when the CLI cannot use the AppHost's capabilities and cannot tell which side needs an update.</note>
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleUpdateAppHost">
         <source>The AppHost is using an older Aspire version than the Aspire CLI. Update the AppHost's Aspire packages to continue.</source>
-        <target state="translated">AppHost가 Aspire CLI보다 더 오래된 Aspire 버전을 사용하고 있습니다. 계속하려면 AppHost의 Aspire 패키지를 업데이트하세요.</target>
-        <note />
+        <target state="needs-review-translation">AppHost가 Aspire CLI보다 더 오래된 Aspire 버전을 사용하고 있습니다. 계속하려면 AppHost의 Aspire 패키지를 업데이트하세요.</target>
+        <note>Compatibility error shown when the AppHost's Aspire packages are too old for the current Aspire CLI; the suggested update is to the project, not the CLI.</note>
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleUpdateCli">
         <source>The Aspire CLI is older than the Aspire version used by the AppHost. Update the Aspire CLI to continue.</source>
-        <target state="translated">Aspire CLI는 AppHost에서 사용하는 표시 버전보다 이전 버전입니다. 계속하려면 Aspire CLI를 업데이트하세요.</target>
-        <note />
+        <target state="needs-review-translation">Aspire CLI는 AppHost에서 사용하는 표시 버전보다 이전 버전입니다. 계속하려면 Aspire CLI를 업데이트하세요.</target>
+        <note>Compatibility error shown when the installed CLI predates the Aspire version used by the AppHost; the suggested update is to the CLI, not the project.</note>
       </trans-unit>
       <trans-unit id="AppHostShutDown">
         <source>The application shut down.</source>
-        <target state="translated">애플리케이션이 종료되었습니다.</target>
-        <note />
+        <target state="needs-review-translation">애플리케이션이 종료되었습니다.</target>
+        <note>End-of-stream notice from CLI follow commands when the CLI confirms that the running AppHost has exited.</note>
       </trans-unit>
       <trans-unit id="AspireCLIVersion">
         <source>Aspire CLI version</source>
-        <target state="translated">Aspire CLI 버전</target>
-        <note />
+        <target state="needs-review-translation">Aspire CLI 버전</target>
+        <note>Label beside the installed Aspire CLI version in the AppHost compatibility error details, distinct from the version used by the AppHost project.</note>
       </trans-unit>
       <trans-unit id="AspireHostingSDKVersion">
         <source>Aspire.Hosting version</source>
-        <target state="translated">Aspire.Hosting 버전</target>
-        <note />
+        <target state="needs-review-translation">Aspire.Hosting 버전</target>
+        <note>Label beside the hosting package version in the CLI's AppHost compatibility error details. Keep the package name Aspire.Hosting unchanged.</note>
       </trans-unit>
       <trans-unit id="BuildingAppHost">
         <source>Building AppHost...</source>
-        <target state="translated">AppHost를 빌드하는 중...</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 빌드하는 중...</target>
+        <note>Progress label while the CLI builds the .NET AppHost project; does not mean the AppHost has started.</note>
       </trans-unit>
       <trans-unit id="BuildingUpstreamMavenModules">
         <source>Building upstream Maven modules</source>
-        <target state="new">Building upstream Maven modules</target>
-        <note />
+        <target state="needs-review-translation">업스트림 Maven 모듈을 빌드하는 중</target>
+        <note>Progress label while compiling Maven modules required by the Java AppHost. Upstream refers to build dependencies, not a Git remote. Keep the product name Maven unchanged.</note>
       </trans-unit>
       <trans-unit id="CheckingCertificates">
         <source>Checking certificates...</source>
-        <target state="translated">인증서를 확인하는 중...</target>
-        <note />
+        <target state="needs-review-translation">인증서를 확인하는 중...</target>
+        <note>CLI progress label for checking the local HTTPS development certificates before starting an AppHost.</note>
       </trans-unit>
       <trans-unit id="CheckingProjectType">
         <source>Checking project type...</source>
-        <target state="translated">프로젝트 형식을 확인하는 중...</target>
-        <note />
+        <target state="needs-review-translation">프로젝트 형식을 확인하는 중...</target>
+        <note>Progress label while checking whether the selected .NET project is an AppHost. The CLI appends the project path after the label.</note>
       </trans-unit>
       <trans-unit id="CodespacesLink">
         <source>Codespaces</source>
-        <target state="translated">Codespaces</target>
-        <note>Represents a type of link</note>
+        <target state="needs-review-translation">Codespaces</target>
+        <note>Represents a type of link. Label identifying a Dashboard link through GitHub Codespaces port forwarding. Keep the product name Codespaces unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandDisplayNameStatusFormat">
         <source>{0}...</source>
-        <target state="new">{0}...</target>
-        <note>{0} is a description of a long-running step, such as "Installing npm packages".</note>
+        <target state="needs-review-translation">{0}...</target>
+        <note>{0} is a description of a long-running step, such as "Installing npm packages". CLI progress text wrapping a toolchain step name to show it is still running. Translate the formatting as appropriate without changing the substituted step name.</note>
       </trans-unit>
       <trans-unit id="CompilingAppHost">
         <source>Compiling AppHost</source>
-        <target state="new">Compiling AppHost</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 컴파일하는 중</target>
+        <note>Progress label for the Java AppHost compilation step; the application is not running yet.</note>
+      </trans-unit>
+      <trans-unit id="ConfirmationNoKey">
+        <source>n</source>
+        <target state="new">n</target>
+        <note>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</note>
+      </trans-unit>
+      <trans-unit id="ConfirmationPromptUnavailable">
+        <source>Cannot show the confirmation prompt: {0}
+Rerun in an interactive terminal.</source>
+        <target state="new">Cannot show the confirmation prompt: {0}
+Rerun in an interactive terminal.</target>
+        <note>Error shown when a yes/no prompt can't be displayed because input or output is redirected. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</note>
+      </trans-unit>
+      <trans-unit id="ConfirmationYesKey">
+        <source>y</source>
+        <target state="new">y</target>
+        <note>Exactly one letter that the user types for yes in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the no key, even ignoring case. Do not use N. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep Y. English y and n are always accepted too.</note>
       </trans-unit>
       <trans-unit id="CreatedSettingsFile">
         <source>Created settings file at {0}.</source>
-        <target state="translated">{0}에 설정 파일을 만들었습니다.</target>
-        <note>{0} is a path</note>
+        <target state="needs-review-translation">{0}에 설정 파일을 만들었습니다.</target>
+        <note>{0} is a path. Informational message after saving an AppHost selection in a new workspace configuration file. For example, {0} is 'aspire.config.json'; the relative path already includes quotes and Spectre.Console bold markup supplied by code.</note>
       </trans-unit>
       <trans-unit id="CustomChoiceLabel">
         <source>Other (specify next)</source>
-        <target state="translated">기타(다음에 지정)</target>
-        <note />
+        <target state="needs-review-translation">기타(다음에 지정)</target>
+        <note>Extra option in a pipeline input menu. Selecting it opens a follow-up text prompt where the user can enter a value that was not listed.</note>
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="translated">대시보드</target>
-        <note />
+        <target state="needs-review-translation">대시보드</target>
+        <note>Heading above the Aspire Dashboard URLs in the former CLI startup summary. It names the web UI, not an action; the caller adds the colon and terminal styling.</note>
       </trans-unit>
       <trans-unit id="DirectLink">
         <source>Direct</source>
-        <target state="translated">직접</target>
-        <note>Represents a type of link</note>
+        <target state="needs-review-translation">직접</target>
+        <note>Represents a type of link. Label identifying a Dashboard link that opens the direct endpoint instead of going through Codespaces port forwarding; not an instruction.</note>
       </trans-unit>
       <trans-unit id="ErrorConnectingToAppHost">
         <source>An error occurred while connecting to the AppHost: {0}</source>
-        <target state="translated">AppHost에 연결하는 동안 오류가 발생했습니다. {0}</target>
-        <note />
+        <target state="needs-review-translation">AppHost에 연결하는 동안 오류가 발생했습니다. {0}</target>
+        <note>Error from aspire run when the CLI cannot establish its connection to the AppHost. {0} is the connection exception message (for example, Connection refused).</note>
       </trans-unit>
       <trans-unit id="FindingAppHosts">
         <source>Finding AppHosts...</source>
-        <target state="translated">AppHost를 찾는 중...</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 찾는 중...</target>
+        <note>Progress label during CLI discovery of candidate AppHost files before choosing or launching one.</note>
       </trans-unit>
       <trans-unit id="GeneratingAppHostSdk">
         <source>Generating AppHost SDK...</source>
-        <target state="new">Generating AppHost SDK...</target>
-        <note />
+        <target state="needs-review-translation">AppHost SDK를 생성하는 중...</target>
+        <note>Progress label while creating language SDK bindings for a guest AppHost; not an instruction to install the .NET SDK.</note>
       </trans-unit>
       <trans-unit id="InitializingAppHostEnvironment">
         <source>Initializing AppHost environment...</source>
-        <target state="new">Initializing AppHost environment...</target>
-        <note />
+        <target state="needs-review-translation">AppHost 환경을 초기화하는 중...</target>
+        <note>Progress label while the CLI initializes the language environment that a guest AppHost will run in, not the hosted resources themselves.</note>
       </trans-unit>
       <trans-unit id="InstallingDependencies">
         <source>Installing dependencies...</source>
-        <target state="new">Installing dependencies...</target>
-        <note />
+        <target state="needs-review-translation">종속성 설치 중...</target>
+        <note>Fallback progress label while the guest AppHost toolchain installs its local dependencies and has not supplied a more specific step name.</note>
       </trans-unit>
       <trans-unit id="InstallingIntegrationHostPackagesFormat">
         <source>Installing packages for integration host '{0}'...</source>
-        <target state="new">Installing packages for integration host '{0}'...</target>
-        <note>{0} is the integration host name.</note>
+        <target state="needs-review-translation">통합 호스트 '{0}'에 패키지를 설치하는 중...</target>
+        <note>{0} is the integration host name. Progress label while installing packages for a polyglot integration host, for example when {0} is 'Aspire.Hosting.Redis'. Keep the integration host identifier unchanged.</note>
       </trans-unit>
       <trans-unit id="InstallingPackagesWithToolFormat">
         <source>Installing {0} packages</source>
-        <target state="new">Installing {0} packages</target>
-        <note>{0} is the package manager name, such as npm, pnpm, yarn or bun.</note>
-      </trans-unit>
-      <trans-unit id="InteractiveInputNotSupported">
-        <source>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</source>
-        <target state="translated">이 프롬프트를 사용하려면 대화형 입력이 필요한데 CLI가 비대화형 모드로 실행되고 있습니다. 이 작업은 아직 비대화형 실행을 지원하지 않습니다.</target>
-        <note />
+        <target state="needs-review-translation">{0} 패키지를 설치하는 중...</target>
+        <note>{0} is the package manager name, such as npm, pnpm, yarn or bun. Progress label for the TypeScript AppHost dependency installation step. Keep the package manager name unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidSelection">
         <source>Invalid selection.</source>
-        <target state="translated">잘못된 선택입니다.</target>
-        <note />
+        <target state="needs-review-translation">잘못된 선택입니다.</target>
+        <note>Validation error shown in a VS Code-hosted Aspire prompt when the choice is rejected and no more specific validation message is available.</note>
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
-        <source>[dim]For more information, see: {0}[/]</source>
-        <target state="translated">[어둡게]자세한 내용은 다음을 참조하세요. {0}[/]</target>
-        <note>Do not translate [dim]. Also leave [/] as-is. {0} is a pre-formatted link</note>
+        <source>For more information, see: {0}</source>
+        <target state="needs-review-translation">자세한 내용은 다음을 참조하세요. {0}</target>
+        <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL. Follow-up line in the CLI update notification. For example, {0} displays https://aka.ms/aspire/update and may already contain Spectre.Console link markup.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
-        <source>[yellow]A new version of Aspire is available: {0}[/]</source>
-        <target state="translated">[yellow]새 버전의 Aspire가 있습니다: {0}[/]</target>
-        <note>Do not translate [yellow] and also leave [/] as-is. {0} is the version number</note>
+        <source>A new version of Aspire is available: {0}</source>
+        <target state="needs-review-translation">Aspire의 새 버전을 사용할 수 있습니다. {0}</target>
+        <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup. CLI update notification on stderr. For example, {0} may be 13.4.0; this is the available CLI version, not the AppHost package version.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
         <source>No items available for selection: {0}</source>
-        <target state="translated">선택할 수 있는 항목 없음: {0}</target>
-        <note>{0} is the original selection prompt text.</note>
+        <target state="needs-review-translation">선택할 수 있는 항목 없음: {0}</target>
+        <note>{0} is the original selection prompt text. Shared CLI error raised when a choice list is empty; for example, {0} may be 'Select a template:'.</note>
       </trans-unit>
       <trans-unit id="NoSupportedAppHostsFound">
         <source>No supported app hosts were found.</source>
-        <target state="translated">지원되는 앱 호스트를 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">지원되는 앱 호스트를 찾을 수 없습니다.</target>
+        <note>CLI discovery error when none of the detected AppHosts can be supported by this installation; it does not necessarily mean there are no files.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveAvailableValues">
         <source>Available values: {0}</source>
-        <target state="translated">사용 가능한 값: {0}</target>
-        <note>{0} is a comma-separated list of valid values</note>
+        <target state="needs-review-translation">사용 가능한 값: {0}</target>
+        <note>{0} is a comma-separated list of valid values. Hint following a non-interactive CLI input error. For example, {0} may be 'stable, daily'; keep the supplied values unchanged so they can be entered as shown.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveInvalidValue">
         <source>The value '{0}' is not valid for {1}.</source>
-        <target state="translated">'{0}' 값이 {1}에 유효하지 않습니다.</target>
-        <note>{0} is the provided value. {1} is the option/argument display name.</note>
+        <target state="needs-review-translation">'{0}' 값이 {1}에 유효하지 않습니다.</target>
+        <note>{0} is the provided value. {1} is the option/argument display name. CLI error when a supplied prompt answer is invalid in non-interactive mode. For example, {0} may be nightly and {1} may be --channel; keep the input and CLI option unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveOptionRequired">
         <source>The {0} option must be specified when running in non-interactive mode.</source>
-        <target state="translated">비대화형 모드에서 실행할 때는 {0} 옵션을 지정해야 합니다.</target>
-        <note>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'</note>
+        <target state="needs-review-translation">비대화형 모드에서 실행할 때는 {0} 옵션을 지정해야 합니다.</target>
+        <note>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'. CLI error when a flag needed to supply a prompt answer is absent in non-interactive mode. Keep the substituted option or argument syntax unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveRequiredInputNotProvided">
         <source>Required input {0} was not provided in non-interactive mode.</source>
-        <target state="new">Required input {0} was not provided in non-interactive mode.</target>
-        <note>{0} is the name of the required input, such as '--publisher' or 'template'.</note>
+        <target state="needs-review-translation">필수 입력 {0}이(가) 비대화형 모드에서 제공되지 않았습니다.</target>
+        <note>{0} is the name of the required input, such as '--publisher' or 'template'. CLI error when a required prompt input has no value in non-interactive mode. Keep the substituted option or input identifier unchanged.</note>
       </trans-unit>
       <trans-unit id="OpenAppHostLog">
         <source>Open AppHost Log</source>
-        <target state="translated">AppHost 로그 열기</target>
-        <note />
+        <target state="needs-review-translation">AppHost 로그 열기</target>
+        <note>VS Code error notification action that opens the log of the CLI process managing the AppHost, not a resource log.</note>
       </trans-unit>
       <trans-unit id="OpenCliLog">
         <source>Open CLI Log</source>
-        <target state="translated">CLI 로그 열기</target>
-        <note />
+        <target state="needs-review-translation">CLI 로그 열기</target>
+        <note>VS Code error notification action that opens the current Aspire CLI process log; this is a button label, not a status.</note>
       </trans-unit>
       <trans-unit id="OperationCancelled">
         <source>The operation was canceled.</source>
-        <target state="translated">작업이 취소되었습니다.</target>
-        <note />
+        <target state="needs-review-translation">작업이 취소되었습니다.</target>
+        <note>Fallback status shown by the CLI when an operation is interrupted and no command-specific cancellation message is provided.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostBuildFailed">
         <source>The AppHost could not be built. Review the build output for details.</source>
-        <target state="new">The AppHost could not be built. Review the build output for details.</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 빌드할 수 없습니다. 자세한 내용은 빌드 출력을 확인하세요.</target>
+        <note>Error on startup of a pipeline command such as aspire publish or aspire deploy when the AppHost fails to build; refer the user to the build output.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostConnectionTimedOut">
         <source>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</source>
-        <target state="new">Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</target>
-        <note />
+        <target state="needs-review-translation">AppHost가 CLI에 연결할 때까지 기다리는 동안 시간이 초과되었습니다. 자세한 내용은 AppHost 출력과 CLI 로그를 확인하세요.</target>
+        <note>Error on startup of a pipeline command when no AppHost connection is established within the allotted time; distinct from the process explicitly exiting.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostDependencyInstallFailed">
         <source>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</source>
-        <target state="new">The AppHost dependencies could not be installed. Review the output and the CLI log for details.</target>
-        <note />
+        <target state="needs-review-translation">AppHost 종속성을 설치할 수 없습니다. 자세한 내용은 출력과 CLI 로그를 확인하세요.</target>
+        <note>Error on startup of a pipeline command when the AppHost's dependency installation fails before it can run.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostExited">
         <source>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</source>
-        <target state="new">The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</target>
-        <note />
+        <target state="needs-review-translation">CLI가 연결하기 전에 AppHost가 종료되었습니다. 자세한 내용은 AppHost 출력을 확인하세요.</target>
+        <note>Error on startup of a pipeline command when the AppHost terminates before the CLI can connect and no process exit code is available.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostExitedWithExitCode">
         <source>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</source>
-        <target state="new">The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</target>
-        <note>{0} is the AppHost process exit code.</note>
+        <target state="needs-review-translation">CLI가 연결되기 전에 AppHost가 코드 {0}(으)로 종료되었습니다. 자세한 내용은 AppHost 출력을 확인하세요.</target>
+        <note>{0} is the AppHost process exit code. Error on startup of a pipeline command when the AppHost terminates before connecting. For example, {0} may be 1.</note>
       </trans-unit>
       <trans-unit id="PreparingAppHost">
         <source>Preparing AppHost...</source>
-        <target state="new">Preparing AppHost...</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 준비하는 중...</target>
+        <note>Fallback progress label for a guest AppHost preparation step before launch when the toolchain does not supply a more specific step name.</note>
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
         <source>The project could not be built.</source>
-        <target state="translated">프로젝트를 빌드할 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">프로젝트를 빌드할 수 없습니다.</target>
+        <note>CLI error after the AppHost build fails during run or test; build diagnostics are shown separately.</note>
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeCreated">
         <source>The app could not be created.</source>
-        <target state="translated">앱을 만들 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">앱을 만들 수 없습니다.</target>
+        <note>CLI error returned by aspire init when scaffolding the AppHost fails; it refers to creation, not launching an existing AppHost.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
         <source>The --apphost option specified a project that does not exist.</source>
-        <target state="translated">--apphost 옵션에서 존재하지 않는 프로젝트를 지정했습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션에서 존재하지 않는 프로젝트를 지정했습니다.</target>
+        <note>CLI error when the supplied AppHost path does not resolve to an eligible file. Keep --apphost unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
         <source>The --apphost option was not specified and multiple AppHost project files were detected.</source>
-        <target state="translated">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 여러 개 검색되었습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 여러 개 검색되었습니다.</target>
+        <note>CLI discovery error when automatic selection is ambiguous and no explicit AppHost path was supplied. Keep --apphost unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
         <source>The --apphost option was not specified and no AppHost project files were detected.</source>
-        <target state="translated">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 검색되지 않았습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션이 지정되지 않았고 AppHost 프로젝트 파일이 검색되지 않았습니다.</target>
+        <note>CLI discovery error when automatic search finds no AppHost and the user supplied no explicit AppHost. Keep --apphost unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
         <source>The --apphost option specified a directory that contains multiple AppHost project files.</source>
-        <target state="translated">--apphost 옵션이 여러 AppHost 프로젝트 파일이 포함된 디렉터리를 지정했습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션이 여러 AppHost 프로젝트 파일이 포함된 디렉터리를 지정했습니다.</target>
+        <note>CLI error when the directory explicitly provided via --apphost contains more than one candidate. Keep --apphost unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsNoAppHosts">
         <source>The --apphost option specified a directory that does not contain any AppHost project files.</source>
-        <target state="translated">--apphost 옵션이 AppHost 프로젝트 파일이 포함되지 않은 디렉터리를 지정했습니다.</target>
-        <note />
+        <target state="needs-review-translation">--apphost 옵션이 AppHost 프로젝트 파일이 포함되지 않은 디렉터리를 지정했습니다.</target>
+        <note>CLI error when the directory explicitly provided via --apphost contains no candidate AppHost files. Keep --apphost unchanged as a CLI option.</note>
+      </trans-unit>
+      <trans-unit id="PromptUnavailableInNonInteractiveMode">
+        <source>Cannot show the prompt in non-interactive mode: {0}</source>
+        <target state="new">Cannot show the prompt in non-interactive mode: {0}</target>
+        <note>Error shown when a text, yes/no, or selection prompt can't be displayed because the CLI runs in non-interactive mode, for example from --non-interactive, ASPIRE_NON_INTERACTIVE, or a CI environment. {0} is the text of the prompt, for example 'Enter the secret value:'.</note>
       </trans-unit>
       <trans-unit id="RequiredCapability">
         <source>Required capability</source>
-        <target state="translated">필수 기능</target>
-        <note />
+        <target state="needs-review-translation">필수 기능</target>
+        <note>Label beside the protocol capability that the CLI needs from the AppHost in the compatibility error details.</note>
       </trans-unit>
       <trans-unit id="ResolvingJavaDependencies">
         <source>Resolving Java dependencies</source>
-        <target state="new">Resolving Java dependencies</target>
-        <note />
+        <target state="needs-review-translation">Java 종속성을 확인하는 중</target>
+        <note>Progress label while the Java AppHost toolchain resolves required packages before build or launch. Keep the technology name Java unchanged.</note>
       </trans-unit>
       <trans-unit id="RestoringAndBuildingAppHost">
         <source>Restoring and building AppHost...</source>
-        <target state="new">Restoring and building AppHost...</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 복원하고 빌드하는 중...</target>
+        <note>Progress label for .NET AppHost preparation that includes both restoring dependencies and compiling the project.</note>
       </trans-unit>
       <trans-unit id="RestoringAppHostPackages">
         <source>Restoring AppHost packages...</source>
-        <target state="new">Restoring AppHost packages...</target>
-        <note />
+        <target state="needs-review-translation">AppHost 패키지를 복원하는 중...</target>
+        <note>Progress label during NuGet package restore for the .NET AppHost, before compilation completes.</note>
       </trans-unit>
       <trans-unit id="SearchingProjects">
         <source>Searching...</source>
-        <target state="translated">검색 중...</target>
-        <note />
+        <target state="needs-review-translation">검색 중...</target>
+        <note>Progress label formerly shown while scanning directories for Aspire AppHost project files.</note>
       </trans-unit>
       <trans-unit id="SeeAppHostLogsAt">
         <source>See AppHost logs at {0}</source>
-        <target state="translated">{0}에서 AppHost 로그 확인</target>
-        <note>{0} is the log file path of the CLI process managing the AppHost</note>
+        <target state="needs-review-translation">{0}에서 AppHost 로그 확인</target>
+        <note>{0} is the log file path of the CLI process managing the AppHost. Troubleshooting hint for a separate log from the AppHost-owning CLI, for example C:\Logs\apphost-cli.log. Code supplies a path or a Spectre.Console file hyperlink in {0}; do not add link syntax.</note>
       </trans-unit>
       <trans-unit id="SeeLogsAt">
         <source>See logs at {0}</source>
-        <target state="translated">{0}에서 로그 보기</target>
-        <note>{0} is the log file path</note>
+        <target state="needs-review-translation">{0}에서 로그 보기</target>
+        <note>{0} is the log file path. Troubleshooting hint after CLI errors. {0} may display C:\Logs\aspire-cli.log or a clickable link to that file; code adds any Spectre.Console link markup, so do not add link syntax.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostLanguage">
         <source>Which language would you like to use?</source>
-        <target state="new">Which language would you like to use?</target>
-        <note />
+        <target state="needs-review-translation">어떤 언어를 사용하시겠어요?</target>
+        <note>Interactive prompt in app creation and initialization for choosing the AppHost's programming language, not the language of the CLI UI.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostToUse">
         <source>Select an AppHost to use:</source>
-        <target state="translated">사용할 AppHost 선택:</target>
-        <note />
+        <target state="needs-review-translation">사용할 AppHost 선택:</target>
+        <note>Interactive selection prompt when the CLI needs the user to choose one of the discovered AppHosts.</note>
       </trans-unit>
       <trans-unit id="SelectionPromptUnavailableForChoice">
         <source>Cannot show the selection prompt: {0}
 Rerun in an interactive terminal with ANSI support.</source>
-        <target state="new">Cannot show the selection prompt: {0}
-Rerun in an interactive terminal with ANSI support.</target>
-        <note>{0} is the text of the selection prompt that could not be shown.</note>
+        <target state="needs-review-translation">선택 프롬프트를 표시할 수 없습니다. {0}
+ANSI를 지원하는 대화형 터미널에서 다시 실행하세요.</target>
+        <note>{0} is the text of the selection prompt that could not be shown. Error in a non-interactive or non-ANSI session. For example, {0} may be 'Select an AppHost to use:'. Preserve the line break separating the error from the remedy.</note>
       </trans-unit>
       <trans-unit id="SelectionPromptUnavailableWithAlternative">
         <source>Cannot show the selection prompt: {0}
 Use {1} or rerun in an interactive terminal with ANSI support.</source>
-        <target state="new">Cannot show the selection prompt: {0}
-Use {1} or rerun in an interactive terminal with ANSI support.</target>
-        <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated.</note>
+        <target state="needs-review-translation">선택 프롬프트를 표시할 수 없습니다. {0}
+{1}을(를) 사용하거나 ANSI를 지원하는 대화형 터미널에서 다시 실행하세요.</target>
+        <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated. Error in a non-interactive or non-ANSI session. For example, {0} may be 'Select a template:' and {1} may be 'aspire new &lt;template&gt;'. Preserve the line break separating the error from the remedy.</note>
       </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
         <source>The specified project file is not an Aspire AppHost project.</source>
-        <target state="translated">지정한 프로젝트 파일은 Aspire AppHost 프로젝트가 아닙니다.</target>
-        <note />
+        <target state="needs-review-translation">지정한 프로젝트 파일은 Aspire AppHost 프로젝트가 아닙니다.</target>
+        <note>CLI discovery error formerly shown when the selected .NET file exists but is not an Aspire AppHost project.</note>
       </trans-unit>
       <trans-unit id="StartingAspireServer">
         <source>Starting Aspire server...</source>
-        <target state="new">Starting Aspire server...</target>
-        <note />
+        <target state="needs-review-translation">Aspire 서버를 시작하는 중...</target>
+        <note>Progress label while starting the Aspire server that a guest AppHost connects to when generated SDK code is already available.</note>
       </trans-unit>
       <trans-unit id="StoppingAspire">
         <source>Stopping Aspire.</source>
-        <target state="translated">Aspire를 중지하는 중입니다.</target>
-        <note />
+        <target state="needs-review-translation">Aspire를 중지하는 중입니다.</target>
+        <note>Cancellation status shown when the user interrupts aspire start or aspire run; describes the shutdown in progress, not an instruction.</note>
+      </trans-unit>
+      <trans-unit id="TextPromptUnavailable">
+        <source>Cannot show the text prompt: {0}
+Rerun in an interactive terminal.</source>
+        <target state="new">Cannot show the text prompt: {0}
+Rerun in an interactive terminal.</target>
+        <note>Error shown when a prompt for typed text can't be displayed because input or output is redirected. {0} is the text of the prompt, for example 'Enter the project name:'.</note>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
-        <source>[dim]To update, run: {0}[/]</source>
-        <target state="translated">[dim]업데이트하려면 다음 명령 실행: {0}[/]</target>
-        <note>Do not translate [dim]. Also leave [/] as-is. {0} is the command to run</note>
+        <source>To update, run: {0}</source>
+        <target state="needs-review-translation">업데이트하려면 다음을 실행하세요. {0}</target>
+        <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command. Follow-up hint after a CLI update notification or AppHost compatibility error. For example, {0} may be aspire update; keep the runnable command unchanged.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">
         <source>Trusting certificates...</source>
-        <target state="translated">인증서를 신뢰하는 중...</target>
-        <note />
+        <target state="needs-review-translation">인증서를 신뢰하는 중...</target>
+        <note>CLI progress label while setting up trust for the local HTTPS development certificate, not a confirmation prompt.</note>
       </trans-unit>
       <trans-unit id="TypeCheckingAppHost">
         <source>Type-checking AppHost</source>
-        <target state="new">Type-checking AppHost</target>
-        <note />
+        <target state="needs-review-translation">AppHost 형식을 검사하는 중</target>
+        <note>Progress label while the TypeScript toolchain checks AppHost types, separate from starting the application.</note>
       </trans-unit>
       <trans-unit id="UnbuildableAppHostsDetected">
         <source>No AppHosts were found (there may be AppHost project files with syntax errors/invalid SDK versions).</source>
-        <target state="translated">AppHost를 찾을 수 없음(구문 오류/잘못된 SDK 버전이 있는 AppHost 프로젝트 파일이 있을 수 있음)</target>
-        <note />
+        <target state="needs-review-translation">AppHost를 찾을 수 없음(구문 오류/잘못된 SDK 버전이 있는 AppHost 프로젝트 파일이 있을 수 있음)</target>
+        <note>CLI discovery error when candidate AppHost files could not be evaluated. An evaluation diagnostic may follow on a separate line.</note>
       </trans-unit>
       <trans-unit id="UnexpectedErrorOccurred">
         <source>An unexpected error occurred: {0}</source>
-        <target state="translated">예기치 않은 오류가 발생했습니다. {0}</target>
-        <note>{0} is the exception message</note>
+        <target state="needs-review-translation">예기치 않은 오류가 발생했습니다. {0}</target>
+        <note>{0} is the exception message. General CLI error for an unhandled failure, for example when {0} is 'Access to the path is denied.'.</note>
       </trans-unit>
       <trans-unit id="UpdatedSettingsFile">
         <source>Updated settings file at {0}.</source>
-        <target state="translated">{0}에서 설정 파일을 업데이트했습니다.</target>
-        <note>{0} is a path</note>
+        <target state="needs-review-translation">{0}에서 설정 파일을 업데이트했습니다.</target>
+        <note>{0} is a path. Informational message after saving an AppHost selection in an existing workspace configuration file. For example, {0} is 'aspire.config.json'; the relative path already includes quotes and Spectre.Console bold markup supplied by code.</note>
       </trans-unit>
       <trans-unit id="WaitingForDebuggerToAttachToAppHost">
         <source>Waiting for debugger to attach to AppHost process</source>
-        <target state="translated">디버거가 AppHost 프로세스에 연결되기를 기다리는 중</target>
-        <note />
+        <target state="needs-review-translation">디버거가 AppHost 프로세스에 연결되기를 기다리는 중</target>
+        <note>CLI status or notice after the AppHost pauses for an external debugger to attach. It explains the pause, not an action to launch the debugger.</note>
       </trans-unit>
     </body>
   </file>

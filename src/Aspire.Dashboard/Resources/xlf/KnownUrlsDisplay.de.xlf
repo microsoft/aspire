@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="Manage">
         <source>Manage</source>
-        <target state="translated">Verwalten</target>
-        <note />
+        <target state="needs-review-translation">Verwalten</target>
+        <note>Resource URL label that opens a management web interface, such as Redis Commander or pgAdmin. It names an action. The dashboard may append a suffix such as "(pgAdmin)" unchanged; translate only "Manage".</note>
       </trans-unit>
     </body>
   </file>

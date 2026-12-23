@@ -45,14 +45,17 @@ internal sealed class DoCommand : PipelineCommandBase
                 return;
             }
 
-            // For a plain `aspire do` invocation, the extension host prompts the user for a step
-            // later in GetRunArgumentsAsync, so don't add a validation error there.
-            if (!ExtensionHelper.IsExtensionHost(InteractionService, out _, out _))
+            if (!CanPromptForStep(result.GetValue(RootCommand.NonInteractiveOption)))
             {
                 result.AddError(DoCommandStrings.StepArgumentRequired);
             }
         });
     }
+
+    private bool CanPromptForStep(bool nonInteractive)
+        => !nonInteractive
+            && SupportsInteractiveInput
+            && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _);
 
     protected override string OperationCompletedPrefix => DoCommandStrings.OperationCompletedPrefix;
     protected override string OperationFailedPrefix => DoCommandStrings.OperationFailedPrefix;
@@ -71,7 +74,7 @@ internal sealed class DoCommand : PipelineCommandBase
 
         if (string.IsNullOrEmpty(targetStep)
             && !parseResult.GetValue(s_listStepsOption)
-            && ExtensionHelper.IsExtensionHost(InteractionService, out _, out _))
+            && CanPromptForStep(parseResult.GetValue(RootCommand.NonInteractiveOption)))
         {
             targetStep = await InteractionService.PromptForStringAsync(
                 DoCommandStrings.StepArgumentDescription,

@@ -19,6 +19,7 @@ internal sealed class TestInteractionService : IInteractionService
     public ConsoleOutput Console { get; set; }
 
     public bool SupportsLinks { get; set; }
+    public bool SupportsConfirmationPrompts => true;
     public bool SupportsSelectionPrompts { get; set; } = true;
 
     // Callback hooks
@@ -62,6 +63,7 @@ internal sealed class TestInteractionService : IInteractionService
     public List<string> DisplayedErrors { get; } = [];
     public List<string> ValidationFailures { get; } = [];
     public List<(KnownEmoji Emoji, string Message, ConsoleOutput? ConsoleOverride)> DisplayedMessages { get; } = [];
+    public List<(KnownEmoji Emoji, string Message, bool AllowMarkup, ConsoleOutput? ConsoleOverride)> DisplayMessageCalls { get; } = [];
     public List<(OutputLineStream Stream, string Line)> DisplayedLines { get; } = [];
     public List<string> DisplayedPlainText { get; } = [];
     public List<(string Text, ConsoleOutput? ConsoleOverride)> DisplayedRawText { get; } = [];
@@ -111,11 +113,13 @@ internal sealed class TestInteractionService : IInteractionService
 
     public List<string> DynamicStatusTexts { get; } = [];
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public bool SupportsStyledStatus { get; init; }
+
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
         AddDynamicStatusText(initialStatusText);
 
-        return action(AddDynamicStatusText);
+        return action((text, _) => AddDynamicStatusText(text), SupportsStyledStatus);
 
         void AddDynamicStatusText(string text)
         {
@@ -310,6 +314,7 @@ internal sealed class TestInteractionService : IInteractionService
         lock (_displayLock)
         {
             DisplayedMessages.Add((emoji, message, consoleOverride));
+            DisplayMessageCalls.Add((emoji, message, allowMarkup, consoleOverride));
         }
 
         DisplayMessageCallback?.Invoke(emoji, message, consoleOverride);
@@ -407,7 +412,7 @@ internal sealed class TestInteractionService : IInteractionService
     {
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
     }
 

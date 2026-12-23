@@ -8,7 +8,10 @@
 
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dcp.Process;
+using Aspire.Hosting.Docker.Resources.ServiceNodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Testing;
@@ -20,6 +23,7 @@ using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Service = Aspire.Hosting.Docker.Resources.ComposeNodes.Service;
 
 namespace Aspire.Hosting.Docker.Tests;
 
@@ -405,6 +409,470 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         Assert.Contains(stepDependencyLines, msg => msg.Contains("docker-compose-up-env"));
     }
 
+    [Theory]
+    [InlineData(null, 51324, "Docker", false)]
+    [InlineData(23456, 23456, "Docker", true)]
+    [InlineData(18889, 18889, "Docker", false)]
+    [InlineData(null, 51324, "Podman", false)]
+    [InlineData(null, 51324, "Podman", true)]
+    public async Task DeployWithDashboard_PrintsLoginInstructions(int? hostPort, int publishedPort, string runtimeName, bool withEnvFile)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: runtimeName)
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "env-dashboard",
+                    Publishers =
+                    [
+                        new() { TargetPort = 18889, PublishedPort = 51325 },
+                        new() { TargetPort = 18890, PublishedPort = 51326 },
+                        new() { TargetPort = 18888, PublishedPort = 51327, Protocol = "udp" },
+                        new() { TargetPort = 18888, PublishedPort = publishedPort, Protocol = "TCP" }
+                    ]
+                },
+                new() { Service = "api", Publishers = [new() { TargetPort = 80, PublishedPort = 23457 }] }
+            ]
+        };
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Configuration["AppHost:PathSha256"] = "ABC123DEF4567890";
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+
+        builder.AddDockerComposeEnvironment("Env")
+            .WithDashboard(dashboard =>
+            {
+                if (hostPort is not null)
+                {
+                    dashboard.WithHostPort(hostPort);
+                }
+
+                dashboard.WithEndpoint("otlp-grpc", endpoint => endpoint.IsExternal = true)
+                    .WithEndpoint("otlp-http", endpoint => endpoint.IsExternal = true);
+            });
+        var api = builder.AddContainer("api", "nginx:alpine")
+            .WithEndpoint(scheme: "http", targetPort: 80, isExternal: true);
+        if (withEnvFile)
+        {
+            api.WithEnvironment("SETTING", builder.AddParameter("setting", "value"));
+        }
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        Assert.Equal(withEnvFile, File.Exists(Path.Combine(workspace.Path, ".env.Production")));
+        Assert.NotNull(reporter.PipelineSummary);
+        await Verify(new
+        {
+            Summary = reporter.PipelineSummary.OrderBy(item => item.Key),
+            DashboardLogs = reporter.LoggedMessages
+                .Where(log => log.StepTitle == "print-Env-dashboard-summary")
+                .Select(log => log.Message)
+        }).UseParameters(hostPort, publishedPort, runtimeName, withEnvFile)
+            .ScrubLinesWithReplace(line => line.Replace(workspace.Path, "<compose-output>", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(null, null, "browser-token")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("Dashboard:Frontend:AuthMode", "OpenIdConnect", "oidc")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "Unsecured", "anonymous")]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "true", "anonymous")]
+    [InlineData("DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "1", "anonymous")]
+    [InlineData("ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS", "false", "browser-token")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "true", "token-unavailable")]
+    [InlineData("DOTNET_DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("ASPNETCORE_DASHBOARD__FRONTEND__AUTHMODE", "OpenIdConnect", "oidc")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "", "browser-token")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "invalid", "browser-token")]
+    [InlineData("ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT", "${SUPPRESS_TOKEN}", "token-unknown")]
+    [InlineData("Logging__Console__LogLevel__Default", "None", "token-unknown")]
+    [InlineData("Logging__LogLevel__Aspire.Dashboard.DashboardWebApplication", "Warning", "token-unknown")]
+    [InlineData("ASPNETCORE_Logging__Console__LogLevel__Default", "None", "token-unknown")]
+    [InlineData("ASPIRE_DASHBOARD_CONFIG_FILE_PATH", "/config/dashboard.json", "unknown")]
+    [InlineData("DASHBOARD__FRONTEND__AUTHMODE", "${AUTH_MODE}", "unknown")]
+    public async Task DashboardLoginGuidanceMatchesAuthenticationMode(string? name, string? value, string expectedMode)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "env-dashboard",
+                    Publishers = [new() { TargetPort = 18888, PublishedPort = 51324 }]
+                }
+            ]
+        };
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Configuration["AppHost:PathSha256"] = "ABC123DEF4567890";
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+
+        builder.AddDockerComposeEnvironment("env")
+            .WithDashboard(dashboard =>
+            {
+                if (name is not null)
+                {
+                    dashboard.WithEnvironment(name, value);
+                }
+            })
+            .ConfigureComposeFile(file => file.Services["env-dashboard"].Logging = new Logging { Driver = "json-file" });
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        var command = "docker compose --file docker-compose.yaml --project-name aspire-env-abc123de logs --follow env-dashboard";
+        var expectedInstructions = expectedMode switch
+        {
+            "browser-token" => $"The dashboard uses browser-token authentication. Run `{command}` from `{workspace.Path}`, wait for the login URL, copy its login token (the `t` query value), and paste it into the login page at [http://localhost:51324](http://localhost:51324). The URL in the logs uses the container port. Press Ctrl+C to stop following logs.",
+            "token-unavailable" => "The dashboard uses browser-token authentication, but its login token is unavailable from the container logs because token output or container logging is disabled. Configure `DASHBOARD__FRONTEND__BROWSERTOKEN` with a known token, redeploy, and enter that token at [http://localhost:51324](http://localhost:51324).",
+            "token-unknown" => $"The dashboard uses browser-token authentication. If token output and container logging are enabled at runtime, run `{command}` from `{workspace.Path}` and wait for its login URL. Copy the token (the `t` query value) into the login page at [http://localhost:51324](http://localhost:51324); the URL in the container logs uses the container port. Press Ctrl+C to stop following logs.",
+            "oidc" => "The dashboard uses OpenID Connect authentication. Open [http://localhost:51324](http://localhost:51324) and sign in with your identity provider.",
+            "anonymous" => "The dashboard allows anonymous access. Open [http://localhost:51324](http://localhost:51324); no login token is needed.",
+            _ => $"Open [http://localhost:51324](http://localhost:51324) and sign in using the configured authentication method. If browser-token authentication is enabled and token output and container logging are available, run `{command}` from `{workspace.Path}` and wait for its login URL. Copy the token (the `t` query value) into the published login page; the URL in the container logs uses the container port. Press Ctrl+C to stop following logs."
+        };
+
+        Assert.NotNull(reporter.PipelineSummary);
+        Assert.Collection(reporter.PipelineSummary.OrderBy(item => item.Key),
+            item =>
+            {
+                Assert.Equal("env-dashboard", item.Key);
+                Assert.Equal("http://localhost:51324", item.Value);
+                Assert.False(item.EnableMarkdown);
+            },
+            item =>
+            {
+                Assert.Equal("env-dashboard login", item.Key);
+                Assert.Equal(expectedInstructions, item.Value);
+                Assert.True(item.EnableMarkdown);
+            });
+    }
+
+    [Theory]
+    [InlineData("OpenIdConnect", "false", "true", "true", "OpenIdConnect")]
+    [InlineData("OpenIdConnect", null, null, "true", "OpenIdConnect")]
+    [InlineData("Unsecured", null, null, "true", "Anonymous")]
+    [InlineData("BrowserToken", "true", "true", "true", "Anonymous")]
+    [InlineData("BrowserToken", "", "true", null, "Anonymous")]
+    [InlineData("BrowserToken", "invalid", "true", null, "Anonymous")]
+    [InlineData("BrowserToken", "${ALLOW_ANONYMOUS}", "true", null, "Unknown")]
+    [InlineData("BrowserToken", "false", "true", null, "BrowserToken")]
+    public void DashboardLoginSettingsResolveAuthenticationBeforeTokenOutput(
+        string authMode, string? anonymous, string? legacyAnonymous, string? suppressToken, string expectedMode)
+    {
+        var service = new Service { Name = "dashboard", Logging = new Logging { Driver = "json-file" } };
+        service.Environment["DASHBOARD__FRONTEND__AUTHMODE"] = authMode;
+        if (anonymous is not null)
+        {
+            service.Environment["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = anonymous;
+        }
+        if (legacyAnonymous is not null)
+        {
+            service.Environment["DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = legacyAnonymous;
+        }
+        if (suppressToken is not null)
+        {
+            service.Environment["ASPIRE_DASHBOARD_SUPPRESS_BROWSER_TOKEN_IN_OUTPUT"] = suppressToken;
+        }
+
+        var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
+        Assert.Equal(Enum.Parse<DockerComposeServiceResource.DashboardLoginMode>(expectedMode), settings.Mode);
+        Assert.Equal(suppressToken is null, settings.TokenAvailableInLogs);
+    }
+
+    [Theory]
+    [InlineData(null, "OpenIdConnect", "Unsecured", "OpenIdConnect")]
+    [InlineData("Unsecured", "OpenIdConnect", "BrowserToken", "Anonymous")]
+    [InlineData(null, null, "OpenIdConnect", "OpenIdConnect")]
+    public void DashboardLoginSettingsUseHostConfigurationPrecedence(
+        string? unprefixedMode, string? dotnetMode, string aspnetcoreMode, string expectedMode)
+    {
+        var service = new Service { Name = "dashboard" };
+        service.Environment["ASPNETCORE_DASHBOARD__FRONTEND__AUTHMODE"] = aspnetcoreMode;
+        if (dotnetMode is not null)
+        {
+            service.Environment["DOTNET_DASHBOARD__FRONTEND__AUTHMODE"] = dotnetMode;
+        }
+        if (unprefixedMode is not null)
+        {
+            service.Environment["DASHBOARD__FRONTEND__AUTHMODE"] = unprefixedMode;
+        }
+
+        Assert.Equal(Enum.Parse<DockerComposeServiceResource.DashboardLoginMode>(expectedMode),
+            DockerComposeServiceResource.GetDashboardLoginSettings(service).Mode);
+    }
+
+    [Theory]
+    [InlineData("volume")]
+    [InlineData("config")]
+    [InlineData("secret")]
+    public void DashboardLoginSettingsTreatMountedConfigurationAsUnknown(string mountType)
+    {
+        var service = new Service { Name = "dashboard" };
+        switch (mountType)
+        {
+            case "volume":
+                service.Volumes.Add(new Volume { Name = "config", Source = "./config", Target = "/app", Type = "bind" });
+                break;
+            case "config":
+                service.Configs.Add(new ConfigReference { Source = "settings", Target = "/app/appsettings.json" });
+                break;
+            case "secret":
+                service.Secrets.Add(new SecretReference { Source = "settings", Target = "/app/appsettings.json" });
+                break;
+        }
+
+        var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
+        Assert.Equal(DockerComposeServiceResource.DashboardLoginMode.Unknown, settings.Mode);
+        Assert.Null(settings.TokenAvailableInLogs);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("fluentd", null)]
+    [InlineData("syslog", null)]
+    [InlineData("${LOGGING_DRIVER}", null)]
+    [InlineData("json-file", true)]
+    [InlineData("local", true)]
+    [InlineData("none", false)]
+    public void DashboardLoginSettingsAccountForLoggingDriverReadSupport(string? driver, bool? expectedAvailability)
+    {
+        var service = new Service
+        {
+            Name = "dashboard",
+            Logging = driver is null ? null : new Logging { Driver = driver, Options = { ["cache-disabled"] = "true" } }
+        };
+
+        var settings = DockerComposeServiceResource.GetDashboardLoginSettings(service);
+        Assert.Equal(DockerComposeServiceResource.DashboardLoginMode.BrowserToken, settings.Mode);
+        Assert.Equal(expectedAvailability, settings.TokenAvailableInLogs);
+    }
+
+    [Theory]
+    [InlineData("OpenIdConnect", false)]
+    [InlineData("Unsecured", false)]
+    [InlineData("BrowserToken", true)]
+    public async Task DashboardLoginGuidanceUsesSerializedComposeSettings(string authMode, bool disableLogging)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices = [new() { Service = "env-dashboard", Publishers = [new() { TargetPort = 18888, PublishedPort = 51324 }] }]
+        };
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+
+        Service? capturedService = null;
+        var environment = builder.AddDockerComposeEnvironment("env")
+            .WithDashboard()
+            .ConfigureComposeFile(file =>
+            {
+                capturedService = file.Services["env-dashboard"];
+                capturedService.Environment["DASHBOARD__FRONTEND__AUTHMODE"] = authMode;
+                capturedService.Logging = disableLogging ? new Logging { Driver = "none" } : null;
+            });
+        environment.Resource.Annotations.Add(new PipelineStepAnnotation(_ =>
+        [
+            new PipelineStep
+            {
+                Name = "mutate-retained-compose",
+                DependsOnSteps = ["publish-env"],
+                RequiredBySteps = ["prepare-env"],
+                Action = _ =>
+                {
+                    Assert.NotNull(capturedService);
+                    capturedService.Environment["DASHBOARD__FRONTEND__AUTHMODE"] = "Other";
+                    capturedService.Logging = null;
+                    return Task.CompletedTask;
+                }
+            }
+        ]));
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        Assert.NotNull(reporter.PipelineSummary);
+        await Verify(reporter.PipelineSummary.OrderBy(item => item.Key)).UseParameters(authMode, disableLogging);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("::", false)]
+    [InlineData("127.0.0.2", false)]
+    [InlineData("::1", false)]
+    [InlineData("127.0.0.2", true)]
+    public async Task DashboardLoginGuidanceUsesPublishedBrowserBinding(string? hostAddress, bool internalBrowser)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "env-dashboard",
+                    Publishers = [new() { HostAddress = hostAddress, TargetPort = 18888, PublishedPort = 51324 }]
+                }
+            ]
+        };
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Configuration["AppHost:PathSha256"] = "ABC123DEF4567890";
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+        builder.AddDockerComposeEnvironment("env")
+            .WithDashboard(dashboard =>
+            {
+                if (internalBrowser)
+                {
+                    dashboard.WithHostPort(null);
+                }
+            })
+            .ConfigureComposeFile(file =>
+            {
+                file.Services["env-dashboard"].Ports = ["51324:18888"];
+                file.Services["env-dashboard"].Logging = new Logging { Driver = "json-file" };
+            });
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        Assert.NotNull(reporter.PipelineSummary);
+        await Verify(reporter.PipelineSummary.OrderBy(item => item.Key)).UseParameters(hostAddress, internalBrowser)
+            .ScrubLinesWithReplace(line => line.Replace(workspace.Path, "<compose-output>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ServiceEndpointSummaryMatchesContainerPortBeforeHostPort()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "api",
+                    Publishers = [new() { TargetPort = 80, PublishedPort = 51324 }, new() { TargetPort = 443, PublishedPort = 51325 }]
+                }
+            ]
+        };
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+        builder.AddContainer("api", "nginx:alpine")
+            .WithEndpoint(name: "http", scheme: "http", port: 443, targetPort: 80, isExternal: true)
+            .WithEndpoint(name: "https", scheme: "https", port: 80, targetPort: 443, isExternal: true);
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        Assert.NotNull(reporter.PipelineSummary);
+        await Verify(reporter.PipelineSummary.OrderBy(item => item.Key));
+    }
+
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task DeployWithoutExposedDashboard_OmitsLoginInstructions(bool dashboardEnabled, bool dashboardExposed, bool telemetryExposed)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        List<ComposeServicePort> dashboardPublishers = telemetryExposed
+            ? [new() { TargetPort = 18889, PublishedPort = 51325 }, new() { TargetPort = 18890, PublishedPort = 51326 }]
+            : [];
+        if (dashboardExposed)
+        {
+            dashboardPublishers.Add(new() { TargetPort = 18888, PublishedPort = 51324, Protocol = "udp" });
+        }
+
+        var runtime = new FakeContainerRuntime(name: "Docker")
+        {
+            ComposeServices =
+            [
+                new()
+                {
+                    Service = "env-dashboard",
+                    Publishers = dashboardPublishers
+                },
+                new() { Service = "api", Publishers = [new() { TargetPort = 80, PublishedPort = 23457 }] }
+            ]
+        };
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddSingleton<IContainerRuntime>(runtime);
+        builder.Services.AddSingleton<IContainerRuntimeResolver>(runtime);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+
+        var environment = builder.AddDockerComposeEnvironment("env")
+            .WithDashboard(dashboard =>
+            {
+                if (dashboardExposed)
+                {
+                    dashboard.WithHostPort(18889);
+                }
+
+                if (!dashboardExposed)
+                {
+                    dashboard.WithHostPort(null);
+                }
+
+                if (telemetryExposed)
+                {
+                    dashboard.WithEndpoint("otlp-grpc", endpoint => endpoint.IsExternal = true)
+                        .WithEndpoint("otlp-http", endpoint => endpoint.IsExternal = true);
+                }
+            });
+        environment.WithDashboard(dashboardEnabled);
+        builder.AddContainer("api", "nginx:alpine")
+            .WithEndpoint(scheme: "http", targetPort: 80, isExternal: true);
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        await Verify(new
+        {
+            Summary = reporter.PipelineSummary?.OrderBy(item => item.Key),
+            DashboardLogs = reporter.LoggedMessages
+                .Where(log => log.StepTitle == "print-env-dashboard-summary")
+                .Select(log => log.Message)
+        }).UseParameters(dashboardEnabled, dashboardExposed, telemetryExposed);
+    }
+
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
     [ActiveIssue("https://github.com/microsoft/aspire/issues/15078", typeof(PlatformDetection), nameof(PlatformDetection.IsRunningFromAzdo))]
@@ -463,6 +931,52 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
             }
 
             Assert.Contains(dashboardLogs, msg => msg.Contains("env-dashboard"));
+
+            Assert.NotNull(mockActivityReporter.PipelineSummary);
+            var dashboardAddress = new Uri(mockActivityReporter.PipelineSummary.Single(item => item.Key == "env-dashboard").Value);
+            var loginInstructions = mockActivityReporter.PipelineSummary.Single(item => item.Key == "env-dashboard login").Value;
+            // Guidance wraps the full command in backticks: `docker compose ... logs --follow env-dashboard`.
+            var command = Regex.Match(loginInstructions, "`(?<command>[^`]+ compose [^`]+)`").Groups["command"].Value;
+            Assert.NotEmpty(command);
+            var executableEnd = command.IndexOf(' ');
+            var tokenSource = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var (logsTask, logsProcess) = ProcessUtil.Run(new ProcessSpec(command[..executableEnd])
+            {
+                Arguments = command[(executableEnd + 1)..],
+                WorkingDirectory = workspace.Path,
+                // Disposing intentionally interrupts the follower once its token has been observed.
+                ThrowOnNonZeroReturnCode = false,
+                OnOutputData = line =>
+                {
+                    // Container logs contain a login URL such as http://[::]:18888/login?t=<token>.
+                    // Only the query token is reusable; the published host and port come from the summary.
+                    var match = Regex.Match(line, @"https?://\S+/login\?t=(?<token>[^&\s]+)");
+                    if (match.Success)
+                    {
+                        tokenSource.TrySetResult(match.Groups["token"].Value);
+                    }
+                }
+            });
+            string token;
+            await using (logsProcess)
+            {
+                var completed = await Task.WhenAny(tokenSource.Task, logsTask)
+                    .WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                Assert.Same(tokenSource.Task, completed);
+                token = await tokenSource.Task;
+            }
+
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var client = new HttpClient(handler) { BaseAddress = dashboardAddress };
+            using var unauthenticated = await client.GetAsync("/structuredlogs", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Redirect, unauthenticated.StatusCode);
+            Assert.NotNull(unauthenticated.Headers.Location);
+            Assert.Equal("/login", new Uri(dashboardAddress, unauthenticated.Headers.Location).AbsolutePath);
+            using var login = await client.GetAsync($"/login?t={token}", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+            Assert.NotEmpty(handler.CookieContainer.GetCookies(dashboardAddress));
+            using var authenticated = await client.GetAsync("/structuredlogs", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, authenticated.StatusCode);
 
             // Verify the nginx endpoint was logged
             var nginxLogs = mockActivityReporter.LoggedMessages

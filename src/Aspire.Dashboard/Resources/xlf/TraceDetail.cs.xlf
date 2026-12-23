@@ -4,73 +4,73 @@
     <body>
       <trans-unit id="TotalItemsFooterPluralText">
         <source>Showing &lt;strong&gt;{0} spans&lt;/strong&gt;</source>
-        <target state="translated">Zobrazené &lt;strong&gt;rozsahy (celkem {0})&lt;/strong&gt;</target>
-        <note>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</note>
+        <target state="needs-review-translation">Zobrazené &lt;strong&gt;rozsahy (celkem {0})&lt;/strong&gt;</target>
+        <note>Footer of the trace details grid when zero or multiple spans are shown. {0} is the formatted span count, such as 0 or 45. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterSingularText">
         <source>Showing &lt;strong&gt;{0} span&lt;/strong&gt;</source>
-        <target state="translated">Zobrazený &lt;strong&gt;{0} rozsah&lt;/strong&gt;</target>
-        <note>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</note>
+        <target state="needs-review-translation">Zobrazený &lt;strong&gt;{0} rozsah&lt;/strong&gt;</target>
+        <note>Footer of the trace details grid when one span is shown. {0} is the formatted span count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="TraceDetailBreadcrumb">
         <source>Breadcrumb</source>
-        <target state="new">Breadcrumb</target>
-        <note />
+        <target state="needs-review-translation">Popis cesty</target>
+        <note>Accessible landmark name of the trace details breadcrumb, which links back to the Traces list.</note>
       </trans-unit>
       <trans-unit id="TraceDetailDepthHeader">
         <source>Depth</source>
-        <target state="translated">Hloubka</target>
-        <note />
+        <target state="needs-review-translation">Hloubka</target>
+        <note>Label in the trace details summary for the maximum nesting depth of spans in the trace.</note>
       </trans-unit>
       <trans-unit id="TraceDetailDurationHeader">
         <source>Duration</source>
-        <target state="translated">Doba trvání</target>
-        <note />
+        <target state="needs-review-translation">Doba trvání</target>
+        <note>Label in the trace details summary for the elapsed duration of the entire trace.</note>
       </trans-unit>
       <trans-unit id="TraceDetailMobileToolbarButtonText">
         <source>Trace details</source>
-        <target state="translated">Podrobnosti trasování</target>
-        <note />
+        <target state="needs-review-translation">Podrobnosti trasování</target>
+        <note>Button on narrow screens that opens toolbar controls for the trace, including span filters and trace actions.</note>
       </trans-unit>
       <trans-unit id="TraceDetailNameHeader">
         <source>Name</source>
-        <target state="translated">Název</target>
-        <note />
+        <target state="needs-review-translation">Název</target>
+        <note>Column heading in the trace details grid for the span or operation name.</note>
       </trans-unit>
       <trans-unit id="TraceDetailNoSpans">
         <source>No spans found</source>
-        <target state="translated">Nenašly se žádné rozsahy</target>
-        <note />
+        <target state="needs-review-translation">Nenašly se žádné rozsahy</target>
+        <note>Empty-state message in the trace details grid when no spans match the current filters.</note>
       </trans-unit>
       <trans-unit id="TraceDetailPageTitle">
         <source>{0} trace</source>
-        <target state="translated">Trasa {0}</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">Trasa {0}</target>
+        <note>Browser tab title for the dashboard page showing one trace. {0} is the application name, such as Shop App; keep the application name as supplied.</note>
       </trans-unit>
       <trans-unit id="TraceDetailResourceHeader">
         <source>Resource</source>
-        <target state="translated">Prostředek</target>
-        <note />
+        <target state="needs-review-translation">Prostředek</target>
+        <note>Column heading in the trace details grid for the application resource or telemetry source that emitted the span.</note>
       </trans-unit>
       <trans-unit id="TraceDetailResourcesHeader">
         <source>Resources</source>
-        <target state="translated">Prostředky</target>
-        <note />
+        <target state="needs-review-translation">Prostředky</target>
+        <note>Label in the trace details summary for the count of distinct resources that contributed spans, not a resource list heading.</note>
       </trans-unit>
       <trans-unit id="TraceDetailTotalSpansHeader">
         <source>Total spans</source>
-        <target state="translated">Celkový počet rozsahů</target>
-        <note />
+        <target state="needs-review-translation">Celkový počet rozsahů</target>
+        <note>Label in the trace details summary for the total number of spans in the trace, before any span-level filtering.</note>
       </trans-unit>
       <trans-unit id="TraceDetailTraceNotFound">
         <source>Trace "{0}" not found</source>
-        <target state="translated">Trasování {0} nebylo nalezeno.</target>
-        <note>{0} is an identifier</note>
+        <target state="needs-review-translation">Trasování {0} nebylo nalezeno.</target>
+        <note>Message in the Trace detail view when the requested trace can't be found. {0} is the full trace ID, such as 4bf92f3577b34da6a3ce929d0e0e4736; keep the ID unchanged. Quotation marks can follow local conventions.</note>
       </trans-unit>
       <trans-unit id="TraceDetailTraceStartHeader">
         <source>Trace detail</source>
-        <target state="translated">Podrobnosti trasování</target>
-        <note />
+        <target state="needs-review-translation">Podrobnosti trasování</target>
+        <note>Accessible name of the trace details grid and summary label beside the start time of the trace's first span.</note>
       </trans-unit>
     </body>
   </file>

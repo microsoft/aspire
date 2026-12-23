@@ -8,6 +8,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
+using ResourceStrings = Aspire.Dashboard.Resources.Resources;
 
 namespace Aspire.Dashboard.Model;
 
@@ -36,7 +37,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
 
         if (resource.IsStopped())
         {
-            if (resource.TryGetExitCode(out var exitCode) && exitCode is not 0)
+            if (resource.TryGetNonZeroExitCode(out _))
             {
                 // Process completed unexpectedly, hence the non-zero code. This is almost certainly an error, so warn users.
                 icon = new Icons.Filled.Size16.ErrorCircle();
@@ -61,7 +62,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
             color = Color.Warning;
         }
         else if (resource.IsUnusableTransitoryState() || resource.IsUnknownState() || resource.IsNotStarted() ||
-            (showCustomProgress && resource is { KnownState: null, IsStateInProgress: true, StateStyle: not ("error" or "warning" or "success") }))
+            (showCustomProgress && resource.IsCustomStateInProgress()))
         {
             icon = new Icons.Filled.Size16.CircleHint(); // A dashed, hollow circle.
             color = Color.Info;
@@ -80,10 +81,10 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         {
             (icon, color) = resource.StateStyle switch
             {
-                "warning" => ((Icon)new Icons.Filled.Size16.Warning(), Color.Warning),
-                "error" => (new Icons.Filled.Size16.ErrorCircle(), Color.Error),
-                "success" => (new Icons.Filled.Size16.CheckmarkCircle(), Color.Success),
-                "info" => (new Icons.Filled.Size16.Info(), Color.Info),
+                KnownResourceStateStyles.Warning => ((Icon)new Icons.Filled.Size16.Warning(), Color.Warning),
+                KnownResourceStateStyles.Error => (new Icons.Filled.Size16.ErrorCircle(), Color.Error),
+                KnownResourceStateStyles.Success => (new Icons.Filled.Size16.CheckmarkCircle(), Color.Success),
+                KnownResourceStateStyles.Info => (new Icons.Filled.Size16.Info(), Color.Info),
                 _ => (new Icons.Filled.Size16.Circle(), Color.Default)
             };
         }
@@ -115,7 +116,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         }
         else if (resource.IsStopped())
         {
-            if (resource.TryGetExitCode(out var exitCode) && exitCode is not 0)
+            if (resource.TryGetNonZeroExitCode(out var exitCode))
             {
                 // Process completed unexpectedly, hence the non-zero code. This is almost certainly an error, so warn users.
                 return loc.GetString(nameof(Columns.StateColumnResourceExitedUnexpectedly), resource.ResourceTypeDisplayName, exitCode);
@@ -161,13 +162,19 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         return GetStateText(resource, loc);
     }
 
-    private static string GetStateText(ResourceViewModel resource, IStringLocalizer<Columns> loc)
+    internal static string? GetDerivedStateLabel(string? stateKey) => stateKey switch
     {
-        return resource switch
+        ResourceFilter.RunningUnhealthyStateKey => ResourceStrings.ResourceStateRunningUnhealthy,
+        ResourceFilter.RunningDegradedStateKey => ResourceStrings.ResourceStateRunningDegraded,
+        ResourceFilter.ExitedNonZeroStateKey => ResourceStrings.ResourceStateExitedNonZero,
+        ResourceFilter.FinishedNonZeroStateKey => ResourceStrings.ResourceStateFinishedNonZero,
+        _ => null
+    };
+
+    private static string GetStateText(ResourceViewModel resource, IStringLocalizer<Columns> loc) =>
+        GetDerivedStateLabel(ResourceFilter.GetStateKey(resource)) ?? (resource switch
         {
             { State: null or "" } => loc[Columns.UnknownStateLabel],
-            { KnownState: KnownResourceState.Running, HealthStatus: not HealthStatus.Healthy } => $"{resource.State.Humanize()} ({(resource.HealthStatus ?? HealthStatus.Unhealthy).Humanize()})",
             _ => resource.State.Humanize()
-        };
-    }
+        });
 }

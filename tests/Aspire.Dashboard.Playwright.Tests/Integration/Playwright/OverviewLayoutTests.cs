@@ -93,7 +93,7 @@ public class OverviewLayoutTests(ResourcesTests.ResourcesDashboardServerFixture 
             await page.Locator("#resourcePaneGroupingButton").ClickAsync();
             await page.GetByRole(AriaRole.Menuitemradio, new() { Name = Layout.ResourcePaneGroupingResourceType, Exact = true }).ClickAsync();
             var group = page.Locator(".resource-tag-group").Filter(new() { Has = page.GetByText("Project", new() { Exact = true }) });
-            await group.Locator(".resource-tag-link").ClickAsync();
+            await ResourcePaneNavigation.SelectAllInGroupAsync(page, group);
             await Assertions.Expect(page.Locator(".home-hero-headline")).ToHaveTextAsync("All 2 resources are running");
 
             await OpenSettingsAsync(page);

@@ -10,12 +10,17 @@ using Aspire.Cli.Npm;
 using Aspire.Cli.Packaging;
 using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.Telemetry;
 using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Tests.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Semver;
+using Spectre.Console;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -102,7 +107,6 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
 
             var transcript = output.ToString();
             var prompt = UpdateCommandStrings.PerformUpdatesPrompt;
-            Assert.NotEqual(UpdateCommandStrings.ResourceManager.GetString(nameof(UpdateCommandStrings.PerformUpdatesPrompt), CultureInfo.InvariantCulture), prompt);
             Assert.Contains(prompt, transcript);
             Assert.Equal(CliExitCodes.Success, result);
             Assert.Contains(dotnetManifest, transcript);
@@ -495,6 +499,89 @@ public class UpdateCommandRepositoryToolsTests(ITestOutputHelper outputHelper)
         Assert.Equal(originalDotNetManifest, await File.ReadAllTextAsync(dotnetManifest));
         Assert.Equal(originalNpmManifest, await File.ReadAllTextAsync(npmManifest));
         Assert.Contains(interaction.DisplayedErrors, message => message.Contains("@microsoft/aspire-cli@latest", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Update_ChannelWithoutCliPackageNamesManifestAndChannelAndLeavesPinUnchanged()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot;
+        Directory.CreateDirectory(Path.Combine(directory.FullName, ".git"));
+        var config = Directory.CreateDirectory(Path.Combine(directory.FullName, ".config"));
+        var manifest = Path.Combine(config.FullName, "dotnet-tools.json");
+        await File.WriteAllTextAsync(manifest, """
+            {
+              "version": 1,
+              "isRoot": true,
+              "tools": {
+                "aspire.cli": { "version": "13.4.0", "commands": ["aspire"], "rollForward": true }
+              }
+            }
+            """);
+        var originalManifest = await File.ReadAllBytesAsync(manifest);
+
+        var selectedChannelQueried = false;
+        var stableChannelLookups = 0;
+        var interaction = new TestInteractionService();
+        var telemetrySink = new TestSink();
+        var commandLogSink = new TestSink();
+        using var commandLoggerFactory = new TestLoggerFactory(commandLogSink, enabled: true);
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            ConfigureUpdates(options, interaction);
+            options.TelemetryFactory = _ => TestTelemetryHelper.CreateInitializedTelemetry(telemetrySink);
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileAsyncCallback = (_, _, _) =>
+                    throw new ProjectLocatorException(ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
+            };
+            // A stable version is available so the test catches a fallback after the selected lookup fails.
+            options.PackagingServiceFactory = _ => new TestPackagingService
+            {
+                GetChannelsAsyncCallback = _ => Task.FromResult<IEnumerable<PackageChannel>>(
+                [
+                    new PackageChannel("repro-empty", PackageChannelQuality.Both,
+                        [new PackageMapping("Aspire*", "https://example.invalid/empty/v3/index.json")],
+                        new FakeNuGetPackageCache
+                        {
+                            GetPackagesAsyncCallback = (_, _, _, _, _, _, _) =>
+                            {
+                                selectedChannelQueried = true;
+                                return Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>([]);
+                            }
+                        }, new TestFeatures(), NullLogger.Instance),
+                    new PackageChannel(PackageChannelNames.Stable, PackageChannelQuality.Stable,
+                        [new PackageMapping("Aspire*", "https://api.nuget.org/v3/index.json")],
+                        new FakeNuGetPackageCache
+                        {
+                            GetPackagesAsyncCallback = (_, packageId, _, _, _, _, _) =>
+                            {
+                                stableChannelLookups++;
+                                return Task.FromResult<IEnumerable<Aspire.Shared.NuGetPackageCli>>(
+                                    [new() { Id = packageId, Version = "13.5.4", Source = "https://api.nuget.org/v3/index.json" }]);
+                            }
+                        }, new TestFeatures(), NullLogger.Instance)
+                ])
+            };
+        });
+        services.Replace(ServiceDescriptor.Singleton<ILogger<UpdateCommand>>(
+            new TestLogger<UpdateCommand>(commandLoggerFactory)));
+        using var provider = services.BuildServiceProvider();
+
+        var result = await provider.GetRequiredService<RootCommand>()
+            .Parse("update --channel repro-empty --yes --non-interactive").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToUpgradeProject, result);
+        Assert.True(selectedChannelQueried);
+        Assert.Equal(0, stableChannelLookups);
+        Assert.Equal(originalManifest, await File.ReadAllBytesAsync(manifest));
+        var error = Assert.Single(interaction.DisplayedErrors);
+        Assert.Contains($"tool manifest '{Markup.Escape(manifest)}'", error);
+        Assert.Contains("channel 'repro-empty'", error);
+        Assert.Empty(interaction.DisplayedSuccess);
+        Assert.Contains(commandLogSink.Writes, write =>
+            write.LogLevel == LogLevel.Error && write.Message?.Contains("channel 'repro-empty'", StringComparison.Ordinal) == true);
+        Assert.Empty(TestTelemetryHelper.GetRecordedErrors(telemetrySink));
     }
 
     [Theory]

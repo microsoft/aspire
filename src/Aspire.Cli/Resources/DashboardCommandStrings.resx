@@ -119,80 +119,106 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Manage the Aspire dashboard (Preview)</value>
+    <comment>Description of the preview dashboard command group in root CLI help; it manages the standalone dashboard, not an AppHost's dashboard.</comment>
   </data>
   <data name="RunDescription" xml:space="preserve">
     <value>Start the Aspire dashboard (Preview)</value>
+    <comment>Description of the run subcommand in dashboard help. It starts the standalone dashboard; run is an action, not a status.</comment>
   </data>
   <data name="BundleNotAvailable" xml:space="preserve">
     <value>The Aspire dashboard requires the CLI bundle. The bundle was not found.</value>
+    <comment>Standalone dashboard launch error when the installed CLI lacks the bundle containing the dashboard binary and its dependencies.</comment>
   </data>
   <data name="BundleLayoutNotFound" xml:space="preserve">
     <value>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</value>
+    <comment>Dashboard launch error when the CLI cannot locate any extracted bundle layout. Keep the commands aspire dashboard and aspire setup --force unchanged.</comment>
   </data>
   <data name="ManagedBinaryNotFound" xml:space="preserve">
     <value>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</value>
+    <comment>Dashboard launch error when the bundle layout exists but its dashboard executable is missing. Keep aspire setup --force unchanged.</comment>
   </data>
   <data name="DashboardStarted" xml:space="preserve">
     <value>Dashboard started (PID {0}).</value>
+    <comment>Standalone dashboard startup confirmation. {0} is the operating system process ID, for example 12480. PID refers to the process ID.</comment>
   </data>
   <data name="DashboardExitedWithError" xml:space="preserve">
     <value>Dashboard exited with exit code {0}.</value>
+    <comment>Dashboard launch or profiling error when the dashboard process returns an unrecognized failure code. {0} is the numeric exit code, for example 1.</comment>
   </data>
   <data name="StartingDashboard" xml:space="preserve">
     <value>Starting dashboard...</value>
+    <comment>CLI progress text while the standalone dashboard process starts and the CLI waits for it to be ready.</comment>
   </data>
   <data name="EnsuringDashboardBundle" xml:space="preserve">
     <value>Preparing dashboard bits...</value>
+    <comment>CLI progress text while the bundle files required to run the standalone dashboard are being prepared.</comment>
   </data>
   <data name="DashboardStartTimedOut" xml:space="preserve">
     <value>Dashboard did not become ready within the expected time.</value>
+    <comment>Dashboard launch or profiling error after the process has started but does not signal readiness before the timeout.</comment>
   </data>
   <data name="FrontendUrlOptionDescription" xml:space="preserve">
     <value>One or more HTTP endpoints through which the dashboard frontend is served</value>
+    <comment>Help for dashboard run --frontend-url. Describes the browser-facing listeners, not the endpoints that ingest telemetry; HTTP is a protocol name.</comment>
   </data>
   <data name="OtlpGrpcUrlOptionDescription" xml:space="preserve">
     <value>The OTLP/gRPC endpoint. This endpoint hosts an OTLP service and receives telemetry using gRPC</value>
+    <comment>Help for dashboard run --otlp-grpc-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/gRPC, OTLP and gRPC unchanged.</comment>
   </data>
   <data name="OtlpHttpUrlOptionDescription" xml:space="preserve">
     <value>The OTLP/HTTP endpoint. This endpoint hosts an OTLP service and receives telemetry using Protobuf over HTTP</value>
+    <comment>Help for dashboard run --otlp-http-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/HTTP, OTLP, Protobuf and HTTP unchanged.</comment>
   </data>
   <data name="AllowAnonymousOptionDescription" xml:space="preserve">
     <value>Allow anonymous access to the dashboard</value>
+    <comment>Help for dashboard run --allow-anonymous. This enables access without requiring dashboard credentials.</comment>
   </data>
   <data name="ApplicationNameOptionDescription" xml:space="preserve">
     <value>The application name displayed in the dashboard and used to scope persisted dashboard data</value>
+    <comment>Help for dashboard run --application-name. The name both appears in the UI and distinguishes one application's persisted data from another's.</comment>
   </data>
   <data name="PersistenceModeOptionDescription" xml:space="preserve">
     <value>The dashboard data persistence mode: None, Run, or Resume</value>
+    <comment>Help for dashboard run --persistence. None, Run and Resume are accepted mode values; keep them unchanged.</comment>
   </data>
   <data name="ConfigFilePathOptionDescription" xml:space="preserve">
     <value>The path for a JSON configuration file</value>
+    <comment>Help for dashboard run --config-file-path. This is the location of a configuration file in JSON format, not a URL; keep JSON unchanged.</comment>
   </data>
   <data name="DashboardLabel" xml:space="preserve">
     <value>Dashboard</value>
+    <comment>Row label next to the browser link in the CLI dashboard startup summary. This is the dashboard UI address, not an action. The CLI adds the colon and terminal formatting.</comment>
   </data>
   <data name="OtlpGrpcLabel" xml:space="preserve">
     <value>OTLP/gRPC</value>
+    <comment>Row label next to the gRPC telemetry ingestion address in the CLI dashboard startup summary. Keep OTLP/gRPC unchanged; the CLI adds the colon.</comment>
   </data>
   <data name="OtlpHttpLabel" xml:space="preserve">
     <value>OTLP/HTTP</value>
+    <comment>Row label next to the HTTP telemetry ingestion address in the CLI dashboard startup summary. Keep OTLP/HTTP unchanged; the CLI adds the colon.</comment>
   </data>
   <data name="LogsLabel" xml:space="preserve">
     <value>Logs</value>
+    <comment>Row label next to the local dashboard log file link in the CLI startup summary. It names the file contents, not a command. The CLI adds the colon.</comment>
   </data>
   <data name="DashboardExitedUnexpectedError" xml:space="preserve">
     <value>Dashboard exited unexpectedly due to an error. See logs for details.</value>
+    <comment>Dashboard run error for the process's generic unexpected-failure exit code. The logs are the standalone dashboard's logs.</comment>
   </data>
   <data name="DashboardExitedValidationFailure" xml:space="preserve">
     <value>Dashboard configuration is invalid. Check the provided options and try again.</value>
+    <comment>Dashboard run error for the process's configuration-validation exit code. The provided options are the user's dashboard settings.</comment>
   </data>
   <data name="DashboardExitedAddressInUse" xml:space="preserve">
     <value>Dashboard could not start because a configured port is already in use. Use a different port or stop the conflicting process.</value>
+    <comment>Dashboard run error specific to an address-in-use exit code. One of the configured listener ports is occupied, not necessarily the browser-facing port.</comment>
   </data>
   <data name="DashboardFailedToStart" xml:space="preserve">
     <value>Failed to start Aspire dashboard: {0}</value>
+    <comment>Dashboard launch error when starting the child process throws an exception. {0} is the underlying error text, for example Access is denied.</comment>
   </data>
   <data name="StoppingDashboard" xml:space="preserve">
     <value>Stopping dashboard.</value>
+    <comment>CLI cancellation message while the standalone dashboard is being stopped, for example after Ctrl+C. This is in-progress status, not a command or success message.</comment>
   </data>
 </root>

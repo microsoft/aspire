@@ -15,7 +15,8 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public Func<GetTracesRequest, CancellationToken, Task<GetTraceSummariesResponse>>? GetTraceSummariesAsyncHandler { get; init; }
     public Func<GetInstrumentRequest, CancellationToken, Task<OtlpInstrumentData?>>? GetInstrumentAsyncHandler { get; init; }
     public Func<GetRequestSpansRequest, CancellationToken, Task<GetRequestSpansResponse>>? GetRequestSpansAsyncHandler { get; init; }
-    public Action<Func<Task>>? OnNewLogsRegistered { get; init; }
+    public Action<Func<Task>>? OnUnviewedErrorLogsChangedRegistered { get; init; }
+    public Action<Subscription>? OnNewLogsSubscribed { get; init; }
     public Action<Func<Task>>? OnOverviewLogsRegistered { get; init; }
     public Action<Subscription>? OnNewResourcesSubscribed { get; init; }
 
@@ -43,12 +44,18 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     }
     public Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback)
     {
-        OnNewLogsRegistered?.Invoke(callback);
         if (resourceKey is not null && subscriptionType == SubscriptionType.Other)
         {
             OnOverviewLogsRegistered?.Invoke(callback);
         }
-        return inner.OnNewLogs(resourceKey, subscriptionType, callback);
+        var subscription = inner.OnNewLogs(resourceKey, subscriptionType, callback);
+        OnNewLogsSubscribed?.Invoke(subscription);
+        return subscription;
+    }
+    public Subscription OnUnviewedErrorLogsChanged(Func<Task> callback)
+    {
+        OnUnviewedErrorLogsChangedRegistered?.Invoke(callback);
+        return inner.OnUnviewedErrorLogsChanged(callback);
     }
     public Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback) => inner.OnNewMetrics(resourceKey, subscriptionType, callback);
     public Subscription OnNewTraces(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback) => inner.OnNewTraces(resourceKey, subscriptionType, callback);

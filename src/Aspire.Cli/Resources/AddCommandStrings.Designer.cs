@@ -223,6 +223,15 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The integration search was incomplete and returned no packages. Resolve the search warnings and try again..
+        /// </summary>
+        internal static string IntegrationSearchIncomplete {
+            get {
+                return ResourceManager.GetString("IntegrationSearchIncomplete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The integration search query..
         /// </summary>
         internal static string IntegrationSearchQueryArgumentDescription {
@@ -241,7 +250,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to No integration packages were found. Please check your internet connection or NuGet source configuration..
+        ///   Looks up a localized string similar to No integration packages were found. Check your integration sources and package patterns..
         /// </summary>
         internal static string NoIntegrationPackagesFound {
             get {

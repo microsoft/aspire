@@ -4,243 +4,243 @@
     <body>
       <trans-unit id="AgentConfigurationMaybeLater">
         <source>Maybe later</source>
-        <target state="translated">Quizás más tarde</target>
-        <note />
+        <target state="needs-review-translation">Quizás más tarde</target>
+        <note>Response label for deferring the CLI's agent-environment configuration prompt.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationNo">
         <source>No</source>
-        <target state="translated">No</target>
-        <note />
+        <target state="needs-review-translation">No</target>
+        <note>Negative response label in the CLI prompt asking whether to configure detected AI coding environments.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationPrompt">
         <source>Aspire has detected {0} agentic coding environment(s) to configure. Would you like to configure now?</source>
-        <target state="translated">Aspire ha detectado {0} entornos de codificación de agente que configurar. ¿Desea configurar ahora?</target>
-        <note />
+        <target state="needs-review-translation">Aspire ha detectado {0} entornos de codificación de agente que configurar. ¿Desea configurar ahora?</target>
+        <note>CLI confirmation prompt about configuring detected AI coding environments. {0} is the number of detected environments, for example `2`; the prompt can also appear for a count of one.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationSelectPrompt">
         <source>Select agent environments to configure:</source>
-        <target state="translated">Seleccione los entornos de agente que desea configurar:</target>
-        <note />
+        <target state="needs-review-translation">Seleccione los entornos de agente que desea configurar:</target>
+        <note>CLI selection prompt asking which detected AI coding environments to configure.</note>
       </trans-unit>
       <trans-unit id="AgentConfigurationYes">
         <source>Yes</source>
-        <target state="translated">Sí</target>
-        <note />
+        <target state="needs-review-translation">Sí</target>
+        <note>Affirmative response label in the CLI prompt to configure detected AI coding environments now.</note>
       </trans-unit>
       <trans-unit id="AppHost">
         <source>AppHost</source>
-        <target state="translated">AppHost</target>
-        <note />
+        <target state="needs-review-translation">AppHost</target>
+        <note>Noun label for the AppHost project path in the startup summary and the running AppHost column in `aspire ps`.</note>
       </trans-unit>
       <trans-unit id="AppHostConnectionLostWaitingForExit">
         <source>The connection to the child AppHost was lost. Waiting for the AppHost process to exit. Press Ctrl+C to stop waiting.</source>
-        <target state="translated">Se perdió la conexión con el host de aplicaciones secundario. Esperando a que se cierre el proceso AppHost. Presione Ctrl+C para detener la espera.</target>
-        <note />
+        <target state="needs-review-translation">Se perdió la conexión con el host de aplicaciones secundario. Esperando a que se cierre el proceso AppHost. Presione Ctrl+C para detener la espera.</target>
+        <note>CLI status when the CLI loses its connection to the child AppHost and is still waiting for that process to exit. Keep the keyboard shortcut `Ctrl+C` unchanged.</note>
       </trans-unit>
       <trans-unit id="AppHostExitedWithCode">
         <source>AppHost process exited with code {0}.</source>
-        <target state="translated">El proceso AppHost se cerró con código {0}.</target>
-        <note />
+        <target state="needs-review-translation">El proceso AppHost se cerró con código {0}.</target>
+        <note>Failure detail when the AppHost child process exits before successful startup. {0} is the numerical process exit code, for example `1`.</note>
       </trans-unit>
       <trans-unit id="AppHostFailedToBuild">
         <source>AppHost failed to build.</source>
-        <target state="translated">Error al compilar AppHost.</target>
-        <note />
+        <target state="needs-review-translation">Error al compilar AppHost.</target>
+        <note>CLI startup failure detail when building the AppHost fails before the background process is ready.</note>
       </trans-unit>
       <trans-unit id="AppHostStartedSuccessfully">
         <source>AppHost started successfully.</source>
-        <target state="translated">AppHost se ha iniciado correctamente.</target>
-        <note />
+        <target state="needs-review-translation">AppHost se ha iniciado correctamente.</target>
+        <note>Success message after `aspire start` or `aspire run --detach` confirms the background AppHost is running.</note>
       </trans-unit>
       <trans-unit id="CheckLogsForDetails">
         <source>Check logs for details: {0}</source>
-        <target state="translated">Compruebe los registros para obtener más información: {0}</target>
-        <note />
+        <target state="needs-review-translation">Compruebe los registros para obtener más información: {0}</target>
+        <note>CLI hint pointing to logs after a startup problem. {0} is the log location (for example, `/work/logs/aspire.log`).</note>
       </trans-unit>
       <trans-unit id="ConnectingToAppHost">
         <source>Connecting to AppHost...</source>
-        <target state="translated">Conectando a AppHost...</target>
-        <note />
+        <target state="needs-review-translation">Conectando a AppHost...</target>
+        <note>CLI progress text while foreground `aspire run` opens a connection to the launched AppHost.</note>
       </trans-unit>
       <trans-unit id="CopyingUserSecrets">
         <source>Copying user secrets for isolated mode...</source>
-        <target state="translated">Copiando secretos de usuario para el modo aislado...</target>
-        <note />
+        <target state="needs-review-translation">Copiando secretos de usuario para el modo aislado...</target>
+        <note>CLI progress notice when copying .NET user secrets into the isolated AppHost's own store.</note>
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="translated">Panel</target>
-        <note />
+        <target state="needs-review-translation">Panel</target>
+        <note>Noun label beside the Dashboard URL in the AppHost startup summary.</note>
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Aspire Dashboard failed to start or is disabled.</source>
-        <target state="translated">Error al iniciar el panel de Aspire o está deshabilitado.</target>
-        <note />
+        <target state="needs-review-translation">Error al iniciar el panel de Aspire o está deshabilitado.</target>
+        <note>Warning in `aspire run` when the Dashboard URL is unavailable because the Dashboard failed to start or is disabled.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Run an Aspire AppHost interactively for development</source>
-        <target state="translated">Ejecuta Aspire AppHost de forma interactiva para el desarrollo</target>
-        <note />
+        <target state="needs-review-translation">Ejecuta Aspire AppHost de forma interactiva para el desarrollo</target>
+        <note>Description of `aspire run` in CLI help; the command normally stays in the foreground for development.</note>
       </trans-unit>
       <trans-unit id="DetachArgumentDescription">
         <source>Run the AppHost in the background and exit after it starts</source>
-        <target state="translated">Ejecutar AppHost en segundo plano y salir después de que se inicie</target>
-        <note />
+        <target state="needs-review-translation">Ejecutar AppHost en segundo plano y salir después de que se inicie</target>
+        <note>Help text for the `aspire run --detach` switch. The CLI exits after startup without stopping the background AppHost.</note>
       </trans-unit>
       <trans-unit id="Endpoints">
         <source>Endpoints</source>
-        <target state="translated">Puntos de conexión</target>
-        <note />
+        <target state="needs-review-translation">Puntos de conexión</target>
+        <note>Short noun heading above the links to resource endpoints discovered by `aspire run`.</note>
       </trans-unit>
       <trans-unit id="FailedToStartAppHost">
         <source>Failed to start the AppHost.</source>
-        <target state="translated">Error al iniciar AppHost.</target>
-        <note />
+        <target state="needs-review-translation">Error al iniciar AppHost.</target>
+        <note>Main CLI error when a background AppHost fails to start. More detailed diagnostics may follow separately.</note>
       </trans-unit>
       <trans-unit id="ForceArgumentDescription">
         <source>Stop any running instance of the AppHost without prompting</source>
-        <target state="translated">Detener cualquier instancia en ejecución de AppHost sin preguntar</target>
-        <note />
+        <target state="needs-review-translation">Detener cualquier instancia en ejecución de AppHost sin preguntar</target>
+        <note>Help text for the `aspire run` force switch; it describes stopping an already running instance without an interactive confirmation.</note>
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
         <source>The --format option can only be used together with --detach.</source>
-        <target state="translated">La opción --format solo se puede usar junto con --detach.</target>
-        <note />
+        <target state="needs-review-translation">La opción --format solo se puede usar junto con --detach.</target>
+        <note>Validation error for `aspire run` when an output format is requested without background startup. Keep `--format` and `--detach` unchanged.</note>
       </trans-unit>
       <trans-unit id="Health">
         <source>The health of the resource, eg Healthy</source>
-        <target state="translated">El estado del recurso, por ejemplo, Correcto</target>
-        <note />
+        <target state="needs-review-translation">El estado del recurso, por ejemplo, Correcto</target>
+        <note>Text describing the health of a resource in the `aspire run` resource display. Healthy is an example of a health status, not an action.</note>
       </trans-unit>
       <trans-unit id="InvalidAppHostStartupTimeoutEnvironmentVariable">
         <source>The {0} environment variable must be a positive number of seconds.</source>
-        <target state="translated">La variable de entorno {0} debe ser un número de segundos positivo.</target>
-        <note>Do not localize the {0} placeholder. It is an environment variable name.</note>
+        <target state="needs-review-translation">La variable de entorno {0} debe ser un número de segundos positivo.</target>
+        <note>CLI error when the configured AppHost startup timeout is invalid. {0} is the literal environment variable name `ASPIRE_CLI_START_TIMEOUT`; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="IsCompatibleAppHostIsNull">
         <source>IsCompatibleAppHost is null</source>
-        <target state="translated">IsCompatibleAppHost es null</target>
-        <note />
+        <target state="needs-review-translation">IsCompatibleAppHost es null</target>
+        <note>Internal `aspire run` diagnostic about a missing AppHost compatibility check. Keep the code identifier `IsCompatibleAppHost` and the literal `null` unchanged.</note>
       </trans-unit>
       <trans-unit id="JsonArgumentDescription">
         <source>Output format for detached AppHost results</source>
-        <target state="translated">Formato de salida para los resultados de AppHost desasociados</target>
-        <note />
+        <target state="needs-review-translation">Formato de salida para los resultados de AppHost desasociados</target>
+        <note>Help text for the detached `aspire run` output-format option. This describes the format of the startup result, not the format of AppHost logs.</note>
       </trans-unit>
       <trans-unit id="IsolatedArgumentDescription">
         <source>Run in isolated mode with randomized ports and isolated user secrets, allowing multiple instances to run simultaneously</source>
-        <target state="translated">Ejecutar en modo aislado con puertos aleatorios y secretos de usuario aislados, permitiendo que varias instancias se ejecuten simultáneamente</target>
-        <note />
+        <target state="needs-review-translation">Ejecutar en modo aislado con puertos aleatorios y secretos de usuario aislados, permitiendo que varias instancias se ejecuten simultáneamente</target>
+        <note>Help text for isolated AppHost startup. Isolation means randomized ports and a separate copy of the user secrets.</note>
       </trans-unit>
       <trans-unit id="IsolatedModeRunningInstanceWarning">
         <source>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</source>
-        <target state="translated">Se ha encontrado una instancia en ejecución de este AppHost y se detendrá. Para ejecutar varias instancias aisladas simultáneamente, ejecute desde directorios diferentes, como directorios de árbol de trabajo de Git.</target>
-        <note />
+        <target state="needs-review-translation">Se ha encontrado una instancia en ejecución de este AppHost y se detendrá. Para ejecutar varias instancias aisladas simultáneamente, ejecute desde directorios diferentes, como directorios de árbol de trabajo de Git.</target>
+        <note>Warning from `aspire run` in isolated mode when a previous instance in the same directory will be stopped. “Worktree” refers to a separate Git checkout directory.</note>
       </trans-unit>
       <trans-unit id="Logs">
         <source>Logs</source>
-        <target state="translated">Registros</target>
-        <note />
+        <target state="needs-review-translation">Registros</target>
+        <note>Noun label beside the CLI log file link in the AppHost startup summary, not an instruction to log something.</note>
       </trans-unit>
       <trans-unit id="NoBuildArgumentDescription">
         <source>Do not build or restore the project before running</source>
-        <target state="translated">No compile ni restaure el proyecto antes de ejecutarlo</target>
-        <note />
+        <target state="needs-review-translation">No compile ni restaure el proyecto antes de ejecutarlo</target>
+        <note>Help text for `--no-build` on `aspire run` and `aspire start`; it skips pre-start build and restore.</note>
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
         <source>The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</source>
-        <target state="new">The --no-build option is not supported when aspire run starts the AppHost through the Aspire VS Code extension.</target>
-        <note />
+        <target state="needs-review-translation">La opción --no-build no se admite cuando aspire run inicia AppHost mediante la extensión de Aspire para VS Code.</target>
+        <note>CLI validation error when `aspire run` delegates startup to the Aspire VS Code extension and cannot honor `--no-build`. Keep `--no-build` and `aspire run` unchanged.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
         <source>Press [bold]CTRL+C[/] to stop the AppHost and exit.</source>
-        <target state="translated">Presione [bold]CTRL+C[/] para detener AppHost y salir.</target>
-        <note>[bold] should not be localized</note>
+        <target state="needs-review-translation">Presione [bold]CTRL+C[/] para detener AppHost y salir.</target>
+        <note>Terminal hint during foreground `aspire run`. Keep the keyboard shortcut `CTRL+C` and the Spectre.Console tags `[bold]` and `[/]` around it unchanged.</note>
       </trans-unit>
       <trans-unit id="ProcessId">
         <source>PID</source>
-        <target state="translated">PID</target>
-        <note />
+        <target state="needs-review-translation">PID</target>
+        <note>Short noun label beside the AppHost process ID in the startup summary. “PID” is an abbreviation for process ID; use a short equivalent.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="translated">Ruta de acceso al archivo del proyecto AppHost de Aspire o a un directorio en el que buscar</target>
-        <note />
+        <target state="needs-review-translation">Ruta de acceso al archivo del proyecto AppHost de Aspire o a un directorio en el que buscar</target>
+        <note>Help text for selecting the AppHost for `aspire run`; the path can identify the project or a directory in which to discover it.</note>
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeRun">
         <source>The project could not be run. See logs at {0}</source>
-        <target state="translated">No se pudo ejecutar el proyecto. Consulte los registros en {0}</target>
-        <note />
+        <target state="needs-review-translation">No se pudo ejecutar el proyecto. Consulte los registros en {0}</target>
+        <note>CLI error for an AppHost project that could not be run. {0} is the location of the logs (for example, `/work/logs/aspire.log`).</note>
       </trans-unit>
       <trans-unit id="RecentAppHostStartupOutput">
         <source>Recent AppHost startup output</source>
-        <target state="translated">Salida de inicio reciente de AppHost</target>
-        <note />
+        <target state="needs-review-translation">Salida de inicio reciente de AppHost</target>
+        <note>Heading before the most recent AppHost output shown after a startup failure. The CLI adds a colon after this text.</note>
       </trans-unit>
       <trans-unit id="Resource">
         <source>Resource</source>
-        <target state="translated">Recurso</target>
-        <note>A column header (noun)</note>
+        <target state="needs-review-translation">Recurso</target>
+        <note>Noun used as a CLI resource table column header for the resource name, such as `api`.</note>
       </trans-unit>
       <trans-unit id="RunningInstanceStopped">
         <source>Running instance stopped successfully.</source>
-        <target state="translated">La instancia en ejecución se detuvo correctamente.</target>
-        <note />
+        <target state="needs-review-translation">La instancia en ejecución se detuvo correctamente.</target>
+        <note>Success message when the CLI stops the previously running AppHost instance before starting another.</note>
       </trans-unit>
       <trans-unit id="StartDebugSessionArgumentDescription">
         <source>Whether to start a debug session, if running in an Aspire Terminal</source>
-        <target state="translated">Indique si se debe iniciar una sesión de depuración si se ejecuta en un terminal Aspire</target>
-        <note />
+        <target state="needs-review-translation">Indique si se debe iniciar una sesión de depuración si se ejecuta en un terminal Aspire</target>
+        <note>Global `--start-debug-session` help. It applies to a run or start requested inside an Aspire terminal in VS Code, not to attaching a debugger to the CLI.</note>
       </trans-unit>
       <trans-unit id="StartingAppHost">
         <source>Starting Aspire AppHost...</source>
-        <target state="translated">Iniciando Aspire AppHost...</target>
-        <note />
+        <target state="needs-review-translation">Iniciando Aspire AppHost...</target>
+        <note>CLI progress text while starting the Aspire AppHost in the foreground.</note>
       </trans-unit>
       <trans-unit id="StartingAppHostInBackground">
         <source>Starting Aspire AppHost in the background...</source>
-        <target state="translated">Iniciando Aspire AppHost en segundo plano...</target>
-        <note />
+        <target state="needs-review-translation">Iniciando Aspire AppHost en segundo plano...</target>
+        <note>CLI progress text while `aspire start` or `aspire run --detach` launches a background AppHost.</note>
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="translated">Iniciando el panel...</target>
-        <note />
+        <target state="needs-review-translation">Iniciando el panel...</target>
+        <note>CLI progress text while `aspire run` waits for the Aspire Dashboard after connecting to the AppHost.</note>
       </trans-unit>
       <trans-unit id="StartingDebugSessionInExtension">
         <source>Detected aspire {0} inside the Aspire extension, starting a debug session in VS Code...</source>
-        <target state="translated">Se ha detectado Aspire {0} dentro de la extensión Aspire; se está iniciando una sesión de depuración en VS Code...</target>
-        <note />
+        <target state="needs-review-translation">Se ha detectado Aspire {0} dentro de la extensión Aspire; se está iniciando una sesión de depuración en VS Code...</target>
+        <note>Plain-text CLI notice in the Aspire VS Code terminal before handing startup over to the extension as a debug session. {0} is the literal subcommand `run` or `start`; keep it and the preceding `aspire` unchanged.</note>
       </trans-unit>
       <trans-unit id="StartingRunSessionInExtension">
         <source>Detected aspire {0} inside the Aspire extension, running app in VS Code. To start a debug session, add --start-debug-session.</source>
-        <target state="translated">Se detectó {0} de aspire dentro de la extensión de Aspire, ejecutando la aplicación en VS Code. Para iniciar una sesión de depuración, agregue --start-debug-session.</target>
-        <note />
+        <target state="needs-review-translation">Se detectó {0} de aspire dentro de la extensión de Aspire, ejecutando la aplicación en VS Code. Para iniciar una sesión de depuración, agregue --start-debug-session.</target>
+        <note>Plain-text notice in the Aspire VS Code terminal before starting without debugging. {0} is the literal subcommand `run` or `start`; keep it, the preceding `aspire`, and the `--start-debug-session` flag unchanged.</note>
       </trans-unit>
       <trans-unit id="State">
         <source>State</source>
-        <target state="translated">Estado</target>
-        <note>The state of the resource, eg Running</note>
+        <target state="needs-review-translation">Estado</target>
+        <note>Noun used as a CLI resource table column header for the current lifecycle state, for example Running.</note>
       </trans-unit>
       <trans-unit id="TimeoutWaitingForAppHost">
         <source>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</source>
-        <target state="translated">Se ha agotado el tiempo de espera de {0} mientras se iniciaba AppHost. Si AppHost todavía se está compilando o iniciando, establezca {1} en un valor mayor e inténtelo de nuevo.</target>
-        <note>Do not localize the {1} placeholder. It is an environment variable name.</note>
+        <target state="needs-review-translation">Se ha agotado el tiempo de espera de {0} mientras se iniciaba AppHost. Si AppHost todavía se está compilando o iniciando, establezca {1} en un valor mayor e inténtelo de nuevo.</target>
+        <note>Error when waiting for AppHost startup exceeds the configured timeout. {0} is the elapsed timeout in seconds (for example, `120`); the adjacent `s` is the unit abbreviation. {1} is the environment variable `ASPIRE_CLI_START_TIMEOUT`; keep the name unchanged.</note>
       </trans-unit>
       <trans-unit id="Type">
         <source>Type</source>
-        <target state="translated">Tipo</target>
-        <note>The type of the resource, eg Project</note>
+        <target state="needs-review-translation">Tipo</target>
+        <note>Noun used as a CLI resource table column header for the kind of resource, for example Project.</note>
       </trans-unit>
       <trans-unit id="WaitingForAppHostToStart">
         <source>Waiting for AppHost to start...</source>
-        <target state="translated">Esperando a que AppHost se inicie...</target>
-        <note />
+        <target state="needs-review-translation">Esperando a que AppHost se inicie...</target>
+        <note>CLI startup progress text while waiting for the launched AppHost to become ready.</note>
       </trans-unit>
       <trans-unit id="WatchArgumentDescription">
         <source>Start project resources in watch mode</source>
-        <target state="translated">Inicie recursos del proyecto en modo inspección</target>
-        <note />
+        <target state="needs-review-translation">Inicie recursos del proyecto en modo inspección</target>
+        <note>Help text for enabling watch mode for project resources when starting an AppHost; “watch” refers to monitoring source changes during development.</note>
       </trans-unit>
     </body>
   </file>

@@ -110,9 +110,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             : await nuGetService.CreateConfigurationPreviewAsync(
                 projectFile.Directory!, configuration, globalPackagesFolder: null, cancellationToken);
 
-        var updatePlan = await interactionService.ShowStatusAsync(
+        var updatePlan = await interactionService.ShowDynamicStatusAsync(
             UpdateCommandStrings.AnalyzingProjectStatus,
-            () => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, cancellationToken));
+            (report, _) => GetUpdateStepsAsync(projectFile, channel, preview, dryRunRestore?.EnvironmentVariables, report, cancellationToken));
         var projectUpdateSteps = updatePlan.UpdateSteps.ToArray();
         var updateSteps = projectUpdateSteps.Concat(context.AdditionalUpdateSteps).ToArray();
         updatePlan.AmbientPolicies[projectFile.DirectoryName!] = ambientSettings.CacheIdentity;
@@ -322,11 +322,11 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 : null;
             if (sdkRepairStep is not null)
             {
-                await interactionService.ShowStatusAsync(
+                await interactionService.ShowDynamicStatusAsync(
                     context.DryRun ? UpdateCommandStrings.DryRunValidating : UpdateCommandStrings.ApplyingUpdates,
-                    async () =>
+                    async (report, _) =>
                     {
-                        interactionService.DisplaySubtleMessage(string.Format(
+                        report(string.Format(
                             CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, sdkRepairStep.Description));
                         await transaction.ApplyAsync(sdkRepairStep.Files, sdkRepairStep.Callback, cancellationToken);
                         return 0;
@@ -344,9 +344,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                 : null;
 
             interactionService.DisplayEmptyLine();
-            await interactionService.ShowStatusAsync(
+            await interactionService.ShowDynamicStatusAsync(
                 context.DryRun ? UpdateCommandStrings.DryRunValidating : UpdateCommandStrings.ApplyingUpdates,
-                async () =>
+                async (report, _) =>
                 {
                     foreach (var updateStep in candidateSteps)
                     {
@@ -354,7 +354,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
                         {
                             continue;
                         }
-                        interactionService.DisplaySubtleMessage(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, updateStep.Description));
+                        report(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.ExecutingUpdateStepFormat, updateStep.Description));
                         await transaction.ApplyAsync(updateStep.Files, updateStep.Callback, cancellationToken);
                     }
                     return 0;
@@ -558,8 +558,9 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
     private async Task<UpdateContext> GetUpdateStepsAsync(
         FileInfo projectFile,
         PackageChannel channel,
-        NuGetPackageOperationConfiguration? packageConfiguration,
+        NuGetPackageOperationConfiguration packageConfiguration,
         IReadOnlyDictionary<string, string>? updateEnvironmentVariables,
+        UpdateStatus report,
         CancellationToken cancellationToken)
     {
         var context = new UpdateContext(projectFile, channel)
@@ -573,6 +574,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
         while (context.AnalyzeSteps.TryDequeue(out var analyzeStep))
         {
+            report(analyzeStep.Description);
             await analyzeStep.Callback();
         }
 
@@ -753,24 +755,30 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
 
     private async Task<NuGetPackageCli?> GetLatestVersionOfPackageAsync(UpdateContext context, string packageId, bool throwIfNotFound = true, CancellationToken cancellationToken = default)
     {
-        var cacheKey = $"LatestPackage-{packageId}-{context.AppHostProjectFile.DirectoryName}-{context.Channel.Name}-{context.PackageConfiguration?.CacheIdentity}";
-        var latestPackage = await cache.GetOrCreateAsync(cacheKey, async entry =>
+        var cacheKey = $"LatestPackage-{packageId}-{context.AppHostProjectFile.DirectoryName}-{context.Channel.Name}-{context.PackageConfiguration.CacheIdentity}";
+        var (latestPackage, searchIncomplete) = await cache.GetOrCreateAsync(cacheKey, async entry =>
         {
-            var packages = context.PackageConfiguration is { } configuration
-                ? await context.Channel.GetPackagesAsync(packageId, configuration, cancellationToken)
-                : await context.Channel.GetPackagesAsync(packageId, context.AppHostProjectFile.Directory!, cancellationToken);
+            var result = await context.Channel.SearchPackagesAsync(packageId, context.PackageConfiguration, cancellationToken);
             // Filter out packages with invalid semantic versions and find the latest valid one
-            var latestPackage = packages
+            var latest = result.Packages
                 .Where(p => SemVersion.TryParse(p.Version, SemVersionStyles.Strict, out _))
                 .OrderByDescending(p => SemVersion.Parse(p.Version, SemVersionStyles.Strict), SemVersion.PrecedenceComparer)
                 .FirstOrDefault();
-            return latestPackage;
+            return (latest, result.LimitReached || result.FailedSources.Count > 0);
         });
 
         if (latestPackage is null)
         {
             if (throwIfNotFound)
             {
+                if (packageId == AspireAppHostSdkName)
+                {
+                    var format = searchIncomplete
+                        ? UpdateCommandStrings.AppHostSdkSearchIncompleteFormat
+                        : UpdateCommandStrings.AppHostSdkNotFoundFormat;
+                    throw new AppHostSdkResolutionException(string.Format(CultureInfo.CurrentCulture, format, context.Channel.Name));
+                }
+
                 throw new ProjectUpdaterException(string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.NoPackageFoundFormat, packageId, context.Channel.Name));
             }
 
@@ -839,7 +847,7 @@ internal sealed partial class ProjectUpdater(ILogger<ProjectUpdater> logger, IDo
             return;
         }
 
-        var latestSdkPackage = await GetLatestVersionOfPackageAsync(context, "Aspire.AppHost.Sdk", cancellationToken: cancellationToken);
+        var latestSdkPackage = await GetLatestVersionOfPackageAsync(context, AspireAppHostSdkName, cancellationToken: cancellationToken);
         context.TargetSdkVersion = latestSdkPackage?.Version;
 
         // Treat unparseable versions (including range expressions) like wildcards - always update them
@@ -2171,7 +2179,7 @@ internal sealed class UpdateContext(FileInfo appHostProjectFile, PackageChannel 
 {
     public FileInfo AppHostProjectFile { get; } = appHostProjectFile;
     public PackageChannel Channel { get; } = channel;
-    public NuGetPackageOperationConfiguration? PackageConfiguration { get; init; }
+    public required NuGetPackageOperationConfiguration PackageConfiguration { get; init; }
     public IReadOnlyDictionary<string, string>? UpdateEnvironmentVariables { get; init; }
     public ConcurrentQueue<UpdateStep> UpdateSteps { get; } = new();
     public ConcurrentQueue<AnalyzeStep> AnalyzeSteps { get; } = new();
@@ -2254,11 +2262,13 @@ internal record ProjectConfigUpdateStep(
 
 internal record AnalyzeStep(string Description, Func<Task> Callback);
 
-internal sealed class ProjectUpdaterException : System.Exception
+internal class ProjectUpdaterException : System.Exception
 {
     public ProjectUpdaterException(string message) : base(message) { }
     public ProjectUpdaterException(string message, System.Exception inner) : base(message, inner) { }
 }
+
+internal sealed class AppHostSdkResolutionException(string message) : ProjectUpdaterException(message);
 
 internal record CentralPackageManagementInfo(bool UsesCentralPackageManagement, FileInfo? DirectoryPackagesPropsFile);
 

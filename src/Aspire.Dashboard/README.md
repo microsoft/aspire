@@ -12,7 +12,31 @@ When the resource list is collapsed, click the resource name or **All resources*
 the list below it. Selecting a resource closes the popup without expanding the sidebar.
 Shift-click and Ctrl-click (Cmd-click on macOS) keep the popup open for multi-selection, including on resource groups.
 Selecting **Select all** (or **All sources** in a standalone dashboard) always closes the popup.
-The popup includes search; filter and grouping buttons are available only in the sidebar or mobile drawer.
+The popup includes search, and a **Reset filters** button while any filter is set. Filter and grouping buttons are
+available only in the sidebar or mobile drawer.
+
+In **All resources > Overview**, select a status count such as **2 Not started** to filter the
+resource list to that status. The selected count stays pressed. If the resource list is collapsed, it stays
+closed; open it from the toolbar to see the matching resources.
+The selection is reflected under **Filters > State**. The **Running** count includes running
+resources that do not report **Unhealthy**. Under **State**, degraded resources have their own
+**Running (Degraded)** checkbox, which the **Running** count also selects.
+**Running (Degraded)** and **Running (Unhealthy)** appear only when there are matching running
+resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching
+resources exist. The picker and Status card use the same labels for these states.
+Degraded and unhealthy running resources have a warning-colored status dot in the resource list.
+Both non-zero states have a red one; plain **Exited** and
+**Finished** cover zero or unreported exit codes.
+**Need attention** selects these unhealthy and non-zero states along with **FailedToStart**,
+**RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that
+need a value). Unread error logs do not affect status counts.
+Custom states styled as success count as **Running**, and those styled as warning or error, such as
+**Failed to Provision**, count as **Need attention**. Other custom states count as **Pending** when
+marked in progress, and as **Unknown** otherwise. If the same state label is listed under
+different Overview statuses, **State** shows a separate checkbox for each.
+Select the count again or select **(All)** under **State** to clear the state filter without
+changing your search or other filters. **(All)** clears an active status preset even if every
+listed state is already checked. Counts can also be activated with Enter or Space.
 
 ## Grouping resources
 
@@ -57,6 +81,9 @@ updates as telemetry arrives, is cleared, or leaves the retention window, withou
 sends its first telemetry after its view is opened, that view stays scoped to the selected resource.
 Trace availability includes client spans targeting a resource, even if that resource reports only
 logs or metrics rather than spans of its own.
+
+Selecting a parameter or telemetry source on Console logs keeps that view open and explains
+that the selection does not produce console logs.
 
 When all resources are selected, **Select all** has a filled accent background instead of
 highlighting every row. Selecting individual resources restores their row highlights and clears

@@ -17,6 +17,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
 
     public ConsoleOutput Console { get; set; }
     public bool SupportsLinks { get; set; }
+    public bool SupportsConfirmationPrompts => true;
     public bool SupportsSelectionPrompts => true;
     public Action<string>? DisplayErrorCallback { get; set; }
     public Action<string>? DisplaySubtleMessageCallback { get; set; }
@@ -54,9 +55,9 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
         return action();
     }
 
-    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<Action<string>, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
+    public Task<T> ShowDynamicStatusAsync<T>(string initialStatusText, Func<UpdateStatus, bool, Task<T>> action, KnownEmoji? emoji = null, bool showElapsedTime = false)
     {
-        return action(_ => { });
+        return action((_, _) => { }, false);
     }
 
     public void ShowStatus(string statusText, Action action, KnownEmoji? emoji = null, bool allowMarkup = false)
@@ -245,7 +246,7 @@ internal sealed class TestExtensionInteractionService(IServiceProvider servicePr
     {
     }
 
-    public void DisplayMarkupLine(string markup)
+    public void DisplayMarkupLine(string markup, bool expandEmoji = true)
     {
     }
 

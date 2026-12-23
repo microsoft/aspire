@@ -3,10 +3,15 @@ import * as http from 'http';
 import * as https from 'https';
 import * as path from 'path';
 import type { AspireAppHostState as AppHostState, AspireDebugSessionState, AspireExtensionE2EControlStatus as ExtensionE2EControlStatus, AspireExtensionE2EStateFile as ExtensionE2EStateFile, AspireExtensionE2ETaskProcessEvent as TaskProcessEvent, AspireExtensionStateSnapshot as ExtensionStateSnapshot, AspireResourceState as ResourceState } from '../../types/extensionApi';
+import { getDebugConsoleStreamKey, redactDashboardLoginTokens } from '../../testing/dashboardLoginTokenRedaction';
 import { getControlFilePath, getDevCertPath, getPrimaryAppHostProjectPath, getRunId, getStateFilePath, getWorkspaceRoot } from './paths';
 
 type CommandInvocation = ExtensionE2EStateFile['commandInvocations'][number];
 type BrowserDebugSession = ExtensionE2EStateFile['browserDebugSessions'][number];
+interface DebugConsoleLine {
+    readonly category: ExtensionE2EStateFile['debugConsoleOutputs'][number]['category'];
+    readonly text: string;
+}
 interface Deadline {
     readonly started: number;
     readonly timeoutMs: number;
@@ -141,7 +146,7 @@ export async function waitForHttpText(url: string, expectedText: string, timeout
 
     while (Date.now() - started < timeoutMs) {
         try {
-            const body = await getUrlText(url);
+            const { body } = await getHttpResponse(url);
             if (body.includes(expectedText)) {
                 return expectedText;
             }
@@ -334,14 +339,14 @@ export async function waitForExtensionState(
     getTerminalFailure?: (file: ExtensionE2EStateFile) => string | undefined,
 ): Promise<ExtensionE2EStateFile> {
     const started = Date.now();
-    let lastState: string | undefined;
+    let lastState: ExtensionE2EStateFile | undefined;
     let lastError: Error | undefined;
 
     while (Date.now() - started < timeoutMs) {
         let terminalFailure: string | undefined;
         try {
             const file = readStateFile();
-            lastState = JSON.stringify(file, undefined, 2);
+            lastState = file;
             if (predicate(file)) {
                 return file;
             }
@@ -353,13 +358,41 @@ export async function waitForExtensionState(
         }
 
         if (terminalFailure !== undefined) {
-            throw new Error(`Stopped waiting for ${description} after ${Date.now() - started}ms: ${terminalFailure}\nLast state: ${lastState}`);
+            throw new Error(`Stopped waiting for ${description} after ${Date.now() - started}ms: ${terminalFailure}\nLast state: ${formatStateFileForDiagnostics(lastState)}`);
         }
 
         await delay(200);
     }
 
-    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}.\nLast error: ${lastError?.message ?? '<none>'}\nLast state: ${lastState ?? '<none>'}`);
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${description}.\nLast error: ${lastError?.message ?? '<none>'}\nLast state: ${formatStateFileForDiagnostics(lastState)}`);
+}
+
+/**
+ * Serializes the state file for a failure message. Mocha prints failure messages to the CI log and records them in
+ * mocha.json, but the state file keeps full dashboard URLs because tests use them to sign in. Every dashboardUrl is
+ * reduced to its origin, as scripts/run-e2e.js does for the uploaded state file, and any remaining dashboard login
+ * token, for example in a resource URL or in proof output, is redacted.
+ */
+function formatStateFileForDiagnostics(file: ExtensionE2EStateFile | undefined): string {
+    if (file === undefined) {
+        return '<none>';
+    }
+
+    return redactDashboardLoginTokens(JSON.stringify(
+        file,
+        (key, value: unknown) => key === 'dashboardUrl' && typeof value === 'string' && value.length > 0
+            ? getUrlOriginForDiagnostics(value)
+            : value,
+        2));
+}
+
+function getUrlOriginForDiagnostics(url: string): string {
+    try {
+        return new URL(url).origin;
+    }
+    catch {
+        return '<redacted>';
+    }
 }
 
 export function readStateFile(): ExtensionE2EStateFile {
@@ -566,11 +599,57 @@ function getLatestDebugLaunchSequence(file: ExtensionE2EStateFile, appHostPath: 
         .map(launch => launch.sequence));
 }
 
-function formatRecentDebugConsoleOutput(file: ExtensionE2EStateFile, appHostPath: string, maxEvents = 40): string {
-    const output = file.debugConsoleOutputs
-        .filter(event => event.appHostPath !== undefined && isSamePath(event.appHostPath, appHostPath))
-        .slice(-maxEvents)
-        .map(event => `[${event.category}] ${event.output.trimEnd()}`)
+export function formatRecentDebugConsoleOutput(file: ExtensionE2EStateFile, appHostPath: string, maxLines = 40): string {
+    // Several sources write raw chunks to the debug console, so one line can span several events, possibly with
+    // events from another source, stream or session in between. For example:
+    //   { debugSessionId: 's1', source: 'cliMessage', category: 'stdout', output: 'Dashboard: ' }
+    //   { debugSessionId: 's1', source: 'cli', category: 'stderr', output: 'warn: unrelated\n' }
+    //   { debugSessionId: 's1', source: 'cliMessage', category: 'stdout', output: 'https://localhost:17410/login?t=<redacted>\n', startsMidLine: true }
+    // Rebuild complete lines per session, source and category before truncating. The bridge redacts dashboard
+    // login tokens when it captures each chunk; redacting the rebuilt lines again is a backstop. The state file
+    // keeps only its most recent events, so when the event that started a line was evicted, the rest of that
+    // line is replaced with a marker instead of being shown as a whole line.
+    const lines: DebugConsoleLine[] = [];
+    const partialLines = new Map<string, DebugConsoleLine>();
+    const orphanedStreams = new Set<string>();
+    for (const event of file.debugConsoleOutputs) {
+        if (event.appHostPath === undefined || !isSamePath(event.appHostPath, appHostPath)) {
+            continue;
+        }
+
+        const streamKey = getDebugConsoleStreamKey(event);
+        let output = event.output;
+        if (event.startsMidLine && !partialLines.has(streamKey) && !orphanedStreams.has(streamKey)) {
+            orphanedStreams.add(streamKey);
+            lines.push({ category: event.category, text: '<truncated>' });
+        }
+
+        if (orphanedStreams.has(streamKey)) {
+            const lineEnd = output.indexOf('\n');
+            if (lineEnd < 0) {
+                continue;
+            }
+
+            orphanedStreams.delete(streamKey);
+            output = output.slice(lineEnd + 1);
+        }
+
+        const segments = `${partialLines.get(streamKey)?.text ?? ''}${output}`.split('\n');
+        const partialLine = segments.pop() ?? '';
+        lines.push(...segments.map(text => ({ category: event.category, text })));
+        if (partialLine.length > 0) {
+            partialLines.set(streamKey, { category: event.category, text: partialLine });
+        }
+        else {
+            partialLines.delete(streamKey);
+        }
+    }
+
+    lines.push(...partialLines.values());
+    // Mocha prints failure messages to the CI log, which scripts/run-e2e.js cannot redact after the run.
+    const output = lines
+        .map(line => `[${line.category}] ${redactDashboardLoginTokens(line.text).trimEnd()}`)
+        .slice(-maxLines)
         .join('\n');
     return output.length > 0 ? output : '<none>';
 }
@@ -579,10 +658,15 @@ function isResourceMatch(resource: ResourceState, resourceName: string): boolean
     return resource.name === resourceName || resource.displayName === resourceName;
 }
 
-function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Promise<string> {
+export function getHttpResponse(
+    url: string,
+    requestHeaders: Readonly<Record<string, string>> = {},
+    redirectLimit = 5,
+    cookies: string[] = []): Promise<{ body: string; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const headers: Record<string, string> = {
+            ...requestHeaders,
             'accept-encoding': 'identity',
         };
         if (cookies.length > 0) {
@@ -600,7 +684,7 @@ function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Pro
 
                 response.resume();
                 response.on('end', () => {
-                    getUrlText(new URL(response.headers.location!, parsed).toString(), redirectLimit - 1, nextCookies).then(resolve, reject);
+                    getHttpResponse(new URL(response.headers.location!, parsed).toString(), requestHeaders, redirectLimit - 1, nextCookies).then(resolve, reject);
                 });
                 return;
             }
@@ -614,7 +698,7 @@ function getUrlText(url: string, redirectLimit = 5, cookies: string[] = []): Pro
                     return;
                 }
 
-                resolve(body);
+                resolve({ body, headers: response.headers });
             });
         };
         const request = parsed.protocol === 'https:'

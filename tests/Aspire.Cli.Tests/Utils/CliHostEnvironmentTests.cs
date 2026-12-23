@@ -15,10 +15,58 @@ public class CliHostEnvironmentTests
         var configuration = new ConfigurationBuilder().Build();
 
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
 
         // Assert
         Assert.True(env.SupportsInteractiveInput);
+        Assert.True(env.SupportsInteractiveTerminalInput);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void SupportsInteractiveInput_ReturnsFalse_WhenConsoleHandleIsRedirected(bool isInputRedirected, bool isOutputRedirected, bool isErrorRedirected)
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected, isOutputRedirected, isErrorRedirected);
+
+        Assert.False(env.SupportsInteractiveInput);
+        Assert.True(env.SupportsInteractiveTerminalInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ReturnsTrue_WhenExtensionPromptsEnabledAndConsoleIsRedirected()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: true, isOutputRedirected: true, isErrorRedirected: true);
+
+        Assert.True(env.SupportsInteractiveInput);
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "true")]
+    public void SupportsInteractiveTerminalInput_ReturnsFalse_WhenNonInteractiveOrCI(bool nonInteractive, string? ci)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CI"] = ci
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
+
+        Assert.False(env.SupportsInteractiveTerminalInput);
     }
 
     [Fact]
@@ -41,7 +89,7 @@ public class CliHostEnvironmentTests
     {
         var configuration = new ConfigurationBuilder().Build();
 
-        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: true);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: true, isErrorRedirected: false);
 
         Assert.False(env.SupportsInteractiveOutput);
     }
@@ -56,7 +104,7 @@ public class CliHostEnvironmentTests
             })
             .Build();
 
-        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: true);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: true, isErrorRedirected: false);
 
         Assert.False(env.SupportsInteractiveOutput);
     }
@@ -67,7 +115,7 @@ public class CliHostEnvironmentTests
     {
         var configuration = new ConfigurationBuilder().Build();
 
-        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
 
         Assert.True(env.SupportsInteractiveOutput);
     }
@@ -143,6 +191,7 @@ public class CliHostEnvironmentTests
             {
                 ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
                 ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true",
+                ["ASPIRE_NON_INTERACTIVE"] = "true",
                 ["GITHUB_ACTIONS"] = "true"
             })
             .Build();
@@ -150,6 +199,22 @@ public class CliHostEnvironmentTests
         var env = new CliHostEnvironment(configuration, nonInteractive: false);
 
         Assert.True(env.SupportsInteractiveInput);
+    }
+
+    [Fact]
+    public void SupportsInteractiveInput_ExplicitNonInteractiveOptionOverridesExtensionPrompts()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true"
+            })
+            .Build();
+
+        var env = new CliHostEnvironment(configuration, nonInteractive: true);
+
+        Assert.False(env.SupportsInteractiveInput);
     }
 
     [Theory]
@@ -266,7 +331,7 @@ public class CliHostEnvironmentTests
             .Build();
 
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
 
         // Assert
         Assert.True(env.SupportsInteractiveOutput);
@@ -304,7 +369,7 @@ public class CliHostEnvironmentTests
             .Build();
 
         // Act
-        var env = new CliHostEnvironment(configuration, nonInteractive: false, isOutputRedirected: false);
+        var env = new CliHostEnvironment(configuration, nonInteractive: false, isInputRedirected: false, isOutputRedirected: false, isErrorRedirected: false);
 
         // Assert
         Assert.True(env.SupportsInteractiveOutput);

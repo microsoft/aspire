@@ -28,9 +28,11 @@ public sealed class CiResourceMonitorTests : IDisposable
 
     public void Dispose() => _workspace.Dispose();
 
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [RequiresTools(["pwsh"])]
-    public async Task StopSummarizesPeaksMinimumsAndSampleGaps()
+    public async Task StopSummarizesPeaksMinimumsAndSampleGaps(bool writeJobSummary)
     {
         Directory.CreateDirectory(_outputDirectory);
         File.WriteAllLines(Path.Combine(_outputDirectory, "resources.csv"),
@@ -42,10 +44,11 @@ public sealed class CiResourceMonitorTests : IDisposable
             "2026-11-01T00:02:00.0000000Z,60.0,2,4000,50.0,10.00,20.00,50,10.0,0.50,20.0,28.0,138.0,150",
         ]);
 
-        var result = await RunScript("Stop");
+        var result = await RunScript("Stop", writeJobSummary ? ["-WriteJobSummary"] : []);
 
         result.EnsureSuccessful();
-        var summary = File.ReadAllText(_summaryPath);
+        Assert.Equal(writeJobSummary, File.Exists(_summaryPath));
+        var summary = writeJobSummary ? File.ReadAllText(_summaryPath) : result.Output;
         Assert.Contains("Samples: 3", summary);
         Assert.Contains("largest gap between samples 100 s", summary);
         Assert.Contains("| CPU % | 65.8 | max 97.5 (1 samples >= 90%) |", summary);
@@ -72,7 +75,7 @@ public sealed class CiResourceMonitorTests : IDisposable
             "2026-11-01T00:00:20.0000000Z,,,,,,,,,,,30.0,140.0,121",
         ]);
 
-        var result = await RunScript("Stop");
+        var result = await RunScript("Stop", "-WriteJobSummary");
 
         result.EnsureSuccessful();
         Assert.Contains("::warning::Resource monitor collected no values for: CpuPercent, AvailableMB, CommittedPercent, CommittedGB, CommitLimitGB, PageFilePercent. See sampler.log in the artifact.", result.Output);
@@ -83,7 +86,7 @@ public sealed class CiResourceMonitorTests : IDisposable
     [RequiresTools(["pwsh"])]
     public async Task StopWithoutSamplesSucceedsWithoutSummary()
     {
-        var result = await RunScript("Stop");
+        var result = await RunScript("Stop", "-WriteJobSummary");
 
         result.EnsureSuccessful();
         Assert.Contains("Resource monitor produced no samples.", result.Output);
