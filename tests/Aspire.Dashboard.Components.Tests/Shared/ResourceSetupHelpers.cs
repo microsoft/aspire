@@ -53,6 +53,7 @@ internal static class ResourceSetupHelpers
         context.Services.AddSingleton<IInstrumentUnitResolver, TestInstrumentUnitResolver>();
         context.Services.AddSingleton<ConsoleLogsManager>();
         SetupResourcesLayout(context, viewport, dashboardClient, configureServices);
+        context.JSInterop.SetupVoid("scrollToTop", _ => true).SetVoidResult();
         context.JSInterop.Setup<string>("Blazor._internal.PageTitle.getAndRemoveExistingTitle", _ => true).SetResult(string.Empty);
     }
 
@@ -69,13 +70,10 @@ internal static class ResourceSetupHelpers
         var module = context.JSInterop.SetupModule(invocation => invocation.Arguments[0] is string path && path.Contains(nameof(ResourcesLayout), StringComparison.Ordinal));
         module.SetupVoid("registerPaneResizer", _ => true).SetVoidResult();
         module.SetupVoid("unregisterPaneResizer", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceOrdering", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceOrdering", _ => true).SetVoidResult();
-        module.SetupVoid("registerResourceContextMenu", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterResourceContextMenu", _ => true).SetVoidResult();
-        module.SetupVoid("registerPaneActivityVisibility", _ => true).SetVoidResult();
-        module.SetupVoid("unregisterPaneActivityVisibility", _ => true).SetVoidResult();
+        module.SetupVoid("registerPaneInteractions", _ => true).SetVoidResult();
+        module.SetupVoid("unregisterPaneInteractions", _ => true).SetVoidResult();
         module.SetupVoid("setResourcePickerOpen", _ => true).SetVoidResult();
+        module.SetupVoid("scrollSidebarToSelection", _ => true).SetVoidResult();
         module.SetupVoid("unregisterResourcePicker", _ => true).SetVoidResult();
         module.SetupVoid("restoreResourceContextMenuFocus", _ => true).SetVoidResult();
         module.SetupVoid("startPaneSelectionReveal", _ => true).SetVoidResult();

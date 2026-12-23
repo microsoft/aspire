@@ -44,6 +44,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
             options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp)
             {
@@ -61,6 +62,35 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Cancelled, exitCode);
         Assert.Empty(displayedErrors);
+    }
+
+    [Theory]
+    [InlineData("do --non-interactive", true)]
+    [InlineData("do", false)]
+    public async Task DoCommand_WithoutStepInNonInteractiveExtension_RejectsWithoutPrompting(string commandLine, bool supportsInteractiveInput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var promptCalled = false;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => new TestCliHostEnvironment(supportsInteractiveInput: supportsInteractiveInput);
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp)
+            {
+                PromptForStringCallback = (_, _, _, _, _, _) =>
+                {
+                    promptCalled = true;
+                    throw new InvalidOperationException("Unexpected step prompt.");
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(commandLine);
+
+        Assert.Equal(DoCommandStrings.StepArgumentRequired, Assert.Single(result.Errors).Message);
+        Assert.Equal(CliExitCodes.InvalidCommand, await result.InvokeAsync().DefaultTimeout());
+        Assert.False(promptCalled);
     }
 
     [Fact]

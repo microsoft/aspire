@@ -448,12 +448,12 @@ internal sealed class ProfileCaptureService(
         {
             using var client = _httpClientFactory.CreateClient();
             var url = DashboardUrls.TelemetryTracesApiUrl(_options.DashboardUrl, limit: TelemetryCommandHelpers.MaxTelemetryLimit);
-            using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
 
             // The dashboard serves a Blazor fallback page when the telemetry API is disabled or
             // missing. This helper turns that HTML response into the same failure shape as a 404
             // and enforces successful JSON before we deserialize the telemetry payload.
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: false, cancellationToken).ConfigureAwait(false);
 
             return await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
         }

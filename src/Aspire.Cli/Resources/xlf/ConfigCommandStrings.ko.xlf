@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="AvailableFeaturesHeader">
         <source>Available features</source>
-        <target state="translated">사용 가능한 기능</target>
-        <note />
+        <target state="needs-review-translation">사용 가능한 기능</target>
+        <note>Heading in aspire config list for feature flags that are available but not explicitly configured. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="ConfigurationArrayIndexInvalid">
         <source>Configuration key '{0}' requires a non-negative integer array index.</source>
@@ -24,13 +24,13 @@
       </trans-unit>
       <trans-unit id="ConfigurationKeyDeletedGlobally">
         <source>Configuration '{0}' deleted globally.</source>
-        <target state="translated">구성 '{0}'을(를) 전역에서 삭제했습니다.</target>
-        <note />
+        <target state="needs-review-translation">구성 '{0}'을(를) 전역에서 삭제했습니다.</target>
+        <note>Confirmation after aspire config delete --global removes a value from the user settings file. {0} is the deleted configuration key (for example, features.configSourceEnabled).</note>
       </trans-unit>
       <trans-unit id="ConfigurationKeyDeletedLocally">
         <source>Configuration '{0}' deleted locally.</source>
-        <target state="translated">구성 '{0}'을(를) 로컬에서 삭제했습니다.</target>
-        <note />
+        <target state="needs-review-translation">구성 '{0}'을(를) 로컬에서 삭제했습니다.</target>
+        <note>Confirmation after aspire config delete removes a value from the local settings file. {0} is the deleted configuration key (for example, features.configSourceEnabled).</note>
       </trans-unit>
       <trans-unit id="ConfigurationKeyInvalid">
         <source>Configuration key '{0}' is invalid. Use dots for nested properties and brackets containing a non-negative integer for array indices.</source>
@@ -49,183 +49,183 @@
       </trans-unit>
       <trans-unit id="DeleteCommand_Description">
         <source>Delete a configuration value</source>
-        <target state="translated">구성 값 삭제</target>
-        <note />
+        <target state="needs-review-translation">구성 값 삭제</target>
+        <note>CLI help for aspire config delete and action label in the extension's configuration picker; removes one key's value.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_GlobalArgumentDescription">
         <source>Delete the configuration value from the global $HOME/.aspire/settings.json instead of the local settings file</source>
-        <target state="translated">로컬 설정 파일 대신 전역 $HOME/.aspire/settings.json 구성 값을 삭제합니다.</target>
-        <note />
+        <target state="needs-review-translation">로컬 설정 파일 대신 전역 $HOME/.aspire/settings.json 구성 값을 삭제합니다.</target>
+        <note>Help for --global in aspire config delete. Keep the shell variable and path $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_KeyArgumentDescription">
         <source>The configuration key to delete. Use dots for nested properties and [index] for array elements.</source>
-        <target state="translated">삭제할 구성 키입니다. 중첩 속성에는 점을 사용하고 배열 요소에는 [index]를 사용합니다.</target>
-        <note />
+        <target state="needs-review-translation">삭제할 구성 키입니다. 중첩 속성에는 점을 사용하고 배열 요소에는 [index]를 사용합니다.</target>
+        <note>Help for the key argument in aspire config delete. Keep the dot separator and bracket notation [index], for example skillSources.team.plugins[0]; the brackets are syntax, not markup.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_PromptForGlobal">
         <source>Delete the configuration value from the global $HOME/.aspire/settings.json instead of the local settings file?</source>
-        <target state="translated">로컬 설정 파일 대신 전역 $HOME/.aspire/settings.json의 구성 값을 삭제하시겠습니까?</target>
-        <note />
+        <target state="needs-review-translation">로컬 설정 파일 대신 전역 $HOME/.aspire/settings.json의 구성 값을 삭제하시겠습니까?</target>
+        <note>Yes/no scope prompt in the extension's Delete configuration flow. Keep $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_PromptForKey">
         <source>Which config value do you want to delete?</source>
-        <target state="translated">어떤 구성 값을 삭제하시겠습니까?</target>
-        <note />
+        <target state="needs-review-translation">어떤 구성 값을 삭제하시겠습니까?</target>
+        <note>Text input prompt for the key of the value to remove after the user chooses the Delete action in the extension's configuration picker.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage CLI configuration including feature flags</source>
-        <target state="translated">기능 플래그를 포함하여 CLI 구성 관리</target>
-        <note />
+        <target state="needs-review-translation">기능 플래그를 포함하여 CLI 구성 관리</target>
+        <note>CLI help for the aspire config command group, which manages Aspire CLI settings and feature flags.</note>
       </trans-unit>
       <trans-unit id="ExtensionActionPrompt">
         <source>What do you want to do?</source>
-        <target state="translated">원하는 작업을 선택하세요.</target>
-        <note />
+        <target state="needs-review-translation">원하는 작업을 선택하세요.</target>
+        <note>Prompt in the editor extension's interactive aspire config picker for choosing an operation such as get, set, or delete.</note>
       </trans-unit>
       <trans-unit id="GetCommand_Description">
         <source>Get a configuration value</source>
-        <target state="translated">구성 값 가져오기</target>
-        <note />
+        <target state="needs-review-translation">구성 값 가져오기</target>
+        <note>CLI help for aspire config get and action label in the extension's configuration picker; retrieves the value for one key.</note>
       </trans-unit>
       <trans-unit id="GetCommand_KeyArgumentDescription">
         <source>The configuration key to retrieve. Use dots for nested properties and [index] for array elements.</source>
-        <target state="translated">검색할 구성 키입니다. 중첩 속성에는 점을 사용하고 배열 요소에는 [index]를 사용합니다.</target>
-        <note />
+        <target state="needs-review-translation">검색할 구성 키입니다. 중첩 속성에는 점을 사용하고 배열 요소에는 [index]를 사용합니다.</target>
+        <note>Help for the key argument in aspire config get. Keep the dot separator and the bracket notation [index], for example skillSources.team.plugins[0]; the brackets are syntax, not markup.</note>
       </trans-unit>
       <trans-unit id="GetCommand_PromptForKey">
         <source>Which configuration key do you want to retrieve?</source>
-        <target state="translated">어떤 구성 키를 검색하시겠습니까?</target>
-        <note />
+        <target state="needs-review-translation">어떤 구성 키를 검색하시겠습니까?</target>
+        <note>Text input prompt for the setting key after the user chooses the Get action in the extension's configuration picker.</note>
       </trans-unit>
       <trans-unit id="GlobalConfigurationHeader">
         <source>Global configuration</source>
-        <target state="translated">전역 구성</target>
-        <note />
+        <target state="needs-review-translation">전역 구성</target>
+        <note>Heading above the aspire config list table of settings from the user's global settings file.</note>
       </trans-unit>
       <trans-unit id="HeaderKey">
         <source>Key</source>
-        <target state="translated">키</target>
-        <note />
+        <target state="needs-review-translation">키</target>
+        <note>Column heading for the setting name or dotted key in the local and global aspire config list tables.</note>
       </trans-unit>
       <trans-unit id="HeaderValue">
         <source>Value</source>
-        <target state="translated">값</target>
-        <note />
+        <target state="needs-review-translation">값</target>
+        <note>Column heading for the stored content of each setting in the local and global aspire config list tables.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_AvailableFeatures">
         <source>Available features</source>
-        <target state="translated">사용 가능한 기능</target>
-        <note />
+        <target state="needs-review-translation">사용 가능한 기능</target>
+        <note>Heading above all visible feature flags and their defaults in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_Description">
         <source>Display configuration file paths and available features</source>
-        <target state="translated">구성 파일 경로 및 사용 가능한 기능 표시</target>
-        <note />
+        <target state="needs-review-translation">구성 파일 경로 및 사용 가능한 기능 표시</target>
+        <note>CLI help for aspire config info and action label in the extension's configuration picker; shows where settings live and what can be configured.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_GlobalSettingsPath">
         <source>Global settings path</source>
-        <target state="translated">전역 설정 경로</target>
-        <note />
+        <target state="needs-review-translation">전역 설정 경로</target>
+        <note>Heading above the path to the user-level settings file in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_JsonOptionDescription">
         <source>Output information in JSON format</source>
-        <target state="translated">JSON 형식의 출력 정보</target>
-        <note />
+        <target state="needs-review-translation">JSON 형식의 출력 정보</target>
+        <note>Help for --json in aspire config info; selects machine-readable output instead of the formatted summary.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_LocalSettingsPath">
         <source>Local settings path</source>
-        <target state="translated">로컬 설정 경로</target>
-        <note />
+        <target state="needs-review-translation">로컬 설정 경로</target>
+        <note>Heading above the path to the local settings file in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_SettingsProperties">
         <source>Settings file properties</source>
-        <target state="translated">설정 파일 속성</target>
-        <note />
+        <target state="needs-review-translation">설정 파일 속성</target>
+        <note>Heading above the settings schema properties and their types in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="ListCommand_AllFeaturesHint">
         <source>Run 'aspire config list --all' to see all available feature flags.</source>
-        <target state="translated">사용 가능한 모든 기능 플래그를 보려면 'aspire config list --all'을 실행합니다.</target>
-        <note />
+        <target state="needs-review-translation">사용 가능한 모든 기능 플래그를 보려면 'aspire config list --all'을 실행합니다.</target>
+        <note>Hint in aspire config list output when feature details are hidden. Keep the runnable command aspire config list --all unchanged.</note>
       </trans-unit>
       <trans-unit id="ListCommand_AllOptionDescription">
         <source>Show all available features that can be configured</source>
-        <target state="translated">구성할 수 있는 사용 가능한 모든 기능 표시</target>
-        <note />
+        <target state="needs-review-translation">구성할 수 있는 사용 가능한 모든 기능 표시</target>
+        <note>Help for --all in aspire config list; includes available feature flags even when the user has not configured them.</note>
       </trans-unit>
       <trans-unit id="ListCommand_Description">
         <source>List all configuration values</source>
-        <target state="translated">모든 구성 값 나열</target>
-        <note />
+        <target state="needs-review-translation">모든 구성 값 나열</target>
+        <note>CLI help for aspire config list and action label in the extension's configuration picker; shows stored settings.</note>
       </trans-unit>
       <trans-unit id="LocalConfigurationHeader">
         <source>Local configuration</source>
-        <target state="translated">로컬 구성</target>
-        <note />
+        <target state="needs-review-translation">로컬 구성</target>
+        <note>Heading above the aspire config list table of settings from the local settings file.</note>
       </trans-unit>
       <trans-unit id="NoConfigurationValuesFound">
         <source>No configuration values found.</source>
-        <target state="translated">구성 값을 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">구성 값을 찾을 수 없습니다.</target>
+        <note>Information in aspire config list when both the local and global settings contain no values; this is not an error.</note>
       </trans-unit>
       <trans-unit id="NoGlobalConfigurationFound">
         <source>No global configuration found.</source>
-        <target state="translated">전역 구성을 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">전역 구성을 찾을 수 없습니다.</target>
+        <note>Empty-state message under the global configuration heading in aspire config list when only local settings have values.</note>
       </trans-unit>
       <trans-unit id="NoLocalConfigurationFound">
         <source>No local configuration found.</source>
-        <target state="translated">로컬 구성을 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">로컬 구성을 찾을 수 없습니다.</target>
+        <note>Empty-state message under the local configuration heading in aspire config list when only global settings have values.</note>
       </trans-unit>
       <trans-unit id="SetCommand_Description">
         <source>Set a configuration value</source>
-        <target state="translated">구성 값 설정</target>
-        <note />
+        <target state="needs-review-translation">구성 값 설정</target>
+        <note>CLI help for aspire config set and action label in the extension's configuration picker; writes a value for one key.</note>
       </trans-unit>
       <trans-unit id="SetCommand_GlobalArgumentDescription">
         <source>Set the configuration value globally in $HOME/.aspire/settings.json instead of the local settings file</source>
-        <target state="translated">로컬 설정 파일 대신 $HOME/.aspire/settings.json 구성 값을 전역으로 설정합니다.</target>
-        <note />
+        <target state="needs-review-translation">로컬 설정 파일 대신 $HOME/.aspire/settings.json 구성 값을 전역으로 설정합니다.</target>
+        <note>Help for --global in aspire config set. Keep the shell variable and path $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="SetCommand_KeyArgumentDescription">
         <source>The configuration key to set. Use dots for nested properties and [index] to create or edit array elements.</source>
-        <target state="translated">설정할 구성 키입니다. 중첩 속성에는 점을 사용하고 배열 요소를 만들거나 편집하려면 [index]를 사용합니다.</target>
-        <note />
+        <target state="needs-review-translation">설정할 구성 키입니다. 중첩 속성에는 점을 사용하고 배열 요소를 만들거나 편집하려면 [index]를 사용합니다.</target>
+        <note>Help for the key argument in aspire config set. Keep the dot separator and bracket notation [index], for example skillSources.team.plugins[0]; the brackets are syntax, not markup.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForGlobal">
         <source>Where do you want to set the configuration value?</source>
-        <target state="translated">구성 값을 어디에 설정하시겠습니까?</target>
-        <note />
+        <target state="needs-review-translation">구성 값을 어디에 설정하시겠습니까?</target>
+        <note>Scope selection prompt after entering the key and value in the extension's Set configuration flow.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForGlobal_GlobalOption">
         <source>Globally ($HOME/.aspire/settings.json)</source>
-        <target state="translated">전역($HOME/.aspire/settings.json)</target>
-        <note />
+        <target state="needs-review-translation">전역($HOME/.aspire/settings.json)</target>
+        <note>Option in the extension's Set configuration scope picker; chooses the user's global settings file. Keep $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForGlobal_LocalOption">
         <source>Locally</source>
-        <target state="translated">로컬로</target>
-        <note />
+        <target state="needs-review-translation">로컬로</target>
+        <note>Option in the extension's Set configuration scope picker; chooses the local settings file rather than the user's global file.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForKey">
         <source>Which configuration key do you want to set?</source>
-        <target state="translated">어떤 구성 키를 설정하시겠습니까?</target>
-        <note />
+        <target state="needs-review-translation">어떤 구성 키를 설정하시겠습니까?</target>
+        <note>Text input prompt for the setting key after the user chooses the Set action in the extension's configuration picker.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForValue">
         <source>What value do you want to set?</source>
-        <target state="translated">어떤 값을 설정하시겠습니까?</target>
-        <note />
+        <target state="needs-review-translation">어떤 값을 설정하시겠습니까?</target>
+        <note>Text input prompt for the new value after entering a key in the extension's Set configuration flow.</note>
       </trans-unit>
       <trans-unit id="SetCommand_ValueArgumentDescription">
         <source>The configuration value to set</source>
-        <target state="translated">설정할 구성 값입니다.</target>
-        <note />
+        <target state="needs-review-translation">설정할 구성 값입니다.</target>
+        <note>Help for the positional value in aspire config set; this is the new setting value, not its key.</note>
       </trans-unit>
       <trans-unit id="SetFeatureHint">
         <source>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</source>
-        <target state="translated">기능을 활성화하거나 비활성화하려면 'aspire config set features.&lt;name&gt; true|false' 명령을 사용합니다.</target>
-        <note />
+        <target state="needs-review-translation">기능을 활성화하거나 비활성화하려면 'aspire config set features.&lt;name&gt; true|false' 명령을 사용합니다.</target>
+        <note>Hint below the feature flags in aspire config list --all. Keep aspire config set features.&lt;name&gt; true|false unchanged; &lt;name&gt; stands for a feature name and the pipe separates the two accepted values, not HTML or a shell pipeline.</note>
       </trans-unit>
     </body>
   </file>

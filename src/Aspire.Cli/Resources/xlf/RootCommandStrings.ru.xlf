@@ -4,58 +4,58 @@
     <body>
       <trans-unit id="BannerArgumentDescription">
         <source>Display the animated Aspire CLI welcome banner</source>
-        <target state="translated">Показать анимированный приветственный баннер интерфейса командной строки Aspire</target>
-        <note />
+        <target state="needs-review-translation">Показать анимированный приветственный баннер интерфейса командной строки Aspire</target>
+        <note>CLI help for the global `--banner` switch, which explicitly shows the animated welcome banner.</note>
       </trans-unit>
       <trans-unit id="BannerVersionFormat">
         <source>CLI — version {0}</source>
-        <target state="translated">CLI — версия {0}</target>
-        <note />
+        <target state="needs-review-translation">CLI — версия {0}</target>
+        <note>Version line in the animated welcome banner beneath the Aspire logo. {0} is the Aspire CLI version, for example `13.6.0`.</note>
       </trans-unit>
       <trans-unit id="BannerWelcomeText">
         <source>Welcome to the</source>
-        <target state="translated">Вас приветствует</target>
-        <note />
+        <target state="needs-review-translation">Вас приветствует</target>
+        <note>Opening phrase in the animated Aspire welcome banner. It appears before the Aspire logo, not as a complete sentence on its own.</note>
       </trans-unit>
       <trans-unit id="CliWaitForDebuggerArgumentDescription">
         <source>Wait for a debugger to attach before executing the command</source>
-        <target state="translated">Дождитесь подключения отладчика, прежде чем выполнять команду</target>
-        <note />
+        <target state="needs-review-translation">Дождитесь подключения отладчика, прежде чем выполнять команду</target>
+        <note>Help text for the hidden global `--cli-wait-for-debugger` option, which pauses the CLI process itself before it runs a command.</note>
       </trans-unit>
       <trans-unit id="CompletionScriptDescription">
         <source>Write a shell completion script to standard output</source>
-        <target state="translated">Записать сценарий завершения для оболочки в стандартный вывод</target>
-        <note />
+        <target state="needs-review-translation">Записать сценарий завершения для оболочки в стандартный вывод</target>
+        <note>Description of `aspire completions script` in CLI help. The script text is written to standard output so it can be redirected or used by the shell.</note>
       </trans-unit>
       <trans-unit id="CompletionShellDescription">
         <source>Shell to generate a script for (bash, fish, pwsh, zsh). Defaults to SHELL, or pwsh on Windows.</source>
-        <target state="translated">Оболочка, для которой создается сценарий (bash, fish, pwsh, zsh). Значение по умолчанию — SHELL, а в Windows — pwsh.</target>
-        <note />
+        <target state="needs-review-translation">Оболочка, для которой создается сценарий (bash, fish, pwsh, zsh). Значение по умолчанию — SHELL, а в Windows — pwsh.</target>
+        <note>Help text for the shell argument of `aspire completions script`. Keep the accepted shell names `bash`, `fish`, `pwsh`, and `zsh`, and the environment variable `SHELL`, unchanged.</note>
       </trans-unit>
       <trans-unit id="CompletionShellRequired">
         <source>Could not detect a supported shell. Specify bash, fish, pwsh, or zsh: aspire completions script &lt;shell&gt;.</source>
-        <target state="translated">Не удалось обнаружить поддерживаемую оболочку. Укажите bash, fish, pwsh или zsh: aspire completions script &lt;shell&gt;.</target>
-        <note />
+        <target state="needs-review-translation">Не удалось обнаружить поддерживаемую оболочку. Укажите bash, fish, pwsh или zsh: aspire completions script &lt;shell&gt;.</target>
+        <note>Error from `aspire completions script` when automatic shell detection fails. Keep the accepted shell names `bash`, `fish`, `pwsh`, and `zsh`, and the literal usage `aspire completions script &lt;shell&gt;`, unchanged.</note>
       </trans-unit>
       <trans-unit id="CompletionsDescription">
         <source>Generate shell completion scripts</source>
-        <target state="translated">Создать сценарии завершения для оболочки</target>
-        <note />
+        <target state="needs-review-translation">Создать сценарии завершения для оболочки</target>
+        <note>Description of `aspire completions` in CLI help; it generates command-line completion scripts for shells.</note>
       </trans-unit>
       <trans-unit id="DebugArgumentDescription">
         <source>Enable debug logging to the console</source>
-        <target state="translated">Включает журналирование отладки в консоли</target>
-        <note />
+        <target state="needs-review-translation">Включает журналирование отладки в консоли</target>
+        <note>Help text for the legacy global `--debug` switch. It controls console logging, not whether a debugger is attached.</note>
       </trans-unit>
       <trans-unit id="DebugLevelArgumentDescription">
         <source>Set the minimum log level for console output (Trace, Debug, Information, Warning, Error, Critical)</source>
-        <target state="translated">Установить уровень ведения журнала, минимально необходимый для фиксирования вывода консоли (трассировка, отладка, информационное сообщение, предупреждение, ошибка, критическая ошибка)</target>
-        <note />
+        <target state="needs-review-translation">Установить уровень ведения журнала, минимально необходимый для фиксирования вывода консоли (трассировка, отладка, информационное сообщение, предупреждение, ошибка, критическая ошибка)</target>
+        <note>Help text for the global `--log-level` option. Keep the accepted level names `Trace`, `Debug`, `Information`, `Warning`, `Error`, and `Critical` unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>The Aspire CLI can be used to create, run, and publish Aspire-based applications</source>
-        <target state="translated">Интерфейс командной строки Aspire можно использовать для создания, запуска и публикации приложений на основе Aspire</target>
-        <note />
+        <target state="needs-review-translation">Интерфейс командной строки Aspire можно использовать для создания, запуска и публикации приложений на основе Aspire</target>
+        <note>Main description at the top of the `aspire --help` output.</note>
       </trans-unit>
       <trans-unit id="FirstTimeUseTelemetryNotice">
         <source>Telemetry
@@ -64,43 +64,43 @@
 The Aspire CLI collects usage data. It is collected by Microsoft and is used to help us improve your experience. You can opt out of telemetry by setting the ASPIRE_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your preferred shell.
 
 Read more about Aspire CLI telemetry: {0}</source>
-        <target state="translated">Телеметрия
+        <target state="needs-review-translation">Телеметрия
 ---------
 
 Интерфейс командной строки Aspire собирает данные об использовании. Эти данные собираются корпорацией Майкрософт и используются для улучшения взаимодействия. Вы можете отказаться от телеметрии, установив для переменной среды ASPIRE_CLI_TELEMETRY_OPTOUT значение "1" или "true" в предпочитаемой оболочке.
 
 Дополнительные сведения о телеметрии Aspire CLI: {0}</target>
-        <note>{0} is a clickable URL</note>
+        <note>Aspire CLI's first-run telemetry notice on stderr. {0} is a clickable documentation link (for example, `https://aka.ms/aspire/cli-telemetry`) with any Spectre.Console link markup already supplied; keep it unchanged. Keep the environment variable `ASPIRE_CLI_TELEMETRY_OPTOUT` and its values `1` and `true` unchanged. Preserve the heading/underline and paragraph breaks.</note>
       </trans-unit>
       <trans-unit id="IdentityOverrideNotice">
         <source>Aspire CLI is emulating identity '{0}' version '{1}'. Behavior may differ from the installed build; identity was overridden via environment variables or the install sidecar.</source>
-        <target state="translated">Aspire CLI эмулирует удостоверение '{0}' версии '{1}'. Поведение может отличаться от установленной сборки; Удостоверение было переопределено с помощью переменных среды или отдельного процесса установки.</target>
-        <note />
+        <target state="needs-review-translation">Aspire CLI эмулирует удостоверение '{0}' версии '{1}'. Поведение может отличаться от установленной сборки; Удостоверение было переопределено с помощью переменных среды или отдельного процесса установки.</target>
+        <note>Warning on stderr when a diagnostic run makes the CLI emulate a different build identity. {0} is the emulated channel (for example, `daily`), and {1} is the emulated version (for example, `13.6.0`). Keep these identity values unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidCompletionRequest">
         <source>Expected [suggest] or [suggest:&lt;cursor&gt;] followed by one command-line string, with the cursor inside that string.</source>
-        <target state="translated">Ожидается [suggest] или [suggest:&lt;cursor&gt;] с последующей строкой команды, курсор находится внутри этой строки.</target>
-        <note />
+        <target state="needs-review-translation">Ожидается [suggest] или [suggest:&lt;cursor&gt;] с последующей строкой команды, курсор находится внутри этой строки.</target>
+        <note>Error on stderr when a shell sends a malformed Aspire completion request. Keep the protocol tokens `[suggest]` and `[suggest:&lt;cursor&gt;]`, including brackets, colon, and angle brackets, unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogoArgumentDescription">
         <source>Suppress the startup banner and telemetry notice</source>
-        <target state="translated">Отключить баннер запуска и уведомление о телеметрии</target>
-        <note />
+        <target state="needs-review-translation">Отключить баннер запуска и уведомление о телеметрии</target>
+        <note>Help text for the global `--no-logo` switch, which suppresses first-run output.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveArgumentDescription">
         <source>Run the command in non-interactive mode, disabling all interactive prompts and spinners</source>
-        <target state="translated">Выполните команду в неинтерактивном режиме, отключив все интерактивные запросы и вертушки</target>
-        <note />
+        <target state="needs-review-translation">Выполните команду в неинтерактивном режиме, отключив все интерактивные запросы и вертушки</target>
+        <note>Help text for the global `--non-interactive` switch. A spinner is an animated progress indicator in the terminal.</note>
       </trans-unit>
       <trans-unit id="WaitForDebuggerArgumentDescription">
         <source>Wait for a debugger to attach before executing the command</source>
-        <target state="translated">Дождитесь подключения отладчика, прежде чем выполнять команду</target>
-        <note />
+        <target state="needs-review-translation">Дождитесь подключения отладчика, прежде чем выполнять команду</target>
+        <note>Help text for the global `--wait-for-debugger` option, which asks the AppHost to wait for a debugger.</note>
       </trans-unit>
       <trans-unit id="WaitingForDebugger">
         <source>Waiting for debugger to attach to CLI process ID: {0}</source>
-        <target state="translated">Ожидание подключения отладчика к процессу CLI с идентификатором: {0}</target>
-        <note />
+        <target state="needs-review-translation">Ожидание подключения отладчика к процессу CLI с идентификатором: {0}</target>
+        <note>CLI console message while `--cli-wait-for-debugger` waits. {0} is the numerical operating-system process ID of the CLI to attach to, for example `12345`.</note>
       </trans-unit>
     </body>
   </file>

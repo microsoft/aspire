@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="GraphPageTitle">
         <source>Graph</source>
-        <target state="translated">Grafo</target>
-        <note />
+        <target state="needs-review-translation">Grafo</target>
+        <note>Label for the application summary's Graph layout option and its default-view setting. Refers to the resource relationship diagram, not a chart of telemetry values.</note>
       </trans-unit>
       <trans-unit id="HealthCheckStatusJustNowFormat">
         <source>{0} (just now)</source>
@@ -24,8 +24,8 @@
       </trans-unit>
       <trans-unit id="HomeActivityBucketErrorTraceHint">
         <source>View traces with error spans that started in this interval.</source>
-        <target state="translated">Visualizza le tracce con span di errore iniziati in questo intervallo.</target>
-        <note />
+        <target state="needs-review-translation">Visualizza le tracce con span di errore iniziati in questo intervallo.</target>
+        <note>Tooltip and accessible description for a request chart bar's error segment. The link opens traces with error spans starting in that interval.</note>
       </trans-unit>
       <trans-unit id="HomeActivityBucketTooltip">
         <source>{0} · {1} requests, {2} failed</source>
@@ -34,63 +34,63 @@
       </trans-unit>
       <trans-unit id="HomeActivityBucketTraceCaveat">
         <source>Some traces may not include a request counted in this bar.</source>
-        <target state="translated">Alcune tracce potrebbero non includere una richiesta conteggiata in questa barra.</target>
-        <note />
+        <target state="needs-review-translation">Alcune tracce potrebbero non includere una richiesta conteggiata in questa barra.</target>
+        <note>Caveat appended to request chart bar tooltips and accessible descriptions. The linked trace list is filtered by span time, so it need not match the bar's request count.</note>
       </trans-unit>
       <trans-unit id="HomeActivityBucketTraceHint">
         <source>View traces with spans that started in this interval.</source>
-        <target state="translated">Visualizza tracce con gli span iniziati in questo intervallo.</target>
-        <note />
+        <target state="needs-review-translation">Visualizza tracce con gli span iniziati in questo intervallo.</target>
+        <note>Tooltip and accessible description for the non-error segment of a request chart bar. The link opens traces with spans starting in that time interval.</note>
       </trans-unit>
       <trans-unit id="HomeActivityChartLabel">
         <source>Requests per 30 seconds over the last 15 minutes</source>
-        <target state="translated">Richieste ogni 30 secondi negli ultimi 15 minuti</target>
-        <note />
+        <target state="needs-review-translation">Richieste ogni 30 secondi negli ultimi 15 minuti</target>
+        <note>Accessible name of the application summary request chart. Each bar represents a 30-second interval in the 15-minute window.</note>
       </trans-unit>
       <trans-unit id="HomeActivityHistoricalCaption">
         <source>Incoming requests · last 15 min of this run</source>
-        <target state="translated">Richieste in arrivo · ultimi 15 minuti di questa esecuzione</target>
-        <note />
+        <target state="needs-review-translation">Richieste in arrivo · ultimi 15 minuti di questa esecuzione</target>
+        <note>Caption beside the recorded run Activity heading describing the last 15 minutes of that run's incoming requests. The middle dot is a visual separator.</note>
       </trans-unit>
       <trans-unit id="HomeActivityHistoricalTitle">
         <source>Activity</source>
-        <target state="translated">Attività</target>
-        <note />
+        <target state="needs-review-translation">Attività</target>
+        <note>Heading over the request chart in the application summary when looking at a recorded run, not live traffic.</note>
       </trans-unit>
       <trans-unit id="HomeActivityLoading">
         <source>Loading activity…</source>
-        <target state="translated">Caricamento dell'attività in corso...</target>
-        <note />
+        <target state="needs-review-translation">Caricamento dell'attività in corso...</target>
+        <note>Temporary text inside the application summary activity chart while request data is loading; the ellipsis indicates ongoing work.</note>
       </trans-unit>
       <trans-unit id="HomeActivityNoRecordedRequests">
         <source>No requests were recorded in this run.</source>
-        <target state="translated">Non sono state registrate richieste nell'esecuzione.</target>
-        <note />
+        <target state="needs-review-translation">Non sono state registrate richieste nell'esecuzione.</target>
+        <note>Empty-state message inside the application summary request chart when the selected run recording has no requests.</note>
       </trans-unit>
       <trans-unit id="HomeActivityWaiting">
         <source>Waiting for requests. Interact with your app to see live traffic.</source>
-        <target state="translated">In attesa di richieste. Interagisci con l'app per visualizzare il traffico in tempo reale.</target>
-        <note />
+        <target state="needs-review-translation">In attesa di richieste. Interagisci con l'app per visualizzare il traffico in tempo reale.</target>
+        <note>Empty-state message inside the live application summary activity chart when no requests have appeared yet.</note>
       </trans-unit>
       <trans-unit id="HomeActivityWindow">
         <source>Incoming requests · last 15 min</source>
-        <target state="translated">Richieste in ingresso: ultimi 15 minuti</target>
-        <note />
+        <target state="needs-review-translation">Richieste in ingresso: ultimi 15 minuti</target>
+        <note>Caption beside the Live activity heading describing the rolling 15-minute window for incoming requests. The middle dot is a visual separator.</note>
       </trans-unit>
       <trans-unit id="HomeActivityWindowEnd">
         <source>now</source>
-        <target state="translated">adesso</target>
-        <note />
+        <target state="needs-review-translation">adesso</target>
+        <note>Right label on the live request chart time axis, marking the present time.</note>
       </trans-unit>
       <trans-unit id="HomeActivityWindowStart">
         <source>15 min ago</source>
-        <target state="translated">15 minuti fa</target>
-        <note />
+        <target state="needs-review-translation">15 minuti fa</target>
+        <note>Left label on the live request chart time axis, marking the start of the rolling 15-minute window.</note>
       </trans-unit>
       <trans-unit id="HomeBusiestResources">
         <source>Busiest resources</source>
-        <target state="translated">Risorse più occupate</target>
-        <note />
+        <target state="needs-review-translation">Risorse più occupate</target>
+        <note>Heading above resources ranked by request volume in the application summary, not by CPU or memory use.</note>
       </trans-unit>
       <trans-unit id="HomeEndpointTooltip">
         <source>{0}: {1} ({2} requests)</source>
@@ -99,13 +99,13 @@
       </trans-unit>
       <trans-unit id="HomeErrorHotspots">
         <source>Error hotspots</source>
-        <target state="translated">Punti critici degli errori</target>
-        <note />
+        <target state="needs-review-translation">Punti critici degli errori</target>
+        <note>Heading above resources ranked by combined failed requests and error logs in the application summary.</note>
       </trans-unit>
       <trans-unit id="HomeErrorHotspotsHint">
         <source>failed requests + error logs</source>
-        <target state="translated">richieste non riuscite + log degli errori</target>
-        <note />
+        <target state="needs-review-translation">richieste non riuscite + log degli errori</target>
+        <note>Caption beside the Error hotspots heading explaining the combined count. The plus sign indicates addition of the two error counts.</note>
       </trans-unit>
       <trans-unit id="HomeErrorLogCount">
         <source>{0} error logs</source>
@@ -114,8 +114,8 @@
       </trans-unit>
       <trans-unit id="HomeErrorRate">
         <source>error rate</source>
-        <target state="translated">frequenza errori</target>
-        <note />
+        <target state="needs-review-translation">frequenza errori</target>
+        <note>Application summary activity statistic label for the percentage of incoming requests that failed.</note>
       </trans-unit>
       <trans-unit id="HomeFailedCount">
         <source>{0} failed</source>
@@ -134,73 +134,73 @@
       </trans-unit>
       <trans-unit id="HomeHeadlineAllRunning">
         <source>All {0} resources are running</source>
-        <target state="translated">Tutte le {0} risorse sono in esecuzione</target>
-        <note />
+        <target state="needs-review-translation">Tutte le {0} risorse sono in esecuzione</target>
+        <note>Application summary health headline when every resource in a group is running. {0} is the total number of resources (for example, 5).</note>
       </trans-unit>
       <trans-unit id="HomeHeadlineAttention">
         <source>{0} of {1} resources need attention</source>
-        <target state="translated">{0} di {1} risorse richiedono attenzione</target>
-        <note />
+        <target state="needs-review-translation">{0} di {1} risorse richiedono attenzione</target>
+        <note>Application summary health headline when some resources need attention. {0} is the number needing attention (for example, 2); {1} is the total number in scope (for example, 5).</note>
       </trans-unit>
       <trans-unit id="HomeHeadlineHealthy">
         <source>No resources need attention</source>
-        <target state="translated">Nessuna risorsa richiede attenzione</target>
-        <note />
+        <target state="needs-review-translation">Nessuna risorsa richiede attenzione</target>
+        <note>Application summary health headline when no resource needs attention. This does not imply that every resource is running.</note>
       </trans-unit>
       <trans-unit id="HomeHeadlinePending">
         <source>{0} of {1} resources are pending</source>
-        <target state="translated">{0} di {1} risorse sono in sospeso</target>
-        <note />
+        <target state="needs-review-translation">{0} di {1} risorse sono in sospeso</target>
+        <note>Application summary health headline when resources are pending. {0} is the number of pending resources (for example, 2); {1} is the total number in scope (for example, 5).</note>
       </trans-unit>
       <trans-unit id="HomeHeadlineSingleAttention">
         <source>1 resource needs attention</source>
-        <target state="translated">1 risorsa richiede attenzione</target>
-        <note />
+        <target state="needs-review-translation">1 risorsa richiede attenzione</target>
+        <note>Application summary health headline when the only resource in scope needs attention.</note>
       </trans-unit>
       <trans-unit id="HomeHeadlineSinglePending">
         <source>1 resource is pending</source>
-        <target state="translated">1 risorsa è in sospeso</target>
-        <note />
+        <target state="needs-review-translation">1 risorsa è in sospeso</target>
+        <note>Application summary health headline when the only resource in scope is pending, such as during startup.</note>
       </trans-unit>
       <trans-unit id="HomeHeadlineSingleRunning">
         <source>1 resource is running</source>
-        <target state="translated">1 risorsa è in esecuzione</target>
-        <note />
+        <target state="needs-review-translation">1 risorsa è in esecuzione</target>
+        <note>Application summary health headline when the only resource in scope is running.</note>
       </trans-unit>
       <trans-unit id="HomeInsightsLabel">
         <source>Insights</source>
-        <target state="translated">Informazioni dettagliate</target>
-        <note />
+        <target state="needs-review-translation">Informazioni dettagliate</target>
+        <note>Accessible section name for the ranked activity lists on the application summary: slowest endpoints, busiest resources, and error hotspots.</note>
       </trans-unit>
       <trans-unit id="HomeLiveActivity">
         <source>Live activity</source>
-        <target state="translated">Attività live</target>
-        <note />
+        <target state="needs-review-translation">Attività live</target>
+        <note>Heading over the live request chart in the application summary, as opposed to the chart for a recorded run.</note>
       </trans-unit>
       <trans-unit id="HomeLogsLabel">
         <source>logs</source>
-        <target state="translated">log</target>
-        <note />
+        <target state="needs-review-translation">log</target>
+        <note>Lowercase noun following the log entry count in the application summary activity header; the count links to Structured logs.</note>
       </trans-unit>
       <trans-unit id="HomeMetricsLabel">
         <source>metrics</source>
-        <target state="translated">metriche</target>
-        <note />
+        <target state="needs-review-translation">metriche</target>
+        <note>Lowercase noun following the metric instrument count in the application summary activity header; the count links to Metrics.</note>
       </trans-unit>
       <trans-unit id="HomeNeedsAttentionLabel">
         <source>Need attention</source>
-        <target state="translated">Richiede attenzione</target>
-        <note />
+        <target state="needs-review-translation">Richiede attenzione</target>
+        <note>Application summary health legend label for resources that require attention, such as failed or unhealthy resources.</note>
       </trans-unit>
       <trans-unit id="HomeNoFailedTraces">
         <source>No failed traces</source>
-        <target state="translated">Nessuna traccia con errori</target>
-        <note />
+        <target state="needs-review-translation">Nessuna traccia con errori</target>
+        <note>Empty-state message in the application summary's Recent failed traces section. Successful traces may still exist.</note>
       </trans-unit>
       <trans-unit id="HomeNoRecentErrors">
         <source>No errors logged</source>
-        <target state="translated">Nessun errore registrato</target>
-        <note />
+        <target state="needs-review-translation">Nessun errore registrato</target>
+        <note>Empty-state message in the application summary's Recent errors section when there are no error log entries to list.</note>
       </trans-unit>
       <trans-unit id="HomeNoTelemetry">
         <source>No telemetry</source>
@@ -219,23 +219,23 @@
       </trans-unit>
       <trans-unit id="HomeP95Latency">
         <source>p95 latency</source>
-        <target state="translated">Latenza p95</target>
-        <note />
+        <target state="needs-review-translation">Latenza p95</target>
+        <note>Application summary activity statistic label for the 95th percentile of request durations. p95 abbreviates the percentile; latency here is elapsed request time.</note>
       </trans-unit>
       <trans-unit id="HomePendingLabel">
         <source>Pending</source>
-        <target state="translated">In sospeso</target>
-        <note />
+        <target state="needs-review-translation">In sospeso</target>
+        <note>Application summary health legend label for resources in a pending lifecycle state, such as resources still starting.</note>
       </trans-unit>
       <trans-unit id="HomeRecentErrorsTitle">
         <source>Recent errors</source>
-        <target state="translated">Errori recenti</target>
-        <note />
+        <target state="needs-review-translation">Errori recenti</target>
+        <note>Heading above recent structured error log entries in the application summary.</note>
       </trans-unit>
       <trans-unit id="HomeRecentFailedTracesTitle">
         <source>Recent failed traces</source>
-        <target state="translated">Tracce recenti con errori</target>
-        <note />
+        <target state="needs-review-translation">Tracce recenti con errori</target>
+        <note>Heading above recent distributed traces containing errors in the application summary.</note>
       </trans-unit>
       <trans-unit id="HomeRequestCount">
         <source>{0} requests</source>
@@ -249,8 +249,8 @@
       </trans-unit>
       <trans-unit id="HomeRequestsPerMinute">
         <source>requests / min</source>
-        <target state="translated">Richieste/min</target>
-        <note />
+        <target state="needs-review-translation">Richieste/min</target>
+        <note>Compact unit label under the request rate in the application summary and beside Busiest resources. The slash means per and min means minute.</note>
       </trans-unit>
       <trans-unit id="HomeResourceActions">
         <source>Actions for {0}</source>
@@ -259,18 +259,18 @@
       </trans-unit>
       <trans-unit id="HomeResourceColumn">
         <source>Resource</source>
-        <target state="translated">Risorsa</target>
-        <note />
+        <target state="needs-review-translation">Risorsa</target>
+        <note>Unused application summary column heading for the name of the resource in each row.</note>
       </trans-unit>
       <trans-unit id="HomeResourceStatesLabel">
         <source>Resource states</source>
-        <target state="translated">Stati delle risorse</target>
-        <note />
+        <target state="needs-review-translation">Stati delle risorse</target>
+        <note>Accessible name of the health summary bar chart that shows the distribution of resource states.</note>
       </trans-unit>
       <trans-unit id="HomeRunningLabel">
         <source>Running</source>
-        <target state="translated">In esecuzione</target>
-        <note />
+        <target state="needs-review-translation">In esecuzione</target>
+        <note>Application summary health legend label for resources currently running. A state, not an action.</note>
       </trans-unit>
       <trans-unit id="HomeSingleRequestCount">
         <source>{0} request</source>
@@ -279,28 +279,28 @@
       </trans-unit>
       <trans-unit id="HomeSlowestEndpoints">
         <source>Slowest endpoints</source>
-        <target state="translated">Endpoint più lenti</target>
-        <note />
+        <target state="needs-review-translation">Endpoint più lenti</target>
+        <note>Heading above endpoints ranked by 95th-percentile request duration in the application summary.</note>
       </trans-unit>
       <trans-unit id="HomeStartedAt">
         <source>Started {0}</source>
-        <target state="translated">Ora di inizio: {0}</target>
-        <note />
+        <target state="needs-review-translation">Ora di inizio: {0}</target>
+        <note>Subtitle under the application or telemetry source summary headline. {0} is a localized time, with a date when needed (for example, 10:42 AM), from the earliest resource creation time or the selected run's start time for a telemetry-only summary.</note>
       </trans-unit>
       <trans-unit id="HomeSummaryLandmark">
         <source>Summary</source>
-        <target state="translated">Riepilogo</target>
-        <note />
+        <target state="needs-review-translation">Riepilogo</target>
+        <note>Accessible region name for the leading application summary panel, which shows resource health or a telemetry source summary.</note>
       </trans-unit>
       <trans-unit id="HomeTelemetryLandmark">
         <source>Telemetry</source>
-        <target state="translated">Telemetria</target>
-        <note />
+        <target state="needs-review-translation">Telemetria</target>
+        <note>Unused accessible region label intended for telemetry on the application summary.</note>
       </trans-unit>
       <trans-unit id="HomeTracesLabel">
         <source>traces</source>
-        <target state="translated">tracce</target>
-        <note />
+        <target state="needs-review-translation">tracce</target>
+        <note>Lowercase noun following the distributed trace count in the application summary activity header; the count links to Traces.</note>
       </trans-unit>
       <trans-unit id="HomeUnknownLabel">
         <source>Unknown</source>
@@ -309,58 +309,58 @@
       </trans-unit>
       <trans-unit id="HomeUnviewedErrors">
         <source>{0} unviewed error logs</source>
-        <target state="translated">{0} log degli errori non visualizzati</target>
-        <note />
+        <target state="needs-review-translation">{0} log degli errori non visualizzati</target>
+        <note>Unused application summary label for error-level log entries not yet viewed. {0} is the number of unviewed error logs (for example, 3).</note>
       </trans-unit>
       <trans-unit id="LayoutLabel">
         <source>Layout</source>
-        <target state="translated">Layout</target>
-        <note />
+        <target state="needs-review-translation">Layout</target>
+        <note>Accessible label for the application summary toolbar's choice between the summary and graph layouts.</note>
       </trans-unit>
       <trans-unit id="MissingParameterCount">
         <source>{0} parameter needs a value</source>
-        <target state="translated">{0} parametro richiede un valore</target>
-        <note />
+        <target state="needs-review-translation">{0} parametro richiede un valore</target>
+        <note>Singular application summary headline or link to review missing parameter values. {0} is the number of parameters without values, which is 1 in this form.</note>
       </trans-unit>
       <trans-unit id="MissingParametersCardTitle">
         <source>Missing parameter values</source>
-        <target state="translated">Valori dei parametri mancanti</target>
-        <note />
+        <target state="needs-review-translation">Valori dei parametri mancanti</target>
+        <note>Heading of the resource overview editor for parameters that still require values.</note>
       </trans-unit>
       <trans-unit id="MissingParametersCount">
         <source>{0} parameters need values</source>
-        <target state="translated">{0} parametri richiedono valori</target>
-        <note />
+        <target state="needs-review-translation">{0} parametri richiedono valori</target>
+        <note>Application summary headline or link to review missing parameter values. {0} is the number of parameters without values (for example, 3). This is the plural form.</note>
       </trans-unit>
       <trans-unit id="MissingParametersPanelDescription">
         <source>Enter the missing values together, then apply them without leaving the resource overview.</source>
-        <target state="translated">Inserire tutti insieme i valori mancanti, quindi applicarli senza uscire dalla panoramica delle risorse.</target>
-        <note />
+        <target state="needs-review-translation">Inserire tutti insieme i valori mancanti, quindi applicarli senza uscire dalla panoramica delle risorse.</target>
+        <note>Instructions below the title of the resource overview editor for entering and applying missing parameter values together.</note>
       </trans-unit>
       <trans-unit id="MissingParametersReview">
         <source>Review missing parameters</source>
-        <target state="translated">Rivedere i parametri mancanti</target>
-        <note />
+        <target state="needs-review-translation">Rivedere i parametri mancanti</target>
+        <note>Instruction appended to the tooltip of the application summary link that opens the missing parameter editor.</note>
       </trans-unit>
       <trans-unit id="MissingParametersSaveToUserSecrets">
         <source>Save values to user secrets</source>
-        <target state="translated">Salvare i valori nei segreti utente</target>
-        <note />
+        <target state="needs-review-translation">Salvare i valori nei segreti utente</target>
+        <note>Checkbox label and accessible name in the missing parameters card. User secrets refers to the AppHost's .NET development secrets store.</note>
       </trans-unit>
       <trans-unit id="MissingParametersSetValues">
         <source>Set parameter values</source>
-        <target state="translated">Imposta valori di parametro</target>
-        <note />
+        <target state="needs-review-translation">Imposta valori di parametro</target>
+        <note>Submit button in the missing parameters card that applies the values entered in the form.</note>
       </trans-unit>
       <trans-unit id="ParameterValueRequired">
         <source>Value required</source>
-        <target state="translated">Valore obbligatorio</target>
-        <note />
+        <target state="needs-review-translation">Valore obbligatorio</target>
+        <note>Unused parameter status label indicating a value must still be provided; not a save action.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSet">
         <source>Value set</source>
-        <target state="translated">Valore impostato</target>
-        <note />
+        <target state="needs-review-translation">Valore impostato</target>
+        <note>Unused parameter status label indicating a value has already been supplied; Set is a state, not an instruction.</note>
       </trans-unit>
       <trans-unit id="ParameterValueSourceCode">
         <source>Code</source>
@@ -414,53 +414,53 @@
       </trans-unit>
       <trans-unit id="ParametersAllValuesSet">
         <source>All values are set</source>
-        <target state="translated">Tutti i valori sono impostati</target>
-        <note />
+        <target state="needs-review-translation">Tutti i valori sono impostati</target>
+        <note>Confirmation or empty-state text in the missing parameter editor when there are no more values to enter.</note>
       </trans-unit>
       <trans-unit id="ResourceActionCommandsText">
         <source>Commands</source>
-        <target state="translated">Comandi</target>
-        <note />
+        <target state="needs-review-translation">Comandi</target>
+        <note>Submenu label grouping commands for one resource when its actions menu has many commands.</note>
       </trans-unit>
       <trans-unit id="ResourceActionConsoleLogsText">
         <source>Console logs</source>
-        <target state="translated">Log della console</target>
-        <note />
+        <target state="needs-review-translation">Log della console</target>
+        <note>Resource actions menu item that opens the selected resource's raw console output, not its structured logs.</note>
       </trans-unit>
       <trans-unit id="ResourceActionMetricsText">
         <source>Metrics</source>
-        <target state="translated">Metriche</target>
-        <note />
+        <target state="needs-review-translation">Metriche</target>
+        <note>Resource actions menu label and tooltip that open the metrics view for the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceActionStructuredLogsText">
         <source>Structured logs</source>
-        <target state="translated">Log strutturati</target>
-        <note />
+        <target state="needs-review-translation">Log strutturati</target>
+        <note>Resource actions menu label and tooltip that open structured telemetry logs for the selected resource, not its console output.</note>
       </trans-unit>
       <trans-unit id="ResourceActionTracesText">
         <source>Traces</source>
-        <target state="translated">Tracce</target>
-        <note />
+        <target state="needs-review-translation">Tracce</target>
+        <note>Resource actions menu label and tooltip that open the distributed traces view filtered to the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceActionUrlsText">
         <source>URLs</source>
-        <target state="translated">URL</target>
-        <note />
+        <target state="needs-review-translation">URL</target>
+        <note>Submenu label grouping links to one resource's URLs when there are too many to list directly in the resource actions menu.</note>
       </trans-unit>
       <trans-unit id="ResourceCollapseAllChildren">
         <source>Collapse child resources</source>
-        <target state="translated">Comprimi risorse figlio</target>
-        <note />
+        <target state="needs-review-translation">Comprimi risorse figlio</target>
+        <note>Menu command in the resource tree or table that collapses the display of child rows; it does not stop child resources.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandAppHostDisconnected">
         <source>The AppHost disconnected while executing the command. Restart the AppHost and try again.</source>
-        <target state="translated">AppHost si è disconnesso durante l'esecuzione del comando. Riavviare AppHost e riprovare.</target>
-        <note />
+        <target state="needs-review-translation">AppHost si è disconnesso durante l'esecuzione del comando. Riavviare AppHost e riprovare.</target>
+        <note>Resource command failure message when the dashboard loses its connection to the AppHost while awaiting a result. Keep AppHost unchanged; it is the Aspire application host.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandCancel">
         <source>Cancel</source>
-        <target state="translated">Annulla</target>
-        <note />
+        <target state="needs-review-translation">Annulla</target>
+        <note>Action in the in-progress resource command toast and notification that requests cancellation of the command, not just dismissal of the message.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandCanceled">
         <source>"{0}" canceled</source>
@@ -489,18 +489,18 @@
       </trans-unit>
       <trans-unit id="ResourceCommandToastViewLogs">
         <source>View console logs</source>
-        <target state="translated">Visualizza log della console</target>
-        <note />
+        <target state="needs-review-translation">Visualizza log della console</target>
+        <note>Action in a failed resource command toast that opens console output for the affected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceCommandViewResponse">
         <source>View response</source>
-        <target state="translated">Visualizza risposta</target>
-        <note />
+        <target state="needs-review-translation">Visualizza risposta</target>
+        <note>Action in resource command result toasts and notifications that opens a dialog with the response returned by the command.</note>
       </trans-unit>
       <trans-unit id="ResourceDetailsViewConsoleLogs">
         <source>View console logs</source>
-        <target state="translated">Visualizza log della console</target>
-        <note />
+        <target state="needs-review-translation">Visualizza log della console</target>
+        <note>Action formerly in the resource details panel menu that opens console output for the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceDisplayOrder">
         <source>Display order</source>
@@ -509,13 +509,13 @@
       </trans-unit>
       <trans-unit id="ResourceExpandAllChildren">
         <source>Expand child resources</source>
-        <target state="translated">Espandi risorse figlio</target>
-        <note />
+        <target state="needs-review-translation">Espandi risorse figlio</target>
+        <note>Menu command in the resource tree or table that expands the display of child rows.</note>
       </trans-unit>
       <trans-unit id="ResourceFilterOptionEmpty">
         <source>(Unset)</source>
-        <target state="translated">(Annulla)</target>
-        <note />
+        <target state="needs-review-translation">(Annulla)</target>
+        <note>Checkbox label for resources with no value for the selected filter property, such as an unset state. The parentheses set this fallback apart from an actual value.</note>
       </trans-unit>
       <trans-unit id="ResourceGraphGameExit">
         <source>Exit</source>
@@ -569,243 +569,243 @@
       </trans-unit>
       <trans-unit id="ResourceOverviewBrowseMeters">
         <source>Browse meters</source>
-        <target state="translated">Esplora i contatori</target>
-        <note />
+        <target state="needs-review-translation">Esplora i contatori</target>
+        <note>Link in the resource overview Metrics card that opens the resource's Metrics page to browse meters, which group metric instruments.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewConsoleTitle">
         <source>Console</source>
-        <target state="translated">Console</target>
-        <note />
+        <target state="needs-review-translation">Console</target>
+        <note>Heading and log region label of the resource overview card showing recent console output, not an interactive terminal.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewCountOfTotal">
         <source>{0} of {1}</source>
-        <target state="translated">{0} di {1}</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourceOverviewEndpointAlsoAt">
-        <source>{0}, also at {1}</source>
-        <target state="translated">{0}, anche in {1}</target>
-        <note>Tooltip of an endpoint's address on the resource overview. {0} is the address, {1} is the same endpoint's other address, such as its localhost address</note>
+        <target state="needs-review-translation">{0} di {1}</target>
+        <note>Overview card count badge or group command menu detail. In a card, {0} is the number of visible items (for example, 5) and {1} is the total (for example, 12). In a menu, they are the eligible members (for example, 2) and all group members (for example, 4).</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewEndpointsTitle">
         <source>Endpoints</source>
-        <target state="translated">Endpoint</target>
-        <note />
+        <target state="needs-review-translation">Endpoint</target>
+        <note>Title of the resource overview card that lists endpoint addresses for the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewErrors">
         <source>Errors</source>
-        <target state="translated">Errori</target>
-        <note />
+        <target state="needs-review-translation">Errori</target>
+        <note>Count label and filter link in the resource overview Structured logs card for error-level log entries, not failed traces.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewExitCode">
         <source>Exit code</source>
-        <target state="translated">Codice di uscita</target>
-        <note />
+        <target state="needs-review-translation">Codice di uscita</target>
+        <note>Property label formerly used in the resource overview Status card for the process's numeric exit code.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewFailed">
         <source>Failed</source>
-        <target state="translated">Esito negativo</target>
-        <note />
+        <target state="needs-review-translation">Esito negativo</target>
+        <note>Count label in the resource overview Traces card for traces containing errors; also the accessible label and tooltip of the error icon beside such a trace.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewFilterEnvironmentVariables">
         <source>Filter environment variables</source>
-        <target state="translated">Filtrare le variabili di ambiente</target>
-        <note />
+        <target state="needs-review-translation">Filtrare le variabili di ambiente</target>
+        <note>Accessible label for the text search field in the resource overview Environment variables card.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewHideEmptyPanels">
         <source>Hide empty panels</source>
-        <target state="translated">Nascondi i pannelli vuoti</target>
-        <note />
+        <target state="needs-review-translation">Nascondi i pannelli vuoti</target>
+        <note>Option in the resource overview Panels toggle that hides cards with nothing to show, not cards with data.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewInstruments">
         <source>Instruments</source>
-        <target state="translated">Strumenti</target>
-        <note />
+        <target state="needs-review-translation">Strumenti</target>
+        <note>Label under the instrument count in the resource overview Metrics card. An instrument records measurements, such as a counter or histogram.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewInternalEndpoint">
         <source>Internal</source>
-        <target state="translated">Interno</target>
-        <note />
+        <target state="needs-review-translation">Interno</target>
+        <note>Badge next to a secondary endpoint in the resource overview. Internal means it was designated for supporting use, not that it is network-restricted.</note>
+      </trans-unit>
+      <trans-unit id="ResourceOverviewInternalEndpointTooltip">
+        <source>Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addresses, so they're only shown in the resource's details. Internal doesn't mean access is restricted.</source>
+        <target state="new">Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addresses, so they're only shown in the resource's details. Internal doesn't mean access is restricted.</target>
+        <note>Tooltip of the "Internal" badge next to an endpoint on the resource overview. Explains what an internal endpoint is for compared with a public one. "Internal" means the app author or Aspire marked the endpoint as secondary, not that it is on a private network</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewLogsTitle">
         <source>Structured logs</source>
-        <target state="translated">Log strutturati</target>
-        <note />
+        <target state="needs-review-translation">Log strutturati</target>
+        <note>Heading of the resource overview card for structured telemetry logs, not console output.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewMeters">
         <source>Meters</source>
-        <target state="translated">Contatori</target>
-        <note />
+        <target state="needs-review-translation">Contatori</target>
+        <note>Label under the distinct meter count in the resource overview Metrics card. A meter groups metric instruments, not a unit of length.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewMetricsTitle">
         <source>Metrics</source>
-        <target state="translated">Metriche</target>
-        <note />
+        <target state="needs-review-translation">Metriche</target>
+        <note>Heading of the resource overview card for metrics and pinned metric previews.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoAttentionLogs">
         <source>No warnings or errors</source>
-        <target state="translated">Nessun avviso o errore</target>
-        <note />
+        <target state="needs-review-translation">Nessun avviso o errore</target>
+        <note>Empty-state text in the resource overview Structured logs card when its recent log preview has no entries. The message specifically calls out warning and error logs.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoConsoleLogs">
         <source>No console output</source>
-        <target state="translated">Nessun output della console</target>
-        <note />
+        <target state="needs-review-translation">Nessun output della console</target>
+        <note>Message in the resource overview Console card when console output has finished loading and there are no lines to show.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoEndpoints">
         <source>No endpoints</source>
-        <target state="translated">Nessun endpoint</target>
-        <note />
+        <target state="needs-review-translation">Nessun endpoint</target>
+        <note>Empty-state text in the resource overview Endpoints card when no addresses are available to list.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoEnvironmentVariables">
         <source>No environment variables</source>
-        <target state="translated">Nessuna variabile di ambiente</target>
-        <note />
+        <target state="needs-review-translation">Nessuna variabile di ambiente</target>
+        <note>Message in the resource overview Environment variables card when the resource has no variables at all.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoHealthChecks">
         <source>No health checks</source>
-        <target state="translated">Nessun controllo di integrità</target>
-        <note />
+        <target state="needs-review-translation">Nessun controllo di integrità</target>
+        <note>Message in the resource overview Health checks card when there are no checks to list, not an indication that checks passed.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoMatchingEnvironmentVariables">
         <source>No environment variables match the filter</source>
-        <target state="translated">Nessuna variabile di ambiente corrisponde al filtro</target>
-        <note />
+        <target state="needs-review-translation">Nessuna variabile di ambiente corrisponde al filtro</target>
+        <note>Filtered empty-state message in the Environment variables card when the resource has variables but none match the current view or search.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoMetrics">
         <source>No metrics</source>
-        <target state="translated">Nessuna metrica</target>
-        <note />
+        <target state="needs-review-translation">Nessuna metrica</target>
+        <note>Unused empty-state message for a resource overview Metrics card without metrics to display.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoPinnedMetrics">
         <source>Pin the metrics you want to keep an eye on and they'll show up here.</source>
-        <target state="translated">Aggiungere in alto le metriche che si vuole tenere sotto controllo; verranno visualizzate qui.</target>
-        <note />
+        <target state="needs-review-translation">Aggiungere in alto le metriche che si vuole tenere sotto controllo; verranno visualizzate qui.</target>
+        <note>Message in the resource overview Metrics card when no metric has been pinned there. Pin means keep a metric preview visible on the overview.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoProperties">
         <source>No properties</source>
-        <target state="translated">Nessuna proprietà</target>
-        <note />
+        <target state="needs-review-translation">Nessuna proprietà</target>
+        <note>Message in the resource overview Properties card when there are no property rows to show.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoRelationships">
         <source>No relationships</source>
-        <target state="translated">Nessuna relazione</target>
-        <note />
+        <target state="needs-review-translation">Nessuna relazione</target>
+        <note>Empty-state text in the resource overview Relationships card when the selected resource has no relationships to display.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoTelemetry">
         <source>This resource hasn't sent telemetry</source>
-        <target state="translated">Questa risorsa non ha inviato telemetria</target>
-        <note />
+        <target state="needs-review-translation">Questa risorsa non ha inviato telemetria</target>
+        <note>Empty-state text on overview telemetry cards when the selected resource has not sent the relevant logs, traces, or metrics.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoTraces">
         <source>No traces</source>
-        <target state="translated">Senza traccia</target>
-        <note />
+        <target state="needs-review-translation">Senza traccia</target>
+        <note>Message in the resource overview Traces card when there are no recent traces to list.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNoVolumes">
         <source>No volumes</source>
-        <target state="translated">Nessun volume</target>
-        <note />
+        <target state="needs-review-translation">Nessun volume</target>
+        <note>Message in the resource overview Volumes card when no storage volumes are shown for the resource.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">Non è possibile trovare la risorsa '{0}'.</target>
-        <note />
+        <target state="needs-review-translation">Non è possibile trovare la risorsa '{0}'.</target>
+        <note>Empty-state message when the resource requested in the overview URL cannot be found. {0} is the requested resource name (for example, catalog-api); do not translate the name.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewOpenConsole">
         <source>Expand console logs</source>
-        <target state="translated">Espandi log della console</target>
-        <note />
+        <target state="needs-review-translation">Espandi log della console</target>
+        <note>Tooltip and accessible name of the button that opens the full Console Logs page for the resource from its overview card.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewPageTitle">
         <source>Resource overview</source>
-        <target state="translated">Panoramica della risorsa</target>
-        <note />
+        <target state="needs-review-translation">Panoramica della risorsa</target>
+        <note>Browser tab title for the dashboard's resource overview page; the resource or telemetry source name can be shown separately.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewPanelsLabel">
         <source>Panels</source>
-        <target state="translated">Pannelli</target>
-        <note />
+        <target state="needs-review-translation">Pannelli</target>
+        <note>Accessible label of the resource overview toolbar toggle group that controls which overview cards are visible.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewPropertiesTitle">
         <source>Properties</source>
-        <target state="translated">Proprietà</target>
-        <note />
+        <target state="needs-review-translation">Proprietà</target>
+        <note>Heading of the resource overview card that lists the resource's properties as name-value pairs.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewRelationshipGraph">
         <source>Relationship graph</source>
-        <target state="translated">Grafo delle relazioni</target>
-        <note />
+        <target state="needs-review-translation">Grafo delle relazioni</target>
+        <note>Accessible name of the diagram in the resource overview that shows relationships into and out of the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewRelationshipsTitle">
         <source>Relationships</source>
-        <target state="translated">Relazioni</target>
-        <note />
+        <target state="needs-review-translation">Relazioni</target>
+        <note>Title of the resource overview card that diagrams the selected resource's connections to other resources.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewShowAllEnvironmentVariables">
         <source>Show all environment variables</source>
-        <target state="translated">Mostra tutte le variabili di ambiente</target>
-        <note />
+        <target state="needs-review-translation">Mostra tutte le variabili di ambiente</target>
+        <note>Action in the resource overview Environment variables card that includes variables outside the app model. It does not unmask secret values.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewShowAllPanels">
         <source>Show all panels</source>
-        <target state="translated">Mostra tutti i pannelli</target>
-        <note />
+        <target state="needs-review-translation">Mostra tutti i pannelli</target>
+        <note>Option in the resource overview Panels toggle that displays all applicable cards, including empty ones.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewShowAppModelEnvironmentVariables">
         <source>Show only environment variables from the app model</source>
-        <target state="translated">Mostra solo variabili di ambiente dal modello di app</target>
-        <note />
+        <target state="needs-review-translation">Mostra solo variabili di ambiente dal modello di app</target>
+        <note>Action in the resource overview Environment variables card that limits the list to variables specified in the Aspire app model.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewShowLess">
         <source>Show less</source>
-        <target state="translated">Mostra meno</target>
-        <note />
+        <target state="needs-review-translation">Mostra meno</target>
+        <note>Action below an expanded resource overview list that collapses it back to its preview length.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewShowMore">
         <source>{0} more</source>
-        <target state="translated">Altri {0}</target>
-        <note />
+        <target state="needs-review-translation">Altri {0}</target>
+        <note>Action below a shortened resource overview list that expands it. {0} is the number of additional hidden rows (for example, 7).</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewStatusTitle">
         <source>Status</source>
-        <target state="translated">Stato</target>
-        <note />
+        <target state="needs-review-translation">Stato</target>
+        <note>Title of the overview card with resource status and identifying properties, such as state, health, and type.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewStopTime">
         <source>Stop time</source>
-        <target state="translated">Ora di arresto</target>
-        <note />
+        <target state="needs-review-translation">Ora di arresto</target>
+        <note>Property label formerly used in the resource overview Status card for the recorded time the resource stopped.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewTotal">
         <source>Total</source>
-        <target state="translated">Totale</target>
-        <note />
+        <target state="needs-review-translation">Totale</target>
+        <note>Label below the total count in the Structured logs and Traces cards. The count includes all available items, not just warnings or failures.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewTracesTitle">
         <source>Traces</source>
-        <target state="translated">Tracce</target>
-        <note />
+        <target state="needs-review-translation">Tracce</target>
+        <note>Heading of the resource overview card for distributed traces involving the selected resource.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewViewAll">
         <source>View all</source>
-        <target state="translated">Visualizza tutto</target>
-        <note />
+        <target state="needs-review-translation">Visualizza tutto</target>
+        <note>Link in overview card headers that opens the corresponding full logs, traces, or metrics view instead of the preview.</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewWarnings">
         <source>Warnings</source>
-        <target state="translated">Avvisi</target>
-        <note />
+        <target state="needs-review-translation">Avvisi</target>
+        <note>Count label and filter link in the resource overview Structured logs card for warning-level log entries.</note>
       </trans-unit>
       <trans-unit id="ResourcePersistentLifetime">
         <source>Persistent</source>
-        <target state="translated">Persistente</target>
-        <note />
+        <target state="needs-review-translation">Persistente</target>
+        <note>Value of the Container lifetime property in the overview Status card. Describes a container that can outlive the AppHost, not whether its data is durable.</note>
       </trans-unit>
       <trans-unit id="ResourcePersistentLifetimeDescription">
         <source>Not automatically stopped when the AppHost stops. This lifetime does not guarantee durable data.</source>
-        <target state="translated">Non viene arrestato automaticamente quando AppHost si arresta. Questa durata non garantisce la persistenza dei dati.</target>
-        <note />
+        <target state="needs-review-translation">Non viene arrestato automaticamente quando AppHost si arresta. Questa durata non garantisce la persistenza dei dati.</target>
+        <note>Tooltip for the Persistent container lifetime in the overview Status card. Keep AppHost unchanged; it is the Aspire application host.</note>
       </trans-unit>
       <trans-unit id="ResourcePersistentType">
         <source>{0} (persistent)</source>
@@ -814,33 +814,33 @@
       </trans-unit>
       <trans-unit id="ResourceTagsAdd">
         <source>Add tag</source>
-        <target state="translated">Aggiungi tag</target>
-        <note />
+        <target state="needs-review-translation">Aggiungi tag</target>
+        <note>Button in the resource tag editor that opens a field for choosing or entering a tag.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsAppHostDefined">
         <source>Defined by the AppHost. This tag cannot be removed.</source>
-        <target state="translated">Definito da AppHost. Non è possibile rimuovere questo tag.</target>
-        <note />
+        <target state="needs-review-translation">Definito da AppHost. Non è possibile rimuovere questo tag.</target>
+        <note>Tooltip and accessible description on a locked tag chip. Keep AppHost unchanged; the tag is declared by the Aspire application host and cannot be removed here.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsCreate">
         <source>Create tag "{0}"</source>
-        <target state="translated">Crea tag "{0}"</target>
-        <note />
+        <target state="needs-review-translation">Crea tag "{0}"</target>
+        <note>Option in the resource tag suggestions list to create and apply a new tag. {0} is the exact text entered by the user (for example, backend); do not translate it.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsInputLabel">
         <source>Add a tag to {0}</source>
-        <target state="translated">Aggiungere un tag a {0}</target>
-        <note />
+        <target state="needs-review-translation">Aggiungere un tag a {0}</target>
+        <note>Accessible label for the tag editor's text field. {0} is the name of the resource receiving the tag (for example, catalog-api); do not translate it.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsInputPlaceholder">
         <source>Tag name</source>
-        <target state="translated">Nome tag</target>
-        <note />
+        <target state="needs-review-translation">Nome tag</target>
+        <note>Placeholder inside the resource tag input where users can type an existing or new tag name.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsLabel">
         <source>Tags</source>
-        <target state="translated">Tag</target>
-        <note />
+        <target state="needs-review-translation">Tag</target>
+        <note>Heading in the resource overview Tags card and tag editor. Tags categorize resources and are not HTML tags.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsLimitReached">
         <source>Can't add this tag. The limit is {0} tag assignments per application. Remove an existing tag assignment first.</source>
@@ -849,13 +849,13 @@
       </trans-unit>
       <trans-unit id="ResourceTagsRemove">
         <source>Remove tag {0}</source>
-        <target state="translated">Rimuovi tag {0}</target>
-        <note />
+        <target state="needs-review-translation">Rimuovi tag {0}</target>
+        <note>Tooltip and accessible name of the remove button on a resource tag chip. {0} is the tag's exact name (for example, backend). Removes the assignment from this resource, not the tag everywhere.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsSuggestions">
         <source>Tags</source>
-        <target state="translated">Tag</target>
-        <note />
+        <target state="needs-review-translation">Tag</target>
+        <note>Accessible label of the suggestions list shown while adding a resource tag, not the heading of the Tags card.</note>
       </trans-unit>
       <trans-unit id="ResourceTraitDashboardTags">
         <source>Dashboard tags</source>
@@ -864,8 +864,8 @@
       </trans-unit>
       <trans-unit id="ResourcesActionsColumnHeader">
         <source>Actions</source>
-        <target state="translated">Azioni</target>
-        <note />
+        <target state="needs-review-translation">Azioni</target>
+        <note>Heading above the legacy Resources table column with per-resource actions and menus.</note>
       </trans-unit>
       <trans-unit id="ResourcesChangeViewOptions">
         <source>View options</source>
@@ -874,113 +874,113 @@
       </trans-unit>
       <trans-unit id="ResourcesDetailsConnectionStringProperty">
         <source>Connection string</source>
-        <target state="translated">Stringa di connessione</target>
-        <note />
+        <target state="needs-review-translation">Stringa di connessione</target>
+        <note>Resource details property label for the connection string clients use to connect to the resource, such as a database.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsContainerArgumentsProperty">
         <source>Container arguments</source>
-        <target state="translated">Argomenti contenitore</target>
-        <note />
+        <target state="needs-review-translation">Argomenti contenitore</target>
+        <note>Resource details property label for arguments passed to the container's startup command, not the command itself.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsContainerCommandProperty">
         <source>Container command</source>
-        <target state="translated">Comando contenitore</target>
-        <note />
+        <target state="needs-review-translation">Comando contenitore</target>
+        <note>Resource details property label for the command used to start the container, separate from its arguments.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsContainerIdProperty">
         <source>Container ID</source>
-        <target state="translated">ID contenitore</target>
-        <note />
+        <target state="needs-review-translation">ID contenitore</target>
+        <note>Resource details property label for the container runtime's identifier for this container instance, not the image name.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsContainerImageProperty">
         <source>Container image</source>
-        <target state="translated">Immagine contenitore</target>
-        <note />
+        <target state="needs-review-translation">Immagine contenitore</target>
+        <note>Resource details property label for the container image the instance was created from, such as an image name with a tag.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsContainerLifetimeProperty">
         <source>Container lifetime</source>
-        <target state="translated">Durata contenitore</target>
-        <note />
+        <target state="needs-review-translation">Durata contenitore</target>
+        <note>Property label in resource details and the overview Status card for the container lifetime policy. Refers to when the container stops, not its age.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsContainerPortsProperty">
         <source>Container ports</source>
-        <target state="translated">Porte contenitore</target>
-        <note />
+        <target state="needs-review-translation">Porte contenitore</target>
+        <note>Resource details property label for the container's network port information, not links to web endpoints.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsDisplayNameProperty">
         <source>Display name</source>
-        <target state="translated">Nome visualizzato</target>
-        <note />
+        <target state="needs-review-translation">Nome visualizzato</target>
+        <note>Property label in resource details and the overview Status card for the user-facing name shown in the dashboard.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsExecutableArgumentsProperty">
         <source>Executable arguments</source>
-        <target state="translated">Argomenti eseguibili</target>
-        <note />
+        <target state="needs-review-translation">Argomenti eseguibili</target>
+        <note>Resource details property label for the command-line arguments passed to the executable at launch.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsExecutablePathProperty">
         <source>Executable path</source>
-        <target state="translated">Percorso eseguibile</target>
-        <note />
+        <target state="needs-review-translation">Percorso eseguibile</target>
+        <note>Resource details property label for the filesystem path to the executable file, not its working directory.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsExecutableProcessIdProperty">
         <source>Process ID</source>
-        <target state="translated">ID processo</target>
-        <note />
+        <target state="needs-review-translation">ID processo</target>
+        <note>Resource details property label for the numeric operating-system identifier of the running executable or project process (PID).</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsExecutableWorkingDirectoryProperty">
         <source>Working directory</source>
-        <target state="translated">Directory di lavoro</target>
-        <note />
+        <target state="needs-review-translation">Directory di lavoro</target>
+        <note>Resource details property label for the directory the executable runs in, which can differ from the directory containing the executable.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsExitCodeProperty">
         <source>Exit code</source>
-        <target state="translated">Codice di uscita</target>
-        <note />
+        <target state="needs-review-translation">Codice di uscita</target>
+        <note>Property label in resource details and the overview Status card for the numeric exit code returned by the process.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsHealthStateProperty">
         <source>Health state</source>
-        <target state="translated">Stato di integrità</target>
-        <note />
+        <target state="needs-review-translation">Stato di integrità</target>
+        <note>Property label in resource details and the overview Status card for health check status. Also the heading of the health filter group; distinct from lifecycle state.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsParameterValueProperty">
         <source>Value</source>
-        <target state="translated">Valore</target>
-        <note />
+        <target state="needs-review-translation">Valore</target>
+        <note>Label beside a parameter's configured value in its overview and resource details, not the parameter name or value source.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsProjectLaunchProfileProperty">
         <source>Launch profile</source>
-        <target state="translated">Avvia profilo</target>
-        <note />
+        <target state="needs-review-translation">Avvia profilo</target>
+        <note>Resource details property label for the project's selected launch profile, such as a named profile from launchSettings.json.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsProjectPathProperty">
         <source>Project path</source>
-        <target state="translated">Percorso del progetto</target>
-        <note />
+        <target state="needs-review-translation">Percorso del progetto</target>
+        <note>Resource details property label for the filesystem path to the project file.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsResourceTypeDisplayNameProperty">
         <source>Type display name</source>
-        <target state="translated">Digitare il nome visualizzato</target>
-        <note />
+        <target state="needs-review-translation">Digitare il nome visualizzato</target>
+        <note>Resource details property label for the user-facing name of the resource's type, not the display name of the resource instance.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsStartTimeProperty">
         <source>Start time</source>
-        <target state="translated">Ora di inizio</target>
-        <note />
+        <target state="needs-review-translation">Ora di inizio</target>
+        <note>Property label in resource details and the overview Status card for when a resource began running.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsStateProperty">
         <source>State</source>
-        <target state="translated">Stato</target>
-        <note />
+        <target state="needs-review-translation">Stato</target>
+        <note>Property label in resource details and the overview Status card for lifecycle state, distinct from health checks.</note>
       </trans-unit>
       <trans-unit id="ResourcesDetailsStopTimeProperty">
         <source>Stop time</source>
-        <target state="translated">Ora di arresto</target>
-        <note />
+        <target state="needs-review-translation">Ora di arresto</target>
+        <note>Property label in resource details and the overview Status card for when the resource stopped, not an action to stop it.</note>
       </trans-unit>
       <trans-unit id="ResourcesFiltered">
         <source>Has filters</source>
-        <target state="translated">Con filtri</target>
-        <note />
+        <target state="needs-review-translation">Con filtri</target>
+        <note>Tooltip and accessible name of the Resources list filter button when a filter is active. Also appended to the accessible name of the log-level column header when it is filtered.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphExportMermaidButton">
         <source>Export as Mermaid</source>
@@ -994,8 +994,8 @@
       </trans-unit>
       <trans-unit id="ResourcesGraphResetButton">
         <source>Reset</source>
-        <target state="translated">Reimposta</target>
-        <note />
+        <target state="needs-review-translation">Reimposta</target>
+        <note>Tooltip and accessible name of the resource graph control that resets zoom and pan. It does not change any resources.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphResourceActionsButton">
         <source>Resource actions for {0}</source>
@@ -1009,68 +1009,68 @@
       </trans-unit>
       <trans-unit id="ResourcesGraphTagNoCommands">
         <source>No commands for this group</source>
-        <target state="translated">Nessun comando per questo gruppo</target>
-        <note />
+        <target state="needs-review-translation">Nessun comando per questo gruppo</target>
+        <note>Disabled message in a resource group actions menu when there are no commands to offer for its members.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphZoomInButton">
         <source>Zoom in</source>
-        <target state="translated">Ingrandisci</target>
-        <note />
+        <target state="needs-review-translation">Ingrandisci</target>
+        <note>Tooltip and accessible name of the graph control that zooms in on the resource graph.</note>
       </trans-unit>
       <trans-unit id="ResourcesGraphZoomOutButton">
         <source>Zoom out</source>
-        <target state="translated">Riduci</target>
-        <note />
+        <target state="needs-review-translation">Riduci</target>
+        <note>Tooltip and accessible name of the graph control that zooms out to show more of the resource graph.</note>
       </trans-unit>
       <trans-unit id="ResourcesHideTypes">
         <source>Hide resource types</source>
-        <target state="translated">Nascondi tipi di risorse</target>
-        <note />
+        <target state="needs-review-translation">Nascondi tipi di risorse</target>
+        <note>Action in the legacy Resources page menu to hide the Type column, not to filter out resources of certain types.</note>
       </trans-unit>
       <trans-unit id="ResourcesNoParameters">
         <source>No parameters found</source>
-        <target state="translated">Nessun parametro trovato</target>
-        <note />
+        <target state="needs-review-translation">Nessun parametro trovato</target>
+        <note>Empty-state message when the legacy Resources table is showing parameters and has no matching rows.</note>
       </trans-unit>
       <trans-unit id="ResourcesNotFiltered">
         <source>No filters</source>
-        <target state="translated">Nessun filtro</target>
-        <note />
+        <target state="needs-review-translation">Nessun filtro</target>
+        <note>Tooltip and accessible name of the Resources list filter button when no filters are active. Describes the current state, not an action to clear filters.</note>
       </trans-unit>
       <trans-unit id="ResourcesResourceStatesHeader">
         <source>State</source>
-        <target state="translated">Stato</target>
-        <note />
+        <target state="needs-review-translation">Stato</target>
+        <note>Heading for the resource lifecycle state checkboxes in the Resources filters, such as running or stopped. Separate from health status.</note>
       </trans-unit>
       <trans-unit id="ResourcesShowTypes">
         <source>Show resource types</source>
-        <target state="translated">Mostra tipi di risorse</target>
-        <note />
+        <target state="needs-review-translation">Mostra tipi di risorse</target>
+        <note>Action in the legacy Resources page menu to show the Type column, not to reveal hidden resources.</note>
       </trans-unit>
       <trans-unit id="ResourcesSourceColumnHeader">
         <source>Source</source>
-        <target state="translated">Origine</target>
-        <note />
+        <target state="needs-review-translation">Origine</target>
+        <note>Resources table column and overview Status property label for the resource's origin, such as its project file or container image.</note>
       </trans-unit>
       <trans-unit id="ResourcesStartTimeColumnHeader">
         <source>Start time</source>
-        <target state="translated">Ora di inizio</target>
-        <note />
+        <target state="needs-review-translation">Ora di inizio</target>
+        <note>Resources table column heading for the local date or time the resource started, not how long it has been running.</note>
       </trans-unit>
       <trans-unit id="ResourcesStateColumnHeader">
         <source>State</source>
-        <target state="translated">Stato</target>
-        <note />
+        <target state="needs-review-translation">Stato</target>
+        <note>Resources table column heading for lifecycle state, such as running or stopped, rather than health check status.</note>
       </trans-unit>
       <trans-unit id="ResourcesHeader">
         <source>Resources</source>
-        <target state="translated">Risorse</target>
-        <note />
+        <target state="needs-review-translation">Risorse</target>
+        <note>Heading on the Resources page and accessible name of its list; also the heading for the resource tree section of the sidebar.</note>
       </trans-unit>
       <trans-unit id="ResourcesNoResources">
         <source>No resources found</source>
-        <target state="translated">Nessuna risorsa trovata</target>
-        <note />
+        <target state="needs-review-translation">Nessuna risorsa trovata</target>
+        <note>Empty-state message when the dashboard resource list or application summary has no resources to show.</note>
       </trans-unit>
       <trans-unit id="ResourcesPageTitle">
         <source>{0} resources</source>
@@ -1079,18 +1079,18 @@
       </trans-unit>
       <trans-unit id="ResourcesResourceTypesHeader">
         <source>Resource types</source>
-        <target state="translated">Tipi di risorsa</target>
-        <note />
+        <target state="needs-review-translation">Tipi di risorsa</target>
+        <note>Heading for the group of resource type checkboxes in the Resources filters, such as containers or projects.</note>
       </trans-unit>
       <trans-unit id="ResourcesTypeColumnHeader">
         <source>Type</source>
-        <target state="translated">Tipo</target>
-        <note />
+        <target state="needs-review-translation">Tipo</target>
+        <note>Resources table column heading and detail property label for the type of resource, such as Project or Container.</note>
       </trans-unit>
       <trans-unit id="ResourcesUrlsColumnHeader">
         <source>URLs</source>
-        <target state="translated">URL</target>
-        <note />
+        <target state="needs-review-translation">URL</target>
+        <note>Resources table column heading above links to resource URLs. URL is the abbreviation for a web address.</note>
       </trans-unit>
       <trans-unit id="TelemetrySourceOverviewAttributesTitle">
         <source>Resource attributes</source>

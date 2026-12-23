@@ -4,23 +4,23 @@
     <body>
       <trans-unit id="Description">
         <source>Restore dependencies and generate SDK code for an AppHost</source>
-        <target state="translated">Restaurer les dépendances et générer le code du Kit de développement logiciel (SDK) pour un AppHost</target>
-        <note />
+        <target state="needs-review-translation">Restaurer les dépendances et générer le code du Kit de développement logiciel (SDK) pour un AppHost</target>
+        <note>Description of `aspire restore` in CLI help. This command prepares dependencies and the generated SDK for an AppHost.</note>
       </trans-unit>
       <trans-unit id="UnrecognizedAppHostType">
         <source>Unrecognized AppHost type.</source>
-        <target state="translated">Type AppHost non reconnu.</target>
-        <note />
+        <target state="needs-review-translation">Type AppHost non reconnu.</target>
+        <note>Error from `aspire restore` when the selected AppHost's project type cannot be identified or handled.</note>
       </trans-unit>
       <trans-unit id="RestoringSdkCode">
         <source>Restoring SDK code...</source>
-        <target state="translated">Restauration du code de Kit de développement logiciel (SDK) en cours... Merci de patienter.</target>
-        <note />
+        <target state="needs-review-translation">Restauration du code de Kit de développement logiciel (SDK) en cours... Merci de patienter.</target>
+        <note>CLI progress message while `aspire restore` generates or refreshes the AppHost SDK.</note>
       </trans-unit>
       <trans-unit id="RestoreSucceeded">
         <source>SDK code restored successfully for {0}.</source>
-        <target state="translated">Le code de Kit de développement logiciel (SDK) a été correctement restauré pour {0}.</target>
-        <note>{0} is the AppHost project file name.</note>
+        <target state="needs-review-translation">Le code de Kit de développement logiciel (SDK) a été correctement restauré pour {0}.</target>
+        <note>Success message after `aspire restore` refreshes the SDK. {0} is the AppHost project or configuration file name, for example `apphost.mts` or `aspire.config.json`.</note>
       </trans-unit>
     </body>
   </file>

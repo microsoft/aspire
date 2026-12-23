@@ -743,6 +743,19 @@ internal sealed class NewCommand : BaseCommand
             Channel = resolvedChannelName,
             Language = selectedLanguageId
         };
+
+        // Templates reject an unusable explicit --output before writing anything. Run that check before
+        // preparing the bundle too, so an extraction failure can't hide the --output error.
+        if (!string.IsNullOrWhiteSpace(inputs.Output) &&
+            OutputPathHelper.ValidateOutputPath(inputs.Output, ExecutionContext.WorkingDirectory.FullName) is { } outputPathError)
+        {
+            return CommandResult.Failure(CliExitCodes.FailedToCreateNewProject, outputPathError);
+        }
+
+        // A generated AppHost can run directly through dotnet, which cannot extract the bundle.
+        // Prepare it before applying the template so an extraction failure leaves --output retryable.
+        await _bundleService.EnsureExtractedAsync(cancellationToken);
+
         TemplateResult templateResult;
         try
         {
@@ -824,13 +837,6 @@ internal sealed class NewCommand : BaseCommand
 
     private async Task<CommandResult> CompleteTemplateAsync(TemplateResult templateResult, ConfigSource? configSource, ParseResult parseResult, CancellationToken cancellationToken)
     {
-        // Generated AppHosts can be run directly by dotnet, which cannot trigger lazy bundle
-        // extraction. Ensure the bundle is ready instead of relying on best-effort prefetching.
-        if (templateResult.ExitCode == CliExitCodes.Success)
-        {
-            await _bundleService.EnsureExtractedAsync(cancellationToken);
-        }
-
         var workspaceRoot = new DirectoryInfo(templateResult.OutputPath ?? ExecutionContext.WorkingDirectory.FullName);
         if (templateResult.ExitCode == CliExitCodes.Success && configSource is not null)
         {

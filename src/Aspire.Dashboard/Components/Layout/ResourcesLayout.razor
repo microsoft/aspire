@@ -101,6 +101,7 @@
 
                     @* "All resources" is the first row of the list rather than a button, so clearing the selection reads as
                        choosing an item like any other. *@
+                    <div class="resource-overview-shortcut" hidden></div>
                     <div class="resource-row resource-row-all @(isAllSelected ? "selected" : string.Empty)">
                         <a class="resource-row-link"
                            href="@GetSelectionUrl([])"
@@ -155,14 +156,12 @@
                      aria-orientation="vertical"
                      aria-label="@Loc[nameof(Dashboard.Resources.Layout.ResourcePaneResize)]"
                      aria-valuemin="@MinimumPaneWidthPx"
-                     aria-valuemax="@MaximumPaneWidthPx"
-                     aria-valuenow="@(_paneWidth ?? DefaultPaneWidthPx)"></div>
+                     aria-valuemax="@MaximumPaneWidthPx"></div>
             }
         </aside>;
 
     <div class="resources-layout @(showCollapsedPane ? "pane-collapsed" : string.Empty) @(_isPaneFullCanvas ? "pane-full-canvas" : string.Empty) @(_animatePaneTransition ? "pane-motion-enabled" : string.Empty) @(_isPaneSelectionReveal ? "pane-selection-reveal" : string.Empty) @(!isDesktop && _isDrawerOpen ? "drawer-open" : string.Empty)"
          data-pane-location="@_lastLocation"
-         data-pane-interactions-ready="@(_isOrderingRegistered ? "true" : "false")"
          data-home-pending="@(_homeNavigation is not null ? "true" : null)"
          data-list-home="@(IsResourceListShownAsHome ? "true" : null)"
          data-escape-home="@(CanEscapeGoHome ? "true" : null)"
