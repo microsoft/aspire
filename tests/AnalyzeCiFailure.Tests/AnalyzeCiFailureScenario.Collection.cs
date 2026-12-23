@@ -29,8 +29,11 @@ public abstract partial class AnalyzeCiFailureScenario
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
         var mocha = scenario.Contains("mocha", StringComparison.Ordinal) || runnerFailure;
-        var jobName = scenario == "cancelled-build" ? "Build" :
-            scenario == "runner-confirmed-loss-completed-missing-artifact" ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
+        var jobName = scenario == "combined-custom-runner" ? "Tests / No-package tests / Infrastructure (8-core-ubuntu-latest)" :
+            scenario == "combined-split-producer" ? "Tests / No-package tests / Infrastructure-Collection (ubuntu-latest)" :
+            scenario == "cancelled-build" ? "Build" :
+            scenario is "runner-confirmed-loss-completed-missing-artifact" or "runner-confirmed-loss-required-missing-artifact"
+                ? "Tests / No-package tests / Infrastructure (ubuntu-latest)" :
             mocha ? "Tests / VS Code extension E2E (Linux, debug)" : "Tests / No-package tests / Infrastructure (ubuntu-latest)";
         var run = new JsonObject
         {
@@ -138,6 +141,8 @@ public abstract partial class AnalyzeCiFailureScenario
                     archive,
                     scenario == "unsafe-archive" ? "../failure.trx" : scenario == "missing-trx" ? "ignored.txt" : mocha ? "nested/mocha.json" : "nested/failure.trx",
                     scenario is "malformed-trx" or "malformed-mocha" ? "malformed" :
+                    scenario is "combined-malformed" or "combined-empty" or "combined-partial" or "combined-upload-failure"
+                        ? FrameworkResult("Suite.Case(value: a/b)", "net10-execution", "Assertion failed") :
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
                     """);
@@ -170,7 +175,9 @@ public abstract partial class AnalyzeCiFailureScenario
         var artifact = new JsonObject
         {
             ["id"] = 10,
-            ["name"] = mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" : "logs-Infrastructure-ubuntu-latest",
+            ["name"] = mocha ? "extension-e2e-diagnostics-linux-x64-debug-attempt2" :
+                scenario == "combined-custom-runner" ? "logs-Infrastructure-8-core-ubuntu-latest" :
+                scenario == "combined-split-producer" ? "logs-Infrastructure-Collection-ubuntu-latest" : "logs-Infrastructure-ubuntu-latest",
             ["expired"] = false,
             ["created_at"] = "2026-09-04T12:01:00Z",
             ["size_in_bytes"] = new FileInfo(zip).Length,
@@ -196,7 +203,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 artifacts.Add(artifact.DeepClone());
             }
         }
-        if (scenario.StartsWith("runner-confirmed-loss-", StringComparison.Ordinal))
+        if (scenario.StartsWith("runner-confirmed-loss-", StringComparison.Ordinal) || scenario == "combined-two-jobs")
         {
             var otherZip = Path.Combine(responses, "other.zip");
             using (var archive = ZipFile.Open(otherZip, ZipArchiveMode.Create))
@@ -221,6 +228,126 @@ public abstract partial class AnalyzeCiFailureScenario
                 duplicate["id"] = 80;
                 duplicate.AsObject().Remove("check_run_url");
                 failedJobs.Add(duplicate);
+            }
+        }
+        JsonArray? historicalJobs = null;
+        if (scenario.StartsWith("combined", StringComparison.Ordinal))
+        {
+            var combinedZip = Path.Combine(responses, "combined.zip");
+            using (var archive = ZipFile.Open(combinedZip, ZipArchiveMode.Create))
+            {
+                var report = FrameworkResult(scenario == "combined-split-producer" ? "Base.MustNotAppear" : "Suite.Case(value: a/b)", "net10-execution", "Assertion failed");
+                await WriteZipEntryAsync(archive, "windows-latest/testresults/Infrastructure_net10.0_20260904120100.trx",
+                    FrameworkResult("PassingJob.MustNotAppear", "windows-execution", "other OS"));
+                if (scenario != "combined-two-jobs")
+                {
+                    await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Other_net10.0_20260904120100.trx",
+                        FrameworkResult("Other.MustNotAppear", "other-execution", "other job"));
+                }
+                if (scenario is not "combined-missing-job" and not "combined-rerun-sibling-only")
+                {
+                    await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure_net10.0_20260904120100.trx", report);
+                    await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure_net11.0_20260904120100.trx",
+                        scenario is "combined-malformed" or "combined-no-fallback" or "combined-fallback-download-failure" ? "malformed" : scenario == "combined-empty" ? "<TestRun />" :
+                        FrameworkResult(scenario == "combined-split-producer" ? "Base.MustNotAppear" : "Suite.Case(value: a/b)", "net11-execution", "Assertion failed"));
+                }
+                if (scenario is "combined-rerun-sibling" or "combined-rerun-sibling-only")
+                {
+                    await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure-Collection_net10.0_20260904115900.trx",
+                        FrameworkResult("Sibling.MustNotAppear", "sibling-execution", "earlier attempt"));
+                }
+                if (scenario == "combined-split-producer")
+                {
+                    await WriteZipEntryAsync(archive, "ubuntu-latest/testresults/Infrastructure-Collection_net10.0_20260904120100.trx",
+                        FrameworkResult("Suite.Case(value: a/b)", "split-execution", "Assertion failed"));
+                }
+            }
+            if (scenario == "combined-invalid-zip")
+            {
+                await File.WriteAllTextAsync(combinedZip, "not a ZIP");
+            }
+            var combined = new JsonObject
+            {
+                ["id"] = 12, ["name"] = "All-TestResults", ["expired"] = false,
+                ["created_at"] = scenario == "combined-stale" ? "2026-09-04T11:01:00Z" : "2026-09-04T12:01:00Z",
+                ["size_in_bytes"] = new FileInfo(combinedZip).Length,
+                ["workflow_run"] = new JsonObject { ["id"] = scenario == "combined-wrong-run" ? 999 : 123, ["head_sha"] = scenario == "combined-wrong-sha" ? "wrong-sha" : "failed-sha" },
+            };
+            artifacts.Add(combined);
+            if (scenario == "combined-ambiguous")
+            {
+                artifacts.Add(combined.DeepClone());
+            }
+            if (scenario == "combined-source-stale")
+            {
+                artifact["created_at"] = "2026-09-04T11:01:00Z";
+            }
+            if (scenario is "combined" or "combined-custom-runner" or "combined-no-fallback" or "combined-two-jobs" or "combined-rerun-duplicate-name" or "combined-split-producer")
+            {
+                artifact["size_in_bytes"] = 145396275;
+            }
+            jobs[1]!["jobs"]![0]!["steps"] = new JsonArray(
+                new JsonObject { ["number"] = 1, ["name"] = "Set up job", ["conclusion"] = "success" },
+                new JsonObject { ["number"] = 2, ["name"] = "Fail if any dependent jobs failed", ["conclusion"] = "failure" },
+                new JsonObject { ["number"] = 3, ["name"] = "Complete job", ["conclusion"] = "success" });
+            var steps = new JsonArray(
+                new JsonObject { ["number"] = 1, ["name"] = "Set up job", ["conclusion"] = "success" },
+                new JsonObject { ["number"] = 2, ["name"] = "Checkout code", ["conclusion"] = "success" },
+                new JsonObject { ["number"] = 3, ["name"] = "Create test results directory", ["conclusion"] = "success" });
+            for (var index = 0; index < 3; index++)
+            {
+                steps.Add(new JsonObject
+                {
+                    ["number"] = index + 4,
+                    ["name"] = "Run actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+                    ["conclusion"] = scenario == "combined-partial" && index == 1 ? "failure" : "success",
+                });
+            }
+            steps.Add(new JsonObject
+            {
+                ["number"] = 7, ["name"] = "Upload test results",
+                ["conclusion"] = scenario == "combined-upload-failure" ? "failure" : "success",
+            });
+            steps.Add(new JsonObject { ["number"] = 8, ["name"] = "Generate test results summary", ["conclusion"] = "success" });
+            steps.Add(new JsonObject { ["number"] = 9, ["name"] = "Generate CI timeline", ["conclusion"] = "success" });
+            steps.Add(new JsonObject { ["number"] = 10, ["name"] = "Fail if any dependency failed", ["conclusion"] = "failure" });
+            steps.Add(new JsonObject { ["number"] = 11, ["name"] = "Post Checkout code", ["conclusion"] = "success" });
+            steps.Add(new JsonObject { ["number"] = 12, ["name"] = "Complete job", ["conclusion"] = "success" });
+            jobs[1]!["jobs"]!.AsArray().Add(new JsonObject
+            {
+                ["id"] = 80, ["name"] = "Tests / Final Test Results", ["conclusion"] = "failure", ["steps"] = steps,
+            });
+            if (scenario == "combined-split-producer")
+            {
+                jobs[0]!["jobs"]!.AsArray().Add(new JsonObject
+                {
+                    ["id"] = 79, ["name"] = "Tests / No-package tests / Infrastructure (ubuntu-latest)",
+                    ["conclusion"] = "success", ["steps"] = new JsonArray(),
+                });
+            }
+            historicalJobs = (JsonArray)jobs.DeepClone();
+            if (scenario.StartsWith("combined-rerun-", StringComparison.Ordinal))
+            {
+                var previous = jobs[0]!["jobs"]![0]!.DeepClone();
+                previous["id"] = 70;
+                previous["run_attempt"] = 1;
+                historicalJobs[1]!["jobs"]!.AsArray().Add(previous);
+                if (scenario is "combined-rerun-sibling" or "combined-rerun-sibling-only")
+                {
+                    historicalJobs[1]!["jobs"]!.AsArray().Add(new JsonObject
+                    {
+                        ["id"] = 71, ["run_attempt"] = 1, ["name"] = "Tests / No-package tests / Infrastructure-Collection (ubuntu-latest)",
+                        ["conclusion"] = "failure", ["steps"] = new JsonArray(),
+                    });
+                }
+                if (scenario == "combined-rerun-equal-specificity")
+                {
+                    historicalJobs[1]!["jobs"]!.AsArray().Add(new JsonObject
+                    {
+                        ["id"] = 71, ["run_attempt"] = 1, ["name"] = "Tests / Package tests - Linux / Infrastructure (ubuntu-latest)",
+                        ["conclusion"] = "failure", ["steps"] = new JsonArray(),
+                    });
+                }
             }
         }
         var artifactPages = new JsonArray(new JsonObject { ["artifacts"] = artifacts }, new JsonObject { ["artifacts"] = new JsonArray() });
@@ -287,7 +414,7 @@ public abstract partial class AnalyzeCiFailureScenario
 
         using var fixture = CollectionGitHubFixture.Create(
             _workspace.Path, responses, scenario, variables[useWorkflowAdapter ? "GITHUB_OUTPUT" : "INVOCATION_PATHS"],
-            run, jobs, artifactPages);
+            run, jobs, artifactPages, historicalJobs);
         _collectionFixture = fixture;
         List<string> command = [];
         if (useWorkflowAdapter)
