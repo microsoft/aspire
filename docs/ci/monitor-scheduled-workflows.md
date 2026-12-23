@@ -72,7 +72,7 @@ covers analyzer queueing, Outerloop's automatic rerun attempts and paced batch
 publication; the three-hour slice matches the polling window, so the two-hourly
 schedule overlaps it. A missing record (HTTP 404) is recorded on a
 per-workflow issue marked `<!-- automation-broken:<file>:unanalyzed -->` and
-titled "Failed scheduled runs were not analyzed: <name>", one comment per run.
+titled `Failed scheduled runs were not analyzed: <name>`, one comment per run.
 That issue never auto-closes. Any other lookup error is logged as a warning
 without filing, because it proves nothing about the run.
 
