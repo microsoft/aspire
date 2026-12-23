@@ -4,132 +4,132 @@
     <body>
       <trans-unit id="AllowAnonymousOptionDescription">
         <source>Allow anonymous access to the dashboard</source>
-        <target state="needs-review-translation">Permitir el acceso anónimo al panel</target>
+        <target state="translated">Permitir el acceso anónimo al panel</target>
         <note>Help for dashboard run --allow-anonymous. This enables access without requiring dashboard credentials.</note>
       </trans-unit>
       <trans-unit id="ApplicationNameOptionDescription">
         <source>The application name displayed in the dashboard and used to scope persisted dashboard data</source>
-        <target state="needs-review-translation">El nombre de la aplicación que se muestra en el panel y se usa para definir el ámbito de los datos del panel persistentes</target>
+        <target state="translated">El nombre de la aplicación que se muestra en el panel y se usa para definir el ámbito de los datos del panel persistentes</target>
         <note>Help for dashboard run --application-name. The name both appears in the UI and distinguishes one application's persisted data from another's.</note>
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The 'aspire dashboard' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run 'aspire setup --force' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="needs-review-translation">El comando "aspire dashboard" requiere el paquete CLI, pero no se ha encontrado ningún diseño de paquete. El paquete incluye el archivo binario del panel de control y los archivos de soporte. Ejecute "setup --force" para extraer el paquete o reinstale la CLI de Aspire.</target>
+        <target state="translated">El comando "aspire dashboard" requiere el paquete CLI, pero no se ha encontrado ningún diseño de paquete. El paquete incluye el archivo binario del panel de control y los archivos de soporte. Ejecute "setup --force" para extraer el paquete o reinstale la CLI de Aspire.</target>
         <note>Dashboard launch error when the CLI cannot locate any extracted bundle layout. Keep the commands aspire dashboard and aspire setup --force unchanged.</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
         <source>The Aspire dashboard requires the CLI bundle. The bundle was not found.</source>
-        <target state="needs-review-translation">El panel de control de Aspire requiere el paquete de la CLI. No se encontró el paquete.</target>
+        <target state="translated">El panel de control de Aspire requiere el paquete de la CLI. No se encontró el paquete.</target>
         <note>Standalone dashboard launch error when the installed CLI lacks the bundle containing the dashboard binary and its dependencies.</note>
       </trans-unit>
       <trans-unit id="ConfigFilePathOptionDescription">
         <source>The path for a JSON configuration file</source>
-        <target state="needs-review-translation">Ruta de acceso de un archivo de configuración JSON</target>
+        <target state="translated">Ruta de acceso de un archivo de configuración JSON</target>
         <note>Help for dashboard run --config-file-path. This is the location of a configuration file in JSON format, not a URL; keep JSON unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedAddressInUse">
         <source>Dashboard could not start because a configured port is already in use. Use a different port or stop the conflicting process.</source>
-        <target state="needs-review-translation">No se pudo iniciar el panel porque ya se está usando un puerto configurado. Use otro puerto o detenga el proceso en conflicto.</target>
+        <target state="translated">No se pudo iniciar el panel porque ya se está usando un puerto configurado. Use otro puerto o detenga el proceso en conflicto.</target>
         <note>Dashboard run error specific to an address-in-use exit code. One of the configured listener ports is occupied, not necessarily the browser-facing port.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedUnexpectedError">
         <source>Dashboard exited unexpectedly due to an error. See logs for details.</source>
-        <target state="needs-review-translation">El panel se cerró inesperadamente debido a un error. Consulte los registros para obtener más información.</target>
+        <target state="translated">El panel se cerró inesperadamente debido a un error. Consulte los registros para obtener más información.</target>
         <note>Dashboard run error for the process's generic unexpected-failure exit code. The logs are the standalone dashboard's logs.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedValidationFailure">
         <source>Dashboard configuration is invalid. Check the provided options and try again.</source>
-        <target state="needs-review-translation">La configuración del panel no es válida. Compruebe las opciones proporcionadas e inténtelo de nuevo.</target>
+        <target state="translated">La configuración del panel no es válida. Compruebe las opciones proporcionadas e inténtelo de nuevo.</target>
         <note>Dashboard run error for the process's configuration-validation exit code. The provided options are the user's dashboard settings.</note>
       </trans-unit>
       <trans-unit id="DashboardExitedWithError">
         <source>Dashboard exited with exit code {0}.</source>
-        <target state="needs-review-translation">Se cerró el panel con el código de salida {0}.</target>
+        <target state="translated">Se cerró el panel con el código de salida {0}.</target>
         <note>Dashboard launch or profiling error when the dashboard process returns an unrecognized failure code. {0} is the numeric exit code, for example 1.</note>
       </trans-unit>
       <trans-unit id="DashboardFailedToStart">
         <source>Failed to start Aspire dashboard: {0}</source>
-        <target state="needs-review-translation">Error al iniciar el panel de Aspire: {0}</target>
+        <target state="translated">Error al iniciar el panel de Aspire: {0}</target>
         <note>Dashboard launch error when starting the child process throws an exception. {0} is the underlying error text, for example Access is denied.</note>
       </trans-unit>
       <trans-unit id="DashboardLabel">
         <source>Dashboard</source>
-        <target state="needs-review-translation">Panel</target>
+        <target state="translated">Panel</target>
         <note>Row label next to the browser link in the CLI dashboard startup summary. This is the dashboard UI address, not an action. The CLI adds the colon and terminal formatting.</note>
       </trans-unit>
       <trans-unit id="DashboardStartTimedOut">
         <source>Dashboard did not become ready within the expected time.</source>
-        <target state="needs-review-translation">El panel no se preparó en el tiempo esperado.</target>
+        <target state="translated">El panel no se preparó en el tiempo esperado.</target>
         <note>Dashboard launch or profiling error after the process has started but does not signal readiness before the timeout.</note>
       </trans-unit>
       <trans-unit id="DashboardStarted">
         <source>Dashboard started (PID {0}).</source>
-        <target state="needs-review-translation">Se ha iniciado el panel (PID {0}).</target>
+        <target state="translated">Se ha iniciado el panel (PID {0}).</target>
         <note>Standalone dashboard startup confirmation. {0} is the operating system process ID, for example 12480. PID refers to the process ID.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage the Aspire dashboard (Preview)</source>
-        <target state="needs-review-translation">Administrar el panel de control de Aspire (versión preliminar)</target>
+        <target state="translated">Administrar el panel de control de Aspire (versión preliminar)</target>
         <note>Description of the preview dashboard command group in root CLI help; it manages the standalone dashboard, not an AppHost's dashboard.</note>
       </trans-unit>
       <trans-unit id="EnsuringDashboardBundle">
         <source>Preparing dashboard bits...</source>
-        <target state="needs-review-translation">Preparando los bits del panel...</target>
+        <target state="translated">Preparando los bits del panel...</target>
         <note>CLI progress text while the bundle files required to run the standalone dashboard are being prepared.</note>
       </trans-unit>
       <trans-unit id="FrontendUrlOptionDescription">
         <source>One or more HTTP endpoints through which the dashboard frontend is served</source>
-        <target state="needs-review-translation">Uno o varios puntos de conexión HTTP a través de los cuales se sirve el frontend del panel</target>
+        <target state="translated">Uno o varios puntos de conexión HTTP a través de los cuales se sirve el frontend del panel</target>
         <note>Help for dashboard run --frontend-url. Describes the browser-facing listeners, not the endpoints that ingest telemetry; HTTP is a protocol name.</note>
       </trans-unit>
       <trans-unit id="LogsLabel">
         <source>Logs</source>
-        <target state="needs-review-translation">Registros</target>
+        <target state="translated">Registros</target>
         <note>Row label next to the local dashboard log file link in the CLI startup summary. It names the file contents, not a command. The CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run 'aspire setup --force' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="needs-review-translation">Se encontró el diseño del lote de la CLI, pero falta el ejecutable del panel. Es posible que el paquete esté dañado o incompleto. Ejecute "setup --force" para volver a extraer el paquete o reinstale la CLI de Aspire.</target>
+        <target state="translated">Se encontró el diseño del lote de la CLI, pero falta el ejecutable del panel. Es posible que el paquete esté dañado o incompleto. Ejecute "setup --force" para volver a extraer el paquete o reinstale la CLI de Aspire.</target>
         <note>Dashboard launch error when the bundle layout exists but its dashboard executable is missing. Keep aspire setup --force unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
         <source>OTLP/gRPC</source>
-        <target state="needs-review-translation">OTLP/gRPC</target>
+        <target state="translated">OTLP/gRPC</target>
         <note>Row label next to the gRPC telemetry ingestion address in the CLI dashboard startup summary. Keep OTLP/gRPC unchanged; the CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcUrlOptionDescription">
         <source>The OTLP/gRPC endpoint. This endpoint hosts an OTLP service and receives telemetry using gRPC</source>
-        <target state="needs-review-translation">Punto de conexión OTLP/gRPC. Este punto de conexión hospeda un servicio OTLP y recibe telemetría mediante gRPC</target>
+        <target state="translated">Punto de conexión OTLP/gRPC. Este punto de conexión hospeda un servicio OTLP y recibe telemetría mediante gRPC</target>
         <note>Help for dashboard run --otlp-grpc-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/gRPC, OTLP and gRPC unchanged.</note>
       </trans-unit>
       <trans-unit id="OtlpHttpLabel">
         <source>OTLP/HTTP</source>
-        <target state="needs-review-translation">OTLP/HTTP</target>
+        <target state="translated">OTLP/HTTP</target>
         <note>Row label next to the HTTP telemetry ingestion address in the CLI dashboard startup summary. Keep OTLP/HTTP unchanged; the CLI adds the colon.</note>
       </trans-unit>
       <trans-unit id="OtlpHttpUrlOptionDescription">
         <source>The OTLP/HTTP endpoint. This endpoint hosts an OTLP service and receives telemetry using Protobuf over HTTP</source>
-        <target state="needs-review-translation">Punto de conexión OTLP/HTTP. Este punto de conexión hospeda un servicio OTLP y recibe datos de telemetría mediante Protobuf sobre HTTP</target>
+        <target state="translated">Punto de conexión OTLP/HTTP. Este punto de conexión hospeda un servicio OTLP y recibe datos de telemetría mediante Protobuf sobre HTTP</target>
         <note>Help for dashboard run --otlp-http-url. Describes a telemetry ingestion endpoint, not the browser URL. Keep OTLP/HTTP, OTLP, Protobuf and HTTP unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistenceModeOptionDescription">
         <source>The dashboard data persistence mode: None, Run, or Resume</source>
-        <target state="needs-review-translation">Modo de persistencia de datos del panel: Ninguno, Ejecutar o Reanudar</target>
+        <target state="translated">Modo de persistencia de datos del panel: Ninguno, Ejecutar o Reanudar</target>
         <note>Help for dashboard run --persistence. None, Run and Resume are accepted mode values; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="RunDescription">
         <source>Start the Aspire dashboard (Preview)</source>
-        <target state="needs-review-translation">Iniciar el panel Aspire (versión preliminar)</target>
+        <target state="translated">Iniciar el panel Aspire (versión preliminar)</target>
         <note>Description of the run subcommand in dashboard help. It starts the standalone dashboard; run is an action, not a status.</note>
       </trans-unit>
       <trans-unit id="StartingDashboard">
         <source>Starting dashboard...</source>
-        <target state="needs-review-translation">Iniciando el panel...</target>
+        <target state="translated">Iniciando el panel...</target>
         <note>CLI progress text while the standalone dashboard process starts and the CLI waits for it to be ready.</note>
       </trans-unit>
       <trans-unit id="StoppingDashboard">
         <source>Stopping dashboard.</source>
-        <target state="needs-review-translation">Deteniendo el panel.</target>
+        <target state="translated">Deteniendo el panel.</target>
         <note>CLI cancellation message while the standalone dashboard is being stopped, for example after Ctrl+C. This is in-progress status, not a command or success message.</note>
       </trans-unit>
     </body>
