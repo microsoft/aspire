@@ -900,7 +900,7 @@
             </a>
             @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
             @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
-            @{ RenderSidebarRowError(__builder, item); }
+            @{ RenderRowErrorOverlay(__builder, item); }
         </div>
     }
 
@@ -954,7 +954,7 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
-            @{ RenderRowErrorLink(__builder, item); }
+            @{ RenderRowErrorOverlay(__builder, item); }
             @* Sibling links, not nested anchors: opening an endpoint must not change the row selection. *@
             <div class="resource-row-wide-metadata">
                 <span class="resource-row-health">
@@ -1144,10 +1144,10 @@
         }
     }
 
-    // Overlays the error badge on the end of the sidebar's row link, over its spacer. While the row's actions show, the badge
+    // Overlays the error badge on the end of the row link, over its spacer. While a sidebar row's actions show, the badge
     // follows them instead (see ResourcesLayout.razor.css). In a compact row the badge goes just before the type, whose width
     // depends on its text, so a hidden copy of the type and state dot follows the badge and holds it in place.
-    private void RenderSidebarRowError(RenderTreeBuilder __builder, ResourceRowContext item)
+    private void RenderRowErrorOverlay(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         if (item.ErrorCount > 0)
         {
@@ -1183,10 +1183,10 @@
         if (item.ErrorCount > 0)
         {
             var errorsLabel = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneUnviewedErrors)], item.ErrorCount);
-            <a class="error-badge resource-row-error-link"
+            <a class="resource-row-error-link"
                href="@DashboardUrls.StructuredLogsUrl(item.Name, logLevel: "error")"
                aria-label="@errorsLabel"
-               data-tooltip="@errorsLabel">@item.ErrorCount</a>
+               data-tooltip="@errorsLabel"><span class="error-badge">@item.ErrorCount</span></a>
         }
     }
 

@@ -1992,8 +1992,9 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
 
                 // Per row: the badge's left and right; whether it is the topmost element at its center; the left and right
                 // of the hidden spacer, which stops the name before the badge at rest; the end of the name's text; the end
-                // of the row link's content; the start of the first shown type or state dot; and the start of the first and
-                // the end of the last shown action. The last three are -1 when nothing is shown.
+                // of the row link's content; the start of the first shown type or state dot; the start of the first and the
+                // end of the last shown action; and the start of the badge's link, which is wider than the badge. The type and
+                // action positions are -1 when nothing is shown.
                 var measure = $$"""
                     row => {
                         const box = el => el.getBoundingClientRect();
@@ -2002,15 +2003,16 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                             const boxes = [...row.querySelectorAll(selector)].filter(shown).map(box);
                             return boxes.length ? [Math.min(...boxes.map(b => b.left)), Math.max(...boxes.map(b => b.right))] : [-1, -1];
                         };
-                        const badge = row.querySelector('.resource-row-error-link');
+                        const badge = row.querySelector('.resource-row-error-link > .error-badge');
                         const b = box(badge);
                         const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
                         const spacer = box(row.querySelector('.error-badge-spacer'));
                         const link = row.querySelector('.resource-row-link');
-                        return [b.left, b.right, top?.closest('.resource-row-error-link') === badge ? 1 : 0,
+                        return [b.left, b.right, top === badge ? 1 : 0,
                             spacer.left, spacer.right, box(row.querySelector('.resource-row-text')).right,
                             box(link).right - parseFloat(getComputedStyle(link).paddingRight),
-                            range('.resource-row-meta > *')[0], ...range('.resource-row-actions :is(.resource-row-action, .aspire-menu-button)')];
+                            range('.resource-row-meta > *')[0], ...range('.resource-row-actions :is(.resource-row-action, .aspire-menu-button)'),
+                            box(badge.parentElement).left];
                     }
                     """;
 
@@ -2074,13 +2076,71 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 {
                     var context = $"{name}, {state}";
                     var current = await row.EvaluateAsync<double[]>(measure);
-                    var (left, right, actionsStart, actionsEnd) = (current[0], current[1], current[8], current[9]);
+                    var (right, actionsStart, actionsEnd, linkStart) = (current[1], current[8], current[9], current[10]);
                     Assert.True(current[2] == 1, $"{context}: something covers the badge.");
                     Assert.Equal(-1d, current[7]);
                     Assert.True(actionsStart >= 0, $"{context}: no actions are shown.");
                     Assert.True(current[5] <= actionsStart + 0.5, $"{context}: the name ends at {current[5]}, under the actions at {actionsStart}.");
-                    Assert.True(left - actionsEnd is >= 0 and <= 4.5, $"{context}: the badge starts at {left}, not just after the actions at {actionsEnd}.");
+                    Assert.True(linkStart - actionsEnd is >= 0 and <= 2.5, $"{context}: the badge's link starts at {linkStart}, not just after the actions at {actionsEnd}.");
                     Assert.True(Math.Abs(right - contentEnd) < 0.5, $"{context}: the badge ends at {right}, not at the end of the row's content at {contentEnd}.");
+                }
+            });
+        }
+        finally
+        {
+            await ClearErrorLogsAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(769)]
+    [InlineData(1440)]
+    [InlineData(2048)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task FullCanvas_CompactErrorBadgeIsJustBeforeTheType(int width)
+    {
+        // The rows' types differ in width: "Project" and "Container (persistent)".
+        await AddErrorLogsAsync("api", "cache");
+
+        try
+        {
+            await RunTestAsync(async page =>
+            {
+                await page.SetViewportSizeAsync(1440, 900);
+                await page.GotoAsync("/resources/cache?pane=tags");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
+                await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
+                await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+                await page.SetViewportSizeAsync(width, 900);
+                await ResourcePaneNavigation.GoHomeAsync(page);
+                await Assertions.Expect(page.Locator(".resource-pane .resource-row-table").First).ToBeVisibleAsync();
+
+                foreach (var name in new[] { "api", "cache" })
+                {
+                    var row = page.Locator($".resource-pane [data-resource-name='{name}']").First;
+                    await row.ScrollIntoViewIfNeededAsync();
+                    await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
+
+                    // The badge's left and right; whether it is the topmost element at its center; the left and right of its
+                    // hidden spacer in the row link; the end of the name; and the start of the type's text.
+                    var current = await row.EvaluateAsync<double[]>("""
+                        row => {
+                            const box = selector => row.querySelector(selector).getBoundingClientRect();
+                            const b = box('.resource-row-error-link > .error-badge');
+                            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+                            const spacer = box('.error-badge-spacer');
+                            const text = document.createRange();
+                            text.selectNodeContents(row.querySelector('.resource-row-meta .resource-row-type'));
+                            return [b.left, b.right, top?.closest('.resource-row-error-link') ? 1 : 0,
+                                spacer.left, spacer.right, box('.resource-row-text').right, text.getBoundingClientRect().left];
+                        }
+                        """);
+                    var (left, right) = (current[0], current[1]);
+                    Assert.True(current[2] == 1, $"{name}: something covers the badge.");
+                    Assert.True(Math.Abs(current[3] - left) < 0.5 && Math.Abs(current[4] - right) < 0.5,
+                        $"{name}: the spacer ({current[3]}-{current[4]}) is not under the badge ({left}-{right}).");
+                    Assert.True(current[5] <= left + 0.5, $"{name}: the name ends at {current[5]}, under the badge at {left}.");
+                    Assert.True(current[6] - right is >= 0 and <= 8.5, $"{name}: the badge ends at {right}, not just before the type at {current[6]}.");
                 }
             });
         }
@@ -2127,7 +2187,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     row => {
                         const sub = row.querySelector('.resource-row-sub');
                         const state = sub.querySelector('.state-dot + span');
-                        const badge = row.querySelector('.resource-row-error-link').getBoundingClientRect();
+                        const badge = row.querySelector('.resource-row-error-link > .error-badge').getBoundingClientRect();
                         const box = sub.getBoundingClientRect();
                         const style = getComputedStyle(sub);
                         return [style.display === 'block' ? 1 : 0, style.textOverflow === 'ellipsis' ? 1 : 0,
