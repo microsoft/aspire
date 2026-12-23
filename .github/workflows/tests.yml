@@ -817,7 +817,7 @@ jobs:
 
   extension_e2e_tests:
     name: Run VS Code extension E2E tests
-    uses: $/.github/workflows/extension-e2e-tests.yml
+    uses: ./.github/workflows/extension-e2e-tests.yml
     # The reusable workflow packages and uploads its own VSIX before matrix
     # fan-out. Unit-test failures therefore remain an independent signal, while
     # every artifact-producing prerequisite is required to succeed.
@@ -836,13 +836,13 @@ jobs:
     name: TypeScript SDK Unit Tests
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_sdk == 'true' }}
-    uses: $/.github/workflows/typescript-sdk-tests.yml
+    uses: ./.github/workflows/typescript-sdk-tests.yml
 
   typescript_api_compat:
     name: TypeScript API Compatibility
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_api_compat == 'true' }}
-    uses: $/.github/workflows/typescript-api-compat.yml
+    uses: ./.github/workflows/typescript-api-compat.yml
 
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
