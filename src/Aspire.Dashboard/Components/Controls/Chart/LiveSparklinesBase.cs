@@ -23,6 +23,13 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
     internal const double SparklineWidth = 100;
     internal const double SparklineHeight = 32;
 
+    // Keep magnitude suffixes invariant: a translated abbreviation can imply a different scale
+    // (for example, "billion" can mean 10^12 instead of 10^9). The number itself is localized.
+    private const string TrillionSuffix = "T";
+    private const string BillionSuffix = "B";
+    private const string MillionSuffix = "M";
+    private const string ThousandSuffix = "K";
+
     // Sparklines refresh less often than the main chart: a meter can have dozens of instruments
     // and each refresh queries the telemetry store once per instrument.
     private static readonly TimeSpan s_refreshInterval = TimeSpan.FromSeconds(3);
@@ -389,17 +396,16 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
     internal static string FormatCompactValue(double value, CultureInfo culture)
     {
-        // Keep the magnitude suffixes fixed and localize the number, e.g. "125.3M" or "125,3M".
         // Small values keep their decimals because durations such as 0.004 seconds are meaningful.
         var abs = Math.Abs(value);
         var (scaled, suffix) = abs switch
         {
             // Gauges can report infinity, which shouldn't get a trillions suffix.
             double.PositiveInfinity => (value, null),
-            >= 1e12 => (value / 1e12, "T"),
-            >= 1e9 => (value / 1e9, "B"),
-            >= 1e6 => (value / 1e6, "M"),
-            >= 1e4 => (value / 1e3, "K"),
+            >= 1e12 => (value / 1e12, TrillionSuffix),
+            >= 1e9 => (value / 1e9, BillionSuffix),
+            >= 1e6 => (value / 1e6, MillionSuffix),
+            >= 1e4 => (value / 1e3, ThousandSuffix),
             _ => (value, null)
         };
 
