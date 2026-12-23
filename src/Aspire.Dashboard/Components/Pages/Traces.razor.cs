@@ -50,6 +50,7 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
     private string _filter = string.Empty;
     private AspirePageContentLayout? _contentLayout;
     private AspireFluentDataGrid<TraceSummary> _dataGrid = null!;
+    private readonly GridLiveRefresh _liveRefresh = new();
     private GridColumnManager _manager = null!;
 
     public string SessionStorageKey => BrowserStorageKeys.TracesPageState;
@@ -127,6 +128,8 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
 
     private async ValueTask<GridItemsProviderResult<TraceSummary>> GetData(GridItemsProviderRequest<TraceSummary> request)
     {
+        using var load = _liveRefresh.BeginLoad();
+
         TracesViewModel.ResourceKeys = ResourcesLayout?.GetSelectionTelemetryKeys(SelectedResourceNames);
         TracesViewModel.StartIndex = request.StartIndex;
         TracesViewModel.Count = request.Count is > 0 ? request.Count.Value : DashboardUIHelpers.DefaultDataGridResultCount;
@@ -255,12 +258,20 @@ public partial class Traces : IComponentWithTelemetry, IPageWithSessionAndUrlSta
         if (_tracesSubscription is null || _tracesSubscription.ResourceKey != selectedResourceKey)
         {
             _tracesSubscription?.Dispose();
-            _tracesSubscription = TelemetryRepository.OnNewTraces(selectedResourceKey, SubscriptionType.Read, async () =>
-            {
-                TracesViewModel.ClearData();
-                await InvokeAsync(_dataGrid.SafeRefreshDataAsync);
-            });
+            _tracesSubscription = TelemetryRepository.OnNewTraces(selectedResourceKey, SubscriptionType.Read,
+                () => InvokeAsync(() => _liveRefresh.RequestRefreshAsync(RefreshTracesAsync)));
         }
+    }
+
+    private Task RefreshTracesAsync()
+    {
+        if (_cts.IsCancellationRequested || ResourcesLayout is { CurrentTab: not ResourceTab.Traces })
+        {
+            return Task.CompletedTask;
+        }
+
+        TracesViewModel.ClearData();
+        return _dataGrid.SafeRefreshDataAsync();
     }
 
     private async Task HandleAfterFilterBindAsync()

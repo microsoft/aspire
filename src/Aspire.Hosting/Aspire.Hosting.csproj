@@ -28,6 +28,7 @@
     <Compile Include="$(SharedDir)DirectoryHelper.cs" Link="Utils\DirectoryHelper.cs" />
     <Compile Include="$(SharedDir)TemporaryStorage.cs" Link="Shared/TemporaryStorage.cs" />
     <Compile Include="$(SharedDir)DcpEnvironmentVariables.cs" Link="Dcp\DcpEnvironmentVariables.cs" />
+    <Compile Include="$(SharedDir)MsBuildPathEnvironmentVariables.cs" Link="Utils\MsBuildPathEnvironmentVariables.cs" />
     <Compile Include="$(SharedDir)SocketPermissionHelper.cs" Link="Utils\SocketPermissionHelper.cs" />
     <Compile Include="$(SharedDir)SocketExceptionHelpers.cs" Link="Utils\SocketExceptionHelpers.cs" />
     <Compile Include="$(SharedDir)SocketDirectoryNames.cs" Link="Utils\SocketDirectoryNames.cs" />
@@ -70,6 +71,8 @@
     <Compile Include="$(SharedDir)ConsoleLogs\LogPauseViewModel.cs" Link="Utils\ConsoleLogs\LogPauseViewModel.cs" />
     <Compile Include="$(SharedDir)ConsoleLogs\TimestampParser.cs" Link="Utils\ConsoleLogs\TimestampParser.cs" />
     <Compile Include="$(SharedDir)ConsoleLogs\AnsiParser.cs" Link="Utils\ConsoleLogs\AnsiParser.cs" />
+    <Compile Include="$(SharedDir)ConsoleLogs\ConsoleLogSnapshotCollector.cs" Link="Utils\ConsoleLogs\ConsoleLogSnapshotCollector.cs" />
+    <Compile Include="$(SharedDir)SearchTextParser.cs" Link="Utils\SearchTextParser.cs" />
     <Compile Include="$(SharedDir)CommandLineArgsParser.cs" Link="Utils\CommandLineArgsParser.cs" />
     <Compile Include="$(SharedDir)LaunchProfiles\*.cs" />
     <Compile Include="$(SharedDir)PackageUpdateHelpers.cs" Link="Utils\PackageUpdateHelpers.cs" />
@@ -91,6 +94,14 @@
     <Compile Include="$(SharedDir)PasswordGenerator.cs" Link="Utils\PasswordGenerator.cs" />
     <Compile Include="$(SharedDir)ProcessSignaler.cs" Link="Utils\ProcessSignaler.cs" />
     <Compile Include="$(SharedDir)ProcessStartTimeHelper.cs" Link="Utils\ProcessStartTimeHelper.cs" />
+    <Compile Include="$(SharedDir)IChildProcess.cs" Link="Processes\IChildProcess.cs" />
+    <Compile Include="$(SharedDir)ChildProcess.cs" Link="Processes\ChildProcess.cs" />
+    <Compile Include="$(SharedDir)ChildProcessFactory.cs" Link="Processes\ChildProcessFactory.cs" />
+    <Compile Include="$(SharedDir)ChildProcessOptions.cs" Link="Processes\ChildProcessOptions.cs" />
+    <Compile Include="$(SharedDir)ProcessSupervisor.cs" Link="Processes\ProcessSupervisor.cs" />
+    <Compile Include="$(SharedDir)ProcessSupervisorLogger.cs" Link="Processes\ProcessSupervisorLogger.cs" />
+    <Compile Include="$(SharedDir)ProcessSupervisor.Windows.cs" Link="Processes\ProcessSupervisor.Windows.cs" />
+    <Compile Include="$(SharedDir)ParentProcessLivenessMonitor.cs" Link="Utils\ParentProcessLivenessMonitor.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -126,7 +137,9 @@
     <InternalsVisibleTo Include="Aspire.Hosting.Go" />
     <InternalsVisibleTo Include="Aspire.Hosting.Go.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Java.Tests" />
+    <InternalsVisibleTo Include="Aspire.Hosting.JavaScript" />
     <InternalsVisibleTo Include="Aspire.Hosting.JavaScript.Tests" />
+    <InternalsVisibleTo Include="Aspire.Hosting.OpenAI" />
     <InternalsVisibleTo Include="Aspire.Hosting.Python.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Rust.Tests" />
     <InternalsVisibleTo Include="Aspire.Hosting.Testing.Tests" />

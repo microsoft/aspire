@@ -4,78 +4,78 @@
     <body>
       <trans-unit id="AuthorizedUser">
         <source>Authorized User</source>
-        <target state="translated">Utilisateur autorisé</target>
-        <note>Placeholder text for the name of the authorized user when no name claim exists</note>
+        <target state="needs-review-translation">Utilisateur autorisé</target>
+        <note>Placeholder text for the name of the authorized user when no name claim exists. Shown in the dashboard header's user profile.</note>
       </trans-unit>
       <trans-unit id="Header">
         <source>{0} dashboard</source>
-        <target state="translated">Tableau de bord {0}</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">Tableau de bord {0}</target>
+        <note>Main heading on the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpScreenshotAltText">
         <source>Screenshot of example console output showing where to find the dashboard frontend token. A red box highlights the token at the end of a url. The token is the value of a query parameter named 't'.</source>
-        <target state="translated">Capture d’écran de l’exemple de sortie de console montrant où trouver le jeton frontend du tableau de bord. Une zone rouge met en surbrillance le jeton à la fin d’une URL. Le jeton est la valeur d’un paramètre de requête nommé « t ».</target>
-        <note />
+        <target state="needs-review-translation">Capture d’écran de l’exemple de sortie de console montrant où trouver le jeton frontend du tableau de bord. Une zone rouge met en surbrillance le jeton à la fin d’une URL. Le jeton est la valeur d’un paramètre de requête nommé « t ».</target>
+        <note>Alternative text for the screenshot in the login token help. The "t" query parameter name is literal and must stay unchanged; the sentence explains where to find its value.</note>
       </trans-unit>
       <trans-unit id="InvalidTokenErrorMessage">
         <source>Invalid token. Please try again</source>
-        <target state="translated">Le jeton n’est pas valide. Veuillez réessayer</target>
-        <note />
+        <target state="needs-review-translation">Le jeton n’est pas valide. Veuillez réessayer</target>
+        <note>Validation message beside the login token field after the dashboard rejects the submitted token. The user can correct it and resubmit.</note>
       </trans-unit>
       <trans-unit id="LogInButtonText">
         <source>Log in</source>
-        <target state="translated">Connexion</target>
-        <note />
+        <target state="needs-review-translation">Connexion</target>
+        <note>Submit button on the dashboard login page. It attempts to sign in using the entered token; this is an action, not the page title.</note>
       </trans-unit>
       <trans-unit id="LoggedInAs">
         <source>Logged in as:</source>
-        <target state="translated">Connecté en tant que :</target>
-        <note />
+        <target state="needs-review-translation">Connecté en tant que :</target>
+        <note>Label in the signed-in user menu, immediately before the displayed account name.</note>
       </trans-unit>
       <trans-unit id="MoreInfoLinkText">
         <source>More information</source>
-        <target state="translated">Informations supplémentaires</target>
-        <note />
+        <target state="needs-review-translation">Informations supplémentaires</target>
+        <note>Link in the expanded login-token help to documentation about finding and using the login token.</note>
       </trans-unit>
       <trans-unit id="PageTitle">
         <source>{0} login</source>
-        <target state="translated">Connexion {0}</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">Connexion {0}</target>
+        <note>Browser tab title for the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="SignOut">
         <source>Sign out</source>
-        <target state="translated">Se déconnecter</target>
-        <note />
+        <target state="needs-review-translation">Se déconnecter</target>
+        <note>Button in the user profile menu that ends the current dashboard sign-in session.</note>
       </trans-unit>
       <trans-unit id="TextFieldPlaceholder">
         <source>Enter token to log in...</source>
-        <target state="translated">Entrez un jeton pour vous connecter...</target>
-        <note />
+        <target state="needs-review-translation">Entrez un jeton pour vous connecter...</target>
+        <note>Placeholder inside the dashboard login token input, prompting the user to enter the browser login token.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine1">
         <source>Copy the highlighted token from the console to the login page and log in.</source>
-        <target state="translated">Copiez le jeton en surbrillance de la console dans la page de connexion et connectez-vous.</target>
-        <note />
+        <target state="needs-review-translation">Copiez le jeton en surbrillance de la console dans la page de connexion et connectez-vous.</target>
+        <note>First instruction under the help screenshot on the login page. The user copies the highlighted token from console output into the login form.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine2">
         <source>Alternatively, click on the console link to automatically log in. The address might not be correct when the dashboard is running in a container and the external port is mapped to a different value.</source>
-        <target state="translated">Vous pouvez également cliquer sur le lien de la console pour vous connecter automatiquement. L’adresse peut ne pas être correcte lorsque le tableau de bord s’exécute dans un conteneur et que le port externe est mappé à une valeur différente.</target>
-        <note />
+        <target state="needs-review-translation">Vous pouvez également cliquer sur le lien de la console pour vous connecter automatiquement. L’adresse peut ne pas être correcte lorsque le tableau de bord s’exécute dans un conteneur et que le port externe est mappé à une valeur différente.</target>
+        <note>Second instruction under the help screenshot on the login page. It explains automatic sign-in via the link printed to the console and why the address may need a port correction when containerized.</note>
       </trans-unit>
       <trans-unit id="TokenRequiredErrorMessage">
         <source>Token is required</source>
-        <target state="translated">Le jeton est obligatoire</target>
-        <note />
+        <target state="needs-review-translation">Le jeton est obligatoire</target>
+        <note>Form validation message beside the login token field when the user submits it empty.</note>
       </trans-unit>
       <trans-unit id="UnexpectedValidationError">
         <source>Unexpected error when validating the token</source>
-        <target state="translated">Erreur inattendue lors de la validation du jeton</target>
-        <note />
+        <target state="needs-review-translation">Erreur inattendue lors de la validation du jeton</target>
+        <note>Validation message beside the login token field when the dashboard cannot complete token validation due to an unexpected error, distinct from rejecting a bad token.</note>
       </trans-unit>
       <trans-unit id="WhereIsMyTokenLinkText">
         <source>Where do I find the token?</source>
-        <target state="translated">Où trouver le jeton ?</target>
-        <note />
+        <target state="needs-review-translation">Où trouver le jeton ?</target>
+        <note>Link next to the login form that reveals instructions and a screenshot showing where to find the dashboard login token.</note>
       </trans-unit>
     </body>
   </file>

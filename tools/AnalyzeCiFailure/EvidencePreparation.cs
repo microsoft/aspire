@@ -51,11 +51,11 @@ internal static class EvidencePreparation
                 catch (Exception outcomeError) when (outcomeError is IOException or UnauthorizedAccessException)
                 {
                     invocation.Progress.RecordProblem(AnalysisProblemCategory.Fatal, "outcome", outcomeError.Message);
-                    Console.Error.WriteLine($"::error::Unable to write collection outcome: {CiFailureJson.Display(outcomeError.Message)}");
+                    AnalysisCommandContext.Error.WriteLine($"::error::Unable to write collection outcome: {CiFailureJson.Display(outcomeError.Message)}");
                 }
                 await invocation.WriteDiagnosticsBestEffortAsync("failed");
             }
-            Console.Error.WriteLine($"::error::{AnalysisDiagnostics.DescribeStage(invocation.Progress.Stage)} failed: " +
+            AnalysisCommandContext.Error.WriteLine($"::error::{AnalysisDiagnostics.DescribeStage(invocation.Progress.Stage)} failed: " +
                 CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 1000)));
             outcome = invocation.Progress.CreateOutcome("failed");
         }
@@ -151,7 +151,7 @@ internal static class EvidencePreparation
             catch (Exception outcomeError) when (outcomeError is IOException or UnauthorizedAccessException)
             {
                 progress.RecordProblem(AnalysisProblemCategory.Fatal, "outcome", outcomeError.Message);
-                Console.Error.WriteLine($"::error::Unable to write collection outcome: {CiFailureJson.Display(outcomeError.Message)}");
+                AnalysisCommandContext.Error.WriteLine($"::error::Unable to write collection outcome: {CiFailureJson.Display(outcomeError.Message)}");
             }
             await invocation.WriteDiagnosticsBestEffortAsync("failed");
 
@@ -227,7 +227,7 @@ internal static class EvidencePreparation
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 progress.RecordProblem(AnalysisProblemCategory.Fatal, "outcome", error.Message);
-                Console.Error.WriteLine($"::error::Unable to write collection outcome: {CiFailureJson.Display(error.Message)}");
+                AnalysisCommandContext.Error.WriteLine($"::error::Unable to write collection outcome: {CiFailureJson.Display(error.Message)}");
             }
             await invocation.WriteDiagnosticsBestEffortAsync("failed");
             throw;
@@ -276,7 +276,7 @@ internal static class EvidencePreparation
             progress.Stage = stage;
             invocation.Capture.Failure ??= ex;
             progress.RecordProblem(AnalysisProblemCategory.Fatal, stage, message);
-            Console.Error.WriteLine($"::error::{Display(DiagnosticTextSanitizer.Sanitize(message, limit: 1000))}");
+            AnalysisCommandContext.Error.WriteLine($"::error::{Display(DiagnosticTextSanitizer.Sanitize(message, limit: 1000))}");
             try
             {
                 Directory.CreateDirectory(invocation.Evidence.RootDirectory);
@@ -286,7 +286,7 @@ internal static class EvidencePreparation
             catch (Exception finalization) when (finalization is IOException or UnauthorizedAccessException or JsonException or ValidationException)
             {
                 progress.RecordProblem(AnalysisProblemCategory.Fatal, "finalization", finalization.Message);
-                Console.Error.WriteLine($"::error::Unable to finalize workflow failure: {Display(DiagnosticTextSanitizer.Sanitize(finalization.Message, limit: 500))}");
+                AnalysisCommandContext.Error.WriteLine($"::error::Unable to finalize workflow failure: {Display(DiagnosticTextSanitizer.Sanitize(finalization.Message, limit: 500))}");
             }
             await invocation.WriteDiagnosticsBestEffortAsync("failed");
             return 1;
@@ -324,12 +324,12 @@ internal static class EvidencePreparation
         const string notice = "Limited CI analysis recorded; unavailable test results prevent a complete diagnosis and reruns.";
         if (invocation.IsLocalUrlAnalysis)
         {
-            Console.WriteLine(notice);
+            AnalysisCommandContext.Output.WriteLine(notice);
         }
         else
         {
             await GitHubActionsIntegration.AppendStepSummaryAsync(report, ct);
-            Console.WriteLine($"::notice::{notice}");
+            AnalysisCommandContext.Output.WriteLine($"::notice::{notice}");
         }
     }
 }

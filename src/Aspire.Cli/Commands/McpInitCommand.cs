@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Globalization;
 using Aspire.Cli.Resources;
 
 namespace Aspire.Cli.Commands;
@@ -32,7 +33,7 @@ internal sealed class McpInitCommand : BaseCommand
     protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
     {
         // Display deprecation warning
-        InteractionService.DisplayMarkupLine($"[yellow]⚠ {McpCommandStrings.DeprecatedCommandWarning}[/]");
+        InteractionService.DisplayMarkupLine($"[yellow]⚠ {string.Format(CultureInfo.CurrentCulture, McpCommandStrings.DeprecatedCommandWarning, "aspire mcp", "aspire agent")}[/]");
         InteractionService.DisplayEmptyLine();
 
         // Delegate to the new AgentInitCommand

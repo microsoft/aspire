@@ -36,7 +36,7 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
     [
         "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_SHALLOW_FILE",
         .. Acquisition.IdentityResolver.IdentityEnvVarNames,
-        .. ProcessExecutionFactory.InvocationScopedEnvVarNames
+        .. CliChildProcessFactory.InvocationScopedEnvVarNames
     ], StringComparer.OrdinalIgnoreCase);
 
     public async Task<string> RunAsync(DirectoryInfo workingDirectory, string[] arguments, GitCommandMode mode, CancellationToken cancellationToken)
@@ -52,12 +52,14 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
             mode, cancellationToken);
     }
 
+    // Git credential prompts read the terminal directly (/dev/tty or the Windows console) or show
+    // Git Credential Manager UI, so they don't depend on the CLI's own stdin being usable.
     private bool IsUnattended(GitCommandMode mode) =>
-        mode == GitCommandMode.Unattended || mode == GitCommandMode.Interactive && !hostEnvironment.SupportsInteractiveInput;
+        mode == GitCommandMode.Unattended || mode == GitCommandMode.Interactive && !hostEnvironment.SupportsInteractiveTerminalInput;
 
     internal ProcessStartInfo CreateStartInfo(string directory, string[] arguments, GitCommandMode mode)
     {
-        var interactive = mode == GitCommandMode.Interactive && hostEnvironment.SupportsInteractiveInput;
+        var interactive = mode == GitCommandMode.Interactive && hostEnvironment.SupportsInteractiveTerminalInput;
         var unattended = IsUnattended(mode);
         var command = arguments[0].StartsWith("--git-dir=", StringComparison.Ordinal) ? arguments[1] : arguments[0];
         var interactiveFetch = command == "fetch" && interactive;

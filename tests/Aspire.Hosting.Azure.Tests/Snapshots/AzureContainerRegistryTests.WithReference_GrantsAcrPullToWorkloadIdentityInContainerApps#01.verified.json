@@ -1,0 +1,8 @@
+﻿{
+  "type": "azure.bicep.v0",
+  "path": "consumer-roles-registry.module.bicep",
+  "params": {
+    "registry_outputs_name": "{registry.outputs.name}",
+    "principalId": "{consumer-identity.outputs.principalId}"
+  }
+}

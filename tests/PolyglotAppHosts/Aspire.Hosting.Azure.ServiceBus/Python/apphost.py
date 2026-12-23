@@ -24,7 +24,7 @@ with create_builder() as builder:
     # ── DTO types ───────────────────────────────────────────────────────────────
     filter = None
     rule = None
-    # TimeSpan properties map to number (ticks) in TypeScript
+    # TimeSpan properties map to number (milliseconds) in TypeScript
     queue.with_properties(lambda _properties: None)
     topic.with_properties(lambda _properties: None)
     subscription.with_properties(lambda _properties: None)

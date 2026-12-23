@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#endif
+
 /// <summary>
 /// Watches a parent process (by PID plus start time) and invokes a caller-supplied action once when that
 /// parent is no longer running. Shared by the CLI's launcher monitor and the <c>aspire-managed</c> parent

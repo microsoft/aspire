@@ -38,7 +38,7 @@ internal sealed class AnalysisInvocation : IDisposable
         {
             throw new ValidationException("Invocation paths must not contain newlines.");
         }
-        Console.Write(lines);
+        AnalysisCommandContext.Output.Write(lines);
         if (githubOutput is not null)
         {
             try
@@ -67,7 +67,7 @@ internal sealed class AnalysisInvocation : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             Progress.RecordProblem(AnalysisProblemCategory.Fatal, "diagnostics", error.Message);
-            Console.Error.WriteLine($"::error::Unable to retain analysis diagnostics: {CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500))}");
+            AnalysisCommandContext.Error.WriteLine($"::error::Unable to retain analysis diagnostics: {CiFailureJson.Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500))}");
         }
     }
 
@@ -81,7 +81,7 @@ internal sealed class AnalysisInvocation : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ValidationException or JsonException)
         {
             Progress.RecordProblem(AnalysisProblemCategory.Fatal, "recovery", error.Message);
-            Console.Error.WriteLine($"::error::Unable to retain analysis recovery: {CiFailureJson.Display(error.Message)}");
+            AnalysisCommandContext.Error.WriteLine($"::error::Unable to retain analysis recovery: {CiFailureJson.Display(error.Message)}");
         }
     }
 

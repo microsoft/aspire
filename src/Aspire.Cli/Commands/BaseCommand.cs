@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.CommandLine.Help;
 using System.Diagnostics;
 using System.Globalization;
+using Aspire.Cli.Bundles;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.NuGet;
@@ -28,6 +29,10 @@ internal abstract class BaseCommand : Command
     // Commands that only conditionally emit telemetry can defer provider creation and enrichment
     // until they have work to report, rather than paying that startup cost on every invocation.
     internal virtual bool InitializeTelemetryOnStartup => true;
+
+    // Tools poll one-shot query commands, so keeping a log for every clean run accumulates
+    // thousands of files. Long-running modes such as --follow keep their logs.
+    internal virtual bool DiscardsLogOnSuccess(ParseResult parseResult) => false;
 
     internal virtual bool PrefetchesTemplatePackageMetadata => false;
 
@@ -90,7 +95,18 @@ internal abstract class BaseCommand : Command
 
     private void DisplayCancellationMessage(ConsoleOutput? consoleOverride = null)
     {
-        InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+        try
+        {
+            InteractionService.DisplayCancellationMessage(CancellationMessage, consoleOverride);
+        }
+        catch (IOException)
+        {
+            // The notice goes to stdout by default, or stderr when stdout is reserved for
+            // machine-readable output or the caller selects stderr. Either write can fail
+            // if the terminal disconnects or a redirected destination stops accepting writes.
+            // The notice is best-effort: keep waiting for cleanup or return the already-chosen
+            // exit code. I/O failures from ordinary command output still surface.
+        }
     }
 
     protected BaseCommand(string name, string description, CommonCommandServices services) : base(name, description)
@@ -120,7 +136,7 @@ internal abstract class BaseCommand : Command
             finally
             {
                 await ConfigSources.StopChecksAsync().ConfigureAwait(false);
-                await FlushExtensionInteractionServiceAsync(InteractionService).ConfigureAwait(false);
+                await FlushExtensionInteractionServiceAsync(InteractionService, _logger, services.TimeProvider).ConfigureAwait(false);
             }
         }));
     }
@@ -259,6 +275,13 @@ internal abstract class BaseCommand : Command
         {
             throw;
         }
+        catch (BundleExtractionException ex)
+        {
+            // The message already names the failed step and the recovery action, so it is shown
+            // without the "unexpected error" prefix. It contains no paths, so it is safe to record.
+            Telemetry.RecordError(ex.Message, ex);
+            result = CommandResult.Failure(CliExitCodes.InvalidCommand, ex.Message);
+        }
         catch (Exception ex)
         {
             var errorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.UnexpectedErrorOccurred, ex.Message);
@@ -367,7 +390,7 @@ internal abstract class BaseCommand : Command
         return false;
     }
 
-    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService)
+    private static async Task FlushExtensionInteractionServiceAsync(IInteractionService interactionService, ILogger logger, TimeProvider timeProvider)
     {
         if (interactionService is not IExtensionInteractionService extensionInteractionService)
         {
@@ -377,7 +400,7 @@ internal abstract class BaseCommand : Command
         // Command cancellation has already been translated into CommandResult; using a canceled
         // token here would skip the final debug-console drain or throw after the command selected
         // its exit code. Bound the drain separately so a broken extension cannot hang CLI exit.
-        using var flushCancellationTokenSource = new CancellationTokenSource(s_extensionInteractionFlushTimeout);
+        using var flushCancellationTokenSource = new CancellationTokenSource(s_extensionInteractionFlushTimeout, timeProvider);
         try
         {
             await extensionInteractionService.FlushAsync(flushCancellationTokenSource.Token).ConfigureAwait(false);
@@ -386,6 +409,10 @@ internal abstract class BaseCommand : Command
         {
             // Prefer returning the command's chosen exit code over hanging indefinitely when
             // VS Code has already gone away or stopped responding to backchannel requests.
+            // The warning also keeps this run's log, because debug-console output may have been lost.
+            logger.LogWarning(
+                "Timed out after {TimeoutSeconds}s flushing output to the VS Code extension.",
+                s_extensionInteractionFlushTimeout.TotalSeconds);
         }
     }
 
@@ -405,6 +432,7 @@ internal abstract class BaseCommand : Command
             ProjectLocatorFailureReason.MultipleProjectFilesFound => "selection_required",
             ProjectLocatorFailureReason.ProjectFileNotAppHostProject => "not_an_apphost",
             ProjectLocatorFailureReason.UnsupportedProjects or ProjectLocatorFailureReason.UnsupportedProjectFile => "unsupported_prerequisites",
+            ProjectLocatorFailureReason.AppHostsMayNotBeBuildable => "unbuildable_apphost",
             _ => null
         };
         if (outcomeReason is not null)
@@ -429,7 +457,7 @@ internal abstract class BaseCommand : Command
             var yes = result.GetValue(yesOption);
             if (nonInteractive && !yes)
             {
-                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, command.Name));
+                result.AddError(string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.NonInteractiveRequiresYesFormat, command.Name, "--yes", "--non-interactive"));
             }
         });
     }

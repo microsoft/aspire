@@ -1,14 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using AnalyzeCiFailure;
+using Aspire.TestTools;
 using Aspire.TestUtilities;
+using Infrastructure.Tests.TestServices;
 using Xunit;
 
 namespace Infrastructure.Tests;
 
 /// <summary>Checks operation input boundaries, independent output lifetimes and offline replay behavior.</summary>
-public sealed partial class AnalyzeCiFailureWorkflowTests
+public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 {
     [Theory]
     [InlineData("https://github.com/microsoft/aspire/actions/runs/123/job/456", "GitHub Actions run URL")]
@@ -21,7 +24,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("https://github.com@elsewhere.example/microsoft/aspire/actions/runs/123", "Expected an HTTPS")]
     public async Task AnalyzeUrlRejectsUnsupportedScopeBeforeCollecting(string url, string message)
     {
-        var result = await RunValidatorCommandAsync(["analyze", url]);
+        var result = await RunCommandAsync(["analyze", url]);
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains(message, result.Output, StringComparison.Ordinal);
@@ -31,7 +34,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Fact]
     public async Task AnalyzeUrlSelectsAzureAuthenticationForBuildLinks()
     {
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["analyze", "https://dev.azure.com/example/Build%20Lab/_build/results?buildId=42"],
             new Dictionary<string, string> { ["ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN"] = "" });
 
@@ -54,7 +57,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var input = historyThroughLink ? evidence : alias;
         var checkout = Path.Combine(historyThroughLink ? alias : evidence, "history-checkout");
 
-        var result = await RunValidatorCommandAsync(
+        var result = await RunCommandAsync(
             ["publish", "--repo", "microsoft/aspire", "--evidence-dir", input,
                 "--analysis-dir", proposal, "--history-dir", checkout]);
 
@@ -68,7 +71,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("valid", 0, false)]
     [InlineData("missing-artifact", 0, true)]
     [InlineData("history-transport", 1, true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task WorkflowArtifactInputsSurviveScratchCleanup(
         string scenario,
         int expectedExitCode,
@@ -101,7 +104,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     }
 
     [Fact]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task GeneratedDiagnosticJsonUsesNativeLineEnding()
     {
         var result = await RunCollectionAsync();
@@ -118,11 +121,11 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("replay", "--evidence-dir", "--run-id")]
     public async Task CollectionAndReplayExposeDistinctInputContracts(string command, string supported, string unsupported)
     {
-        var help = await RunValidatorCommandAsync([command, "--help"]);
+        var help = await RunCommandAsync([command, "--help"]);
 
         Assert.Equal(0, help.ExitCode);
         Assert.Contains(supported, help.Output, StringComparison.Ordinal);
-        var invalid = await RunValidatorCommandAsync([command, unsupported, "input"]);
+        var invalid = await RunCommandAsync([command, unsupported, "input"]);
         Assert.Equal(2, invalid.ExitCode);
         Assert.Contains($"Unrecognized command or argument '{unsupported}'", invalid.Output, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
@@ -134,10 +137,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [InlineData("--evidence-dir", "replay")]
     public async Task OperationSpecificInputsAreRequiredBeforeAcquisition(string missing, params string[] arguments)
     {
-        var result = await RunProcessAsync(
-            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-            ["exec", "--runtimeconfig", Path.ChangeExtension(typeof(AnalyzeCiFailureWorkflowTests).Assembly.Location, ".runtimeconfig.json"),
-                typeof(AnalyzeCiFailure.Program).Assembly.Location, .. arguments]);
+        var result = await RunCommandProcessAsync(arguments);
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains($"Option '{missing}' is required.", result.Output, StringComparison.Ordinal);
@@ -147,7 +147,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    [RequiresTools(["bash", "git"])]
+    [RequiresTools(["git"])]
     public async Task UnavailableTestResultsAllowCollectionAndReplayButNotValidation(bool useWorkflowAdapter)
     {
         var collection = await RunCollectionAsync("missing-artifact", useWorkflowAdapter: useWorkflowAdapter);
@@ -160,7 +160,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.Empty(evidence.TestEvidence.Failures);
         Assert.NotEmpty(evidence.TestEvidence.Problems);
 
-        var replay = await RunValidatorCommandAsync(["replay", "--evidence-dir", input.RootDirectory]);
+        var replay = await RunCommandAsync(["replay", "--evidence-dir", input.RootDirectory]);
 
         Assert.Equal(0, replay.ExitCode);
         var output = new EvidencePaths(ReadNamedPath(replay.Output, "replay_dir"));
@@ -176,14 +176,14 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
     [Fact]
     public async Task RepeatedFailedInvocationsRetainIndependentOutputsWithoutResettingPreviousFiles()
     {
-        var first = await RunValidatorCommandAsync(["collect", "--repo", "microsoft/aspire", "--run-id", "invalid"]);
+        var first = await RunCommandAsync(["collect", "--repo", "microsoft/aspire", "--run-id", "invalid"]);
         Assert.Equal(1, first.ExitCode);
         var firstRoot = ReadNamedPath(first.Output, "workspace_dir");
         var firstOutcome = Path.Combine(firstRoot, "evidence", "collection-outcome.json");
         var bytes = await File.ReadAllBytesAsync(firstOutcome);
         await File.WriteAllTextAsync(Path.Combine(firstRoot, "operator-note.txt"), "keep");
 
-        var second = await RunValidatorCommandAsync(["collect", "--repo", "microsoft/aspire", "--run-id", "invalid"]);
+        var second = await RunCommandAsync(["collect", "--repo", "microsoft/aspire", "--run-id", "invalid"]);
 
         Assert.Equal(1, second.ExitCode);
         var secondRoot = ReadNamedPath(second.Output, "workspace_dir");
@@ -193,6 +193,52 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         Assert.True(File.Exists(Path.Combine(secondRoot, "recovery", "collection", "manifest.json")));
         Assert.False(Directory.Exists(Path.Combine(firstRoot, "scratch")));
         Assert.False(Directory.Exists(Path.Combine(secondRoot, "scratch")));
+    }
+
+    [Fact]
+    public async Task ConcurrentCommandsKeepOutputAndRelativePathsInTheirOwnWorkspace()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var bothRequestsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestCount = 0;
+        using var http = new HttpClient(new GitHubHttpMessageHandler(async (_, ct) =>
+        {
+            if (Interlocked.Increment(ref requestCount) == 2)
+            {
+                bothRequestsStarted.SetResult();
+            }
+            await bothRequestsStarted.Task.WaitAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var results = await Task.WhenAll(RunAsync("123"), RunAsync("456"));
+        foreach (var result in results)
+        {
+            _invocationDirectories.Add(ReadNamedPath(result.Stdout, "workspace_dir"));
+        }
+
+        foreach (var (runId, exitCode, stdout, stderr) in results)
+        {
+            Assert.Equal(1, exitCode);
+            var outputs = await File.ReadAllTextAsync(Path.Combine(_workspace.Path, runId, "outputs.txt"), timeout.Token);
+            Assert.Equal(ReadNamedPath(stdout, "workspace_dir"), ReadNamedPath(outputs, "workspace_dir"));
+            Assert.Equal(1, stdout.Split('\n').Count(line => line.StartsWith("workspace_dir=", StringComparison.Ordinal)));
+            Assert.Contains($"/actions/runs/{runId}", stderr, StringComparison.Ordinal);
+        }
+
+        async Task<(string RunId, int ExitCode, string Stdout, string Stderr)> RunAsync(string runId)
+        {
+            var workingDirectory = Directory.CreateDirectory(Path.Combine(_workspace.Path, runId)).FullName;
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            var exitCode = await Program.RunAsync(
+                ["collect", "--repo", "microsoft/aspire", "--run-id", runId, "--github-output", "outputs.txt"],
+                () => new GitHubApiClient(http, _ => Task.FromResult("fixture-token"), new Uri("https://api.github.com/")),
+                new AnalysisCommandContext(workingDirectory, stdout, stderr, new Dictionary<string, string>()),
+                timeout.Token);
+            return (runId, exitCode, stdout.ToString(), stderr.ToString());
+        }
     }
 
     [Theory]
@@ -206,7 +252,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         await File.WriteAllTextAsync(Path.Combine(saved, "evidence.json"), original);
         var linkedInput = Path.Combine(_workspace.Path, "linked-evidence");
         Directory.CreateSymbolicLink(linkedInput, saved);
-        var result = await RunValidatorCommandAsync(["replay", "--evidence-dir", linkedInput]);
+        var result = await RunCommandAsync(["replay", "--evidence-dir", linkedInput]);
 
         Assert.True(result.ExitCode == (invalid ? 1 : 0), result.Output);
         var output = ReadNamedPath(result.Output, "replay_dir");
@@ -265,7 +311,7 @@ public sealed partial class AnalyzeCiFailureWorkflowTests
         var evidence = Directory.CreateDirectory(Path.Combine(_workspace.Path, "input-evidence")).FullName;
         var proposal = Directory.CreateDirectory(Path.Combine(_workspace.Path, "input-proposal")).FullName;
 
-        var result = await RunValidatorCommandAsync(["publish", "--repo", "microsoft/aspire",
+        var result = await RunCommandAsync(["publish", "--repo", "microsoft/aspire",
             "--evidence-dir", evidence, "--analysis-dir", proposal,
             "--history-dir", Path.Combine(input == "evidence" ? evidence : proposal, "history-checkout")]);
 

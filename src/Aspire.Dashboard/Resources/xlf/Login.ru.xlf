@@ -4,78 +4,78 @@
     <body>
       <trans-unit id="AuthorizedUser">
         <source>Authorized User</source>
-        <target state="translated">Авторизованный пользователь</target>
-        <note>Placeholder text for the name of the authorized user when no name claim exists</note>
+        <target state="needs-review-translation">Авторизованный пользователь</target>
+        <note>Placeholder text for the name of the authorized user when no name claim exists. Shown in the dashboard header's user profile.</note>
       </trans-unit>
       <trans-unit id="Header">
         <source>{0} dashboard</source>
-        <target state="translated">Панель мониторинга {0}</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">Панель мониторинга {0}</target>
+        <note>Main heading on the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpScreenshotAltText">
         <source>Screenshot of example console output showing where to find the dashboard frontend token. A red box highlights the token at the end of a url. The token is the value of a query parameter named 't'.</source>
-        <target state="translated">Снимок экрана с примером выходных данных консоли с изображением того, где найти интерфейсный токен панели мониторинга. Красное поле выделяет токен в конце URL-адреса. Токен — это значение параметра запроса с именем "t".</target>
-        <note />
+        <target state="needs-review-translation">Снимок экрана с примером выходных данных консоли с изображением того, где найти интерфейсный токен панели мониторинга. Красное поле выделяет токен в конце URL-адреса. Токен — это значение параметра запроса с именем "t".</target>
+        <note>Alternative text for the screenshot in the login token help. The "t" query parameter name is literal and must stay unchanged; the sentence explains where to find its value.</note>
       </trans-unit>
       <trans-unit id="InvalidTokenErrorMessage">
         <source>Invalid token. Please try again</source>
-        <target state="translated">Недействительный токен. Повторите попытку</target>
-        <note />
+        <target state="needs-review-translation">Недействительный токен. Повторите попытку</target>
+        <note>Validation message beside the login token field after the dashboard rejects the submitted token. The user can correct it and resubmit.</note>
       </trans-unit>
       <trans-unit id="LogInButtonText">
         <source>Log in</source>
-        <target state="translated">Войти</target>
-        <note />
+        <target state="needs-review-translation">Войти</target>
+        <note>Submit button on the dashboard login page. It attempts to sign in using the entered token; this is an action, not the page title.</note>
       </trans-unit>
       <trans-unit id="LoggedInAs">
         <source>Logged in as:</source>
-        <target state="translated">Выполнен вход от имени:</target>
-        <note />
+        <target state="needs-review-translation">Выполнен вход от имени:</target>
+        <note>Label in the signed-in user menu, immediately before the displayed account name.</note>
       </trans-unit>
       <trans-unit id="MoreInfoLinkText">
         <source>More information</source>
-        <target state="translated">Дополнительные сведения</target>
-        <note />
+        <target state="needs-review-translation">Дополнительные сведения</target>
+        <note>Link in the expanded login-token help to documentation about finding and using the login token.</note>
       </trans-unit>
       <trans-unit id="PageTitle">
         <source>{0} login</source>
-        <target state="translated">Вход {0}</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">Вход {0}</target>
+        <note>Browser tab title for the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="SignOut">
         <source>Sign out</source>
-        <target state="translated">Выйти</target>
-        <note />
+        <target state="needs-review-translation">Выйти</target>
+        <note>Button in the user profile menu that ends the current dashboard sign-in session.</note>
       </trans-unit>
       <trans-unit id="TextFieldPlaceholder">
         <source>Enter token to log in...</source>
-        <target state="translated">Введите токен для входа...</target>
-        <note />
+        <target state="needs-review-translation">Введите токен для входа...</target>
+        <note>Placeholder inside the dashboard login token input, prompting the user to enter the browser login token.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine1">
         <source>Copy the highlighted token from the console to the login page and log in.</source>
-        <target state="translated">Скопируйте выделенный токен из консоли на страницу входа и войдите в систему.</target>
-        <note />
+        <target state="needs-review-translation">Скопируйте выделенный токен из консоли на страницу входа и войдите в систему.</target>
+        <note>First instruction under the help screenshot on the login page. The user copies the highlighted token from console output into the login form.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine2">
         <source>Alternatively, click on the console link to automatically log in. The address might not be correct when the dashboard is running in a container and the external port is mapped to a different value.</source>
-        <target state="translated">В противном случае, нажмите на ссылку консоли, чтобы автоматически войти в систему. Адрес может быть неправильным, если панель мониторинга работает в контейнере, а внешний порт сопоставлен с другим значением.</target>
-        <note />
+        <target state="needs-review-translation">В противном случае, нажмите на ссылку консоли, чтобы автоматически войти в систему. Адрес может быть неправильным, если панель мониторинга работает в контейнере, а внешний порт сопоставлен с другим значением.</target>
+        <note>Second instruction under the help screenshot on the login page. It explains automatic sign-in via the link printed to the console and why the address may need a port correction when containerized.</note>
       </trans-unit>
       <trans-unit id="TokenRequiredErrorMessage">
         <source>Token is required</source>
-        <target state="translated">Требуется токен</target>
-        <note />
+        <target state="needs-review-translation">Требуется токен</target>
+        <note>Form validation message beside the login token field when the user submits it empty.</note>
       </trans-unit>
       <trans-unit id="UnexpectedValidationError">
         <source>Unexpected error when validating the token</source>
-        <target state="translated">Непредвиденная ошибка при проверке токена</target>
-        <note />
+        <target state="needs-review-translation">Непредвиденная ошибка при проверке токена</target>
+        <note>Validation message beside the login token field when the dashboard cannot complete token validation due to an unexpected error, distinct from rejecting a bad token.</note>
       </trans-unit>
       <trans-unit id="WhereIsMyTokenLinkText">
         <source>Where do I find the token?</source>
-        <target state="translated">Где найти токен?</target>
-        <note />
+        <target state="needs-review-translation">Где найти токен?</target>
+        <note>Link next to the login form that reveals instructions and a screenshot showing where to find the dashboard login token.</note>
       </trans-unit>
     </body>
   </file>

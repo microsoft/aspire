@@ -43,7 +43,7 @@ internal sealed class AppHostConnectionResult : IDisposable, IAsyncDisposable
     public int? ExitCode { get; init; }
 
     [MemberNotNullWhen(true, nameof(ExitCode))]
-    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled;
+    public bool IsProjectResolutionError => ExitCode is CliExitCodes.FailedToFindProject or CliExitCodes.SdkNotInstalled or CliExitCodes.MissingRequiredArgument;
 
     public void Dispose()
     {
@@ -178,7 +178,7 @@ internal sealed class AppHostConnectionResolver(
                 {
                     return new AppHostConnectionResult
                     {
-                        ErrorMessage = InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts,
+                        ErrorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts, "--apphost"),
                         ExitCode = CliExitCodes.FailedToFindProject,
                     };
                 }
@@ -187,7 +187,7 @@ internal sealed class AppHostConnectionResolver(
             {
                 return new AppHostConnectionResult
                 {
-                    ErrorMessage = InteractionServiceStrings.ProjectOptionDoesntExist,
+                    ErrorMessage = string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"),
                     ExitCode = CliExitCodes.FailedToFindProject,
                 };
             }
@@ -235,7 +235,7 @@ internal sealed class AppHostConnectionResolver(
 
             return new AppHostConnectionResult
             {
-                ErrorMessage = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath)
+                ErrorMessage = string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.AppHostNotRunningAtPath, displayPath, "aspire run")
             };
         }
 
@@ -255,30 +255,9 @@ internal sealed class AppHostConnectionResolver(
             return new AppHostConnectionResult { ErrorMessage = notFoundMessage };
         }
 
-        // Filter to in-scope AppHosts (within working directory)
         var workingDirectory = executionContext.WorkingDirectory.FullName;
-        var inScopeConnections = connections.Where(c => c.IsInScope).ToList();
-        var outOfScopeConnections = connections.Where(c => !c.IsInScope).ToList();
-
-        // `aspire start`/`run` from this directory resolves the AppHost configured in aspire.config.json
-        // even when it is not under the working directory (for example, when run from a sibling directory).
-        // Treat that AppHost as in scope so follow-up commands target the same AppHost.
-        if (outOfScopeConnections.Count > 0 &&
-            await projectLocator.GetAppHostFromSettingsAsync(cancellationToken).ConfigureAwait(false) is { } configuredAppHost)
-        {
-            var configuredConnections = outOfScopeConnections
-                .Where(c => c.AppHostInfo?.AppHostPath is { Length: > 0 } appHostPath &&
-                    AppHostPathComparer.PathsEqual(appHostPath, configuredAppHost.FullName) &&
-                    IsInWorktreeOfWorkingDirectory(c, workingDirectory))
-                .ToList();
-
-            if (configuredConnections.Count > 0)
-            {
-                logger.LogDebug("Treating running AppHost {AppHostPath} as in scope because it is configured in settings.", configuredAppHost.FullName);
-                inScopeConnections.AddRange(configuredConnections);
-                outOfScopeConnections.RemoveAll(configuredConnections.Contains);
-            }
-        }
+        var (inScopeConnections, outOfScopeConnections) = await PartitionConnectionsByScopeAsync(
+            connections, includeConfiguredAppHost: true, cancellationToken).ConfigureAwait(false);
 
         IAppHostAuxiliaryBackchannel? selectedConnection = null;
 
@@ -289,14 +268,14 @@ internal sealed class AppHostConnectionResolver(
         }
         else if (inScopeConnections.Count > 1)
         {
-            if (!hostEnvironment.SupportsInteractiveInput)
+            if (!hostEnvironment.SupportsInteractiveInput || !interactionService.SupportsSelectionPrompts)
             {
-                // Can't prompt the user to pick an AppHost in non-interactive mode;
-                // fail with an actionable message instead of letting the prompt throw.
                 return new AppHostConnectionResult
                 {
-                    ErrorMessage = SharedCommandStrings.MultipleAppHostsNonInteractive,
-                    ExitCode = CliExitCodes.FailedToFindProject,
+                    ErrorMessage = hostEnvironment.SupportsInteractiveInput || hostEnvironment.SupportsInteractiveTerminalInput
+                        ? SharedCommandStrings.RunningAppHostSelectionUnavailable
+                        : SharedCommandStrings.MultipleAppHostsNonInteractive,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -330,14 +309,23 @@ internal sealed class AppHostConnectionResolver(
                 };
             }
 
-            if (!hostEnvironment.SupportsInteractiveInput)
+            if (!hostEnvironment.SupportsInteractiveInput && !hostEnvironment.SupportsInteractiveTerminalInput)
             {
-                // Treat out-of-scope AppHosts as not found when the caller cannot prompt.
+                // In non-interactive mode, do not offer AppHosts outside the working directory.
                 // Explicit --apphost and --all flows bypass this path.
                 return new AppHostConnectionResult
                 {
                     ErrorMessage = notFoundMessage,
                     ExitCode = CliExitCodes.FailedToFindProject,
+                };
+            }
+
+            if (!hostEnvironment.SupportsInteractiveInput || !interactionService.SupportsSelectionPrompts)
+            {
+                return new AppHostConnectionResult
+                {
+                    ErrorMessage = SharedCommandStrings.RunningAppHostSelectionUnavailable,
+                    ExitCode = CliExitCodes.MissingRequiredArgument,
                 };
             }
 
@@ -363,6 +351,41 @@ internal sealed class AppHostConnectionResolver(
         return selectedResult;
     }
 
+    internal async Task<(List<IAppHostAuxiliaryBackchannel> InScope, List<IAppHostAuxiliaryBackchannel> OutOfScope)> PartitionConnectionsByScopeAsync(
+        IEnumerable<IAppHostAuxiliaryBackchannel> connections,
+        bool includeConfiguredAppHost,
+        CancellationToken cancellationToken)
+    {
+        var inScope = new List<IAppHostAuxiliaryBackchannel>();
+        var outOfScope = new List<IAppHostAuxiliaryBackchannel>();
+        foreach (var connection in connections)
+        {
+            (connection.IsInScope ? inScope : outOfScope).Add(connection);
+        }
+
+        // `aspire start`/`run` can resolve an AppHost configured in aspire.config.json outside
+        // the working directory. Count it as in scope so follow-up commands see the same target.
+        if (includeConfiguredAppHost && outOfScope.Count > 0 &&
+            await projectLocator.GetAppHostFromSettingsAsync(cancellationToken).ConfigureAwait(false) is { } configuredAppHost)
+        {
+            var workingDirectory = executionContext.WorkingDirectory.FullName;
+            var configured = outOfScope
+                .Where(c => c.AppHostInfo?.AppHostPath is { Length: > 0 } appHostPath &&
+                    AppHostPathComparer.PathsEqual(appHostPath, configuredAppHost.FullName) &&
+                    IsInWorktreeOfWorkingDirectory(c, workingDirectory))
+                .ToList();
+
+            if (configured.Count > 0)
+            {
+                logger.LogDebug("Treating running AppHost {AppHostPath} as in scope because it is configured in settings.", configuredAppHost.FullName);
+                inScope.AddRange(configured);
+                outOfScope.RemoveAll(configured.Contains);
+            }
+        }
+
+        return (inScope, outOfScope);
+    }
+
     /// <summary>
     /// Whether an out-of-scope connection belongs to the same git worktree as the working
     /// directory. This is the worktree half of
@@ -370,7 +393,7 @@ internal sealed class AppHostConnectionResolver(
     /// path-containment half, so callers can restrict selection to the current worktree
     /// while still offering AppHosts that simply live outside the working directory.
     /// </summary>
-    private static bool IsInWorktreeOfWorkingDirectory(IAppHostAuxiliaryBackchannel connection, string workingDirectory)
+    internal static bool IsInWorktreeOfWorkingDirectory(IAppHostAuxiliaryBackchannel connection, string workingDirectory)
     {
         if (connection.AppHostInfo?.AppHostPath is not { Length: > 0 } appHostPath)
         {

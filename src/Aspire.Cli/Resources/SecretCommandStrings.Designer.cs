@@ -61,7 +61,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --all option cannot be combined with --environment..
+        ///   Looks up a localized string similar to The {0} option cannot be combined with {1}..
         /// </summary>
         internal static string AllEnvironmentsCannotUseEnvironment {
             get {
@@ -79,7 +79,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Specify either a positional secret value or --envvar, not both..
+        ///   Looks up a localized string similar to Specify either a positional secret value or {0}, not both..
         /// </summary>
         internal static string ConflictingValueSources {
             get {
@@ -133,7 +133,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to --envvar requires a nonempty environment variable name..
+        ///   Looks up a localized string similar to {0} requires a nonempty environment variable name..
         /// </summary>
         internal static string EnvvarSourceNameRequired {
             get {
@@ -295,7 +295,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The secret value to set (omit to prompt or use --envvar).
+        ///   Looks up a localized string similar to The secret value to set (omit to prompt or use {0}).
         /// </summary>
         internal static string ValueArgumentDescription {
             get {
@@ -322,7 +322,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Specify a positional secret value or --envvar &lt;variable-name&gt;..
+        ///   Looks up a localized string similar to Specify a positional secret value or {0}..
         /// </summary>
         internal static string ValueSourceRequired {
             get {

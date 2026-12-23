@@ -4,658 +4,663 @@
     <body>
       <trans-unit id="BrowserStorageSaveFailed">
         <source>Couldn't save the change. Check that browser storage is available and try again.</source>
-        <target state="translated">Nie można zapisać zmiany. Sprawdź, czy magazyn przeglądarki jest dostępny, i spróbuj ponownie.</target>
-        <note />
+        <target state="needs-review-translation">Nie można zapisać zmiany. Sprawdź, czy magazyn przeglądarki jest dostępny, i spróbuj ponownie.</target>
+        <note>Warning toast when the dashboard can't save a change such as a resource tag, resource order, collapsed group, or metric pin in browser storage.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuAccessibleLabel">
         <source>Select run: {0}</source>
-        <target state="translated">Wybierz przebieg: {0}</target>
-        <note />
+        <target state="needs-review-translation">Wybierz przebieg: {0}</target>
+        <note>Accessible name of the legacy dashboard run selector. {0} is the selected run label: the localized Live run label or a formatted run start time, such as 2:30 PM.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuCurrent">
         <source>Live run</source>
-        <target state="translated">Przebieg na żywo</target>
-        <note />
+        <target state="needs-review-translation">Przebieg na żywo</target>
+        <note>Label for the active run in the legacy dashboard run menu. It represents live data rather than a saved run.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuHelp">
         <source>Learn about runs</source>
-        <target state="translated">Dowiedz się więcej o przebiegach</target>
-        <note />
+        <target state="needs-review-translation">Dowiedz się więcej o przebiegach</target>
+        <note>Link at the bottom of the legacy dashboard run menu to documentation about live and saved runs.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuHelpTooltip">
         <source>Switch between the live run and read-only data from previous runs. Pin a run to keep it from being automatically deleted.</source>
-        <target state="translated">Przełączanie między przebiegiem na żywo a danymi tylko do odczytu z poprzednich przebiegów. Przypnij przebieg, aby uniemożliwić jego automatyczne usunięcie.</target>
-        <note />
+        <target state="needs-review-translation">Przełączanie między przebiegiem na żywo a danymi tylko do odczytu z poprzednich przebiegów. Przypnij przebieg, aby uniemożliwić jego automatyczne usunięcie.</target>
+        <note>Tooltip for the help link in the legacy dashboard run menu; explains run switching and why a user might pin a run.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuIncompatibleTooltip">
         <source>This run can't be viewed because it was created by an incompatible version of the dashboard.</source>
-        <target state="translated">Nie można wyświetlić tego przebiegu, ponieważ został on utworzony przez niezgodną wersję pulpitu nawigacyjnego.</target>
-        <note />
+        <target state="needs-review-translation">Nie można wyświetlić tego przebiegu, ponieważ został on utworzony przez niezgodną wersję pulpitu nawigacyjnego.</target>
+        <note>Tooltip on a disabled saved-run option in the legacy dashboard run menu.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuPin">
         <source>Pin run</source>
-        <target state="translated">Przypnij przebieg</target>
-        <note />
+        <target state="needs-review-translation">Przypnij przebieg</target>
+        <note>Accessible name of the secondary button on an unpinned item in the legacy run menu. The action protects the run from automatic deletion.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuTitle">
         <source>Select dashboard run</source>
-        <target state="translated">Wybierz przebieg pulpitu nawigacyjnego</target>
-        <note />
+        <target state="needs-review-translation">Wybierz przebieg pulpitu nawigacyjnego</target>
+        <note>Tooltip for the legacy dashboard header menu that lets users switch between the current live run and saved runs.</note>
       </trans-unit>
       <trans-unit id="DashboardRunMenuUnpin">
         <source>Unpin run</source>
-        <target state="translated">Odepnij przebieg</target>
-        <note />
+        <target state="needs-review-translation">Odepnij przebieg</target>
+        <note>Accessible name of the secondary button on a pinned item in the legacy run menu. The action makes the run eligible for automatic deletion again.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectAccessibleLabel">
         <source>Recordings, viewing {0}</source>
-        <target state="translated">Nagrania, wyświetlanie {0}</target>
-        <note />
+        <target state="needs-review-translation">Nagrania, wyświetlanie {0}</target>
+        <note>Accessible name of the history button and the recording indicator button in the dashboard header. {0} identifies the current view: a localized Live view label or a recording's formatted start date and time, such as Dec 23, 2026, 9:42 AM.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectCurrent">
         <source>Live view</source>
-        <target state="translated">Widok na żywo</target>
-        <note />
+        <target state="needs-review-translation">Widok na żywo</target>
+        <note>Label for the live run option in the Recordings dialog and for the live view in the history button's accessible name.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectDayAgo">
         <source>1 day ago</source>
-        <target state="translated">1 dzień temu</target>
-        <note />
+        <target state="needs-review-translation">1 dzień temu</target>
+        <note>Singular relative age of a recording or a capture pause. Used for an event between one and two days ago.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectDaysAgo">
         <source>{0} days ago</source>
-        <target state="translated">{0} dni temu</target>
-        <note>{0} is the number of days</note>
+        <target state="needs-review-translation">{0} dni temu</target>
+        <note>Relative age in the Recordings dialog and next to a capture-paused indicator. {0} is the elapsed whole days, such as 4.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectHelp">
         <source>Learn about recordings</source>
-        <target state="translated">Dowiedz się więcej o nagraniach</target>
-        <note />
+        <target state="needs-review-translation">Dowiedz się więcej o nagraniach</target>
+        <note>Link at the bottom of the Recordings dialog to documentation about live views and recordings.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectHelpTooltip">
         <source>Switch between the live view and read-only recordings of previous runs. Protect a recording from deletion to keep it when older recordings are automatically removed.</source>
-        <target state="translated">Przełączaj się między widokiem na żywo a nagraniami poprzednich uruchomień dostępnymi tylko do odczytu. Zabezpiecz nagranie przed usunięciem, aby zachować je po automatycznym usunięciu starszych nagrań.</target>
-        <note />
+        <target state="needs-review-translation">Przełączaj się między widokiem na żywo a nagraniami poprzednich uruchomień dostępnymi tylko do odczytu. Zabezpiecz nagranie przed usunięciem, aby zachować je po automatycznym usunięciu starszych nagrań.</target>
+        <note>Introductory paragraph at the top of the Recordings dialog. Explains switching views and protecting a recording.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectHoursAgo">
         <source>{0}h ago</source>
-        <target state="translated">{0} godz. temu</target>
-        <note>{0} is the number of hours</note>
+        <target state="needs-review-translation">{0} godz. temu</target>
+        <note>Compact relative age in the Recordings dialog and next to a capture-paused indicator. {0} is the elapsed whole hours, such as 3; use a short hour unit.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectIncompatibleTooltip">
         <source>This recording can't be viewed because it was created by an incompatible version of the dashboard.</source>
-        <target state="translated">Nie można wyświetlić tego nagrania, ponieważ zostało ono utworzone przez niezgodną wersję pulpitu nawigacyjnego.</target>
-        <note />
+        <target state="needs-review-translation">Nie można wyświetlić tego nagrania, ponieważ zostało ono utworzone przez niezgodną wersję pulpitu nawigacyjnego.</target>
+        <note>Tooltip on a disabled recording in the Recordings dialog; the recording was created by a dashboard version that can't be read.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectMinuteAgo">
         <source>1 minute ago</source>
-        <target state="translated">1 min temu</target>
-        <note />
+        <target state="needs-review-translation">1 min temu</target>
+        <note>Singular relative age in the Recordings dialog and next to a capture-paused indicator. Used for an event between one and two minutes ago.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectMinutesAgo">
         <source>{0} minutes ago</source>
-        <target state="translated">{0} min temu</target>
-        <note>{0} is the number of minutes</note>
+        <target state="needs-review-translation">{0} min temu</target>
+        <note>Relative age in the Recordings dialog and next to a capture-paused indicator. {0} is the elapsed whole minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectMomentAgo">
         <source>a moment ago</source>
-        <target state="translated">chwilę temu</target>
-        <note />
+        <target state="needs-review-translation">chwilę temu</target>
+        <note>Relative start time shown for a recording less than a minute old in the Recordings dialog.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectNoRecordings">
         <source>No existing recordings</source>
-        <target state="translated">Brak istniejących nagrań</target>
-        <note />
+        <target state="needs-review-translation">Brak istniejących nagrań</target>
+        <note>Empty-state message under Past recordings in the Recordings dialog. The live view can still be available.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectPin">
         <source>Protect from deletion</source>
-        <target state="translated">Chroń przed usunięciem</target>
-        <note />
+        <target state="needs-review-translation">Chroń przed usunięciem</target>
+        <note>Tooltip and accessible name for the button that protects a recording from automatic deletion.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectRecordings">
         <source>Past recordings</source>
-        <target state="translated">Poprzednie nagrania</target>
-        <note />
+        <target state="needs-review-translation">Poprzednie nagrania</target>
+        <note>Heading in the Recordings dialog for read-only recordings of previous application runs, separate from the live view.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectTitle">
         <source>Recordings</source>
-        <target state="translated">Nagrania</target>
-        <note />
+        <target state="needs-review-translation">Nagrania</target>
+        <note>Title of the Recordings dialog and its radio group; also the header history button's tooltip when the live view is selected.</note>
       </trans-unit>
       <trans-unit id="DashboardRunSelectUnpin">
         <source>Allow deletion</source>
-        <target state="translated">Zezwól na usuwanie</target>
-        <note />
+        <target state="needs-review-translation">Zezwól na usuwanie</target>
+        <note>Tooltip and accessible name for the button that makes a protected recording eligible for automatic deletion again; it does not delete the recording immediately.</note>
       </trans-unit>
       <trans-unit id="ExtensionsPageDescription">
         <source>Extend the dashboard with views and tools for your app.</source>
-        <target state="translated">Rozszerz pulpit nawigacyjny o widoki i narzędzia dla aplikacji.</target>
-        <note />
+        <target state="needs-review-translation">Rozszerz pulpit nawigacyjny o widoki i narzędzia dla aplikacji.</target>
+        <note>Description beneath the heading on the dashboard Extensions placeholder page. Explains what extensions will provide.</note>
       </trans-unit>
       <trans-unit id="MainLayoutAspire">
         <source>Aspire</source>
-        <target state="translated">Aspire</target>
-        <note />
+        <target state="needs-review-translation">Aspire</target>
+        <note>Tooltip and accessible name for the Aspire logo link in the dashboard header. Keep the product name Aspire unchanged.</note>
       </trans-unit>
       <trans-unit id="MainLayoutAspireDashboardHelpLink">
         <source>Dashboard documentation</source>
-        <target state="translated">Dokumentacja pulpitu nawigacyjnego</target>
-        <note />
+        <target state="needs-review-translation">Dokumentacja pulpitu nawigacyjnego</target>
+        <note>Link in the dashboard Help dialog to the online dashboard documentation; also used as the title of the legacy documentation dialog.</note>
       </trans-unit>
       <trans-unit id="MainLayoutAspireRepoLink">
         <source>Aspire repo</source>
-        <target state="translated">Repozytorium Aspire</target>
-        <note />
+        <target state="needs-review-translation">Repozytorium Aspire</target>
+        <note>Link in the dashboard Help dialog and legacy navigation to the Aspire source repository on GitHub. Aspire is the product name; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="MainLayoutHelp">
         <source>Help</source>
-        <target state="translated">Pomoc</target>
-        <note />
+        <target state="needs-review-translation">Pomoc</target>
+        <note>Tooltip and accessible name for the dashboard header button that opens Help; also the Help dialog title and mobile menu action.</note>
       </trans-unit>
       <trans-unit id="MainLayoutKeyboardShortcuts">
         <source>Keyboard shortcuts</source>
-        <target state="translated">Skróty klawiaturowe</target>
-        <note />
+        <target state="needs-review-translation">Skróty klawiaturowe</target>
+        <note>Section heading in the dashboard Help dialog above the list of keyboard shortcuts.</note>
       </trans-unit>
       <trans-unit id="MainLayoutLaunchAIAgents">
         <source>AI agents</source>
-        <target state="translated">Agenty sztucznej inteligencji</target>
-        <note />
+        <target state="needs-review-translation">Agenty sztucznej inteligencji</target>
+        <note>Legacy dashboard header and mobile menu action that opens setup information for AI agents; also the title of that dialog.</note>
       </trans-unit>
       <trans-unit id="MainLayoutLaunchNotifications">
         <source>Notifications</source>
-        <target state="translated">Powiadomienia</target>
-        <note />
+        <target state="needs-review-translation">Powiadomienia</target>
+        <note>Tooltip and accessible name for the dashboard header button that opens the notification center; also the corresponding mobile menu action.</note>
       </trans-unit>
       <trans-unit id="MainLayoutLaunchSettings">
         <source>Settings</source>
-        <target state="translated">Ustawienia</target>
-        <note />
+        <target state="needs-review-translation">Ustawienia</target>
+        <note>Tooltip and accessible name for the dashboard header button that opens settings; also the corresponding mobile menu action.</note>
       </trans-unit>
       <trans-unit id="MainLayoutNotificationCenterTitle">
         <source>Notifications</source>
-        <target state="translated">Powiadomienia</target>
-        <note />
+        <target state="needs-review-translation">Powiadomienia</target>
+        <note>Title of the dashboard dialog that lists notifications.</note>
       </trans-unit>
       <trans-unit id="MainLayoutSettingsDialogClose">
         <source>Close</source>
-        <target state="translated">Zamknij</target>
-        <note />
+        <target state="needs-review-translation">Zamknij</target>
+        <note>Button that dismisses a dashboard dialog, including Settings, Help, Recordings, and the notification center.</note>
       </trans-unit>
       <trans-unit id="MainLayoutSettingsDialogTitle">
         <source>Settings</source>
-        <target state="translated">Ustawienia</target>
-        <note />
+        <target state="needs-review-translation">Ustawienia</target>
+        <note>Title of the dialog for dashboard preferences such as language and display options.</note>
       </trans-unit>
       <trans-unit id="MainLayoutUnhandledErrorMessage">
         <source>An unhandled error has occurred.</source>
-        <target state="translated">Wystąpił nieobsługiwany błąd.</target>
-        <note />
+        <target state="needs-review-translation">Wystąpił nieobsługiwany błąd.</target>
+        <note>Banner message at the bottom of the dashboard after an unexpected UI error, next to a link that reloads the page.</note>
       </trans-unit>
       <trans-unit id="MainLayoutUnhandledErrorReload">
         <source>Reload</source>
-        <target state="translated">Załaduj ponownie</target>
-        <note />
+        <target state="needs-review-translation">Załaduj ponownie</target>
+        <note>Link in the dashboard UI error banner. This action reloads the current page.</note>
       </trans-unit>
       <trans-unit id="MessageUnsecuredEndpointApiBody">
         <source>Untrusted apps can access telemetry data via the API.</source>
-        <target state="translated">Niezaufane aplikacje mogą uzyskiwać dostęp do danych telemetrycznych za pomocą interfejsu API.</target>
-        <note />
+        <target state="needs-review-translation">Niezaufane aplikacje mogą uzyskiwać dostęp do danych telemetrycznych za pomocą interfejsu API.</target>
+        <note>Body of the dashboard unsecured-endpoint warning when unauthenticated apps can read telemetry through the dashboard API.</note>
       </trans-unit>
       <trans-unit id="MessageUnsecuredEndpointLink">
         <source>More information</source>
-        <target state="translated">Więcej informacji</target>
-        <note />
+        <target state="needs-review-translation">Więcej informacji</target>
+        <note>Link in the dashboard unsecured-endpoint warning that opens documentation about securing the endpoints.</note>
       </trans-unit>
       <trans-unit id="MessageUnsecuredEndpointTelemetryBody">
         <source>Untrusted apps can send telemetry to the dashboard.</source>
-        <target state="translated">Niezaufane aplikacje mogą wysyłać dane telemetryczne do pulpitu nawigacyjnego.</target>
-        <note />
+        <target state="needs-review-translation">Niezaufane aplikacje mogą wysyłać dane telemetryczne do pulpitu nawigacyjnego.</target>
+        <note>Body of the dashboard unsecured-endpoint warning when unauthenticated apps can submit telemetry to the dashboard.</note>
       </trans-unit>
       <trans-unit id="MessageUnsecuredEndpointTitle">
         <source>Endpoint is unsecured</source>
-        <target state="translated">Punkt końcowy jest niezabezpieczony</target>
-        <note />
+        <target state="needs-review-translation">Punkt końcowy jest niezabezpieczony</target>
+        <note>Heading of the dashboard warning banner for an unsecured telemetry ingestion or data API endpoint.</note>
       </trans-unit>
       <trans-unit id="NavMenuConsoleLogsTab">
         <source>Console logs</source>
-        <target state="translated">Dzienniki konsoli</target>
-        <note />
+        <target state="needs-review-translation">Dzienniki konsoli</target>
+        <note>Resource view tab and legacy navigation link for process output (standard output and standard error), not structured telemetry logs.</note>
       </trans-unit>
       <trans-unit id="NavMenuExtensionsTab">
         <source>Extensions</source>
-        <target state="translated">Rozszerzenia</target>
-        <note />
+        <target state="needs-review-translation">Rozszerzenia</target>
+        <note>Title of the dashboard Extensions placeholder page and its browser tab. Extensions are add-on views and tools.</note>
       </trans-unit>
       <trans-unit id="NavMenuGraphTab">
         <source>Graph</source>
-        <target state="translated">Graf</target>
-        <note />
+        <target state="needs-review-translation">Graf</target>
+        <note>Navigation tab label for a graph of application resources and their relationships, not a metrics chart. This label is not currently used in the UI.</note>
       </trans-unit>
       <trans-unit id="NavMenuLandmark">
         <source>Main navigation</source>
-        <target state="translated">Nawigacja główna</target>
-        <note />
+        <target state="needs-review-translation">Nawigacja główna</target>
+        <note>Accessible landmark name for the dashboard's desktop main navigation, not a clickable item.</note>
       </trans-unit>
       <trans-unit id="NavMenuMetricsTab">
         <source>Metrics</source>
-        <target state="translated">Metryki</target>
-        <note />
+        <target state="needs-review-translation">Metryki</target>
+        <note>Resource view tab and legacy navigation link for metric telemetry; also names this signal when describing a telemetry source.</note>
       </trans-unit>
       <trans-unit id="NavMenuNoParameters">
         <source>No parameters</source>
-        <target state="translated">Brak parametrów</target>
-        <note />
+        <target state="needs-review-translation">Brak parametrów</target>
+        <note>Empty-state text for a dashboard parameter list with no Aspire parameter resources. This label is not currently used in the UI.</note>
       </trans-unit>
       <trans-unit id="NavMenuParametersTab">
         <source>Parameters</source>
-        <target state="translated">Parametry</target>
-        <note />
+        <target state="needs-review-translation">Parametry</target>
+        <note>Label for the dashboard's parameter resources tab and sidebar section; these are application configuration inputs.</note>
       </trans-unit>
       <trans-unit id="NavMenuResourcesTab">
         <source>Resources</source>
-        <target state="translated">Zasoby</target>
-        <note />
+        <target state="needs-review-translation">Zasoby</target>
+        <note>Main navigation link to the Aspire app's resource list.</note>
       </trans-unit>
       <trans-unit id="NavMenuStructuredLogsTab">
         <source>Structured logs</source>
-        <target state="translated">Dzienniki ustrukturyzowane</target>
-        <note />
+        <target state="needs-review-translation">Dzienniki ustrukturyzowane</target>
+        <note>Legacy navigation link and accessibility label for structured log telemetry, as distinct from process console output.</note>
       </trans-unit>
       <trans-unit id="NavMenuTelemetrySourcesTab">
         <source>Telemetry sources</source>
-        <target state="translated">Źródła telemetrii</target>
-        <note />
+        <target state="needs-review-translation">Źródła telemetrii</target>
+        <note>Navigation and resource-pane group label for apps sending telemetry that aren't represented by an AppHost resource. Also labels the telemetry-only dashboard sidebar.</note>
       </trans-unit>
       <trans-unit id="NavMenuTerminalsTab">
         <source>Terminals</source>
-        <target state="translated">Terminale</target>
-        <note />
+        <target state="needs-review-translation">Terminale</target>
+        <note>Resource view tab and legacy navigation link for interactive terminal sessions.</note>
       </trans-unit>
       <trans-unit id="NavMenuTagsTab">
         <source>Tags</source>
-        <target state="translated">Tagi</target>
-        <note />
+        <target state="needs-review-translation">Tagi</target>
+        <note>Name of the Tags grouping option and section in the resource sidebar. Tags are labels users assign to related resources.</note>
       </trans-unit>
       <trans-unit id="NavMenuToggleCollapse">
         <source>Collapse navigation to icons</source>
-        <target state="translated">Zwiń nawigację do ikon</target>
-        <note />
+        <target state="needs-review-translation">Zwiń nawigację do ikon</target>
+        <note>Tooltip and accessible name of the legacy dashboard sidebar button that hides the navigation labels, leaving icons visible.</note>
       </trans-unit>
       <trans-unit id="NavMenuToggleExpand">
         <source>Expand navigation labels</source>
-        <target state="translated">Rozwiń etykiety nawigacji</target>
-        <note />
+        <target state="needs-review-translation">Rozwiń etykiety nawigacji</target>
+        <note>Tooltip and accessible name of the legacy dashboard sidebar button that expands icon-only navigation to show text labels.</note>
       </trans-unit>
       <trans-unit id="NavMenuTracesTab">
         <source>Traces</source>
-        <target state="translated">Ślady</target>
-        <note />
+        <target state="needs-review-translation">Ślady</target>
+        <note>Resource view tab and legacy navigation link for distributed traces; also names this signal when describing a telemetry source.</note>
       </trans-unit>
       <trans-unit id="PageLayoutViewFilters">
         <source>View filters</source>
-        <target state="translated">Wyświetl filtry</target>
-        <note />
+        <target state="needs-review-translation">Wyświetl filtry</target>
+        <note>Default button label on narrow dashboard pages. The button opens a panel with filters and other toolbar controls.</note>
       </trans-unit>
       <trans-unit id="PlaceholderPageComingSoon">
         <source>Coming soon</source>
-        <target state="translated">Już wkrótce</target>
-        <note />
+        <target state="needs-review-translation">Już wkrótce</target>
+        <note>Status badge on dashboard placeholder pages such as Extensions, indicating the feature is not available yet.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderAllResources">
         <source>All resources</source>
-        <target state="translated">Wszystkie zasoby</target>
-        <note />
+        <target state="needs-review-translation">Wszystkie zasoby</target>
+        <note>Title and resource list scope label when no individual Aspire resource is selected and the dashboard is showing the full application.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderNotFound">
         <source>Resource not found</source>
-        <target state="translated">Nie znaleziono zasobu</target>
-        <note />
+        <target state="needs-review-translation">Nie znaleziono zasobu</target>
+        <note>Status text under the selected resource name when the dashboard can't find that resource, for example after a replica was replaced.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderSelectedParameters">
         <source>{0} selected parameters</source>
-        <target state="translated">Wybrane parametry:{0}</target>
-        <note />
+        <target state="needs-review-translation">Wybrane parametry:{0}</target>
+        <note>Page header when multiple selected resource list items are all Aspire parameters. {0} is the number of selected parameters, such as 2.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderSelectedResources">
         <source>{0} selected resources</source>
-        <target state="translated">Wybrane zasoby:{0}</target>
-        <note />
+        <target state="needs-review-translation">Wybrane zasoby:{0}</target>
+        <note>Page header for a multi-selection in the dashboard resource list. {0} is the number of selected items when they are not all parameters, such as 3.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderShowReplacement">
         <source>Show {0}</source>
-        <target state="translated">Pokaż {0}</target>
-        <note>{0} is a resource's name. Links from a replica that was replaced, such as after a restart, to the replicas of the same resource that run now.</note>
+        <target state="needs-review-translation">Pokaż {0}</target>
+        <note>Link in the resource header when the selected replica has been replaced. {0} is the replacement resource's display name, such as checkout-api. The link opens the same view for the replacement replica or replicas.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderStarted">
         <source>Started</source>
-        <target state="translated">Rozpoczęto</target>
-        <note />
+        <target state="needs-review-translation">Rozpoczęto</target>
+        <note>Time label in a resource list row, followed by a relative start time such as 7m ago. This describes when the resource started, not an action.</note>
       </trans-unit>
       <trans-unit id="ResourceHeaderStopped">
         <source>Stopped</source>
-        <target state="translated">Zatrzymano</target>
-        <note>Precedes how long ago a stopped resource stopped, such as "Stopped 1 minute ago".</note>
+        <target state="needs-review-translation">Zatrzymano</target>
+        <note>Time label in a resource list row, followed by a relative stop time such as 1m ago. This describes when the resource stopped, not an action.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedSingleTooltip">
         <source>{0} failed trace in the last {1} minutes</source>
-        <target state="translated">{0} nieudane śledzenie w ciągu ostatnich {1} minut</target>
-        <note />
+        <target state="needs-review-translation">{0} nieudane śledzenie w ciągu ostatnich {1} minut</target>
+        <note>Tooltip and accessible description for the failed traces link on a resource row when there is exactly one unsampled failure. {0} is the formatted failed count, such as 1; {1} is the activity window in minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneActivityFailedTooltip">
         <source>{0} failed traces in the last {1} minutes</source>
-        <target state="translated">Nieudane śledzenia ({0}) w ciągu ostatnich {1} minut</target>
-        <note />
+        <target state="needs-review-translation">Nieudane śledzenia ({0}) w ciągu ostatnich {1} minut</target>
+        <note>Tooltip and accessible description for the failed traces link on a resource row. {0} is the formatted failed trace count, such as 3 or 3+ for a sample; the plus sign comes from the count. {1} is the activity window in minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingSingleTooltip">
         <source>{0} incoming trace in the last {1} minutes</source>
-        <target state="translated">{0} przychodzące śledzenie w ciągu ostatnich {1} minut</target>
-        <note />
+        <target state="needs-review-translation">{0} przychodzące śledzenie w ciągu ostatnich {1} minut</target>
+        <note>Tooltip and accessible description for the incoming traces link on a resource row when there is exactly one unsampled trace. {0} is the formatted count, such as 1; {1} is the activity window in minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneActivityIncomingTooltip">
         <source>{0} incoming traces in the last {1} minutes</source>
-        <target state="translated">Przychodzące śledzenia ({0}) w ciągu ostatnich {1} minut</target>
-        <note />
+        <target state="needs-review-translation">Przychodzące śledzenia ({0}) w ciągu ostatnich {1} minut</target>
+        <note>Tooltip and accessible description for the incoming traces link on a resource row. {0} is the formatted incoming trace count, such as 24 or 500+ for a sample; the plus sign comes from the count. {1} is the activity window in minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneActivityP95Tooltip">
         <source>P95 latency: {0} in the last {1} minutes</source>
-        <target state="translated">Opóźnienie P95: {0} w ciągu ostatnich {1} minut</target>
-        <note />
+        <target state="needs-review-translation">Opóźnienie P95: {0} w ciągu ostatnich {1} minut</target>
+        <note>Tooltip and accessible description for the latency link on a resource row. P95 is standard notation for the 95th percentile; keep it unchanged. {0} is a formatted latency, such as 120 ms; {1} is the activity window in minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneActivitySampledP95Tooltip">
         <source>Sample p95 latency: {0} in the last {1} minutes</source>
-        <target state="translated">Przykładowe opóźnienie p95: {0} w ciągu ostatnich {1} minut</target>
-        <note />
+        <target state="needs-review-translation">Przykładowe opóźnienie p95: {0} w ciągu ostatnich {1} minut</target>
+        <note>Tooltip and accessible description for the latency link on a resource row when the percentile is based on a sample of traces. Keep the 95th-percentile notation p95. {0} is a formatted latency, such as 120 ms; {1} is the activity window in minutes, such as 5.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneChildOf">
         <source>Child of {0}</source>
-        <target state="translated">Element podrzędny {0}</target>
-        <note>{0} is the parent resource name. This is hierarchy, not a dependency.</note>
+        <target state="needs-review-translation">Element podrzędny {0}</target>
+        <note>Accessible description of a child resource row. {0} is its parent's resource name, such as postgres. This is hierarchy, not a startup dependency.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneChildResources">
         <source>Child resources</source>
-        <target state="translated">Zasoby podrzędne</target>
-        <note />
+        <target state="needs-review-translation">Zasoby podrzędne</target>
+        <note>Heading in the ungrouped resource list View options menu, above the actions to expand or collapse all child resources.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneClose">
         <source>Hide resource list</source>
-        <target state="translated">Ukryj listę zasobów</target>
-        <note />
+        <target state="needs-review-translation">Ukryj listę zasobów</target>
+        <note>Tooltip and accessible name for the button that dismisses the resource list drawer on a narrow screen.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneCollapse">
         <source>Collapse resource list</source>
-        <target state="translated">Zwiń listę zasobów</target>
-        <note />
+        <target state="needs-review-translation">Zwiń listę zasobów</target>
+        <note>Tooltip and accessible name of the desktop control that collapses the resource list sidebar.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneCountPlural">
         <source>{0} resources</source>
-        <target state="translated">Liczba zasobów: {0}</target>
-        <note />
+        <target state="needs-review-translation">Liczba zasobów: {0}</target>
+        <note>Plural or zero resource count in a dashboard resource list summary or group label. {0} is the resource count, such as 5 or 0, excluding parameters and telemetry-only sources.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneCountSingular">
         <source>{0} resource</source>
-        <target state="translated">{0} zasób</target>
-        <note />
+        <target state="needs-review-translation">{0} zasób</target>
+        <note>Singular resource count in a dashboard resource list summary or group label. {0} is the resource count, such as 1, excluding parameters and telemetry-only sources.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneDependsOn">
         <source>Depends on {0}</source>
-        <target state="translated">Zależy od {0}</target>
-        <note>{0} lists logical resource names that this resource waits for.</note>
+        <target state="needs-review-translation">Zależy od {0}</target>
+        <note>Accessible description of a resource row with startup dependencies. {0} is a list of the logical resource names it waits for, such as redis, postgres.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneExpand">
         <source>Expand resource list</source>
-        <target state="translated">Rozwiń listę zasobów</target>
-        <note />
+        <target state="needs-review-translation">Rozwiń listę zasobów</target>
+        <note>Tooltip and accessible name of the desktop control that expands the collapsed resource list sidebar.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneFilterDone">
         <source>OK</source>
-        <target state="translated">OK</target>
-        <note />
+        <target state="needs-review-translation">OK</target>
+        <note>Button at the bottom of dashboard filter popovers that closes the popover. Filter changes are already applied as they are made.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneFilterReset">
         <source>Reset</source>
-        <target state="translated">Resetuj</target>
-        <note />
+        <target state="needs-review-translation">Resetuj</target>
+        <note>Button at the bottom of dashboard filter popovers that restores default filter choices.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneGroupReorderUnavailable">
         <source>Clear search and filters, and try reordering groups again.</source>
-        <target state="translated">Wyczyść wyszukiwanie i filtry, a następnie spróbuj ponownie zmienić kolejność grup.</target>
-        <note />
+        <target state="needs-review-translation">Wyczyść wyszukiwanie i filtry, a następnie spróbuj ponownie zmienić kolejność grup.</target>
+        <note>Warning toast when a group in the resource sidebar can't be reordered while search or filters are active.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePaneGroupSelectAll">
+        <source>Select all</source>
+        <target state="new">Select all</target>
+        <note>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
-        <target state="translated">Grupuj według</target>
-        <note />
+        <target state="needs-review-translation">Grupuj według</target>
+        <note>Heading of the resource list's grouping menu, where users choose how rows are grouped.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingNone">
         <source>None</source>
-        <target state="translated">Brak</target>
-        <note />
+        <target state="needs-review-translation">Brak</target>
+        <note>Option in the resource list grouping menu that leaves resources ungrouped.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingResourceType">
         <source>Resource type</source>
-        <target state="translated">Typ zasobu</target>
-        <note />
+        <target state="needs-review-translation">Typ zasobu</target>
+        <note>Option in the resource list grouping menu that groups resources by kind, such as the container resource type.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneGroupingState">
         <source>State</source>
-        <target state="translated">Stan</target>
-        <note />
+        <target state="needs-review-translation">Stan</target>
+        <note>Option in the resource list grouping menu that groups resources by lifecycle state, such as running or stopped.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneLandmark">
         <source>Resources</source>
-        <target state="translated">Zasoby</target>
-        <note />
+        <target state="needs-review-translation">Zasoby</target>
+        <note>Accessible name of the dashboard resource list sidebar and the resource tree inside it.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneMixedCount">
         <source>{0}, {1}</source>
-        <target state="translated">{0}, {1}</target>
-        <note />
+        <target state="needs-review-translation">{0}, {1}</target>
+        <note>Joins independently localized counts in the resource list summary or group label. {0} is the summary so far, such as 4 resources, 2 parameters; {1} is the next count phrase, such as 1 telemetry source.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneMovedAfter">
         <source>{0} moved after {1}.</source>
-        <target state="translated">{0} przeniesiono za {1}.</target>
-        <note>{0} is the moved resource name; {1} is the target resource name.</note>
+        <target state="needs-review-translation">{0} przeniesiono za {1}.</target>
+        <note>Screen reader status after moving a resource row or group after another in the resource list. {0} is the moved resource or group name, such as api; {1} is the target name, such as worker.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneMovedBefore">
         <source>{0} moved before {1}.</source>
-        <target state="translated">{0} przeniesiono przed {1}.</target>
-        <note>{0} is the moved resource name; {1} is the target resource name.</note>
+        <target state="needs-review-translation">{0} przeniesiono przed {1}.</target>
+        <note>Screen reader status after moving a resource row or group before another in the resource list. {0} is the moved resource or group name, such as api; {1} is the target name, such as worker.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneNestedCount">
         <source>Nested resources: {0}</source>
-        <target state="translated">Zasoby zagnieżdżone: {0}</target>
-        <note>{0} is the number of resources nested under a collapsed resource in the resource list.</note>
+        <target state="needs-review-translation">Zasoby zagnieżdżone: {0}</target>
+        <note>Accessible description on a collapsed resource row in the resource list. {0} is the number of child rows hidden beneath it, such as 3.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneNoMetrics">
         <source>No metrics are currently available for this resource. Select to open its metrics view.</source>
-        <target state="translated">Obecnie dla tego zasobu nie są dostępne żadne metryki. Wybierz, aby otworzyć widok metryk.</target>
-        <note />
+        <target state="needs-review-translation">Obecnie dla tego zasobu nie są dostępne żadne metryki. Wybierz, aby otworzyć widok metryk.</target>
+        <note>Tooltip or accessible explanation for a selected resource without metric telemetry yet. The resource's Metrics view can still be opened.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneNoStructuredLogs">
         <source>No structured logs are currently available for this resource. Select to open its logs view.</source>
-        <target state="translated">Dla tego zasobu nie ma obecnie dostępnych dzienników strukturalnych. Wybierz, aby otworzyć widok dzienników.</target>
-        <note />
+        <target state="needs-review-translation">Dla tego zasobu nie ma obecnie dostępnych dzienników strukturalnych. Wybierz, aby otworzyć widok dzienników.</target>
+        <note>Tooltip or accessible explanation for a selected resource without structured log telemetry yet. The resource's Structured logs view can still be opened.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneNoTagsDescription">
         <source>Add tags to a resource from its overview to group related resources here.</source>
-        <target state="translated">Dodawaj tagi do zasobu w jego widoku przeglądu, aby grupować tutaj powiązane zasoby.</target>
-        <note />
+        <target state="needs-review-translation">Dodawaj tagi do zasobu w jego widoku przeglądu, aby grupować tutaj powiązane zasoby.</target>
+        <note>Text under the empty Tags heading in the dashboard resource sidebar. Directs users to the resource's Overview to add tags.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneNoTagsTitle">
         <source>No tags yet</source>
-        <target state="translated">Nie ma jeszcze tagów</target>
-        <note />
+        <target state="needs-review-translation">Nie ma jeszcze tagów</target>
+        <note>Heading of the empty Tags section in the dashboard resource sidebar when no resource tags exist yet.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneNoTraces">
         <source>No traces are currently available for this resource. Select to open its traces view.</source>
-        <target state="translated">Obecnie nie są dostępne żadne ślady dla tego zasobu. Wybierz, aby otworzyć widok śledzenia.</target>
-        <note />
+        <target state="needs-review-translation">Obecnie nie są dostępne żadne ślady dla tego zasobu. Wybierz, aby otworzyć widok śledzenia.</target>
+        <note>Tooltip or accessible explanation for a selected resource without distributed traces yet. The resource's Traces view can still be opened.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneOpen">
         <source>Show resource list</source>
-        <target state="translated">Pokaż listę zasobów</target>
-        <note />
+        <target state="needs-review-translation">Pokaż listę zasobów</target>
+        <note>Accessible description of the dashboard header control that opens the resource list drawer on a narrow screen.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterCountPlural">
         <source>{0} parameters</source>
-        <target state="translated">Liczba parametrów: {0}</target>
-        <note />
+        <target state="needs-review-translation">Liczba parametrów: {0}</target>
+        <note>Plural parameter count in a dashboard resource list summary or group label. {0} is the number of Aspire parameter resources, such as 4.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterCountSingular">
         <source>{0} parameter</source>
-        <target state="translated">{0} parametr</target>
-        <note />
+        <target state="needs-review-translation">{0} parametr</target>
+        <note>Singular parameter count in a dashboard resource list summary or group label. {0} is the number of Aspire parameter resources, such as 1.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterNoConsoleLogs">
-        <source>Parameters do not produce console logs. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry nie tworzą dzienników konsoli. Wybierz, aby wyświetlić przegląd tego parametru.</target>
-        <note />
+        <source>Parameters do not produce console logs.</source>
+        <target state="new">Parameters do not produce console logs.</target>
+        <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoMetrics">
-        <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry nie generują metryk. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note />
+      <trans-unit id="ResourcePaneParameterWithoutMetrics">
+        <source>Parameters do not produce metrics.</source>
+        <target state="new">Parameters do not produce metrics.</target>
+        <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoStructuredLogs">
-        <source>Parameters do not produce structured logs. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry nie generują logów strukturalnych. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note />
+      <trans-unit id="ResourcePaneParameterWithoutStructuredLogs">
+        <source>Parameters do not produce structured logs.</source>
+        <target state="new">Parameters do not produce structured logs.</target>
+        <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTerminal">
-        <source>Parameters do not support terminal sessions. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry nie obsługują sesji terminalowych. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note />
+      <trans-unit id="ResourcePaneParameterWithoutTerminal">
+        <source>Parameters do not support terminal sessions.</source>
+        <target state="new">Parameters do not support terminal sessions.</target>
+        <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTraces">
-        <source>Parameters do not produce traces. Select to view this parameter's overview.</source>
-        <target state="translated">Parametry nie generują śladów. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note />
+      <trans-unit id="ResourcePaneParameterWithoutTraces">
+        <source>Parameters do not produce traces.</source>
+        <target state="new">Parameters do not produce traces.</target>
+        <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">
         <source>References {0}</source>
-        <target state="translated">Dokumentacja referencyjna {0}</target>
-        <note>{0} lists logical resource names referenced by this resource. A reference does not imply waiting for startup.</note>
+        <target state="needs-review-translation">Dokumentacja referencyjna {0}</target>
+        <note>Accessible description of a resource row with references. {0} is a list of logical resource names it references, such as redis, postgres. A reference does not imply waiting for startup.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReorderUnavailable">
         <source>Clear search, filters and grouping, and move resources within the same parent.</source>
-        <target state="translated">Wyczyść wyszukiwanie, filtry i grupowanie oraz przenoś zasoby w obrębie tego samego elementu nadrzędnego.</target>
-        <note />
+        <target state="needs-review-translation">Wyczyść wyszukiwanie, filtry i grupowanie oraz przenoś zasoby w obrębie tego samego elementu nadrzędnego.</target>
+        <note>Warning toast after a resource row can't be reordered. Users can reorder only siblings in an unfiltered, ungrouped resource list.</note>
+      </trans-unit>
+      <trans-unit id="ResourcePaneResetFilters">
+        <source>Reset filters</source>
+        <target state="new">Reset filters</target>
+        <note>Tooltip and accessible name of an icon button beside the search box in the Dashboard resource picker. It's an action that clears every active resource filter</note>
       </trans-unit>
       <trans-unit id="ResourcePaneResize">
         <source>Resize resource list</source>
-        <target state="translated">Zmień rozmiar listy zasobów</target>
-        <note />
+        <target state="needs-review-translation">Zmień rozmiar listy zasobów</target>
+        <note>Accessible name of the draggable separator that changes the width of the desktop resource list sidebar.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneResourceActions">
         <source>Actions for {0}</source>
-        <target state="translated">Akcje dla reguły {0}</target>
-        <note />
+        <target state="needs-review-translation">Akcje dla reguły {0}</target>
+        <note>Tooltip for the resource sidebar's overflow menu on a resource or group row. {0} is the row's display name, such as checkout-api or Running.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
-        <target state="translated">{0}, {1}</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="ResourcePaneTagGroupToggle">
-        <source>Expand or collapse {0}</source>
-        <target state="translated">Rozwiń lub zwiń {0}</target>
-        <note>{0} is the group name</note>
+        <target state="needs-review-translation">{0}, {1}</target>
+        <note>Accessible name of the button that expands or collapses a group in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>
-        <target state="translated">Źródła telemetrii</target>
-        <note />
+        <target state="needs-review-translation">Źródła telemetrii</target>
+        <note>Resource sidebar group label for services that send telemetry but are not AppHost resources. This separate label is not currently used in the UI.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetrySourceNoConsoleLogs">
         <source>Telemetry sources do not produce console logs.</source>
-        <target state="translated">Źródła telemetrii nie generują dzienników konsoli.</target>
-        <note />
+        <target state="needs-review-translation">Źródła telemetrii nie generują dzienników konsoli.</target>
+        <note>Unavailable-view explanation for a telemetry-only source in the Console logs view. The source sends telemetry but has no AppHost process output.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneUntaggedGroup">
         <source>Untagged</source>
-        <target state="translated">Bez tagów</target>
-        <note />
+        <target state="needs-review-translation">Bez tagów</target>
+        <note>Resource sidebar group name for resources that have no tags assigned when grouping by tags.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneUnviewedErrors">
         <source>{0} unviewed error logs</source>
-        <target state="translated">Liczba niewyświetlonych dzienników błędów: {0}</target>
-        <note />
+        <target state="needs-review-translation">Liczba niewyświetlonych dzienników błędów: {0}</target>
+        <note>Tooltip and accessible description of the error badge on a resource row. {0} is the number of error log entries not yet viewed, such as 3.</note>
       </trans-unit>
       <trans-unit id="ResourceStartedAgeDays">
         <source>{0}d ago</source>
-        <target state="translated">{0} dni temu</target>
-        <note>Short relative start time shown in a resource row. {0} is the number of days</note>
+        <target state="needs-review-translation">{0} dni temu</target>
+        <note>Compact relative time after Started or Stopped in a resource row. {0} is the number of days elapsed, such as 2; use a short day unit.</note>
       </trans-unit>
       <trans-unit id="ResourceStartedAgeHours">
         <source>{0}h ago</source>
-        <target state="translated">{0} godz. temu</target>
-        <note>Short relative start time shown in a resource row. {0} is the number of hours</note>
+        <target state="needs-review-translation">{0} godz. temu</target>
+        <note>Compact relative time after Started or Stopped in a resource row. {0} is the number of hours elapsed, such as 3; use a short hour unit.</note>
       </trans-unit>
       <trans-unit id="ResourceStartedAgeMinutes">
         <source>{0}m ago</source>
-        <target state="translated">{0} min temu</target>
-        <note>Short relative start time shown in a resource row. {0} is the number of minutes</note>
+        <target state="needs-review-translation">{0} min temu</target>
+        <note>Compact relative time after Started or Stopped in a resource row. {0} is the number of minutes elapsed, such as 7; use a short minute unit.</note>
       </trans-unit>
       <trans-unit id="ResourceStartedAgeNow">
         <source>now</source>
-        <target state="translated">teraz</target>
-        <note>Short relative start time shown in a resource row, for a resource started less than a minute ago</note>
+        <target state="needs-review-translation">teraz</target>
+        <note>Relative time for an event less than a minute ago. Appears after Started or Stopped in a resource row and alongside the capture-paused indicator.</note>
       </trans-unit>
       <trans-unit id="ResourceTabHome">
         <source>Home</source>
-        <target state="translated">Strona główna</target>
-        <note />
+        <target state="needs-review-translation">Strona główna</target>
+        <note>Mobile navigation menu item that returns to the standalone resource list, not the current resource's Overview tab.</note>
       </trans-unit>
       <trans-unit id="ResourceTabOverview">
         <source>Overview</source>
-        <target state="translated">Przegląd</target>
-        <note />
+        <target state="needs-review-translation">Przegląd</target>
+        <note>Resource view tab showing the selected resource's summary and details.</note>
       </trans-unit>
       <trans-unit id="ResourceTabUnavailable">
         <source>Not available for this resource</source>
-        <target state="translated">Niedostępne dla tego zasobu</target>
-        <note />
+        <target state="needs-review-translation">Niedostępne dla tego zasobu</target>
+        <note>Tooltip on a dashboard resource view tab or menu item that has no applicable content for the selected resource. The tab can still be opened.</note>
       </trans-unit>
       <trans-unit id="ResourceTabsLandmark">
         <source>Resource views</source>
-        <target state="translated">Widoki zasobów</target>
-        <note />
+        <target state="needs-review-translation">Widoki zasobów</target>
+        <note>Accessible name for the resource view tabs and label for the compact menu that switches between those views.</note>
       </trans-unit>
       <trans-unit id="ResourceTabsMore">
         <source>More views</source>
-        <target state="translated">Więcej widoków</target>
-        <note />
+        <target state="needs-review-translation">Więcej widoków</target>
+        <note>Tooltip for the overflow button that opens resource view tabs that do not fit in the tab strip.</note>
       </trans-unit>
       <trans-unit id="TelemetryHeaderAllSources">
         <source>All sources</source>
-        <target state="translated">Wszystkie źródła</target>
-        <note />
+        <target state="needs-review-translation">Wszystkie źródła</target>
+        <note>Title and resource list scope label for viewing all telemetry sources in a dashboard without an AppHost resource connection.</note>
       </trans-unit>
       <trans-unit id="TelemetryHeaderSelectedSources">
         <source>{0} sources selected</source>
-        <target state="translated">Liczba wybranych źródeł: {0}</target>
-        <note />
+        <target state="needs-review-translation">Liczba wybranych źródeł: {0}</target>
+        <note>Header label for a multi-selection of telemetry sources. {0} is the number selected, such as 3. This label is not currently used in the UI.</note>
       </trans-unit>
       <trans-unit id="TelemetryPaneCountPlural">
         <source>{0} telemetry sources</source>
-        <target state="translated">Źródła telemetrii: {0}</target>
-        <note />
+        <target state="needs-review-translation">Źródła telemetrii: {0}</target>
+        <note>Plural or zero count in the telemetry sources sidebar or application summary. {0} is the number of telemetry-only sources, such as 6 or 0.</note>
       </trans-unit>
       <trans-unit id="TelemetryPaneCountSingular">
         <source>{0} telemetry source</source>
-        <target state="translated">{0} źródło telemetrii</target>
-        <note />
+        <target state="needs-review-translation">{0} źródło telemetrii</target>
+        <note>Singular count in the telemetry sources sidebar or application summary. {0} is the number of telemetry-only sources, such as 1.</note>
       </trans-unit>
       <trans-unit id="TelemetryPaneNoSources">
         <source>No telemetry sources</source>
-        <target state="translated">Brak źródeł telemetrii</target>
-        <note />
+        <target state="needs-review-translation">Brak źródeł telemetrii</target>
+        <note>Empty-state message in the telemetry sources sidebar when there are no sources to list.</note>
       </trans-unit>
       <trans-unit id="TerminalsPageDescription">
         <source>Open and switch between the terminals of your resources from one place.</source>
-        <target state="translated">Otwieraj terminale zasobów i przełączaj się między nimi w jednym miejscu.</target>
-        <note />
+        <target state="needs-review-translation">Otwieraj terminale zasobów i przełączaj się między nimi w jednym miejscu.</target>
+        <note>Description for a dashboard Terminals placeholder about switching between resources' interactive terminals. This text is not currently used by the Terminals page.</note>
       </trans-unit>
     </body>
   </file>

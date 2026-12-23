@@ -554,7 +554,7 @@ internal static class McpToolHelpers
 
             logger.LogDebug("Fetching {ItemsName} from {Url}", itemsName, SanitizeDashboardRequestUrl(url));
 
-            using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            using var response = await TelemetryCommandHelpers.GetTelemetryApiResponseAsync(client, url, cancellationToken).ConfigureAwait(false);
 
             // A 404 for a resource the caller requested is reported to the caller.
             if (response.StatusCode == HttpStatusCode.NotFound && query is { IsResourceRequested: false, Resources: not null })
@@ -563,7 +563,7 @@ internal static class McpToolHelpers
                 continue;
             }
 
-            TelemetryCommandHelpers.EnsureTelemetryApiResponse(response);
+            await TelemetryCommandHelpers.EnsureTelemetryApiResponseAsync(response, requestHasUserInput: true, cancellationToken).ConfigureAwait(false);
 
             var apiResponse = await response.Content.ReadFromJsonAsync(OtlpJsonSerializerContext.Default.TelemetryApiResponse, cancellationToken).ConfigureAwait(false);
             var allItems = getItems(apiResponse?.Data);
