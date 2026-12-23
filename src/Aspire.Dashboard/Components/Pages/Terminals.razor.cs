@@ -205,7 +205,7 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
                         // The route owns the selection in the resource list. Resolve it again, so a routed resource
                         // that arrives or gains a terminal shows it, and a removed one is reported, without changing
                         // the URL.
-                        PageViewModel.SelectedResource = FindResource(ResourceName);
+                        PageViewModel.SelectedResource = FindRoutedResource(ResourceName, previousSelection);
                         UpdateMenus();
                         StateHasChanged();
                         return;
@@ -250,10 +250,44 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
         return _resources.GetResource(Logger, name, canSelectGrouping: false, fallbackViewModel: _resources[0]);
     }
 
+    /// <summary>
+    /// Resolves the resource named by the route when the resource list owns the selection.
+    /// </summary>
+    private SelectViewModel<ResourceTypeDetails>? FindRoutedResource(string? name, string? previousInstanceId)
+    {
+        if (_resources is null || name is null || ResourcesLayout is null)
+        {
+            return FindResource(name);
+        }
+
+        // The resource list selects a resource by its exact name first. Terminal options only contain resources with
+        // a terminal, so a name like "shell" could otherwise match the replica set of another resource whose display
+        // name is "shell" and show that resource's terminal. Report that the selected resource has no terminal instead.
+        if (_resourceByName.TryGetValue(name, out var exact) && !ResourceSelectHelpers.HasUsableTerminal(exact))
+        {
+            return _resources[0];
+        }
+
+        var resolved = FindResource(name);
+        if (resolved?.Id is not null || previousInstanceId is null)
+        {
+            return resolved;
+        }
+
+        // A display name route like "shell" resolves to a single instance. When a second instance with the same
+        // display name arrives, the name becomes a group that can't be selected. Keep showing the instance that the
+        // route already resolved to while it still has that display name and a terminal.
+        return _resourceByName.TryGetValue(previousInstanceId, out var previous) &&
+            ResourceSelectHelpers.HasUsableTerminal(previous) &&
+            string.Equals(previous.DisplayName, name, StringComparisons.ResourceName)
+            ? FindResource(previousInstanceId)
+            : resolved;
+    }
+
     public async Task UpdateViewModelFromQueryAsync(TerminalsViewModel viewModel)
     {
         var location = NavigationManager.Uri;
-        viewModel.SelectedResource = FindResource(ResourceName);
+        viewModel.SelectedResource = FindRoutedResource(ResourceName, viewModel.SelectedResource?.Id?.InstanceId);
         var url = GetUrlFromSerializableViewModel(ConvertViewModelToSerializable());
         await SessionStorage.SetAsync(SessionStorageKey, ConvertViewModelToSerializable());
         // Persisting state yields to navigation. Never canonicalize an earlier route over a newer selection.

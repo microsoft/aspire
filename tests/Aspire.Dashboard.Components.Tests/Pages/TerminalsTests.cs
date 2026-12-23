@@ -227,6 +227,79 @@ public class TerminalsTests : DashboardTestContext
         }
     }
 
+    [Fact]
+    public async Task ModernLayout_RoutedDisplayName_KeepsInstanceWhenReplicaWithSameDisplayNameArrives()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        // The layout and the page each subscribe to resources, so every subscription gets its own channel.
+        var channels = new List<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var client = new TestDashboardClient(isEnabled: true,
+            initialResources: [TerminalSetupHelpers.CreateTerminalResource("shell-first", displayName: "shell")],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                lock (channels)
+                {
+                    channels.Add(channel);
+                }
+                return channel;
+            });
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, client);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.TerminalsUrl("shell"));
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
+            builder.CloseComponent();
+        }));
+        cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        cut.WaitForAssertion(() =>
+        {
+            lock (channels)
+            {
+                Assert.Equal(2, channels.Count);
+            }
+        });
+
+        Channel<IReadOnlyList<ResourceViewModelChange>>[] subscribers;
+        lock (channels)
+        {
+            subscribers = [.. channels];
+        }
+        foreach (var channel in subscribers)
+        {
+            await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, TerminalSetupHelpers.CreateTerminalResource("shell-second", displayName: "shell"))]);
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.GetPaneRows().Count()));
+        cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+    }
+
+    [Fact]
+    public void ModernLayout_RouteToResourceWithoutTerminal_DoesNotShowTerminalWithSameDisplayName()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, CreateClient(
+            ModelTestHelpers.CreateResource("shell"),
+            TerminalSetupHelpers.CreateTerminalResource("shell-terminal", displayName: "shell")));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        const string url = "http://localhost/terminals/resource/shell";
+        navigation.NavigateTo(url);
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
+            builder.CloseComponent();
+        }));
+
+        cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal, GetStatusText(cut)));
+        Assert.Empty(cut.FindComponents<TerminalView>());
+        Assert.Equal(url, navigation.Uri);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
