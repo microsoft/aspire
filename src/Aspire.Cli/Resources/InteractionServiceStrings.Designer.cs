@@ -646,6 +646,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Cannot show the prompt in non-interactive mode: {0}.
+        /// </summary>
+        internal static string PromptUnavailableInNonInteractiveMode {
+            get {
+                return ResourceManager.GetString("PromptUnavailableInNonInteractiveMode", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Cannot show the selection prompt: {0} Use {1} or rerun in an interactive terminal with ANSI support..
         /// </summary>
         internal static string SelectionPromptUnavailableWithAlternative {

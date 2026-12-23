@@ -87,7 +87,7 @@
 Rerun in an interactive terminal.</source>
         <target state="new">Cannot show the confirmation prompt: {0}
 Rerun in an interactive terminal.</target>
-        <note>Error shown when a yes/no prompt can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</note>
+        <note>Error shown when a yes/no prompt can't be displayed because input or output is redirected. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</note>
       </trans-unit>
       <trans-unit id="ConfirmationYesKey">
         <source>y</source>
@@ -274,6 +274,11 @@ Rerun in an interactive terminal.</target>
         <target state="needs-review-translation">A opção --apphost especificou um diretório que não contém nenhum arquivo de projeto AppHost.</target>
         <note>CLI error when the directory explicitly provided via --apphost contains no candidate AppHost files. Keep --apphost unchanged as a CLI option.</note>
       </trans-unit>
+      <trans-unit id="PromptUnavailableInNonInteractiveMode">
+        <source>Cannot show the prompt in non-interactive mode: {0}</source>
+        <target state="new">Cannot show the prompt in non-interactive mode: {0}</target>
+        <note>Error shown when a text, yes/no, or selection prompt can't be displayed because the CLI runs in non-interactive mode, for example from --non-interactive, ASPIRE_NON_INTERACTIVE, or a CI environment. {0} is the text of the prompt, for example 'Enter the secret value:'.</note>
+      </trans-unit>
       <trans-unit id="RequiredCapability">
         <source>Required capability</source>
         <target state="needs-review-translation">Funcionalidade necessária</target>
@@ -353,7 +358,7 @@ Use {1} ou execute novamente em um terminal interativo com suporte ANSI.</target
 Rerun in an interactive terminal.</source>
         <target state="new">Cannot show the text prompt: {0}
 Rerun in an interactive terminal.</target>
-        <note>Error shown when a prompt for typed text can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the prompt, for example 'Enter the project name:'.</note>
+        <note>Error shown when a prompt for typed text can't be displayed because input or output is redirected. {0} is the text of the prompt, for example 'Enter the project name:'.</note>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
         <source>To update, run: {0}</source>

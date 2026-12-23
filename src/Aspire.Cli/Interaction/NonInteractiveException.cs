@@ -32,4 +32,7 @@ internal sealed class NonInteractiveException : Exception
 
     public static NonInteractiveException ForUnavailableTextPrompt(string promptText) =>
         new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.TextPromptUnavailable, StringUtils.RemoveMarkup(promptText).Trim()));
+
+    public static NonInteractiveException ForPromptInNonInteractiveMode(string promptText) =>
+        new(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.PromptUnavailableInNonInteractiveMode, StringUtils.RemoveMarkup(promptText).Trim()));
 }

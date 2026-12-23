@@ -386,10 +386,31 @@ internal sealed partial class StopCommand : BaseCommand
 
         // Redirection prevents showing the picker, but a configured sibling still counts
         // toward ambiguity. Keep directory-only selection in explicit non-interactive mode.
-        var (inScopeConnections, _) = await _connectionResolver.PartitionConnectionsByScopeAsync(
+        var (inScopeConnections, outOfScopeConnections) = await _connectionResolver.PartitionConnectionsByScopeAsync(
             allConnections.Select(result => result.Connection!),
             includeConfiguredAppHost: _hostEnvironment.SupportsInteractiveTerminalInput,
             cancellationToken).ConfigureAwait(false);
+
+        // With only redirected handles, an interactive terminal would offer AppHosts elsewhere in
+        // this worktree through the picker. Report the same picker diagnostic the resolver uses
+        // instead of claiming nothing (or several things) is running. Explicit non-interactive
+        // mode stays directory-only.
+        if (inScopeConnections.Count == 0 && outOfScopeConnections.Count > 0 && _hostEnvironment.SupportsInteractiveTerminalInput)
+        {
+            var workingDirectory = ExecutionContext.WorkingDirectory.FullName;
+            if (outOfScopeConnections.Any(c => AppHostConnectionResolver.IsInWorktreeOfWorkingDirectory(c, workingDirectory)))
+            {
+                InteractionService.DisplayError(SharedCommandStrings.RunningAppHostSelectionUnavailable);
+                return new StopAppHostResult(CliExitCodes.MissingRequiredArgument, null);
+            }
+
+            if (!treatNotRunningAsSuccess)
+            {
+                InteractionService.DisplayError(SharedCommandStrings.AppHostNotRunningInCurrentWorktree);
+                return new StopAppHostResult(CliExitCodes.FailedToFindProject, null);
+            }
+        }
+
         if (inScopeConnections.Count == 0 && treatNotRunningAsSuccess)
         {
             InteractionService.DisplayMessage(KnownEmojis.Information, SharedCommandStrings.AppHostNotRunning);

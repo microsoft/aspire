@@ -326,7 +326,7 @@ internal class ConsoleInteractionService : IInteractionService
                 ThrowNonInteractiveError(binding.SymbolDisplayName, promptText);
             }
 
-            ThrowPromptUnavailable(NonInteractiveException.ForUnavailableTextPrompt(promptText));
+            ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableTextPrompt);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -907,7 +907,7 @@ internal class ConsoleInteractionService : IInteractionService
                 ThrowNonInteractiveError(binding.SymbolDisplayName);
             }
 
-            ThrowPromptUnavailable(NonInteractiveException.ForUnavailableConfirmationPrompt(promptText));
+            ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableConfirmationPrompt);
         }
 
         // Buffer console logs while interactive prompts are active so
@@ -1085,11 +1085,16 @@ internal class ConsoleInteractionService : IInteractionService
 
     [DoesNotReturn]
     private void ThrowSelectionPromptUnavailable(string promptText) =>
-        ThrowPromptUnavailable(NonInteractiveException.ForUnavailableSelectionPrompt(promptText));
+        ThrowPromptUnavailable(promptText, NonInteractiveException.ForUnavailableSelectionPrompt);
 
     [DoesNotReturn]
-    private void ThrowPromptUnavailable(NonInteractiveException exception)
+    private void ThrowPromptUnavailable(string promptText, Func<string, NonInteractiveException> createUnavailable)
     {
+        // Explicit or configured non-interactive mode (--non-interactive, ASPIRE_NON_INTERACTIVE, CI)
+        // blocks prompts even in a real terminal, so "rerun in an interactive terminal" wouldn't help.
+        var exception = _hostEnvironment.SupportsInteractiveTerminalInput
+            ? createUnavailable(promptText)
+            : NonInteractiveException.ForPromptInNonInteractiveMode(promptText);
         DisplayError(exception.Message);
         throw exception;
     }

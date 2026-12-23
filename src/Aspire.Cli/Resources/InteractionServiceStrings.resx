@@ -342,12 +342,16 @@ Use {1} or rerun in an interactive terminal with ANSI support.</value>
   <data name="ConfirmationPromptUnavailable" xml:space="preserve">
     <value>Cannot show the confirmation prompt: {0}
 Rerun in an interactive terminal.</value>
-    <comment>Error shown when a yes/no prompt can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</comment>
+    <comment>Error shown when a yes/no prompt can't be displayed because input or output is redirected. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</comment>
   </data>
   <data name="TextPromptUnavailable" xml:space="preserve">
     <value>Cannot show the text prompt: {0}
 Rerun in an interactive terminal.</value>
-    <comment>Error shown when a prompt for typed text can't be displayed because input or output is redirected or the CLI is non-interactive. {0} is the text of the prompt, for example 'Enter the project name:'.</comment>
+    <comment>Error shown when a prompt for typed text can't be displayed because input or output is redirected. {0} is the text of the prompt, for example 'Enter the project name:'.</comment>
+  </data>
+  <data name="PromptUnavailableInNonInteractiveMode" xml:space="preserve">
+    <value>Cannot show the prompt in non-interactive mode: {0}</value>
+    <comment>Error shown when a text, yes/no, or selection prompt can't be displayed because the CLI runs in non-interactive mode, for example from --non-interactive, ASPIRE_NON_INTERACTIVE, or a CI environment. {0} is the text of the prompt, for example 'Enter the secret value:'.</comment>
   </data>
   <data name="InvalidSelection" xml:space="preserve">
     <value>Invalid selection.</value>

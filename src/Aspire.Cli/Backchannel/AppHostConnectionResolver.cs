@@ -393,7 +393,7 @@ internal sealed class AppHostConnectionResolver(
     /// path-containment half, so callers can restrict selection to the current worktree
     /// while still offering AppHosts that simply live outside the working directory.
     /// </summary>
-    private static bool IsInWorktreeOfWorkingDirectory(IAppHostAuxiliaryBackchannel connection, string workingDirectory)
+    internal static bool IsInWorktreeOfWorkingDirectory(IAppHostAuxiliaryBackchannel connection, string workingDirectory)
     {
         if (connection.AppHostInfo?.AppHostPath is not { Length: > 0 } appHostPath)
         {

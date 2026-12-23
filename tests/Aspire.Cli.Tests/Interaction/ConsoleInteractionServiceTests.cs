@@ -1147,26 +1147,33 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(false, InteractionSupport.Yes)]
-    [InlineData(true, InteractionSupport.No)]
-    public async Task ConfirmAndTextPrompts_WhenUnavailable_NoBinding_ThrowActionableError(bool allowInput, InteractionSupport interactive)
+    [InlineData(PromptHostMode.Interactive, InteractionSupport.No, "Rerun in an interactive terminal.")]
+    [InlineData(PromptHostMode.Redirected, InteractionSupport.Yes, "Rerun in an interactive terminal.")]
+    [InlineData(PromptHostMode.NonInteractive, InteractionSupport.Yes, null)]
+    [InlineData(PromptHostMode.NonInteractive, InteractionSupport.No, null)]
+    public async Task ConfirmAndTextPrompts_WhenUnavailable_NoBinding_ThrowActionableError(PromptHostMode hostMode, InteractionSupport interactive, string? remedy)
     {
         using var output = new StringWriter();
-        var interactionService = CreateInteractionService(CreateConsole(output, interactive), hostEnvironment: allowInput
-            ? TestHelpers.CreateInteractiveHostEnvironment()
-            : TestHelpers.CreateNonInteractiveHostEnvironment());
+        var interactionService = CreateInteractionService(CreateConsole(output, interactive), hostEnvironment: CreatePromptHostEnvironment(hostMode));
 
         var confirmError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
             interactionService.PromptConfirmAsync("Do you want to [bold]continue[/]?", cancellationToken: CancellationToken.None));
         var textError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
             interactionService.PromptForStringAsync("Enter [bold]value[/]:", null, false, false, binding: null, cancellationToken: CancellationToken.None));
-        Assert.Equal("Cannot show the confirmation prompt: Do you want to continue?\nRerun in an interactive terminal.", confirmError.Message.ReplaceLineEndings("\n"));
-        Assert.Equal("Cannot show the text prompt: Enter value:\nRerun in an interactive terminal.", textError.Message.ReplaceLineEndings("\n"));
-        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
-            line => Assert.Contains("Cannot show the confirmation prompt: Do you want to continue?", line),
-            line => Assert.Contains("Rerun in an interactive terminal.", line),
-            line => Assert.Contains("Cannot show the text prompt: Enter value:", line),
-            line => Assert.Contains("Rerun in an interactive terminal.", line));
+
+        string[] expected = remedy is null
+            ?
+            [
+                "Cannot show the prompt in non-interactive mode: Do you want to continue?",
+                "Cannot show the prompt in non-interactive mode: Enter value:"
+            ]
+            :
+            [
+                $"Cannot show the confirmation prompt: Do you want to continue?\n{remedy}",
+                $"Cannot show the text prompt: Enter value:\n{remedy}"
+            ];
+        Assert.Equal(expected, new[] { confirmError.Message.ReplaceLineEndings("\n"), textError.Message.ReplaceLineEndings("\n") });
+        AssertDisplayedErrors(expected, output);
     }
 
     [Fact]
@@ -1181,10 +1188,11 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
-    [InlineData(true, InteractionSupport.No, AnsiSupport.Yes)]
-    [InlineData(true, InteractionSupport.Yes, AnsiSupport.No)]
-    [InlineData(false, InteractionSupport.Yes, AnsiSupport.Yes)]
-    public async Task SelectionPrompts_WhenUnavailable_ThrowActionableError(bool allowInput, InteractionSupport interactive, AnsiSupport ansi)
+    [InlineData(PromptHostMode.Interactive, InteractionSupport.No, AnsiSupport.Yes, false)]
+    [InlineData(PromptHostMode.Interactive, InteractionSupport.Yes, AnsiSupport.No, false)]
+    [InlineData(PromptHostMode.Redirected, InteractionSupport.Yes, AnsiSupport.Yes, false)]
+    [InlineData(PromptHostMode.NonInteractive, InteractionSupport.Yes, AnsiSupport.Yes, true)]
+    public async Task SelectionPrompts_WhenUnavailable_ThrowActionableError(PromptHostMode hostMode, InteractionSupport interactive, AnsiSupport ansi, bool nonInteractiveMode)
     {
         using var output = new StringWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings
@@ -1196,9 +1204,7 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
         });
         console.Profile.Width = int.MaxValue;
-        var interaction = CreateInteractionService(console, hostEnvironment: allowInput
-            ? TestHelpers.CreateInteractiveHostEnvironment()
-            : TestHelpers.CreateNonInteractiveHostEnvironment());
+        var interaction = CreateInteractionService(console, hostEnvironment: CreatePromptHostEnvironment(hostMode));
         string[] choices = ["option1", "option2"];
 
         Assert.False(interaction.SupportsSelectionPrompts);
@@ -1206,14 +1212,47 @@ public class ConsoleInteractionServiceTests(ITestOutputHelper outputHelper)
             interaction.PromptForSelectionAsync("[bold]Select[/] an item:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
         var multipleError = await Assert.ThrowsAsync<NonInteractiveException>(() =>
             interaction.PromptForSelectionsAsync("Select items:", choices, x => x, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal("Cannot show the selection prompt: Select an item:\nRerun in an interactive terminal with ANSI support.", singleError.Message.ReplaceLineEndings("\n"));
-        Assert.Equal("Cannot show the selection prompt: Select items:\nRerun in an interactive terminal with ANSI support.", multipleError.Message.ReplaceLineEndings("\n"));
-        Assert.Collection(output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries),
-            line => Assert.Contains("Cannot show the selection prompt: Select an item:", line),
-            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line),
-            line => Assert.Contains("Cannot show the selection prompt: Select items:", line),
-            line => Assert.Contains("Rerun in an interactive terminal with ANSI support.", line));
+
+        string[] expected = nonInteractiveMode
+            ?
+            [
+                "Cannot show the prompt in non-interactive mode: Select an item:",
+                "Cannot show the prompt in non-interactive mode: Select items:"
+            ]
+            :
+            [
+                "Cannot show the selection prompt: Select an item:\nRerun in an interactive terminal with ANSI support.",
+                "Cannot show the selection prompt: Select items:\nRerun in an interactive terminal with ANSI support."
+            ];
+        Assert.Equal(expected, new[] { singleError.Message.ReplaceLineEndings("\n"), multipleError.Message.ReplaceLineEndings("\n") });
+        AssertDisplayedErrors(expected, output);
     }
+
+    // Errors render one styled line per message line, e.g. "<esc>[..m❌<esc>[0m <esc>[..mCannot show ...<esc>[0m\n   <esc>[..mRerun ...<esc>[0m".
+    private static void AssertDisplayedErrors(string[] expectedMessages, StringWriter output)
+    {
+        var expectedLines = expectedMessages.SelectMany(message => message.Split('\n')).ToArray();
+        var outputLines = output.ToString().ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(expectedLines.Length, outputLines.Length);
+        Assert.All(expectedLines.Zip(outputLines), pair => Assert.Contains(pair.First, pair.Second));
+    }
+
+    public enum PromptHostMode
+    {
+        Interactive,
+        Redirected,
+        NonInteractive
+    }
+
+    // Redirected: terminal input is allowed, but a standard stream is redirected.
+    // NonInteractive: --non-interactive, ASPIRE_NON_INTERACTIVE, or CI turned terminal input off.
+    private static ICliHostEnvironment CreatePromptHostEnvironment(PromptHostMode hostMode) => hostMode switch
+    {
+        PromptHostMode.Interactive => TestHelpers.CreateInteractiveHostEnvironment(),
+        PromptHostMode.Redirected => new TestCliHostEnvironment(supportsInteractiveInput: false, supportsInteractiveOutput: false, supportsInteractiveTerminalInput: true),
+        PromptHostMode.NonInteractive => TestHelpers.CreateNonInteractiveHostEnvironment(),
+        _ => throw new ArgumentOutOfRangeException(nameof(hostMode))
+    };
 
     [Fact]
     public async Task ConfirmAsync_WhenConsoleIsNotInteractive_ReturnsExplicitDefault()
