@@ -4,82 +4,82 @@
     <body>
       <trans-unit id="AppHostConnectionLost">
         <source>The connection to the AppHost was lost: {0}</source>
-        <target state="needs-review-translation">A conexão com o AppHost foi perdida: {0}</target>
+        <target state="translated">A conexão com o AppHost foi perdida: {0}</target>
         <note>Pipeline command error when an established AppHost connection breaks during execution. {0} is the disconnection exception message (for example, Connection reset by peer).</note>
       </trans-unit>
       <trans-unit id="AppHostConnectionLostGeneric">
         <source>The connection to the application was lost.</source>
-        <target state="needs-review-translation">A conexão com o aplicativo foi perdida.</target>
+        <target state="translated">A conexão com o aplicativo foi perdida.</target>
         <note>End-of-stream notice from CLI follow commands when the AppHost connection breaks but the CLI cannot confirm that the AppHost exited.</note>
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleConsiderUpgrading">
         <source>The AppHost version is not compatible. Please upgrade the AppHost or Aspire CLI.</source>
-        <target state="needs-review-translation">A versão do AppHost não é compatível. Atualize o AppHost ou a CLI do Aspire.</target>
+        <target state="translated">A versão do AppHost não é compatível. Atualize o AppHost ou a CLI do Aspire.</target>
         <note>General compatibility error shown when the CLI cannot use the AppHost's capabilities and cannot tell which side needs an update.</note>
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleUpdateAppHost">
         <source>The AppHost is using an older Aspire version than the Aspire CLI. Update the AppHost's Aspire packages to continue.</source>
-        <target state="needs-review-translation">O AppHost está usando uma versão do Aspire mais antiga que a da CLI do Aspire. Atualize os pacotes do Aspire do AppHost para continuar.</target>
+        <target state="translated">O AppHost está usando uma versão do Aspire mais antiga que a da CLI do Aspire. Atualize os pacotes do Aspire do AppHost para continuar.</target>
         <note>Compatibility error shown when the AppHost's Aspire packages are too old for the current Aspire CLI; the suggested update is to the project, not the CLI.</note>
       </trans-unit>
       <trans-unit id="AppHostNotCompatibleUpdateCli">
         <source>The Aspire CLI is older than the Aspire version used by the AppHost. Update the Aspire CLI to continue.</source>
-        <target state="needs-review-translation">A CLI do Aspire está desatualizada em relação à versão do Aspire utilizada pelo AppHost. Atualize a CLI do Aspire para continuar.</target>
+        <target state="translated">A CLI do Aspire está desatualizada em relação à versão do Aspire utilizada pelo AppHost. Atualize a CLI do Aspire para continuar.</target>
         <note>Compatibility error shown when the installed CLI predates the Aspire version used by the AppHost; the suggested update is to the CLI, not the project.</note>
       </trans-unit>
       <trans-unit id="AppHostShutDown">
         <source>The application shut down.</source>
-        <target state="needs-review-translation">O aplicativo foi desligado.</target>
+        <target state="translated">O aplicativo foi desligado.</target>
         <note>End-of-stream notice from CLI follow commands when the CLI confirms that the running AppHost has exited.</note>
       </trans-unit>
       <trans-unit id="AspireCLIVersion">
         <source>Aspire CLI version</source>
-        <target state="needs-review-translation">Versão da CLI do Azure</target>
+        <target state="translated">Versão da CLI do Azure</target>
         <note>Label beside the installed Aspire CLI version in the AppHost compatibility error details, distinct from the version used by the AppHost project.</note>
       </trans-unit>
       <trans-unit id="AspireHostingSDKVersion">
         <source>Aspire.Hosting version</source>
-        <target state="needs-review-translation">Versão do Aspire.Hosting</target>
+        <target state="translated">Versão do Aspire.Hosting</target>
         <note>Label beside the hosting package version in the CLI's AppHost compatibility error details. Keep the package name Aspire.Hosting unchanged.</note>
       </trans-unit>
       <trans-unit id="BuildingAppHost">
         <source>Building AppHost...</source>
-        <target state="needs-review-translation">Criando AppHost...</target>
+        <target state="translated">Criando AppHost...</target>
         <note>Progress label while the CLI builds the .NET AppHost project; does not mean the AppHost has started.</note>
       </trans-unit>
       <trans-unit id="BuildingUpstreamMavenModules">
         <source>Building upstream Maven modules</source>
-        <target state="needs-review-translation">Compilando os módulos upstream do Maven</target>
+        <target state="translated">Compilando os módulos upstream do Maven</target>
         <note>Progress label while compiling Maven modules required by the Java AppHost. Upstream refers to build dependencies, not a Git remote. Keep the product name Maven unchanged.</note>
       </trans-unit>
       <trans-unit id="CheckingCertificates">
         <source>Checking certificates...</source>
-        <target state="needs-review-translation">Verificando certificados...</target>
+        <target state="translated">Verificando certificados...</target>
         <note>CLI progress label for checking the local HTTPS development certificates before starting an AppHost.</note>
       </trans-unit>
       <trans-unit id="CheckingProjectType">
         <source>Checking project type...</source>
-        <target state="needs-review-translation">Verificando o tipo de projeto...</target>
+        <target state="translated">Verificando o tipo de projeto...</target>
         <note>Progress label while checking whether the selected .NET project is an AppHost. The CLI appends the project path after the label.</note>
       </trans-unit>
       <trans-unit id="CodespacesLink">
         <source>Codespaces</source>
-        <target state="needs-review-translation">Codespaces</target>
+        <target state="translated">Codespaces</target>
         <note>Represents a type of link. Label identifying a Dashboard link through GitHub Codespaces port forwarding. Keep the product name Codespaces unchanged.</note>
       </trans-unit>
       <trans-unit id="CommandDisplayNameStatusFormat">
         <source>{0}...</source>
-        <target state="needs-review-translation">{0}...</target>
+        <target state="translated">{0}...</target>
         <note>{0} is a description of a long-running step, such as "Installing npm packages". CLI progress text wrapping a toolchain step name to show it is still running. Translate the formatting as appropriate without changing the substituted step name.</note>
       </trans-unit>
       <trans-unit id="CompilingAppHost">
         <source>Compiling AppHost</source>
-        <target state="needs-review-translation">Compilando o AppHost</target>
+        <target state="translated">Compilando o AppHost</target>
         <note>Progress label for the Java AppHost compilation step; the application is not running yet.</note>
       </trans-unit>
       <trans-unit id="ConfirmationNoKey">
         <source>n</source>
-        <target state="new">n</target>
+        <target state="translated">n</target>
         <note>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</note>
       </trans-unit>
       <trans-unit id="ConfirmationPromptUnavailable">
@@ -91,162 +91,162 @@ Rerun in an interactive terminal.</target>
       </trans-unit>
       <trans-unit id="ConfirmationYesKey">
         <source>y</source>
-        <target state="new">y</target>
+        <target state="translated">s</target>
         <note>Exactly one letter that the user types for yes in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the no key, even ignoring case. Do not use N. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep Y. English y and n are always accepted too.</note>
       </trans-unit>
       <trans-unit id="CreatedSettingsFile">
         <source>Created settings file at {0}.</source>
-        <target state="needs-review-translation">Arquivo de configurações criado em {0}.</target>
+        <target state="translated">Arquivo de configurações criado em {0}.</target>
         <note>{0} is a path. Informational message after saving an AppHost selection in a new workspace configuration file. For example, {0} is 'aspire.config.json'; the relative path already includes quotes and Spectre.Console bold markup supplied by code.</note>
       </trans-unit>
       <trans-unit id="CustomChoiceLabel">
         <source>Other (specify next)</source>
-        <target state="needs-review-translation">Outros (especifique o próximo)</target>
+        <target state="translated">Outros (especifique o próximo)</target>
         <note>Extra option in a pipeline input menu. Selecting it opens a follow-up text prompt where the user can enter a value that was not listed.</note>
       </trans-unit>
       <trans-unit id="Dashboard">
         <source>Dashboard</source>
-        <target state="needs-review-translation">Painel</target>
+        <target state="translated">Painel</target>
         <note>Heading above the Aspire Dashboard URLs in the former CLI startup summary. It names the web UI, not an action; the caller adds the colon and terminal styling.</note>
       </trans-unit>
       <trans-unit id="DirectLink">
         <source>Direct</source>
-        <target state="needs-review-translation">Direto</target>
+        <target state="translated">Direto</target>
         <note>Represents a type of link. Label identifying a Dashboard link that opens the direct endpoint instead of going through Codespaces port forwarding; not an instruction.</note>
       </trans-unit>
       <trans-unit id="ErrorConnectingToAppHost">
         <source>An error occurred while connecting to the AppHost: {0}</source>
-        <target state="needs-review-translation">Erro ao se conectar ao AppHost: {0}</target>
+        <target state="translated">Erro ao se conectar ao AppHost: {0}</target>
         <note>Error from aspire run when the CLI cannot establish its connection to the AppHost. {0} is the connection exception message (for example, Connection refused).</note>
       </trans-unit>
       <trans-unit id="FindingAppHosts">
         <source>Finding AppHosts...</source>
-        <target state="needs-review-translation">Localizando AppHosts...</target>
+        <target state="translated">Localizando AppHosts...</target>
         <note>Progress label during CLI discovery of candidate AppHost files before choosing or launching one.</note>
       </trans-unit>
       <trans-unit id="GeneratingAppHostSdk">
         <source>Generating AppHost SDK...</source>
-        <target state="needs-review-translation">Gerando o SDK do AppHost...</target>
+        <target state="translated">Gerando o SDK do AppHost...</target>
         <note>Progress label while creating language SDK bindings for a guest AppHost; not an instruction to install the .NET SDK.</note>
       </trans-unit>
       <trans-unit id="InitializingAppHostEnvironment">
         <source>Initializing AppHost environment...</source>
-        <target state="needs-review-translation">Inicializando o ambiente do AppHost...</target>
+        <target state="translated">Inicializando o ambiente do AppHost...</target>
         <note>Progress label while the CLI initializes the language environment that a guest AppHost will run in, not the hosted resources themselves.</note>
       </trans-unit>
       <trans-unit id="InstallingDependencies">
         <source>Installing dependencies...</source>
-        <target state="needs-review-translation">Instalando dependências...</target>
+        <target state="translated">Instalando dependências...</target>
         <note>Fallback progress label while the guest AppHost toolchain installs its local dependencies and has not supplied a more specific step name.</note>
       </trans-unit>
       <trans-unit id="InstallingIntegrationHostPackagesFormat">
         <source>Installing packages for integration host '{0}'...</source>
-        <target state="needs-review-translation">Instalando pacotes do host de integração ''{0}''...</target>
+        <target state="translated">Instalando pacotes do host de integração ''{0}''...</target>
         <note>{0} is the integration host name. Progress label while installing packages for a polyglot integration host, for example when {0} is 'Aspire.Hosting.Redis'. Keep the integration host identifier unchanged.</note>
       </trans-unit>
       <trans-unit id="InstallingPackagesWithToolFormat">
         <source>Installing {0} packages</source>
-        <target state="needs-review-translation">Instalando {0} pacotes</target>
+        <target state="translated">Instalando {0} pacotes</target>
         <note>{0} is the package manager name, such as npm, pnpm, yarn or bun. Progress label for the TypeScript AppHost dependency installation step. Keep the package manager name unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidSelection">
         <source>Invalid selection.</source>
-        <target state="needs-review-translation">Seleção inválida.</target>
+        <target state="translated">Seleção inválida.</target>
         <note>Validation error shown in a VS Code-hosted Aspire prompt when the choice is rejected and no more specific validation message is available.</note>
       </trans-unit>
       <trans-unit id="MoreInfoNewCliVersion">
         <source>For more information, see: {0}</source>
-        <target state="new">For more information, see: {0}</target>
+        <target state="translated">Para obter mais informações, confira: {0}</target>
         <note>{0} is the documentation link, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or a URL. Follow-up line in the CLI update notification. For example, {0} displays https://aka.ms/aspire/update and may already contain Spectre.Console link markup.</note>
       </trans-unit>
       <trans-unit id="NewCliVersionAvailable">
         <source>A new version of Aspire is available: {0}</source>
-        <target state="new">A new version of Aspire is available: {0}</target>
+        <target state="translated">Uma nova versão do Aspire está disponível: {0}</target>
         <note>{0} is the version number, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup. CLI update notification on stderr. For example, {0} may be 13.4.0; this is the available CLI version, not the AppHost package version.</note>
       </trans-unit>
       <trans-unit id="NoItemsAvailableForSelection">
         <source>No items available for selection: {0}</source>
-        <target state="needs-review-translation">Nenhum item disponível para seleção: {0}</target>
+        <target state="translated">Nenhum item disponível para seleção: {0}</target>
         <note>{0} is the original selection prompt text. Shared CLI error raised when a choice list is empty; for example, {0} may be 'Select a template:'.</note>
       </trans-unit>
       <trans-unit id="NoSupportedAppHostsFound">
         <source>No supported app hosts were found.</source>
-        <target state="needs-review-translation">Nenhum host de aplicativo com suporte foi encontrado.</target>
+        <target state="translated">Nenhum host de aplicativo com suporte foi encontrado.</target>
         <note>CLI discovery error when none of the detected AppHosts can be supported by this installation; it does not necessarily mean there are no files.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveAvailableValues">
         <source>Available values: {0}</source>
-        <target state="needs-review-translation">Valores disponíveis: {0}</target>
+        <target state="translated">Valores disponíveis: {0}</target>
         <note>{0} is a comma-separated list of valid values. Hint following a non-interactive CLI input error. For example, {0} may be 'stable, daily'; keep the supplied values unchanged so they can be entered as shown.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveInvalidValue">
         <source>The value '{0}' is not valid for {1}.</source>
-        <target state="needs-review-translation">O valor '{0}' não é válido para {1}.</target>
+        <target state="translated">O valor '{0}' não é válido para {1}.</target>
         <note>{0} is the provided value. {1} is the option/argument display name. CLI error when a supplied prompt answer is invalid in non-interactive mode. For example, {0} may be nightly and {1} may be --channel; keep the input and CLI option unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveOptionRequired">
         <source>The {0} option must be specified when running in non-interactive mode.</source>
-        <target state="needs-review-translation">A opção {0} deve ser especificada durante a execução no modo não interativo.</target>
+        <target state="translated">A opção {0} deve ser especificada durante a execução no modo não interativo.</target>
         <note>{0} is the option/argument display name like '--publisher' or '&lt;integration&gt;'. CLI error when a flag needed to supply a prompt answer is absent in non-interactive mode. Keep the substituted option or argument syntax unchanged.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveRequiredInputNotProvided">
         <source>Required input {0} was not provided in non-interactive mode.</source>
-        <target state="needs-review-translation">A entrada obrigatória {0} não foi fornecida no modo não interativo.</target>
+        <target state="translated">A entrada obrigatória {0} não foi fornecida no modo não interativo.</target>
         <note>{0} is the name of the required input, such as '--publisher' or 'template'. CLI error when a required prompt input has no value in non-interactive mode. Keep the substituted option or input identifier unchanged.</note>
       </trans-unit>
       <trans-unit id="OpenAppHostLog">
         <source>Open AppHost Log</source>
-        <target state="needs-review-translation">Abrir Log do AppHost</target>
+        <target state="translated">Abrir Log do AppHost</target>
         <note>VS Code error notification action that opens the log of the CLI process managing the AppHost, not a resource log.</note>
       </trans-unit>
       <trans-unit id="OpenCliLog">
         <source>Open CLI Log</source>
-        <target state="needs-review-translation">Abrir Log da CLI</target>
+        <target state="translated">Abrir Log da CLI</target>
         <note>VS Code error notification action that opens the current Aspire CLI process log; this is a button label, not a status.</note>
       </trans-unit>
       <trans-unit id="OperationCancelled">
         <source>The operation was canceled.</source>
-        <target state="needs-review-translation">A operação foi cancelada.</target>
+        <target state="translated">A operação foi cancelada.</target>
         <note>Fallback status shown by the CLI when an operation is interrupted and no command-specific cancellation message is provided.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostBuildFailed">
         <source>The AppHost could not be built. Review the build output for details.</source>
-        <target state="needs-review-translation">Não foi possível compilar o AppHost. Verifique a saída da compilação para obter detalhes.</target>
+        <target state="translated">Não foi possível compilar o AppHost. Verifique a saída da compilação para obter detalhes.</target>
         <note>Error on startup of a pipeline command such as aspire publish or aspire deploy when the AppHost fails to build; refer the user to the build output.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostConnectionTimedOut">
         <source>Timed out waiting for the AppHost to connect to the CLI. Review the AppHost output and the CLI log for details.</source>
-        <target state="needs-review-translation">O tempo limite foi atingido enquanto aguardava a conexão do AppHost com a CLI. Verifique a saída do AppHost e o log da CLI para obter detalhes.</target>
+        <target state="translated">O tempo limite foi atingido enquanto aguardava a conexão do AppHost com a CLI. Verifique a saída do AppHost e o log da CLI para obter detalhes.</target>
         <note>Error on startup of a pipeline command when no AppHost connection is established within the allotted time; distinct from the process explicitly exiting.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostDependencyInstallFailed">
         <source>The AppHost dependencies could not be installed. Review the output and the CLI log for details.</source>
-        <target state="needs-review-translation">Não foi possível instalar as dependências do AppHost. Verifique a saída e o log da CLI para obter detalhes.</target>
+        <target state="translated">Não foi possível instalar as dependências do AppHost. Verifique a saída e o log da CLI para obter detalhes.</target>
         <note>Error on startup of a pipeline command when the AppHost's dependency installation fails before it can run.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostExited">
         <source>The AppHost exited before the CLI could connect to it. Review the AppHost output for details.</source>
-        <target state="needs-review-translation">O AppHost foi encerrado antes que a CLI pudesse se conectar a ele. Verifique a saída do AppHost para obter detalhes.</target>
+        <target state="translated">O AppHost foi encerrado antes que a CLI pudesse se conectar a ele. Verifique a saída do AppHost para obter detalhes.</target>
         <note>Error on startup of a pipeline command when the AppHost terminates before the CLI can connect and no process exit code is available.</note>
       </trans-unit>
       <trans-unit id="PipelineAppHostExitedWithExitCode">
         <source>The AppHost exited with code {0} before the CLI could connect to it. Review the AppHost output for details.</source>
-        <target state="needs-review-translation">O AppHost foi encerrado com o código {0} antes que a CLI pudesse se conectar a ele. Verifique a saída do AppHost para obter detalhes.</target>
+        <target state="translated">O AppHost foi encerrado com o código {0} antes que a CLI pudesse se conectar a ele. Verifique a saída do AppHost para obter detalhes.</target>
         <note>{0} is the AppHost process exit code. Error on startup of a pipeline command when the AppHost terminates before connecting. For example, {0} may be 1.</note>
       </trans-unit>
       <trans-unit id="PreparingAppHost">
         <source>Preparing AppHost...</source>
-        <target state="needs-review-translation">Preparando o AppHost...</target>
+        <target state="translated">Preparando o AppHost...</target>
         <note>Fallback progress label for a guest AppHost preparation step before launch when the toolchain does not supply a more specific step name.</note>
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeBuilt">
         <source>The project could not be built.</source>
-        <target state="needs-review-translation">O projeto não pôde ser compilado.</target>
+        <target state="translated">O projeto não pôde ser compilado.</target>
         <note>CLI error after the AppHost build fails during run or test; build diagnostics are shown separately.</note>
       </trans-unit>
       <trans-unit id="ProjectCouldNotBeCreated">
         <source>The app could not be created.</source>
-        <target state="needs-review-translation">Não foi possível criar o aplicativo.</target>
+        <target state="translated">Não foi possível criar o aplicativo.</target>
         <note>CLI error returned by aspire init when scaffolding the AppHost fails; it refers to creation, not launching an existing AppHost.</note>
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
@@ -281,76 +281,76 @@ Rerun in an interactive terminal.</target>
       </trans-unit>
       <trans-unit id="RequiredCapability">
         <source>Required capability</source>
-        <target state="needs-review-translation">Funcionalidade necessária</target>
+        <target state="translated">Funcionalidade necessária</target>
         <note>Label beside the protocol capability that the CLI needs from the AppHost in the compatibility error details.</note>
       </trans-unit>
       <trans-unit id="ResolvingJavaDependencies">
         <source>Resolving Java dependencies</source>
-        <target state="needs-review-translation">Resolvendo dependências do Java</target>
+        <target state="translated">Resolvendo dependências do Java</target>
         <note>Progress label while the Java AppHost toolchain resolves required packages before build or launch. Keep the technology name Java unchanged.</note>
       </trans-unit>
       <trans-unit id="RestoringAndBuildingAppHost">
         <source>Restoring and building AppHost...</source>
-        <target state="needs-review-translation">Restaurando e compilando o AppHost...</target>
+        <target state="translated">Restaurando e compilando o AppHost...</target>
         <note>Progress label for .NET AppHost preparation that includes both restoring dependencies and compiling the project.</note>
       </trans-unit>
       <trans-unit id="RestoringAppHostPackages">
         <source>Restoring AppHost packages...</source>
-        <target state="needs-review-translation">Restaurando os pacotes do AppHost...</target>
+        <target state="translated">Restaurando os pacotes do AppHost...</target>
         <note>Progress label during NuGet package restore for the .NET AppHost, before compilation completes.</note>
       </trans-unit>
       <trans-unit id="SearchingProjects">
         <source>Searching...</source>
-        <target state="needs-review-translation">Pesquisando...</target>
+        <target state="translated">Pesquisando...</target>
         <note>Progress label formerly shown while scanning directories for Aspire AppHost project files.</note>
       </trans-unit>
       <trans-unit id="SeeAppHostLogsAt">
         <source>See AppHost logs at {0}</source>
-        <target state="needs-review-translation">Veja os logs do AppHost em {0}</target>
+        <target state="translated">Veja os logs do AppHost em {0}</target>
         <note>{0} is the log file path of the CLI process managing the AppHost. Troubleshooting hint for a separate log from the AppHost-owning CLI, for example C:\Logs\apphost-cli.log. Code supplies a path or a Spectre.Console file hyperlink in {0}; do not add link syntax.</note>
       </trans-unit>
       <trans-unit id="SeeLogsAt">
         <source>See logs at {0}</source>
-        <target state="needs-review-translation">Ver logs em {0}</target>
+        <target state="translated">Ver logs em {0}</target>
         <note>{0} is the log file path. Troubleshooting hint after CLI errors. {0} may display C:\Logs\aspire-cli.log or a clickable link to that file; code adds any Spectre.Console link markup, so do not add link syntax.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostLanguage">
         <source>Which language would you like to use?</source>
-        <target state="needs-review-translation">Qual idioma você gostaria de usar?</target>
+        <target state="translated">Qual idioma você gostaria de usar?</target>
         <note>Interactive prompt in app creation and initialization for choosing the AppHost's programming language, not the language of the CLI UI.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostToUse">
         <source>Select an AppHost to use:</source>
-        <target state="needs-review-translation">Selecione um AppHost a ser usado:</target>
+        <target state="translated">Selecione um AppHost a ser usado:</target>
         <note>Interactive selection prompt when the CLI needs the user to choose one of the discovered AppHosts.</note>
       </trans-unit>
       <trans-unit id="SelectionPromptUnavailableForChoice">
         <source>Cannot show the selection prompt: {0}
 Rerun in an interactive terminal with ANSI support.</source>
-        <target state="needs-review-translation">Não é possível mostrar o prompt de seleção: {0}
+        <target state="translated">Não é possível mostrar o prompt de seleção: {0}
 Execute novamente em um terminal interativo com suporte ANSI.</target>
         <note>{0} is the text of the selection prompt that could not be shown. Error in a non-interactive or non-ANSI session. For example, {0} may be 'Select an AppHost to use:'. Preserve the line break separating the error from the remedy.</note>
       </trans-unit>
       <trans-unit id="SelectionPromptUnavailableWithAlternative">
         <source>Cannot show the selection prompt: {0}
 Use {1} or rerun in an interactive terminal with ANSI support.</source>
-        <target state="needs-review-translation">Não é possível mostrar o prompt de seleção: {0}
+        <target state="translated">Não é possível mostrar o prompt de seleção: {0}
 Use {1} ou execute novamente em um terminal interativo com suporte ANSI.</target>
         <note>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated. Error in a non-interactive or non-ANSI session. For example, {0} may be 'Select a template:' and {1} may be 'aspire new &lt;template&gt;'. Preserve the line break separating the error from the remedy.</note>
       </trans-unit>
       <trans-unit id="SpecifiedProjectFileNotAppHostProject">
         <source>The specified project file is not an Aspire AppHost project.</source>
-        <target state="needs-review-translation">O arquivo de projeto especificado não é um projeto Aspire AppHost.</target>
+        <target state="translated">O arquivo de projeto especificado não é um projeto Aspire AppHost.</target>
         <note>CLI discovery error formerly shown when the selected .NET file exists but is not an Aspire AppHost project.</note>
       </trans-unit>
       <trans-unit id="StartingAspireServer">
         <source>Starting Aspire server...</source>
-        <target state="needs-review-translation">Iniciando o servidor Aspire...</target>
+        <target state="translated">Iniciando o servidor Aspire...</target>
         <note>Progress label while starting the Aspire server that a guest AppHost connects to when generated SDK code is already available.</note>
       </trans-unit>
       <trans-unit id="StoppingAspire">
         <source>Stopping Aspire.</source>
-        <target state="needs-review-translation">Interrompendo o Aspire.</target>
+        <target state="translated">Interrompendo o Aspire.</target>
         <note>Cancellation status shown when the user interrupts aspire start or aspire run; describes the shutdown in progress, not an instruction.</note>
       </trans-unit>
       <trans-unit id="TextPromptUnavailable">
@@ -362,37 +362,37 @@ Rerun in an interactive terminal.</target>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
         <source>To update, run: {0}</source>
-        <target state="new">To update, run: {0}</target>
+        <target state="translated">Para atualizar, execute: {0}</target>
         <note>{0} is the update command, supplied by code. Keep the placeholder unchanged. Terminal styling is applied by code; do not add markup or translate the command. Follow-up hint after a CLI update notification or AppHost compatibility error. For example, {0} may be aspire update; keep the runnable command unchanged.</note>
       </trans-unit>
       <trans-unit id="TrustingCertificates">
         <source>Trusting certificates...</source>
-        <target state="needs-review-translation">Confiando nos certificados...</target>
+        <target state="translated">Confiando nos certificados...</target>
         <note>CLI progress label while setting up trust for the local HTTPS development certificate, not a confirmation prompt.</note>
       </trans-unit>
       <trans-unit id="TypeCheckingAppHost">
         <source>Type-checking AppHost</source>
-        <target state="needs-review-translation">Verificando os tipos do AppHost</target>
+        <target state="translated">Verificando os tipos do AppHost</target>
         <note>Progress label while the TypeScript toolchain checks AppHost types, separate from starting the application.</note>
       </trans-unit>
       <trans-unit id="UnbuildableAppHostsDetected">
         <source>No AppHosts were found (there may be AppHost project files with syntax errors/invalid SDK versions).</source>
-        <target state="needs-review-translation">Nenhum AppHost foi encontrado (pode haver arquivos de projeto do AppHost com erros de sintaxe ou versões inválidas do SDK).</target>
+        <target state="translated">Nenhum AppHost foi encontrado (pode haver arquivos de projeto do AppHost com erros de sintaxe ou versões inválidas do SDK).</target>
         <note>CLI discovery error when candidate AppHost files could not be evaluated. An evaluation diagnostic may follow on a separate line.</note>
       </trans-unit>
       <trans-unit id="UnexpectedErrorOccurred">
         <source>An unexpected error occurred: {0}</source>
-        <target state="needs-review-translation">Ocorreu um erro inesperado: {0}</target>
+        <target state="translated">Ocorreu um erro inesperado: {0}</target>
         <note>{0} is the exception message. General CLI error for an unhandled failure, for example when {0} is 'Access to the path is denied.'.</note>
       </trans-unit>
       <trans-unit id="UpdatedSettingsFile">
         <source>Updated settings file at {0}.</source>
-        <target state="needs-review-translation">Arquivo de configurações criado em {0}.</target>
+        <target state="translated">Arquivo de configurações criado em {0}.</target>
         <note>{0} is a path. Informational message after saving an AppHost selection in an existing workspace configuration file. For example, {0} is 'aspire.config.json'; the relative path already includes quotes and Spectre.Console bold markup supplied by code.</note>
       </trans-unit>
       <trans-unit id="WaitingForDebuggerToAttachToAppHost">
         <source>Waiting for debugger to attach to AppHost process</source>
-        <target state="needs-review-translation">Aguardando que o depurador seja anexado ao processo do AppHost</target>
+        <target state="translated">Aguardando que o depurador seja anexado ao processo do AppHost</target>
         <note>CLI status or notice after the AppHost pauses for an external debugger to attach. It explains the pause, not an action to launch the debugger.</note>
       </trans-unit>
     </body>
