@@ -25,8 +25,9 @@ Both non-zero states have a red status dot in the resource list; plain **Exited*
 **Need attention** selects these unhealthy and non-zero states along with **FailedToStart**,
 **RuntimeUnhealthy**, **UnresolvedParameters**, and **ValueMissing** (including parameters that
 need a value). Unread error logs do not affect status counts.
-Custom states styled as success count as **Running**. Custom states marked in progress count as
-**Pending**, unless styled as success, warning, or error. If the same state label is listed under
+Custom states styled as success count as **Running**, and those styled as warning or error, such as
+**Failed to Provision**, count as **Need attention**. Other custom states count as **Pending** when
+marked in progress, and as **Unknown** otherwise. If the same state label is listed under
 different Overview statuses, **State** shows a separate checkbox for each.
 Select the count again or select **(All)** under **State** to clear the state filter without
 changing your search or other filters. **(All)** clears an active status preset even if every

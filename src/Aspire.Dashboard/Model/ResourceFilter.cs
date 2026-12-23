@@ -29,6 +29,7 @@ internal sealed class ResourceFilter
     private const string NonZeroVariant = "NonZero";
     private const string SuccessVariant = "Success";
     private const string InProgressVariant = "InProgress";
+    private const string AttentionVariant = "Attention";
     private const string CustomVariant = "Custom";
 
     public const string RunningUnhealthyStateKey = $"{nameof(KnownResourceState.Running)}:{UnhealthyVariant}";
@@ -101,6 +102,9 @@ internal sealed class ResourceFilter
         { KnownState: KnownResourceState.Exited } when resource.TryGetNonZeroExitCode(out _) => ExitedNonZeroStateKey,
         { KnownState: KnownResourceState.Finished } when resource.TryGetNonZeroExitCode(out _) => FinishedNonZeroStateKey,
         { KnownState: null, StateStyle: KnownResourceStateStyles.Success } => $"{resource.State}:{SuccessVariant}",
+        // Integrations report failures as styled custom states, for example "Failed to Provision" with the error style.
+        // Errors and warnings share a variant because they have the same Overview status, so they need only one checkbox.
+        { KnownState: null, StateStyle: KnownResourceStateStyles.Error or KnownResourceStateStyles.Warning } => $"{resource.State}:{AttentionVariant}",
         _ when resource.IsCustomStateInProgress() => $"{resource.State}:{InProgressVariant}",
         { KnownState: null } => $"{resource.State}:{CustomVariant}",
         _ => $"{resource.State}:"
@@ -118,7 +122,7 @@ internal sealed class ResourceFilter
 
     public static HealthBucket GetHealthBucket(string stateKey) => GetStateVariant(stateKey) switch
     {
-        UnhealthyVariant or NonZeroVariant => HealthBucket.Attention,
+        UnhealthyVariant or NonZeroVariant or AttentionVariant => HealthBucket.Attention,
         SuccessVariant => HealthBucket.Running,
         InProgressVariant => HealthBucket.Pending,
         CustomVariant => HealthBucket.Unknown,

@@ -332,6 +332,66 @@ public class ApplicationSummaryTests : DashboardTestContext
             });
     }
 
+    [Theory]
+    [InlineData("Failed to Provision", "error")]
+    [InlineData("Unsupported: iOS requires macOS", "warning")]
+    public async Task Render_CustomFailureState_NeedsAttentionUntilItRecovers(string stateText, string stateStyle)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var resourceSubscriptions = new ConcurrentBag<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var failed = ModelTestHelpers.CreateResource("storage", stateText: stateText, stateStyle: stateStyle);
+        ResourceSetupHelpers.SetupResourceOverview(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running),
+                ModelTestHelpers.CreateResource("web", state: KnownResourceState.Running),
+                failed
+            ],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                resourceSubscriptions.Add(channel);
+                return channel;
+            }));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources");
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport).Add(p => p.Body, body =>
+        {
+            body.OpenComponent<Overview>(0);
+            body.CloseComponent();
+        }));
+
+        AssertSummary("1 of 3 resources need attention", "state-error");
+        await cut.InvokeAsync(() => cut.FindAll("button.home-legend-button")
+            .Single(button => button.QuerySelector(".home-legend-value + span")!.TextContent == "Need attention").ClickAsync(new()));
+        AssertPaneRows("storage");
+
+        // The selected status is a live filter, so the resource leaves when it recovers and returns when it fails again.
+        await UpdateStorageAsync(ModelTestHelpers.CreateResource("storage", stateText: "Provisioned", stateStyle: "success"));
+        AssertSummary("All 3 resources are running", "state-success");
+        AssertPaneRows();
+
+        await UpdateStorageAsync(failed);
+        AssertSummary("1 of 3 resources need attention", "state-error");
+        AssertPaneRows("storage");
+
+        async Task UpdateStorageAsync(ResourceViewModel resource)
+        {
+            foreach (var subscription in resourceSubscriptions)
+            {
+                await subscription.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, resource)]);
+            }
+        }
+
+        void AssertSummary(string headline, string heroState) => cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(headline, cut.Find(".home-hero-headline").TextContent);
+            Assert.Contains(heroState, cut.Find(".home-hero").ClassList);
+        });
+
+        void AssertPaneRows(params string[] names) => cut.WaitForAssertion(() =>
+            Assert.Equal(names, cut.FindAll(".resource-row:not(.resource-row-all) .resource-row-name").Select(name => name.TextContent.Trim())));
+    }
+
     [Fact]
     public async Task Render_StatusCounts_DistinguishCustomStatesWithTheSameLabel()
     {
@@ -342,6 +402,8 @@ public class ApplicationSummaryTests : DashboardTestContext
                 ModelTestHelpers.CreateResource("ready", stateText: "Initializing: Azure", stateStyle: "success"),
                 ModelTestHelpers.CreateResource("deploying", stateText: "Initializing: Azure", stateStyle: "info", isStateInProgress: true),
                 ModelTestHelpers.CreateResource("waiting", stateText: "Initializing: Azure", stateStyle: "warning", isStateInProgress: true),
+                ModelTestHelpers.CreateResource("queued", stateText: "Initializing: Azure"),
+                ModelTestHelpers.CreateResource("failed", stateText: "Failed to Provision", stateStyle: "error"),
                 ModelTestHelpers.CreateResource("provisioned", stateText: "Provisioned", stateStyle: "success")
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
@@ -353,14 +415,17 @@ public class ApplicationSummaryTests : DashboardTestContext
         }));
 
         cut.WaitForAssertion(() =>
-            Assert.Equal([("Running", "2"), ("Pending", "1"), ("Unknown", "1")],
+            Assert.Equal([("Running", "2"), ("Pending", "1"), ("Need attention", "2"), ("Unknown", "1")],
                 cut.FindAll("button.home-legend-button").Select(button =>
                     (button.QuerySelector(".home-legend-value + span")!.TextContent, button.QuerySelector(".home-legend-value")!.TextContent))));
+        Assert.Equal("2 of 6 resources need attention", cut.Find(".home-hero-headline").TextContent);
 
         await SelectStatusAsync("Running");
         Assert.Equal(["provisioned", "ready"], GetPaneRowNames());
+        await SelectStatusAsync("Need attention");
+        Assert.Equal(["failed", "waiting"], GetPaneRowNames());
         await SelectStatusAsync("Unknown");
-        Assert.Equal(["waiting"], GetPaneRowNames());
+        Assert.Equal(["queued"], GetPaneRowNames());
         await SelectStatusAsync("Pending");
         Assert.Equal(["deploying"], GetPaneRowNames());
 
@@ -368,8 +433,8 @@ public class ApplicationSummaryTests : DashboardTestContext
         var stateCheckboxes = cut.FindComponent<ResourcePaneFilter>().FindComponents<FluentCheckbox>()
             .Where(box => box.Instance.Label is not ("(All)" or "Container" or "Telemetry sources" or "Show hidden resources"))
             .ToList();
-        Assert.Equal([("Initializing: Azure (Unknown)", false), ("Initializing: Azure (Pending)", true),
-                ("Initializing: Azure (Running)", false), ("Provisioned", false)],
+        Assert.Equal([("Failed to Provision", false), ("Initializing: Azure (Need attention)", false), ("Initializing: Azure (Unknown)", false),
+                ("Initializing: Azure (Pending)", true), ("Initializing: Azure (Running)", false), ("Provisioned", false)],
             stateCheckboxes.Select(box => (box.Instance.Label, box.Instance.Value)));
 
         var provisioned = Assert.Single(stateCheckboxes, box => box.Instance.Label == "Provisioned");
