@@ -817,7 +817,7 @@ jobs:
 
   extension_e2e_tests:
     name: Run VS Code extension E2E tests
-    uses: ./.github/workflows/extension-e2e-tests.yml
+    uses: $/.github/workflows/extension-e2e-tests.yml
     # The reusable workflow packages and uploads its own VSIX before matrix
     # fan-out. Unit-test failures therefore remain an independent signal, while
     # every artifact-producing prerequisite is required to succeed.
@@ -836,13 +836,13 @@ jobs:
     name: TypeScript SDK Unit Tests
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_sdk == 'true' }}
-    uses: ./.github/workflows/typescript-sdk-tests.yml
+    uses: $/.github/workflows/typescript-sdk-tests.yml
 
   typescript_api_compat:
     name: TypeScript API Compatibility
     needs: [setup_for_tests]
     if: ${{ needs.setup_for_tests.outputs.run_typescript_api_compat == 'true' }}
-    uses: ./.github/workflows/typescript-api-compat.yml
+    uses: $/.github/workflows/typescript-api-compat.yml
 
   results:
     if: ${{ always() && github.repository == 'microsoft/aspire' }}
@@ -888,6 +888,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Create test results directory
         if: ${{ always() }}
@@ -942,6 +944,7 @@ jobs:
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/test-artifacts-after.json"
           python3 - <<'PY'
           import json, os
+          import xml.etree.ElementTree as ElementTree
           from pathlib import Path
 
           def inventory(path):
@@ -970,10 +973,45 @@ jobs:
               "-windows-latest": os.environ["WINDOWS_OUTCOME"],
               "-macos-latest": os.environ["MACOS_OUTCOME"],
           }
+          result_directories = {
+              "-ubuntu-latest": Path(os.environ["GITHUB_WORKSPACE"], "testresults", "ubuntu-latest"),
+              "-windows-latest": Path(os.environ["GITHUB_WORKSPACE"], "testresults", "windows-latest"),
+              "-macos-latest": Path(os.environ["GITHUB_WORKSPACE"], "testresults", "macos-latest"),
+          }
+          sources_by_os = {
+              suffix: [name for name in before if name.endswith(suffix)]
+              for suffix in suffixes
+          }
+
+          def report_directory(name, suffix):
+              root = result_directories[suffix]
+              # download-artifact omits the artifact subdirectory for a single match.
+              # https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/src/download-artifact.ts#L189-L194
+              return root / name if len(sources_by_os[suffix]) > 1 else root
+
+          def has_report(directory):
+              for path in directory.rglob("*"):
+                  if not path.is_file() or path.suffix.casefold() not in {".trx", ".xml"}:
+                      continue
+                  try:
+                      with path.open("rb") as stream:
+                          _, root = next(ElementTree.iterparse(stream, events=("start",)))
+                  except (ElementTree.ParseError, LookupError, OSError, StopIteration):
+                      continue
+
+                  # The collector validates the full document; this gate only distinguishes
+                  # recognized reports from unrelated XML.
+                  # These are the XML roots recognized by the collector.
+                  if root.tag.rsplit("}", 1)[-1] in {"TestRun", "testsuite", "testsuites"}:
+                      return True
+              return False
+
           sources = [
               {"id": artifact_id, "name": name,
-               "covered": stable and any(name.endswith(suffix) and outcome == "success"
-                                         for suffix, outcome in suffixes.items())}
+               "covered": stable and any(
+                   name.endswith(suffix) and outcome == "success" and
+                   has_report(report_directory(name, suffix))
+                   for suffix, outcome in suffixes.items())}
               for name, artifact_id in sorted(before.items())
           ]
           marker = {"version": 1, "run_id": int(os.environ["GITHUB_RUN_ID"]),

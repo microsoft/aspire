@@ -85,6 +85,12 @@ internal static partial class GitHubEvidence
         result.Unverifiable |= parser.Unverifiable;
     }
 
+    private static bool IsFailureOutcome(string? outcome) =>
+        StringComparer.OrdinalIgnoreCase.Equals(outcome, "failed") ||
+        StringComparer.OrdinalIgnoreCase.Equals(outcome, "error") ||
+        StringComparer.OrdinalIgnoreCase.Equals(outcome, "timeout") ||
+        StringComparer.OrdinalIgnoreCase.Equals(outcome, "aborted");
+
     private sealed class ReportParser(AttemptWindow window, ArchiveBudget budget, CancellationToken cancellationToken) : IDisposable
     {
         private readonly List<ReportScope> _scopes = [];
@@ -170,7 +176,7 @@ internal static partial class GitHubEvidence
                     {
                         Unverifiable = true;
                     }
-                    else if (string.Equals(reader.GetAttribute("outcome", ""), "failed", StringComparison.OrdinalIgnoreCase))
+                    else if (IsFailureOutcome(reader.GetAttribute("outcome", "")))
                     {
                         var identity = new TrxIdentity(position, reader.GetAttribute("executionId", ""),
                             reader.GetAttribute("computerName", ""), reader.GetAttribute("testId", ""),

@@ -81,6 +81,28 @@ public class GitHubEvidenceTests
             result["incomplete_reasons"]!.AsArray().Select(node => node!.GetValue<string>()));
     }
 
+    [Theory]
+    [InlineData("Error")]
+    [InlineData("Timeout")]
+    [InlineData("Aborted")]
+    public async Task CountsAdditionalTrxFailureOutcomes(string outcome)
+    {
+        var archive = Archive(("report.trx",
+            $"""<TestRun><UnitTestResult outcome="{outcome}" startTime="{At}"/></TestRun>"""));
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-linux"))),
+            async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.Equal("structured_failed_test", result["reason"]!.GetValue<string>());
+        Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Empty(result["incomplete_reasons"]!.AsArray());
+    }
+
     [Fact]
     public async Task IncompleteAggregatePreservesItsVerifiedLowerBoundWhenLogsOverlap()
     {
