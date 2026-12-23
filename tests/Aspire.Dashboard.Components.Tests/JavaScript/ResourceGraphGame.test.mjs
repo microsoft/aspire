@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
     enemyPoints,
@@ -153,24 +154,33 @@ test("attaching wires the play button and the launch key once", () => {
 });
 
 test("launching loads the game, unless the graph was rendered again meanwhile", async () => {
-    for (const [connectedAfterLoad, expectedLaunches] of [[true, 1], [false, 0]]) {
-        let launches = 0;
-        let click;
-        const button = { addEventListener: (_, listener) => click = listener };
-        const container = {
-            addEventListener: () => { },
-            querySelector: () => button,
-            // The game asks whether the graph is shown first. Answering no ends the launch there.
-            get isConnected() { launches++; return false; },
-        };
-        const svg = { isConnected: true, closest: () => container };
-        attachResourceGraphGame({ svg: { node: () => svg } });
+    for (const trigger of ["click", "keydown"]) {
+        for (const [connectedAfterLoad, expectedLaunches] of [[true, 1], [false, 0]]) {
+            let launches = 0;
+            const listeners = {};
+            const addEventListener = (type, listener) => listeners[type] = listener;
+            const container = {
+                addEventListener,
+                querySelector: () => ({ addEventListener }),
+                // The game asks whether the graph is shown first. Answering no ends the launch there.
+                get isConnected() { launches++; return false; },
+            };
+            const svg = { isConnected: true, closest: () => container };
+            attachResourceGraphGame({ svg: { node: () => svg } });
 
-        const launched = click({ currentTarget: button });
-        assert.equal(launches, 0);
-        svg.isConnected = connectedAfterLoad;
-        await launched;
-        assert.equal(launches, expectedLaunches);
+            const launched = listeners[trigger]({ key: "o", preventDefault() { }, stopPropagation() { } });
+            assert.equal(launches, 0);
+            svg.isConnected = connectedAfterLoad;
+            await launched;
+            assert.equal(launches, expectedLaunches, `${trigger}, connected: ${connectedAfterLoad}`);
+        }
+    }
+});
+
+test("the graph doesn't load the game up front", async () => {
+    for (const file of ["app-resourcegraph.js", "app-resourcegraph-game-launcher.js"]) {
+        const source = await readFile(new URL(`../../../src/Aspire.Dashboard/wwwroot/js/${file}`, import.meta.url), "utf8");
+        assert.doesNotMatch(source, /^import .*app-resourcegraph-game\.js/m, file);
     }
 });
 

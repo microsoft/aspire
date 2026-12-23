@@ -23,15 +23,16 @@ export function attachResourceGraphGame(graph, strings) {
     attachedGraphs.add(svg);
 
     const launch = async (opener) => {
-        const { launchGame } = await import('./app-resourcegraph-game.js');
+        const game = await import('./app-resourcegraph-game.js')
+            .catch((error) => console.error('Failed to load Aspire Outage.', error));
         // The graph can be rendered again while the game loads.
         if (svg.isConnected) {
-            launchGame(graph, svg, opener, strings);
+            game?.launchGame(graph, svg, opener, strings);
         }
     };
 
     // The container outlives this SVG when the graph is rendered again, hence the isConnected checks. stopPropagation
-    // keeps the key from reaching the dashboard's global shortcuts, where O opens the telemetry sources.
+    // keeps the key from reaching the dashboard's global shortcuts.
     const onKeyDown = (event) => {
         if (svg.isConnected && isLaunchKey(event)) {
             event.preventDefault();
