@@ -10,7 +10,8 @@ namespace Infrastructure.Tests;
 /// <summary>
 /// Tests for the pure decision/formatting helpers in
 /// .github/workflows/report-ci-failure.js: the per-branch dedup marker, issue
-/// title/body (autoClose:true stamped), and the per-run failure comment.
+/// title/body (autoClose:true stamped), the tracked-ref filter, and the per-run
+/// failure comment.
 /// </summary>
 public sealed class ReportCiFailureTests : IDisposable
 {
@@ -55,13 +56,27 @@ public sealed class ReportCiFailureTests : IDisposable
     [RequiresTools(["node"])]
     public async Task BuildIssueBodyStampsAutoCloseTrueAndCarriesMarker()
     {
-        var marker = "<!-- ci-failure:ci.yml:push:main -->";
-        var body = await InvokeHarnessAsync<string>("buildIssueBody", new { marker, @ref = "main" });
+        var marker = "<!-- ci-failure:ci.yml:push:release/13.3 -->";
+        var body = await InvokeHarnessAsync<string>("buildIssueBody", new { marker, @ref = "release/13.3" });
 
         Assert.Contains(marker, body);
-        // Self-closing on green, so the watchdog may also close it as a backstop.
+        // Self-closing after consecutive green pushes; the stamp records that policy.
         Assert.Contains("<!-- autoclose:true -->", body);
-        Assert.Contains("on push to `main`", body);
+        Assert.Contains("on push to `release/13.3`", body);
+        Assert.Contains("once\n3 consecutive later pushes", body);
+    }
+
+    [Theory]
+    [InlineData("release/13.3", true)]
+    [InlineData("release/14.0", true)]
+    [InlineData("main", false)]
+    [InlineData("feature/release/13.3", false)]
+    [RequiresTools(["node"])]
+    public async Task IsTrackedRefAcceptsOnlyReleaseBranches(string @ref, bool expected)
+    {
+        var tracked = await InvokeHarnessAsync<bool>("isTrackedRef", new { @ref });
+
+        Assert.Equal(expected, tracked);
     }
 
     [Fact]

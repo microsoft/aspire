@@ -27,6 +27,14 @@ async function dispatch(operation, payload) {
                 failureConclusions: payload.selfReports ? helper.BACKSTOP_CONCLUSIONS : undefined,
             });
 
+        case 'countConsecutiveSuccesses':
+            return helper.countConsecutiveSuccesses(
+                payload.runs,
+                payload.selfReports ? helper.BACKSTOP_CONCLUSIONS : undefined);
+
+        case 'closeAfterSuccesses':
+            return helper.closeAfterSuccesses(payload.entry);
+
         case 'selectEnabled':
             return helper.selectEnabled(payload.config);
 

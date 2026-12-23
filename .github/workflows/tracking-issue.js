@@ -75,7 +75,9 @@ function buildBody({ marker, lead, note, autoClose }) {
 
 // Hidden close-policy stamp embedded in an issue body, e.g.
 //   <!-- autoclose:true -->
-// `true`  => a watchdog may close the issue when the subject's latest run is green.
+// `true`  => the producer may close the issue once the subject is green again
+//            (after DEFAULT_CLOSE_AFTER_SUCCESSES consecutive green runs, or the
+//            consumer's own threshold).
 // `false` => the issue must be closed by a human (e.g. a flaky test where a single
 //            green run does not prove the problem is fixed).
 // Kept in an HTML comment so it never renders in the issue.
@@ -101,6 +103,14 @@ function readAutoClose(body) {
 
     return match[1].toLowerCase() === 'true';
 }
+
+// Default number of consecutive successful runs, counted since the latest recorded
+// failure, before a close-on-green consumer closes an auto-closable issue. Closing
+// on the first green run made trackers flap: a subject that fails intermittently
+// was closed on every green run and reopened on the next red one, so the issue
+// carried no signal. Three greens in a row filters most intermittent failures while
+// still closing within a few runs once a subject is genuinely fixed.
+const DEFAULT_CLOSE_AFTER_SUCCESSES = 3;
 
 // ---------------------------------------------------------------------------
 // Octokit primitives (network). Thin wrappers; no policy.
@@ -145,6 +155,12 @@ async function addComment(github, owner, repo, issueNumber, body) {
 
 async function closeIssue(github, owner, repo, issueNumber, { stateReason = 'completed' } = {}) {
     await github.rest.issues.update({ owner, repo, issue_number: issueNumber, state: 'closed', state_reason: stateReason });
+}
+
+// Body edits do not notify subscribers, so consumers can keep silent per-issue
+// state (e.g. a hidden counter stamp) in the body.
+async function updateIssueBody(github, owner, repo, issueNumber, body) {
+    await github.rest.issues.update({ owner, repo, issue_number: issueNumber, body });
 }
 
 async function reopenIssue(github, owner, repo, issueNumber) {
@@ -215,6 +231,7 @@ module.exports = {
     buildBody,
     autoCloseStamp,
     readAutoClose,
+    DEFAULT_CLOSE_AFTER_SUCCESSES,
     ensureLabel,
     listIssuesByLabel,
     listOpenIssuesByLabel,
@@ -222,6 +239,7 @@ module.exports = {
     addComment,
     closeIssue,
     reopenIssue,
+    updateIssueBody,
     hasCommentForRun,
     recordRun,
 };

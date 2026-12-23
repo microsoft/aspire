@@ -23,6 +23,9 @@ async function dispatch(operation, payload) {
         case 'buildIssueBody':
             return helper.buildIssueBody({ marker: payload.marker, ref: payload.ref });
 
+        case 'isTrackedRef':
+            return helper.isTrackedRef(payload.ref);
+
         case 'formatComment':
             return helper.formatComment({ run: payload.run });
 

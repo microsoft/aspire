@@ -11,8 +11,8 @@ watches those workflows and files, updates, or closes a single deduplicated
 GitHub issue per workflow.
 
 This is the GitHub Actions counterpart to the internal AzDO build notifier.
-It reuses the same file → update → close-on-green contract, keyed per *workflow*
-instead of per branch.
+It follows a file → update → close-when-green contract, keyed per *workflow*
+instead of per branch, and closes only after several consecutive green runs.
 
 ## Schedule
 
@@ -30,7 +30,7 @@ tick; the per-run comment marker still deduplicates repeat observations.
 The watch-list lives in
 [`monitor-scheduled-workflows.config.json`](../../.github/workflows/monitor-scheduled-workflows.config.json)
 (not in the workflow script), as an array of
-`{ file, name, enabled, selfReports?, labels? }` entries.
+`{ file, name, enabled, selfReports?, labels?, closeAfterSuccesses? }` entries.
 
 **Full-watch entries** — workflows whose `failure` conclusion *unambiguously*
 means "broken". The watchdog files an issue on any failure conclusion:
@@ -62,6 +62,8 @@ second marker):
   `"selfReports": true`.
 - **To add labels** to the filed issue (beyond `automation-broken`): add a
   `"labels": [ ... ]` array.
+- **To change how many green runs close the issue** (default 3): set
+  `"closeAfterSuccesses"` to a positive integer.
 - **To stop watching one** (without deleting it): set `"enabled": false`.
   Disabled entries are skipped and logged.
 
@@ -85,8 +87,9 @@ trigger the reporter, so the watchdog leaves those to it.
   conflicts" issue on a *green* run (handled in its own workflow).
 - **`workflow_call` building blocks** (e.g. `tests.yml`, `run-tests.yml`) —
   their failures surface in the caller, which is where the signal belongs.
-- **`ci.yml`** — red-main push failures are filed (and self-closed) by ci.yml
-  itself; see [ci-failure-issues.md](ci-failure-issues.md).
+- **`ci.yml`** — red release-branch pushes are filed (and self-closed) by ci.yml
+  itself, and red `main` pushes by Analyze CI Failure; see
+  [ci-failure-issues.md](ci-failure-issues.md).
 - **Agentic `*.lock.yml` workflows** — `gh-aw` has its own error reporting.
 
 ## What gets filed
@@ -119,9 +122,31 @@ plus any per-entry `labels`, and are stamped `autoClose:true`.
 
 ## What gets closed
 
-When the newest completed scheduled run in the polling window concludes
-`success`, any open `automation-broken` issue for that workflow gets a "latest
-run succeeded" comment and is closed with `state_reason: completed`.
+An open `automation-broken` issue for a workflow closes only after the workflow's
+last **three** completed scheduled runs on `main` succeeded (or the entry's
+`closeAfterSuccesses`). Closing on the first green run made an intermittently
+failing workflow close and reopen its issue every few runs, so the issue carried
+no signal.
+
+- The check runs when the newest completed scheduled run in the polling window
+  concludes `success`.
+- The watchdog counts successful runs newest first, across every fetched run
+  (up to 100), not just the polling window, and stops at the latest run whose
+  conclusion counts as a failure for the entry. Other conclusions (`cancelled`,
+  `skipped`, or a plain `failure` for a `selfReports` entry) neither count nor
+  break the streak.
+- When the count is reached the issue gets a comment naming the streak and
+  linking the latest run, and is closed with `state_reason: completed`.
+  Otherwise it stays open and the watchdog logs the current count.
+- A failure recorded earlier in the same tick breaks the streak, so one tick
+  never reopens and then closes the same issue.
+- A failure after the issue closed reopens the same issue. Closing already needs
+  several green runs, so a reopen means the workflow regressed after it was
+  healthy, and one issue per workflow keeps that history in one thread.
+
+The streak is derived from the Actions run list on every tick, so no extra state
+is stored on the issue. Weekly workflows need three weeks of green runs to close;
+set a lower `closeAfterSuccesses` on an entry if that is too slow.
 
 ## Dedup
 

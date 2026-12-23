@@ -205,6 +205,39 @@ public sealed class MonitorScheduledWorkflowsTests : IDisposable
         Assert.Equal("close", result.Action);
     }
 
+    // Conclusions are listed newest first; the harness input is deliberately
+    // shuffled to prove ordering comes from run_number, not list order.
+    [Theory]
+    [InlineData("success,success,success,failure", false, 3)]
+    [InlineData("success,failure,success,success", false, 1)]
+    [InlineData("failure,success,success", false, 0)]
+    [InlineData("success,cancelled,skipped,success,timed_out", false, 2)]
+    [InlineData("success,startup_failure,success", false, 1)]
+    [InlineData("success,failure,success,startup_failure", true, 2)]
+    [InlineData("success,success", false, 2)]
+    [RequiresTools(["node"])]
+    public async Task CountConsecutiveSuccessesStopsAtTheLatestFailureAndSkipsOtherConclusions(string newestFirst, bool selfReports, int expected)
+    {
+        var conclusions = newestFirst.Split(',');
+        var runs = conclusions
+            .Select((conclusion, index) => new { conclusion, run_number = conclusions.Length - index })
+            .Reverse()
+            .ToArray();
+
+        var count = await InvokeHarnessAsync<int>("countConsecutiveSuccesses", new { runs, selfReports });
+
+        Assert.Equal(expected, count);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task CloseAfterSuccessesDefaultsToThreeAndHonorsPositiveIntegerOverride()
+    {
+        Assert.Equal(3, await InvokeHarnessAsync<int>("closeAfterSuccesses", new { entry = new { file = "a.yml" } }));
+        Assert.Equal(1, await InvokeHarnessAsync<int>("closeAfterSuccesses", new { entry = new { file = "a.yml", closeAfterSuccesses = 1 } }));
+        Assert.Equal(3, await InvokeHarnessAsync<int>("closeAfterSuccesses", new { entry = new { file = "a.yml", closeAfterSuccesses = 0 } }));
+    }
+
     [Fact]
     [RequiresTools(["node"])]
     public async Task BuildIssueBodyStampsAutoCloseTrue()
@@ -218,7 +251,7 @@ public sealed class MonitorScheduledWorkflowsTests : IDisposable
                 workflowFile = "locker.yml",
             });
 
-        // Watchdog issues close on green, so they carry the auto-close stamp.
+        // Watchdog issues close after consecutive green runs, so they carry the auto-close stamp.
         Assert.Contains("<!-- autoclose:true -->", body);
     }
 

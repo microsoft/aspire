@@ -8,7 +8,8 @@
 // issues. The pure helpers are unit-tested; run() is integration-tested via a fake.
 //
 // Contract: one dedup'd issue per *workflow file*, marker-based lookup, a failure
-// comment per newly-observed failed run, and close-on-green.
+// comment per newly-observed failed run, and close after N consecutive green runs
+// (see countConsecutiveSuccesses).
 
 'use strict';
 
@@ -85,7 +86,7 @@ function buildIssueBody({ marker, displayName, workflowFile, selfReports = false
         note: [
             'Filed and updated automatically by the scheduled-workflow watchdog. Each',
             'failed run is added as a comment below, and the issue is **closed',
-            'automatically** on the next successful run.',
+            'automatically** after several consecutive successful runs.',
             'See [docs/ci/monitor-scheduled-workflows.md](../../blob/main/docs/ci/monitor-scheduled-workflows.md).',
         ],
     });
@@ -119,6 +120,35 @@ function selectRunsForPollingWindow(runs, { now = new Date(), pollingWindowMs = 
             return timestamp !== null && timestamp >= cutoff && timestamp <= nowTimestamp;
         })
         .sort((left, right) => getRunTimestamp(left) - getRunTimestamp(right));
+}
+
+// Counts the workflow's successful runs, newest first, until the most recent run
+// whose conclusion is in `failureConclusions`. Other conclusions (cancelled,
+// skipped, or a plain `failure` for a `selfReports` entry) neither count nor break
+// the streak. Orders by run_number (monotonic per workflow) rather than trusting
+// the API's list order. Used so an issue closes only after several greens in a row
+// instead of flapping closed/reopened on an intermittently failing workflow.
+function countConsecutiveSuccesses(runs, failureConclusions = FAILURE_CONCLUSIONS) {
+    const newestFirst = [...(runs ?? [])].sort((left, right) => (right?.run_number ?? 0) - (left?.run_number ?? 0));
+    let count = 0;
+    for (const run of newestFirst) {
+        const conclusion = typeof run?.conclusion === 'string' ? run.conclusion.toLowerCase() : null;
+        if (conclusion !== null && failureConclusions.has(conclusion)) {
+            break;
+        }
+
+        if (conclusion !== null && SUCCESS_CONCLUSIONS.has(conclusion)) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+// Per-entry `closeAfterSuccesses` (a positive integer) overrides the shared default.
+function closeAfterSuccesses(entry) {
+    const value = entry?.closeAfterSuccesses;
+    return Number.isInteger(value) && value > 0 ? value : tracking.DEFAULT_CLOSE_AFTER_SUCCESSES;
 }
 
 function formatIssueReference(issue) {
@@ -185,6 +215,7 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
     // the canonical tracker instead of filing a duplicate.
     const issues = await tracking.listIssuesByLabel(github, owner, repo, label);
     for (const wf of watched) {
+        let completedRuns;
         let recentRuns;
         try {
             // event: 'schedule' is required. Watched workflows commonly also have
@@ -197,7 +228,8 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
             const runs = await github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id: wf.file, branch: 'main', event: 'schedule', status: 'completed', per_page: WORKFLOW_RUN_PAGE_SIZE,
             });
-            recentRuns = selectRunsForPollingWindow(runs.data.workflow_runs, { now });
+            completedRuns = runs.data.workflow_runs ?? [];
+            recentRuns = selectRunsForPollingWindow(completedRuns, { now });
         } catch (error) {
             core.warning(`Could not list runs for ${wf.file}: ${error.message}`);
             continue;
@@ -288,6 +320,16 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
                 continue;
             }
 
+            // Uses every fetched completed run, not just the polling window, so the
+            // streak spans ticks. A failure recorded earlier in this tick breaks it,
+            // so the same tick never reopens and then closes an issue.
+            const successes = countConsecutiveSuccesses(completedRuns, failureConclusions);
+            const required = closeAfterSuccesses(wf);
+            if (successes < required) {
+                core.info(`${wf.file}: ${successes}/${required} consecutive successful runs; leaving issue #${issue.number} open.`);
+                continue;
+            }
+
             const autoClose = tracking.readAutoClose(issue.body);
             if (autoClose !== true) {
                 core.info(`Issue #${issue.number} for ${wf.file} does not opt into auto-close; leaving it open.`);
@@ -301,7 +343,7 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
             }
             await tracking.closeIssue(github, owner, repo, issue.number);
             await tracking.addComment(github, owner, repo, issue.number,
-                `Latest run succeeded ([run #${newest.run_number}](${newest.html_url})). Closing automatically.`);
+                `The last ${successes} scheduled runs succeeded (latest: [run #${newest.run_number}](${newest.html_url})). Closing automatically.`);
             issue.state = 'closed';
             core.info(`Closed #${issue.number} for ${wf.file}`);
         }
@@ -320,6 +362,8 @@ module.exports = {
     buildIssueBody,
     formatComment,
     selectRunsForPollingWindow,
+    countConsecutiveSuccesses,
+    closeAfterSuccesses,
     decideAction,
     run,
 };

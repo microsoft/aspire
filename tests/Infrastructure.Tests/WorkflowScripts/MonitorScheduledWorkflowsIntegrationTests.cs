@@ -74,6 +74,14 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     private static string MinutesAgo(int minutes) => DateTimeOffset.UtcNow.AddMinutes(-minutes).ToString("O");
 
+    // A failed run followed by `successes` successful runs, oldest first. Only the
+    // newest run falls in the polling window; the streak spans older runs too.
+    private static object[] FailureThenSuccesses(int successes) =>
+        [
+            FailingRun(id: 1, runNumber: 1, updatedAt: MinutesAgo(60 * 24 * 7)),
+            .. Enumerable.Range(2, successes).Select(n => SucceedingRun(id: n, runNumber: n, updatedAt: MinutesAgo(n == successes + 1 ? 30 : 60 * 24 * (successes + 2 - n)))),
+        ];
+
     [Fact]
     [RequiresTools(["node"])]
     public async Task DryRunDoesNotMutateGitHub()
@@ -155,14 +163,14 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task ClosesIssueWhenLatestRunIsGreen()
+    public async Task ClosesIssueAfterThreeConsecutiveSuccessfulRuns()
     {
-        // A successful latest run with an open issue closes it automatically, with a
-        // closing comment.
+        // Three successful runs since the latest failure close the open issue, with
+        // a closing comment.
         var result = await InvokeAsync(new
         {
             dryRun = false,
-            runsByFile = new Dictionary<string, object> { [WatchedFile] = SucceedingRun() },
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = FailureThenSuccesses(3) },
             issues = new[]
             {
                 new { number = 55, body = $"{Marker}\n<!-- autoclose:true -->", state = "open", comments = Array.Empty<string>() },
@@ -173,6 +181,33 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         Assert.Equal(["createLabel", "update", "createComment"], result.Calls);
         var issue = Assert.Single(result.Issues);
         Assert.Equal("closed", issue.State);
+        Assert.Contains("The last 3 scheduled runs succeeded", Assert.Single(issue.Comments));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [RequiresTools(["node"])]
+    public async Task LeavesIssueOpenUntilThreeConsecutiveSuccessfulRuns(int successes)
+    {
+        // Closing on the first green run made intermittently failing workflows flap
+        // closed/reopened; fewer than three greens since the failure must not close.
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = FailureThenSuccesses(successes) },
+            issues = new[]
+            {
+                new { number = 55, body = $"{Marker}\n<!-- autoclose:true -->", state = "open", comments = new[] { "earlier <!-- run:1 -->" } },
+            },
+        });
+
+        Assert.False(result.Threw);
+        Assert.Equal(["createLabel"], result.Calls);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("open", issue.State);
+        Assert.Single(issue.Comments);
+        Assert.Contains(result.Logs, log => log.Contains($"{successes}/3 consecutive successful runs", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -182,7 +217,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         var result = await InvokeAsync(new
         {
             dryRun = false,
-            runsByFile = new Dictionary<string, object> { [WatchedFile] = SucceedingRun() },
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = FailureThenSuccesses(3) },
             issues = new[]
             {
                 new { number = 55, body = $"{Marker}\n<!-- autoclose:false -->", state = "open", comments = Array.Empty<string>() },
@@ -203,7 +238,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         var result = await InvokeAsync(new
         {
             dryRun = true,
-            runsByFile = new Dictionary<string, object> { [WatchedFile] = SucceedingRun(updatedAt: MinutesAgo(30)) },
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = FailureThenSuccesses(3) },
             issues = new[]
             {
                 new { number = 55, body = $"{Marker}\n<!-- autoclose:false -->", state = "open", comments = Array.Empty<string>() },
@@ -219,7 +254,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task DryRunLogsCloseAfterWouldRecordWhenNewestRunSucceeded()
+    public async Task DryRunDoesNotLogCloseWhenOnlyOneRunSucceededAfterTheFailureItRecords()
     {
         var result = await InvokeAsync(new
         {
@@ -235,7 +270,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         });
 
         Assert.Contains(result.Logs, log => log.Contains("would RECORD failure", StringComparison.Ordinal));
-        Assert.Contains(result.Logs, log => log.Contains("would CLOSE", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Logs, log => log.Contains("would CLOSE", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Calls, call => call is "create" or "update" or "createComment");
         Assert.Empty(result.Issues);
     }
@@ -271,7 +306,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         {
             dryRun = false,
             failUpdate = true,
-            runsByFile = new Dictionary<string, object> { [WatchedFile] = SucceedingRun() },
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = FailureThenSuccesses(3) },
             issues = new[]
             {
                 new { number = 55, body = $"{Marker}\n<!-- autoclose:true -->", state = "open", comments = Array.Empty<string>() },
@@ -287,7 +322,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task ProcessesRecentFailureEvenWhenNewerRunSucceeded()
+    public async Task RecordsRecentFailureAndDoesNotCloseInTheSameTickWhenANewerRunSucceeded()
     {
         var result = await InvokeAsync(new
         {
@@ -304,9 +339,8 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
         Assert.All(result.ListRunRequests, request => Assert.True(request.PerPage > 1, "The watchdog must fetch more than one run per workflow."));
         var issue = Assert.Single(result.Issues);
-        Assert.Equal("closed", issue.State);
-        Assert.Contains(issue.Comments, comment => comment.Contains("<!-- run:9 -->", StringComparison.Ordinal));
-        Assert.Contains(issue.Comments, comment => comment.Contains("Latest run succeeded", StringComparison.Ordinal));
+        Assert.Equal("open", issue.State);
+        Assert.Contains("<!-- run:9 -->", Assert.Single(issue.Comments));
     }
 
     [Fact]
@@ -332,7 +366,7 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
         var issue = Assert.Single(result.Issues);
         Assert.Equal("open", issue.State);
-        Assert.DoesNotContain(issue.Comments, comment => comment.Contains("Latest run succeeded", StringComparison.Ordinal));
+        Assert.Equal(["earlier <!-- run:10 -->"], issue.Comments);
     }
 
     [Fact]
