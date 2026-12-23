@@ -30,7 +30,10 @@ if [ "$#" -eq 0 ]; then
     exit 2
 fi
 
-log_file="$(mktemp)"
+if ! log_file="$(mktemp)"; then
+    echo "apt-install: Could not create a temporary apt log." >&2
+    exit 1
+fi
 trap 'rm -f "$log_file"' EXIT
 
 # Every "E:" line of the failed attempt has to be explained by a mirror sync symptom, otherwise a

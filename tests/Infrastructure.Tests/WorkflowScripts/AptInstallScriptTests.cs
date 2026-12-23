@@ -148,21 +148,35 @@ public sealed class AptInstallScriptTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(false, 2, "Usage:")]
+    [InlineData(true, 1, "Could not create a temporary apt log")]
     [RequiresTools(["bash"])]
-    public async Task AptInstallRequiresPackages()
+    public async Task AptInstallStopsBeforeRunningAptWhenSetupFails(bool logCreationFails, int expectedStatus, string expectedMessage)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "The apt install script uses Unix commands.");
         using var workspace = TemporaryWorkspace.Create(output);
+        var bin = workspace.CreateDirectory("commands").FullName;
+        await ExecutableFile.WriteAsync(Path.Combine(bin, "apt-get"), """
+            #!/usr/bin/env bash
+            touch apt-invoked
+            exit 42
+            """);
 
         var result = await TestProcessRunner.RunAsync(
             output,
             "bash",
-            [s_scriptPath],
+            logCreationFails ? [s_scriptPath, "wget"] : [s_scriptPath],
             workspace.Path,
-            new Dictionary<string, string> { ["TMPDIR"] = workspace.Path });
+            new Dictionary<string, string>
+            {
+                ["PATH"] = bin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
+                ["TMPDIR"] = logCreationFails ? Path.Combine(workspace.Path, "missing") : workspace.Path,
+                ["APT_LISTS_DIR"] = workspace.CreateDirectory("lists").FullName
+            });
 
-        Assert.Equal(2, result.ExitCode);
-        Assert.Contains("Usage:", result.Output);
+        Assert.False(File.Exists(Path.Combine(workspace.Path, "apt-invoked")));
+        Assert.Equal(expectedStatus, result.ExitCode);
+        Assert.Contains(expectedMessage, result.Output);
     }
 }
