@@ -1451,20 +1451,20 @@ internal abstract class PipelineCommandBase : BaseCommand
         {
             InputType.Text => await InteractionService.PromptForStringAsync(
                 promptText,
-                binding: PromptBinding.CreateDefault(input.Value),
+                binding: CreateInputDefaultBinding(input, input.Value),
                 required: input.Required,
                 cancellationToken: cancellationToken),
 
             InputType.SecretText => await InteractionService.PromptForStringAsync(
                 promptText,
-                binding: PromptBinding.CreateDefault(input.Value),
+                binding: CreateInputDefaultBinding(input, input.Value),
                 isSecret: true,
                 required: input.Required,
                 cancellationToken: cancellationToken),
 
             InputType.Choice => await HandleSelectInputAsync(input, promptText, cancellationToken),
 
-            InputType.Boolean => (await InteractionService.PromptConfirmAsync(promptText, binding: PromptBinding.CreateDefault(ParseBooleanValue(input.Value)), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
+            InputType.Boolean => (await InteractionService.PromptConfirmAsync(promptText, binding: CreateInputDefaultBinding(input, ParseBooleanValue(input.Value)), cancellationToken: cancellationToken)).ToString().ToLowerInvariant(),
 
             InputType.Number => await HandleNumberInputAsync(input, promptText, cancellationToken),
 
@@ -1476,11 +1476,21 @@ internal abstract class PipelineCommandBase : BaseCommand
         return result;
     }
 
+    // When no prompt can be shown (for example playground mode with stdout redirected, or an
+    // extension that hands secret prompts to such a console), prompts answer with the input's
+    // default. If the AppHost rejected the previous answer it sends the input back with validation
+    // errors, and answering with the same value again would loop forever. Keep the value as an
+    // interactive prefill only, so whichever service answers reports the prompt can't be shown.
+    internal static PromptBinding<T> CreateInputDefaultBinding<T>(PublishingPromptInput input, T defaultValue) =>
+        input.ValidationErrors is { Count: > 0 }
+            ? PromptBinding.CreateInteractiveDefault(defaultValue)
+            : PromptBinding.CreateDefault(defaultValue);
+
     private async Task<string?> HandleSelectInputAsync(PublishingPromptInput input, string promptText, CancellationToken cancellationToken)
     {
         if (input.Options is null || input.Options.Count == 0)
         {
-            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
+            return await InteractionService.PromptForStringAsync(promptText, binding: CreateInputDefaultBinding(input, input.Value), required: input.Required, cancellationToken: cancellationToken);
         }
 
         // If AllowCustomChoice is enabled then add an "Other" option to the list.
@@ -1502,7 +1512,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         if (value == CustomChoiceValue)
         {
-            return await InteractionService.PromptForStringAsync(promptText, binding: PromptBinding.CreateDefault(input.Value), required: input.Required, cancellationToken: cancellationToken);
+            return await InteractionService.PromptForStringAsync(promptText, binding: CreateInputDefaultBinding(input, input.Value), required: input.Required, cancellationToken: cancellationToken);
         }
 
         AnsiConsole.MarkupLine($"{promptText} {displayText.EscapeMarkup()}");
@@ -1524,7 +1534,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         return await InteractionService.PromptForStringAsync(
             promptText,
-            binding: PromptBinding.CreateDefault(input.Value),
+            binding: CreateInputDefaultBinding(input, input.Value),
             validator: Validator,
             required: input.Required,
             cancellationToken: cancellationToken);
@@ -1614,7 +1624,7 @@ internal abstract class PipelineCommandBase : BaseCommand
 
         var singleValue = await InteractionService.PromptForFilePathAsync(
             promptText,
-            binding: PromptBinding.CreateDefault(input.Value),
+            binding: CreateInputDefaultBinding(input, input.Value),
             validator: Validator,
             required: input.Required,
             cancellationToken: cancellationToken);

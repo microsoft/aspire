@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using Aspire.Cli.Backchannel;
+using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
@@ -34,7 +35,8 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
                 Ansi = AnsiSupport.No,
                 ColorSystem = ColorSystemSupport.NoColors,
                 Interactive = InteractionSupport.Yes,
-                Out = new AnsiConsoleOutput(new StringWriter(output))
+                Out = new AnsiConsoleOutput(new StringWriter(output)),
+                Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false }
             }),
             new StringReader("y\n"));
         var consoleInteractionService = new ConsoleInteractionService(
@@ -77,6 +79,60 @@ public class ExtensionInteractionServiceTests(ITestOutputHelper outputHelper)
         Assert.Equal(0, regularPromptCalls);
         Assert.Equal(hasSecretPromptsCapability ? 1 : 0, secretPromptCalls);
         Assert.Equal(hasSecretPromptsCapability ? "" : $"Secret: *{Environment.NewLine}", output.ToString());
+    }
+
+    [Theory]
+    [InlineData(false, "de")]
+    [InlineData(true, null)]
+    public async Task PromptForStringAsync_SecretFallbackToConsoleThatCannotPrompt_OnlyReusesDefaultBeforeRejection(bool rejected, string? expected)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Interactive = InteractionSupport.No,
+            Out = new AnsiConsoleOutput(new StringWriter())
+        });
+        var consoleInteractionService = new ConsoleInteractionService(
+            new ConsoleEnvironment(console, console, TextReader.Null),
+            workspace.CreateExecutionContext(),
+            TestHelpers.CreateInteractiveHostEnvironment(),
+            new EnvironmentProcessPathProvider(),
+            NullLoggerFactory.Instance,
+            new ConsoleLogBufferContext(),
+            FileLoggerProvider.CreateDisabled("unused.log"),
+            TimeProvider.System);
+        // An extension without the secret-prompt capability hands secret entry to the console,
+        // so the service reports it can prompt even though this console can't read input.
+        var backchannel = new TestExtensionBackchannel
+        {
+            HasCapabilityAsyncCallback = (_, _) => Task.FromResult(false)
+        };
+        using var interactionService = new ExtensionInteractionService(
+            consoleInteractionService, backchannel, extensionPromptEnabled: true,
+            NullLogger<ExtensionInteractionService>.Instance);
+        Assert.True(interactionService.SupportsConfirmationPrompts);
+
+        // The AppHost resends a rejected pipeline input with validation errors.
+        var input = new PublishingPromptInput
+        {
+            Label = "Secret",
+            InputType = "secret-text",
+            Value = "de",
+            ValidationErrors = rejected ? ["Value was rejected."] : null
+        };
+        var binding = PipelineCommandBase.CreateInputDefaultBinding<string?>(input, input.Value);
+        var prompt = interactionService.PromptForStringAsync("Secret:", isSecret: true, binding: binding);
+
+        if (expected is null)
+        {
+            await Assert.ThrowsAsync<NonInteractiveException>(() => prompt).DefaultTimeout();
+        }
+        else
+        {
+            Assert.Equal(expected, await prompt.DefaultTimeout());
+        }
     }
 
     [Fact]

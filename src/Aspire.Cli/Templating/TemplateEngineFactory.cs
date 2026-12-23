@@ -177,7 +177,7 @@ internal sealed partial class TemplateEngineFactory(
             logger.LogDebug("Resolving repository template source; remote reference lookup required: {ResolveRemoteRef}.", resolveRemoteRef);
             if (resolveRemoteRef)
             {
-                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveInput);
+                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveTerminalInput);
             }
             var sha = await WithGitTimeoutAsync(
                 token => git.ResolveReferenceAsync(repository, reference, executionContext.WorkingDirectory, GitCommandMode.Captured, token), cancellationToken);
@@ -198,7 +198,7 @@ internal sealed partial class TemplateEngineFactory(
             logger.LogDebug("Repository template checkout is not cached; fetching commit {Commit}.", sha);
             if (!resolveRemoteRef)
             {
-                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveInput);
+                interactionService.DisplayTemplateGitFetchNotice(repository, templatePath, reference, hostEnvironment.SupportsInteractiveTerminalInput);
             }
             using var checkout = TemporaryCacheDirectory.Create(cacheRoot, "repo", DeleteCheckout, DeleteLease);
             var repositoryRoot = new DirectoryInfo(Path.Combine(checkout.FullName, "repository"));

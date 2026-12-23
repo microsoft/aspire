@@ -52,6 +52,8 @@ internal sealed class GitCommandRunner(ICliHostEnvironment hostEnvironment, IInt
             mode, cancellationToken);
     }
 
+    // Git credential prompts read the terminal directly (/dev/tty or the Windows console) or show
+    // Git Credential Manager UI, so they don't depend on the CLI's own stdin being usable.
     private bool IsUnattended(GitCommandMode mode) =>
         mode == GitCommandMode.Unattended || mode == GitCommandMode.Interactive && !hostEnvironment.SupportsInteractiveTerminalInput;
 

@@ -325,10 +325,6 @@
     <value>n</value>
     <comment>Exactly one letter that the user types for no in a yes/no prompt, not a word or label. The CLI shows the default key in uppercase and the other in lowercase (for example [Y/n]); it applies casing itself and matches without regard to case. Choose a letter different from the yes key, even ignoring case. Do not use Y. If Latin keys are normally used for these prompts on your keyboard (for example Japanese, Chinese, or Korean), keep N. English y and n are always accepted too.</comment>
   </data>
-  <data name="InteractiveInputNotSupported" xml:space="preserve">
-    <value>This prompt requires interactive input but the CLI is running in non-interactive mode. This operation does not yet support non-interactive execution.</value>
-    <comment>CLI error when a command needs a prompt in a non-interactive session and cannot obtain the answer any other way.</comment>
-  </data>
   <data name="SelectAppHostLanguage" xml:space="preserve">
     <value>Which language would you like to use?</value>
     <comment>Interactive prompt in app creation and initialization for choosing the AppHost's programming language, not the language of the CLI UI.</comment>
@@ -342,6 +338,20 @@ Rerun in an interactive terminal with ANSI support.</value>
     <value>Cannot show the selection prompt: {0}
 Use {1} or rerun in an interactive terminal with ANSI support.</value>
     <comment>{0} is the text of the selection prompt. {1} is a command-line example that skips the prompt and should not be translated. Error in a non-interactive or non-ANSI session. For example, {0} may be 'Select a template:' and {1} may be 'aspire new &lt;template&gt;'. Preserve the line break separating the error from the remedy.</comment>
+  </data>
+  <data name="ConfirmationPromptUnavailable" xml:space="preserve">
+    <value>Cannot show the confirmation prompt: {0}
+Rerun in an interactive terminal.</value>
+    <comment>Error shown when a yes/no prompt can't be displayed because input or output is redirected. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</comment>
+  </data>
+  <data name="TextPromptUnavailable" xml:space="preserve">
+    <value>Cannot show the text prompt: {0}
+Rerun in an interactive terminal.</value>
+    <comment>Error shown when a prompt for typed text can't be displayed because input or output is redirected. {0} is the text of the prompt, for example 'Enter the project name:'.</comment>
+  </data>
+  <data name="PromptUnavailableInNonInteractiveMode" xml:space="preserve">
+    <value>Cannot show the prompt in non-interactive mode: {0}</value>
+    <comment>Error shown when a text, yes/no, or selection prompt can't be displayed because the CLI runs in non-interactive mode, for example from --non-interactive, ASPIRE_NON_INTERACTIVE, or a CI environment. {0} is the text of the prompt, for example 'Enter the secret value:'.</comment>
   </data>
   <data name="InvalidSelection" xml:space="preserve">
     <value>Invalid selection.</value>

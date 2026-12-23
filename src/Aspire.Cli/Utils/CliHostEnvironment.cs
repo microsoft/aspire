@@ -20,6 +20,7 @@ internal interface ICliHostEnvironment
     /// <summary>
     /// Gets whether child processes can prompt for terminal input without the extension backchannel.
     /// </summary>
+    /// <remarks>Does not require the CLI's own console handles to be usable.</remarks>
     bool SupportsInteractiveTerminalInput => SupportsInteractiveInput;
 
     /// <summary>
@@ -78,11 +79,11 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
     public bool SupportsAnsi { get; }
 
     public CliHostEnvironment(IConfiguration configuration, bool nonInteractive)
-        : this(configuration, nonInteractive, Console.IsOutputRedirected)
+        : this(configuration, nonInteractive, Console.IsInputRedirected, Console.IsOutputRedirected, Console.IsErrorRedirected)
     {
     }
 
-    internal CliHostEnvironment(IConfiguration configuration, bool nonInteractive, bool isOutputRedirected)
+    internal CliHostEnvironment(IConfiguration configuration, bool nonInteractive, bool isInputRedirected, bool isOutputRedirected, bool isErrorRedirected)
     {
         SupportsInteractiveTerminalInput = !nonInteractive &&
             !IsNonInteractiveConfigured(configuration) &&
@@ -107,7 +108,14 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         }
         else
         {
-            SupportsInteractiveInput = DetectInteractiveInput(configuration);
+            // Spectre.Console refuses to read keys when stdin, stdout or stderr is redirected
+            // (e.g. `docker run -i` without `-t`, `$null | aspire ...`, `aspire ... | Out-String`).
+            // Treat that like --non-interactive so commands use defaults or report missing input
+            // instead of prompting and failing. Extension prompts go through the backchannel and
+            // don't need the CLI's console handles.
+            // https://github.com/spectreconsole/spectre.console/blob/0.57.2/src/Spectre.Console/InteractionDetector.cs
+            SupportsInteractiveInput = UsesExtensionPrompts(configuration) ||
+                (SupportsInteractiveTerminalInput && !(isInputRedirected || isOutputRedirected || isErrorRedirected));
             SupportsInteractiveOutput = DetectInteractiveOutput(configuration, isOutputRedirected);
             SupportsAnsi = DetectAnsiSupport(configuration);
         }
@@ -126,32 +134,11 @@ internal sealed class CliHostEnvironment : ICliHostEnvironment
         return supportsAnsi;
     }
 
-    private static bool DetectInteractiveInput(IConfiguration configuration)
-    {
-        // The extension backchannel provides input independently of the terminal, so ambient CI
-        // markers, including ASPIRE_NON_INTERACTIVE inherited for console-output suppression,
-        // must not suppress prompts when the extension explicitly enables them. An explicit CLI
-        // --non-interactive option is handled by the constructor before this detection runs.
-        if (configuration[KnownConfigNames.ExtensionEndpoint] is not null &&
-            configuration[KnownConfigNames.ExtensionPromptEnabled] is "true")
-        {
-            return true;
-        }
-
-        // Check if explicitly disabled via configuration.
-        if (IsNonInteractiveConfigured(configuration))
-        {
-            return false;
-        }
-
-        // Check if running in CI environment (no interactive input possible)
-        if (IsCI(configuration))
-        {
-            return false;
-        }
-
-        return true;
-    }
+    // Extension prompts bypass ambient CI and ASPIRE_NON_INTERACTIVE, which can be set for
+    // console-output suppression. The constructor handles explicit --non-interactive first.
+    private static bool UsesExtensionPrompts(IConfiguration configuration) =>
+        configuration[KnownConfigNames.ExtensionEndpoint] is not null &&
+        configuration[KnownConfigNames.ExtensionPromptEnabled] is "true";
 
     private static bool IsNonInteractiveConfigured(IConfiguration configuration)
     {
