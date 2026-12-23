@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="ApplicatorDescription">
         <source>Configure VS Code to use the Aspire MCP server</source>
-        <target state="needs-review-translation">Configuración de VS Code para usar el servidor MCP de Exchange</target>
+        <target state="translated">Configuración de VS Code para usar el servidor MCP de Exchange</target>
         <note>Action description for configuring VS Code as an agent environment for the Aspire MCP server in the CLI agent setup flow. Keep VS Code and MCP unchanged.</note>
       </trans-unit>
     </body>
