@@ -710,9 +710,9 @@ public static class PostgresBuilderExtensions
             var fileContent = $"""
                     host = "{postgresDatabase.Parent.Name}"
                     port = {postgresDatabase.Parent.PrimaryEndpoint.TargetPort}
-                    user = "{user}"
-                    password = "{password}"
-                    database = "{postgresDatabase.DatabaseName}"
+                    user = "{EscapeTomlString(user)}"
+                    password = "{EscapeTomlString(password)}"
+                    database = "{EscapeTomlString(postgresDatabase.DatabaseName)}"
                     sslmode = "disable"
                     """;
 
@@ -724,6 +724,8 @@ public static class PostgresBuilderExtensions
         }
 
         return bookmarkFiles;
+
+        static string? EscapeTomlString(string? value) => value?.Replace(@"\", @"\\").Replace("\"", "\\\"");
     }
 
     private static async Task<string> WritePgAdminServerJson(IEnumerable<PostgresServerResource> postgresInstances, ValueProviderContext context, CancellationToken cancellationToken)
@@ -754,7 +756,9 @@ public static class PostgresBuilderExtensions
             writer.WriteString("Username", userName);
             writer.WriteString("SSLMode", "prefer");
             writer.WriteString("MaintenanceDB", "postgres");
-            writer.WriteString("PasswordExecCommand", $"echo '{password}'"); // HACK: Generating a pass file and playing around with chmod is too painful.
+            // A single-quoted shell string can't contain a quote, so end it, add the quote and start it again.
+            var shellPassword = password?.Replace("'", @"'\''");
+            writer.WriteString("PasswordExecCommand", $"echo '{shellPassword}'"); // HACK: Generating a pass file and playing around with chmod is too painful.
             writer.WriteEndObject();
 
             serverIndex++;

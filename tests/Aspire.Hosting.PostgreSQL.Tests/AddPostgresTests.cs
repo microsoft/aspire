@@ -575,6 +575,37 @@ public class AddPostgresTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task AdminToolsSupportQuotesInPassword()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        builder.Configuration["Aspire:Store:Path"] = workspace.Path;
+
+        var password = builder.AddParameter("password", "a\"b\\c'd");
+        builder.AddPostgres("postgres", password: password).WithPgAdmin().WithPgWeb().AddDatabase("db");
+
+        using var app = builder.Build();
+
+        async Task<ContainerFileSystemItem> GetFirstItemAsync(string name)
+        {
+            var resource = builder.Resources.Single(r => r.Name == name);
+            var annotation = resource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>().Single();
+            var items = await annotation.Callback(new() { Model = resource, Services = app.Services }, CancellationToken.None);
+            return items.First();
+        }
+
+        var serversFile = Assert.IsType<ContainerFile>(await GetFirstItemAsync("pgadmin"));
+        var server = JsonDocument.Parse(serversFile.Contents!).RootElement.GetProperty("Servers").GetProperty("1");
+        Assert.Equal("echo 'a\"b\\c'\\''d'", server.GetProperty("PasswordExecCommand").GetString());
+
+        var pgWebDirectory = Assert.IsType<ContainerDirectory>(await GetFirstItemAsync("pgweb"));
+        var bookmarksDirectory = Assert.IsType<ContainerDirectory>(Assert.Single(pgWebDirectory.Entries));
+        var bookmark = Assert.IsType<ContainerFile>(Assert.Single(bookmarksDirectory.Entries));
+        Assert.Contains("password = \"a\\\"b\\\\c'd\"", bookmark.Contents);
+    }
+
+    [Fact]
     public async Task WithPgwebProducesValidBookmarkFiles()
     {
         var builder = DistributedApplication.CreateBuilder();
