@@ -505,21 +505,21 @@
     <value>Parameters do not produce console logs.</value>
     <comment>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</comment>
   </data>
-  <data name="ResourcePaneParameterNoStructuredLogs" xml:space="preserve">
-    <value>Parameters do not produce structured logs. Select to view this parameter's overview.</value>
-    <comment>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Structured logs view; the parameter row opens its Overview instead.</comment>
+  <data name="ResourcePaneParameterWithoutStructuredLogs" xml:space="preserve">
+    <value>Parameters do not produce structured logs.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</comment>
   </data>
-  <data name="ResourcePaneParameterNoTraces" xml:space="preserve">
-    <value>Parameters do not produce traces. Select to view this parameter's overview.</value>
-    <comment>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Traces view; the parameter row opens its Overview instead.</comment>
+  <data name="ResourcePaneParameterWithoutTraces" xml:space="preserve">
+    <value>Parameters do not produce traces.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</comment>
   </data>
-  <data name="ResourcePaneParameterNoMetrics" xml:space="preserve">
-    <value>Parameters do not produce metrics. Select to view this parameter's overview.</value>
-    <comment>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Metrics view; the parameter row opens its Overview instead.</comment>
+  <data name="ResourcePaneParameterWithoutMetrics" xml:space="preserve">
+    <value>Parameters do not produce metrics.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</comment>
   </data>
-  <data name="ResourcePaneParameterNoTerminal" xml:space="preserve">
-    <value>Parameters do not support terminal sessions. Select to view this parameter's overview.</value>
-    <comment>Unavailable-view explanation in the resource list when a parameter has no terminal session; the parameter row opens its Overview instead.</comment>
+  <data name="ResourcePaneParameterWithoutTerminal" xml:space="preserve">
+    <value>Parameters do not support terminal sessions.</value>
+    <comment>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</comment>
   </data>
   <data name="ResourcePaneTelemetrySourceNoConsoleLogs" xml:space="preserve">
     <value>Telemetry sources do not produce console logs.</value>

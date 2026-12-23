@@ -328,6 +328,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
 
+    /// <summary>
+    /// Gets a value indicating whether resources have loaded and the one selected name matches no resource or
+    /// telemetry source. The resource header reports the same state.
+    /// </summary>
+    internal bool IsSelectedResourceNotFound => _isLoaded && _selectedItems is [{ Resource: null, TelemetryOnly: null }];
+
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
     internal ConcurrentDictionary<string, ResourceViewModel> ResourceByName => _resourceByName;
@@ -1025,9 +1031,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal string GetTabUrl(ResourceTab tab)
     {
-        if (tab == ResourceTab.Terminal && !IsTabAvailable(tab))
+        if (tab == ResourceTab.Terminal && _selectedResourceNames.Count > 1)
         {
-            // The selection has no terminal, so open the Terminals page to choose one.
+            // The Terminals page shows one resource's terminal. Several resources can't be shown, so open the page to
+            // choose one. A single selected resource is kept even without a terminal, and the page explains why it's
+            // empty.
             return DashboardUrls.TerminalsUrl();
         }
 
@@ -2511,10 +2519,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneParameterNoConsoleLogs)].Value,
                 ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics when telemetryResource is not null => GetTelemetryUnavailableReason(telemetryResource),
-                ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterNoStructuredLogs)].Value,
-                ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTraces)].Value,
-                ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterNoMetrics)].Value,
-                ResourceTab.Terminal => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTerminal)].Value,
+                ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutStructuredLogs)].Value,
+                ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutTraces)].Value,
+                ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutMetrics)].Value,
+                ResourceTab.Terminal => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutTerminal)].Value,
                 _ => null
             };
         }
@@ -2528,9 +2536,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     // A telemetry source isn't part of the app model, so like a parameter it has no console logs or terminal. Choosing
-    // it from console logs keeps that page, which explains why it's empty, and choosing it from the terminal opens its
-    // overview (see GetSelectionUrl). Like the other rows, it's never unavailable while the content is closed (see
-    // GetResourceUnavailableReason).
+    // it keeps the current page, which explains why it's empty (see GetSelectionUrl). Like the other rows, it's never
+    // unavailable while the content is closed (see GetResourceUnavailableReason).
     private string? GetTelemetryRowUnavailableReason(OtlpResource resource) =>
         _isPaneFullCanvas ? null
         : CurrentTab switch
@@ -2841,30 +2848,26 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     /// <summary>
-    /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
-    /// the resources support the current tab. Console logs stays open to explain selections without logs.
-    /// Terminals stays open when clearing the selection.
-    /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
+    /// Gets the URL that selects the given resources on the current tab. The tab stays open even when the selection
+    /// has no data for it, such as a parameter on a telemetry page or a resource without a terminal, and the page
+    /// explains why it's empty. The current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
     {
         var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
-        if (CurrentTab == ResourceTab.Console || IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        if (CurrentTab == ResourceTab.Parameters && selection.Count > 0 ||
+            CurrentTab == ResourceTab.Terminal && selection.Count > 1)
         {
-            tab = CurrentTab;
-        }
-        else if (CurrentTab is ResourceTab.Metrics or ResourceTab.Traces or ResourceTab.StructuredLogs &&
-            selection is not [{ Resource: { IsParameter: true } }])
-        {
-            // Keep the chosen telemetry page so it can explain why the selection has no data.
-            tab = CurrentTab;
+            // The parameters view lists every parameter, and a parameter's editor is on its overview. The Terminals
+            // page shows one resource's terminal. Every selection has an overview, including parameters and
+            // telemetry sources.
+            tab = ResourceTab.Overview;
         }
         else
         {
-            // Every selection has an overview, including parameters and telemetry sources.
-            tab = ResourceTab.Overview;
+            tab = CurrentTab;
         }
 
         if (tab == CurrentTab && _selectionUrlProvider is { } registered && registered.Tab == tab)

@@ -512,25 +512,25 @@
         <target state="new">Parameters do not produce console logs.</target>
         <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoMetrics">
-        <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Parametry nie generują metryk. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Metrics view; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutMetrics">
+        <source>Parameters do not produce metrics.</source>
+        <target state="new">Parameters do not produce metrics.</target>
+        <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoStructuredLogs">
-        <source>Parameters do not produce structured logs. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Parametry nie generują logów strukturalnych. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Structured logs view; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutStructuredLogs">
+        <source>Parameters do not produce structured logs.</source>
+        <target state="new">Parameters do not produce structured logs.</target>
+        <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTerminal">
-        <source>Parameters do not support terminal sessions. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Parametry nie obsługują sesji terminalowych. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note>Unavailable-view explanation in the resource list when a parameter has no terminal session; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutTerminal">
+        <source>Parameters do not support terminal sessions.</source>
+        <target state="new">Parameters do not support terminal sessions.</target>
+        <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTraces">
-        <source>Parameters do not produce traces. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Parametry nie generują śladów. Wybierz, aby wyświetlić omówienie tego parametru.</target>
-        <note>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Traces view; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutTraces">
+        <source>Parameters do not produce traces.</source>
+        <target state="new">Parameters do not produce traces.</target>
+        <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">
         <source>References {0}</source>

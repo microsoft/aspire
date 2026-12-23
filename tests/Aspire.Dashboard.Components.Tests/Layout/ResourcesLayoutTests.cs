@@ -2154,7 +2154,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task TerminalTab_NavigatesWithinTheSelectionAndFallsBackForNonTerminalResources()
+    public async Task TerminalTab_NavigatesWithinTheSelectionAndStaysForNonTerminalResources()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2182,21 +2182,29 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal(["other-shell"], cut.Instance.SelectedResourceNames);
 
         cut.Find(".resource-row-link[aria-label='api']").Click();
-        Assert.Equal("http://localhost/resources/api", navigation.Uri);
+        Assert.Equal("http://localhost/terminals/resource/api", navigation.Uri);
         cut.Render();
+        Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
         Assert.False(cut.Instance.IsTabAvailable(ResourceTab.Terminal));
-        // Another resource has a terminal, so the tab stays and opens the Terminals page instead.
+        // Another resource has a terminal, so the tab stays and keeps the selected resource.
         var terminalTab = header.Find("#tab-Terminal");
         Assert.Equal("Terminals", terminalTab.TextContent.Trim());
-        Assert.Equal("/terminals", terminalTab.GetAttribute("href"));
+        Assert.Equal("/terminals/resource/api", terminalTab.GetAttribute("href"));
     }
 
-    [Fact]
-    public async Task TerminalTab_AndOverviewPreservePaneQueryAndFragment()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TerminalTab_AndOverviewPreservePaneQueryAndFragment(bool hasTerminal)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
-            initialResources: [TerminalSetupHelpers.CreateTerminalResource("shell")],
+            initialResources:
+            [
+                hasTerminal ? TerminalSetupHelpers.CreateTerminalResource("shell") : ModelTestHelpers.CreateResource("shell"),
+                // Another resource's terminal keeps the tab visible when the selected resource has none.
+                TerminalSetupHelpers.CreateTerminalResource("other-shell")
+            ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var navigation = Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/resources/shell?pane=tags#output");
@@ -2229,11 +2237,13 @@ public class ResourcesLayoutTests : DashboardTestContext
             header.FindAll(".resources-tab-header a.resource-tab").Select(t => t.Id)));
     }
 
-    [Fact]
-    public void Header_MissingReplica_LinksToTheReplicasThatReplacedIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Header_MissingReplica_LinksToTheReplicasThatReplacedIt(bool terminal)
     {
         // Restarting the app replaces a replica ("api-old") with ones under new suffixes. The page left open on the old
-        // name says it wasn't found and links to the replicas of the same resource that run now, on the same tab.
+        // name says it wasn't found and links to the replicas of the same resource that run now.
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources:
@@ -2244,7 +2254,9 @@ public class ResourcesLayoutTests : DashboardTestContext
                 ModelTestHelpers.CreateResource(resourceName: "api-gateway", displayName: "api-gateway")
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("api-old"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(terminal
+            ? DashboardUrls.TerminalsUrl("api-old")
+            : DashboardUrls.ConsoleLogsUrl("api-old"));
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
@@ -2252,7 +2264,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             var link = cut.Find(".resource-header-meta a");
             Assert.Equal("Show api", link.TextContent);
-            Assert.Equal(ResourcesLayout.GetTabUrl(ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
+            // The Terminals page shows one resource's terminal, so the replicas open on their overview, like a row
+            // selection.
+            Assert.Equal(ResourcesLayout.GetTabUrl(terminal ? ResourceTab.Overview : ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
         });
     }
 
@@ -3452,7 +3466,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     [InlineData("Metrics")]
     [InlineData("Traces")]
     [InlineData("StructuredLogs")]
-    public async Task Telemetry_SelectingOnlyAParameterNavigatesToOverview(string tabName)
+    public async Task Telemetry_SelectingOnlyAParameterStaysOnTheCurrentTab(string tabName)
     {
         var tab = System.Enum.Parse<ResourceTab>(tabName);
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -3466,10 +3480,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
 
         var parameterLink = cut.Find("[data-resource-name='parameter'] .resource-row-link");
-        Assert.Equal(DashboardUrls.ResourceOverviewUrl("parameter"), parameterLink.GetAttribute("href"));
+        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["parameter"]), parameterLink.GetAttribute("href"));
         await cut.InvokeAsync(() => parameterLink.Click());
 
-        Assert.Equal("http://localhost/resources/parameter", navigation.Uri);
+        Assert.Equal(ResourcesLayout.GetTabUrl(tab, ["parameter"]), "/" + navigation.ToBaseRelativePath(navigation.Uri));
     }
 
     [Fact]
