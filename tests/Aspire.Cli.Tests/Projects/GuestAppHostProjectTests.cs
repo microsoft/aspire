@@ -1796,6 +1796,50 @@ public class GuestAppHostProjectTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdatePackagesAsync_DecliningChannelOnlyChange_DoesNotRegenerateOrPersistChannel()
+    {
+        var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
+        await File.WriteAllTextAsync(configPath, """
+            {
+              "sdk": { "version": "1.0.0" },
+              "packages": { "Aspire.Hosting": "1.0.0" }
+            }
+            """);
+        var originalConfig = await File.ReadAllBytesAsync(configPath);
+
+        var appHostPath = Path.Combine(_workspace.WorkspaceRoot.FullName, "apphost.ts");
+        await File.WriteAllTextAsync(appHostPath, "// test apphost");
+
+        var interaction = new TestInteractionService
+        {
+            ConfirmCallback = (_, _) => false
+        };
+        var factory = new TestAppHostServerProjectFactory
+        {
+            CreateAsyncCallback = (_, _) =>
+                throw new InvalidOperationException("A declined channel change must not regenerate the SDK.")
+        };
+        var project = CreateGuestAppHostProject(
+            interactionService: interaction,
+            appHostServerProjectFactory: factory);
+
+        var context = new UpdatePackagesContext
+        {
+            HasExplicitChannel = true,
+            AppHostFile = new FileInfo(appHostPath),
+            Channel = CreateGuestUpdateChannel("1.0.0", explicitChannel: true),
+            ConfirmBinding = PromptBinding.CreateDefault<bool>(false),
+            NuGetConfigDirBinding = PromptBinding.CreateDefault<string?>(null),
+        };
+
+        var result = await project.UpdatePackagesAsync(context, CancellationToken.None);
+
+        Assert.False(result.UpdatesApplied);
+        Assert.Single(interaction.BooleanPromptCalls);
+        Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configPath));
+    }
+
+    [Fact]
     public async Task UpdatePackagesAsync_ExplicitStableChannel_ClearsPreviousChannelWhenProjectIsUpToDate()
     {
         var configPath = Path.Combine(_workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
