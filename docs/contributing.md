@@ -231,9 +231,9 @@ The `*.Designer.cs` files are checked in with the matching `*.resx` files. If yo
 
 #### Find hardcoded text
 
-The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. This is separate from the **RESX Translator Notes** CI check, which checks notes on new or changed resource strings.
+The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. Separately, local and CI builds [check translator notes](#translator-notes) for all strings in eligible neutral resource files, including unchanged strings.
 
-Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either check.
+Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either hardcoded-text report.
 
 To fix a finding, add the English string to the relevant `Resources/*Strings.resx` and add a [translator note](#translator-notes). Use the generated resource property in the C# call, or a typed localizer lookup like `@Loc[nameof(ControlsStrings.SaveButton)]` in Razor. For JavaScript, pass localized text from the component, for example through a `data-` attribute, instead of falling back to English. For Fluent dialogs, pass localized labels rather than relying on library defaults. If the text isn't meant to be translated, explain why and use a narrow exclusion instead.
 
