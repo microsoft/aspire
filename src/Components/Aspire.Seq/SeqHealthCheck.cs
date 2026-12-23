@@ -9,7 +9,7 @@ namespace Aspire.Seq;
 /// A diagnostic health check implementation for Seq servers.
 /// </summary>
 /// <param name="seqUri">The URI of the Seq server to check.</param>
-internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck
+internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck, IDisposable
 {
     private readonly HttpClient _client = new(new SocketsHttpHandler
     {
@@ -54,4 +54,6 @@ internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck
             return HealthCheckResult.Unhealthy($"Health check failed for {_displayHealthUri}", ex);
         }
     }
+
+    public void Dispose() => _client.Dispose();
 }
