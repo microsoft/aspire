@@ -48,6 +48,7 @@
                                                      Required="@field.ViewModel.Input.Required"
                                                      Immediate="true"
                                                      AutoComplete="@(isSecret ? "one-time-code" : "off")"
+                                                     data-aspire-secret-input="@(isSecret ? "true" : null)"
                                                      TextInputType="@(isSecret && !field.ViewModel.IsSecretTextVisible ? TextInputType.Password : TextInputType.Text)"
                                                      Disabled="@IsEditorDisabled(editor)"
                                                      aria-describedby="@field.DescriptionId">

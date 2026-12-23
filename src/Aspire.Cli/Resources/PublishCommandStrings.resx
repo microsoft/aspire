@@ -119,29 +119,38 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Generate deployment artifacts for an AppHost</value>
+    <comment>Command summary for aspire publish in CLI help. It creates deployment artifacts; it does not deploy the application.</comment>
   </data>
   <data name="SelectAPublisher" xml:space="preserve">
     <value>Select a publisher:</value>
+    <comment>Interactive selection prompt for the publisher that generates the deployment artifacts; publisher refers to a deployment target implementation, not a person.</comment>
   </data>
   <data name="ProjectArgumentDescription" xml:space="preserve">
     <value>The path to the Aspire AppHost project file or a directory to search</value>
+    <comment>Help for the --apphost option shared by pipeline commands such as aspire publish. It accepts a specific AppHost file or a directory in which to discover one.</comment>
   </data>
   <data name="OutputPathArgumentDescription" xml:space="preserve">
     <value>The output path for the generated artifacts. Defaults to the AppHost directory's 'aspire-output' folder if not specified.</value>
+    <comment>Help for aspire publish --output-path, the destination for generated deployment files. Keep the default directory name 'aspire-output' unchanged.</comment>
   </data>
   <data name="GeneratingArtifacts" xml:space="preserve">
     <value>Generating artifacts...</value>
+    <comment>Progress label formerly shown while the Aspire publish or deploy pipeline generated deployment artifacts; not a completion message.</comment>
   </data>
   <data name="OperationCompletedPrefix" xml:space="preserve">
     <value>PUBLISHING COMPLETED</value>
+    <comment>Uppercase prefix for the publish pipeline's completion debug line; the code adds the status and detail after this label. Translate the words, keeping the heading style.</comment>
   </data>
   <data name="OperationFailedPrefix" xml:space="preserve">
     <value>PUBLISHING FAILED</value>
+    <comment>Uppercase failure label for the publish operation's status output. It describes the outcome, not an instruction; translate the words, keeping the heading style.</comment>
   </data>
   <data name="InputPromptLoading" xml:space="preserve">
     <value>Loading...</value>
+    <comment>Progress indicator formerly displayed in publish or deploy while the pipeline prepared a prompt for user input; not a file-opening action.</comment>
   </data>
   <data name="NoBuildArgumentDescription" xml:space="preserve">
     <value>Do not build or restore the project before running</value>
+    <comment>Help for --no-build in pipeline commands such as aspire publish; it skips the AppHost project build and dependency restore before running the operation.</comment>
   </data>
 </root>

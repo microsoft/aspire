@@ -4,13 +4,13 @@
     <body>
       <trans-unit id="DeleteParameterDescription">
         <source>Delete parameter value</source>
-        <target state="translated">매개 변수 값 삭제</target>
-        <note />
+        <target state="needs-review-translation">매개 변수 값 삭제</target>
+        <note>Tooltip for the dashboard resource command that clears a parameter's saved value, not the parameter resource itself.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterName">
         <source>Delete parameter</source>
-        <target state="translated">매개 변수 삭제</target>
-        <note />
+        <target state="needs-review-translation">매개 변수 삭제</target>
+        <note>Dashboard command label on a parameter resource. This action opens a confirmation to delete its saved value.</note>
       </trans-unit>
       <trans-unit id="RebuildDescription">
         <source>Stop the resource, rebuild the project from source, and restart. Use this to apply source code changes.</source>
@@ -69,13 +69,13 @@
       </trans-unit>
       <trans-unit id="SetParameterDescription">
         <source>Set parameter value</source>
-        <target state="translated">매개 변수 값 설정</target>
-        <note />
+        <target state="needs-review-translation">매개 변수 값 설정</target>
+        <note>Tooltip for the dashboard resource command that opens a form to set a parameter's value.</note>
       </trans-unit>
       <trans-unit id="SetParameterName">
         <source>Set parameter</source>
-        <target state="translated">매개 변수 설정</target>
-        <note />
+        <target state="needs-review-translation">매개 변수 설정</target>
+        <note>Dashboard command label on a parameter resource. "Set" is an action that opens the parameter entry form.</note>
       </trans-unit>
       <trans-unit id="StartDescription">
         <source>Start resource</source>
@@ -99,8 +99,8 @@
       </trans-unit>
       <trans-unit id="RebuilderResourceNotFound">
         <source>Rebuilder resource for '{0}' not found.</source>
-        <target state="translated">'{0}'에 대한 리빌더 리소스를 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">'{0}'에 대한 리빌더 리소스를 찾을 수 없습니다.</target>
+        <note>Failure shown when a dashboard command cannot find the rebuild helper for a project. {0} is the project resource name, such as frontend.</note>
       </trans-unit>
     </body>
   </file>

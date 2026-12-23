@@ -4,103 +4,103 @@
     <body>
       <trans-unit id="CallCommand_Description">
         <source>Call an MCP tool on a running resource</source>
-        <target state="translated">Çalışan bir kaynakta MCP aracını çağırın</target>
-        <note />
+        <target state="needs-review-translation">Çalışan bir kaynakta MCP aracını çağırın</target>
+        <note>Help summary for aspire mcp call, which invokes a tool provided by an already running resource. Keep MCP as the protocol acronym.</note>
       </trans-unit>
       <trans-unit id="CallCommand_InputOptionDescription">
         <source>JSON input to pass to the tool</source>
-        <target state="translated">Araca iletilecek JSON girişi</target>
-        <note />
+        <target state="needs-review-translation">Araca iletilecek JSON girişi</target>
+        <note>Help for the aspire mcp call --input option. The value is the tool's serialized arguments; keep JSON as the format acronym.</note>
       </trans-unit>
       <trans-unit id="CallCommand_ResourceArgumentDescription">
         <source>The name of the resource that exposes the MCP tool</source>
-        <target state="translated">MCP aracını sunan kaynağın adı</target>
-        <note />
+        <target state="needs-review-translation">MCP aracını sunan kaynağın adı</target>
+        <note>Help for the resource argument of aspire mcp call. The resource is the running Aspire service that provides the tool, not the tool itself. Keep MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="CallCommand_ToolArgumentDescription">
         <source>The name of the MCP tool to call</source>
-        <target state="translated">Çağrılacak MCP aracının adı</target>
-        <note />
+        <target state="needs-review-translation">Çağrılacak MCP aracının adı</target>
+        <note>Help for the tool argument of aspire mcp call. The name identifies a tool on the selected resource; keep MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="DeprecatedCommandWarning">
         <source>Warning: 'aspire mcp' commands are deprecated and will be removed in a future release. Please use 'aspire agent' instead.</source>
-        <target state="translated">Uyarı: 'aspire mcp' komutları kullanım dışıdır ve gelecekteki bir sürümde kaldırılacaktır. Lütfen bunun yerine 'aspire agent' kullanın.</target>
-        <note />
+        <target state="needs-review-translation">Uyarı: 'aspire mcp' komutları kullanım dışıdır ve gelecekteki bir sürümde kaldırılacaktır. Lütfen bunun yerine 'aspire agent' kullanın.</target>
+        <note>Warning printed when someone invokes aspire mcp init or aspire mcp start. Keep the literal commands 'aspire mcp' and 'aspire agent' unchanged. The warning icon and terminal color are added by code, not part of this text.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Interact with MCP (Model Context Protocol) tools exposed by Aspire resources</source>
-        <target state="translated">Aspire kaynakları tarafından sunulan MCP (Model Bağlam Protokolü) araçlarıyla etkileşim kurun</target>
-        <note />
+        <target state="needs-review-translation">Aspire kaynakları tarafından sunulan MCP (Model Bağlam Protokolü) araçlarıyla etkileşim kurun</target>
+        <note>Help summary for the aspire mcp command group. MCP is the Model Context Protocol; keep the acronym MCP unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AdditionalOptionsSelectPrompt">
         <source>Which additional options do you want to enable?</source>
-        <target state="translated">Hangi ek seçenekleri etkinleştirmek istiyorsunuz?</target>
-        <note />
+        <target state="needs-review-translation">Hangi ek seçenekleri etkinleştirmek istiyorsunuz?</target>
+        <note>Heading of the former agent init multi-selection prompt for optional setup tasks beyond choosing agent environments.</note>
       </trans-unit>
       <trans-unit id="InitCommand_AgentConfigurationSelectPrompt">
         <source>Which agent environments do you want to configure?</source>
-        <target state="translated">Hangi aracı ortamlarını yapılandırmak istiyorsunuz?</target>
-        <note />
+        <target state="needs-review-translation">Hangi aracı ortamlarını yapılandırmak istiyorsunuz?</target>
+        <note>Heading of the former agent init multi-selection prompt for detected coding-agent environments that can be configured, such as OpenCode.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurationComplete">
         <source>Agent environment configuration complete.</source>
-        <target state="translated">Aracı ortamı yapılandırması tamamlandı.</target>
-        <note />
+        <target state="needs-review-translation">Aracı ortamı yapılandırması tamamlandı.</target>
+        <note>Success message at the end of aspire agent init when configuring the selected agent environments finished without errors.</note>
       </trans-unit>
       <trans-unit id="InitCommand_ConfigurePlaywrightPrompt">
         <source>Install Playwright CLI for browser automation?</source>
-        <target state="translated">Tarayıcı otomasyonu için Playwright CLI yüklensin mi?</target>
-        <note />
+        <target state="needs-review-translation">Tarayıcı otomasyonu için Playwright CLI yüklensin mi?</target>
+        <note>Former agent initialization prompt for whether to install browser automation tooling. Keep the product name Playwright CLI unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_CreateAgentInstructionsPrompt">
         <source>Create agent environment specific instruction files?</source>
-        <target state="translated">Aracı ortamına özgü talimat dosyaları oluşturulsun mu?</target>
-        <note />
+        <target state="needs-review-translation">Aracı ortamına özgü talimat dosyaları oluşturulsun mu?</target>
+        <note>Former agent initialization prompt for whether to create instruction files tailored to the selected coding agent. Instructions are for the agent to read, not CLI usage instructions for the user.</note>
       </trans-unit>
       <trans-unit id="InitCommand_Description">
         <source>Initialize MCP server configuration for detected agent environments (deprecated, use 'agent init')</source>
-        <target state="translated">Algılanan aracı ortamlar için MCP sunucu yapılandırmasını başlat (kullanım dışı, 'agent init' seçeneğini belirtin)</target>
-        <note />
+        <target state="needs-review-translation">Algılanan aracı ortamlar için MCP sunucu yapılandırmasını başlat (kullanım dışı, 'agent init' seçeneğini belirtin)</target>
+        <note>Help summary for the deprecated aspire mcp init command. Keep MCP and the replacement subcommand 'agent init' unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_DetectingAgentEnvironments">
         <source>Detecting agent environments...</source>
-        <target state="translated">Aracı ortamları algılanıyor...</target>
-        <note />
+        <target state="needs-review-translation">Aracı ortamları algılanıyor...</target>
+        <note>Progress label while aspire agent init scans the selected workspace for coding-agent environments.</note>
       </trans-unit>
       <trans-unit id="InitCommand_NoAgentEnvironmentsDetected">
         <source>No agent environments were detected.</source>
-        <target state="translated">Aracı ortamı algılanmadı.</target>
-        <note />
+        <target state="needs-review-translation">Aracı ortamı algılanmadı.</target>
+        <note>Informational message from the former agent initialization flow when discovery found no coding-agent environments with setup actions to apply.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootNotFound">
         <source>Directory not found: {0}</source>
-        <target state="translated">Dizin bulunamadı: {0}</target>
-        <note />
+        <target state="needs-review-translation">Dizin bulunamadı: {0}</target>
+        <note>Validation text under the workspace root prompt when the directory does not exist. {0} is the path entered by the user (for example, C:\Projects\Shop); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootPrompt">
         <source>Enter the path to the root of your workspace:</source>
-        <target state="translated">Çalışma alanınızın kök yolunu girin:</target>
-        <note />
+        <target state="needs-review-translation">Çalışma alanınızın kök yolunu girin:</target>
+        <note>Interactive text prompt in aspire agent init for the top-level workspace directory where agent configuration will be applied; expects a directory path.</note>
       </trans-unit>
       <trans-unit id="InitCommand_WorkspaceRootRequired">
         <source>Workspace root path is required.</source>
-        <target state="translated">Çalışma alanı kök yolu gereklidir.</target>
-        <note />
+        <target state="needs-review-translation">Çalışma alanı kök yolu gereklidir.</target>
+        <note>Validation text under the workspace root prompt in aspire agent init when no directory path is entered.</note>
       </trans-unit>
       <trans-unit id="StartCommand_Description">
         <source>Start the MCP (Model Context Protocol) server (deprecated, use 'agent mcp')</source>
-        <target state="translated">MCP (Model Bağlam Protokolü) sunucusunu başlat (kullanım dışı, 'agent mcp' seçeneğini belirtin)</target>
-        <note />
+        <target state="needs-review-translation">MCP (Model Bağlam Protokolü) sunucusunu başlat (kullanım dışı, 'agent mcp' seçeneğini belirtin)</target>
+        <note>Help summary for the deprecated aspire mcp start command. Keep MCP and the replacement subcommand 'agent mcp' unchanged.</note>
       </trans-unit>
       <trans-unit id="ToolsCommand_Description">
         <source>List MCP tools exposed by running resources</source>
-        <target state="translated">Çalışan kaynaklar tarafından sunulan MCP araçlarını listeleyin</target>
-        <note />
+        <target state="needs-review-translation">Çalışan kaynaklar tarafından sunulan MCP araçlarını listeleyin</target>
+        <note>Help summary for aspire mcp tools, which discovers tools exposed by currently running resources. Keep MCP as the protocol acronym.</note>
       </trans-unit>
       <trans-unit id="ToolsCommand_FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Çıktı biçimi (Tablo veya Json)</target>
-        <note />
+        <target state="needs-review-translation">Çıktı biçimi (Tablo veya Json)</target>
+        <note>Help for aspire mcp tools --format. Keep Table and Json unchanged as the accepted output format values.</note>
       </trans-unit>
     </body>
   </file>

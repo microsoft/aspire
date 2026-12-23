@@ -1048,9 +1048,8 @@ public class ChildProcessTests(ProcessTestFixture fixture)
     public async Task DisposeAsync_StopsReadingOutputHeldOpenByDescendant(bool readAsData, int? characterLimit)
     {
         using var readiness = new ProcessTestReadiness();
-        using var writeRequest = new NamedPipeServerStream($"{readiness.Name}-cleanup", PipeDirection.Out, 1,
+        using var writeRequest = new NamedPipeServerStream($"{readiness.Name}-cleanup", PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var resultPath = Path.Combine(fixture.CreateDirectory().FullName, "write-result");
         var output = new ConcurrentQueue<string>();
         var holderReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnOutput(string text)
@@ -1061,7 +1060,7 @@ public class ChildProcessTests(ProcessTestFixture fixture)
                 holderReady.TrySetResult();
             }
         }
-        var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("hold-pipe", readiness.Name, resultPath), new ChildProcessOptions
+        var process = ProcessTestFixture.CreateProcess(fixture.CreateStartInfo("hold-pipe", readiness.Name), new ChildProcessOptions
         {
             // The descendant keeps stdout open, so draining ends at this idle budget rather than EOF.
             OutputDrainIdleTimeout = TimeSpan.FromMilliseconds(200),
@@ -1098,12 +1097,57 @@ public class ChildProcessTests(ProcessTestFixture fixture)
             await writeRequest.FlushAsync(TestContext.Current.CancellationToken);
             using var resultTimeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             resultTimeout.CancelAfter(TestConstants.LongTimeoutTimeSpan);
-            while (!File.Exists(resultPath) || new FileInfo(resultPath).Length == 0)
-            {
-                await Task.Delay(50, resultTimeout.Token);
-            }
-            Assert.Equal("broken", await File.ReadAllTextAsync(resultPath, TestContext.Current.CancellationToken));
+            using var resultReader = new StreamReader(writeRequest, leaveOpen: true);
+            Assert.Equal("broken", await resultReader.ReadLineAsync(resultTimeout.Token));
             Assert.Equal(characterLimit is not null ? [] : [readAsData ? "holder:ready\n" : "holder:ready"], output);
+        }
+        finally
+        {
+            await process.DisposeAsync();
+            foreach (var identity in identities)
+            {
+                ProcessTestFixture.KillIfRunning(identity);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancellation_ZeroCanceledDrainStopsReadingOutputHeldOpenByDescendant(bool rootExited)
+    {
+        using var readiness = new ProcessTestReadiness();
+        using var cancellation = new CancellationTokenSource();
+        var process = ProcessTestFixture.CreateProcess(
+            rootExited ? fixture.CreateStartInfo("tree-exit", readiness.Name, "0") : fixture.CreateStartInfo("tree", readiness.Name),
+            new ChildProcessOptions
+            {
+                // The surviving worker holds stdout, so the regular idle window would run the drain to the
+                // 30-second total cap; the zero canceled-drain window must end it well before that.
+                OutputDrainIdleTimeout = TimeSpan.FromMinutes(5),
+                CanceledOutputDrainIdleTimeout = TimeSpan.Zero,
+                KillEntireProcessTreeOnCancel = false
+            });
+        await process.StartAsync(TestContext.Current.CancellationToken);
+        var identities = await readiness.ReadTreeAsync();
+        try
+        {
+            if (rootExited)
+            {
+                await process.WaitForRootExitAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+                var exit = process.WaitForExitAsync(cancellation.Token);
+                Assert.False(exit.IsCompleted);
+                cancellation.Cancel();
+                Assert.Equal(0, await exit.WaitAsync(TimeSpan.FromSeconds(10)));
+            }
+            else
+            {
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => process.WaitForExitAsync(cancellation.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            await process.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(process.HasDrainedOutput);
         }
         finally
         {

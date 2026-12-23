@@ -796,6 +796,40 @@ public class ApplicationSummaryTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Live_ErrorsMarkedViewed_ResourceNoLongerNeedsAttention()
+    {
+        // Queued telemetry refreshes never finish, so the error state has to update without one.
+        ComponentFactories.Add(() =>
+        {
+            var summary = Activator.CreateInstance<ApplicationSummary>();
+            summary.TelemetryRefreshDelayAsync = (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token);
+            return summary;
+        });
+        var context = await RenderLiveSummaryAsync(GroupOverview.Summary);
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
+        {
+            new ResourceLogs
+            {
+                Resource = TelemetryTestHelpers.CreateResource(),
+                ScopeLogs =
+                {
+                    new ScopeLogs
+                    {
+                        Scope = TelemetryTestHelpers.CreateScope(),
+                        LogRecords = { TelemetryTestHelpers.CreateLogRecord(severity: SeverityNumber.Error) }
+                    }
+                }
+            }
+        });
+        context.Summary.WaitForAssertion(() => Assert.Single(context.Summary.FindAll(".home-health-bar .state-error")));
+
+        repository.MarkViewedErrorLogs(key: null);
+        context.Summary.WaitForAssertion(() => Assert.Empty(context.Summary.FindAll(".home-health-bar .state-error")));
+    }
+
+    [Fact]
     public async Task Live_DisposalStopsPeriodicRefresh()
     {
         var context = await RenderLiveSummaryAsync(GroupOverview.Summary);

@@ -4,58 +4,58 @@
     <body>
       <trans-unit id="BannerArgumentDescription">
         <source>Display the animated Aspire CLI welcome banner</source>
-        <target state="translated">애니메이션된 Aspire CLI 시작 배너 표시</target>
-        <note />
+        <target state="needs-review-translation">애니메이션된 Aspire CLI 시작 배너 표시</target>
+        <note>CLI help for the global `--banner` switch, which explicitly shows the animated welcome banner.</note>
       </trans-unit>
       <trans-unit id="BannerVersionFormat">
         <source>CLI — version {0}</source>
-        <target state="translated">CLI — 버전 {0}</target>
-        <note />
+        <target state="needs-review-translation">CLI — 버전 {0}</target>
+        <note>Version line in the animated welcome banner beneath the Aspire logo. {0} is the Aspire CLI version, for example `13.6.0`.</note>
       </trans-unit>
       <trans-unit id="BannerWelcomeText">
         <source>Welcome to the</source>
-        <target state="translated">시작:</target>
-        <note />
+        <target state="needs-review-translation">시작:</target>
+        <note>Opening phrase in the animated Aspire welcome banner. It appears before the Aspire logo, not as a complete sentence on its own.</note>
       </trans-unit>
       <trans-unit id="CliWaitForDebuggerArgumentDescription">
         <source>Wait for a debugger to attach before executing the command</source>
-        <target state="translated">명령을 실행하기 전에 디버거가 연결되기를 기다립니다.</target>
-        <note />
+        <target state="needs-review-translation">명령을 실행하기 전에 디버거가 연결되기를 기다립니다.</target>
+        <note>Help text for the hidden global `--cli-wait-for-debugger` option, which pauses the CLI process itself before it runs a command.</note>
       </trans-unit>
       <trans-unit id="CompletionScriptDescription">
         <source>Write a shell completion script to standard output</source>
-        <target state="translated">표준 출력으로 셸 자동 완성 스크립트 작성</target>
-        <note />
+        <target state="needs-review-translation">표준 출력으로 셸 자동 완성 스크립트 작성</target>
+        <note>Description of `aspire completions script` in CLI help. The script text is written to standard output so it can be redirected or used by the shell.</note>
       </trans-unit>
       <trans-unit id="CompletionShellDescription">
         <source>Shell to generate a script for (bash, fish, pwsh, zsh). Defaults to SHELL, or pwsh on Windows.</source>
-        <target state="translated">스크립트를 생성할 셸입니다(bash, fish, pwsh, zsh). 기본값은 SHELL이며, Windows에서는 pwsh입니다.</target>
-        <note />
+        <target state="needs-review-translation">스크립트를 생성할 셸입니다(bash, fish, pwsh, zsh). 기본값은 SHELL이며, Windows에서는 pwsh입니다.</target>
+        <note>Help text for the shell argument of `aspire completions script`. Keep the accepted shell names `bash`, `fish`, `pwsh`, and `zsh`, and the environment variable `SHELL`, unchanged.</note>
       </trans-unit>
       <trans-unit id="CompletionShellRequired">
         <source>Could not detect a supported shell. Specify bash, fish, pwsh, or zsh: aspire completions script &lt;shell&gt;.</source>
-        <target state="translated">지원되는 셸을 감지하지 못했습니다. bash, fish, pwsh 또는 zsh를 지정하세요. aspire completions script &lt;shell&gt;</target>
-        <note />
+        <target state="needs-review-translation">지원되는 셸을 감지하지 못했습니다. bash, fish, pwsh 또는 zsh를 지정하세요. aspire completions script &lt;shell&gt;</target>
+        <note>Error from `aspire completions script` when automatic shell detection fails. Keep the accepted shell names `bash`, `fish`, `pwsh`, and `zsh`, and the literal usage `aspire completions script &lt;shell&gt;`, unchanged.</note>
       </trans-unit>
       <trans-unit id="CompletionsDescription">
         <source>Generate shell completion scripts</source>
-        <target state="translated">셸 자동 완성 스크립트 생성</target>
-        <note />
+        <target state="needs-review-translation">셸 자동 완성 스크립트 생성</target>
+        <note>Description of `aspire completions` in CLI help; it generates command-line completion scripts for shells.</note>
       </trans-unit>
       <trans-unit id="DebugArgumentDescription">
         <source>Enable debug logging to the console</source>
-        <target state="translated">콘솔에 대한 디버그 로깅 사용</target>
-        <note />
+        <target state="needs-review-translation">콘솔에 대한 디버그 로깅 사용</target>
+        <note>Help text for the legacy global `--debug` switch. It controls console logging, not whether a debugger is attached.</note>
       </trans-unit>
       <trans-unit id="DebugLevelArgumentDescription">
         <source>Set the minimum log level for console output (Trace, Debug, Information, Warning, Error, Critical)</source>
-        <target state="translated">콘솔 출력에 대한 최소 로그 수준 설정(추적, 디버그, 정보, 경고, 오류, 위험)</target>
-        <note />
+        <target state="needs-review-translation">콘솔 출력에 대한 최소 로그 수준 설정(추적, 디버그, 정보, 경고, 오류, 위험)</target>
+        <note>Help text for the global `--log-level` option. Keep the accepted level names `Trace`, `Debug`, `Information`, `Warning`, `Error`, and `Critical` unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>The Aspire CLI can be used to create, run, and publish Aspire-based applications</source>
-        <target state="translated">Aspire CLI를 사용하여 Aspire 기반 애플리케이션을 만들고, 실행하고, 게시할 수 있습니다.</target>
-        <note />
+        <target state="needs-review-translation">Aspire CLI를 사용하여 Aspire 기반 애플리케이션을 만들고, 실행하고, 게시할 수 있습니다.</target>
+        <note>Main description at the top of the `aspire --help` output.</note>
       </trans-unit>
       <trans-unit id="FirstTimeUseTelemetryNotice">
         <source>Telemetry
@@ -64,43 +64,43 @@
 The Aspire CLI collects usage data. It is collected by Microsoft and is used to help us improve your experience. You can opt out of telemetry by setting the ASPIRE_CLI_TELEMETRY_OPTOUT environment variable to '1' or 'true' using your preferred shell.
 
 Read more about Aspire CLI telemetry: {0}</source>
-        <target state="translated">원격 분석
+        <target state="needs-review-translation">원격 분석
 ---------
 
 Aspire CLI는 사용 데이터를 수집합니다. Microsoft에서 수집하며 사용자 환경을 개선하는 데 사용됩니다. 선호하는 셸을 사용하여 ASPIRE_CLI_TELEMETRY_OPTOUT 환경 변수를 '1' 또는 'true'로 설정하여 원격 분석을 옵트아웃할 수 있습니다.
 
 Aspire CLI 원격 분석에 대해 자세히 알아보기: {0}</target>
-        <note>{0} is a clickable URL</note>
+        <note>Aspire CLI's first-run telemetry notice on stderr. {0} is a clickable documentation link (for example, `https://aka.ms/aspire/cli-telemetry`) with any Spectre.Console link markup already supplied; keep it unchanged. Keep the environment variable `ASPIRE_CLI_TELEMETRY_OPTOUT` and its values `1` and `true` unchanged. Preserve the heading/underline and paragraph breaks.</note>
       </trans-unit>
       <trans-unit id="IdentityOverrideNotice">
         <source>Aspire CLI is emulating identity '{0}' version '{1}'. Behavior may differ from the installed build; identity was overridden via environment variables or the install sidecar.</source>
-        <target state="translated">Aspire CLI가 ID '{0}', 버전 '{1}'을(를) 에뮬레이트하고 있습니다. 설치된 빌드와 동작이 다를 수 있습니다. 환경 변수 또는 설치 사이드카를 통해 ID가 재정의되었습니다.</target>
-        <note />
+        <target state="needs-review-translation">Aspire CLI가 ID '{0}', 버전 '{1}'을(를) 에뮬레이트하고 있습니다. 설치된 빌드와 동작이 다를 수 있습니다. 환경 변수 또는 설치 사이드카를 통해 ID가 재정의되었습니다.</target>
+        <note>Warning on stderr when a diagnostic run makes the CLI emulate a different build identity. {0} is the emulated channel (for example, `daily`), and {1} is the emulated version (for example, `13.6.0`). Keep these identity values unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidCompletionRequest">
         <source>Expected [suggest] or [suggest:&lt;cursor&gt;] followed by one command-line string, with the cursor inside that string.</source>
-        <target state="translated">[suggest] 또는 [suggest:&lt;cursor&gt;] 다음에 커서가 있는 하나의 명령줄 문자열이 필요합니다.</target>
-        <note />
+        <target state="needs-review-translation">[suggest] 또는 [suggest:&lt;cursor&gt;] 다음에 커서가 있는 하나의 명령줄 문자열이 필요합니다.</target>
+        <note>Error on stderr when a shell sends a malformed Aspire completion request. Keep the protocol tokens `[suggest]` and `[suggest:&lt;cursor&gt;]`, including brackets, colon, and angle brackets, unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogoArgumentDescription">
         <source>Suppress the startup banner and telemetry notice</source>
-        <target state="translated">시작 배너 및 원격 분석 알림 표시 안 함</target>
-        <note />
+        <target state="needs-review-translation">시작 배너 및 원격 분석 알림 표시 안 함</target>
+        <note>Help text for the global `--no-logo` switch, which suppresses first-run output.</note>
       </trans-unit>
       <trans-unit id="NonInteractiveArgumentDescription">
         <source>Run the command in non-interactive mode, disabling all interactive prompts and spinners</source>
-        <target state="translated">비대화형 모드에서 명령을 실행하여 모든 대화형 프롬프트 및 회전자를 사용하지 않도록 설정합니다.</target>
-        <note />
+        <target state="needs-review-translation">비대화형 모드에서 명령을 실행하여 모든 대화형 프롬프트 및 회전자를 사용하지 않도록 설정합니다.</target>
+        <note>Help text for the global `--non-interactive` switch. A spinner is an animated progress indicator in the terminal.</note>
       </trans-unit>
       <trans-unit id="WaitForDebuggerArgumentDescription">
         <source>Wait for a debugger to attach before executing the command</source>
-        <target state="translated">명령을 실행하기 전에 디버거가 연결되기를 기다립니다.</target>
-        <note />
+        <target state="needs-review-translation">명령을 실행하기 전에 디버거가 연결되기를 기다립니다.</target>
+        <note>Help text for the global `--wait-for-debugger` option, which asks the AppHost to wait for a debugger.</note>
       </trans-unit>
       <trans-unit id="WaitingForDebugger">
         <source>Waiting for debugger to attach to CLI process ID: {0}</source>
-        <target state="translated">디버거가 CLI 프로세스 ID에 연결하기를 기다리는 중: {0}</target>
-        <note />
+        <target state="needs-review-translation">디버거가 CLI 프로세스 ID에 연결하기를 기다리는 중: {0}</target>
+        <note>CLI console message while `--cli-wait-for-debugger` waits. {0} is the numerical operating-system process ID of the CLI to attach to, for example `12345`.</note>
       </trans-unit>
     </body>
   </file>

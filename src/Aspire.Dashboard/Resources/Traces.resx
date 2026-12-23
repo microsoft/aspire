@@ -119,63 +119,74 @@
   </resheader>
   <data name="TracesPageTitle" xml:space="preserve">
     <value>{0} traces</value>
-    <comment>{0} is an application name</comment>
+    <comment>Browser tab title for the dashboard Traces page. {0} is the application name, such as Shop App; keep the application name as supplied.</comment>
   </data>
   <data name="TracesHeader" xml:space="preserve">
     <value>Traces</value>
+    <comment>Page heading and grid region name for the list of distributed traces. Also labels the trace detail breadcrumb link back to the list and names the signal in pause indicators.</comment>
   </data>
   <data name="TracesNameFilter" xml:space="preserve">
     <value>Name filter</value>
+    <comment>Tooltip on the search field that filters by trace name on the Traces page or by span name on the trace details page.</comment>
   </data>
   <data name="TracesNoTraces" xml:space="preserve">
     <value>No traces found</value>
+    <comment>Empty-state message in the Traces grid when no traces match the current selection and filters.</comment>
   </data>
   <data name="TracesSpansColumnHeader" xml:space="preserve">
     <value>Spans</value>
+    <comment>Column heading in the Traces grid for the resource tags that summarize spans in each trace.</comment>
   </data>
   <data name="MessageExceededLimitTitle" xml:space="preserve">
     <value>Exceeded trace limit</value>
+    <comment>Heading of the warning banner on the Traces page when the dashboard reaches the trace storage limit.</comment>
   </data>
   <data name="MessageExceededLimitBody" xml:space="preserve">
     <value>A maximum of {0} traces are stored. Old traces are automatically removed.</value>
-    <comment>{0} is the max count</comment>
+    <comment>Warning banner text on the Traces page when the live telemetry store is full. {0} is the configured maximum number of retained traces, such as 100000.</comment>
   </data>
   <data name="PauseInProgressText" xml:space="preserve">
     <value>Traces capture paused at {0}</value>
+    <comment>Trace capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</comment>
   </data>
   <data name="TotalItemsFooterSingularText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} trace&lt;/strong&gt;</value>
-    <comment>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</comment>
+    <comment>Footer of the Traces grid when exactly one trace matches. {0} is the formatted count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
   <data name="TotalItemsFooterPluralText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} traces&lt;/strong&gt;</value>
-    <comment>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</comment>
+    <comment>Footer of the Traces grid when zero or multiple traces match and the grid can show them all. {0} is the formatted count, such as 0 or 1,200. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
   <data name="VirtualizedLimitText" xml:space="preserve">
     <value>Showing &lt;strong&gt;{0} of {1} traces&lt;/strong&gt;. Use filters to narrow the results</value>
-    <comment>{0} is the displayed count. {1} is the total count. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified.</comment>
+    <comment>Footer of the Traces grid when it can show only part of the filtered results. {0} is the formatted count that can be shown, such as 200,000; {1} is the formatted total matching count, such as 235,000. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</comment>
   </data>
   <data name="SpanTypeLabel" xml:space="preserve">
     <value>Type</value>
+    <comment>Label beside the span type filter on Traces and Trace detail. Type means a span's operation category, such as database or messaging.</comment>
   </data>
   <data name="SpanTypeSelectSpanType" xml:space="preserve">
     <value>Select span type</value>
+    <comment>Accessible name of the selector on Traces and Trace detail that filters by a span's operation category, such as database or messaging.</comment>
   </data>
   <data name="TracesResourceSpans" xml:space="preserve">
     <value>{0} spans</value>
-    <comment>{0} is a resource name</comment>
+    <comment>First line in the legacy Traces grid tooltip for a resource's span summary tag. {0} is the resource's display name, such as checkout-api, not a span count.</comment>
   </data>
   <data name="TracesTotalTraces" xml:space="preserve">
     <value>Total: {0}</value>
+    <comment>Line in a resource tag tooltip on the legacy Traces grid. {0} is the total number of spans from that resource within this trace, such as 8, not the number of traces.</comment>
   </data>
   <data name="TracesTotalErroredTraces" xml:space="preserve">
     <value>Errored: {0}</value>
-    <comment>{0} is a number</comment>
+    <comment>Line in a resource tag tooltip on the legacy Traces grid. {0} is the number of spans with error status from that resource within this trace, such as 2.</comment>
   </data>
   <data name="TracesFullName" xml:space="preserve">
     <value>Name: {0}</value>
+    <comment>First line of the trace-name tooltip in the legacy Traces grid. {0} is the trace's full display name, such as checkout-api: GET /cart; keep the supplied name unchanged.</comment>
   </data>
   <data name="TracesTraceId" xml:space="preserve">
     <value>Trace Id: {0}</value>
+    <comment>Line of the trace-name tooltip in the legacy Traces grid. {0} is the full trace ID, such as 4bf92f3577b34da6a3ce929d0e0e4736; keep the ID unchanged.</comment>
   </data>
 </root>

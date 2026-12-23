@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Resize;
@@ -238,8 +239,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Empty(module.Invocations);
     }
 
-    [Fact]
-    public async Task Dispose_WhileRouteTransitionRegistrationIsPending_StopsSetup()
+    [Theory]
+    [InlineData("registerRouteTransitions")]
+    [InlineData("registerPaneInteractions")]
+    public async Task Dispose_WhileListenerRegistrationIsPending_StopsSetup(string registration)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -251,7 +254,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             BeforeInvokeAsync = identifier =>
             {
-                if (identifier == "registerRouteTransitions")
+                if (identifier == registration)
                 {
                     started.TrySetResult();
                     return release.Task;
@@ -1038,6 +1041,51 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(420d, "21.875vw")]
+    [InlineData(1.01d, "21.875vw")]
+    [InlineData(0d, "21.875vw")]
+    [InlineData(-0.25d, "21.875vw")]
+    [InlineData(0.25d, "25vw")]
+    [InlineData(1d, "100vw")]
+    public async Task PaneWidth_UsesOnlyValidFractions(double width, string expectedWidth)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
+        storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneWidth ? (true, width) : (false, null);
+        var savedWidths = new List<double>();
+        storage.OnSetUnprotectedAsync = (key, value) =>
+        {
+            if (key == BrowserStorageKeys.ResourcePaneWidth)
+            {
+                savedWidths.Add(Assert.IsType<double>(value));
+            }
+        };
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/resources/api");
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
+        Assert.Equal(GetExpectedLayoutStyle(expectedWidth), cut.Find(".resources-layout").GetAttribute("style"));
+        var resizer = cut.Find(".resource-pane-resizer");
+        Assert.Equal(ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemin"));
+        Assert.Equal(ResourcesLayout.MaximumPaneWidthPx.ToString(CultureInfo.InvariantCulture), resizer.GetAttribute("aria-valuemax"));
+
+        // Move away from the restored width first, so saving a valid width must change the rendered style.
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.5));
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(width));
+
+        var isValid = width is > 0 and <= 1;
+        Assert.Equal(isValid ? [0.5, width] : [0.5], savedWidths);
+        Assert.Equal(GetExpectedLayoutStyle(isValid ? expectedWidth : "50vw"), cut.Find(".resources-layout").GetAttribute("style"));
+    }
+
+    private static string GetExpectedLayoutStyle(string expandedWidth) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"--resource-pane-expanded-width: {expandedWidth}; --resource-pane-min-width: {ResourcesLayout.MinimumPaneWidthPx}px; --resource-pane-max-width: {ResourcesLayout.MaximumPaneWidthPx}px");
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task FullCanvas_TabNavigationOpensContentBeforeDestinationRenders(bool initiallyCollapsed)
@@ -1053,7 +1101,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         var header = Render<SectionOutlet>(p => p.Add(p => p.SectionName, MainLayout.HeaderContextSectionName));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
-        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(440));
+        await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.25));
         ResourceSetupHelpers.ToggleResourceList(cut);
         Assert.True(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
 
@@ -1063,7 +1111,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.False(cut.Find(".resources-layout").ClassList.Contains("pane-full-canvas"));
         Assert.Equal(initiallyCollapsed, cut.Find(".resources-layout").ClassList.Contains("pane-collapsed"));
         Assert.False(cut.Find(".resource-content").HasAttribute("inert"));
-        Assert.Equal("--resource-pane-expanded-width: 440px", cut.Find(".resources-layout").GetAttribute("style"));
+        Assert.Equal(GetExpectedLayoutStyle("25vw"), cut.Find(".resources-layout").GetAttribute("style"));
         Assert.Equal(["api"], cut.Instance.SelectedResourceNames);
         Assert.Empty(JSInterop.Invocations["startPaneSelectionReveal"]);
         cut.Render();
@@ -1171,7 +1219,7 @@ public class ResourcesLayoutTests : DashboardTestContext
                 ResourceSetupHelpers.ToggleResourceList(cut);
                 break;
             case "resize":
-                await cut.InvokeAsync(() => cut.Instance.SetPaneWidthAsync(440));
+                await cut.InvokeAsync(() => cut.Instance.SetPaneWidthFractionAsync(0.25));
                 break;
         }
 
@@ -3339,6 +3387,90 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task Sidebar_ScrollsWhenTheDeepLinkedResourceArrives()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+        var api = ModelTestHelpers.CreateResource("api");
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("cache")], resourceChannelProvider: () => channel));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl(api.Name));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-resource-name='cache']")));
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["registerPaneResizer"]));
+        Assert.Empty(JSInterop.Invocations["scrollSidebarToSelection"]);
+
+        await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, api)]);
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(
+            () => cut.InvokeAsync(() => JSInterop.Invocations["scrollSidebarToSelection"].Count == 1),
+            "The sidebar didn't scroll after the selected resource arrived.");
+        Assert.Equal("page", cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("aria-current"));
+    }
+
+    [Fact]
+    public async Task Sidebar_ScrollsOnlyWhenSelectionChanges()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.ResourceOverviewUrl("api"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]));
+
+        NavigateTo(DashboardUrls.StructuredLogsUrl("api"));
+        NavigateTo(DashboardUrls.StructuredLogsUrl("api", logLevel: "error"));
+        Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]);
+
+        await cut.InvokeAsync(() => cut.Find("[data-resource-name='cache'] .resource-row-link").Click(new MouseEventArgs { CtrlKey = true }));
+        cut.Render();
+        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
+        NavigateTo(cut.Instance.GetTabUrl(ResourceTab.Traces));
+        Assert.Equal(["api", "cache"], cut.Instance.SelectedResourceNames);
+        Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]);
+
+        NavigateTo(DashboardUrls.TracesUrl("cache"));
+        cut.WaitForAssertion(() => Assert.Equal(2, JSInterop.Invocations["scrollSidebarToSelection"].Count));
+
+        void NavigateTo(string url)
+        {
+            navigation.NavigateTo(url);
+            cut.Render();
+        }
+    }
+
+    [Theory]
+    [InlineData(true, new[] { "cache", "api", "worker" }, 1)]
+    [InlineData(false, new[] { "api", "worker" }, 2)]
+    public async Task Sidebar_ModifierGroupSelectionKeepsScrollPosition(bool ctrlKey, string[] expectedSelection, int expectedScrolls)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("worker", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("cache", resourceType: KnownResourceTypes.Container)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await Services.GetRequiredService<ILocalStorage>()
+            .SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, nameof(ResourcePaneGrouping.ResourceType));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]));
+
+        await cut.Find("[data-resource-group-key='ResourceType:Project'] .resource-tag-link")
+            .ClickAsync(new MouseEventArgs { CtrlKey = ctrlKey });
+        cut.Render();
+
+        Assert.Equal(expectedSelection, cut.Instance.SelectedResourceNames);
+        Assert.Equal(expectedScrolls, JSInterop.Invocations["scrollSidebarToSelection"].Count);
+    }
+
+    [Fact]
     public async Task AppHost_NewResourcesAppendAndRunSpecificNamesKeepTheirPosition()
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -4199,7 +4331,7 @@ public class ResourcesLayoutTests : DashboardTestContext
         localStorage.OnGetUnprotectedAsync = key => key switch
         {
             BrowserStorageKeys.ResourcePaneCollapsed => (true, true),
-            BrowserStorageKeys.ResourcePaneWidth => (true, 320),
+            BrowserStorageKeys.ResourcePaneWidth => (true, 0.25d),
             BrowserStorageKeys.ResourcePaneGrouping => (true, nameof(ResourcePaneGrouping.State)),
             _ => (false, null)
         };

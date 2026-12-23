@@ -119,149 +119,190 @@
   </resheader>
   <data name="MetricsPageTitle" xml:space="preserve">
     <value>{0} metrics</value>
-    <comment>{0} is an application name</comment>
+    <comment>Browser tab title for the dashboard Metrics page. {0} is the application name, such as Shop App; keep the application name as supplied.</comment>
   </data>
   <data name="MetricsHeader" xml:space="preserve">
     <value>Metrics</value>
+    <comment>Visible heading on the dashboard Metrics page. Also names the signal in the capture-paused indicator.</comment>
   </data>
   <data name="MetricsSelectInstrument" xml:space="preserve">
     <value>Select instrument.</value>
+    <comment>Prompt in the Metrics content pane when no metric instrument has been chosen. On mobile it is a link that opens the selector. An instrument is the source of a metric, such as a counter.</comment>
   </data>
   <data name="MetricsSelectAResource" xml:space="preserve">
     <value>Select a resource to view metrics</value>
+    <comment>Prompt in the Metrics content pane when a resource must be chosen first. On mobile this is a link that opens the resource selector.</comment>
   </data>
   <data name="MetricsNoMetricsForResource" xml:space="preserve">
     <value>No metrics for the selected resource</value>
+    <comment>Empty-state message in the Metrics content pane when the selected resource has no instruments.</comment>
   </data>
   <data name="MetricsLastOneMinute" xml:space="preserve">
     <value>Last 1 minute</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous one minute.</comment>
   </data>
   <data name="MetricsLastFiveMinutes" xml:space="preserve">
     <value>Last 5 minutes</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous five minutes.</comment>
   </data>
   <data name="MetricsLastFifteenMinutes" xml:space="preserve">
     <value>Last 15 minutes</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous fifteen minutes.</comment>
   </data>
   <data name="MetricsLastThirtyMinutes" xml:space="preserve">
     <value>Last 30 minutes</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous thirty minutes.</comment>
   </data>
   <data name="MetricsLastHour" xml:space="preserve">
     <value>Last hour</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous one hour.</comment>
   </data>
   <data name="MetricsLastThreeHours" xml:space="preserve">
     <value>Last 3 hours</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous three hours.</comment>
   </data>
   <data name="MetricsLastSixHours" xml:space="preserve">
     <value>Last 6 hours</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous six hours.</comment>
   </data>
   <data name="MetricsLastTwelveHours" xml:space="preserve">
     <value>Last 12 hours</value>
+    <comment>Option in the Metrics duration selector that shows measurements from the previous twelve hours.</comment>
   </data>
   <data name="MetricsInsturementDescriptionGridNameColumnHeader" xml:space="preserve">
     <value>Description</value>
+    <comment>Column heading in the legacy Metrics instrument table for the description reported by an instrument.</comment>
   </data>
   <data name="MetricsInsturementNameGridNameColumnHeader" xml:space="preserve">
     <value>Instrument</value>
+    <comment>Column heading with the metric instrument's name in the legacy Metrics instrument table; also the label for the instrument selector.</comment>
   </data>
   <data name="MetricsViewAttributesToolbar" xml:space="preserve">
     <value>View attributes</value>
+    <comment>Button on narrow screens that opens the Metrics toolbar, which includes instrument selection, search, and the duration control.</comment>
   </data>
   <data name="MetricsInstrumentNoDataTooltip" xml:space="preserve">
     <value>No data has been recorded for this instrument yet</value>
+    <comment>Tooltip text for an instrument with no recorded measurements. The current Metrics cards use a separate empty-state label instead.</comment>
   </data>
   <data name="PauseInProgressText" xml:space="preserve">
     <value>Metrics capture paused at {0}</value>
-    <comment>{0} is a time</comment>
+    <comment>Metrics capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</comment>
   </data>
   <data name="MetricsNoMatchingInstruments" xml:space="preserve">
     <value>No metrics found</value>
+    <comment>Empty-state message in the Metrics groups pane or search results when no instruments match the current selection or filter.</comment>
   </data>
   <data name="MetricsInstrumentLimitReached" xml:space="preserve">
     <value>Showing the first {0} of {1} instruments. Filter to narrow the list.</value>
-    <comment>{0} is the number of instruments shown, {1} is the number of instruments in the list.</comment>
+    <comment>Status message beneath the Metrics instrument cards when rendering is capped. {0} is the number of instrument cards shown, such as 200; {1} is the total before the rendering cap, such as 280.</comment>
   </data>
   <data name="MetricsInstrumentTypeCounter" xml:space="preserve">
     <value>Counter</value>
+    <comment>Instrument type label on a Metrics card for an additive measurement (an OpenTelemetry sum), not an action.</comment>
   </data>
   <data name="MetricsInstrumentTypeGauge" xml:space="preserve">
     <value>Gauge</value>
+    <comment>Instrument type label on a Metrics card for a current value measurement that can go up or down.</comment>
   </data>
   <data name="MetricsInstrumentTypeHistogram" xml:space="preserve">
     <value>Histogram</value>
+    <comment>Instrument type label on a Metrics card for a distribution of measurements, not a chart selection action.</comment>
   </data>
   <data name="MetricsGroupByLabel" xml:space="preserve">
     <value>Group by</value>
+    <comment>Label for the control that chooses how to group metric instruments. The current Metrics toolbar uses a separate grouping button label.</comment>
   </data>
   <data name="MetricsSortByLabel" xml:space="preserve">
     <value>Sort by</value>
+    <comment>Label for the control that chooses how to order metric instruments. The current Metrics toolbar uses a separate sorting button label.</comment>
   </data>
   <data name="MetricsGroupNone" xml:space="preserve">
     <value>None</value>
+    <comment>Option in the Metrics grouping menu that displays the instruments in a single ungrouped list.</comment>
   </data>
   <data name="MetricsOrganizeResource" xml:space="preserve">
     <value>Resource</value>
+    <comment>Option in the Metrics grouping and sorting menus for a multi-resource view. It groups or sorts instruments by their originating resource.</comment>
   </data>
   <data name="MetricsOrganizeMeter" xml:space="preserve">
     <value>Meter</value>
+    <comment>Option in the Metrics grouping menu to group instruments by their OpenTelemetry meter, the named source that creates instruments.</comment>
   </data>
   <data name="MetricsOrganizeInstrument" xml:space="preserve">
     <value>Instrument</value>
+    <comment>Option in the Metrics grouping menu that groups instruments with the same instrument name.</comment>
   </data>
   <data name="MetricsOrganizeLandmark" xml:space="preserve">
     <value>Organize metrics</value>
+    <comment>Accessible name of the Metrics toolbar group containing the grouping and sorting buttons.</comment>
   </data>
   <data name="MetricsGroupByTooltip" xml:space="preserve">
     <value>Group instruments</value>
+    <comment>Tooltip on the Metrics toolbar button that opens the menu for grouping instruments into sections.</comment>
   </data>
   <data name="MetricsSortByTooltip" xml:space="preserve">
     <value>Sort instruments</value>
+    <comment>Tooltip on the Metrics toolbar button that opens the menu for changing instrument order.</comment>
   </data>
   <data name="MetricsGroupMenuTitle" xml:space="preserve">
     <value>Group metrics</value>
+    <comment>Heading inside the Metrics grouping menu, above the list of grouping choices.</comment>
   </data>
   <data name="MetricsSortMenuTitle" xml:space="preserve">
     <value>Sort metrics</value>
+    <comment>Heading inside the Metrics sorting menu, above the list of sort choices.</comment>
   </data>
   <data name="MetricsSortValueDescending" xml:space="preserve">
     <value>Value (high to low)</value>
+    <comment>Option in the Metrics sorting menu that places instrument cards with higher latest values first within a group.</comment>
   </data>
   <data name="MetricsSortValueAscending" xml:space="preserve">
     <value>Value (low to high)</value>
+    <comment>Option in the Metrics sorting menu that places instrument cards with lower latest values first within a group.</comment>
   </data>
   <data name="MetricsSortName" xml:space="preserve">
     <value>Name</value>
-    <comment>Sorts instruments by their name.</comment>
+    <comment>Option in the Metrics sorting menu that orders instruments by their names rather than their values.</comment>
   </data>
   <data name="MetricsOverviewNoData" xml:space="preserve">
     <value>No data</value>
+    <comment>Empty state on a Metrics instrument card when it has no measurements to display in the chosen time range.</comment>
   </data>
   <data name="MetricsPinInstrument" xml:space="preserve">
     <value>Pin metric</value>
+    <comment>Tooltip and accessible name for the action on a metric card or chart that adds it to the saved pinned metrics group.</comment>
   </data>
   <data name="MetricsPinLimitReached" xml:space="preserve">
     <value>Can't pin this metric. The limit is {0} pins per application. Select fewer resources or unpin existing metrics.</value>
-    <comment>{0} is the maximum number of saved metric pins.</comment>
+    <comment>Warning toast when pinning a metric for the current selection would exceed the per-application limit. {0} is the maximum number of saved metric pins, such as 50.</comment>
   </data>
   <data name="MetricsUnpinInstrument" xml:space="preserve">
     <value>Unpin metric</value>
+    <comment>Tooltip and accessible name for the action on a pinned metric card or chart that removes it from the pinned metrics group.</comment>
   </data>
   <data name="MetricsPinnedHeader" xml:space="preserve">
     <value>Pinned</value>
+    <comment>Name of the Metrics sidebar group for saved metric pins; also the heading above its cards. This describes the saved group, not a button action.</comment>
   </data>
   <data name="MetricsGroupsLabel" xml:space="preserve">
     <value>Metric groups</value>
+    <comment>Label and navigation landmark name of the Metrics sidebar or mobile selector that lists meter groups and pinned instruments.</comment>
   </data>
   <data name="MetricsPinnedEmpty" xml:space="preserve">
     <value>No pinned metrics for this resource. Pin a metric from its card or chart to see it here.</value>
+    <comment>Empty-state message in the Pinned metrics view when there are no pinned instruments for the selected resource.</comment>
   </data>
   <data name="MetricsFilterResultsTitle" xml:space="preserve">
     <value>Metrics matching "{0}"</value>
-    <comment>{0} is the filter text</comment>
+    <comment>Heading above the Metrics cards that match the search. {0} is the search text the user entered, such as request.duration, with surrounding whitespace removed. Preserve the search text; the surrounding quotation marks may follow local conventions.</comment>
   </data>
   <data name="MetricsAllInstrumentsTitle" xml:space="preserve">
     <value>All instruments</value>
+    <comment>Metrics sidebar selection and content heading for all instruments across meters in the current resource scope.</comment>
   </data>
   <data name="MetricsShowAllInstruments" xml:space="preserve">
     <value>Show all instruments</value>
+    <comment>Action label for opening the full list of metric instruments across meters. The current Metrics sidebar uses the separate All instruments label for this link.</comment>
   </data>
 </root>

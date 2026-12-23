@@ -11,27 +11,40 @@ namespace Aspire.Hosting.Yarp;
 [AspireExport]
 public class YarpRoute
 {
-    // Testing only
+    private readonly object? _syncRoot;
+
     internal YarpRoute(RouteConfig routeConfig)
     {
         RouteConfig = routeConfig;
     }
 
-    internal YarpRoute(YarpCluster cluster, string routeId)
+    internal YarpRoute(YarpCluster cluster, string routeId, string? path, object? syncRoot)
     {
+        _syncRoot = syncRoot;
         RouteConfig = new RouteConfig
         {
             RouteId = routeId,
             ClusterId = cluster.ClusterConfig.ClusterId,
-            Match = new RouteMatch(),
+            Match = new RouteMatch { Path = path },
         };
     }
+
+    internal bool IsProjectHosted => _syncRoot is not null;
 
     internal RouteConfig RouteConfig { get; private set; }
 
     internal void Configure(Func<RouteConfig, RouteConfig> configure)
     {
-        RouteConfig = configure(RouteConfig);
+        if (_syncRoot is null)
+        {
+            RouteConfig = configure(RouteConfig);
+            return;
+        }
+
+        lock (_syncRoot)
+        {
+            RouteConfig = configure(RouteConfig);
+        }
     }
 }
 
@@ -47,7 +60,8 @@ public static class YarpRouteExtensions
     [AspireExportIgnore(Reason = "RouteMatch is not ATS-compatible. Use the DTO-based overload or the specific match helper methods instead.")]
     public static YarpRoute WithMatch(this YarpRoute route, RouteMatch match)
     {
-        route.Configure(r => r with { Match = match });
+        var routeMatch = route.IsProjectHosted ? CopyMatch(match) : match;
+        route.Configure(r => r with { Match = routeMatch });
         return route;
     }
 
@@ -59,7 +73,8 @@ public static class YarpRouteExtensions
     {
         ArgumentNullException.ThrowIfNull(match);
 
-        route.Configure(r => r with { Match = ToRouteMatch(match) });
+        var routeMatch = ToRouteMatch(match, route.IsProjectHosted);
+        route.Configure(r => r with { Match = routeMatch });
         return route;
     }
 
@@ -87,7 +102,8 @@ public static class YarpRouteExtensions
     [AspireExport]
     public static YarpRoute WithMatchMethods(this YarpRoute route, params string[] methods)
     {
-        route.ConfigureMatch(match => match with { Methods = methods });
+        var routeMethods = route.IsProjectHosted ? methods?.ToArray() : methods;
+        route.ConfigureMatch(match => match with { Methods = routeMethods });
         return route;
     }
 
@@ -98,7 +114,8 @@ public static class YarpRouteExtensions
     [AspireExportIgnore(Reason = "RouteHeader is not ATS-compatible. Use the DTO-based overload instead.")]
     public static YarpRoute WithMatchHeaders(this YarpRoute route, params RouteHeader[] headers)
     {
-        route.ConfigureMatch(match => match with { Headers = headers.ToList() });
+        var routeHeaders = route.IsProjectHosted ? headers.Select(CopyHeader).ToList() : headers.ToList();
+        route.ConfigureMatch(match => match with { Headers = routeHeaders });
         return route;
     }
 
@@ -110,7 +127,9 @@ public static class YarpRouteExtensions
     {
         ArgumentNullException.ThrowIfNull(headers);
 
-        route.ConfigureMatch(match => match with { Headers = headers.Select(ToRouteHeader).ToList() });
+        var copyValues = route.IsProjectHosted;
+        var routeHeaders = headers.Select(header => ToRouteHeader(header, copyValues)).ToList();
+        route.ConfigureMatch(match => match with { Headers = routeHeaders });
         return route;
     }
 
@@ -132,7 +151,8 @@ public static class YarpRouteExtensions
     [AspireExportIgnore(Reason = "RouteQueryParameter is not ATS-compatible. Use the DTO-based overload instead.")]
     public static YarpRoute WithMatchRouteQueryParameter(this YarpRoute route, params RouteQueryParameter[] queryParameters)
     {
-        route.ConfigureMatch(match => match with { QueryParameters = queryParameters.ToList() });
+        var routeParameters = route.IsProjectHosted ? queryParameters.Select(CopyQueryParameter).ToList() : queryParameters.ToList();
+        route.ConfigureMatch(match => match with { QueryParameters = routeParameters });
         return route;
     }
 
@@ -144,7 +164,9 @@ public static class YarpRouteExtensions
     {
         ArgumentNullException.ThrowIfNull(queryParameters);
 
-        route.ConfigureMatch(match => match with { QueryParameters = queryParameters.Select(ToRouteQueryParameter).ToList() });
+        var copyValues = route.IsProjectHosted;
+        var routeParameters = queryParameters.Select(parameter => ToRouteQueryParameter(parameter, copyValues)).ToList();
+        route.ConfigureMatch(match => match with { QueryParameters = routeParameters });
         return route;
     }
 
@@ -176,7 +198,8 @@ public static class YarpRouteExtensions
     [AspireExport("withRouteMetadata", MethodName = "withMetadata")]
     public static YarpRoute WithMetadata(this YarpRoute route, IReadOnlyDictionary<string, string>? metadata)
     {
-        route.Configure(r => r with { Metadata = metadata });
+        var routeMetadata = route.IsProjectHosted ? YarpConfigurationBuilder.CopyMetadata(metadata) : metadata;
+        route.Configure(r => r with { Metadata = routeMetadata });
         return route;
     }
 
@@ -186,7 +209,8 @@ public static class YarpRouteExtensions
     [AspireExport]
     public static YarpRoute WithTransforms(this YarpRoute route, IReadOnlyList<IReadOnlyDictionary<string, string>>? transforms)
     {
-        route.Configure(r => r with { Transforms = transforms });
+        var routeTransforms = route.IsProjectHosted ? CopyTransforms(transforms) : transforms;
+        route.Configure(r => r with { Transforms = routeTransforms });
         return route;
     }
 
@@ -199,12 +223,13 @@ public static class YarpRouteExtensions
     {
         ArgumentNullException.ThrowIfNull(createTransform);
 
-        route.Configure(r =>
-        {
-            var transform = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            createTransform(transform);
-            return AppendTransform(r, transform);
-        });
+        // Project callbacks must be able to configure YARP on another thread. Append to the
+        // latest config after the callback so concurrent route changes are not lost.
+        var capturedConfig = route.IsProjectHosted ? null : route.RouteConfig;
+        var transform = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        createTransform(transform);
+        var routeTransform = route.IsProjectHosted ? new Dictionary<string, string>(transform, StringComparer.OrdinalIgnoreCase) : transform;
+        route.Configure(r => AppendTransform(capturedConfig ?? r, routeTransform));
 
         return route;
     }
@@ -217,56 +242,71 @@ public static class YarpRouteExtensions
     {
         ArgumentNullException.ThrowIfNull(transform);
 
-        route.Configure(r =>
-        {
-            // Polyglot callbacks receive serialized values rather than a live mutable dictionary,
-            // so ATS uses this value-based overload instead of the callback-based .NET API.
-            var copiedTransform = new Dictionary<string, string>(transform, StringComparer.OrdinalIgnoreCase);
-            return AppendTransform(r, copiedTransform);
-        });
+        // Polyglot callbacks receive serialized values rather than a live mutable dictionary.
+        var copiedTransform = route.IsProjectHosted ? CopyTransform() : null;
+        route.Configure(r => AppendTransform(r, copiedTransform ?? CopyTransform()));
 
         return route;
+
+        Dictionary<string, string> CopyTransform() => new(transform, StringComparer.OrdinalIgnoreCase);
     }
 
-    private static RouteHeader ToRouteHeader(YarpRouteHeaderMatch header)
+    private static RouteHeader ToRouteHeader(YarpRouteHeaderMatch header, bool copyValues)
     {
         ArgumentNullException.ThrowIfNull(header);
 
         return new RouteHeader
         {
             Name = header.Name,
-            Values = header.Values,
+            Values = copyValues ? header.Values?.ToArray() : header.Values,
             IsCaseSensitive = header.IsCaseSensitive,
             Mode = header.Mode,
         };
     }
 
-    private static RouteMatch ToRouteMatch(YarpRouteMatch match)
+    private static RouteMatch ToRouteMatch(YarpRouteMatch match, bool copyValues)
     {
         ArgumentNullException.ThrowIfNull(match);
 
         return new RouteMatch
         {
             Path = match.Path,
-            Methods = match.Methods,
-            Hosts = match.Hosts,
-            Headers = match.Headers?.Select(ToRouteHeader).ToList(),
-            QueryParameters = match.QueryParameters?.Select(ToRouteQueryParameter).ToList(),
+            Methods = copyValues ? match.Methods?.ToArray() : match.Methods,
+            Hosts = copyValues ? match.Hosts?.ToArray() : match.Hosts,
+            Headers = match.Headers?.Select(header => ToRouteHeader(header, copyValues)).ToList(),
+            QueryParameters = match.QueryParameters?.Select(parameter => ToRouteQueryParameter(parameter, copyValues)).ToList(),
         };
     }
 
-    private static RouteQueryParameter ToRouteQueryParameter(YarpRouteQueryParameterMatch queryParameter)
+    private static RouteQueryParameter ToRouteQueryParameter(YarpRouteQueryParameterMatch queryParameter, bool copyValues)
     {
         ArgumentNullException.ThrowIfNull(queryParameter);
 
         return new RouteQueryParameter
         {
             Name = queryParameter.Name,
-            Values = queryParameter.Values,
+            Values = copyValues ? queryParameter.Values?.ToArray() : queryParameter.Values,
             IsCaseSensitive = queryParameter.IsCaseSensitive,
             Mode = queryParameter.Mode,
         };
     }
+
+    internal static RouteMatch CopyMatch(RouteMatch match) => match is null ? null! : match with
+    {
+        Methods = match.Methods?.ToArray(),
+        Hosts = match.Hosts?.ToArray(),
+        Headers = match.Headers?.Select(CopyHeader).ToArray(),
+        QueryParameters = match.QueryParameters?.Select(CopyQueryParameter).ToArray(),
+    };
+
+    internal static IReadOnlyList<IReadOnlyDictionary<string, string>>? CopyTransforms(IReadOnlyList<IReadOnlyDictionary<string, string>>? transforms) =>
+        transforms?.Select(transform => YarpConfigurationBuilder.CopyMetadata(transform)!).ToArray();
+
+    private static RouteHeader CopyHeader(RouteHeader header) =>
+        header is null ? null! : header with { Values = header.Values?.ToArray() };
+
+    private static RouteQueryParameter CopyQueryParameter(RouteQueryParameter parameter) =>
+        parameter is null ? null! : parameter with { Values = parameter.Values?.ToArray() };
 
     private static RouteConfig AppendTransform(RouteConfig routeConfig, IReadOnlyDictionary<string, string> transform)
     {

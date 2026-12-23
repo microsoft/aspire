@@ -4,13 +4,13 @@
     <body>
       <trans-unit id="HiddenResourceIconTooltip">
         <source>Hidden by default. Visible when "Show hidden resources" is enabled.</source>
-        <target state="translated">Domyślnie ukryte. Widoczne po włączeniu opcji „Pokaż ukryte zasoby”.</target>
-        <note />
+        <target state="needs-review-translation">Domyślnie ukryte. Widoczne po włączeniu opcji „Pokaż ukryte zasoby”.</target>
+        <note>Tooltip and accessible label for the crossed-out eye icon on a hidden resource. Use the same translation for the quoted "Show hidden resources" setting as in ControlsStrings.ShowHiddenResources.</note>
       </trans-unit>
       <trans-unit id="PersistentContainerIconTooltip">
         <source>This container is persistent and won't be stopped when the app host is shut down.</source>
-        <target state="translated">Ten kontener jest trwały i nie zostanie zatrzymany po zamknięciu hosta aplikacji.</target>
-        <note />
+        <target state="needs-review-translation">Ten kontener jest trwały i nie zostanie zatrzymany po zamknięciu hosta aplikacji.</target>
+        <note>Tooltip and accessible label for the pin badge on a persistent container. The container stays running after Aspire shuts down the AppHost; AppHost is an Aspire term.</note>
       </trans-unit>
       <trans-unit id="RunningAndUnhealthyResourceStateToolTip">
         <source>Resource is running but not in a healthy state.</source>
@@ -19,50 +19,50 @@
       </trans-unit>
       <trans-unit id="SourceColumnDisplayCopyCommandToClipboard">
         <source>Copy full command to clipboard</source>
-        <target state="translated">Kopiuj polecenie do schowka</target>
-        <note />
+        <target state="needs-review-translation">Kopiuj polecenie do schowka</target>
+        <note>Tooltip for the copy button in the Resources grid's Source column. It copies the complete command used to run the resource, not just the shortened display text.</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceContainerRuntimeUnhealthy">
         <source>Container runtime was found but appears to be unhealthy. Ensure that it is running.
 For more information, see https://aka.ms/aspire/container-runtime-unhealthy.</source>
-        <target state="translated">Znaleziono środowisko uruchomieniowe kontenera, ale wygląda na to, że jest w złej kondycji. Upewnij się, że jest uruchomione.
+        <target state="needs-review-translation">Znaleziono środowisko uruchomieniowe kontenera, ale wygląda na to, że jest w złej kondycji. Upewnij się, że jest uruchomione.
 Aby uzyskać więcej informacji, zobacz https://aka.ms/aspire/container-runtime-unhealthy.</target>
-        <note>Contains a new line</note>
+        <note>Resource state tooltip when the container runtime was found but is unhealthy. Preserve the line break before the help sentence and keep https://aka.ms/aspire/container-runtime-unhealthy unchanged.</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceExited">
         <source>{0} is no longer running.</source>
-        <target state="translated">Wątek {0} już nie działa.</target>
-        <note>{0} is a resource type</note>
+        <target state="needs-review-translation">Wątek {0} już nie działa.</target>
+        <note>Resource state tooltip after a normal exit. {0} is the resource type as displayed (for example, Container).</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceExitedUnexpectedly">
         <source>{0} exited unexpectedly with exit code {1}.</source>
-        <target state="translated">Nieoczekiwanie zakończony {0} z kodem zakończenia {1}.</target>
-        <note>{0} is a resource type, {1} is a number</note>
+        <target state="needs-review-translation">Nieoczekiwanie zakończony {0} z kodem zakończenia {1}.</target>
+        <note>Resource state tooltip after an unexpected exit. {0} is the resource type as displayed (for example, Container); {1} is the numeric exit code (for example, 137).</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceFailedToStart">
         <source>{0} failed to start.</source>
-        <target state="translated">Nie można uruchomić {0}.</target>
-        <note>{0} is a resource type</note>
+        <target state="needs-review-translation">Nie można uruchomić {0}.</target>
+        <note>Resource state tooltip when startup fails. {0} is the resource type as displayed (for example, Container).</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceNotStarted">
         <source>Resource is not configured to start automatically.</source>
-        <target state="translated">Zasób nie został skonfigurowany tak, aby uruchamiać się automatycznie.</target>
-        <note />
+        <target state="needs-review-translation">Zasób nie został skonfigurowany tak, aby uruchamiać się automatycznie.</target>
+        <note>Resource state tooltip explaining why the resource has not started: it is configured for manual rather than automatic start.</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceWaiting">
         <source>Resource is waiting for dependencies.</source>
-        <target state="translated">Zasób oczekuje na spełnienie zależności.</target>
-        <note />
+        <target state="needs-review-translation">Zasób oczekuje na spełnienie zależności.</target>
+        <note>Resource state tooltip when startup is blocked on dependencies and their names are not available.</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceWaitingFor">
         <source>Waiting for dependencies: {0}</source>
-        <target state="translated">Oczekiwanie na zależności: {0}</target>
-        <note>{0} is a comma-separated list of dependency resource names.</note>
+        <target state="needs-review-translation">Oczekiwanie na zależności: {0}</target>
+        <note>Resource state tooltip when startup is blocked on known dependencies. {0} is a comma-separated list of dependency resource names (for example, cache, database).</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceWaitingForParameters">
         <source>Waiting for parameters: {0}</source>
-        <target state="translated">Oczekiwanie na parametry: {0}</target>
-        <note>{0} is a comma-separated list of unresolved parameter resource names.</note>
+        <target state="needs-review-translation">Oczekiwanie na parametry: {0}</target>
+        <note>Resource state tooltip when startup is blocked on configuration. {0} is a comma-separated list of unresolved parameter resource names (for example, api-key, database-password).</note>
       </trans-unit>
       <trans-unit id="UnknownStateLabel">
         <source>Unknown</source>
@@ -71,18 +71,18 @@ Aby uzyskać więcej informacji, zobacz https://aka.ms/aspire/container-runtime-
       </trans-unit>
       <trans-unit id="UnreadLogErrorsBadgeErrorLogs">
         <source>{0} error logs</source>
-        <target state="translated">Dzienniki błędów: {0}</target>
-        <note>{0} is a number</note>
+        <target state="needs-review-translation">Dzienniki błędów: {0}</target>
+        <note>Tooltip on a resource's unread error-log badge when multiple new error logs are available. {0} is the number of unread error logs (for example, 5).</note>
       </trans-unit>
       <trans-unit id="UnreadLogErrorsBadgeOneErrorLog">
         <source>1 error log</source>
-        <target state="translated">1 dziennik błędów</target>
-        <note />
+        <target state="needs-review-translation">1 dziennik błędów</target>
+        <note>Tooltip on a resource's unread error-log badge when exactly one new error log is available.</note>
       </trans-unit>
       <trans-unit id="UrlsColumnDisplayOverflowTitle">
         <source>URLs</source>
-        <target state="translated">Adresy URL</target>
-        <note />
+        <target state="needs-review-translation">Adresy URL</target>
+        <note>Heading of the popup listing additional resource URLs that do not fit in the Resources grid cell; also used in the accessible name of the button that opens it. URL is the web address abbreviation.</note>
       </trans-unit>
     </body>
   </file>

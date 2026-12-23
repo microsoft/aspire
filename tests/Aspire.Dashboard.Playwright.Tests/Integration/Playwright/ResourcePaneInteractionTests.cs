@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Tests.Integration.Playwright.Infrastructure;
@@ -194,7 +195,7 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
                 await Assertions.Expect(resizer).ToHaveAttributeAsync("tabindex", "0");
                 await resizer.FocusAsync();
                 await page.Keyboard.PressAsync("Home");
-                await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "300");
+                await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture));
             }
 
             var selectAll = page.Locator(".resource-row-all .resource-row-link");
@@ -364,16 +365,13 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
     {
         await RunTestAsync(async page =>
         {
-            await page.SetViewportSizeAsync(1280, 900);
+            await page.SetViewportSizeAsync(1920, 900);
             await page.GotoAsync("/structuredlogs");
-            await page.EvaluateAsync($"localStorage.removeItem('{BrowserStorageKeys.ResourcePaneWidth}')");
-            await page.ReloadAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Actions for TestResource" }).WaitForAsync();
 
             var pane = page.Locator(".resource-pane");
             var resizer = page.GetByRole(AriaRole.Separator, new PageGetByRoleOptions { Name = Resources.Layout.ResourcePaneResize });
-            await resizer.DblClickAsync();
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "420");
+            await AssertWidthAsync(420);
 
             var box = await resizer.BoundingBoxAsync();
             Assert.NotNull(box);
@@ -385,36 +383,58 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
             await page.Mouse.UpAsync();
 
             const int draggedWidth = 560;
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", draggedWidth.ToString(CultureInfo.InvariantCulture));
-            Assert.Equal(draggedWidth, await GetPaneWidthAsync());
+            await AssertWidthAsync(draggedWidth);
 
             await resizer.FocusAsync();
             await page.Keyboard.PressAsync("ArrowLeft");
-            var storedWidth = draggedWidth - 10;
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", storedWidth.ToString(CultureInfo.InvariantCulture));
-
-            await AssertStoredWidthAsync(storedWidth.ToString(CultureInfo.InvariantCulture));
+            const double storedFraction = 550d / 1920;
+            await AssertWidthAsync(550);
+            await AssertStoredFractionAsync(storedFraction);
+            await page.SetViewportSizeAsync(2560, 900);
+            await AssertWidthAsync(560);
+            await page.SetViewportSizeAsync(800, 900);
+            await AssertWidthAsync(ResourcesLayout.MinimumPaneWidthPx, maximumWidth: 400);
+            await page.SetViewportSizeAsync(1000, 900);
+            await AssertWidthAsync(286, maximumWidth: 500);
+            await page.SetViewportSizeAsync(1600, 900);
+            await AssertWidthAsync(458);
             await page.ReloadAsync();
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", storedWidth.ToString(CultureInfo.InvariantCulture));
-            Assert.Equal(storedWidth, await GetPaneWidthAsync());
+            await AssertWidthAsync(458);
+            await AssertStoredFractionAsync(storedFraction);
 
-            await resizer.FocusAsync();
-            await page.Keyboard.PressAsync("End");
-            const int maximumWidth = 560;
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", maximumWidth.ToString(CultureInfo.InvariantCulture));
+            // The pane takes at most half of a narrow window. Shrinking the window further narrows the pane without
+            // replacing the saved width, so growing it again restores the pane.
+            await page.SetViewportSizeAsync(1000, 900);
+            await resizer.PressAsync("End");
+            await AssertWidthAsync(500, maximumWidth: 500);
+            await AssertStoredFractionAsync(0.5);
+            await resizer.PressAsync("Home");
+            await AssertWidthAsync(ResourcesLayout.MinimumPaneWidthPx, maximumWidth: 500);
+            await resizer.PressAsync("End");
+            await page.SetViewportSizeAsync(800, 900);
+            await AssertWidthAsync(400, maximumWidth: 400);
+            await AssertStoredFractionAsync(0.5);
+            await page.SetViewportSizeAsync(1000, 900);
+            await AssertWidthAsync(500, maximumWidth: 500);
 
             await resizer.DblClickAsync();
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "420");
-            Assert.Equal(420, await GetPaneWidthAsync());
-            await AssertStoredWidthAsync("420");
+            await AssertWidthAsync(ResourcesLayout.MinimumPaneWidthPx, maximumWidth: 500);
+            await AssertStoredFractionAsync(0.21875);
+            await page.SetViewportSizeAsync(1920, 900);
+            await AssertWidthAsync(420);
 
-            async Task<int> GetPaneWidthAsync() => await pane.EvaluateAsync<int>("e => Math.round(e.getBoundingClientRect().width)");
+            async Task AssertWidthAsync(int width, int maximumWidth = ResourcesLayout.MaximumPaneWidthPx)
+            {
+                await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuemax", maximumWidth.ToString(CultureInfo.InvariantCulture));
+                await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
+                Assert.Equal(width, await pane.EvaluateAsync<int>("e => Math.round(e.getBoundingClientRect().width)"));
+            }
 
-            async Task AssertStoredWidthAsync(string expected)
+            async Task AssertStoredFractionAsync(double expected)
             {
                 await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                    async () => await page.EvaluateAsync<string?>($"localStorage.getItem('{BrowserStorageKeys.ResourcePaneWidth}')") == expected,
-                    "Resource pane width wasn't persisted.");
+                    async () => await page.EvaluateAsync<double?>("key => JSON.parse(localStorage.getItem(key))", BrowserStorageKeys.ResourcePaneWidth) == expected,
+                    "Resource pane width fraction wasn't persisted.");
             }
         });
     }
@@ -437,19 +457,17 @@ public sealed class ResourcePaneInteractionTests : PlaywrightTestsBase<Resources
                     const module = await import(asset.name);
                     const layout = document.createElement('div');
                     layout.id = 'resize-race-fixture';
-                    layout.style.setProperty('--resource-pane-expanded-width', '420px');
-                    layout.innerHTML = '<aside class="resource-pane"><div class="resource-pane-resizer" role="separator" aria-valuenow="420" style="width:10px;height:40px"></div></aside>';
+                    layout.style.setProperty('--resource-pane-expanded-width', `${420 / innerWidth * 100}vw`);
+                    layout.innerHTML = '<aside class="resource-pane"><div class="resource-pane-resizer" role="separator" style="width:10px;height:40px"></div></aside>';
                     document.body.append(layout);
-                    const handle = layout.querySelector('[role="separator"]');
                     const requests = [];
                     module.registerPaneResizer(layout, {
-                        invokeMethodAsync: (_, width) => new Promise(resolve => requests.push({ width, resolve }))
-                    }, 420, 560);
+                        invokeMethodAsync: (_, fraction) => new Promise(resolve => requests.push({ width: Math.round(fraction * innerWidth), resolve }))
+                    }, 300, 560, 0.21875);
                     window.resizeRace = {
                         requests,
                         render: width => {
-                            layout.style.setProperty('--resource-pane-expanded-width', `${width}px`);
-                            handle.setAttribute('aria-valuenow', `${width}`);
+                            layout.style.setProperty('--resource-pane-expanded-width', `${width / innerWidth * 100}vw`);
                         }
                     };
                 }

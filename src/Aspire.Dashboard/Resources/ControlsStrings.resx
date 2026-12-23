@@ -119,51 +119,67 @@
   </resheader>
   <data name="ChartContainerUnableToDisplay" xml:space="preserve">
     <value>Unable to display chart</value>
+    <comment>Message shown in place of a metric chart when it cannot be rendered.</comment>
   </data>
   <data name="ChartContainerFiltersHeader" xml:space="preserve">
     <value>Filters</value>
+    <comment>Heading above metric dimension filters, also used as the label for opening the filters in the compact page toolbar.</comment>
   </data>
   <data name="ChartContainerGraphTab" xml:space="preserve">
     <value>Graph</value>
+    <comment>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</comment>
   </data>
   <data name="ChartContainerTableTab" xml:space="preserve">
     <value>Table</value>
+    <comment>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</comment>
   </data>
   <data name="ChartContainerGraphAccessibleLabel" xml:space="preserve">
     <value>Graph. For an accessible view please navigate to the Table tab</value>
+    <comment>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</comment>
   </data>
   <data name="OverviewGraphAccessibleLabel" xml:space="preserve">
     <value>Resource graph. The resource list shows the same resources in an accessible format</value>
+    <comment>Screen-reader label for the application overview's resource relationship graph. It points to the resource list as the accessible alternative.</comment>
   </data>
   <data name="EnvironmentVariablesFilterToggleShowSpecOnly" xml:space="preserve">
     <value>Show core properties</value>
+    <comment>Resource properties menu action that narrows the list to core properties, hiding additional internal details.</comment>
   </data>
   <data name="EnvironmentVariablesFilterToggleShowAll" xml:space="preserve">
     <value>Show all properties</value>
+    <comment>Resource properties menu action that expands the list to include additional properties beyond the core set.</comment>
   </data>
   <data name="EnvironmentVariablesShowVariableValues" xml:space="preserve">
     <value>Show sensitive values</value>
+    <comment>Resource details menu action that reveals currently masked sensitive data in the properties or environment variables list.</comment>
   </data>
   <data name="EnvironmentVariablesHideVariableValues" xml:space="preserve">
     <value>Hide sensitive values</value>
+    <comment>Resource details menu action that masks sensitive data in the properties or environment variables list; it does not delete the values.</comment>
   </data>
   <data name="FilterPlaceholder" xml:space="preserve">
     <value>Filter...</value>
+    <comment>Placeholder in dashboard search boxes for narrowing a list or details panel by the typed text. "Filter" is a verb.</comment>
   </data>
   <data name="GridValueMaskShowValue" xml:space="preserve">
     <value>Show value</value>
+    <comment>Tooltip and accessible label for the eye button that reveals a single masked value, such as a secret parameter or environment variable.</comment>
   </data>
   <data name="GridValueMaskHideValue" xml:space="preserve">
     <value>Hide value</value>
+    <comment>Tooltip and accessible label for the eye button that masks a single visible sensitive value without clearing it.</comment>
   </data>
   <data name="GridValueCopyToClipboard" xml:space="preserve">
     <value>Copy to clipboard</value>
+    <comment>Label or tooltip for a copy action in dashboard grids, dialogs, and terminals. It copies the associated displayed content to the system clipboard.</comment>
   </data>
   <data name="ExceptionDetailsTitle" xml:space="preserve">
     <value>Exception details</value>
+    <comment>Title for the exception details dialog and tooltip for the control that opens it. It shows the captured exception text.</comment>
   </data>
   <data name="GridValueCopied" xml:space="preserve">
     <value>Copied!</value>
+    <comment>Brief button feedback confirming that content has been copied to the system clipboard.</comment>
   </data>
   <data name="GridValueCopyFailed" xml:space="preserve">
     <value>Could not copy to clipboard.</value>
@@ -183,42 +199,55 @@
   </data>
   <data name="NameColumnHeader" xml:space="preserve">
     <value>Name</value>
+    <comment>Table column heading for item names, such as property, resource, trace, or health-check names. "Name" is a noun.</comment>
   </data>
   <data name="PropertyGridValueColumnHeader" xml:space="preserve">
     <value>Value</value>
+    <comment>Heading for the column holding the value paired with each property or parameter name.</comment>
   </data>
   <data name="ParameterValueNotSet" xml:space="preserve">
     <value>Value not set</value>
+    <comment>Status displayed in place of a resource parameter value that has not been configured; this is not an edit action.</comment>
   </data>
   <data name="ParameterSetValueAction" xml:space="preserve">
     <value>Click to set parameter value</value>
+    <comment>Tooltip for the control on an unset resource parameter that opens the editor to enter a value.</comment>
   </data>
   <data name="ParameterDeleteValueAction" xml:space="preserve">
     <value>Delete value</value>
+    <comment>Resource parameter action to remove its saved value, leaving the parameter itself in place.</comment>
   </data>
   <data name="ParameterEditValueAction" xml:space="preserve">
     <value>Edit value</value>
+    <comment>Resource parameter action to open the editor for an existing value.</comment>
   </data>
   <data name="StateColumnHeader" xml:space="preserve">
     <value>State</value>
+    <comment>Heading for the health-check results column in resource details. It shows the check's current status, such as healthy or unhealthy.</comment>
   </data>
   <data name="SpanDetailsResourceLabel" xml:space="preserve">
     <value>Resource</value>
+    <comment>Label preceding the name of the resource that emitted the span in the span details toolbar.</comment>
   </data>
   <data name="SpanDetailsDurationLabel" xml:space="preserve">
     <value>Duration</value>
+    <comment>Label preceding the elapsed duration of the selected span in the span details toolbar.</comment>
   </data>
   <data name="SpanDetailsStartTimeLabel" xml:space="preserve">
     <value>Start time</value>
+    <comment>Label in the span details toolbar before the span's start offset relative to the beginning of the trace, not an absolute clock time.</comment>
   </data>
   <data name="ViewLogsLink" xml:space="preserve">
     <value>View logs</value>
+    <comment>Link label that invites the user to open the corresponding logs view. "View" is an action.</comment>
   </data>
   <data name="SummaryDetailsViewSplitHorizontal" xml:space="preserve">
     <value>Split horizontal</value>
+    <comment>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a horizontal split.</comment>
   </data>
   <data name="SummaryDetailsViewSplitVertical" xml:space="preserve">
     <value>Split vertical</value>
+    <comment>Tooltip and accessible name for the split-orientation toggle when the summary and details panes currently use a vertical split.</comment>
   </data>
   <data name="TextVisualizerContentLabel" xml:space="preserve">
     <value>Text content</value>
@@ -230,357 +259,466 @@
   </data>
   <data name="SummaryDetailsViewCloseView" xml:space="preserve">
     <value>Close</value>
+    <comment>Tooltip and accessible name for the button that dismisses the details pane, not the browser window.</comment>
   </data>
   <data name="SummaryDetailsViewCloseViewWithShortcut" xml:space="preserve">
     <value>Close (Esc)</value>
-    <comment>Tooltip of a close button that the Escape key also triggers. Esc is the label of the Escape key on keyboards.</comment>
+    <comment>Tooltip of a close button that the Escape key also triggers. Esc is the keyboard key name; use its familiar localized equivalent if applicable.</comment>
   </data>
   <data name="SelectAResource" xml:space="preserve">
     <value>Select a resource</value>
+    <comment>Accessible label that prompts the user to choose a resource from the trace, metrics, or structured logs picker.</comment>
   </data>
   <data name="ViewAction" xml:space="preserve">
     <value>View</value>
+    <comment>Action button or action-column label for opening a related resource or an exemplar's trace. "View" is a verb.</comment>
   </data>
   <data name="LabelAll" xml:space="preserve">
     <value>(All)</value>
+    <comment>Special dashboard filter option, such as a resource, log severity, or span type selector, that includes every value. Parentheses distinguish it from a literal item name.</comment>
   </data>
   <data name="ChartContainerAllTags" xml:space="preserve">
     <value>All tags</value>
+    <comment>Accessible label for the metric dimension filter button when all tag values for that dimension are selected. Describes the current state.</comment>
   </data>
   <data name="ChartContainerFilteredTags" xml:space="preserve">
     <value>Filtered tags</value>
+    <comment>Accessible label for the metric dimension filter button when only some tag values for that dimension are selected. Describes the current state.</comment>
   </data>
   <data name="ChartContainerOptionsHeader" xml:space="preserve">
     <value>Options</value>
+    <comment>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</comment>
   </data>
   <data name="ChartContainerShowCountLabel" xml:space="preserve">
     <value>Show count</value>
+    <comment>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</comment>
   </data>
   <data name="ChartContainerIncompatibleHistogramBounds" xml:space="preserve">
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</value>
+    <comment>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</comment>
   </data>
   <data name="LabelNone" xml:space="preserve">
     <value>(None)</value>
+    <comment>Special option in a dashboard picker when no resource or terminal is selected. Parentheses distinguish the option from an item's actual name.</comment>
   </data>
   <data name="MetricTableStartColumnHeader" xml:space="preserve">
     <value>Time</value>
+    <comment>Heading for the time column in the Metrics table; it shows the end time of each plotted measurement interval.</comment>
   </data>
   <data name="MetricTableShowOnlyValueChanges" xml:space="preserve">
     <value>Only show value updates</value>
+    <comment>Switch in the Metrics table to hide rows whose measured value has not changed since the preceding measurement.</comment>
   </data>
   <data name="MetricTableValueIncreased" xml:space="preserve">
     <value>Value increased</value>
+    <comment>Accessible description of the upward-change indicator beside a Metrics table value that is higher than the preceding value.</comment>
   </data>
   <data name="MetricTableValueDecreased" xml:space="preserve">
     <value>Value decreased</value>
+    <comment>Accessible description of the downward-change indicator beside a Metrics table value that is lower than the preceding value.</comment>
   </data>
   <data name="MetricTableValueNoChange" xml:space="preserve">
     <value>Value did not change</value>
+    <comment>Accessible description of the indicator beside a Metrics table value that is unchanged from the preceding value.</comment>
   </data>
   <data name="MetricTableNoMetricsFound" xml:space="preserve">
     <value>No metrics data found</value>
+    <comment>Empty-state message in the Metrics data table or exemplar dialog when no data is available for the displayed selection.</comment>
   </data>
   <data name="ResourceLabel" xml:space="preserve">
     <value>Resource</value>
+    <comment>Label for the resource picker in Console logs and Terminals. A resource is an app component such as a service or container.</comment>
   </data>
   <data name="TimeOffsetColumnHeader" xml:space="preserve">
     <value>Time offset</value>
+    <comment>Heading for the time column in the span events table. It shows elapsed time from the start of the selected span, not a clock timestamp.</comment>
   </data>
   <data name="EventColumnHeader" xml:space="preserve">
     <value>Event</value>
+    <comment>Heading for the column containing each event recorded on a span, including its name and any attributes.</comment>
   </data>
   <data name="DurationColumnHeader" xml:space="preserve">
     <value>Duration</value>
+    <comment>Traces table heading for elapsed trace duration; also labels the Metrics toolbar selector for the time range to display.</comment>
   </data>
   <data name="TimestampColumnHeader" xml:space="preserve">
     <value>Timestamp</value>
+    <comment>Heading of the timestamp column in the Traces list, showing when each trace's first span started.</comment>
   </data>
   <data name="DetailsColumnHeader" xml:space="preserve">
     <value>Details</value>
+    <comment>Heading of the resource health-check results column containing the check's description or diagnostic details.</comment>
   </data>
   <data name="ResourceDropdownReplicaAccessibleTitle" xml:space="preserve">
     <value>{0} (replica of {1})</value>
-    <comment>{0} is a resource name, {1} is a replica set name</comment>
+    <comment>Screen-reader label for a replica option in the resource picker. {0} is the individual replica's name (for example, api-1); {1} is the replica set name (for example, api). Keep the supplied resource names unchanged.</comment>
   </data>
   <data name="ApplicationLower" xml:space="preserve">
     <value>application</value>
+    <comment>Lowercase descriptor shown in parentheses after a name in the resource picker if the item is an application grouping rather than a single instance.</comment>
   </data>
   <data name="Loading" xml:space="preserve">
     <value>Loading...</value>
+    <comment>Temporary status shown while dashboard data or a dialog's content is loading. Do not phrase as an action the user should take.</comment>
   </data>
   <data name="StructuredLogsDetailsResourceLabel" xml:space="preserve">
     <value>Resource</value>
+    <comment>Label before the name of the emitting resource in the structured log entry details toolbar.</comment>
   </data>
   <data name="StructuredLogsDetailsTimestampLabel" xml:space="preserve">
     <value>Timestamp</value>
+    <comment>Label before the selected structured log entry's timestamp in the details toolbar.</comment>
   </data>
   <data name="ResourceDetailsUrlsHeader" xml:space="preserve">
     <value>URLs</value>
+    <comment>Heading for the expandable list of links and endpoint addresses in resource details. URL is the web address abbreviation.</comment>
   </data>
   <data name="ResourceDetailsEnvironmentVariablesHeader" xml:space="preserve">
     <value>Environment variables</value>
+    <comment>Heading for the resource details or overview section listing environment variable names and values.</comment>
   </data>
   <data name="ResourceDetailsVolumesHeader" xml:space="preserve">
     <value>Volumes</value>
+    <comment>Heading for the resource details or overview section listing the container's mounted volumes and bind mounts.</comment>
   </data>
   <data name="ResourceHealthChecksHeader" xml:space="preserve">
     <value>Health checks</value>
+    <comment>Heading for the resource details or overview section listing configured health checks and their results.</comment>
   </data>
   <data name="ResourceDetailsResourceHeader" xml:space="preserve">
     <value>Resource</value>
+    <comment>Heading for resource properties in the details pane; also the table column label for the resource at either end of a listed relationship.</comment>
   </data>
   <data name="ResourceDetailsStateDescriptionHeader" xml:space="preserve">
     <value>State details</value>
+    <comment>Label for the resource details field that explains its current state, such as why the resource is waiting or stopped.</comment>
   </data>
   <data name="SpanDetailsEventsHeader" xml:space="preserve">
     <value>Events</value>
+    <comment>Heading for the expandable section listing events recorded during the selected span.</comment>
   </data>
   <data name="SpanDetailsResourceHeader" xml:space="preserve">
     <value>Resource</value>
+    <comment>Heading for the expandable section of span details containing attributes of the resource that emitted the span.</comment>
   </data>
   <data name="SpanDetailsSpanHeader" xml:space="preserve">
     <value>Span</value>
+    <comment>Heading for the expandable section of span details containing the selected span's own properties and attributes.</comment>
   </data>
   <data name="StructuredLogsDetailsContextHeader" xml:space="preserve">
     <value>Context</value>
+    <comment>Heading for the expandable section containing contextual properties attached to the selected structured log entry.</comment>
   </data>
   <data name="StructuredLogsDetailsExceptionHeader" xml:space="preserve">
     <value>Exception</value>
+    <comment>Heading for the expandable section containing exception information attached to a structured log entry.</comment>
   </data>
   <data name="StructuredLogsDetailsLogEntryHeader" xml:space="preserve">
     <value>Log entry</value>
+    <comment>Heading for the expandable section containing the selected structured log entry's own fields and attributes.</comment>
   </data>
   <data name="StructuredLogsDetailsResourceHeader" xml:space="preserve">
     <value>Resource</value>
+    <comment>Heading for the expandable section listing attributes of the resource that emitted the structured log entry.</comment>
   </data>
   <data name="SpanDetailsContextHeader" xml:space="preserve">
     <value>Context</value>
+    <comment>Heading for the expandable section containing trace context properties associated with the selected span.</comment>
   </data>
   <data name="MetricTableExemplarsColumnHeader" xml:space="preserve">
     <value>Exemplars</value>
+    <comment>Heading in the Metrics data table for exemplars: sampled metric measurements that can be associated with individual traces.</comment>
   </data>
   <data name="MetricTableViewExemplarsLabel" xml:space="preserve">
     <value>View exemplars</value>
+    <comment>Accessible label for the Metrics table button that opens the exemplars dialog for a measurement interval. "View" is an action.</comment>
   </data>
   <data name="PlotlyChartTime" xml:space="preserve">
     <value>Time</value>
+    <comment>Label for the time axis of the Metrics plot.</comment>
   </data>
   <data name="PlotlyChartExemplars" xml:space="preserve">
     <value>Exemplars</value>
+    <comment>Name of the Metrics plot series that marks exemplars, sampled measurements that can link to traces.</comment>
   </data>
   <data name="PlotlyChartTrace" xml:space="preserve">
     <value>Trace</value>
+    <comment>Tooltip prefix followed by a shortened trace ID when an exemplar references a trace but the corresponding span is unavailable.</comment>
   </data>
   <data name="SpanDetailsLinksHeader" xml:space="preserve">
     <value>Links</value>
+    <comment>Heading in the span details pane for outgoing links from this span to other spans.</comment>
   </data>
   <data name="SpanDetailsSpanPrefix" xml:space="preserve">
     <value>Span</value>
+    <comment>Prefix before a shortened span ID in the span links table when no span title is available, as in "Span: abc123". "Span" is a noun.</comment>
   </data>
   <data name="SpanDetailsSpanColumnHeader" xml:space="preserve">
     <value>Span</value>
+    <comment>Heading of the column showing the linked span's name or ID in the span links and backlinks tables.</comment>
   </data>
   <data name="SpanDetailsDetailsColumnHeader" xml:space="preserve">
     <value>Details</value>
+    <comment>Heading of the column with a control for opening the linked span's details in the span links and backlinks tables.</comment>
   </data>
   <data name="SpanDetailsBacklinksHeader" xml:space="preserve">
     <value>Backlinks</value>
+    <comment>Heading in the span details pane for incoming links from other spans to this span.</comment>
   </data>
   <data name="PageToolbarLandmark" xml:space="preserve">
     <value>Page toolbar</value>
+    <comment>Accessible name of the page's main toolbar landmark, containing filters and actions above the page content. Not a visible button label.</comment>
   </data>
   <data name="FluentDataGridHeaderCellResizeLabel" xml:space="preserve">
     <value>Column width (in pixels)</value>
+    <comment>Label for the numeric column width input in a data grid's header menu. Width is measured in pixels.</comment>
   </data>
   <data name="FluentDataGridHeaderCellResizeDiscreteLabel" xml:space="preserve">
     <value>Column width</value>
+    <comment>Label for the column width controls in a data grid's header menu when resizing in steps.</comment>
   </data>
   <data name="FluentDataGridHeaderCellSortButtonText" xml:space="preserve">
     <value>Sort</value>
+    <comment>Action in a data grid's column header menu to sort rows by that column. "Sort" is a verb.</comment>
   </data>
   <data name="FluentDataGridHeaderCellSortAscendingButtonText" xml:space="preserve">
     <value>Sort (ascending)</value>
+    <comment>Action in a data grid's column header menu to sort from smallest to largest, such as A to Z.</comment>
   </data>
   <data name="FluentDataGridHeaderCellSortDescendingButtonText" xml:space="preserve">
     <value>Sort (descending)</value>
+    <comment>Action in a data grid's column header menu to sort from largest to smallest, such as Z to A.</comment>
   </data>
   <data name="FluentDataGridHeaderCellResizeButtonText" xml:space="preserve">
     <value>Resize</value>
+    <comment>Action in a data grid's column header menu that opens the column-width controls.</comment>
   </data>
   <data name="FluentDataGridHeaderCellGrowAriaLabelText" xml:space="preserve">
     <value>Grow column width</value>
+    <comment>Accessible name for the button that increases a data grid column's width by one step.</comment>
   </data>
   <data name="FluentDataGridHeaderCellResetAriaLabelText" xml:space="preserve">
     <value>Reset column widths</value>
+    <comment>Accessible name for the button that restores the data grid's column widths to their defaults.</comment>
   </data>
   <data name="FluentDataGridHeaderCellShrinkAriaLabelText" xml:space="preserve">
     <value>Shrink column width</value>
+    <comment>Accessible name for the button that decreases a data grid column's width by one step.</comment>
   </data>
   <data name="FluentDataGridHeaderCellSubmitAriaLabelText" xml:space="preserve">
     <value>Set column widths</value>
+    <comment>Accessible name for the button that applies edited column widths in a data grid.</comment>
   </data>
   <data name="LabelEmpty" xml:space="preserve">
     <value>(Empty)</value>
+    <comment>Special Metrics dimension filter label for a tag value that is present but is an empty string. Distinct from "(Unset)", where no tag value was supplied.</comment>
   </data>
   <data name="LabelValueUnset" xml:space="preserve">
     <value>(Unset)</value>
-    <comment>Unset is a noun, not a verb, to indicate that the value has not been set.</comment>
+    <comment>Special Metrics dimension filter label for a tag that was not supplied. "Unset" indicates the value has not been set, not an action. Distinct from "(Empty)".</comment>
   </data>
   <data name="ActionsColumnHeader" xml:space="preserve">
     <value>Actions</value>
+    <comment>Heading of the table column containing action menus for rows such as logs, traces, and spans.</comment>
   </data>
   <data name="ActionViewDetailsText" xml:space="preserve">
     <value>View details</value>
+    <comment>Item in a row's action menu that opens the selected resource, trace, span, or log entry in a details view.</comment>
   </data>
   <data name="ActionsButtonText" xml:space="preserve">
     <value>Actions</value>
+    <comment>Label or accessible name for a button that opens a menu of available actions, not a command that immediately changes data.</comment>
   </data>
   <data name="ActionStructuredLogsText" xml:space="preserve">
     <value>Structured logs</value>
+    <comment>Trace or span menu option that opens the structured logs associated with that trace or span. Use the same wording as the Structured logs page title.</comment>
   </data>
   <data name="ResourceDetailsTypeHeader" xml:space="preserve">
     <value>Type</value>
+    <comment>Heading for the kind of resource relationship in the References and Back references tables, rather than the resource's own type.</comment>
   </data>
   <data name="ResourceDetailsReferences" xml:space="preserve">
     <value>References</value>
+    <comment>Heading for outgoing relationships in resource details: resources that the selected resource references.</comment>
   </data>
   <data name="ResourceDetailsBackReferences" xml:space="preserve">
     <value>Back references</value>
+    <comment>Heading for incoming relationships in resource details: other resources that reference the selected resource.</comment>
   </data>
   <data name="VolumePathColumnHeader" xml:space="preserve">
     <value>Path</value>
+    <comment>Heading for the target path inside the container in the resource details Volumes table, not the path on the host machine.</comment>
   </data>
   <data name="VolumeMountTypeColumnHeader" xml:space="preserve">
     <value>Mount type</value>
+    <comment>Heading for the mount kind in the resource details Volumes table, for example a bind mount or volume.</comment>
   </data>
   <data name="VolumeMountTypeReadOnlyTitle" xml:space="preserve">
     <value>Read-only</value>
+    <comment>Tooltip and accessible label on the lock icon indicating that writes are not allowed on this container mount.</comment>
   </data>
   <data name="VolumeRevealInFileExplorer" xml:space="preserve">
     <value>Reveal in file explorer</value>
+    <comment>Tooltip and accessible name for the button that opens the bind mount's source location in the operating system's file browser.</comment>
   </data>
   <data name="VolumeRevealFailed" xml:space="preserve">
     <value>Couldn't open '{0}'. It may not exist on this machine.</value>
+    <comment>Error toast after opening a bind mount's source in the file browser fails. {0} is the unchanged host file path (for example, C:\data\cache).</comment>
   </data>
   <data name="ClearAllResources" xml:space="preserve">
     <value>Remove all telemetry</value>
+    <comment>Remove data menu action that clears dashboard telemetry for all resources, not the resources themselves.</comment>
   </data>
   <data name="ClearSelectedResource" xml:space="preserve">
     <value>Remove telemetry for {0}</value>
+    <comment>Remove data menu action that clears dashboard telemetry for one selected resource. {0} is that resource's name (for example, api); keep the supplied name unchanged.</comment>
   </data>
   <data name="ClearPendingSelectedResource" xml:space="preserve">
     <value>Remove telemetry for resource</value>
+    <comment>Disabled item in the Remove data menu when no specific resource is selected; only that resource's telemetry would be removed.</comment>
   </data>
   <data name="ChartContainerOverflowDescription" xml:space="preserve">
     <value>Some dimensions for the metric have been dropped by the OpenTelemetry SDK.</value>
-    <comment>OpenTelemetry is the name of the standard.</comment>
+    <comment>Explanation in the Metrics chart when limiting the number of metric dimension combinations caused some dimensions to be dropped. OpenTelemetry is the name of the standard; keep it unchanged.</comment>
   </data>
   <data name="ChartContainerOverflowTitle" xml:space="preserve">
     <value>Cardinality capping has been detected</value>
+    <comment>Warning heading above a metric chart when the SDK limited how many distinct dimension combinations were recorded. "Cardinality" is the number of distinct combinations.</comment>
   </data>
   <data name="ChartContainerOverflowLink" xml:space="preserve">
     <value>For more information, see &lt;a href="{0}" target="_blank"&gt;OpenTelemetry specification cardinality limits&lt;/a&gt;.</value>
-    <comment>OpenTelemetry is the name of the standard.</comment>
+    <comment>Help text accompanying the Metrics cardinality warning. {0} is the documentation URL (https://aka.ms/aspire/cardinality-limits); keep it in the HTML href attribute. Keep the &lt;a&gt; and &lt;/a&gt; tags and target="_blank" unchanged. Translate the visible link text except for OpenTelemetry, the name of the standard.</comment>
   </data>
   <data name="EndpointNameColumnHeader" xml:space="preserve">
     <value>Endpoint name</value>
+    <comment>Heading for the named endpoint associated with each link in the resource details URLs table, not the link text or address.</comment>
   </data>
   <data name="LinkAddressColumnHeader" xml:space="preserve">
     <value>Address</value>
+    <comment>Heading for the actual destination URL in the resource details URLs table, distinct from the user-visible link label.</comment>
   </data>
   <data name="ResourceGraphNoEndpoints" xml:space="preserve">
     <value>No endpoints</value>
+    <comment>Message in the resource graph when a resource has no network endpoints to list.</comment>
   </data>
   <data name="PauseButtonTitle" xml:space="preserve">
     <value>Pause incoming data</value>
+    <comment>Tooltip for the data-capture control in a resource overview. It pauses incoming data capture; it does not stop the resource.</comment>
   </data>
   <data name="ResumeButtonTitle" xml:space="preserve">
     <value>Resume incoming data</value>
+    <comment>Label or tooltip for resuming incoming data capture after a pause. It does not restart the resource.</comment>
   </data>
   <data name="ClearSignalsButtonTitle" xml:space="preserve">
     <value>Remove data</value>
+    <comment>Label for the telemetry toolbar button that opens the menu for removing captured telemetry data.</comment>
   </data>
   <data name="PauseWarningText" xml:space="preserve">
     <value>{0} capture paused</value>
-    <comment>{0} is the type of captured data.</comment>
+    <comment>Banner title and tooltip text while data capture is paused. {0} is the localized type of captured data (for example, Console logs or Metrics).</comment>
   </data>
   <data name="LinkTextColumnHeader" xml:space="preserve">
     <value>Text</value>
+    <comment>Heading for the visible display label of a hyperlink in the resource details URLs table, not the destination URL.</comment>
   </data>
   <data name="ToggleNesting" xml:space="preserve">
     <value>Toggle nesting</value>
+    <comment>Accessible name for a row button that expands or collapses its nested entries, such as child resources, child spans, or telemetry data in Manage data.</comment>
   </data>
   <data name="CollapseAllSpansText" xml:space="preserve">
     <value>Collapse all</value>
+    <comment>Trace details toolbar action that closes all expanded span rows in the trace waterfall.</comment>
   </data>
   <data name="ExpandAllSpansText" xml:space="preserve">
     <value>Expand all</value>
+    <comment>Trace details toolbar action that opens all nested span rows in the trace waterfall.</comment>
   </data>
   <data name="ViewStructuredLogsText" xml:space="preserve">
     <value>View structured logs</value>
+    <comment>Action label for opening structured log entries, as distinct from the raw Console logs view.</comment>
   </data>
   <data name="ShowHiddenResources" xml:space="preserve">
     <value>Show hidden resources</value>
+    <comment>Filter or menu action that includes resources normally hidden by default. Use the same wording in Columns.HiddenResourceIconTooltip.</comment>
   </data>
   <data name="HideHiddenResources" xml:space="preserve">
     <value>Hide hidden resources</value>
+    <comment>Menu action that excludes resources marked hidden, restoring the default visibility without removing resources.</comment>
   </data>
   <data name="ResourceActions" xml:space="preserve">
     <value>Resource actions</value>
+    <comment>Title for the menu of commands applicable to the selected resource, such as in Console logs or Terminals.</comment>
   </data>
   <data name="PlotlyChartExemplar" xml:space="preserve">
     <value>Exemplar</value>
+    <comment>Fallback tooltip title for a metric exemplar marker when no trace or span information is available. An exemplar is a sampled measurement.</comment>
   </data>
   <data name="GenAIDetailsTitle" xml:space="preserve">
     <value>GenAI details</value>
+    <comment>Title or action label for the generative AI details visualizer opened from telemetry such as a log or span. GenAI means generative artificial intelligence.</comment>
   </data>
   <data name="LabelOther" xml:space="preserve">
     <value>(Other)</value>
+    <comment>Special span-type filter option for spans not classified under one of the named types such as HTTP or Database. Parentheses mark it as a catch-all category.</comment>
   </data>
   <data name="SpanTypeHttp" xml:space="preserve">
     <value>HTTP</value>
+    <comment>Span-type filter category for HTTP request spans. Keep the protocol abbreviation HTTP unchanged.</comment>
   </data>
   <data name="SpanTypeDatabase" xml:space="preserve">
     <value>Database</value>
+    <comment>Span-type filter category for operations against a database, such as executing a query.</comment>
   </data>
   <data name="SpanTypeMessaging" xml:space="preserve">
     <value>Messaging</value>
+    <comment>Span-type filter category for operations involving messages, such as producing to or receiving from a queue.</comment>
   </data>
   <data name="SpanTypeRpc" xml:space="preserve">
     <value>RPC</value>
+    <comment>Span-type filter category for remote procedure calls. RPC is the technical abbreviation for remote procedure call.</comment>
   </data>
   <data name="SpanTypeGenAI" xml:space="preserve">
     <value>Gen AI</value>
+    <comment>Span-type filter category for generative artificial intelligence operations, such as calling a language model. Gen AI means generative AI.</comment>
   </data>
   <data name="SpanTypeCloud" xml:space="preserve">
     <value>Cloud</value>
+    <comment>Span-type filter category for operations against cloud services. "Cloud" means cloud computing, not weather.</comment>
   </data>
   <data name="ViewJson" xml:space="preserve">
     <value>View JSON</value>
+    <comment>Item in a telemetry or resource action menu that opens its JSON representation. Keep the data format name JSON unchanged.</comment>
   </data>
   <data name="ExportEnv" xml:space="preserve">
     <value>Export .env</value>
+    <comment>Resource menu action that exports environment variables to a file in dotenv format. Keep the literal filename .env unchanged.</comment>
   </data>
   <data name="Download" xml:space="preserve">
     <value>Download</value>
+    <comment>Button and accessible name in the text visualizer that saves the displayed content as a file.</comment>
   </data>
   <data name="ChartContainerShowChangePerIntervalLabel" xml:space="preserve">
     <value>Show change per interval</value>
+    <comment>Metrics counter switch that displays the change within each interval instead of a cumulative running total.</comment>
   </data>
   <data name="ChartContainerUnitPerInterval" xml:space="preserve">
     <value>{0} per interval</value>
-    <comment>{0} is the instrument's unit, e.g. "Requests"</comment>
+    <comment>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
   </data>
   <data name="ResourcesContainerTableTab" xml:space="preserve">
     <value>Resources</value>
+    <comment>Tab on the Resources page that shows resources in a table rather than as a relationship graph.</comment>
   </data>
   <data name="ResourcesContainerParametersTab" xml:space="preserve">
     <value>Parameters</value>
+    <comment>Tab on the Resources page that lists the application's configurable parameters and their values.</comment>
   </data>
   <data name="ResourcesContainerGraphTab" xml:space="preserve">
     <value>Graph</value>
+    <comment>Tab on the Resources page that shows a visual graph of resources and their relationships. "Graph" is a noun.</comment>
   </data>
   <data name="ResourcesContainerGraphAccessibleLabel" xml:space="preserve">
     <value>Graph. For an accessible view please navigate to the Resources tab</value>
+    <comment>Screen-reader label for the resource graph tab panel, pointing to the accessible Resources table tab. Match the translation of ResourcesContainerTableTab.</comment>
   </data>
 </root>

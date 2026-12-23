@@ -119,74 +119,98 @@
   </resheader>
   <data name="AuthenticationExpiredNotification" xml:space="preserve">
     <value>Dev tunnels authentication has expired. Restart the dev tunnel resources to re-authenticate.</value>
+    <comment>Dashboard notification when an existing Dev Tunnels login expires while resources are running.</comment>
   </data>
   <data name="AuthenticationRequiredNotification" xml:space="preserve">
     <value>Dev tunnels requires authentication to continue:</value>
+    <comment>Dashboard prompt immediately above the sign-in options required to start using Dev Tunnels.</comment>
   </data>
   <data name="DevtunnelCliVersionNotSupported" xml:space="preserve">
     <value>The installed devtunnel CLI version {0} is not supported. Version {1} or higher is required.</value>
+    <comment>Validation error when the installed Dev Tunnels CLI is too old. {0} is the installed version, such as 1.0.900; {1} is the minimum supported version, such as 1.0.1000. Keep the executable name devtunnel unchanged.</comment>
   </data>
   <data name="DevTunnelHealthy" xml:space="preserve">
     <value>Dev tunnel '{0}' is active with {1} host connections and {2} ports.</value>
+    <comment>Healthy status text for a tunnel. {0} is the tunnel ID, such as api-tunnel; {1} is the number of connected hosts, such as 2; {2} is the number of tunnel ports, such as 3.</comment>
   </data>
   <data name="DevTunnelHostHealthy" xml:space="preserve">
     <value>Dev tunnel '{0}' is connected and hosting all expected ports.</value>
+    <comment>Healthy status for a tunnel host connected and exposing the configured ports. {0} is the tunnel ID, such as api-tunnel.</comment>
   </data>
   <data name="DevTunnelHostDisconnected" xml:space="preserve">
     <value>The local host for dev tunnel '{0}' is disconnected.</value>
+    <comment>Unhealthy status when the local process hosting the tunnel has disconnected. {0} is the tunnel ID, such as api-tunnel.</comment>
   </data>
   <data name="DevTunnelHostNotReady" xml:space="preserve">
     <value>Waiting for dev tunnel '{0}' to connect and expose its ports.</value>
+    <comment>Tunnel host health status while the connection and port publication are still pending. {0} is the tunnel ID, such as api-tunnel.</comment>
   </data>
   <data name="DevTunnelPortHealthy" xml:space="preserve">
     <value>Dev tunnel port '{0}' on dev tunnel '{1}' is active.</value>
+    <comment>Healthy status for a tunnel port resource. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel.</comment>
   </data>
   <data name="DevTunnelPortUnhealthy_Error" xml:space="preserve">
     <value>Failed to check port '{0}' on dev tunnel '{1}': {2}</value>
+    <comment>Tunnel port health status when its check returns an error. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel; {2} is the diagnostic, such as 'Connection timed out'.</comment>
   </data>
   <data name="DevTunnelPortUnhealthy_StatusUnknown" xml:space="preserve">
     <value>Dev tunnel port '{0}' on dev tunnel '{1}' status is not known.</value>
+    <comment>Health status when the state of a tunnel port cannot be determined. {0} is the port number, such as 8080; {1} is the tunnel ID, such as api-tunnel.</comment>
   </data>
   <data name="DevTunnelUnhealthy_Error" xml:space="preserve">
     <value>Failed to check dev tunnel '{0}': {1}</value>
+    <comment>Tunnel health status when checking the host process or endpoint returns an error. {0} is the tunnel ID, such as api-tunnel; {1} is the diagnostic, such as 'Connection timed out'.</comment>
   </data>
   <data name="DevTunnelUnhealthy_NoActiveHostConnections" xml:space="preserve">
     <value>Dev tunnel '{0}' has no active host connections.</value>
+    <comment>Unhealthy status for a tunnel with no connected hosts. {0} is the tunnel ID, such as api-tunnel.</comment>
   </data>
   <data name="DevTunnelUnhealthy_PortInactive" xml:space="preserve">
     <value>Dev tunnel '{0}' port '{1}' is not active.</value>
+    <comment>Unhealthy status when an expected tunnel port is not active. {0} is the tunnel ID, such as api-tunnel; {1} is the port number, such as 8080.</comment>
   </data>
   <data name="LoginWithGitHub" xml:space="preserve">
     <value>Login with GitHub</value>
+    <comment>Dev Tunnels authentication button that signs in with a GitHub account. Keep GitHub unchanged.</comment>
   </data>
   <data name="LoginWithMicrosoft" xml:space="preserve">
     <value>Login with Microsoft</value>
+    <comment>Dev Tunnels authentication button that signs in with a Microsoft account. Keep Microsoft unchanged.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandDescription" xml:space="preserve">
     <value>Opens available public, inspect, and local URLs for the dev tunnel port.</value>
+    <comment>Tooltip for the dashboard tunnel port command that opens a list of URLs. The inspect URL opens the tunnel traffic inspector.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandClose" xml:space="preserve">
     <value>Close</value>
+    <comment>Button that dismisses the dashboard dialog listing tunnel port URLs.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandDisplayName" xml:space="preserve">
     <value>Show tunnel URLs</value>
+    <comment>Dashboard tunnel port command label that opens a dialog with addresses for the port; translate as an action.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandInspectUrlLabel" xml:space="preserve">
     <value>Inspect URL</value>
+    <comment>Label in the tunnel URLs dialog for the URL of the request inspection page, not a command to inspect a URL.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandLocalEndpointUrlLabel" xml:space="preserve">
     <value>Local endpoint URL</value>
+    <comment>Label in the tunnel URLs dialog for the address used to reach the original endpoint locally.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandResultHeading" xml:space="preserve">
     <value>Dev tunnel URLs</value>
+    <comment>Heading above the addresses displayed when the user runs the Show tunnel URLs dashboard command.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandInteractionUnavailable" xml:space="preserve">
     <value>Dev tunnel URLs can only be shown in an interactive environment.</value>
+    <comment>Command failure when the Show tunnel URLs action cannot open a dialog because interactions are unavailable.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandTunnelUrlLabel" xml:space="preserve">
     <value>Tunnel URL</value>
+    <comment>Label in the tunnel URLs dialog for the browser address exposed through the tunnel, rather than the local address.</comment>
   </data>
   <data name="ShowTunnelUrlsCommandUnavailable" xml:space="preserve">
     <value>Dev tunnel URLs are not available yet.</value>
+    <comment>Command result when URLs for the selected tunnel port have not been allocated yet.</comment>
   </data>
 </root>
