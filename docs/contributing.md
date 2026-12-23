@@ -358,9 +358,10 @@ The report flags a translation when it:
 - changes the set of placeholders such as `{0}` or `{name}`, or adds an invalid format item or stray brace;
 - changes Spectre styles such as `[yellow]...[/]`, or adds markup Spectre can't parse to an Aspire CLI string (option and argument help is written as plain text, so it's exempt);
 - changes or misnests HTML tags, changes inline XLIFF elements, or breaks a Markdown link, its target, its text, or a ``` code fence;
-- drops or alters the content of a code span, a `--flag`, a URL, or a quoted `aspire`/`dotnet`/`npm` command.
+- drops or alters the content of a code span, a `--flag`, a URL, or a quoted `aspire`/`dotnet`/`npm` command;
+- is an explicitly empty `<target>` for nonempty English. Leave the `<target>` out instead: `yarn run localize` rejects empty VS Code targets.
 
-Reordering placeholders and tags is fine. So is changing the quotes around a command or code span, or attaching a particle after a URL or flag. Provisional wording is accepted. A translation is checked when its text changes, and also when a handback marks an unchanged translation as reviewed (for example, from `needs-review-translation` to `translated`), so a string sent back for review still reports if it comes back broken.
+Reordering placeholders and tags is fine. So is changing the quotes around a command or code span, or attaching a particle after a URL or flag. A command can lose its quotes only where it ends the text or a clause ("Ejecuta aspire init."), because without them nothing separates added arguments from prose. Provisional wording is accepted. A translation is checked when its text changes, and also when a handback marks an unchanged translation as reviewed (for example, from `needs-review-translation` to `translated`), so a string sent back for review still reports if it comes back broken.
 
 For VS Code manifest strings in `extension/loc/xlf/*.xlf` (the `package` section), `yarn run localize` restores Markdown link targets such as `command:aspire-vscode.add` from English. The report skips targets that import can repair and warns when an unrepairable link causes VS Code to show English. The report still checks placeholders and markup, including in runtime strings (the `bundle` section). The importer separately checks the required values in debugger and language model tool descriptions; the report doesn't duplicate those schema rules.
 

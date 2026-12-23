@@ -64,6 +64,14 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Run 'aspire init'", "実行「aspire init example」", "commands")]
     [InlineData("Run 'aspire init' then 'aspire init'", "Exécutez « aspire init » puis `aspire init example`", "commands")]
     [InlineData("Run \"dotnet run --property 'Version={0}'\"", "Ejecuta \"dotnet run --property 'Versión={0}'\"", "commands")]
+    [InlineData("Run `aspire init`", "Ejecuta aspire init example --flag", "code spans")]
+    [InlineData("Run `aspire init`.", "Ejecuta aspire init example.", "code spans")]
+    [InlineData("Run 'aspire init'", "Ejecuta aspire init example", "commands")]
+    [InlineData("Run 'dotnet build'", "Ejecuta dotnet build MyApp.csproj", "commands")]
+    [InlineData("Run `npm install`", "Ejecuta npm install\tleft-pad", "code spans")]
+    [InlineData("Run `aspire run`", "Ejecuta aspire run\nexample", "code spans")]
+    [InlineData("Hello", "", "translation is empty")]
+    [InlineData("Hello", "   ", "translation is empty")]
     [InlineData("See https://example.test/docs", "Vea https://example.test/docs(new)", "URLs")]
     [InlineData("See <a href=\"{0}\">details</a>.", "Vea </a>detalles<a href=\"{0}\">.", "incorrectly nested")]
     [InlineData("[Add](command:aspire-vscode.add)", "Añadir](command:aspire-vscode.add)", "link targets")]
@@ -201,7 +209,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
-            $"{ExtensionCatalog}:views.appHosts.empty [pl]: link targets differ from source; expected ['command:aspire-vscode.add'], found [].",
+            $"{ExtensionCatalog}:views.appHosts.empty [pl]: translation is empty; `yarn run localize` rejects an empty <target>, so remove the element to leave the string untranslated.",
             result.StandardError.Trim());
         Assert.Equal("Checked 1 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
@@ -477,6 +485,10 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("Particles", "See https://aka.ms/aspire and --all.", "https://aka.ms/aspire에서 --all를 참조하세요.") +
             Unit("Quotes", "Run 'aspire setup --force'.", "Führen Sie „aspire setup --force“ aus.") +
             Unit("LocalizedCommandQuotes", "Run 'aspire update'.", "Exécutez «aspire update».") +
+            Unit("BareCommandSentenceEnd", "Run `aspire init`.", "Ejecuta aspire init.") +
+            Unit("BareCommandClause", "Run 'aspire init', then continue.", "Ejecuta aspire init, y continúa.") +
+            Unit("BareCommandParenthesized", "Run 'aspire init' (once).", "Ejecuta (aspire init) una vez.") +
+            Unit("EmptySource", "", "") +
             Unit("Usage", "aspire <command> [options] <Log capture paused>", "aspire <comando> [opciones] <Captura en pausa>") +
             """<trans-unit id="Untranslated"><source>[yellow]New[/]</source></trans-unit>""", "pl"));
 
@@ -484,7 +496,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 27 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 31 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]
@@ -684,6 +696,24 @@ public sealed class CheckXlfHandbacksTests : IDisposable
                 $"{Catalog}:Native [es]: inline XLIFF markup differs from source.",
             ],
             result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReportsExplicitlyEmptyVsCodeTargetAndSkipsAbsentTarget()
+    {
+        var baseline = Commit();
+        Write(ExtensionCatalog, Document(
+            Unit("views.empty", "Loading AppHosts...", "") +
+            """<trans-unit id="views.absent"><source>Loading AppHosts...</source></trans-unit>""", "pl", "bundle"));
+
+        var result = await RunAsync("--base", baseline);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(
+            $"{ExtensionCatalog}:views.empty [pl]: translation is empty; `yarn run localize` rejects an empty <target>, so remove the element to leave the string untranslated.",
+            result.StandardError.Trim());
+        Assert.Equal("Checked 1 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     private static string Document(string units, string language = "es", string original = "Messages") =>

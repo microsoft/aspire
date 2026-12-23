@@ -344,6 +344,17 @@ static IEnumerable<string> Validate(string path, Entry entry)
     // Units without a <target> are never validated; Read keeps them only for --report-hand-edits.
     var translation = entry.Target ?? throw new InvalidOperationException($"{entry.Id} has no target.");
 
+    // An explicit <target/> isn't "untranslated" in either pipeline: @vscode/l10n-dev rejects it
+    // (extension/scripts/sync-locale-xlf.cjs omits the element instead), and a .NET handback that
+    // blanks a string is never an intended translation.
+    if (translation.Trim().Length == 0 && entry.Source.Trim().Length > 0)
+    {
+        yield return path.StartsWith("extension/", StringComparison.Ordinal)
+            ? "translation is empty; `yarn run localize` rejects an empty <target>, so remove the element to leave the string untranslated."
+            : "translation is empty; remove the <target> to leave the string untranslated.";
+        yield break;
+    }
+
     // Validate what VS Code shows: the import restores manifest link destinations from English, or
     // drops the translation (users see English) when it can't. Keep checking the other tokens of a
     // dropped translation, since the next handback will have the same problems.
@@ -511,10 +522,12 @@ static IEnumerable<string> Validate(string path, Entry entry)
             }
 
             // Delimiters can change, but a command inside them must match in full:
-            // 'aspire init example' cannot satisfy a source `aspire init`.
+            // 'aspire init example' cannot satisfy a source `aspire init`. Without delimiters,
+            // nothing separates arguments from prose, so "Ejecuta aspire init example --flag"
+            // can't satisfy it either: an undelimited command must end the text or a clause.
             var isCommand = checksDelimitedText && Tokens.CommandStart.IsMatch(token);
             return isCommand
-                ? delimitedText.Count(command => command.Trim() == token.Trim()) + Regex.Count(prose, $"{lead}{escaped}{trail}")
+                ? delimitedText.Count(command => command.Trim() == token.Trim()) + Regex.Count(prose, $"{lead}{escaped}{trail}{Tokens.UndelimitedCommandEnd}")
                 : codeSpans.Count(span => span == token) + Regex.Count(outsideCode, $"{lead}{escaped}{trail}");
         }
     }
@@ -995,6 +1008,11 @@ static class Tokens
     private const string LiteralPrefix = @"(?<![./\\$@])(?<![\w-][:+]+)";
     private const string LiteralTrail = @"(?![.:+]*[\w/\\$@-]|[ \t]+-{1,2}[A-Za-z])";
     private const string CommandPrefix = @"(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+";
+
+    // An undelimited command can be followed only by the end of the text or by clause punctuation,
+    // including CJK and closing quote/bracket forms: "Ejecuta aspire init." and
+    // "Ejecuta (aspire init) una vez." pass; "Ejecuta aspire init example" doesn't.
+    public const string UndelimitedCommandEnd = """(?=[ \t\p{Zs}]*(?:\z|[.,;:!?)\]}»›”’"'。、，；：！？）」』]))""";
     private const string UrlText = """[^\s<>"'`“”«»\[\]]""";
     private const string UrlUserInfo = """[^\s<>"'`“”«»\[\]/?#@]""";
 
