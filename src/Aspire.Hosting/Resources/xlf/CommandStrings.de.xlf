@@ -4,22 +4,22 @@
     <body>
       <trans-unit id="DeleteParameterDescription">
         <source>Delete parameter value</source>
-        <target state="needs-review-translation">Parameterwert löschen</target>
+        <target state="translated">Parameterwert löschen</target>
         <note>Tooltip for the dashboard resource command that clears a parameter's saved value, not the parameter resource itself.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterName">
         <source>Delete parameter</source>
-        <target state="needs-review-translation">Parameter löschen</target>
+        <target state="translated">Parameter löschen</target>
         <note>Dashboard command label on a parameter resource. This action opens a confirmation to delete its saved value.</note>
       </trans-unit>
       <trans-unit id="RebuildDescription">
         <source>Stop the resource, rebuild the project from source, and restart. Use this to apply source code changes.</source>
-        <target state="needs-review-translation">Beenden Sie die Ressource, bauen Sie das Projekt aus dem Quellcode neu auf und starten Sie es neu. Verwenden Sie diese Option, um Änderungen am Quellcode anzuwenden.</target>
+        <target state="translated">Beenden Sie die Ressource, bauen Sie das Projekt aus dem Quellcode neu auf und starten Sie es neu. Verwenden Sie diese Option, um Änderungen am Quellcode anzuwenden.</target>
         <note>Tooltip for the Rebuild command on a .NET project resource, shown in the dashboard. Describes the action and when to use it. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="RebuildName">
         <source>Rebuild</source>
-        <target state="needs-review-translation">Neu erstellen</target>
+        <target state="translated">Neu erstellen</target>
         <note>Button or menu action on a .NET project resource, shown in the dashboard. It rebuilds the project from source. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="ResourceDeletedParameter">
@@ -54,52 +54,52 @@
       </trans-unit>
       <trans-unit id="RestartDescription">
         <source>Restart resource</source>
-        <target state="needs-review-translation">Ressource neu starten</target>
+        <target state="translated">Ressource neu starten</target>
         <note>Tooltip for the Restart command on a resource, shown in the dashboard. Describes the action: restart this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="RestartName">
         <source>Restart</source>
-        <target state="needs-review-translation">Neu starten</target>
+        <target state="translated">Neu starten</target>
         <note>Button or menu action that restarts a resource, shown in the dashboard. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="RestartProjectDescription">
         <source>Restart resource. Source code is not recompiled.</source>
-        <target state="needs-review-translation">Ressource neu starten. Der Quellcode wird nicht neu kompiliert.</target>
+        <target state="translated">Ressource neu starten. Der Quellcode wird nicht neu kompiliert.</target>
         <note>Tooltip for the Restart command on a .NET project resource, shown in the dashboard. The first sentence is the action: restart this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status. The second sentence explains that source code is not rebuilt.</note>
       </trans-unit>
       <trans-unit id="SetParameterDescription">
         <source>Set parameter value</source>
-        <target state="needs-review-translation">Parameterwert festlegen</target>
+        <target state="translated">Parameterwert festlegen</target>
         <note>Tooltip for the dashboard resource command that opens a form to set a parameter's value.</note>
       </trans-unit>
       <trans-unit id="SetParameterName">
         <source>Set parameter</source>
-        <target state="needs-review-translation">Parameter festlegen</target>
+        <target state="translated">Parameter festlegen</target>
         <note>Dashboard command label on a parameter resource. "Set" is an action that opens the parameter entry form.</note>
       </trans-unit>
       <trans-unit id="StartDescription">
         <source>Start resource</source>
-        <target state="needs-review-translation">Ressource starten</target>
+        <target state="translated">Ressource starten</target>
         <note>Tooltip for the Start command on a resource, shown in the dashboard. Describes the action: start this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="StartName">
         <source>Start</source>
-        <target state="needs-review-translation">Start</target>
+        <target state="translated">Start</target>
         <note>Button or menu action that starts a resource, shown in the dashboard. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status. Don't use a noun meaning "beginning".</note>
       </trans-unit>
       <trans-unit id="StopDescription">
         <source>Stop resource</source>
-        <target state="needs-review-translation">Ressource beenden</target>
+        <target state="translated">Ressource beenden</target>
         <note>Tooltip for the Stop command on a resource, shown in the dashboard. Describes the action: stop this resource. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="StopName">
         <source>Stop</source>
-        <target state="needs-review-translation">Beenden</target>
+        <target state="translated">Beenden</target>
         <note>Button or menu action that stops a resource, shown in the dashboard. Translate as an action, using the form your language normally uses for commands (for example, imperative or infinitive), not a noun or a status.</note>
       </trans-unit>
       <trans-unit id="RebuilderResourceNotFound">
         <source>Rebuilder resource for '{0}' not found.</source>
-        <target state="needs-review-translation">Die Neuerstellungsressource für „{0}“ wurde nicht gefunden.</target>
+        <target state="translated">Die Neuerstellungsressource für „{0}“ wurde nicht gefunden.</target>
         <note>Failure shown when a dashboard command cannot find the rebuild helper for a project. {0} is the project resource name, such as frontend.</note>
       </trans-unit>
     </body>
