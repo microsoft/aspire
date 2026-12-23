@@ -138,16 +138,22 @@ public class SeqTests
     }
 
     [Fact]
-    public void HealthCheckIsReusedBetweenProbes()
+    public async Task HealthCheckIsReusedBetweenProbesAndDisposedWithHost()
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
         builder.AddSeqEndpoint("seq", s => s.ServerUrl = "http://localhost:9876");
 
-        using var host = builder.Build();
+        var host = builder.Build();
         var options = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         var registration = Assert.Single(options.Registrations);
+        var healthCheck = registration.Factory(host.Services);
 
-        Assert.Same(registration.Factory(host.Services), registration.Factory(host.Services));
+        Assert.Same(healthCheck, registration.Factory(host.Services));
+
+        host.Dispose();
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+        Assert.IsType<ObjectDisposedException>(result.Exception);
     }
 
     private static async Task WriteResponseAsync(TcpListener listener, HttpStatusCode statusCode, CancellationToken cancellationToken)
