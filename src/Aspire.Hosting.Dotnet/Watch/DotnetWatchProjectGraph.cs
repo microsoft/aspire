@@ -230,6 +230,9 @@ internal static class DotnetWatchProjectGraph
     /// context and the outputs of that reference are unknown, or add references in a target, because the projects that
     /// the build builds are then unknown. Only final values are checked: a project that assigns another configuration and
     /// later restores Debug passes, although what its files derive in between differs from the ordinary build.
+    /// A project without evaluations, for example one that was not found or failed to evaluate, has nothing to check and
+    /// adds no problem, so an empty result is conclusive only when no project in the closure has an issue that says so;
+    /// callers check <see cref="DotnetWatchProjectNode.Issues"/> first.
     /// </remarks>
     /// <param name="graph">A graph evaluated in the <see cref="DotnetWatchEvaluationContext.Watcher"/> context, with the
     /// watcher's environment.</param>

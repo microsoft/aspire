@@ -602,6 +602,36 @@ public class DotnetWatchToolResolverTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ARuntimeThatIsInstalledAfterItsListingIsFound()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var layout = new WatchLayout(workspace.Path);
+        var installed = "8.0.1";
+        var listings = 0;
+        var inventory = new DotnetWatchRuntimeInventory((_, _) =>
+        {
+            Interlocked.Increment(ref listings);
+            return Task.FromResult($"Microsoft.NETCore.App {installed} [/dotnet/shared/Microsoft.NETCore.App]");
+        });
+        var resolver = layout.CreateResolver(runtimeInventory: inventory);
+        var watchHost = resolver.ResolveWatchHost();
+        Assert.True(watchHost.IsAvailable, watchHost.Unavailable?.Details);
+
+        await inventory.GetInstalledFrameworksAsync(layout.DotnetExecutablePath, CancellationToken.None);
+        var missing = await resolver.CheckRuntimeAsync(watchHost.Value, layout.DotnetExecutablePath, CancellationToken.None);
+
+        // The cached listing lacks the runtime, so the check lists once more before it reports the runtime as missing.
+        Assert.Equal(DotnetWatchUnavailableReason.RuntimeMissing, missing?.Reason);
+        Assert.Equal(2, listings);
+
+        installed = "10.0.16";
+
+        Assert.Null(await resolver.CheckRuntimeAsync(watchHost.Value, layout.DotnetExecutablePath, CancellationToken.None));
+        Assert.Null(await resolver.CheckRuntimeAsync(watchHost.Value, layout.DotnetExecutablePath, CancellationToken.None));
+        Assert.Equal(3, listings);
+    }
+
+    [Fact]
     public async Task RuntimeListingThatFailsAfterItsCallersStoppedWaitingIsRetried()
     {
         var listings = 0;

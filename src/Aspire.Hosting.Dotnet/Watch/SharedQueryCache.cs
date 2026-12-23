@@ -9,7 +9,7 @@ namespace Aspire.Hosting.Dotnet.Watch;
 /// Shares one run of an asynchronous query per key among its callers and keeps a successful result; a run that fails
 /// or is canceled is forgotten when it ends, so the next caller starts a new one.
 /// </summary>
-internal sealed class SharedQueryCache<TResult>(IEqualityComparer<string> keyComparer)
+internal sealed class SharedQueryCache<TResult>(IEqualityComparer<string> keyComparer) where TResult : class
 {
     private readonly ConcurrentDictionary<string, Lazy<Task<TResult>>> _runs = new(keyComparer);
 
@@ -22,6 +22,21 @@ internal sealed class SharedQueryCache<TResult>(IEqualityComparer<string> keyCom
         _runs.GetOrAdd(key, static (key, state) => state.Self.CreateRun(key, state.Query), (Self: this, Query: query))
             .Value
             .WaitAsync(cancellationToken);
+
+    /// <summary>
+    /// Forgets <paramref name="result"/>, a result of <see cref="GetAsync"/> for <paramref name="key"/> that turned out to
+    /// be out of date, so that the next caller starts a new run. A newer run that another caller started is kept.
+    /// </summary>
+    public void Forget(string key, TResult result)
+    {
+        if (_runs.TryGetValue(key, out var run) &&
+            run.IsValueCreated &&
+            run.Value is { IsCompletedSuccessfully: true } task &&
+            ReferenceEquals(task.Result, result))
+        {
+            _runs.TryRemove(KeyValuePair.Create(key, run));
+        }
+    }
 
     private Lazy<Task<TResult>> CreateRun(string key, Func<Task<TResult>> query)
     {

@@ -129,11 +129,20 @@ internal static class ResourceProxy
                 await pipe.FlushAsync(stopToken).ConfigureAwait(false);
 
                 var acknowledgement = new byte[1];
-                if (await pipe.ReadAsync(acknowledgement, stopToken).ConfigureAwait(false) != 1 || acknowledgement[0] != RequestAccepted)
+                var answered = await pipe.ReadAsync(acknowledgement, stopToken).ConfigureAwait(false) == 1;
+                if (!answered || acknowledgement[0] != RequestAccepted)
                 {
                     if (stopToken.IsCancellationRequested)
                     {
                         return StoppedExitCode;
+                    }
+
+                    if (!answered)
+                    {
+                        // The watcher answers a protocol version that it does not support before it closes the pipe. Without
+                        // an answer it exited, or could not read the request.
+                        await WriteDiagnosticAsync(error, "the watch server disconnected before it answered the launch request.").ConfigureAwait(false);
+                        return ServerDisconnectedExitCode;
                     }
 
                     await WriteDiagnosticAsync(error, $"the watch server rejected the launch request for '{options.EntryPoint}'.").ConfigureAwait(false);
@@ -152,6 +161,11 @@ internal static class ResourceProxy
             {
                 // Disposing the pipe makes the watcher end the service.
                 return StoppedExitCode;
+            }
+            catch (OutputWriteException ex)
+            {
+                await WriteDiagnosticAsync(error, $"could not write the application's output: {ex.InnerException!.Message}").ConfigureAwait(false);
+                return ServerDisconnectedExitCode;
             }
             catch (Exception ex)
             {
@@ -289,12 +303,29 @@ internal static class ResourceProxy
             {
                 var chunk = buffer.AsMemory(0, Math.Min(remaining, buffer.Length));
                 await pipe.ReadExactlyAsync(chunk, cancellationToken).ConfigureAwait(false);
-                await target.WriteAsync(chunk, cancellationToken).ConfigureAwait(false);
+                await WriteOutputAsync(target, chunk, flush: false).ConfigureAwait(false);
                 remaining -= chunk.Length;
             }
 
-            await target.WriteAsync(s_newLine, cancellationToken).ConfigureAwait(false);
-            await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await WriteOutputAsync(target, s_newLine, flush: true).ConfigureAwait(false);
+        }
+
+        // Reading the pipe throws the same exception types, so failed writes get one of their own: a full disk behind a
+        // redirected output, for example, is not a problem of the watcher.
+        async Task WriteOutputAsync(Stream target, ReadOnlyMemory<byte> bytes, bool flush)
+        {
+            try
+            {
+                await target.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+                if (flush)
+                {
+                    await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new OutputWriteException(ex);
+            }
         }
     }
 
@@ -340,6 +371,11 @@ internal static class ResourceProxy
             // Standard error is gone; the exit code still reports the outcome.
         }
     }
+
+    /// <summary>
+    /// The service's output could not be written to the proxy's own standard output or standard error.
+    /// </summary>
+    private sealed class OutputWriteException(Exception innerException) : Exception(innerException.Message, innerException);
 
     /// <summary>
     /// The parsed <c>proxy</c> command line.

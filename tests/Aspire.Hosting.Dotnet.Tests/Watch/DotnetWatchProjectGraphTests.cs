@@ -745,6 +745,34 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
     [Theory]
     [InlineData(10)]
     [InlineData(11)]
+    [SkipOnPlatform(TestPlatforms.Windows | TestPlatforms.OSX, "The file system ignores case.")]
+    public async Task ProjectsWhosePathsDifferOnlyInCaseAreBothReported(int sdkMajor)
+    {
+        // Two files on a case-sensitive file system, but one project to MSBuild, which compares project paths without case.
+        using var fixture = DotnetWatchEvaluationFixture.Create(output, sdkMajor);
+        var library = fixture.Project("Library");
+        var lowerCaseLibrary = fixture.Write("library/Library.csproj", File.ReadAllText(library));
+        var other = fixture.Project("Other", """<ItemGroup><ProjectReference Include="../library/Library.csproj" /></ItemGroup>""");
+        var app = fixture.Project("App", """
+            <ItemGroup>
+              <ProjectReference Include="../Library/Library.csproj" />
+              <ProjectReference Include="../Other/Other.csproj" />
+            </ItemGroup>
+            """);
+
+        var graph = await fixture.EvaluateAsync(app, Ordinary, "Debug");
+
+        Assert.Equal([library, other], graph.Projects[app].References);
+        Assert.Equal([lowerCaseLibrary], graph.Projects[other].References);
+        Assert.Empty(graph.Projects[library].Issues);
+        Assert.Single(graph.Projects[library].Evaluations);
+        Assert.Equal([new(DotnetWatchProjectIssueKind.AliasedProject, lowerCaseLibrary, library)], graph.Projects[lowerCaseLibrary].Issues);
+        Assert.Empty(graph.Projects[lowerCaseLibrary].Evaluations);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
     public async Task OutputsOfALinkedProjectFileAreInTheDirectoryOfTheLink(int sdkMajor)
     {
         // MSBuild resolves relative outputs against the directory of the path that it builds a project at, and the
@@ -1067,6 +1095,32 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
 
         Assert.Empty(cached.Projects[project].Issues);
         Assert.Equal(restored.Projects[project].Imports, cached.Projects[project].Imports);
+
+        // The project was never restored, so no property names the global packages folder, but the SDK is a NuGet package
+        // all the same: item names with expressions in its targets don't count as references. In the project they do.
+        File.WriteAllText(Path.Combine(sdkDirectory, "Sdk.targets"), """
+            <Project>
+              <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+              <Target Name="TranslateGeneratedFiles" BeforeTargets="PrepareForBuild">
+                <CreateItem Include="@(Generated)"><Output TaskParameter="Include" ItemName="%(Generated.ItemType)" /></CreateItem>
+              </Target>
+            </Project>
+            """);
+
+        var packaged = await fixture.EvaluateAsync(request);
+
+        Assert.Empty(packaged.Projects[project].Issues);
+
+        fixture.Project("UsesNuGetSdk", """
+            <Target Name="TranslateOwnFiles" BeforeTargets="PrepareForBuild">
+              <CreateItem Include="@(Generated)"><Output TaskParameter="Include" ItemName="%(Generated.ItemType)" /></CreateItem>
+            </Target>
+            """, sdk: $"{SdkId}/{SdkVersion}");
+
+        var own = await fixture.EvaluateAsync(request);
+
+        var issue = Assert.Single(own.Projects[project].Issues);
+        Assert.Equal((DotnetWatchProjectIssueKind.TargetAddsReferences, "TranslateOwnFiles", project), (issue.Kind, issue.Name, issue.File));
     }
 
     [Theory]
@@ -1340,6 +1394,53 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluator.EvaluateAsync(request, cancellation.Token));
     }
 
+    [Fact]
+    public async Task AnSdkThatWasRemovedAfterItWasSelectedIsSelectedAgain()
+    {
+        using var fixture = DotnetWatchEvaluationFixture.Create(output, 11);
+        var project = fixture.Project("App");
+
+        // Stands in for the dotnet executable that answers the SDK query: it prints the current answer. The adapter runs
+        // with the real dotnet executable, which the answer names.
+        var dotnetExecutable = OperatingSystem.IsWindows()
+            ? fixture.Write("fake-dotnet/dotnet.cmd", """@type "%~dp0answer.json" """)
+            : fixture.Write("fake-dotnet/dotnet", "#!/bin/sh\ncat \"$(dirname \"$0\")/answer.json\"\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(dotnetExecutable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var removedSdkDirectory = Path.Combine(fixture.Path, "removed", "sdk", "11.0.1");
+        foreach (var file in new[] { "MSBuild.dll", "MSBuild.runtimeconfig.json", "MSBuild.deps.json", "Microsoft.Build.dll" })
+        {
+            fixture.Write(Path.Combine(removedSdkDirectory, file), "");
+        }
+
+        var request = fixture.CreateRequest(Ordinary, [project]) with { DotnetExecutablePath = dotnetExecutable };
+        Answer(removedSdkDirectory);
+
+        // The selected SDK's files exist, so it is kept, but they are empty and cannot run the adapter.
+        var exception = await Assert.ThrowsAsync<DotnetWatchEvaluationException>(() => fixture.EvaluateAsync(request));
+        Assert.Equal(DotnetWatchEvaluationFailureKind.AdapterFailed, exception.Kind);
+
+        Directory.Delete(removedSdkDirectory, recursive: true);
+
+        // Nothing else to select: the missing file is reported, and the answer is not trusted the next time either.
+        exception = await Assert.ThrowsAsync<DotnetWatchEvaluationException>(() => fixture.EvaluateAsync(request));
+        Assert.Equal(DotnetWatchEvaluationFailureKind.SdkResolutionFailed, exception.Kind);
+
+        Answer(fixture.SdkDirectory);
+
+        var graph = await fixture.EvaluateAsync(request);
+
+        Assert.Equal([project], graph.Projects.Keys);
+
+        void Answer(string sdkDirectory) => fixture.Write("fake-dotnet/answer.json", JsonSerializer.Serialize(new
+        {
+            Properties = new { MSBuildToolsPath = sdkDirectory, DOTNET_HOST_PATH = fixture.DotnetExecutablePath },
+        }));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1369,7 +1470,8 @@ public class DotnetWatchProjectGraphTests(ITestOutputHelper output)
         var evaluator = new DotnetWatchProjectEvaluator(
             fixture.Evaluator.WatchHostDirectory,
             sdkQueryTimeout: TimeSpan.FromMinutes(1),
-            evaluationTimeout: cancel ? TimeSpan.FromMinutes(1) : TimeSpan.FromSeconds(3));
+            // Long enough for the stand-in to start its child on a busy machine: the test needs the child's process ID.
+            evaluationTimeout: cancel ? TimeSpan.FromMinutes(1) : TimeSpan.FromSeconds(15));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
         var evaluation = evaluator.EvaluateAsync(fixture.CreateRequest(Ordinary, [project]) with { DotnetExecutablePath = dotnetExecutable }, cancellation.Token);

@@ -371,10 +371,8 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         Assert.True(expected.AsSpan().SequenceEqual(output.ToArray()), "The relayed output differs from the lines that the watcher sent.");
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RejectedRequestExitsWithRejected(bool sendRejection)
+    [Fact]
+    public async Task RejectedRequestExitsWithRejected()
     {
         var server = new FakeResourceServer();
         var error = new MemoryStream();
@@ -382,14 +380,44 @@ public class ResourceProxyTests(ITestOutputHelper outputHelper)
         var proxy = ResourceProxy.RunAsync(["--server", server.PipeName, "--entrypoint", EntryPoint], _ => null, new MemoryStream(), error, CancellationToken.None);
         await using (var connection = await server.AcceptAsync())
         {
-            if (sendRejection)
-            {
-                await connection.AcknowledgeAsync(0);
-            }
+            await connection.AcknowledgeAsync(0);
         }
 
         Assert.Equal(70, await proxy.DefaultTimeout(TestConstants.LongTimeoutDuration));
         Assert.Equal($"dotnet-watch proxy: the watch server rejected the launch request for '{EntryPoint}'.{Environment.NewLine}", Encoding.UTF8.GetString(error.ToArray()));
+    }
+
+    [Fact]
+    public async Task AServerThatDisconnectsWithoutAnAnswerExitsWithDisconnected()
+    {
+        var server = new FakeResourceServer();
+        var error = new MemoryStream();
+
+        var proxy = ResourceProxy.RunAsync(["--server", server.PipeName, "--entrypoint", EntryPoint], _ => null, new MemoryStream(), error, CancellationToken.None);
+        await using (await server.AcceptAsync())
+        {
+        }
+
+        Assert.Equal(75, await proxy.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        Assert.Equal($"dotnet-watch proxy: the watch server disconnected before it answered the launch request.{Environment.NewLine}", Encoding.UTF8.GetString(error.ToArray()));
+    }
+
+    [Fact]
+    public async Task OutputThatCannotBeWrittenIsNotBlamedOnTheServer()
+    {
+        var server = new FakeResourceServer();
+        var output = new MemoryStream([], writable: false);
+        var error = new MemoryStream();
+
+        var proxy = ResourceProxy.RunAsync(["--server", server.PipeName, "--entrypoint", EntryPoint], _ => null, output, error, CancellationToken.None);
+        await using var connection = await server.AcceptAsync();
+        await connection.AcknowledgeAsync(1);
+        await connection.WriteRecordAsync(1, "started");
+
+        Assert.Equal(75, await proxy.DefaultTimeout(TestConstants.LongTimeoutDuration));
+        Assert.Equal(
+            $"dotnet-watch proxy: could not write the application's output: Stream does not support writing.{Environment.NewLine}",
+            Encoding.UTF8.GetString(error.ToArray()));
     }
 
     [Fact]

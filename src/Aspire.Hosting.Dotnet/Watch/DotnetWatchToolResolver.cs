@@ -237,10 +237,18 @@ internal sealed class DotnetWatchToolResolver
     /// </summary>
     public async Task<DotnetWatchUnavailable?> CheckRuntimeAsync(DotnetExecTarget target, string dotnetExecutablePath, CancellationToken cancellationToken)
     {
-        IReadOnlyList<DotnetInstalledFramework> installed;
+        DotnetFrameworkResolution resolution;
         try
         {
-            installed = await _runtimeInventory.GetInstalledFrameworksAsync(dotnetExecutablePath, cancellationToken).ConfigureAwait(false);
+            var installed = await _runtimeInventory.GetInstalledFrameworksAsync(dotnetExecutablePath, cancellationToken).ConfigureAwait(false);
+            resolution = Resolve(installed);
+            if (resolution.Problem is not null || resolution.Missing.Count > 0)
+            {
+                // The listing can be older than an installation that this method's own message asked for, so a failure is
+                // reported only for a new one.
+                _runtimeInventory.Forget(dotnetExecutablePath, installed);
+                resolution = Resolve(await _runtimeInventory.GetInstalledFrameworksAsync(dotnetExecutablePath, cancellationToken).ConfigureAwait(false));
+            }
         }
         catch (Exception ex) when ((ex is InvalidOperationException or TimeoutException or OperationCanceledException or IOException or Win32Exception) &&
             !cancellationToken.IsCancellationRequested)
@@ -251,14 +259,6 @@ internal sealed class DotnetWatchToolResolver
                 $"Make sure that '{dotnetExecutablePath}' belongs to a working .NET installation.");
         }
 
-        // The launch passes --roll-forward, which takes precedence over DOTNET_ROLL_FORWARD and the files' settings, and
-        // inherits DOTNET_ROLL_FORWARD_TO_PRERELEASE from this process, as the listing does.
-        var resolution = DotnetWatchPayload.ResolveFrameworks(
-            target.RuntimeConfig,
-            installed,
-            environmentRollForward: null,
-            commandLineRollForward: target.RollForward,
-            rollForwardToPrerelease: DotnetWatchPayload.IsRollForwardToPrereleaseOn(Environment.GetEnvironmentVariable("DOTNET_ROLL_FORWARD_TO_PRERELEASE")));
         if (resolution.Problem is { } problem)
         {
             return new DotnetWatchUnavailable(
@@ -276,6 +276,15 @@ internal sealed class DotnetWatchToolResolver
             DotnetWatchUnavailableReason.RuntimeMissing,
             $"'{target.AssemblyPath}' needs {FormatList(resolution.Missing.Select(DescribeMissingFramework), "and")}, or a newer version that the roll-forward policy {target.RollForward} allows, and the .NET installation of '{dotnetExecutablePath}' has none.",
             $"Install the missing .NET runtime into the .NET installation of '{dotnetExecutablePath}'.");
+
+        // The launch passes --roll-forward, which takes precedence over DOTNET_ROLL_FORWARD and the files' settings, and
+        // inherits DOTNET_ROLL_FORWARD_TO_PRERELEASE from this process, as the listing does.
+        DotnetFrameworkResolution Resolve(IReadOnlyList<DotnetInstalledFramework> installed) => DotnetWatchPayload.ResolveFrameworks(
+            target.RuntimeConfig,
+            installed,
+            environmentRollForward: null,
+            commandLineRollForward: target.RollForward,
+            rollForwardToPrerelease: DotnetWatchPayload.IsRollForwardToPrereleaseOn(Environment.GetEnvironmentVariable("DOTNET_ROLL_FORWARD_TO_PRERELEASE")));
 
         static string DescribeMissingFramework(DotnetMissingFramework framework) =>
             framework.RequiredBy is { } requiredBy

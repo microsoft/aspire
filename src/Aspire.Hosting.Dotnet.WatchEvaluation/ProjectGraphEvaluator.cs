@@ -70,6 +70,9 @@ internal sealed class ProjectGraphEvaluator
     // the two apart. A root that such a reference reaches in the root's framework is then evaluated twice when it keeps
     // them, and the second evaluation reports nothing new: a node keeps one evaluation per context.
     private readonly HashSet<EvaluationKey> _evaluations = [];
+
+    // The first spelling of each visited build path, by which paths that MSBuild takes for one project are found.
+    private readonly Dictionary<string, string> _buildPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<WorkItem> _pending = new();
     private readonly string? _rootTargetFramework;
     private FileBasedAppEvaluator? _fileBasedApps;
@@ -151,15 +154,26 @@ internal sealed class ProjectGraphEvaluator
         using var collection = new ProjectCollection();
         while (_pending.TryDequeue(out var item))
         {
-            if (!_evaluations.Add(new(item.Path, item.TargetFramework ?? string.Empty, item.IsRoot && _runtimeGlobalProperties.Count > 0, item.InheritsRuntimeGlobalProperties)))
-            {
-                continue;
-            }
-
+            // Before the check for visited contexts, which ignores case: on a case-sensitive file system, a path that differs
+            // only in case from a visited one can be missing or another file, and still needs a node of its own.
             var node = GetNode(item.Path);
             if (!File.Exists(item.Path))
             {
                 node.AddIssue(new(DotnetWatchProjectIssueKind.ProjectNotFound, File: item.Path));
+                continue;
+            }
+
+            if (!_buildPaths.TryAdd(item.Path, item.Path) &&
+                !s_pathComparer.Equals(GetCachedIdentity(_buildPaths[item.Path]), GetCachedIdentity(item.Path)))
+            {
+                // MSBuild takes both files for one project and builds only one of them, so evaluating this one would
+                // report values that the build does not use.
+                node.AddIssue(new(DotnetWatchProjectIssueKind.AliasedProject, Name: item.Path, File: _buildPaths[item.Path]));
+                continue;
+            }
+
+            if (!_evaluations.Add(new(item.Path, item.TargetFramework ?? string.Empty, item.IsRoot && _runtimeGlobalProperties.Count > 0, item.InheritsRuntimeGlobalProperties)))
+            {
                 continue;
             }
 
@@ -509,10 +523,18 @@ internal sealed class ProjectGraphEvaluator
         // MSBuildToolsPath is the SDK folder, <installation>/sdk/<version>/, and workload packs are in <installation>/packs/.
         var installationDirectory = Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(project.GetPropertyValue("MSBuildToolsPath"))));
         // Restore writes both properties into nuget.g.props: the global packages folder, and it with the fallback folders.
+        // Before the first restore they are empty, and the only packages that a project can import are MSBuild SDKs, whose
+        // folders MSBuild knows: it resolves such an SDK to <global packages folder>/<id>/<version>/Sdk/.
         string[] packageFolders =
         [
             project.GetPropertyValue("NuGetPackageRoot"),
             .. project.GetPropertyValue("NuGetPackageFolders").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            .. project.Imports
+                .Select(static import => import.SdkResult?.Path)
+                .OfType<string>()
+                .Select(static path => Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)))
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal),
         ];
         foreach (var (name, target) in project.Targets)
         {

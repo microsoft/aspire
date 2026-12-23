@@ -46,6 +46,7 @@
     <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchHostProtocol.cs" Link="Watch\DotnetWatchHostProtocol.cs" />
     <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchPayload.cs" Link="Watch\DotnetWatchPayload.cs" />
     <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchProjectEvaluationProtocol.cs" Link="Watch\DotnetWatchProjectEvaluationProtocol.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\MSBuildQueryOutput.cs" Link="Watch\MSBuildQueryOutput.cs" />
     <Compile Include="$(SharedDir)CustomResourceSnapshotExtensions.cs" Link="Utils\CustomResourceSnapshotExtensions.cs" />
     <Compile Include="$(SharedDir)Model\KnownProperties.cs" Link="Utils\KnownProperties.cs" />
     <Compile Include="$(SharedDir)Model\KnownResourceTypes.cs" Link="Utils\KnownResourceTypes.cs" />

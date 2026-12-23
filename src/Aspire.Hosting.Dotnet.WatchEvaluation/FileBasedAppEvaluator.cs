@@ -67,8 +67,7 @@ internal sealed partial class FileBasedAppEvaluator(DotnetWatchEvaluationInput i
         JsonDocument document;
         try
         {
-            var start = output.IndexOf('{');
-            document = JsonDocument.Parse(start < 0 ? string.Empty : output[start..]);
+            document = MSBuildQueryOutput.Parse(output);
         }
         catch (JsonException)
         {

@@ -17,6 +17,9 @@ internal sealed partial class ShutdownSignal : IDisposable
 
     private readonly CancellationTokenSource _stop = new();
     private readonly PosixSignalRegistration[] _registrations;
+    private readonly object _lock = new();
+    private bool _disposed;
+    private bool _endsProcess;
 
     public ShutdownSignal()
     {
@@ -48,6 +51,17 @@ internal sealed partial class ShutdownSignal : IDisposable
 
     public void Dispose()
     {
+        lock (_lock)
+        {
+            _disposed = true;
+            if (_endsProcess)
+            {
+                // Windows does not unregister a handler while one runs, and OnSignal does not return, so disposing the
+                // registrations would wait for it forever. The process is exiting, so nothing needs them.
+                return;
+            }
+        }
+
         foreach (var registration in _registrations)
         {
             registration.Dispose();
@@ -67,6 +81,27 @@ internal sealed partial class ShutdownSignal : IDisposable
         catch (ObjectDisposedException)
         {
             // A signal that arrives while the host is exiting needs no handling.
+        }
+
+        // When a console closes or Windows shuts down, Windows ends the process as soon as this handler returns, even though
+        // the signal is canceled, or after a timeout of its own (about five seconds for a console that closes):
+        // https://learn.microsoft.com/windows/console/handlerroutine#timeouts
+        // So the handler keeps this thread until the host has stopped the watcher, reported the cleanup, and exited with its
+        // own exit code, as .NET's ConsoleLifetime does:
+        // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/Microsoft.Extensions.Hosting/src/Internal/ConsoleLifetime.netcoreapp.cs
+        if (OperatingSystem.IsWindows() && context.Signal is PosixSignal.SIGHUP or PosixSignal.SIGTERM)
+        {
+            lock (_lock)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _endsProcess = true;
+            }
+
+            Thread.Sleep(Timeout.Infinite);
         }
     }
 

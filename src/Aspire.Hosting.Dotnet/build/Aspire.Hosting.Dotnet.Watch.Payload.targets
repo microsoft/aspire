@@ -144,7 +144,7 @@ else
     }
 }
 
-if (problem != null)
+if (problem is not null)
 {
     Log.LogError(
         "The .NET watcher runtime configuration '{0}' has a shape that the Aspire build does not rewrite: {1}. Review the upstream change and update Aspire.Hosting.Dotnet.Watch.Payload.targets.",

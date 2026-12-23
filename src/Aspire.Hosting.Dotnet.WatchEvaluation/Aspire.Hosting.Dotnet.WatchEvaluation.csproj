@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchProjectEvaluationProtocol.cs" Link="Shared\DotnetWatchProjectEvaluationProtocol.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\MSBuildQueryOutput.cs" Link="Shared\MSBuildQueryOutput.cs" />
     <Compile Include="$(SharedDir)PathNormalizer.cs" Link="Shared\PathNormalizer.cs" />
   </ItemGroup>
 

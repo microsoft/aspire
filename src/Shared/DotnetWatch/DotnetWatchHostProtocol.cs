@@ -269,7 +269,8 @@ internal static class DotnetWatchHostProtocol
 
     /// <summary>
     /// <c>proxy</c>: the watcher closed the resource pipe, because it exited or could not launch the service, or it sent
-    /// data that the proxy could not read. The application's own exit status is unknown (<c>EX_TEMPFAIL</c>).
+    /// data that the proxy could not read, or the proxy could not write the application's output and closed the pipe
+    /// itself. The application's own exit status is unknown (<c>EX_TEMPFAIL</c>).
     /// </summary>
     public const int ServerDisconnectedExitCode = 75;
 

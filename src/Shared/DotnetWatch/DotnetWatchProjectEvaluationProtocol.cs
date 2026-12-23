@@ -564,7 +564,8 @@ internal enum DotnetWatchProjectIssueKind
     /// (<see cref="DotnetWatchProjectIssue.File"/> is the first path, <see cref="DotnetWatchProjectIssue.Name"/> another).
     /// MSBuild builds it once per path, possibly with other <c>Directory.Build.*</c> files, and the builds can write the
     /// same files. The node reports the outputs of every path and, in each build context, the properties of the path that
-    /// was evaluated first.
+    /// was evaluated first. Two files whose paths differ only in case, on a case-sensitive file system, are one project to
+    /// MSBuild as well; the node of the file that was reached second then has this issue and no evaluation.
     /// </summary>
     AliasedProject,
 

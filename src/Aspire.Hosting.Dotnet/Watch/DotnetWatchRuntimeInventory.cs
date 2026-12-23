@@ -15,7 +15,8 @@ namespace Aspire.Hosting.Dotnet.Watch;
 /// <c>--list-runtimes</c> lists the installation that the <c>dotnet</c> executable belongs to, ignores
 /// <c>global.json</c>, and takes a few
 /// milliseconds. A failed listing is not cached, even one that fails after its callers stopped waiting, so a later check
-/// can succeed once the installation is repaired.
+/// can succeed once the installation is repaired. A caller that misses a framework in a listing forgets that listing
+/// (<see cref="Forget"/>), because the framework can be installed while the AppHost runs.
 /// </remarks>
 internal sealed class DotnetWatchRuntimeInventory
 {
@@ -42,11 +43,21 @@ internal sealed class DotnetWatchRuntimeInventory
     /// </summary>
     public async Task<IReadOnlyList<DotnetInstalledFramework>> GetInstalledFrameworksAsync(string dotnetExecutablePath, CancellationToken cancellationToken)
     {
-        var key = Path.IsPathRooted(dotnetExecutablePath) ? Path.GetFullPath(dotnetExecutablePath) : dotnetExecutablePath;
+        var key = GetKey(dotnetExecutablePath);
 
         // Callers share one listing, which has its own timeout, so a caller's cancellation stops only its own wait.
         return await _inventories.GetAsync(key, () => ListAsync(key), cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Forgets <paramref name="frameworks"/>, the listing that <see cref="GetInstalledFrameworksAsync"/> returned for
+    /// <paramref name="dotnetExecutablePath"/>, so that the next call lists the runtimes again.
+    /// </summary>
+    public void Forget(string dotnetExecutablePath, IReadOnlyList<DotnetInstalledFramework> frameworks) =>
+        _inventories.Forget(GetKey(dotnetExecutablePath), frameworks);
+
+    private static string GetKey(string dotnetExecutablePath) =>
+        Path.IsPathRooted(dotnetExecutablePath) ? Path.GetFullPath(dotnetExecutablePath) : dotnetExecutablePath;
 
     private async Task<IReadOnlyList<DotnetInstalledFramework>> ListAsync(string dotnetExecutablePath)
     {

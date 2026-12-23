@@ -45,7 +45,7 @@ internal interface IDotnetWatchProjectEvaluator
 /// Each request starts at most two processes. A query from the request's <see cref="DotnetWatchEvaluationRequest.SdkSelectionDirectory"/>
 /// asks <c>dotnet</c> which SDK and <c>dotnet</c> executable it selects there; its result is cached for the evaluator's
 /// lifetime by the <c>dotnet</c> executable that runs the query, the content of the <c>global.json</c> that applies, and
-/// the environment. Then the adapter evaluates every root.
+/// the environment, and queried again when the selected SDK's files are gone. Then the adapter evaluates every root.
 /// Both run with the caller's environment without <see cref="DotnetWatchEvaluationRequest.RemovedEnvironmentVariables"/>,
 /// plus the passed properties, which is the environment that the watcher gets. Each has a timeout, after which its process
 /// tree is killed.
@@ -369,10 +369,22 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
 
         // Requests with the same key share one query, which has its own timeout, so a caller's cancellation stops only its
         // own wait. A failed query is not kept: the installation or global.json can be fixed while the AppHost runs.
-        return await _sdkSelections.GetAsync(
-            CreateSdkSelectionKey(dotnetExecutablePath, request.SdkSelectionDirectory, environment),
+        var key = CreateSdkSelectionKey(dotnetExecutablePath, request.SdkSelectionDirectory, environment);
+        var sdk = await QueryAsync().ConfigureAwait(false);
+        if (FindMissingSdkFile(sdk) is not null)
+        {
+            // An update can remove the SDK of a kept selection while the AppHost runs, and `dotnet` then selects another
+            // one. CheckSdk reports the files that the second answer still lacks.
+            _sdkSelections.Forget(key, sdk);
+            sdk = await QueryAsync().ConfigureAwait(false);
+        }
+
+        return sdk;
+
+        Task<DotnetWatchSdkSelection> QueryAsync() => _sdkSelections.GetAsync(
+            key,
             () => QuerySdkAsync(dotnetExecutablePath, request.SdkSelectionDirectory, environment, sdkQueryPath),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 
     // `dotnet` selects the SDK from the nearest global.json above its working directory, and the environment can change
@@ -480,9 +492,7 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
 
         try
         {
-            var output = string.Join('\n', lines);
-            var start = output.IndexOf('{');
-            using var document = JsonDocument.Parse(start < 0 ? string.Empty : output[start..]);
+            using var document = MSBuildQueryOutput.Parse(string.Join('\n', lines));
             var properties = document.RootElement.GetProperty("Properties");
             var sdkDirectory = DotnetWatchProjectGraph.Normalize(properties.GetProperty("MSBuildToolsPath").GetString()!);
             var resolvedDotnetExecutablePath = DotnetWatchProjectGraph.Normalize(properties.GetProperty("DOTNET_HOST_PATH").GetString()!);
@@ -496,6 +506,11 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
                 location);
         }
     }
+
+    // Returns the first of the SDK's files that running the adapter on its MSBuild needs and that does not exist.
+    private static string? FindMissingSdkFile(DotnetWatchSdkSelection sdk) =>
+        new[] { "MSBuild.dll", "MSBuild.runtimeconfig.json", "MSBuild.deps.json", "Microsoft.Build.dll" }
+            .FirstOrDefault(file => !File.Exists(Path.Combine(sdk.Directory, file)));
 
     private static void CheckSdk(DotnetWatchSdkSelection sdk, Dictionary<string, string> environment)
     {
@@ -518,15 +533,12 @@ internal sealed partial class DotnetWatchProjectEvaluator : IDotnetWatchProjectE
                 sdk.Version);
         }
 
-        foreach (var file in new[] { "MSBuild.dll", "MSBuild.runtimeconfig.json", "MSBuild.deps.json", "Microsoft.Build.dll" })
+        if (FindMissingSdkFile(sdk) is { } missingFile)
         {
-            if (!File.Exists(Path.Combine(sdk.Directory, file)))
-            {
-                throw new DotnetWatchEvaluationException(
-                    DotnetWatchEvaluationFailureKind.SdkResolutionFailed,
-                    $"The selected .NET SDK '{sdk.Directory}' has no '{file}'.",
-                    sdk.Directory);
-            }
+            throw new DotnetWatchEvaluationException(
+                DotnetWatchEvaluationFailureKind.SdkResolutionFailed,
+                $"The selected .NET SDK '{sdk.Directory}' has no '{missingFile}'.",
+                sdk.Directory);
         }
 
         // MSBuild applies the SDK's MSBuild.rsp to every command-line build; evaluation in-process applies no response files.

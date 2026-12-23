@@ -30,6 +30,25 @@ public class SharedQueryCacheTests
     }
 
     [Fact]
+    public async Task ForgettingAResultStartsOneNewRunAndKeepsANewerResult()
+    {
+        var cache = new SharedQueryCache<string>(StringComparer.Ordinal);
+        await cache.GetAsync("other", static () => Task.FromResult("other"), CancellationToken.None);
+        var old = await cache.GetAsync("key", static () => Task.FromResult("old"), CancellationToken.None);
+
+        cache.Forget("key", old);
+        var current = await cache.GetAsync("key", static () => Task.FromResult("new"), CancellationToken.None);
+
+        // Another caller that still holds the old result must not discard what replaced it.
+        cache.Forget("key", old);
+        cache.Forget("missing", old);
+
+        Assert.Equal("new", current);
+        Assert.Equal("new", await cache.GetAsync("key", static () => throw new InvalidOperationException("Another run started."), CancellationToken.None));
+        Assert.Equal("other", await cache.GetAsync("other", static () => throw new InvalidOperationException("Another run started."), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ACallersCancellationStopsOnlyItsOwnWait()
     {
         var cache = new SharedQueryCache<string>(StringComparer.Ordinal);
