@@ -898,8 +898,9 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
-            @{ RenderRowErrorLink(__builder, item); }
             @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
+            @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
+            @{ RenderSidebarRowError(__builder, item); }
         </div>
     }
 
@@ -1140,6 +1141,29 @@
                         data-tooltip="@ColumnsLoc[nameof(Columns.HiddenResourceIconTooltip)]"
                         aria-label="@ColumnsLoc[nameof(Columns.HiddenResourceIconTooltip)]"
                         Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+        }
+    }
+
+    // Overlays the error badge on the end of the sidebar's row link, over its spacer. While the row's actions show, the badge
+    // follows them instead (see ResourcesLayout.razor.css). In a compact row the badge goes just before the type, whose width
+    // depends on its text, so a hidden copy of the type and state dot follows the badge and holds it in place.
+    private void RenderSidebarRowError(RenderTreeBuilder __builder, ResourceRowContext item)
+    {
+        if (item.ErrorCount > 0)
+        {
+            <span class="resource-row-error-overlay">
+                @{ RenderRowErrorLink(__builder, item); }
+                @if (IsCompact)
+                {
+                    <span class="resource-row-error-meta-spacer" aria-hidden="true">
+                        @if (!item.Resource.IsParameter)
+                        {
+                            <span class="resource-row-type">@GetResourceTypeLabel(item.Resource)</span>
+                        }
+                        <span class="resource-row-meta-state"></span>
+                    </span>
+                }
+            </span>
         }
     }
 
