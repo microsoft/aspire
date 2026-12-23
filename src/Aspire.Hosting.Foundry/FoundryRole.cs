@@ -53,14 +53,12 @@ internal static class FoundryRoleExtensions
     }
 
     /// <summary>
-    /// Returns the role with a canonical (lowercase) ID when it is the Foundry User role, so the same role
-    /// passed with different GUID casing is treated as a single role.
+    /// Returns the role with a canonical (lowercase) ID, so the same role passed with different GUID
+    /// casing is treated as a single role.
     /// </summary>
     internal static CognitiveServicesBuiltInRole Canonicalize(CognitiveServicesBuiltInRole role)
     {
-        return IsFoundryUser(role)
-            ? (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId
-            : role;
+        return (CognitiveServicesBuiltInRole)(role.ToString() ?? string.Empty).ToLowerInvariant();
     }
 
     /// <summary>
@@ -69,10 +67,36 @@ internal static class FoundryRoleExtensions
     /// </summary>
     internal static string GetRoleName(CognitiveServicesBuiltInRole role)
     {
-        return IsFoundryUser(role)
-            ? "Foundry User"
-            : CognitiveServicesBuiltInRole.GetBuiltInRoleName(role);
+        if (IsFoundryUser(role))
+        {
+            return "Foundry User";
+        }
+
+        // Resolve the name from the known constant rather than the caller's spelling, so the same role
+        // passed in different GUID casing gets the same name.
+        foreach (var known in KnownRoles)
+        {
+            if (string.Equals(known.ToString(), role.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                return CognitiveServicesBuiltInRole.GetBuiltInRoleName(known);
+            }
+        }
+
+        var name = CognitiveServicesBuiltInRole.GetBuiltInRoleName(role);
+
+        // Azure.Provisioning hands back the raw ID when it does not know the value, so fall back to the
+        // canonical ID.
+        return string.IsNullOrEmpty(name) || string.Equals(name, role.ToString(), StringComparison.Ordinal)
+            ? Canonicalize(role).ToString()
+            : name;
     }
+
+    private static readonly CognitiveServicesBuiltInRole[] KnownRoles =
+    [
+        CognitiveServicesBuiltInRole.CognitiveServicesOpenAIContributor,
+        CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser,
+        CognitiveServicesBuiltInRole.CognitiveServicesUser,
+    ];
 
     private static bool IsFoundryUser(CognitiveServicesBuiltInRole role)
     {

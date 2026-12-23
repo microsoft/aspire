@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Utils;
@@ -326,6 +327,59 @@ public class ProjectResourceTests
         var hostedAgentReferenceRole = new RoleDefinition(FoundryResource.FoundryUserRoleDefinitionId, "Foundry User");
         Assert.Equal(hostedAgentReferenceRole, role);
         Assert.Single(new HashSet<RoleDefinition>(annotation.Roles) { hostedAgentReferenceRole });
+    }
+
+    [Fact]
+    public void WithRoleAssignments_OpenAIUserAssignedOnceWhenCapabilityHostUsesParentAccount()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var cosmosDb = builder.AddAzureCosmosDB("cosmos");
+        var storage = builder.AddAzureStorage("storage");
+        var search = builder.AddAzureSearch("search");
+        var foundry = builder.AddFoundry("account");
+
+        var project = foundry.AddProject("my-project")
+            .WithRoleAssignments(FoundryRole.CognitiveServicesOpenAIUser);
+
+        project.AddCapabilityHost("cap-host")
+            .WithCosmosDB(cosmosDb)
+            .WithStorage(storage)
+            .WithSearch(search)
+            .WithAzureOpenAI(foundry);
+
+        var bicep = project.Resource.GetBicepTemplateString();
+        var openAiUserRoleId = CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser.ToString().ToLowerInvariant();
+
+        // The parent role assignment loop and the capability host both scope the assignment to the same
+        // account, so only one may be emitted. Two would carry the same name and scope, and ARM rejects a
+        // template that defines the same resource twice.
+        Assert.Equal(1, CountRoleAssignmentsFor(bicep, openAiUserRoleId));
+    }
+
+    [Fact]
+    public void WithRoleAssignments_RoleIdsDifferingOnlyByCaseAreDeduplicatedForOtherRoles()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var role = CognitiveServicesBuiltInRole.CognitiveServicesUser;
+        var lowerCaseRole = (CognitiveServicesBuiltInRole)role.ToString().ToLowerInvariant();
+        var upperCaseRole = (CognitiveServicesBuiltInRole)role.ToString().ToUpperInvariant();
+
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project")
+            .WithRoleAssignments(lowerCaseRole, upperCaseRole);
+
+        var definition = Assert.Single(project.Resource.ParentRoleAssignments);
+        Assert.Equal(role.ToString().ToLowerInvariant(), definition.Id);
+        Assert.Equal(CognitiveServicesBuiltInRole.GetBuiltInRoleName(role), definition.Name);
+
+        var bicep = project.Resource.GetBicepTemplateString();
+        Assert.Equal(1, CountRoleAssignmentsFor(bicep, role.ToString().ToLowerInvariant()));
+    }
+
+    private static int CountRoleAssignmentsFor(string bicep, string roleDefinitionId)
+    {
+        var pattern = $@"roleDefinitionId: subscriptionResourceId\('Microsoft\.Authorization/roleDefinitions', '{Regex.Escape(roleDefinitionId)}'\)";
+        return Regex.Matches(bicep, pattern).Count;
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]

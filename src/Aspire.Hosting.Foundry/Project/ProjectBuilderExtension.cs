@@ -90,9 +90,17 @@ public static class AzureCognitiveServicesProjectExtensions
 
         foreach (var role in roles)
         {
-            var canonicalRole = FoundryRoleExtensions.Canonicalize(role);
+            var roleId = FoundryRoleExtensions.Canonicalize(role).ToString();
+
+            // The same role can arrive in different GUID casing. Compare by the canonical ID so the
+            // project keeps one definition per role whichever spelling the caller used.
+            if (builder.Resource.ParentRoleAssignments.Any(existing => string.Equals(existing.Id, roleId, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
             builder.Resource.ParentRoleAssignments.Add(
-                new RoleDefinition(canonicalRole.ToString(), FoundryRoleExtensions.GetRoleName(canonicalRole)));
+                new RoleDefinition(roleId, FoundryRoleExtensions.GetRoleName(role)));
         }
 
         return builder;
@@ -767,11 +775,23 @@ public static class AzureCognitiveServicesProjectExtensions
                 aoaiConn.DependsOn.Add(keyVaultConn);
             }
             infra.Add(aoaiConn);
-            var aoaiRoleRa = aoaiAccount.CreateRoleAssignment(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
-            aoaiRoleRa.Name = BicepFunction.CreateGuid(aoaiAccount.Id, project.Id, aoaiRoleRa.RoleDefinitionId);
-            infra.Add(aoaiRoleRa);
+            // When the capability host points at the project's parent account and the project already grants
+            // the OpenAI User role there, the parent role assignment loop above emits the same assignment.
+            // Emitting it again defines the same name and scope twice, which ARM rejects.
+            var openAiUserRoleId = FoundryRoleExtensions.Canonicalize(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser).ToString();
+            var openAiUserAlreadyAssigned =
+                ReferenceEquals(capHostConfig.AzureOpenAI, aspireResource.Parent) &&
+                aspireResource.ParentRoleAssignments.Any(role => string.Equals(role.Id, openAiUserRoleId, StringComparison.OrdinalIgnoreCase));
+
+            if (!openAiUserAlreadyAssigned)
+            {
+                var aoaiRoleRa = aoaiAccount.CreateRoleAssignment(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
+                aoaiRoleRa.Name = BicepFunction.CreateGuid(aoaiAccount.Id, project.Id, aoaiRoleRa.RoleDefinitionId);
+                infra.Add(aoaiRoleRa);
+                capHostDeps.Add(aoaiRoleRa);
+            }
+
             capHostDeps.Add(aoaiAccount);
-            capHostDeps.Add(aoaiRoleRa);
             capHostProps.AiServicesConnections = [aoaiConn.Name];
         }
 
