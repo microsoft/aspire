@@ -1177,7 +1177,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A non-primary endpoint, such as a management, health check, or alternate address. Marking an endpoint as internal doesn&apos;t restrict access to it..
+        ///   Looks up a localized string similar to A secondary URL, such as a management, health check, or alternate address. Marking a URL as internal doesn&apos;t restrict access to it..
         /// </summary>
         public static string ResourceOverviewInternalEndpointTooltip {
             get {

@@ -623,9 +623,9 @@
         <note />
       </trans-unit>
       <trans-unit id="ResourceOverviewInternalEndpointTooltip">
-        <source>A non-primary endpoint, such as a management, health check, or alternate address. Marking an endpoint as internal doesn't restrict access to it.</source>
-        <target state="new">A non-primary endpoint, such as a management, health check, or alternate address. Marking an endpoint as internal doesn't restrict access to it.</target>
-        <note>Tooltip of the "Internal" badge next to an endpoint on the resource overview. Explains what an internal endpoint is. "Internal" means the app author or Aspire marked the endpoint as secondary, not that it is on a private network</note>
+        <source>A secondary URL, such as a management, health check, or alternate address. Marking a URL as internal doesn't restrict access to it.</source>
+        <target state="new">A secondary URL, such as a management, health check, or alternate address. Marking a URL as internal doesn't restrict access to it.</target>
+        <note>Tooltip of the "Internal" badge next to an endpoint on the resource overview. Explains what an internal URL is. "Internal" means the app author or Aspire marked the URL as secondary, not that it is on a private network</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewLogsTitle">
         <source>Structured logs</source>
