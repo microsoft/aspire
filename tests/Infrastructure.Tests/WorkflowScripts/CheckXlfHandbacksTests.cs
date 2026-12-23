@@ -81,6 +81,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Pass --apphost and --wait", "Usa --apphost y --esperar", "flags")]
     [InlineData("Use --all", "Usa --no--all", "flags")]
     [InlineData("Use --all", "Usa --all_extra", "flags")]
+    [InlineData("Use --all.", "Usa --all.extra.", "flags")]
+    [InlineData("Use --output.", "Usa --output..extra=json.", "flags")]
     [InlineData("Use --all", "Usa --all=false", "flags")]
     [InlineData("Use --all", "Usa --all:false", "flags")]
     [InlineData("Use --all", "Usa --all=", "flags")]
@@ -100,6 +102,10 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("See https://aspire.dev", "Vea https://other.example/?url=https://aspire.dev", "URLs")]
     [InlineData("See https://aspire.dev", "Vea https://other.example/(https://aspire.dev)", "URLs")]
     [InlineData("See https://aspire.dev", "Vea https://other.example/https://aspire.dev", "URLs")]
+    [InlineData("See http://[::1]:18888.", "Vea http://[::2]:18888.", "URLs")]
+    [InlineData("See http://[::1]:18888/docs", "Vea http://[::1]:18889/docs", "URLs")]
+    [InlineData("See http://[::1]/docs", "Vea http://[::1]/docs/other", "URLs")]
+    [InlineData("See http://[::1]/docs", "Vea https://example.test/?url=http://[::1]/docs", "URLs")]
     [InlineData("Hello {0}", "Hola {0} }", "unmatched brace")]
     [InlineData("Hello {0}", "Hola {0} {}", "unmatched brace")]
     [InlineData("Hello {0,5}", "Hola {0,}", "unmatched brace")]
@@ -456,6 +462,8 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("BareFilename", "Open `aspire.config.json`.", "Aprite aspire.config.json. Fatto.") +
             Unit("Sentence", "See https://aka.ms/aspire. Then 'aspire ps'.", "Siehe https://aka.ms/aspire. Dann „aspire ps“.") +
             Unit("UrlQuestion", "Did you see https://aka.ms/aspire?", "¿Viste https://aka.ms/aspire?") +
+            Unit("BracketedUrl", "Visit http://[::1]:18888/docs?view=full.", "Vea (http://[::1]:18888/docs?view=full).") +
+            Unit("FlagPeriod", "Use --all.", "Usa --all, por favor.") +
             Unit("Styles", "[bold]First[/] [yellow]second[/]", "[yellow]Segundo[/] [bold]primero[/]") +
             Unit("Labels", "[Refresh](command:aspire-vscode.refresh) [redacted]", "[Odśwież](command:aspire-vscode.refresh) [ocenzurowano]") +
             Unit("LiteralBrackets", "[[yellow]]", "[[amarillo]]") +
@@ -476,7 +484,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 25 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 27 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]

@@ -995,6 +995,8 @@ static class Tokens
     private const string LiteralPrefix = @"(?<![./\\$@])(?<![\w-][:+]+)";
     private const string LiteralTrail = @"(?![.:+]*[\w/\\$@-]|[ \t]+-{1,2}[A-Za-z])";
     private const string CommandPrefix = @"(?:aspire|dotnet|npm|npx|docker|podman|az|git|wslc)\s+";
+    private const string UrlText = """[^\s<>"'`“”«»\[\]]""";
+    private const string UrlUserInfo = """[^\s<>"'`“”«»\[\]/?#@]""";
 
     // A span closes at a backtick run of the same length, so ``foo`bar`` is one span.
     // A fence's language line isn't content. https://spec.commonmark.org/0.31.2/#code-spans
@@ -1014,12 +1016,13 @@ static class Tokens
     [
         ("code spans", CodeSpans, "(?<![A-Za-z0-9_-])" + LiteralPrefix, LiteralTrail),
         // Match the complete option, including inline values like --all=false or --path="a b".
-        // A colon followed by whitespace can be prose punctuation, not an inline value.
-        ("flags", new("""(?<![\w-])(?<token>(?<flag>)--[A-Za-z][A-Za-z0-9_-]*(?:(?:=|:(?=\S))(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^\s`"'“”‘’«»‹›„‚「」『』<>()[\]]*))?)"""), "", ""),
+        // Keep internal periods so --all.extra can't satisfy --all; Matches trims a sentence-ending period.
+        ("flags", new("""(?<![\w-])(?<token>(?<flag>)--[A-Za-z][A-Za-z0-9_.-]*(?:(?:=|:(?=\S))(?:"(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|[^\s`"'“”‘’«»‹›„‚「」『』<>()[\]]*))?)"""), "", ""),
         // Punctuation may end a sentence, but "https://aspire.dev..bak" and
         // "https://aspire.dev$test" both continue the URL. See RFC 3986 section 2.2
         // for delimiters that can appear in a URL: https://www.rfc-editor.org/rfc/rfc3986#section-2.2
-        ("URLs", new("""(?<token>(?<url>)https?://[^\s<>"'`“”«»\[\]]+)"""), "", @"(?![.:,;!?)]*[A-Za-z0-9/_~%#=&+(@$*\\-])"),
+        // Include brackets only around an IP literal host, e.g. http://[::1]:18888.
+        ("URLs", new($$"""(?<token>(?<url>)https?://(?:(?:{{UrlUserInfo}}*@)?\[{{UrlText}}+\]{{UrlText}}*|{{UrlText}}+))"""), "", @"(?![.:,;!?)]*[A-Za-z0-9/_~%#=&+(@$*\\-])"),
         // Commands quoted in source text, for example 'aspire config list --all'. The target may
         // use language-specific quotes, so only the command itself is compared.
         ("commands", new($$"""(?<q>['"])(?<token>{{CommandPrefix}}(?:(?!\k<q>)[^\r\n])+)\k<q>"""), @"(?<![\w-])" + LiteralPrefix, LiteralTrail),
