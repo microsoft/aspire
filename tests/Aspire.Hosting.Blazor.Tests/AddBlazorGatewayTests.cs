@@ -24,7 +24,7 @@ namespace Aspire.Hosting.Blazor.Tests;
 public class AddBlazorGatewayTests(ITestOutputHelper testOutputHelper)
 {
     private const string GatewayPackageId = "Microsoft.AspNetCore.Components.Gateway.Cli";
-    private const string GatewayPackageVersion = "11.0.0";
+    private const string GatewayPackageVersion = "11.0.1";
 
     [Fact]
     public void AddBlazorGateway_PreservesProjectResourceApiAndUsesToolForRunMode()
@@ -123,7 +123,7 @@ public class AddBlazorGatewayTests(ITestOutputHelper testOutputHelper)
             "Blazor/Blazor.csproj",
             ".aspire/scripts/PrefixEndpoints.cs",
             "app",
-            "11.0.100",
+            "11.0.101",
             "net11.0");
 
         await Verify(dockerfile, extension: "Dockerfile")
@@ -136,7 +136,7 @@ public class AddBlazorGatewayTests(ITestOutputHelper testOutputHelper)
     [InlineData("8.0.408", "net8.0")]
     [InlineData("9.0.203", "net9.0")]
     [InlineData("10.0.201", "net10.0")]
-    [InlineData("11.0.100", "net11.0")]
+    [InlineData("11.0.101", "net11.0")]
     public void BlazorWasmPublishCompanion_InstallsClientSdkAlongsideGatewaySdk(string sdkVersion, string framework)
     {
         var dockerfile = BlazorGatewayExtensions.BuildBlazorWasmPublishDockerfile(
