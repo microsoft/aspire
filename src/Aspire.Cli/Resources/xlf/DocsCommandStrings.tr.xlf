@@ -4,107 +4,107 @@
     <body>
       <trans-unit id="Description">
         <source>Browse and search Aspire documentation and API reference from aspire.dev</source>
-        <target state="needs-review-translation">Aspire.dev adresinden Aspire belgelerine ve API başvurusuna göz atın ve bunları arayın</target>
+        <target state="translated">Aspire.dev adresinden Aspire belgelerine ve API başvurusuna göz atın ve bunları arayın</target>
         <note>Description of the aspire docs command group in root CLI help. Keep aspire.dev unchanged; it identifies the source website.</note>
       </trans-unit>
       <trans-unit id="DocumentNotFound">
         <source>Documentation page '{0}' not found. Use 'aspire docs list' to see available pages.</source>
-        <target state="needs-review-translation">Belge sayfası ‘{0}’ bulunamadı. Kullanılabilir sayfaları görmek için ‘aspire docs list’ komutunu kullanın.</target>
+        <target state="translated">Belge sayfası ‘{0}’ bulunamadı. Kullanılabilir sayfaları görmek için ‘aspire docs list’ komutunu kullanın.</target>
         <note>CLI error when aspire docs get cannot resolve a page. {0} is the requested slug, for example fundamentals/app-host. Keep the command aspire docs list unchanged.</note>
       </trans-unit>
       <trans-unit id="DocumentSource">
         <source>Source: {0}</source>
-        <target state="new">Source: {0}</target>
+        <target state="translated">Kaynak: {0}</target>
         <note>{0} is the canonical URL of the documentation page.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="needs-review-translation">Çıktı biçimi (Tablo veya Json)</target>
+        <target state="translated">Çıktı biçimi (Tablo veya Json)</target>
         <note>Help for --format on aspire docs list, search and get. Table and Json are accepted format values; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="FoundDocumentationPages">
         <source>Found {0} documentation pages.</source>
-        <target state="needs-review-translation">{0} belge sayfası bulundu.</target>
+        <target state="translated">{0} belge sayfası bulundu.</target>
         <note>Summary displayed above the aspire docs list table. {0} is the number of indexed pages being displayed, for example 125.</note>
       </trans-unit>
       <trans-unit id="FoundSearchResults">
         <source>Found {0} results for '{1}'.</source>
-        <target state="needs-review-translation">‘{1}’ için {0} sonuç bulundu.</target>
+        <target state="translated">‘{1}’ için {0} sonuç bulundu.</target>
         <note>Summary displayed above the aspire docs search table. {0} is the number of returned matches, for example 5. {1} is the user's query, for example service discovery.</note>
       </trans-unit>
       <trans-unit id="GetDescription">
         <source>Get the full content of a documentation page by its slug</source>
-        <target state="needs-review-translation">Bir belge sayfasının tüm içeriğini özel bilgi alanına göre alın</target>
+        <target state="translated">Bir belge sayfasının tüm içeriğini özel bilgi alanına göre alın</target>
         <note>Description of aspire docs get in CLI help. A slug is the path-like page identifier, for example fundamentals/app-host.</note>
       </trans-unit>
       <trans-unit id="HeaderScore">
         <source>Score</source>
-        <target state="needs-review-translation">Puan</target>
+        <target state="translated">Puan</target>
         <note>Column heading for the numeric relevance score in the aspire docs search table, not the result's rank.</note>
       </trans-unit>
       <trans-unit id="HeaderSection">
         <source>Section</source>
-        <target state="needs-review-translation">Bölüm</target>
+        <target state="translated">Bölüm</target>
         <note>Column heading for the matching heading within a documentation page in the aspire docs search table.</note>
       </trans-unit>
       <trans-unit id="HeaderSlug">
         <source>Slug</source>
-        <target state="needs-review-translation">Özel bilgi alanı</target>
+        <target state="translated">Özel bilgi alanı</target>
         <note>Column heading for the page identifier used with aspire docs get, for example fundamentals/app-host, in the list and search tables.</note>
       </trans-unit>
       <trans-unit id="HeaderSummary">
         <source>Summary</source>
-        <target state="needs-review-translation">Özet</target>
+        <target state="translated">Özet</target>
         <note>Column heading for the brief description of a documentation page in the aspire docs list table, not a summary of the search results.</note>
       </trans-unit>
       <trans-unit id="HeaderTitle">
         <source>Title</source>
-        <target state="needs-review-translation">Başlık</target>
+        <target state="translated">Başlık</target>
         <note>Column heading for the human-readable documentation page title in the CLI list and search tables.</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
         <source>Maximum number of search results to return (default: 5, max: 10)</source>
-        <target state="needs-review-translation">Döndürülecek maksimum arama sonucu sayısı (varsayılan: 5, maksimum: 10)</target>
+        <target state="translated">Döndürülecek maksimum arama sonucu sayısı (varsayılan: 5, maksimum: 10)</target>
         <note>Help for aspire docs search --limit. The numbers refer to returned results, not page size; the default is 5 and the maximum is 10.</note>
       </trans-unit>
       <trans-unit id="ListDescription">
         <source>List all available Aspire documentation pages</source>
-        <target state="needs-review-translation">Mevcut tüm Aspire belge sayfalarını listeleyin</target>
+        <target state="translated">Mevcut tüm Aspire belge sayfalarını listeleyin</target>
         <note>Description of aspire docs list in CLI help. It lists indexed pages, not their full contents.</note>
       </trans-unit>
       <trans-unit id="LoadingDocumentation">
         <source>Loading documentation...</source>
-        <target state="needs-review-translation">Belgeler yükleniyor...</target>
+        <target state="translated">Belgeler yükleniyor...</target>
         <note>CLI progress text shown while listing, searching or fetching pages from the Aspire documentation index.</note>
       </trans-unit>
       <trans-unit id="NoDocumentationAvailable">
         <source>No documentation available. The aspire.dev docs may not have loaded correctly.</source>
-        <target state="needs-review-translation">Kullanılabilir belge yok. aspire.dev belgeleri doğru şekilde yüklenmemiş olabilir.</target>
+        <target state="translated">Kullanılabilir belge yok. aspire.dev belgeleri doğru şekilde yüklenmemiş olabilir.</target>
         <note>CLI error when aspire docs list has no pages to display, possibly because the index could not be loaded. Keep the domain aspire.dev unchanged.</note>
       </trans-unit>
       <trans-unit id="NoResultsFound">
         <source>No results found for '{0}'. Try different search terms.</source>
-        <target state="needs-review-translation">‘{0}’ için sonuç bulunamadı. Farklı arama terimleri deneyin.</target>
+        <target state="translated">‘{0}’ için sonuç bulunamadı. Farklı arama terimleri deneyin.</target>
         <note>CLI message when aspire docs search returns no matches. {0} is the user's search query, for example service discovery.</note>
       </trans-unit>
       <trans-unit id="QueryArgumentDescription">
         <source>The search query</source>
-        <target state="needs-review-translation">Arama sorgusu</target>
+        <target state="translated">Arama sorgusu</target>
         <note>Help for the query positional argument to aspire docs search; the user can supply a keyword or phrase, such as service discovery.</note>
       </trans-unit>
       <trans-unit id="SearchDescription">
         <source>Search Aspire documentation by keywords</source>
-        <target state="needs-review-translation">Aspire belgelerini anahtar sözcüklere göre arayın</target>
+        <target state="translated">Aspire belgelerini anahtar sözcüklere göre arayın</target>
         <note>Description of aspire docs search in CLI help. It searches indexed documentation by user-supplied terms.</note>
       </trans-unit>
       <trans-unit id="SectionOptionDescription">
         <source>Return only the specified section of the page</source>
-        <target state="needs-review-translation">Sayfanın yalnızca belirtilen bölümünü döndürün</target>
+        <target state="translated">Sayfanın yalnızca belirtilen bölümünü döndürün</target>
         <note>Help for aspire docs get --section. A section is a heading within the requested page, not a separate page.</note>
       </trans-unit>
       <trans-unit id="SlugArgumentDescription">
         <source>The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</source>
-        <target state="new">The slug, page URL, or site path of the documentation page (e.g., 'redis-integration' or '/integrations/caching/redis/')</target>
+        <target state="translated">Belgeler sayfasının özel bilgi alanı, sayfa URL'si veya site yolu (örneğin, 'redis-integration' veya '/integrations/caching/redis/')</target>
         <note>Help text for the 'docs get' command argument. Do not translate the example values 'redis-integration' and '/integrations/caching/redis/'.</note>
       </trans-unit>
     </body>
