@@ -271,6 +271,7 @@ export const doYouWantToSetDefaultApphost = (appHost: string) => vscode.l10n.t('
 export const doYouWantToSelectDefaultApphost = vscode.l10n.t('Do you want to select the default AppHost for this workspace?');
 export const selectDefaultLaunchApphost = vscode.l10n.t('Select the default AppHost to launch when starting an Aspire debug session');
 export const selectAppHostToLaunch = vscode.l10n.t('Multiple AppHosts were found. Select the one to launch');
+export const selectLaunchConfigurationToUpdate = vscode.l10n.t({ message: 'Select the Aspire launch configuration to update', comment: 'Placeholder of a picker that lists the Aspire configurations in launch.json when there are several. The chosen one is changed to start the selected AppHost.' });
 export const noAppHostInWorkspace = vscode.l10n.t('No AppHost found in the Aspire settings file.');
 export const dashboard = vscode.l10n.t('Dashboard');
 export const codespaces = vscode.l10n.t('Codespaces');

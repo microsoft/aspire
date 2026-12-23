@@ -1451,6 +1451,10 @@
         <source xml:lang="en">The {0} "{1}" is a symbolic link that doesn't lead to an existing file, so Aspire can't tell which file the Azure Functions host will write. Create the file that the link points to, or set {0} to that file's path instead of the link.</source>
         <note>Error when an Azure Functions debug launch is rejected because its worker startup file is a symbolic link whose target file doesn't exist. {0} is a Core Tools command-line option. {1} is a file path.</note>
       </trans-unit>
+      <trans-unit id="++CODE++2a1c8afd23543e50de7fd972a77f445e4386e9d8ffd871a66e452ba103d7d014">
+        <source xml:lang="en">Select the Aspire launch configuration to update</source>
+        <note>Placeholder of a picker that lists the Aspire configurations in launch.json when there are several. The chosen one is changed to start the selected AppHost.</note>
+      </trans-unit>
     </body>
   </file>
   <file original="package" source-language="en" datatype="plaintext" target-language="ru">

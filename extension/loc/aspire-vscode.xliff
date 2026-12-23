@@ -729,6 +729,10 @@
     <trans-unit id="++CODE++a238d5bccf705f7fb28eb64fdc2cc4c11b2ca5d34d633453a164612075b45dc8">
       <source xml:lang="en">Select how to install the Aspire CLI</source>
     </trans-unit>
+    <trans-unit id="++CODE++2a1c8afd23543e50de7fd972a77f445e4386e9d8ffd871a66e452ba103d7d014">
+      <source xml:lang="en">Select the Aspire launch configuration to update</source>
+      <note>Placeholder of a picker that lists the Aspire configurations in launch.json when there are several. The chosen one is changed to start the selected AppHost.</note>
+    </trans-unit>
     <trans-unit id="++CODE++35cdd76804b5bba7b6bdc1d3a7195d71207b4e82349bc0f6fc5ed20679865fbd">
       <source xml:lang="en">Select the default AppHost to launch when starting an Aspire debug session</source>
     </trans-unit>
