@@ -2920,7 +2920,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _selectionAnchor = selection is [.., var last] ? last : null;
-        await NavigateToSelectionAsync(selection, preserveSidebarScroll: false);
+        await NavigateToSelectionAsync(selection, preserveSidebarScroll: e.ShiftKey || e.CtrlKey || e.MetaKey);
     }
 
     private async Task OnAllResourcesClickAsync()

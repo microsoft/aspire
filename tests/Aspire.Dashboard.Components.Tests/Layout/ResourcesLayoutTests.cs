@@ -3442,6 +3442,34 @@ public class ResourcesLayoutTests : DashboardTestContext
         }
     }
 
+    [Theory]
+    [InlineData(true, new[] { "cache", "api", "worker" }, 1)]
+    [InlineData(false, new[] { "api", "worker" }, 2)]
+    public async Task Sidebar_ModifierGroupSelectionKeepsScrollPosition(bool ctrlKey, string[] expectedSelection, int expectedScrolls)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources:
+            [
+                ModelTestHelpers.CreateResource("api", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("worker", resourceType: KnownResourceTypes.Project),
+                ModelTestHelpers.CreateResource("cache", resourceType: KnownResourceTypes.Container)
+            ],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
+        await Services.GetRequiredService<ILocalStorage>()
+            .SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneGrouping, nameof(ResourcePaneGrouping.ResourceType));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ResourceOverviewUrl("cache"));
+        var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
+        cut.WaitForAssertion(() => Assert.Single(JSInterop.Invocations["scrollSidebarToSelection"]));
+
+        await cut.Find("[data-resource-group-key='ResourceType:Project'] .resource-tag-link")
+            .ClickAsync(new MouseEventArgs { CtrlKey = ctrlKey });
+        cut.Render();
+
+        Assert.Equal(expectedSelection, cut.Instance.SelectedResourceNames);
+        Assert.Equal(expectedScrolls, JSInterop.Invocations["scrollSidebarToSelection"].Count);
+    }
+
     [Fact]
     public async Task AppHost_NewResourcesAppendAndRunSpecificNamesKeepTheirPosition()
     {
