@@ -68,9 +68,12 @@ try
     var headCommit = headArgument is null ? null : Git(workspace, "rev-parse", "--verify", "--end-of-options", $"{headArgument}^{{commit}}").Trim();
     string[] revisions = headCommit is null ? [baseCommit] : [baseCommit, headCommit];
     string[] scope = [":(glob)src/**/*.xlf", ":(glob)extension/loc/xlf/*.xlf"];
-    var changes = Fields(Git(workspace, ["diff", "--name-status", "-z", "--find-renames", "--diff-filter=AMR", .. revisions, "--", .. scope]));
+    // Include deletions: removing a whole catalog drops every translation in it, which
+    // --report-hand-edits must report like a removed unit when the English didn't change.
+    var changes = Fields(Git(workspace, ["diff", "--name-status", "-z", "--find-renames", "--diff-filter=AMRD", .. revisions, "--", .. scope]));
     var paths = new Dictionary<string, string?>(StringComparer.Ordinal);
-    // Git -z fields: M\0path\0, A\0path\0, or R100\0old-path\0new-path\0.
+    var deleted = new HashSet<string>(StringComparer.Ordinal);
+    // Git -z fields: M\0path\0, A\0path\0, D\0path\0, or R100\0old-path\0new-path\0.
     for (var i = 0; i < changes.Length;)
     {
         var status = changes[i++];
@@ -78,6 +81,14 @@ try
         if (status.StartsWith('R'))
         {
             paths[changes[i++]] = path;
+        }
+        else if (status == "D")
+        {
+            if (reportHandEdits)
+            {
+                paths[path] = path;
+                deleted.Add(path);
+            }
         }
         else
         {
@@ -114,7 +125,9 @@ try
         Dictionary<string, Entry> previous;
         try
         {
-            current = Read(path, headCommit is null ? File.ReadAllBytes(Path.Combine(workspace, path)) : GitBytes(workspace, "show", $"{headCommit}:{path}"), importRepairsLinks, plainText);
+            current = deleted.Contains(path)
+                ? []
+                : Read(path, headCommit is null ? File.ReadAllBytes(Path.Combine(workspace, path)) : GitBytes(workspace, "show", $"{headCommit}:{path}"), importRepairsLinks, plainText);
             previous = oldPath is null ? [] : Read(oldPath, GitBytes(workspace, "show", $"{baseCommit}:{oldPath}"), importRepairsLinks, plainText);
             if (oldPath is not null && oldPath != path)
             {
@@ -175,7 +188,7 @@ try
         }
     }
 
-    Console.WriteLine($"Checked {checkedEntries} changed XLF source/target pairs in {paths.Count} files.");
+    Console.WriteLine($"Checked {checkedEntries} changed XLF source/target pairs in {paths.Count - deleted.Count} files.");
     return errors > 0 ? 2 : findings > 0 ? 1 : 0;
 }
 catch (Exception error) when (error is CheckException or XmlException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -512,7 +525,13 @@ static IEnumerable<string> Validate(string path, Entry entry)
         {
             if (targetFlags is not null)
             {
-                return targetFlags[token].Count();
+                // A particle or full-width punctuation can attach to an inline value, as in
+                // "--log-file=PATH를" or "--mcp=false，". The value pattern consumes it, so accept a
+                // non-ASCII continuation like the URL check does; "--log-file=PATHS" still differs.
+                return targetFlags[token].Count()
+                    + targetFlags.Where(group => group.Key.Length > token.Length && group.Key.StartsWith(token, StringComparison.Ordinal)
+                        && token.IndexOfAny(['=', ':']) > 0 && !char.IsAscii(group.Key[token.Length]))
+                        .Sum(group => group.Count());
             }
 
             var escaped = Regex.Escape(token);
@@ -766,6 +785,14 @@ static IEnumerable<(int LabelStart, int Start, int End, bool Complete)> LinkSpan
     var links = new List<(int LabelStart, int Start, int End, bool Complete)>();
     for (var i = 0; i < text.Length; i++)
     {
+        // Markdown parses inline content one paragraph at a time, so a blank line closes every
+        // open label: "[la\n\ndocumentación](url)" renders as plain text, not a link.
+        if (text[i] == '\n' && Regex.IsMatch(text.AsSpan(i + 1), @"\A[ \t]*\r?\n"))
+        {
+            openers.Clear();
+            continue;
+        }
+
         if (Escaped(text, i) || (text[i] != '[' && text[i] != ']') || code.Any(span => i >= span.Index && i < span.End))
         {
             continue;
@@ -814,7 +841,10 @@ static IEnumerable<(int LabelStart, int Start, int End, bool Complete)> LinkSpan
 
 // Find resources whose references all visibly produce plain text: option and argument descriptions
 // (including Description = string.Format(CultureInfo.CurrentCulture, Strings.Help, "--flag")),
-// Console.WriteLine(Strings.Hint), or Strings.Hint.EscapeMarkup(). Keep checking unclassified uses.
+// Console.WriteLine(Strings.Hint), or Strings.Hint.EscapeMarkup(). Error results and display calls
+// escape unless they opt in, so CommandResult.Failure(code, Strings.Error) and
+// InteractionService.DisplayError(Strings.Error) are plain too, but not with errorMessageHasMarkup: true,
+// allowMarkup: true or a positional true. Keep checking unclassified uses.
 static HashSet<string> PlainTextResources(string workspace, string? headCommit)
 {
     const string Pattern = @"[A-Za-z]+Strings\.[A-Za-z0-9_]+";
@@ -826,10 +856,13 @@ static HashSet<string> PlainTextResources(string workspace, string? headCommit)
 
     var plain = new HashSet<string>(StringComparer.Ordinal);
     var other = new HashSet<string>(StringComparer.Ordinal);
-    const string PlainPrefix = @"(?:\bDescription\s*=\s*|\b(?:Console\.Write(?:Line)?|Markup\.Escape)\s*\(\s*)(?:string\.Format\(\s*(?:CultureInfo\.\w+\s*,\s*)?)?";
-    foreach (Match use in Regex.Matches(text, $@"(?<plain>{PlainPrefix})?\b(?<key>{Pattern})\b(?<escaped>(?=\s*\.EscapeMarkup\(\)))?"))
+    const string PlainPrefix = @"(?:\bDescription\s*=\s*|\b(?:Console\.Write(?:Line)?|Markup\.Escape)\s*\(\s*|\bCommandResult\.Failure\(\s*[^,()]+,\s*|\.Display(?:Error|Warning|SubtleMessage)\(\s*|\.DisplayMessage\(\s*[^,()]+,\s*)(?:string\.Format\(\s*(?:CultureInfo\.\w+\s*,\s*)?)?";
+    // git grep prints one line per match, so an opt-in on a later line of a multi-line call is missed.
+    const string MarkupOptIn = @"(?=[^\r\n]*(?:\b(?:allowMarkup|errorMessageHasMarkup)\s*:\s*true\b|,\s*true\s*[,)]))";
+    foreach (Match use in Regex.Matches(text, $@"(?<plain>{PlainPrefix})?\b(?<key>{Pattern})\b(?<escaped>(?=\s*\.EscapeMarkup\(\)))?(?<markup>{MarkupOptIn})?"))
     {
-        (use.Groups["plain"].Success || use.Groups["escaped"].Success ? plain : other).Add(use.Groups["key"].Value);
+        var isPlain = use.Groups["escaped"].Success || (use.Groups["plain"].Success && !use.Groups["markup"].Success);
+        (isPlain ? plain : other).Add(use.Groups["key"].Value);
     }
 
     plain.ExceptWith(other);
@@ -1011,8 +1044,10 @@ static class Tokens
 
     // An undelimited command can be followed only by the end of the text or by clause punctuation,
     // including CJK and closing quote/bracket forms: "Ejecuta aspire init." and
-    // "Ejecuta (aspire init) una vez." pass; "Ejecuta aspire init example" doesn't.
-    public const string UndelimitedCommandEnd = """(?=[ \t\p{Zs}]*(?:\z|[.,;:!?)\]}»›”’"'。、，；：！？）」』]))""";
+    // "Ejecuta (aspire init) una vez." pass; "Ejecuta aspire init example" doesn't. After a space,
+    // a quote or '.' can start an argument ("aspire init 'mi app'", "aspire init ."), so only
+    // punctuation that can't, like the French spaced "aspire init !", may follow there.
+    public const string UndelimitedCommandEnd = """(?=\z|[.,;:!?)\]}»›”’"'。、，；：！？）」』]|[ \t\p{Zs}]+(?:\z|[,;:!?)\]}»›”’。、，；：！？）」』]))""";
     private const string UrlText = """[^\s<>"'`“”«»\[\]]""";
     private const string UrlUserInfo = """[^\s<>"'`“”«»\[\]/?#@]""";
 

@@ -179,7 +179,7 @@
   </data>
   <data name="InvalidSeverity" xml:space="preserve">
     <value>The {2} value '{0}' is not valid. Valid values are: {1}.</value>
-    <comment>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, info, warn, error). {2} is the log severity flag (--severity).</comment>
+    <comment>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</comment>
   </data>
   <data name="DashboardNotAvailable" xml:space="preserve">
     <value>Could not fetch telemetry data from the dashboard. The dashboard is not available.</value>

@@ -70,6 +70,12 @@ public sealed class CheckXlfHandbacksTests : IDisposable
     [InlineData("Run 'dotnet build'", "Ejecuta dotnet build MyApp.csproj", "commands")]
     [InlineData("Run `npm install`", "Ejecuta npm install\tleft-pad", "code spans")]
     [InlineData("Run `aspire run`", "Ejecuta aspire run\nexample", "code spans")]
+    [InlineData("Run 'aspire init' to continue.", "Ejecuta aspire init \"mi app\" para continuar.", "commands")]
+    [InlineData("Run 'aspire init' to continue.", "Ejecuta aspire init 'example' ahora.", "commands")]
+    [InlineData("Run 'aspire init' to continue.", "Ejecuta aspire init . ahora.", "commands")]
+    [InlineData("Use --log-file=PATH.", "Usa --log-file=PATHS.", "flags")]
+    [InlineData("See [the docs](https://aka.ms/aspire).", "Vea [la\n\ndocumentación](https://aka.ms/aspire).", "link targets differ from source")]
+    [InlineData("Save them to [user secrets]({0}).", "Guárdelos en [secretos\n \t\nde usuario]({0}).", "link targets differ from source")]
     [InlineData("Hello", "", "translation is empty")]
     [InlineData("Hello", "   ", "translation is empty")]
     [InlineData("See https://example.test/docs", "Vea https://example.test/docs(new)", "URLs")]
@@ -379,6 +385,35 @@ public sealed class CheckXlfHandbacksTests : IDisposable
         Assert.Equal(ExtensionFinding, working.StandardError.Trim());
     }
 
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ReportsDeletedCatalogsOnlyWhenTheirEnglishSourceStillExists()
+    {
+        const string kept = "src/Aspire.Kept/Resources/Messages.resx";
+        const string keptCatalog = "src/Aspire.Kept/Resources/xlf/Messages.fr.xlf";
+        const string removed = "src/Aspire.Removed/Resources/Messages.resx";
+        const string removedCatalog = "src/Aspire.Removed/Resources/xlf/Messages.fr.xlf";
+        Write(kept, """<root><data name="Build"><value>Build</value></data></root>""");
+        Write(keptCatalog, Document(Unit("Build", "Build", "Compiler"), "fr", "../Messages.resx"));
+        Write(removed, """<root><data name="Clean"><value>Clean</value></data></root>""");
+        Write(removedCatalog, Document(Unit("Clean", "Clean", "Nettoyer"), "fr", "../Messages.resx"));
+        var baseline = Commit();
+        File.Delete(Path.Combine(_workspace.Path, keptCatalog));
+        File.Delete(Path.Combine(_workspace.Path, removed));
+        File.Delete(Path.Combine(_workspace.Path, removedCatalog));
+        var head = Commit();
+
+        var ordinary = await RunAsync("--base", baseline, "--head", head);
+        var reported = await RunAsync("--base", baseline, "--head", head, "--report-hand-edits");
+
+        Assert.Equal(0, ordinary.ExitCode);
+        Assert.Equal(1, reported.ExitCode);
+        Assert.Equal(
+            $"{keptCatalog}:Build [fr]: translation was removed but its English source didn't change. Unless this copies a OneLoc handback (for example, a backport), OneLoc will overwrite it. To get it retranslated, change the translator note, or give the string a new key with the same English.",
+            reported.StandardError.Trim());
+        Assert.Equal("Checked 0 changed XLF source/target pairs in 0 files.", reported.StandardOutput.Trim());
+    }
+
     [Theory]
     [InlineData("AIAgentsDialogAppHostDescription", "Abra ``{3}`` ou {4}.")]
     [InlineData("AIAgentsDialogStandaloneDescription", "Abra {3} ou !{4}.")]
@@ -488,6 +523,10 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("BareCommandSentenceEnd", "Run `aspire init`.", "Ejecuta aspire init.") +
             Unit("BareCommandClause", "Run 'aspire init', then continue.", "Ejecuta aspire init, y continúa.") +
             Unit("BareCommandParenthesized", "Run 'aspire init' (once).", "Ejecuta (aspire init) una vez.") +
+            Unit("BareCommandSpacedPunctuation", "Run 'aspire init'!", "Exécutez aspire init !") +
+            Unit("FlagValueParticle", "Use --log-file=PATH.", "--log-file=PATH를 사용하세요.") +
+            Unit("FlagValueFullWidthComma", "Pass --mcp=false, then retry.", "传递 --mcp=false，然后重试。") +
+            Unit("LinkLabelSoftBreak", "See [the docs](https://aka.ms/aspire).", "Vea [la\ndocumentación](https://aka.ms/aspire).") +
             Unit("EmptySource", "", "") +
             Unit("Usage", "aspire <command> [options] <Log capture paused>", "aspire <comando> [opciones] <Captura en pausa>") +
             """<trans-unit id="Untranslated"><source>[yellow]New[/]</source></trans-unit>""", "pl"));
@@ -496,7 +535,7 @@ public sealed class CheckXlfHandbacksTests : IDisposable
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("", result.StandardError);
-        Assert.Equal("Checked 31 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
+        Assert.Equal("Checked 35 changed XLF source/target pairs in 1 files.", result.StandardOutput.Trim());
     }
 
     [Fact]
@@ -637,6 +676,12 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Console.WriteLine(UpdateCommandStrings.SelfOptionDescription);
             DisplayMarkup(UpdateCommandStrings.MarkupPrompt);
             Render(UpdateCommandStrings.EscapedPrompt.EscapeMarkup());
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, UpdateCommandStrings.FailureMessage, id));
+            InteractionService.DisplayError(UpdateCommandStrings.ErrorMessage);
+            InteractionService.DisplayMessage(KnownEmojis.Information, UpdateCommandStrings.InfoMessage);
+            InteractionService.DisplayWarning(UpdateCommandStrings.MarkupWarning, allowMarkup: true);
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, UpdateCommandStrings.MarkupFailure, errorMessageHasMarkup: true);
+            InteractionService.DisplaySubtleMessage(UpdateCommandStrings.PositionalMarkup, true);
             """);
         Write(cli, Document(
             Unit("PerformUpdates", "Perform updates?", "¿Actualizar [incorrecto]?") +
@@ -644,6 +689,12 @@ public sealed class CheckXlfHandbacksTests : IDisposable
             Unit("AllOptionDescription", "Update all packages. Summary is shown at the end.", "Actualiza todos los paquetes. Al final se muestra el [Resumen].") +
             Unit("SelfOptionDescription", "Use {0} to update the CLI.", "Para actualizar la CLI, use {0} [Resumen].") +
             Unit("EscapedPrompt", "Update the CLI?", "¿Actualizar [incorrecto]?") +
+            Unit("FailureMessage", "Item '{0}' wasn't found.", "No se encontró '{0}' [nota].") +
+            Unit("ErrorMessage", "Update failed.", "Error [nota].") +
+            Unit("InfoMessage", "Updating.", "Actualizando [nota].") +
+            Unit("MarkupWarning", "Update the CLI?", "¿Actualizar [incorrecto]?") +
+            Unit("MarkupFailure", "Update the CLI?", "¿Actualizar [incorrecto]?") +
+            Unit("PositionalMarkup", "Update the CLI?", "¿Actualizar [incorrecto]?") +
             Unit("MarkupPrompt", "Update the CLI?", "¿Actualizar [incorrecto]?")));
 
         var result = await RunAsync("--base", baseline);
@@ -651,8 +702,11 @@ public sealed class CheckXlfHandbacksTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             [
+                $"{cli}:MarkupFailure [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
                 $"{cli}:MarkupPrompt [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
+                $"{cli}:MarkupWarning [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
                 $"{cli}:PerformUpdates [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
+                $"{cli}:PositionalMarkup [es]: Spectre markup is invalid; the CLI throws if it renders this string as markup.",
             ],
             result.StandardError.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal));
     }
