@@ -266,7 +266,7 @@ Apply exactly one of the three edit shapes below. In every case, also update
 the `<Badge text="📆 Last updated: <pubdate>" .../>` line so the badge text
 shows the new release date.
 
-Do **not** modify anything else in the file. Only the `Last updated` badge
+Do **not** modify anything else in `support.mdx`. Only the `Last updated` badge
 line and the rows of the Supported versions and Out of support versions tables
 may change. Leave every other line untouched, including headings, prose, other
 sections (for example, `Support of Aspire container images`), components,
