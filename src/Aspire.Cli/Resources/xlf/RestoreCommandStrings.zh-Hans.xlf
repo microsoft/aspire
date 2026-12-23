@@ -4,22 +4,22 @@
     <body>
       <trans-unit id="Description">
         <source>Restore dependencies and generate SDK code for an AppHost</source>
-        <target state="needs-review-translation">还原依赖项并为 AppHost 生成 SDK 代码</target>
+        <target state="translated">还原依赖项并为 AppHost 生成 SDK 代码</target>
         <note>Description of `aspire restore` in CLI help. This command prepares dependencies and the generated SDK for an AppHost.</note>
       </trans-unit>
       <trans-unit id="UnrecognizedAppHostType">
         <source>Unrecognized AppHost type.</source>
-        <target state="needs-review-translation">无法识别的 AppHost 类型。</target>
+        <target state="translated">无法识别的 AppHost 类型。</target>
         <note>Error from `aspire restore` when the selected AppHost's project type cannot be identified or handled.</note>
       </trans-unit>
       <trans-unit id="RestoringSdkCode">
         <source>Restoring SDK code...</source>
-        <target state="needs-review-translation">正在还原 SDK 代码...</target>
+        <target state="translated">正在还原 SDK 代码...</target>
         <note>CLI progress message while `aspire restore` generates or refreshes the AppHost SDK.</note>
       </trans-unit>
       <trans-unit id="RestoreSucceeded">
         <source>SDK code restored successfully for {0}.</source>
-        <target state="needs-review-translation">已成功还原 {0} 的 SDK 代码。</target>
+        <target state="translated">已成功还原 {0} 的 SDK 代码。</target>
         <note>Success message after `aspire restore` refreshes the SDK. {0} is the AppHost project or configuration file name, for example `apphost.mts` or `aspire.config.json`.</note>
       </trans-unit>
     </body>
