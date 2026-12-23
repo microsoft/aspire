@@ -260,28 +260,25 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
             return FindResource(name);
         }
 
-        // The resource list selects a resource by its exact name first. Terminal options only contain resources with
-        // a terminal, so a name like "shell" could otherwise match the replica set of another resource whose display
-        // name is "shell" and show that resource's terminal. Report that the selected resource has no terminal instead.
-        if (_resourceByName.TryGetValue(name, out var exact) && !ResourceSelectHelpers.HasUsableTerminal(exact))
+        // Resolve the name the way the resource list does, against every resource: the exact name first, then a
+        // display name that only one resource has. Terminal options only contain resources with a terminal, so
+        // resolving against them could pick another resource that shares the name, like "shell-terminal" with the
+        // display name "shell" when the selected "shell" has no terminal. Report that the selected resource has no
+        // terminal instead.
+        if (ResourceViewModel.TryGetResourceByName(name, _resourceByName, out var resource))
         {
-            return _resources[0];
-        }
-
-        var resolved = FindResource(name);
-        if (resolved?.Id is not null || previousInstanceId is null)
-        {
-            return resolved;
+            return ResourceSelectHelpers.HasUsableTerminal(resource) ? FindResource(resource.Name) : _resources[0];
         }
 
         // A display name route like "shell" resolves to a single instance. When a second instance with the same
-        // display name arrives, the name becomes a group that can't be selected. Keep showing the instance that the
-        // route already resolved to while it still has that display name and a terminal.
-        return _resourceByName.TryGetValue(previousInstanceId, out var previous) &&
+        // display name arrives, the name becomes ambiguous. Keep showing the instance that the route already resolved
+        // to while it still has that display name and a terminal.
+        return previousInstanceId is not null &&
+            _resourceByName.TryGetValue(previousInstanceId, out var previous) &&
             ResourceSelectHelpers.HasUsableTerminal(previous) &&
             string.Equals(previous.DisplayName, name, StringComparisons.ResourceName)
             ? FindResource(previousInstanceId)
-            : resolved;
+            : _resources[0];
     }
 
     public async Task UpdateViewModelFromQueryAsync(TerminalsViewModel viewModel)

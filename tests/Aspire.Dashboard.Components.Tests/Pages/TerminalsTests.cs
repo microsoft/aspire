@@ -227,14 +227,19 @@ public class TerminalsTests : DashboardTestContext
         }
     }
 
-    [Fact]
-    public async Task ModernLayout_RoutedDisplayName_KeepsInstanceWhenReplicaWithSameDisplayNameArrives()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ModernLayout_RoutedDisplayName_KeepsResolvedInstanceWhenReplicaWithSameDisplayNameArrives(bool firstHasTerminal)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         // The layout and the page each subscribe to resources, so every subscription gets its own channel.
         var channels = new List<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var first = firstHasTerminal
+            ? TerminalSetupHelpers.CreateTerminalResource("shell-first", displayName: "shell")
+            : ModelTestHelpers.CreateResource("shell-first", displayName: "shell");
         var client = new TestDashboardClient(isEnabled: true,
-            initialResources: [TerminalSetupHelpers.CreateTerminalResource("shell-first", displayName: "shell")],
+            initialResources: [first],
             resourceChannelProvider: () =>
             {
                 var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -254,7 +259,14 @@ public class TerminalsTests : DashboardTestContext
             builder.AddAttribute(1, nameof(Terminals.ResourceName), "shell");
             builder.CloseComponent();
         }));
-        cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        if (firstHasTerminal)
+        {
+            cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        }
+        else
+        {
+            cut.WaitForAssertion(() => Assert.Equal(Resources.TerminalStrings.TerminalsResourceHasNoTerminal, GetStatusText(cut)));
+        }
         cut.WaitForAssertion(() =>
         {
             lock (channels)
@@ -274,7 +286,17 @@ public class TerminalsTests : DashboardTestContext
         }
 
         cut.WaitForAssertion(() => Assert.Equal(2, cut.Instance.GetPaneRows().Count()));
-        cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        // The name is now ambiguous. The page keeps the instance it showed, and doesn't switch to the new one.
+        if (firstHasTerminal)
+        {
+            cut.WaitForAssertion(() => Assert.Equal("shell-first", cut.FindComponent<TerminalView>().Instance.ResourceName));
+        }
+        else
+        {
+            cut.WaitForAssertion(() => Assert.Equal(
+                string.Format(CultureInfo.CurrentCulture, Resources.Resources.ResourceOverviewNotFound, "shell"), GetStatusText(cut)));
+            Assert.Empty(cut.FindComponents<TerminalView>());
+        }
     }
 
     [Fact]
