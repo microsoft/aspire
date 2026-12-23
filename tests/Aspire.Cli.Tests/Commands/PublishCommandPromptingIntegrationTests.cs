@@ -73,6 +73,45 @@ public class PublishCommandPromptingIntegrationTests(ITestOutputHelper outputHel
         Assert.Equal("configured-value", answer.Value);
     }
 
+    [Theory]
+    [InlineData(InputTypes.Text, "de")]
+    [InlineData(InputTypes.SecretText, "de")]
+    [InlineData(InputTypes.Number, "1.5")]
+    [InlineData(InputTypes.Boolean, "true")]
+    [InlineData(InputTypes.Choice, "de")]
+    [InlineData(InputTypes.File, "existing.txt")]
+    public async Task PublishCommand_RejectedDefaultWhenConsoleCannotPrompt_FailsInsteadOfResubmitting(string inputType, string rejectedDefault)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        if (inputType == InputTypes.File)
+        {
+            // Use a file that passes the CLI's own path validation so only the AppHost rejection applies.
+            rejectedDefault = Path.Combine(workspace.WorkspaceRoot.FullName, rejectedDefault);
+            File.WriteAllText(rejectedDefault, "content");
+        }
+
+        var promptBackchannel = new TestPromptBackchannel();
+        promptBackchannel.AddPrompt("rejected-default", "Value", inputType, "Enter a value:", isRequired: true, defaultValue: rejectedDefault, validationErrors: ["Value was rejected."]);
+        using var stderr = new StringWriter();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => CreateTestRunnerWithPromptBackchannel(promptBackchannel, waitForCompletion: false);
+            options.ErrorTextWriter = stderr;
+            options.DisableAnsi = true;
+        });
+
+        using var serviceProvider = services.BuildServiceProvider();
+        var command = serviceProvider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("publish").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.MissingRequiredArgument, exitCode);
+        Assert.Empty(promptBackchannel.CompletedPrompts);
+        Assert.Contains("Value was rejected.", stderr.ToString());
+    }
+
     [Fact]
     public async Task PublishCommand_TextInputPrompt_SendsCorrectKeyPresses()
     {
