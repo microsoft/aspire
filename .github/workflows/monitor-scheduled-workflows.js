@@ -343,7 +343,7 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
             }
             await tracking.closeIssue(github, owner, repo, issue.number);
             await tracking.addComment(github, owner, repo, issue.number,
-                `The last ${successes} scheduled runs succeeded (latest: [run #${newest.run_number}](${newest.html_url})). Closing automatically.`);
+                `${successes === 1 ? 'The latest scheduled run' : `The last ${successes} scheduled runs`} succeeded (latest: [run #${newest.run_number}](${newest.html_url})). Closing automatically.`);
             issue.state = 'closed';
             core.info(`Closed #${issue.number} for ${wf.file}`);
         }

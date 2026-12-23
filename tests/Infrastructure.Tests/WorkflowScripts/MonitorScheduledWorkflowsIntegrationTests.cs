@@ -210,6 +210,31 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         Assert.Contains(result.Logs, log => log.Contains($"{successes}/3 consecutive successful runs", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("update-dependencies.yml")]
+    [InlineData("update-ai-foundry-models.yml")]
+    [InlineData("update-actionlint.yml")]
+    [RequiresTools(["node"])]
+    public async Task WeeklyEntriesCloseAfterOneSuccessfulRunPerConfigOverride(string workflowFile)
+    {
+        // These weekly workflows set closeAfterSuccesses: 1 in the real config, so a
+        // fixed issue does not stay open for three weeks of green runs.
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object> { [workflowFile] = FailureThenSuccesses(1) },
+            issues = new[]
+            {
+                new { number = 55, body = $"<!-- automation-broken:{workflowFile} -->\n<!-- autoclose:true -->", state = "open", comments = Array.Empty<string>() },
+            },
+        });
+
+        Assert.False(result.Threw);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("closed", issue.State);
+        Assert.Contains("The latest scheduled run succeeded", Assert.Single(issue.Comments));
+    }
+
     [Fact]
     [RequiresTools(["node"])]
     public async Task LeavesIssueOpenWhenAutoCloseStampIsFalse()

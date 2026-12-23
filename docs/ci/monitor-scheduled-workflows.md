@@ -145,8 +145,10 @@ no signal.
   healthy, and one issue per workflow keeps that history in one thread.
 
 The streak is derived from the Actions run list on every tick, so no extra state
-is stored on the issue. Weekly workflows need three weeks of green runs to close;
-set a lower `closeAfterSuccesses` on an entry if that is too slow.
+is stored on the issue. The weekly entries (`update-dependencies`,
+`update-ai-foundry-models`, `update-actionlint`) set `closeAfterSuccesses: 1`:
+three green runs would keep a fixed issue open for three weeks, and a weekly run
+cannot flap more than once a week.
 
 ## Dedup
 
