@@ -180,7 +180,7 @@ test("launching loads the game, unless the graph was rendered again meanwhile", 
 test("the graph doesn't load the game up front", async () => {
     for (const file of ["app-resourcegraph.js", "app-resourcegraph-game-launcher.js"]) {
         const source = await readFile(new URL(`../../../src/Aspire.Dashboard/wwwroot/js/${file}`, import.meta.url), "utf8");
-        assert.doesNotMatch(source, /^import .*app-resourcegraph-game\.js/m, file);
+        assert.doesNotMatch(source, /\b(?:from|import)\s+["'][^"']*app-resourcegraph-game\.js/, file);
     }
 });
 
