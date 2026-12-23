@@ -297,8 +297,15 @@ internal sealed class AnsiParser
             return false;
         }
 
+        // A private sequence such as \x1B[>4;m sets keyboard options, not styles.
+        // LogParser HTML-encodes the text first, so < and > can also be &lt; and &gt;.
+        var sequence = span[2..];
+        var isEncodedPrivate = sequence.StartsWith("&lt;") || sequence.StartsWith("&gt;");
+        var isPrivate = isEncodedPrivate || sequence[0] is >= '<' and <= '?';
+        var paramsStartPosition = isEncodedPrivate ? 6 : 2;
+
         // Find the index of the final byte. Char in range of: @A–Z[\]^_`a–z{|}~
-        var paramsEndPosition = span.Slice(2).IndexOfAnyInRange('@', '~');
+        var paramsEndPosition = span[paramsStartPosition..].IndexOfAnyInRange('@', '~');
         if (paramsEndPosition < 0)
         {
             // No end of escape with final byte, cannot parse params.
@@ -306,7 +313,7 @@ internal sealed class AnsiParser
             finalByte = default;
             return false;
         }
-        paramsEndPosition += 2;
+        paramsEndPosition += paramsStartPosition;
 
         // Find the index of the next escape character
         var nextEscapePosition = SubIndexOfSpan(span, EscapeChar, 1);
@@ -319,7 +326,7 @@ internal sealed class AnsiParser
         }
 
         // Save where current parameter start location
-        var currentParamStartPosition = 2;
+        var currentParamStartPosition = paramsStartPosition;
 
         // List to store all parameters
         List<int> ret = new(2);
@@ -347,8 +354,7 @@ internal sealed class AnsiParser
 
         // Advance the position in the span to the end of the control sequence
         position += paramsEndPosition;
-        // A private sequence such as \x1B[>4;m sets keyboard options, not styles.
-        parameters = span[2] is >= '<' and <= '?' ? [] : [.. ret];
+        parameters = isPrivate ? [] : [.. ret];
         finalByte = span[paramsEndPosition];
 
         return true;
