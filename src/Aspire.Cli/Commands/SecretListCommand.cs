@@ -4,6 +4,7 @@
 using System.CommandLine;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Interaction;
+using Aspire.Cli.Projects;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Secrets;
 using Aspire.Cli.Utils;
@@ -57,7 +58,16 @@ internal sealed class SecretListCommand : BaseCommand
                 return CommandResult.Failure(CliExitCodes.InvalidCommand, SecretCommandStrings.AllEnvironmentsCannotUseEnvironment);
             }
 
-            var results = await _secretsStoreResolver.ResolveAllExistingAsync(projectFile, cancellationToken);
+            IReadOnlyList<AspireSecretsStoreResult>? results;
+            try
+            {
+                results = await _secretsStoreResolver.ResolveAllExistingAsync(projectFile, cancellationToken);
+            }
+            catch (ProjectLocatorException ex)
+            {
+                return SecretCommand.GetExplicitDirectoryFailure(ex) ?? HandleProjectLocatorException(ex);
+            }
+
             if (results is null)
             {
                 return CommandResult.Failure(CliExitCodes.FailedToFindProject, SecretCommandStrings.CouldNotFindAppHost);
@@ -67,7 +77,16 @@ internal sealed class SecretListCommand : BaseCommand
             return CommandResult.Success();
         }
 
-        var result = await _secretsStoreResolver.ResolveAsync(projectFile, environment, cancellationToken);
+        AspireSecretsStoreResult? result;
+        try
+        {
+            result = await _secretsStoreResolver.ResolveAsync(projectFile, environment, cancellationToken);
+        }
+        catch (ProjectLocatorException ex)
+        {
+            return SecretCommand.GetExplicitDirectoryFailure(ex) ?? HandleProjectLocatorException(ex);
+        }
+
         if (result is null)
         {
             return CommandResult.Failure(CliExitCodes.FailedToFindProject, SecretCommandStrings.CouldNotFindAppHost);

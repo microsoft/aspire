@@ -1478,12 +1478,17 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         Assert.Equal(cancelAfter, displayedMessages.Count);
     }
 
-    [Fact]
-    public async Task UseOrFindAppHostProjectFileTreatsSettingsAppHostWithoutProjectHandlerAsUnsupported()
+    [Theory]
+    [InlineData("apphost.custom", false, false, false)]
+    [InlineData("apphost.py", false, false, true)]
+    [InlineData("apphost.py", false, true, false)]
+    [InlineData("apphost.py", true, false, false)]
+    public async Task UseOrFindAppHostProjectFileTreatsSettingsAppHostWithoutProjectHandlerAsUnsupported(
+        string configuredFileName, bool languageAvailable, bool includeUnsupportedSdkCandidate, bool causedByDisabledConfiguredAppHost)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
-        var settingsAppHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.custom"));
+        var settingsAppHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, configuredFileName));
         await File.WriteAllTextAsync(settingsAppHostFile.FullName, "Not a supported apphost type");
 
         var configPath = Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName);
@@ -1491,13 +1496,23 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
         {
             appHost = new
             {
-                path = "apphost.custom"
+                path = configuredFileName
             }
         }));
 
+        if (includeUnsupportedSdkCandidate)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"), "<Project />");
+        }
+
+        var languageDiscovery = languageAvailable
+            ? new TestLanguageDiscovery(DefaultLanguageDiscovery.AllLanguages.Single(language => language.MatchesFile(configuredFileName)))
+            : new TestLanguageDiscovery();
+        var sdkInstaller = new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
         var executionContext = CreateExecutionContext(workspace.WorkspaceRoot);
         var interactionService = new TestInteractionService();
-        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService);
+        var projectLocator = CreateProjectLocator(executionContext, interactionService: interactionService,
+            languageDiscovery: languageDiscovery, sdkInstaller: sdkInstaller);
 
         var exception = await Assert.ThrowsAsync<ProjectLocatorException>(() =>
             projectLocator.UseOrFindAppHostProjectFileAsync(
@@ -1507,9 +1522,49 @@ public class ProjectLocatorTests(ITestOutputHelper outputHelper)
                 CancellationToken.None)).DefaultTimeout();
 
         Assert.Equal(ProjectLocatorFailureReason.UnsupportedProjects, exception.FailureReason);
-        var warning = Assert.Single(interactionService.DisplayedMessages);
-        Assert.Equal(KnownEmojis.PoliceCarLight, warning.Emoji);
-        Assert.Contains("apphost.custom", warning.Message);
+        Assert.Equal(causedByDisabledConfiguredAppHost, exception.IsCausedByDisabledConfiguredAppHost);
+        Assert.Equal((CliExitCodes.SdkNotInstalled, InteractionServiceStrings.NoSupportedAppHostsFound),
+            ProjectLocatorErrorHelper.GetExitCodeAndMessage(exception));
+        Assert.Contains(interactionService.DisplayedMessages, warning => warning.Emoji.Name == KnownEmojis.PoliceCarLight.Name &&
+            warning.Message == string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, configuredFileName));
+        if (includeUnsupportedSdkCandidate)
+        {
+            Assert.Contains(interactionService.DisplayedMessages, warning => warning.Emoji.Name == KnownEmojis.PoliceCarLight.Name &&
+                warning.Message == string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, "AppHost.csproj"));
+        }
+    }
+
+    [Fact]
+    public async Task UseOrFindAppHostProjectFile_MissingSdkBlocksConfiguredAppHostOutsideDiscoveryWalk()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var configuredDirectory = workspace.WorkspaceRoot.CreateSubdirectory("node_modules");
+        await File.WriteAllTextAsync(Path.Combine(configuredDirectory.FullName, "Orchestrator.csproj"), """<Project Sdk="Aspire.AppHost.Sdk" />""");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Library.csproj"), """<Project Sdk="Microsoft.NET.Sdk" />""");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"node_modules/Orchestrator.csproj"}}""");
+
+        var projectFactory = new TestAppHostProjectFactory
+        {
+            ValidateAppHostCallback = _ => new AppHostValidationResult(IsValid: false)
+        };
+        var sdkInstaller = new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
+        var interactionService = new TestInteractionService();
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(workspace.WorkspaceRoot),
+            interactionService: interactionService, projectFactory: projectFactory, sdkInstaller: sdkInstaller);
+
+        var exception = await Assert.ThrowsAsync<ProjectLocatorException>(() =>
+            projectLocator.UseOrFindAppHostProjectFileAsync(
+                projectFile: null,
+                multipleAppHostProjectsFoundBehavior: MultipleAppHostProjectsFoundBehavior.None,
+                createSettingsFile: false,
+                displayProgress: true,
+                checkSdkForConfiguredAppHost: true,
+                CancellationToken.None)).DefaultTimeout();
+
+        Assert.Equal(ProjectLocatorFailureReason.UnsupportedProjects, exception.FailureReason);
+        var warning = Assert.Single(interactionService.DisplayedMessages, message => message.Emoji.Name == KnownEmojis.PoliceCarLight.Name);
+        Assert.Equal(string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, Path.Combine("node_modules", "Orchestrator.csproj")), warning.Message);
     }
 
     [Fact]
@@ -3224,6 +3279,44 @@ builder.Build().Run();");
         var warning = Assert.Single(interactionService.DisplayedRawText);
         Assert.Equal(ErrorStrings.DotNetSdkUnavailableAppHostDiscoveryWarning, warning.Text);
         Assert.Equal(ConsoleOutput.Error, warning.ConsoleOverride);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FindAppHostProjectsAsync_IncludesParentConfiguredSingleFileAppHostOutsideDiscoveryWhenSdkIsMissing(bool stream)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("src");
+        var configuredDirectory = workspace.WorkspaceRoot.CreateSubdirectory("host");
+        var configuredAppHost = await CreateSingleFileAppHostAsync(configuredDirectory);
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"host/apphost.cs"}}""");
+
+        var sdkInstaller = new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
+        var projectLocator = CreateProjectLocator(CreateExecutionContext(directory), sdkInstaller: sdkInstaller);
+
+        var found = await FindAppHostsAsync().DefaultTimeout();
+
+        var candidate = Assert.Single(found);
+        AssertSameFileSystemPath(configuredAppHost.FullName, candidate.AppHostFile.FullName);
+        Assert.Equal(AppHostProjectCandidateStatus.Buildable, candidate.Status);
+
+        async Task<List<AppHostProjectCandidate>> FindAppHostsAsync()
+        {
+            if (!stream)
+            {
+                return await projectLocator.FindAppHostProjectsAsync(directory, AppHostDiscoveryScope.DefaultFiltered, CancellationToken.None);
+            }
+
+            var candidates = new List<AppHostProjectCandidate>();
+            await foreach (var appHost in projectLocator.FindAppHostProjectsStreamAsync(directory, AppHostDiscoveryScope.DefaultFiltered))
+            {
+                candidates.Add(appHost);
+            }
+
+            return candidates;
+        }
     }
 
     [Fact]

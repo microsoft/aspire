@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Configuration;
 using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Projects;
@@ -942,6 +943,273 @@ public class SecretCommandTests(ITestOutputHelper outputHelper)
         var store = new SecretsStore(path);
         Assert.Equal(expectedValue, store.Get(key));
         Assert.Equal(expectedValue is not null, store.ContainsKey(key));
+    }
+
+    [Theory]
+    [InlineData("get key", false)]
+    [InlineData("set key value", false)]
+    [InlineData("delete key", false)]
+    [InlineData("list", false)]
+    [InlineData("list --all", false)]
+    [InlineData("path", false)]
+    [InlineData("path", true)]
+    public async Task SecretCommands_ClassifyDisabledConfiguredAppHost(string arguments, bool includeUnsupportedSdkCandidate)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "apphost.py"), "");
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+            """{"appHost":{"path":"apphost.py"}}""");
+        if (includeUnsupportedSdkCandidate)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"), "<Project />");
+        }
+
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DisabledFeatures = [KnownFeatures.ExperimentalPolyglotPython];
+            options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller { CheckAsyncCallback = cancellationToken => (false, null, "10.0.100") };
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => new TestServices.TestAppHostProjectFactory();
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
+
+        if (includeUnsupportedSdkCandidate)
+        {
+            Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
+            Assert.Equal(InteractionServiceStrings.NoSupportedAppHostsFound, interaction.DisplayedErrors.Last());
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+            Assert.Equal([SecretCommandStrings.CouldNotFindAppHost], interaction.DisplayedErrors);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task SecretPath_MissingSdkOnlyBlocksAppHostCandidates(bool specifyDirectory, bool includeAppHost)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Library.csproj"), """<Project Sdk="Microsoft.NET.Sdk" />""");
+        if (includeAppHost)
+        {
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, "Orchestrator.csproj"), """<Project Sdk="Aspire.AppHost.Sdk" />""");
+        }
+
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DisabledFeatures = [KnownFeatures.ExperimentalPolyglotPython];
+            options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        string[] arguments = specifyDirectory ? ["secret", "path", "--apphost", workspace.WorkspaceRoot.FullName] : ["secret", "path"];
+
+        var exitCode = await command.Parse(arguments).InvokeAsync().DefaultTimeout();
+
+        if (includeAppHost)
+        {
+            Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
+            Assert.Equal(InteractionServiceStrings.NoSupportedAppHostsFound, interaction.DisplayedErrors.Last());
+            var warning = Assert.Single(interaction.DisplayedMessages, message => message.Emoji.Name == KnownEmojis.PoliceCarLight.Name);
+            Assert.Equal(string.Format(ErrorStrings.ProjectFileUnsupportedInCurrentEnvironment, "Orchestrator.csproj"), warning.Message);
+        }
+        else
+        {
+            Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+            var expectedMessage = specifyDirectory
+                ? InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts
+                : InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound;
+            Assert.Equal([expectedMessage], interaction.DisplayedErrors);
+        }
+    }
+
+    [Theory]
+    [InlineData("Orchestrator.csproj", false)]
+    [InlineData("Directory.Build.props", false)]
+    [InlineData("Directory.Build.targets", false)]
+    [InlineData("Orchestrator.csproj", true)]
+    public async Task SecretPath_MissingSdkBlocksProjectsWithUnevaluatedImports(string importingFileName, bool configuredOutsideDiscovery)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string projectName = "Orchestrator.csproj";
+        var projectDirectory = workspace.WorkspaceRoot;
+        if (configuredOutsideDiscovery)
+        {
+            projectDirectory = workspace.WorkspaceRoot.CreateSubdirectory("node_modules");
+            await File.WriteAllTextAsync(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName),
+                """{"appHost":{"path":"node_modules/Orchestrator.csproj"}}""");
+        }
+
+        if (importingFileName != projectName)
+        {
+            await File.WriteAllTextAsync(Path.Combine(projectDirectory.FullName, projectName),
+                """<Project Sdk="Microsoft.NET.Sdk" />""");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(projectDirectory.FullName, "Custom.props"),
+            """<Project><PropertyGroup><IsAspireHost>true</IsAspireHost></PropertyGroup></Project>""");
+        var sdkAttribute = importingFileName == projectName ? " Sdk=\"Microsoft.NET.Sdk\"" : "";
+        await File.WriteAllTextAsync(Path.Combine(projectDirectory.FullName, importingFileName),
+            $"""<Project{sdkAttribute}><Import Project="Custom.props" /></Project>""");
+
+        var interaction = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.DotNetSdkInstallerFactory = _ => new TestDotNetSdkInstaller { CheckAsyncCallback = _ => (false, null, "10.0.100") };
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse("secret path").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.SdkNotInstalled, exitCode);
+        Assert.Equal(InteractionServiceStrings.NoSupportedAppHostsFound, interaction.DisplayedErrors.Last());
+    }
+
+    [Theory]
+    [InlineData("get key", true, false)]
+    [InlineData("set key value", true, false)]
+    [InlineData("delete key", true, false)]
+    [InlineData("list", true, false)]
+    [InlineData("list --all", true, false)]
+    [InlineData("path", true, false)]
+    [InlineData("path", false, false)]
+    [InlineData("path", true, true)]
+    [InlineData("path", false, true)]
+    public async Task SecretCommands_EmptyAppHostDirectoryReportsDiagnosticForOriginalPathKind(string arguments, bool specifyDirectory, bool replacePathDuringDiscovery)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("AppHost directory");
+        var appHostPath = directory.FullName;
+        if (!specifyDirectory)
+        {
+            appHostPath = Path.Combine(directory.FullName, "apphost.cs");
+            await File.WriteAllTextAsync(appHostPath, "");
+        }
+
+        var interaction = new TestInteractionService
+        {
+            ShowStatusCompletedCallback = status =>
+            {
+                if (!replacePathDuringDiscovery || status != InteractionServiceStrings.FindingAppHosts)
+                {
+                    return;
+                }
+
+                if (specifyDirectory)
+                {
+                    Directory.Delete(appHostPath);
+                    File.WriteAllText(appHostPath, "");
+                }
+                else
+                {
+                    File.Delete(appHostPath);
+                    Directory.CreateDirectory(appHostPath);
+                }
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => new TestServices.TestAppHostProjectFactory();
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse(["secret", .. arguments.Split(' '), "--apphost", appHostPath]).InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(specifyDirectory != replacePathDuringDiscovery, Directory.Exists(appHostPath));
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        var expectedMessage = specifyDirectory
+            ? InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts
+            : InteractionServiceStrings.ProjectOptionDoesntExist;
+        Assert.Equal([expectedMessage], interaction.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SecretPath_ReportsDirectoryDiagnosticWhenDiscoveredAppHostNoLongerValidates(bool deleteAppHost)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var directory = workspace.WorkspaceRoot.CreateSubdirectory("host");
+        var appHostPath = Path.Combine(directory.FullName, "apphost.cs");
+        await File.WriteAllTextAsync(appHostPath, "#:sdk Aspire.AppHost.Sdk");
+
+        var discoveredPaths = new List<string>();
+        var interaction = new TestInteractionService
+        {
+            DisplaySubtleMessageCallback = discoveredPaths.Add,
+            ShowStatusCompletedCallback = status =>
+            {
+                if (status == InteractionServiceStrings.FindingAppHosts)
+                {
+                    if (deleteAppHost)
+                    {
+                        File.Delete(appHostPath);
+                    }
+                    else
+                    {
+                        File.WriteAllText(appHostPath, "");
+                    }
+                }
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.AppHostProjectFactory = _ => new TestServices.TestAppHostProjectFactory();
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse(["secret", "path", "--apphost", directory.FullName]).InvokeAsync().DefaultTimeout();
+
+        Assert.Contains(Path.Combine("host", "apphost.cs"), discoveredPaths);
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal([InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsNoAppHosts], interaction.DisplayedErrors);
+    }
+
+    [Theory]
+    [InlineData("get key")]
+    [InlineData("set key value")]
+    [InlineData("delete key")]
+    [InlineData("list")]
+    [InlineData("list --all")]
+    [InlineData("path")]
+    public async Task SecretCommands_NoAppHostReturnsFailedToFindProject(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var outputWriter = new TestOutputTextWriter(outputHelper);
+        var interaction = new TestInteractionService();
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        using var provider = CreateSecretTestServices(workspace, outputWriter, appHostFile, Guid.NewGuid().ToString("N"),
+            configure: options =>
+            {
+                options.InteractionServiceFactory = _ => interaction;
+                options.ProjectLocatorFactory = _ => new TestServices.TestProjectLocator
+                {
+                    UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (_, _, _, _) => throw new ProjectLocatorException(
+                        ErrorStrings.NoProjectFileFound, ProjectLocatorFailureReason.NoProjectFileFound)
+                };
+            });
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var exitCode = await command.Parse($"secret {arguments}").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.FailedToFindProject, exitCode);
+        Assert.Equal([InteractionServiceStrings.ProjectOptionNotSpecifiedNoAppHostsFound], interaction.DisplayedErrors);
     }
 
     private ServiceProvider CreateSecretTestServices(

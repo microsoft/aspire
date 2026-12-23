@@ -23,13 +23,7 @@ internal sealed class AspireSecretsStoreResolver(
         CancellationToken cancellationToken)
     {
         var resolvedEnvironment = ResolveEnvironmentName(environmentName);
-        var searchResult = await projectLocator.UseOrFindAppHostProjectFileAsync(
-            projectFile,
-            MultipleAppHostProjectsFoundBehavior.Prompt,
-            createSettingsFile: false,
-            cancellationToken);
-
-        var appHostFile = searchResult.SelectedProjectFile;
+        var appHostFile = await FindAppHostFileAsync(projectFile, cancellationToken);
         if (appHostFile is null || projectFactory.TryGetProject(appHostFile) is not { } project)
         {
             return null;
@@ -63,13 +57,7 @@ internal sealed class AspireSecretsStoreResolver(
         bool autoInitDevelopmentUserSecrets,
         CancellationToken cancellationToken)
     {
-        var searchResult = await projectLocator.UseOrFindAppHostProjectFileAsync(
-            projectFile,
-            MultipleAppHostProjectsFoundBehavior.Prompt,
-            createSettingsFile: false,
-            cancellationToken);
-
-        var appHostFile = searchResult.SelectedProjectFile;
+        var appHostFile = await FindAppHostFileAsync(projectFile, cancellationToken);
         if (appHostFile is null)
         {
             return null;
@@ -133,13 +121,7 @@ internal sealed class AspireSecretsStoreResolver(
         FileInfo? projectFile,
         CancellationToken cancellationToken)
     {
-        var searchResult = await projectLocator.UseOrFindAppHostProjectFileAsync(
-            projectFile,
-            MultipleAppHostProjectsFoundBehavior.Prompt,
-            createSettingsFile: false,
-            cancellationToken);
-
-        var appHostFile = searchResult.SelectedProjectFile;
+        var appHostFile = await FindAppHostFileAsync(projectFile, cancellationToken);
         if (appHostFile is null)
         {
             return null;
@@ -186,6 +168,26 @@ internal sealed class AspireSecretsStoreResolver(
         }
 
         return results;
+    }
+
+    private async Task<FileInfo?> FindAppHostFileAsync(FileInfo? projectFile, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var searchResult = await projectLocator.UseOrFindAppHostProjectFileAsync(
+                projectFile,
+                MultipleAppHostProjectsFoundBehavior.Prompt,
+                createSettingsFile: false,
+                displayProgress: true,
+                checkSdkForConfiguredAppHost: true,
+                cancellationToken);
+            return searchResult.SelectedProjectFile;
+        }
+        catch (ProjectLocatorException ex) when (ex.FailureReason == ProjectLocatorFailureReason.UnsupportedProjects &&
+            ex.IsCausedByDisabledConfiguredAppHost)
+        {
+            return null;
+        }
     }
 
     internal static string ResolveEnvironmentName(string? environmentName)
