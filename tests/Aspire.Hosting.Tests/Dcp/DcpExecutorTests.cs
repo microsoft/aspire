@@ -5670,6 +5670,21 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         await Assert.ThrowsAsync<TimeoutRejectedException>(() => stop).DefaultTimeout();
     }
 
+    [Fact]
+    public async Task WindowsExecutableStopRetryPipeline_DcpApiCallTimesOut_Retries()
+    {
+        var attempts = 0;
+        var pipeline = DcpPipelineBuilder.BuildWindowsExecutableStopRetryPipeline(NullLogger.Instance, TimeProvider.System);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+
+        var stopped = await pipeline.ExecuteAsync(_ => ++attempts == 1
+            ? ValueTask.FromException<bool>(new TimeoutRejectedException("The DCP API call timed out."))
+            : ValueTask.FromResult(true), cts.Token).AsTask().DefaultTimeout();
+
+        Assert.True(stopped);
+        Assert.Equal(2, attempts);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.BadGateway)]
     [InlineData(HttpStatusCode.ServiceUnavailable)]

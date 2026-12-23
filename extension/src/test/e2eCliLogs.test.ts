@@ -1,17 +1,14 @@
 import * as assert from 'assert';
-import fs = require('fs');
+import fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as sinon from 'sinon';
 import { readCliLogs } from '../test-e2e/helpers/logs';
 
-const textFileSystem: { readFileSync(file: fs.PathOrFileDescriptor, encoding: BufferEncoding): string } = fs;
-
 suite('E2E CLI log reader', () => {
     let runRoot: string;
     let logsRoot: string;
     let previousRunRoot: string | undefined;
-    const sandbox = sinon.createSandbox();
 
     setup(() => {
         previousRunRoot = process.env.ASPIRE_EXTENSION_E2E_RUN_ROOT;
@@ -22,7 +19,7 @@ suite('E2E CLI log reader', () => {
     });
 
     teardown(() => {
-        sandbox.restore();
+        sinon.restore();
         if (previousRunRoot === undefined) {
             delete process.env.ASPIRE_EXTENSION_E2E_RUN_ROOT;
         } else {
@@ -33,39 +30,34 @@ suite('E2E CLI log reader', () => {
     });
 
     test('readCliLogs returns the contents of every CLI log', () => {
-        fs.writeFileSync(path.join(logsRoot, 'cli_a.log'), 'first');
-        fs.writeFileSync(path.join(logsRoot, 'cli_b.log'), 'second');
-        fs.writeFileSync(path.join(logsRoot, 'ignored.txt'), 'not a log');
+        fs.writeFileSync(path.join(logsRoot, 'cli_a.log'), 'first\n');
+        fs.writeFileSync(path.join(logsRoot, 'cli_b.log'), 'second\n');
+        fs.writeFileSync(path.join(logsRoot, 'ignored.txt'), 'not a log\n');
 
-        assert.deepStrictEqual(readCliLogs().split('\n').sort(), ['first', 'second']);
+        assert.strictEqual(readCliLogs(), 'first\n\nsecond\n');
     });
 
-    test('retains readable logs when another log is pruned after enumeration', () => {
-        const logPath = path.join(logsRoot, 'cli-pruned.log');
-        fs.writeFileSync(logPath, 'pruned log');
-        fs.writeFileSync(path.join(logsRoot, 'cli-retained.log'), 'retained log');
+    test('readCliLogs skips a log the CLI deletes after it was listed', () => {
+        const vanishingLog = path.join(logsRoot, 'cli_a.log');
+        fs.writeFileSync(vanishingLog, 'discarded after a successful command\n');
+        fs.writeFileSync(path.join(logsRoot, 'cli_b.log'), 'kept\n');
 
-        const readFileSync = textFileSystem.readFileSync;
-        sandbox.stub(textFileSystem, 'readFileSync').callsFake((file, encoding) => {
-            if (file === logPath) {
-                fs.unlinkSync(logPath);
+        const readFileSync = fs.readFileSync;
+        sinon.stub(fs, 'readFileSync').callsFake(((file: fs.PathOrFileDescriptor, options?: unknown) => {
+            if (file === vanishingLog) {
+                fs.rmSync(vanishingLog);
             }
 
-            return readFileSync(file, encoding);
-        });
+            return (readFileSync as (file: fs.PathOrFileDescriptor, options?: unknown) => string | Buffer)(file, options);
+        }) as typeof fs.readFileSync);
 
-        assert.strictEqual(readCliLogs(), 'retained log');
+        assert.strictEqual(readCliLogs(), '\nkept\n');
     });
 
-    test('propagates read failures other than a missing file', () => {
-        const logPath = path.join(logsRoot, 'cli-unreadable.log');
-        fs.writeFileSync(logPath, 'unreadable log');
+    test('readCliLogs still reports read errors other than a missing file', () => {
+        fs.writeFileSync(path.join(logsRoot, 'cli_a.log'), 'unused\n');
+        sinon.stub(fs, 'readFileSync').throws(Object.assign(new Error('permission denied'), { code: 'EACCES' }));
 
-        const failure = Object.assign(new Error('CLI log access denied'), { code: 'EACCES' });
-        const readFileSync = textFileSystem.readFileSync;
-        const readStub = sandbox.stub(textFileSystem, 'readFileSync').callsFake(readFileSync);
-        readStub.withArgs(logPath, 'utf8').throws(failure);
-
-        assert.throws(() => readCliLogs(), error => error === failure);
+        assert.throws(() => readCliLogs(), /permission denied/);
     });
 });
