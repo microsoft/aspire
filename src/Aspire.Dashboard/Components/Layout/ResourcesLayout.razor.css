@@ -518,6 +518,8 @@
     display: flex;
     align-items: center;
     position: relative;
+    /* Every row's error badge uses the same anchor name, so each must find the spacer in its own row. */
+    anchor-scope: --resource-row-error;
     box-sizing: border-box;
     height: var(--resource-row-height);
     min-height: var(--resource-row-height);
@@ -968,6 +970,10 @@
    so both have the same hover background. The negative margin leaves the badge itself on its spacer. */
 .resource-row-error-link {
     --resource-row-error-link-padding: 6px;
+    position: absolute;
+    position-anchor: --resource-row-error;
+    left: anchor(left);
+    align-self: anchor-center;
     display: inline-flex;
     align-items: center;
     box-sizing: border-box;
@@ -987,10 +993,12 @@
     outline-offset: -2px;
 }
 
-/* Only the grid layouts overlay the badge on the row link and need the spacer. */
-.error-badge-spacer,
-.resource-row-table .resource-row-error-meta-spacer {
-    display: none;
+/* A copy of the badge in the row link, so the resource name stops before the badge instead of running underneath.
+   It's transparent rather than hidden because the browser also hides an element whose anchor has visibility: hidden.
+   See https://developer.mozilla.org/docs/Web/CSS/position-visibility */
+.error-badge-spacer {
+    opacity: 0;
+    anchor-name: --resource-row-error;
 }
 
 /* Identity links are selection controls; keep copyable source and popover content selectable. */
@@ -1733,14 +1741,19 @@
 /* The types line up at their ends, before the state dots, and each takes only the width it needs, so an error badge sits
    right next to the type and the name gets the rest. */
 .resource-row-meta .resource-row-type {
-    max-width: var(--resource-row-type-max-width, var(--resource-row-meta-type-width));
+    max-width: var(--resource-row-meta-type-width);
     white-space: nowrap;
 }
 
 /* The full-page list has room for the type at the size of its other columns. */
 .resource-row-table .resource-row-meta {
-    --resource-row-type-max-width: calc(var(--resource-row-meta-type-width) + 6px);
     font-size: var(--resource-row-font-size);
+}
+
+/* A long type can use what a name of about 170px, its icon and the state dot leave of the name column. That fits built-in
+   types up to "Azure Database for PostgreSQL Database" on wide canvases. */
+.resource-row-table .resource-row-meta .resource-row-type {
+    max-width: max(70px, calc(var(--resource-row-identity-width, 0px) - 244px));
 }
 
 /* Disclosure follows the pane itself, including divider resizing and the mobile sheet.
@@ -1923,20 +1936,6 @@
 
     .resource-row.resource-row-table > .resource-row-link {
         grid-column: identity;
-        /* Pinned so the explicitly placed error badge (see .resource-row-error-overlay) can't push it to an implicit
-           second row. */
-        grid-row: 1;
-    }
-
-    /* The error badge shares the identity track with the row link. The row link keeps a hidden copy of the badge so the
-       resource name stops before it instead of running underneath. */
-    .resource-row.resource-row-table .error-badge-spacer {
-        display: inline-flex;
-        visibility: hidden;
-    }
-
-    .resource-row.resource-row-table .resource-row-error-meta-spacer {
-        display: flex;
     }
 
     .resource-row-health-detail,
@@ -2112,12 +2111,6 @@
         --resource-row-meta-type-width: clamp(64px, calc(50cqw - 416px), 120px);
     }
 
-    /* A long type can also use some of the name's share, which is at its full 260px from here. That leaves a name about
-       170px after its icon, and fits built-in types up to "Azure Database for PostgreSQL Database" on wide canvases. */
-    .resource-row-table .resource-row-meta {
-        --resource-row-type-max-width: calc(var(--resource-row-meta-type-width) + 42px);
-    }
-
     .resource-row.resource-row-table {
         --resource-row-source-width: max(200px, calc(20cqw - 8px), calc(50cqw - 548px));
         --resource-row-tracks: [identity] var(--resource-row-identity-width) [status] var(--resource-row-status-width) [source] var(--resource-row-source-width) [endpoint] minmax(0, 1fr) [insights actions] var(--resource-row-actions-width) [end];
@@ -2183,42 +2176,6 @@
 .resources-layout:not(.pane-full-canvas) .resource-row:has(> .resource-row-actions > :nth-child(4 of .resource-row-action, .aspire-menu-button)) {
     --resource-row-action-count: 4;
     --resource-row-action-size: 22px;
-}
-
-/* The error badge shares the identity track with the row link instead of taking the action rail's slot. The row
-   link keeps a hidden copy of the badge so the resource name stops before it instead of running underneath.
-   Actions that show on hover go before the badge instead (see the hover rules below). Where they always show, the badge
-   stays before them, so the actions line up from row to row. */
-.resources-layout:not(.pane-full-canvas) .resource-row:has(> .resource-row-error-overlay) > .resource-row-link {
-    grid-column: 1;
-    grid-row: 1;
-}
-
-/* The gap and end padding match the row link's, so the badge lands on its spacer. Only the badge takes the pointer; the
-   rest of the overlay lets it through to the row link and the type and state tooltips underneath.
-   A narrow full-page list's rows are flex rather than grid, so there the badge follows the row link. */
-.resource-row-error-overlay {
-    display: flex;
-    grid-column: 1;
-    grid-row: 1;
-    align-items: center;
-    justify-self: end;
-    gap: var(--aspire-space-2);
-    padding-inline-end: 8px;
-    pointer-events: none;
-}
-
-.resource-row-error-overlay > .resource-row-error-link {
-    pointer-events: auto;
-}
-
-.resource-row-error-meta-spacer {
-    visibility: hidden;
-}
-
-.resources-layout:not(.pane-full-canvas) .error-badge-spacer {
-    display: inline-flex;
-    visibility: hidden;
 }
 
 .resources-layout:not(.pane-full-canvas) .resource-row-link {
@@ -2404,20 +2361,22 @@
         display: none;
     }
 
-    /* The error badge follows the actions in a track of its own. Its end stays where the row link's content ends at rest,
-       so a comfortable row's badge doesn't move when the actions show. The row link no longer runs under the badge, so it
-       drops its spacer. */
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:has(> .resource-row-actions):has(> .resource-row-error-overlay):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) {
+    /* The error badge leaves its spacer and follows the actions in a track of its own. Its end stays where the row link's
+       content ends at rest, so a comfortable row's badge doesn't move when the actions show. Where the actions always show,
+       the badge stays before them, so the actions line up from row to row. */
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) {
         grid-template-columns: minmax(0, 1fr) var(--resource-row-actions-width) auto;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:has(> .resource-row-actions):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-error-overlay {
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-error-link {
+        position: static;
         grid-column: 3;
-        /* With the 4px column gap, this leaves the actions' 2px gap before the link, which starts 6px before the badge. */
-        padding-inline-start: 4px;
+        /* With the 4px column gap, this leaves the actions' 2px gap before the link. The end margin and the link's 6px
+           padding match the row link's 8px end padding. */
+        margin-inline: -2px 2px;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:has(> .resource-row-actions):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
         display: none;
     }
 
