@@ -385,7 +385,10 @@ Emit a `create_pull_request` safe output with:
     - `aspire-versions.mjs`: immediately before merging, confirm the proposed
       `latestAspireReleaseVersion` still matches
       `https://github.com/microsoft/aspire/releases/latest`. If a newer release
-      has shipped, close this draft and rerun the workflow for the latest tag.
+      has shipped: close a badge-only draft; for a draft that also changes
+      `support.mdx`, revert the stale `aspire-versions.mjs` changes and merge
+      the `support.mdx` changes first, so its support history isn't lost.
+      Then rerun the workflow for the latest tag.
 
 The `safe-outputs.create-pull-request` configuration sets `draft: true`,
 `reviewers: IEvangelist`, the `[support] ` title prefix, the `docs-from-code`
