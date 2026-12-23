@@ -547,6 +547,16 @@ jobs:
         shell: pwsh
 
     steps:
+      - name: Record debugger prerequisite retry deadline
+        if: ${{ matrix.installDotnetDebugger || matrix.installAzureFunctions || matrix.installResourceDebug }}
+        env:
+          JOB_TIMEOUT_MINUTES: ${{ matrix.timeoutMinutes || 75 }}
+        run: |
+          # Use the job timeout from the first step so earlier setup and all VSIX
+          # downloads consume the same retry budget, rather than resetting it per file.
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes([int] $env:JOB_TIMEOUT_MINUTES)
+          "ASPIRE_EXTENSION_E2E_RETRY_DEADLINE=$($deadline.ToUnixTimeSeconds())" >> $env:GITHUB_ENV
+
       - name: Configure NuGet package cache (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -679,7 +689,7 @@ jobs:
               [string] $ExpectedSha256
             )
 
-            & "$env:GITHUB_WORKSPACE/.github/scripts/download-pinned-artifact.ps1" -Uri $Uri -OutFile $OutFile -ExpectedSha256 $ExpectedSha256
+            & "$env:GITHUB_WORKSPACE/.github/scripts/download-pinned-artifact.ps1" -Uri $Uri -OutFile $OutFile -ExpectedSha256 $ExpectedSha256 -RetryDeadlineUnixSeconds $env:ASPIRE_EXTENSION_E2E_RETRY_DEADLINE
           }
 
           $dotnetRuntimeVsix = Join-Path $env:RUNNER_TEMP 'vscode-dotnet-runtime-3.1.0.vsix'

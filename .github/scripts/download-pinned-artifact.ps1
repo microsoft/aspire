@@ -8,6 +8,9 @@ param(
   [Parameter(Mandatory = $true)]
   [string] $ExpectedSha256,
 
+  [Parameter(Mandatory = $true)]
+  [long] $RetryDeadlineUnixSeconds,
+
   [ValidateRange(1, 10)]
   [int] $MaxAttempts = 4,
 
@@ -20,56 +23,52 @@ $ErrorActionPreference = 'Stop'
 # Invoke-WebRequest -MaximumRetryCount only retries when the server answers with a retryable
 # HTTP status. A connection reset while the body is being read (observed from the VS Code
 # Marketplace as "Unable to read data from the transport connection: Connection reset by peer")
-# surfaces as an exception without a response and is never retried, so retry here instead.
+# surfaces as an exception without a response and is never retried, so look for the
+# underlying socket error rather than treating all errors without a response as transient.
 function Test-IsRetryableDownloadFailure {
   param([Parameter(Mandatory = $true)] $ErrorRecord)
 
   $response = $ErrorRecord.Exception.Response
-  if ($null -eq $response) {
-    return $true
+  if ($null -ne $response) {
+    $statusCode = [int] $response.StatusCode
+    return $statusCode -lt 400 -or $statusCode -ge 500 -or $statusCode -in 408, 429
   }
 
-  $statusCode = [int] $response.StatusCode
-  return $statusCode -lt 400 -or $statusCode -ge 500 -or $statusCode -in 408, 429
-}
+  for ($exception = $ErrorRecord.Exception; $null -ne $exception; $exception = $exception.InnerException) {
+    if ($exception -is [System.Net.Sockets.SocketException] -and
+        $exception.SocketErrorCode -eq [System.Net.Sockets.SocketError]::ConnectionReset) {
+      return $true
+    }
+  }
 
-# Invoke-WebRequest honors Retry-After on 429 responses, so keep honoring it (and only there). A
-# longer wait than $MaxRetryAfterSeconds is not worth holding the job for, and retrying earlier than
-# the server asked would only burn attempts, so the caller fails instead.
-$MaxRetryAfterSeconds = 120
+  return $false
+}
 
 function Get-RetryAfterSeconds {
   param([Parameter(Mandatory = $true)] $ErrorRecord)
 
+  # Retry-After can be a delay ("Retry-After: 121") or an HTTP date.
+  # https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3
   $headers = $ErrorRecord.Exception.Response.Headers
   $retryAfter = $headers.RetryAfter
   if ($null -eq $retryAfter) {
-    # The typed parser rejects delta-seconds that overflow Int32 (for example "Retry-After: 99999999999"),
-    # so read the raw value to still treat it as a delay that is too long.
-    if ($headers.Contains('Retry-After')) {
-      $raw = "$($headers.NonValidated['Retry-After'])".Trim()
-      if ($raw -match '^\d+$') {
-        return [double] $raw
-      }
+    # The typed parser rejects delta-seconds above Int32.MaxValue (e.g. "Retry-After: 99999999999").
+    # Distinguish that from a missing or malformed header so we do not retry ahead of the server.
+    if ($headers.Contains('Retry-After') -and "$($headers.NonValidated['Retry-After'])".Trim() -match '^[0-9]+$') {
+      return [double]::PositiveInfinity
     }
 
     return $null
   }
 
-  $seconds = if ($null -ne $retryAfter.Delta) {
-    $retryAfter.Delta.TotalSeconds
-  }
-  elseif ($null -ne $retryAfter.Date) {
-    ($retryAfter.Date - [DateTimeOffset]::UtcNow).TotalSeconds
-  }
-  else {
-    return $null
+  if ($null -ne $retryAfter.Delta) {
+    return $retryAfter.Delta.TotalSeconds
   }
 
-  # Not narrowed to an int: a far-future date would overflow and hide the 429 behind a cast error.
-  return [Math]::Max([Math]::Ceiling($seconds), 0)
+  return [Math]::Max([Math]::Ceiling(($retryAfter.Date - [DateTimeOffset]::UtcNow).TotalSeconds), 0)
 }
 
+$retryDeadline = [DateTimeOffset]::FromUnixTimeSeconds($RetryDeadlineUnixSeconds)
 for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
   try {
     Invoke-WebRequest -Uri $Uri -OutFile $OutFile
@@ -83,14 +82,25 @@ for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
     $delay = $attempt * $RetryDelaySeconds
     if ($null -ne $_.Exception.Response -and [int] $_.Exception.Response.StatusCode -eq 429) {
       $retryAfterSeconds = Get-RetryAfterSeconds -ErrorRecord $_
-      if ($retryAfterSeconds -gt $MaxRetryAfterSeconds) {
-        Write-Host "Download of '$Uri' was rate limited with Retry-After of ${retryAfterSeconds}s, which exceeds the ${MaxRetryAfterSeconds}s limit."
+      if ([double]::IsPositiveInfinity($retryAfterSeconds)) {
+        Write-Host "Download of '$Uri' was rate limited with a Retry-After delay outside the supported numeric range."
         throw
       }
 
-      if ($null -ne $retryAfterSeconds -and $retryAfterSeconds -gt $delay) {
+      if ($null -ne $retryAfterSeconds) {
         $delay = $retryAfterSeconds
       }
+    }
+
+    if ($delay -ge ($retryDeadline - [DateTimeOffset]::UtcNow).TotalSeconds) {
+      Write-Host "Download of '$Uri' failed: $($_.Exception.Message) The ${delay}s retry delay does not fit in the remaining retry budget."
+      throw
+    }
+
+    # Start-Sleep supports at most Int32.MaxValue milliseconds.
+    if ($delay -gt 2147483) {
+      Write-Host "Download of '$Uri' failed: $($_.Exception.Message) The ${delay}s retry delay is outside the supported sleep range."
+      throw
     }
 
     Write-Host "Download of '$Uri' failed: $($_.Exception.Message) Retrying in ${delay}s (attempt $($attempt + 1) of $MaxAttempts)."
