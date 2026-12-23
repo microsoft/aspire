@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="AvailableFeaturesHeader">
         <source>Available features</source>
-        <target state="translated">Fonctionnalités disponibles</target>
-        <note />
+        <target state="needs-review-translation">Fonctionnalités disponibles</target>
+        <note>Heading in aspire config list for feature flags that are available but not explicitly configured. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="ConfigurationArrayIndexInvalid">
         <source>Configuration key '{0}' requires a non-negative integer array index.</source>
@@ -24,13 +24,13 @@
       </trans-unit>
       <trans-unit id="ConfigurationKeyDeletedGlobally">
         <source>Configuration '{0}' deleted globally.</source>
-        <target state="translated">La configuration « {0} » a été supprimée globalement.</target>
-        <note />
+        <target state="needs-review-translation">La configuration « {0} » a été supprimée globalement.</target>
+        <note>Confirmation after aspire config delete --global removes a value from the user settings file. {0} is the deleted configuration key (for example, features.configSourceEnabled).</note>
       </trans-unit>
       <trans-unit id="ConfigurationKeyDeletedLocally">
         <source>Configuration '{0}' deleted locally.</source>
-        <target state="translated">La configuration « {0} » a été supprimée localement.</target>
-        <note />
+        <target state="needs-review-translation">La configuration « {0} » a été supprimée localement.</target>
+        <note>Confirmation after aspire config delete removes a value from the local settings file. {0} is the deleted configuration key (for example, features.configSourceEnabled).</note>
       </trans-unit>
       <trans-unit id="ConfigurationKeyInvalid">
         <source>Configuration key '{0}' is invalid. Use dots for nested properties and brackets containing a non-negative integer for array indices.</source>
@@ -49,183 +49,183 @@
       </trans-unit>
       <trans-unit id="DeleteCommand_Description">
         <source>Delete a configuration value</source>
-        <target state="translated">Supprimer une valeur de configuration</target>
-        <note />
+        <target state="needs-review-translation">Supprimer une valeur de configuration</target>
+        <note>CLI help for aspire config delete and action label in the extension's configuration picker; removes one key's value.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_GlobalArgumentDescription">
         <source>Delete the configuration value from the global $HOME/.aspire/settings.json instead of the local settings file</source>
-        <target state="translated">Supprimer la valeur de configuration du fichier global $HOME/.aspire/settings.json au lieu du fichier de paramètres local</target>
-        <note />
+        <target state="needs-review-translation">Supprimer la valeur de configuration du fichier global $HOME/.aspire/settings.json au lieu du fichier de paramètres local</target>
+        <note>Help for --global in aspire config delete. Keep the shell variable and path $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_KeyArgumentDescription">
         <source>The configuration key to delete. Use dots for nested properties and [index] for array elements.</source>
-        <target state="translated">Clé de configuration à supprimer. Utilisez des points pour les propriétés imbriquées et un [index] pour les éléments de tableau.</target>
-        <note />
+        <target state="needs-review-translation">Clé de configuration à supprimer. Utilisez des points pour les propriétés imbriquées et un [index] pour les éléments de tableau.</target>
+        <note>Help for the key argument in aspire config delete. Keep the dot separator and bracket notation [index], for example skillSources.team.plugins[0]; the brackets are syntax, not markup.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_PromptForGlobal">
         <source>Delete the configuration value from the global $HOME/.aspire/settings.json instead of the local settings file?</source>
-        <target state="translated">Voulez-vous définir la valeur de la configuration à partir de $HOME/.aspire/settings.json global au lieu du fichier de paramètres régionaux ?</target>
-        <note />
+        <target state="needs-review-translation">Voulez-vous définir la valeur de la configuration à partir de $HOME/.aspire/settings.json global au lieu du fichier de paramètres régionaux ?</target>
+        <note>Yes/no scope prompt in the extension's Delete configuration flow. Keep $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="DeleteCommand_PromptForKey">
         <source>Which config value do you want to delete?</source>
-        <target state="translated">Quelle valeur de configuration souhaitez-vous supprimer ?</target>
-        <note />
+        <target state="needs-review-translation">Quelle valeur de configuration souhaitez-vous supprimer ?</target>
+        <note>Text input prompt for the key of the value to remove after the user chooses the Delete action in the extension's configuration picker.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage CLI configuration including feature flags</source>
-        <target state="translated">Gérer la configuration de la CLI, y compris les drapeaux de fonctionnalité</target>
-        <note />
+        <target state="needs-review-translation">Gérer la configuration de la CLI, y compris les drapeaux de fonctionnalité</target>
+        <note>CLI help for the aspire config command group, which manages Aspire CLI settings and feature flags.</note>
       </trans-unit>
       <trans-unit id="ExtensionActionPrompt">
         <source>What do you want to do?</source>
-        <target state="translated">Que voulez-vous faire ?</target>
-        <note />
+        <target state="needs-review-translation">Que voulez-vous faire ?</target>
+        <note>Prompt in the editor extension's interactive aspire config picker for choosing an operation such as get, set, or delete.</note>
       </trans-unit>
       <trans-unit id="GetCommand_Description">
         <source>Get a configuration value</source>
-        <target state="translated">Obtenir une valeur de configuration</target>
-        <note />
+        <target state="needs-review-translation">Obtenir une valeur de configuration</target>
+        <note>CLI help for aspire config get and action label in the extension's configuration picker; retrieves the value for one key.</note>
       </trans-unit>
       <trans-unit id="GetCommand_KeyArgumentDescription">
         <source>The configuration key to retrieve. Use dots for nested properties and [index] for array elements.</source>
-        <target state="translated">Clé de configuration à récupérer. Utilisez des points pour les propriétés imbriquées et un [index] pour les éléments de tableau.</target>
-        <note />
+        <target state="needs-review-translation">Clé de configuration à récupérer. Utilisez des points pour les propriétés imbriquées et un [index] pour les éléments de tableau.</target>
+        <note>Help for the key argument in aspire config get. Keep the dot separator and the bracket notation [index], for example skillSources.team.plugins[0]; the brackets are syntax, not markup.</note>
       </trans-unit>
       <trans-unit id="GetCommand_PromptForKey">
         <source>Which configuration key do you want to retrieve?</source>
-        <target state="translated">Quelle clé de configuration souhaitez-vous récupérer ?</target>
-        <note />
+        <target state="needs-review-translation">Quelle clé de configuration souhaitez-vous récupérer ?</target>
+        <note>Text input prompt for the setting key after the user chooses the Get action in the extension's configuration picker.</note>
       </trans-unit>
       <trans-unit id="GlobalConfigurationHeader">
         <source>Global configuration</source>
-        <target state="translated">Configuration globale</target>
-        <note />
+        <target state="needs-review-translation">Configuration globale</target>
+        <note>Heading above the aspire config list table of settings from the user's global settings file.</note>
       </trans-unit>
       <trans-unit id="HeaderKey">
         <source>Key</source>
-        <target state="translated">Clé</target>
-        <note />
+        <target state="needs-review-translation">Clé</target>
+        <note>Column heading for the setting name or dotted key in the local and global aspire config list tables.</note>
       </trans-unit>
       <trans-unit id="HeaderValue">
         <source>Value</source>
-        <target state="translated">Valeur</target>
-        <note />
+        <target state="needs-review-translation">Valeur</target>
+        <note>Column heading for the stored content of each setting in the local and global aspire config list tables.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_AvailableFeatures">
         <source>Available features</source>
-        <target state="translated">Fonctionnalités disponibles</target>
-        <note />
+        <target state="needs-review-translation">Fonctionnalités disponibles</target>
+        <note>Heading above all visible feature flags and their defaults in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_Description">
         <source>Display configuration file paths and available features</source>
-        <target state="translated">Afficher les chemins des fichiers de configuration et les fonctionnalités disponibles</target>
-        <note />
+        <target state="needs-review-translation">Afficher les chemins des fichiers de configuration et les fonctionnalités disponibles</target>
+        <note>CLI help for aspire config info and action label in the extension's configuration picker; shows where settings live and what can be configured.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_GlobalSettingsPath">
         <source>Global settings path</source>
-        <target state="translated">Chemin des paramètres globaux</target>
-        <note />
+        <target state="needs-review-translation">Chemin des paramètres globaux</target>
+        <note>Heading above the path to the user-level settings file in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_JsonOptionDescription">
         <source>Output information in JSON format</source>
-        <target state="translated">Afficher les informations au format JSON</target>
-        <note />
+        <target state="needs-review-translation">Afficher les informations au format JSON</target>
+        <note>Help for --json in aspire config info; selects machine-readable output instead of the formatted summary.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_LocalSettingsPath">
         <source>Local settings path</source>
-        <target state="translated">Chemin d’accès aux paramètres locaux</target>
-        <note />
+        <target state="needs-review-translation">Chemin d’accès aux paramètres locaux</target>
+        <note>Heading above the path to the local settings file in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="InfoCommand_SettingsProperties">
         <source>Settings file properties</source>
-        <target state="translated">Propriétés du fichier de paramètres</target>
-        <note />
+        <target state="needs-review-translation">Propriétés du fichier de paramètres</target>
+        <note>Heading above the settings schema properties and their types in aspire config info. The caller adds the bold Markdown and colon.</note>
       </trans-unit>
       <trans-unit id="ListCommand_AllFeaturesHint">
         <source>Run 'aspire config list --all' to see all available feature flags.</source>
-        <target state="translated">Exécutez « aspire config list --all » pour afficher tous les drapeaux de fonctionnalité disponibles.</target>
-        <note />
+        <target state="needs-review-translation">Exécutez « aspire config list --all » pour afficher tous les drapeaux de fonctionnalité disponibles.</target>
+        <note>Hint in aspire config list output when feature details are hidden. Keep the runnable command aspire config list --all unchanged.</note>
       </trans-unit>
       <trans-unit id="ListCommand_AllOptionDescription">
         <source>Show all available features that can be configured</source>
-        <target state="translated">Afficher toutes les fonctionnalités configurables</target>
-        <note />
+        <target state="needs-review-translation">Afficher toutes les fonctionnalités configurables</target>
+        <note>Help for --all in aspire config list; includes available feature flags even when the user has not configured them.</note>
       </trans-unit>
       <trans-unit id="ListCommand_Description">
         <source>List all configuration values</source>
-        <target state="translated">Lister toutes les valeurs de configuration</target>
-        <note />
+        <target state="needs-review-translation">Lister toutes les valeurs de configuration</target>
+        <note>CLI help for aspire config list and action label in the extension's configuration picker; shows stored settings.</note>
       </trans-unit>
       <trans-unit id="LocalConfigurationHeader">
         <source>Local configuration</source>
-        <target state="translated">Configuration locale</target>
-        <note />
+        <target state="needs-review-translation">Configuration locale</target>
+        <note>Heading above the aspire config list table of settings from the local settings file.</note>
       </trans-unit>
       <trans-unit id="NoConfigurationValuesFound">
         <source>No configuration values found.</source>
-        <target state="translated">Aucune valeur de configuration trouvée.</target>
-        <note />
+        <target state="needs-review-translation">Aucune valeur de configuration trouvée.</target>
+        <note>Information in aspire config list when both the local and global settings contain no values; this is not an error.</note>
       </trans-unit>
       <trans-unit id="NoGlobalConfigurationFound">
         <source>No global configuration found.</source>
-        <target state="translated">Aucune configuration globale trouvée.</target>
-        <note />
+        <target state="needs-review-translation">Aucune configuration globale trouvée.</target>
+        <note>Empty-state message under the global configuration heading in aspire config list when only local settings have values.</note>
       </trans-unit>
       <trans-unit id="NoLocalConfigurationFound">
         <source>No local configuration found.</source>
-        <target state="translated">Aucune configuration locale trouvée.</target>
-        <note />
+        <target state="needs-review-translation">Aucune configuration locale trouvée.</target>
+        <note>Empty-state message under the local configuration heading in aspire config list when only global settings have values.</note>
       </trans-unit>
       <trans-unit id="SetCommand_Description">
         <source>Set a configuration value</source>
-        <target state="translated">Définir une valeur de configuration</target>
-        <note />
+        <target state="needs-review-translation">Définir une valeur de configuration</target>
+        <note>CLI help for aspire config set and action label in the extension's configuration picker; writes a value for one key.</note>
       </trans-unit>
       <trans-unit id="SetCommand_GlobalArgumentDescription">
         <source>Set the configuration value globally in $HOME/.aspire/settings.json instead of the local settings file</source>
-        <target state="translated">Définissez la valeur de configuration globalement dans $HOME/.aspire/settings.json, au lieu du fichier de paramètres local</target>
-        <note />
+        <target state="needs-review-translation">Définissez la valeur de configuration globalement dans $HOME/.aspire/settings.json, au lieu du fichier de paramètres local</target>
+        <note>Help for --global in aspire config set. Keep the shell variable and path $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="SetCommand_KeyArgumentDescription">
         <source>The configuration key to set. Use dots for nested properties and [index] to create or edit array elements.</source>
-        <target state="translated">Clé de configuration à définir. Utilisez des points pour les propriétés imbriquées et [index] pour créer ou modifier des éléments de tableau.</target>
-        <note />
+        <target state="needs-review-translation">Clé de configuration à définir. Utilisez des points pour les propriétés imbriquées et [index] pour créer ou modifier des éléments de tableau.</target>
+        <note>Help for the key argument in aspire config set. Keep the dot separator and bracket notation [index], for example skillSources.team.plugins[0]; the brackets are syntax, not markup.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForGlobal">
         <source>Where do you want to set the configuration value?</source>
-        <target state="translated">Où souhaitez-vous définir la valeur de configuration ?</target>
-        <note />
+        <target state="needs-review-translation">Où souhaitez-vous définir la valeur de configuration ?</target>
+        <note>Scope selection prompt after entering the key and value in the extension's Set configuration flow.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForGlobal_GlobalOption">
         <source>Globally ($HOME/.aspire/settings.json)</source>
-        <target state="translated">Globalement ($HOME/.aspire/settings.json)</target>
-        <note />
+        <target state="needs-review-translation">Globalement ($HOME/.aspire/settings.json)</target>
+        <note>Option in the extension's Set configuration scope picker; chooses the user's global settings file. Keep $HOME/.aspire/settings.json unchanged.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForGlobal_LocalOption">
         <source>Locally</source>
-        <target state="translated">Localement</target>
-        <note />
+        <target state="needs-review-translation">Localement</target>
+        <note>Option in the extension's Set configuration scope picker; chooses the local settings file rather than the user's global file.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForKey">
         <source>Which configuration key do you want to set?</source>
-        <target state="translated">Quelle clé de configuration souhaitez-vous définir ?</target>
-        <note />
+        <target state="needs-review-translation">Quelle clé de configuration souhaitez-vous définir ?</target>
+        <note>Text input prompt for the setting key after the user chooses the Set action in the extension's configuration picker.</note>
       </trans-unit>
       <trans-unit id="SetCommand_PromptForValue">
         <source>What value do you want to set?</source>
-        <target state="translated">Quelle valeur voulez-vous définir ?</target>
-        <note />
+        <target state="needs-review-translation">Quelle valeur voulez-vous définir ?</target>
+        <note>Text input prompt for the new value after entering a key in the extension's Set configuration flow.</note>
       </trans-unit>
       <trans-unit id="SetCommand_ValueArgumentDescription">
         <source>The configuration value to set</source>
-        <target state="translated">La valeur de configuration à définir</target>
-        <note />
+        <target state="needs-review-translation">La valeur de configuration à définir</target>
+        <note>Help for the positional value in aspire config set; this is the new setting value, not its key.</note>
       </trans-unit>
       <trans-unit id="SetFeatureHint">
         <source>Use 'aspire config set features.&lt;name&gt; true|false' to enable or disable a feature.</source>
-        <target state="translated">Utilisez « aspire config set features.&lt;name&gt; true|false » pour activer ou désactiver une fonctionnalité.</target>
-        <note />
+        <target state="needs-review-translation">Utilisez « aspire config set features.&lt;name&gt; true|false » pour activer ou désactiver une fonctionnalité.</target>
+        <note>Hint below the feature flags in aspire config list --all. Keep aspire config set features.&lt;name&gt; true|false unchanged; &lt;name&gt; stands for a feature name and the pipe separates the two accepted values, not HTML or a shell pipeline.</note>
       </trans-unit>
     </body>
   </file>

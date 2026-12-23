@@ -4,48 +4,48 @@
     <body>
       <trans-unit id="CommandProgressCancelButtonText">
         <source>Cancel</source>
-        <target state="translated">キャンセル</target>
-        <note />
+        <target state="needs-review-translation">キャンセル</target>
+        <note>Button in the resource command progress dialog that requests cancellation of the running command.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeDockerAdvice">
         <source>Ensure that Docker is running and that the Docker daemon is accessible. If Resource Saver mode is enabled, containers may not run.</source>
-        <target state="translated">Docker が実行されていること、および Docker デーモンにアクセスできることを確認してください。リソース セーバー モードが有効になっている場合、コンテナーが実行されない可能性があります。</target>
-        <note />
+        <target state="needs-review-translation">Docker が実行されていること、および Docker デーモンにアクセスできることを確認してください。リソース セーバー モードが有効になっている場合、コンテナーが実行されない可能性があります。</target>
+        <note>Troubleshooting advice appended to the unhealthy runtime notification for Docker. Keep Docker and its Resource Saver feature name unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeGenericAdvice">
         <source>Ensure that the container runtime is running.</source>
-        <target state="translated">コンテナー ランタイムが実行されていることを確認してください。</target>
-        <note />
+        <target state="needs-review-translation">コンテナー ランタイムが実行されていることを確認してください。</target>
+        <note>Generic troubleshooting advice appended when the selected container runtime has no runtime-specific advice.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeLinkText">
         <source>Learn more</source>
-        <target state="translated">詳細情報</target>
-        <note />
+        <target state="needs-review-translation">詳細情報</target>
+        <note>Link label on an AppHost startup notification about a missing or unhealthy container runtime. Opens troubleshooting documentation.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledMessage">
         <source>Container runtime could not be found. See https://aka.ms/aspire/containers for more details on supported container runtimes.</source>
-        <target state="translated">コンテナー ランタイムが見つかりませんでした。サポートされているコンテナー ランタイムの詳細については、https://aka.ms/aspire/containers を参照してください。</target>
-        <note />
+        <target state="needs-review-translation">コンテナー ランタイムが見つかりませんでした。サポートされているコンテナー ランタイムの詳細については、https://aka.ms/aspire/containers を参照してください。</target>
+        <note>AppHost startup notification body when a container runtime is missing. Keep https://aka.ms/aspire/containers unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledTitle">
         <source>Container runtime not installed</source>
-        <target state="translated">コンテナー ランタイムがインストールされていません</target>
-        <note />
+        <target state="needs-review-translation">コンテナー ランタイムがインストールされていません</target>
+        <note>AppHost startup notification title when a required container runtime could not be found.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimePodmanAdvice">
         <source>Ensure that Podman is running.</source>
-        <target state="translated">Podman が実行されていることを確認してください。</target>
-        <note />
+        <target state="needs-review-translation">Podman が実行されていることを確認してください。</target>
+        <note>Troubleshooting advice appended to the unhealthy runtime notification for Podman. Keep the product name Podman unchanged.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUnhealthyMessage">
         <source>Container runtime '{0}' was found but appears to be unhealthy. </source>
-        <target state="translated">コンテナー ランタイム '{0}' が見つかりましたが、異常な可能性があります。</target>
-        <note />
+        <target state="needs-review-translation">コンテナー ランタイム '{0}' が見つかりましたが、異常な可能性があります。</target>
+        <note>First sentence of the unhealthy container runtime notification. {0} is the runtime name, such as docker. Keep the trailing space before the separate troubleshooting advice.</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeUnhealthyTitle">
         <source>Container runtime unhealthy</source>
-        <target state="translated">異常なコンテナー ランタイム</target>
-        <note />
+        <target state="needs-review-translation">異常なコンテナー ランタイム</target>
+        <note>AppHost startup notification title when a container runtime was found but did not pass its health check.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterMessage">
         <source>Are you sure you want to delete the value for parameter `{0}`?</source>
@@ -54,48 +54,48 @@
       </trans-unit>
       <trans-unit id="DeleteParameterPrimaryButtonText">
         <source>Delete</source>
-        <target state="translated">削除</target>
-        <note />
+        <target state="needs-review-translation">削除</target>
+        <note>Confirmation button that deletes a parameter value. Translate as an action.</note>
       </trans-unit>
       <trans-unit id="DeleteParameterTitle">
         <source>Delete parameter value</source>
-        <target state="translated">パラメーター値の削除</target>
-        <note />
+        <target state="needs-review-translation">パラメーター値の削除</target>
+        <note>Dashboard confirmation title for clearing a parameter's value without deleting the resource.</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedMessage">
         <source>The most recent development certificate isn't fully trusted. See https://aka.ms/aspire/devcerts for more information.</source>
-        <target state="translated">最新の開発証明書は、完全には信頼されていません。詳細については、https://aka.ms/aspire/devcerts を参照してください。</target>
-        <note />
+        <target state="needs-review-translation">最新の開発証明書は、完全には信頼されていません。詳細については、https://aka.ms/aspire/devcerts を参照してください。</target>
+        <note>Startup warning body for an HTTPS development certificate that is not fully trusted. Keep https://aka.ms/aspire/devcerts unchanged.</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedTitle">
         <source>Development certificate not fully trusted</source>
-        <target state="translated">開発証明書が完全には信頼されていません</target>
-        <note />
+        <target state="needs-review-translation">開発証明書が完全には信頼されていません</target>
+        <note>AppHost startup notification title when the latest HTTPS development certificate is not fully trusted.</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedMessage">
         <source>No trusted development certificate was found. See https://aka.ms/aspire/devcerts for more information.</source>
-        <target state="translated">信頼済みの開発証明書が見つかりませんでした。詳細については、https://aka.ms/aspire/devcerts を参照してください。</target>
-        <note />
+        <target state="needs-review-translation">信頼済みの開発証明書が見つかりませんでした。詳細については、https://aka.ms/aspire/devcerts を参照してください。</target>
+        <note>Startup warning body when no trusted HTTPS development certificate was found. Keep https://aka.ms/aspire/devcerts unchanged.</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedTitle">
         <source>No trusted development certificate</source>
-        <target state="translated">信頼済みの開発証明書がありません</target>
-        <note />
+        <target state="needs-review-translation">信頼済みの開発証明書がありません</target>
+        <note>AppHost startup notification title when it could not find a trusted HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="ParametersBarMessage">
         <source>There are unresolved parameters that need to be set. Please provide values for them.</source>
-        <target state="translated">設定する必要のある未解決のパラメーターがあります。それらの値を指定してください。</target>
-        <note />
+        <target state="needs-review-translation">設定する必要のある未解決のパラメーターがあります。それらの値を指定してください。</target>
+        <note>Dashboard notification prompting the user to enter missing AppHost parameter values.</note>
       </trans-unit>
       <trans-unit id="ParametersBarPrimaryButtonText">
         <source>Enter values</source>
-        <target state="translated">値の入力</target>
-        <note />
+        <target state="needs-review-translation">値の入力</target>
+        <note>Button on the unresolved parameters notification that opens the parameter entry form.</note>
       </trans-unit>
       <trans-unit id="ParametersBarTitle">
         <source>Unresolved parameters</source>
-        <target state="translated">未解決のパラメーター</target>
-        <note />
+        <target state="needs-review-translation">未解決のパラメーター</target>
+        <note>Title of the dashboard notification for AppHost parameters that still lack values.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteDescription">
         <source>Delete a value that is saved in [user secrets](https://aka.ms/aspire/user-secrets).</source>
@@ -104,8 +104,8 @@
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteLabel">
         <source>Delete from user secrets</source>
-        <target state="translated">ユーザー シークレットから削除する</target>
-        <note />
+        <target state="needs-review-translation">ユーザー シークレットから削除する</target>
+        <note>Checkbox on the parameter form or delete confirmation that removes the saved value from the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsMessage">
         <source>Please provide values for the unresolved parameters. Parameters can be saved to [user secrets](https://aka.ms/aspire/user-secrets) for future use.</source>
@@ -114,18 +114,18 @@
       </trans-unit>
       <trans-unit id="ParametersInputsMessagePublishMode">
         <source>Please provide values for the unresolved parameters.</source>
-        <target state="translated">未解決のパラメーターの値を指定してください。</target>
-        <note />
+        <target state="needs-review-translation">未解決のパラメーターの値を指定してください。</target>
+        <note>Instruction above the parameter entry fields during publishing; unlike the run-mode form, this text does not offer saving to user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsParameterPlaceholder">
         <source>Enter value for {0}</source>
-        <target state="translated">{0} の値を入力してください</target>
-        <note />
+        <target state="needs-review-translation">{0} の値を入力してください</target>
+        <note>Placeholder inside a parameter entry field. {0} is the parameter name, such as database-password.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsPrimaryButtonText">
         <source>Save</source>
-        <target state="translated">保存</target>
-        <note />
+        <target state="needs-review-translation">保存</target>
+        <note>Submit button on the parameter entry form. It applies the entered values; saving to user secrets is a separate choice.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionConfigured">
         <source>Save value to [user secrets](https://aka.ms/aspire/user-secrets) for future use.</source>
@@ -139,33 +139,33 @@
       </trans-unit>
       <trans-unit id="ParametersInputsRememberLabel">
         <source>Save to user secrets</source>
-        <target state="translated">ユーザー シークレットに保存</target>
-        <note />
+        <target state="needs-review-translation">ユーザー シークレットに保存</target>
+        <note>Checkbox in the parameter entry form for persisting the value in the AppHost's .NET user secrets.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsTitle">
         <source>Set unresolved parameters</source>
-        <target state="translated">未解決のパラメーターを設定する</target>
-        <note />
+        <target state="needs-review-translation">未解決のパラメーターを設定する</target>
+        <note>Title of the form for entering missing AppHost parameter values.</note>
       </trans-unit>
       <trans-unit id="VersionCheckLinkText">
         <source>Upgrade instructions</source>
-        <target state="translated">手順のアップグレード</target>
-        <note />
+        <target state="needs-review-translation">手順のアップグレード</target>
+        <note>Link label in the Aspire update notification; opens documentation for upgrading to a newer version.</note>
       </trans-unit>
       <trans-unit id="VersionCheckMessage">
         <source>Aspire {0} is available.</source>
-        <target state="translated">Aspire {0} を利用できます。</target>
-        <note />
+        <target state="needs-review-translation">Aspire {0} を利用できます。</target>
+        <note>Body of the Aspire update notification. Keep the product name Aspire unchanged. {0} is the available version, such as 13.6.0.</note>
       </trans-unit>
       <trans-unit id="VersionCheckPrimaryButtonText">
         <source>Ignore</source>
-        <target state="translated">無視</target>
-        <note />
+        <target state="needs-review-translation">無視</target>
+        <note>Button that dismisses the Aspire update notification without following the upgrade link.</note>
       </trans-unit>
       <trans-unit id="VersionCheckTitle">
         <source>Update now</source>
-        <target state="translated">今すぐ更新</target>
-        <note />
+        <target state="needs-review-translation">今すぐ更新</target>
+        <note>Title of the notification that announces a newer version of Aspire, not an update progress indicator.</note>
       </trans-unit>
       <trans-unit id="SetParameterMessage">
         <source>Please provide a value for the parameter. New parameter values may not be used until dependent resources are restarted.</source>
@@ -174,8 +174,8 @@
       </trans-unit>
       <trans-unit id="SetParameterTitle">
         <source>Set parameter</source>
-        <target state="translated">パラメーターを設定する</target>
-        <note />
+        <target state="needs-review-translation">パラメーターを設定する</target>
+        <note>Title of the dashboard form for entering or changing one parameter's value. "Set" is an action.</note>
       </trans-unit>
     </body>
   </file>

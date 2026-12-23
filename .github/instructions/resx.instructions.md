@@ -4,7 +4,7 @@ applyTo: "src/**/*.resx"
 
 # English resource strings
 
-Every new or changed string in a neutral `.resx` file under `src/` (one with a matching `*.Designer.cs`) needs a `<comment>` translator note in the same change. Translators see only the note and the text, so the note must give them what they can't infer:
+Every string in a neutral `.resx` file under `src/` (one with a matching `*.Designer.cs`) needs a `<comment>` translator note. Add or update the note in the same change as the string. Translators see only the note and the text, so the note must give them what they can't infer:
 
 - Where the text appears, for example "Button in a Dashboard Resources row" or "CLI error after `aspire add` fails".
 - For a short or ambiguous label, whether it names an action or describes a state.
@@ -21,4 +21,4 @@ Keep commands, flags, fixed URLs, and other text that must not be translated out
 </data>
 ```
 
-Also update the matching `*.Designer.cs` and let the build update the `xlf` files; don't edit `*.xlf` by hand. `dotnet build` reports `RESXNOTE001` at the entry when a new or changed string has no note or its note skips a placeholder, in local and CI builds. A string whose key and English value match a baseline entry isn't reported, so still write its note. Build the project before you push. Fix it by writing the note; don't add entries to `eng/ResxTranslatorNotes/baseline.txt`. See [Translator notes](../../docs/contributing.md#translator-notes) for more guidance.
+Also update the matching `*.Designer.cs` when keys or English values change, and let the build update the `xlf` files; don't edit `*.xlf` by hand. `dotnet build` reports `RESXNOTE001` at the entry when a string has no note or its note skips a placeholder, in local and CI builds. Build the project before you push. See [Translator notes](../../docs/contributing.md#translator-notes) for more guidance.

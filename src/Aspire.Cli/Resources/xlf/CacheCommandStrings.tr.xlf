@@ -4,8 +4,8 @@
     <body>
       <trans-unit id="CacheAlreadyEmpty">
         <source>Cache is already empty.</source>
-        <target state="translated">Önbellek zaten boş.</target>
-        <note />
+        <target state="needs-review-translation">Önbellek zaten boş.</target>
+        <note>Result of aspire cache clear when there were no entries to remove; this is not an error.</note>
       </trans-unit>
       <trans-unit id="CacheClearFailed">
         <source>Failed to clear cache: {0}</source>
@@ -14,18 +14,18 @@
       </trans-unit>
       <trans-unit id="CacheCleared">
         <source>Cache cleared successfully.</source>
-        <target state="translated">Önbellek başarıyla temizlendi.</target>
-        <note />
+        <target state="needs-review-translation">Önbellek başarıyla temizlendi.</target>
+        <note>Success message after aspire cache clear removes the stored entries.</note>
       </trans-unit>
       <trans-unit id="ClearCommand_Description">
         <source>Clear all cache entries</source>
-        <target state="translated">Tüm önbellek girişlerini temizleyin</target>
-        <note />
+        <target state="needs-review-translation">Tüm önbellek girişlerini temizleyin</target>
+        <note>CLI help for aspire cache clear, which removes all entries from the CLI disk cache.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage disk cache for CLI operations</source>
-        <target state="translated">CLI işlemleri için disk önbelleğini yönetin</target>
-        <note />
+        <target state="needs-review-translation">CLI işlemleri için disk önbelleğini yönetin</target>
+        <note>CLI help for the aspire cache command group; this is the CLI's on-disk cache, not an application resource.</note>
       </trans-unit>
     </body>
   </file>

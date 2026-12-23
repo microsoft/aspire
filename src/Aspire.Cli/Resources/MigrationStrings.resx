@@ -119,34 +119,42 @@
   </resheader>
   <data name="NothingToMigrate" xml:space="preserve">
     <value>Nothing to migrate. The current project is already using the latest recommended Aspire conventions.</value>
+    <comment>Informational result when aspire update --migrate is requested but there are no applicable migrations and the AppHost does not use the obsolete SDK.</comment>
   </data>
   <data name="NoAutomaticMigrationsAppHostSdkObsolete" xml:space="preserve">
     <value>No automatic migrations apply. This AppHost still uses Aspire.AppHost.Sdk (ASPIRE012), which is obsolete. See https://aka.ms/aspire/diagnostics/aspire012 for how to migrate.</value>
+    <comment>Warning from the Aspire update migration check when an obsolete SDK has no automatic migration. Keep the SDK name Aspire.AppHost.Sdk, diagnostic ID ASPIRE012, and URL https://aka.ms/aspire/diagnostics/aspire012 unchanged.</comment>
   </data>
   <data name="AvailableMigrationsHeader" xml:space="preserve">
     <value>The following migrations will be applied:</value>
+    <comment>CLI heading above the list of proposed changes during Aspire update, before the user confirms whether to apply them.</comment>
   </data>
   <data name="ConfirmApplyPrompt" xml:space="preserve">
     <value>Apply these migrations?</value>
+    <comment>Yes/no confirmation in the Aspire update migration flow after listing the proposed changes; confirmation permits edits to project files.</comment>
   </data>
   <data name="TypeScriptMigrationTitleFormat" xml:space="preserve">
     <value>Migrate '{0}' to '{1}' (rewrites SDK imports and updates aspire.config.json and tsconfig.apphost.json).</value>
-    <comment>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name.</comment>
+    <comment>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name. A list item describing the available TypeScript AppHost migration; shown both when Aspire update reports pending migrations and before it asks to apply them. Keep apphost.ts, apphost.mts, aspire.config.json, and tsconfig.apphost.json unchanged as file names.</comment>
   </data>
   <data name="MigrationCancelled" xml:space="preserve">
     <value>Migration cancelled. No changes were made.</value>
+    <comment>Informational result after the user declines the Aspire update migration confirmation. It describes an outcome, not a cancel action.</comment>
   </data>
   <data name="MigratingStatus" xml:space="preserve">
     <value>Migrating to apphost.mts</value>
+    <comment>Progress label while the update migration rewrites the TypeScript AppHost and its configuration. Keep the exact destination file name apphost.mts unchanged.</comment>
   </data>
   <data name="RegeneratingStatus" xml:space="preserve">
     <value>Regenerating SDK code</value>
+    <comment>Progress label after migrating the TypeScript AppHost while Aspire rebuilds the generated SDK code used by the app.</comment>
   </data>
   <data name="MigrationSucceededFormat" xml:space="preserve">
     <value>Migrated '{0}' to '{1}'.</value>
-    <comment>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name.</comment>
+    <comment>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name. Success message after applying the TypeScript AppHost file migration. Examples for {0} and {1} are apphost.ts and apphost.mts, respectively; keep these file names unchanged.</comment>
   </data>
   <data name="RegenerateFailedWarning" xml:space="preserve">
     <value>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</value>
+    <comment>Warning when the TypeScript file migration succeeded but subsequent SDK code generation failed. Keep the recovery command 'aspire restore' unchanged.</comment>
   </data>
 </root>

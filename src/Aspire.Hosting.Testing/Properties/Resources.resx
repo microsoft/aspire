@@ -119,32 +119,42 @@
   </resheader>
   <data name="ApplicationNotStartedExceptionMessage" xml:space="preserve">
     <value>The application must be started before resolving endpoints or connection strings.</value>
+    <comment>Testing API exception when a test tries to resolve a resource address before starting the distributed application.</comment>
   </data>
   <data name="DashboardDisabledExceptionMessage" xml:space="preserve">
     <value>The dashboard is not enabled for this application.</value>
+    <comment>Testing API exception when a test requests the dashboard URL for an application with the dashboard disabled.</comment>
   </data>
   <data name="DashboardUrlApplicationNotStartedExceptionMessage" xml:space="preserve">
     <value>The application must be started before retrieving the dashboard URL.</value>
+    <comment>Testing API exception when a test requests the dashboard address before the application starts.</comment>
   </data>
   <data name="DashboardUrlPublishModeExceptionMessage" xml:space="preserve">
     <value>The dashboard URL is not available in publish mode.</value>
+    <comment>Testing API exception when a test requests a running dashboard address while the AppHost is publishing rather than running resources.</comment>
   </data>
   <data name="DashboardUrlUnavailableExceptionMessage" xml:space="preserve">
     <value>The dashboard URL is not available.</value>
+    <comment>Testing API exception when no dashboard address was available to return to a test.</comment>
   </data>
   <data name="DashboardTestingPublishModeExceptionMessage" xml:space="preserve">
     <value>Dashboard testing is not supported in publish mode.</value>
+    <comment>Testing builder exception when dashboard testing is enabled for an AppHost configured to publish, not run.</comment>
   </data>
   <data name="EndpointForResourceNotFoundExceptionMessage" xml:space="preserve">
     <value>Endpoint '{0}' for resource '{1}' not found.</value>
+    <comment>Testing API exception when a named endpoint cannot be resolved. {0} is the endpoint name, such as https; {1} is the resource name, such as frontend.</comment>
   </data>
   <data name="ResourceDoesNotExposeConnectionStringExceptionMessage" xml:space="preserve">
     <value>Resource '{0}' does not expose a connection string.</value>
+    <comment>Testing API exception when requesting a connection string from a resource that does not supply one. {0} is the resource name, such as frontend.</comment>
   </data>
   <data name="ResourceHasNoAllocatedEndpointsExceptionMessage" xml:space="preserve">
     <value>Resource '{0}' has no allocated endpoints.</value>
+    <comment>Testing API exception when the requested resource has no network endpoints assigned. {0} is the resource name, such as worker.</comment>
   </data>
   <data name="ResourceNotFoundExceptionMessage" xml:space="preserve">
     <value>Resource '{0}' not found.</value>
+    <comment>Testing API exception when the application model does not contain the requested resource. {0} is the resource name, such as frontend.</comment>
   </data>
 </root>

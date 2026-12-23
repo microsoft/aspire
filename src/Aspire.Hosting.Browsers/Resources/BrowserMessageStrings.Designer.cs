@@ -10,8 +10,8 @@
 
 namespace Aspire.Hosting.Browsers.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Hosting.Browsers.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class BrowserMessageStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal BrowserMessageStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Browser profile &apos;{0}&apos; matched multiple Chromium profiles under &apos;{1}&apos;. Specify the profile directory name instead..
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsAmbiguousProfile", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Cannot resolve the isolated browser user data directory because the AppHost path identifier is not available. Use &apos;{0}&apos; user data mode or run from a configured AppHost..
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsAppHostPathShaNotAvailable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to (default).
         /// </summary>
@@ -86,7 +86,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsDefaultProfileName", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser configuration resolved an empty browser value..
         /// </summary>
@@ -95,7 +95,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsEmptyBrowserConfiguration", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser configuration resolved an empty profile value..
         /// </summary>
@@ -104,7 +104,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsEmptyProfileConfiguration", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Endpoint &apos;{0}&apos; for resource &apos;{1}&apos; has not been allocated yet..
         /// </summary>
@@ -113,7 +113,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsEndpointNotAllocated", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Chromium profile metadata in &apos;{0}&apos; is invalid while resolving browser profile &apos;{1}&apos;..
         /// </summary>
@@ -122,7 +122,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsInvalidProfileMetadata", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser configuration value &apos;{0}&apos; is not a valid &apos;{1}&apos;. Expected &apos;{2}&apos; or &apos;{3}&apos;..
         /// </summary>
@@ -131,7 +131,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsInvalidUserDataModeConfiguration", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Browser profile &apos;{0}&apos; was not found under &apos;{1}&apos;. Specify the profile directory name (for example &apos;Default&apos; or &apos;Profile 1&apos;) or a browser profile name from Chromium&apos;s profile metadata..
         /// </summary>
@@ -140,7 +140,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsProfileNotFound", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Tracked browser configuration set &apos;{0}&apos; to &apos;{1}&apos; while &apos;{2}&apos; is &apos;{3}&apos;. Profiles can only be selected when &apos;{2}&apos; is &apos;{4}&apos;..
         /// </summary>
@@ -149,7 +149,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsProfileRequiresSharedUserDataMode", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Resource &apos;{0}&apos; does not have an HTTP or HTTPS endpoint. Browser logs require an endpoint to navigate to..
         /// </summary>
@@ -158,7 +158,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsResourceMissingHttpEndpoint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to A tracked browser is already running for user data directory &apos;{0}&apos; with profile &apos;{1}&apos;. The requested profile is &apos;{2}&apos;. Close the existing tracked browser session or use isolated user data mode..
         /// </summary>
@@ -167,7 +167,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsTrackedBrowserProfileConflict", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Unable to locate browser &apos;{0}&apos;. Specify an installed Chromium-based browser or an explicit executable path..
         /// </summary>
@@ -176,7 +176,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsUnableToLocateBrowser", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Unable to read Chromium profile metadata from &apos;{0}&apos; while resolving browser profile &apos;{1}&apos;..
         /// </summary>
@@ -185,7 +185,7 @@ namespace Aspire.Hosting.Browsers.Resources {
                 return ResourceManager.GetString("BrowserLogsUnableToReadProfileMetadata", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Browser user data directory &apos;{0}&apos; was not found..
         /// </summary>

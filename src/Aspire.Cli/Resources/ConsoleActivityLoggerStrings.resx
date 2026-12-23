@@ -119,35 +119,46 @@
   </resheader>
   <data name="ActivityStarting" xml:space="preserve">
     <value>Starting...</value>
+    <comment>Default initial status for a CLI pipeline activity when there is no supplied display name or custom start message.</comment>
   </data>
   <data name="ActivityStartingWithName" xml:space="preserve">
     <value>Starting {0}...</value>
+    <comment>Default initial status for a named CLI pipeline activity. {0} is the activity display name (for example, Publish artifacts).</comment>
   </data>
   <data name="SummaryStepsSucceededWithTotal" xml:space="preserve">
     <value>{0}/{1} steps succeeded</value>
+    <comment>Success segment of the final CLI pipeline summary when the total step count is known. {0} is the number of successful steps (for example, 3). {1} is the total number of steps (for example, 5). The slash presents a count out of a total, not a path.</comment>
   </data>
   <data name="SummaryStepsSucceeded" xml:space="preserve">
     <value>{0} steps succeeded</value>
+    <comment>Success segment of the final CLI pipeline summary when no positive total is available. {0} is the number of steps that succeeded (for example, 3).</comment>
   </data>
   <data name="SummaryWarningsSingular" xml:space="preserve">
     <value>{0} warning</value>
+    <comment>Warning segment of the final CLI pipeline summary for exactly one warning step. {0} is the number of warning steps, always 1.</comment>
   </data>
   <data name="SummaryWarningsPlural" xml:space="preserve">
     <value>{0} warnings</value>
+    <comment>Warning segment of the final CLI pipeline summary for multiple warning steps. {0} is the number of warning steps (for example, 2).</comment>
   </data>
   <data name="SummaryFailed" xml:space="preserve">
     <value>{0} failed</value>
+    <comment>Failure count in the final CLI pipeline summary. {0} is the number of failed steps (for example, 2), not an error code.</comment>
   </data>
   <data name="SummaryTotalTime" xml:space="preserve">
     <value>Total time: {0}</value>
+    <comment>Elapsed-time segment of the final CLI pipeline summary. {0} is the already formatted pipeline duration (for example, 2.50s).</comment>
   </data>
   <data name="SummaryLogLevelHelp" xml:space="preserve">
     <value>For more details, add --pipeline-log-level debug/trace to the command.</value>
+    <comment>Hint after a CLI pipeline failure when more verbose logging is not already enabled. Keep --pipeline-log-level and the accepted values debug and trace unchanged; the slash indicates alternatives.</comment>
   </data>
   <data name="PipelineSucceeded" xml:space="preserve">
     <value>Pipeline succeeded</value>
+    <comment>Final CLI pipeline status heading for a successful run, not the status of an individual step.</comment>
   </data>
   <data name="PipelineFailed" xml:space="preserve">
     <value>Pipeline failed</value>
+    <comment>Final CLI pipeline status heading for a failed run, not the status of an individual step.</comment>
   </data>
 </root>

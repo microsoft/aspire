@@ -1,7 +1,7 @@
 <Project>
   <!--
     Reports neutral RESX strings without a usable translator note in every build, at the RESX entry.
-    See CheckResxTranslatorNotes.cs for the rule and the baseline format.
+    See CheckResxTranslatorNotes.cs for the rule.
     Set CheckResxTranslatorNotes=false to skip the check.
   -->
   <UsingTask TaskName="CheckResxTranslatorNotes"
@@ -9,16 +9,11 @@
       AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Resources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <BaselineFile ParameterType="System.String" />
     </ParameterGroup>
     <Task>
       <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)CheckResxTranslatorNotes.cs" />
     </Task>
   </UsingTask>
-
-  <PropertyGroup>
-    <ResxTranslatorNotesBaseline Condition="'$(ResxTranslatorNotesBaseline)' == ''">$(MSBuildThisFileDirectory)baseline.txt</ResxTranslatorNotesBaseline>
-  </PropertyGroup>
 
   <Target Name="_CollectResxTranslatorNotesInputs"
           Condition="'$(CheckResxTranslatorNotes)' != 'false' and '$(DesignTimeBuild)' != 'true'">
@@ -27,11 +22,10 @@
     </ItemGroup>
 
     <!-- Adding or removing a designer changes which RESX files are checked without touching the
-         RESX file, and an older baseline file can be selected, so record both and make the
-         record an input of the check. -->
+         RESX file. Track the selected paths so a membership change invalidates the check. -->
     <MakeDir Directories="$(IntermediateOutputPath)" Condition="'@(_ResxTranslatorNotesSource)' != ''" />
     <WriteLinesToFile File="$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt"
-                      Lines="$(ResxTranslatorNotesBaseline);@(_ResxTranslatorNotesSource->'%(FullPath)')"
+                      Lines="@(_ResxTranslatorNotesSource->'%(FullPath)')"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true"
                       Condition="'@(_ResxTranslatorNotesSource)' != ''" />
@@ -49,10 +43,9 @@
           BeforeTargets="CoreCompile"
           DependsOnTargets="_CollectResxTranslatorNotesInputs"
           Condition="'$(CheckResxTranslatorNotes)' != 'false' and '$(DesignTimeBuild)' != 'true'"
-          Inputs="@(_ResxTranslatorNotesSource);$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt;$(ResxTranslatorNotesBaseline);$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)CheckResxTranslatorNotes.cs"
+          Inputs="@(_ResxTranslatorNotesSource);$(IntermediateOutputPath)ResxTranslatorNotes.sources.txt;$(MSBuildThisFileFullPath);$(MSBuildThisFileDirectory)CheckResxTranslatorNotes.cs"
           Outputs="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun">
     <CheckResxTranslatorNotes Resources="@(_ResxTranslatorNotesSource)"
-                              BaselineFile="$(ResxTranslatorNotesBaseline)"
                               Condition="'@(_ResxTranslatorNotesSource)' != ''" />
 
     <Touch Files="$(IntermediateOutputPath)ResxTranslatorNotes.lastrun" AlwaysCreate="true" Condition="'@(_ResxTranslatorNotesSource)' != ''" />

@@ -9,7 +9,28 @@
 const registrations = new WeakMap();
 const activityRegistrations = new WeakMap();
 
-export function registerPaneActivityVisibility(layoutElement, dotNetRef) {
+export function registerPaneInteractions(layout, dotNetRef) {
+    // Blazor can deliver a setup call after the layout has been removed.
+    if (!layout?.isConnected) {
+        return;
+    }
+
+    registerResourceOrdering(layout, dotNetRef);
+    registerResourceContextMenu(layout, dotNetRef);
+    registerPaneActivityVisibility(layout, dotNetRef);
+    registerResourceOverviewShortcut(layout);
+    layout.dataset.paneInteractionsReady = "true";
+}
+
+export function unregisterPaneInteractions(layout) {
+    unregisterResourceOrdering(layout);
+    unregisterResourceContextMenu(layout);
+    unregisterPaneActivityVisibility(layout);
+    unregisterResourceOverviewShortcut(layout);
+    layout?.removeAttribute("data-pane-interactions-ready");
+}
+
+function registerPaneActivityVisibility(layoutElement, dotNetRef) {
     unregisterPaneActivityVisibility(layoutElement);
     let frame = 0;
     let reported;
@@ -98,7 +119,7 @@ export function registerPaneActivityVisibility(layoutElement, dotNetRef) {
     resume();
 }
 
-export function unregisterPaneActivityVisibility(layoutElement) {
+function unregisterPaneActivityVisibility(layoutElement) {
     activityRegistrations.get(layoutElement)?.();
     activityRegistrations.delete(layoutElement);
 }
@@ -129,27 +150,42 @@ export function setResourcePickerOpen(layoutElement, dotNetRef, open) {
     if (picker.matches(":popover-open") !== open) {
         picker.togglePopover(open);
         if (open) {
-            scrollPickerToSelection(picker);
+            scrollPaneToSelection(picker);
         }
     }
 }
 
-function scrollPickerToSelection(picker) {
-    const list = picker.querySelector(".resource-pane-list");
+export function scrollSidebarToSelection(layout) {
+    // The sidebar can be collapsed while this call is on its way.
+    const sidebar = layout?.querySelector(":scope > .resource-pane");
+    if (sidebar) {
+        scrollPaneToSelection(sidebar);
+    }
+}
+
+function scrollPaneToSelection(pane) {
+    const list = pane.querySelector(".resource-pane-list");
     const selected = list?.querySelector(".resource-row.selected");
     if (!selected) {
         return;
     }
 
-    // Scroll only the list, not its ancestors. The search box stays in view and keeps its focus behavior.
+    // Reserve room for the delayed shortcut too, so revealing it cannot cover the selection.
+    const overview = list.querySelector(".resource-row-all");
     const top = list.getBoundingClientRect().top + list.clientTop;
     const bottom = top + list.clientHeight;
+    const visibleTop = top + (selected === overview ? 0 : getOverviewShortcutHeight(list, overview));
     const row = selected.getBoundingClientRect();
-    if (row.top < top) {
-        list.scrollBy({ top: row.top - top, behavior: "instant" });
+    if (row.top < visibleTop) {
+        list.scrollBy({ top: row.top - visibleTop, behavior: "instant" });
     } else if (row.bottom > bottom) {
         list.scrollBy({ top: row.bottom - bottom, behavior: "instant" });
     }
+}
+
+function getOverviewShortcutHeight(list, original) {
+    const height = original?.getBoundingClientRect().height ?? 0;
+    return list.clientHeight >= 2 * height ? height : 0;
 }
 
 export function unregisterResourcePicker(layoutElement) {
@@ -158,6 +194,130 @@ export function unregisterResourcePicker(layoutElement) {
         registration.picker.removeEventListener("toggle", registration.onToggle);
         resourcePickers.delete(layoutElement);
     }
+}
+
+const overviewShortcutRegistrations = new WeakMap();
+
+function registerResourceOverviewShortcut(layout) {
+    unregisterResourceOverviewShortcut(layout);
+
+    let original;
+    let stopObserving;
+    const update = () => {
+        if (original && layout.contains(original)) {
+            return;
+        }
+        const row = layout.querySelector('.resource-pane-list > .resource-row-all');
+        if (row === original) {
+            return;
+        }
+
+        stopObserving?.();
+        original = row;
+        stopObserving = row ? observeResourceOverviewRow(row) : undefined;
+    };
+
+    // The list can mount after loading or move between the workspace and the picker.
+    const observer = new MutationObserver(update);
+    observer.observe(layout, { childList: true, subtree: true });
+    update();
+    overviewShortcutRegistrations.set(layout, () => {
+        observer.disconnect();
+        stopObserving?.();
+    });
+}
+
+function unregisterResourceOverviewShortcut(layout) {
+    overviewShortcutRegistrations.get(layout)?.();
+    overviewShortcutRegistrations.delete(layout);
+}
+
+function observeResourceOverviewRow(original) {
+    const list = original.parentElement;
+    const shortcut = original.previousElementSibling;
+    const originalLink = original.querySelector('.resource-row-link');
+    let revealTimer;
+
+    // Keep the copy current when the selected state, counts or link change without making a JS-to-.NET call.
+    const copyRow = () => {
+        const hadFocus = shortcut.contains(document.activeElement) || original.contains(document.activeElement);
+        const copy = original.cloneNode(true);
+        copy.inert = false;
+        copy.classList.replace('resource-row-all', 'resource-row-all-copy');
+        shortcut.replaceChildren(copy);
+        if (hadFocus) {
+            copy.querySelector('.resource-row-link').focus({ preventScroll: true });
+        }
+    };
+    const changes = new MutationObserver(copyRow);
+    const cancelReveal = () => {
+        clearTimeout(revealTimer);
+        revealTimer = undefined;
+    };
+    const hide = (preventScroll = true) => {
+        cancelReveal();
+        changes.disconnect();
+        original.inert = false;
+        if (shortcut.contains(document.activeElement)) {
+            originalLink.focus({ preventScroll });
+        }
+        shortcut.hidden = true;
+        shortcut.replaceChildren();
+    };
+    const hideAtTop = () => {
+        if (!shortcut.hidden && list.scrollTop <= 1) {
+            hide();
+        }
+    };
+    const onShortcutClick = event => {
+        if (event.target.closest('.resource-row-link')) {
+            event.preventDefault();
+            event.stopPropagation();
+            originalLink.click();
+        }
+    };
+    list.addEventListener('scroll', hideAtTop, { passive: true });
+    shortcut.addEventListener('click', onShortcutClick);
+
+    const isAboveList = () => original.getBoundingClientRect().bottom <= list.getBoundingClientRect().top + list.clientTop;
+    const update = () => {
+        if (!getOverviewShortcutHeight(list, original)) {
+            // If resizing removes the focused shortcut, let focus bring the original back into view.
+            hide(false);
+        } else if (list.scrollTop <= 1) {
+            hide();
+        } else if (!isAboveList()) {
+            cancelReveal();
+        } else if (shortcut.hidden && revealTimer === undefined) {
+            revealTimer = setTimeout(() => {
+                revealTimer = undefined;
+                if (!getOverviewShortcutHeight(list, original) || !isAboveList()) {
+                    return;
+                }
+
+                shortcut.hidden = false;
+                copyRow();
+                original.inert = true;
+                changes.observe(original, {
+                    attributes: true, attributeFilter: ['class', 'href', 'aria-current', 'aria-label', 'aria-description'],
+                    childList: true, characterData: true, subtree: true
+                });
+            }, 400);
+        }
+    };
+    const intersection = new IntersectionObserver(update, { root: list });
+    intersection.observe(original);
+    const resize = new ResizeObserver(update);
+    resize.observe(list);
+    resize.observe(original);
+    return () => {
+        intersection.disconnect();
+        intersection.takeRecords();
+        resize.disconnect();
+        list.removeEventListener('scroll', hideAtTop);
+        shortcut.removeEventListener('click', onShortcutClick);
+        hide();
+    };
 }
 
 const routeTransitions = new WeakMap();
@@ -440,7 +600,7 @@ export function unregisterTabOverflow(registrationId) {
     document.removeEventListener("click", state.onTabClick, true);
 }
 
-export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maximumWidth, defaultWidth) {
+export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maximumWidth, defaultFraction) {
     unregisterPaneResizer(layoutElement);
 
     const pane = layoutElement.querySelector(':scope > .resource-pane');
@@ -452,50 +612,51 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     let pointerId = null;
     let startX = 0;
     let startWidth = 0;
-    // Use the saved logical width while a full-canvas return is still animating.
-    let width = Number(handle.getAttribute('aria-valuenow'));
+    let startPreference;
+    let dragged = false;
+    let fraction;
     let pendingCommits = 0;
     let disposed = false;
 
-    // The page header's brand sits on top of the list's column and follows its width (see MainLayout.razor.css).
-    // The header is outside the layout element, so the width is also applied to the root element they share.
-    const shellElement = layoutElement.closest('.layout');
+    const widthProperty = '--resource-pane-expanded-width';
+    // The pane never takes more than half of the window, so the content next to it stays usable.
+    // Keep in sync with --resource-pane-width in ResourcesLayout.razor.css.
+    const getMaximumWidth = () => Math.max(minimumWidth, Math.min(maximumWidth, Math.floor(window.innerWidth / 2)));
+    const clampWidth = width => Math.max(minimumWidth, Math.min(getMaximumWidth(), Math.round(width)));
+    const readWidth = () => {
+        // Read the preferred width (e.g. "21.875vw"), not the animating grid track.
+        const preferred = Number.parseFloat(layoutElement.style.getPropertyValue(widthProperty));
+        return clampWidth(window.innerWidth * preferred / 100);
+    };
+    const updateAria = () => {
+        handle.setAttribute('aria-valuemax', `${getMaximumWidth()}`);
+        handle.setAttribute('aria-valuenow', `${readWidth()}`);
+    };
     const applyWidth = () => {
-        for (const element of [layoutElement, shellElement]) {
-            if (element && element.style.getPropertyValue('--resource-pane-expanded-width') !== `${width}px`) {
-                element.style.setProperty('--resource-pane-expanded-width', `${width}px`);
-            }
+        const preferred = `${fraction * 100}vw`;
+        if (layoutElement.style.getPropertyValue(widthProperty) !== preferred) {
+            layoutElement.style.setProperty(widthProperty, preferred);
         }
-        if (handle.getAttribute('aria-valuenow') !== `${width}`) {
-            handle.setAttribute('aria-valuenow', `${width}`);
-        }
+        updateAria();
     };
 
     // A render acknowledging 430px can arrive after the next key already requested
     // 440px. Keep that in-flight client width visible without issuing another save.
     const widthObserver = new MutationObserver(() => {
-        if (pendingCommits > 0) {
+        if (pendingCommits > 0 || dragged) {
             applyWidth();
+        } else {
+            updateAria();
         }
     });
     widthObserver.observe(layoutElement, { attributes: true, attributeFilter: ['style'] });
-    widthObserver.observe(handle, { attributes: true, attributeFilter: ['aria-valuenow'] });
-
-    // The pane never takes more than half of the window, so the content next to it stays usable.
-    const bounds = () => {
-        const max = Math.max(minimumWidth, Math.min(maximumWidth, Math.floor(window.innerWidth / 2)));
-        return { min: minimumWidth, max };
-    };
 
     const resizeTo = requestedWidth => {
-        const { min, max } = bounds();
-        const nextWidth = Math.max(min, Math.min(max, Math.round(requestedWidth)));
-        if (nextWidth === width &&
-            handle.getAttribute('aria-valuenow') === `${nextWidth}` &&
-            layoutElement.style.getPropertyValue('--resource-pane-expanded-width') === `${nextWidth}px`) {
+        const nextWidth = clampWidth(requestedWidth);
+        if (nextWidth === readWidth()) {
             return false;
         }
-        width = nextWidth;
+        fraction = nextWidth / window.innerWidth;
         applyWidth();
         return true;
     };
@@ -505,7 +666,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
             return;
         }
         pendingCommits++;
-        dotNetRef.invokeMethodAsync('SetPaneWidthAsync', width).catch(error => {
+        dotNetRef.invokeMethodAsync('SetPaneWidthFractionAsync', fraction).catch(error => {
             if (!disposed) {
                 console.error('Failed to save the resource list width.', error);
             }
@@ -524,8 +685,9 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         pointerId = e.pointerId;
         handle.focus({ preventScroll: true });
         startX = e.clientX;
-        startWidth = pendingCommits > 0 ? width : Number(handle.getAttribute('aria-valuenow'));
-        width = startWidth;
+        startWidth = readWidth();
+        startPreference = layoutElement.style.getPropertyValue(widthProperty);
+        dragged = false;
         handle.setPointerCapture(e.pointerId);
         handle.classList.add('resizing');
         document.body.style.userSelect = 'none';
@@ -536,7 +698,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         if (pointerId !== e.pointerId) {
             return;
         }
-        resizeTo(startWidth + e.clientX - startX);
+        dragged = resizeTo(startWidth + e.clientX - startX) || dragged;
     };
 
     const onPointerEnd = e => {
@@ -549,8 +711,13 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         }
         handle.classList.remove('resizing');
         document.body.style.userSelect = '';
-        if (width !== startWidth) {
-            commit();
+        if (dragged) {
+            dragged = false;
+            if (readWidth() !== startWidth) {
+                commit();
+            } else {
+                layoutElement.style.setProperty(widthProperty, startPreference);
+            }
         }
     };
 
@@ -561,12 +728,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
             return;
         }
         const step = e.shiftKey ? 50 : 10;
-        const { min, max } = bounds();
-        // With no outstanding saves, a changed DOM value is an intentional restored
-        // preference. While saving, it can instead be an older render acknowledgement.
-        if (pendingCommits === 0) {
-            width = Number(handle.getAttribute('aria-valuenow'));
-        }
+        const width = readWidth();
         let nextWidth;
         switch (e.key) {
             case 'ArrowLeft':
@@ -576,10 +738,10 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
                 nextWidth = width + step;
                 break;
             case 'Home':
-                nextWidth = min;
+                nextWidth = minimumWidth;
                 break;
             case 'End':
-                nextWidth = max;
+                nextWidth = getMaximumWidth();
                 break;
             default:
                 return;
@@ -594,8 +756,9 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     const onDoubleClick = e => {
         e.preventDefault();
         handle.focus({ preventScroll: true });
-        // Double-click restores the default width, which is wider than the minimum the pane can be dragged to.
-        resizeTo(defaultWidth);
+        // Save the default fraction even when the current viewport clamps its rendered width.
+        fraction = defaultFraction;
+        applyWidth();
         commit();
     };
 
@@ -605,6 +768,8 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
     handle.addEventListener('pointercancel', onPointerEnd);
     handle.addEventListener('keydown', onKeyDown);
     handle.addEventListener('dblclick', onDoubleClick);
+    window.addEventListener('resize', updateAria);
+    updateAria();
     // The separator can render before its module has loaded, or be recreated on
     // full-canvas return. Expose keyboard interaction only after handlers are ready.
     handle.tabIndex = 0;
@@ -614,6 +779,7 @@ export function registerPaneResizer(layoutElement, dotNetRef, minimumWidth, maxi
         unregister: () => {
             disposed = true;
             widthObserver.disconnect();
+            window.removeEventListener('resize', updateAria);
             handle.tabIndex = -1;
             handle.setAttribute('aria-disabled', 'true');
             handle.removeEventListener('pointerdown', onPointerDown);
@@ -649,7 +815,7 @@ export function unregisterPaneResizer(layoutElement) {
 
 const orderingRegistrations = new WeakMap();
 
-export function registerResourceOrdering(layoutElement, dotNetRef) {
+function registerResourceOrdering(layoutElement, dotNetRef) {
     unregisterResourceOrdering(layoutElement);
 
     let draggedItem = null;
@@ -775,7 +941,7 @@ export function registerResourceOrdering(layoutElement, dotNetRef) {
     });
 }
 
-export function unregisterResourceOrdering(layoutElement) {
+function unregisterResourceOrdering(layoutElement) {
     const unregister = orderingRegistrations.get(layoutElement);
     if (unregister) {
         orderingRegistrations.delete(layoutElement);
@@ -785,7 +951,7 @@ export function unregisterResourceOrdering(layoutElement) {
 
 const contextMenuRegistrations = new WeakMap();
 
-export function registerResourceContextMenu(layoutElement, dotNetRef) {
+function registerResourceContextMenu(layoutElement, dotNetRef) {
     unregisterResourceContextMenu(layoutElement);
 
     const state = { trigger: null, selectionTrigger: null, disposed: false };
@@ -1052,7 +1218,7 @@ export function restoreResourceContextMenuFocus(layoutElement) {
     }
 }
 
-export function unregisterResourceContextMenu(layoutElement) {
+function unregisterResourceContextMenu(layoutElement) {
     const state = contextMenuRegistrations.get(layoutElement);
     if (state) {
         contextMenuRegistrations.delete(layoutElement);

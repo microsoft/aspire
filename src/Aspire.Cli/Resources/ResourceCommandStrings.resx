@@ -60,49 +60,62 @@
   </resheader>
   <data name="SelectAppHostAction" xml:space="preserve">
     <value>connect to</value>
+    <comment>Action phrase in the running AppHost picker for `aspire resource`: “Select an AppHost to {0}:”. Use a verb phrase that ends with the equivalent of “to” and takes AppHost as its object.</comment>
   </data>
   <data name="CommandDescription" xml:space="preserve">
     <value>Execute a command on a resource (e.g. start, stop, restart)</value>
+    <comment>Description of `aspire resource` in CLI help. Keep the example resource command names `start`, `stop`, and `restart` unchanged.</comment>
   </data>
   <data name="CommandResourceArgumentDescription" xml:space="preserve">
     <value>The name of the resource to execute the command on</value>
+    <comment>Help text for the `resource` positional argument of `aspire resource`; this is the name of the resource to act on, such as `api`.</comment>
   </data>
   <data name="CommandNameArgumentDescription" xml:space="preserve">
     <value>The name of the command to execute (e.g. start, stop, restart)</value>
+    <comment>Help text for the `command` positional argument of `aspire resource`. Keep the example resource command names `start`, `stop`, and `restart` unchanged.</comment>
   </data>
   <data name="ArgumentRequired" xml:space="preserve">
     <value>The '{0}' argument is required.</value>
+    <comment>CLI validation error when a positional argument to `aspire resource` is missing. {0} is the literal argument name, for example `resource` or `command`; keep it unchanged.</comment>
   </data>
   <data name="AvailableResourceCommands" xml:space="preserve">
     <value>Available resource commands:</value>
+    <comment>Heading above the commands supported by the selected resource in `aspire resource` help.</comment>
   </data>
   <data name="CommandSpecificHelpUsageSyntax" xml:space="preserve">
     <value>aspire resource {0} {1} [options] [[--] &lt;command-options&gt;...]</value>
+    <comment>Usage line for a specific resource command in `aspire resource` help. {0} is the resource name (for example, `web-browser-automation`), and {1} is the resource command name (for example, `configure`). Keep `aspire resource`, the `--` delimiter, and the brackets, angle brackets, and ellipsis of the usage syntax intact.</comment>
   </data>
   <data name="CommandSpecificHelpCommandOptions" xml:space="preserve">
     <value>Command options:</value>
+    <comment>Heading over the options specific to the selected resource command, distinct from the Aspire CLI's own options.</comment>
   </data>
   <data name="CommandSpecificHelpValuePlaceholder" xml:space="preserve">
     <value>value</value>
+    <comment>Short noun inserted between angle brackets in help for a resource command option that takes a value, for example `--log-level &lt;value&gt;`. Translate just the word, without adding brackets.</comment>
   </data>
   <data name="CommandSpecificHelpDelimiterHint" xml:space="preserve">
     <value>Use `-- --{0}{1}` to pass this command option.</value>
+    <comment>Hint in resource command help when the name of a resource option collides with a CLI option. {0} is the option name without the leading hyphens (for example, `log-level`); {1} is empty for a switch or a localized value placeholder with its leading space and angle brackets (for example, ` &lt;value&gt;`). Keep the backticks, `--` delimiter, and hyphen prefix unchanged.</comment>
   </data>
   <data name="CommandSpecificHelpRequired" xml:space="preserve">
     <value>Required.</value>
+    <comment>Short sentence added to a resource command option's description when it is required and has no default.</comment>
   </data>
   <data name="CommandSpecificHelpAllowedValues" xml:space="preserve">
     <value>Allowed values: {0}.</value>
+    <comment>Note appended to a resource command option's help. {0} is a comma-separated list of accepted literal values, for example `fast, slow`; keep the values unchanged.</comment>
   </data>
   <data name="CommandSpecificHelpDefaultValue" xml:space="preserve">
     <value>Default: {0}.</value>
+    <comment>Note appended to a resource command option's help. {0} is the literal default value (for example, `info`); keep it unchanged.</comment>
   </data>
   <data name="AppHostDisconnectedDuringCommand" xml:space="preserve">
     <value>{0} Command '{1}' on resource '{2}' may not have completed.</value>
-    <comment>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</comment>
+    <comment>Error from `aspire resource` when the AppHost disconnects during a command. {0} is a complete localized sentence explaining why the connection ended (for example, “The application shut down.”). {1} is the command name (for example, `restart`), and {2} is the resource name (for example, `api`).</comment>
   </data>
   <data name="AppHostDisconnectedBeforeCommand" xml:space="preserve">
     <value>{0} Command '{1}' on resource '{2}' was not run.</value>
-    <comment>{0} is a sentence describing why the AppHost connection ended. {1} is the command name. {2} is the resource name.</comment>
+    <comment>Error from `aspire resource` when the AppHost disconnects before the command can run. {0} is a complete localized sentence explaining why the connection ended (for example, “The application shut down.”). {1} is the command name (for example, `restart`), and {2} is the resource name (for example, `api`).</comment>
   </data>
 </root>

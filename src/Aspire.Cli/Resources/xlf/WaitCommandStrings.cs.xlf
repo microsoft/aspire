@@ -4,23 +4,23 @@
     <body>
       <trans-unit id="AllOptionDescription">
         <source>Wait for every resource the AppHost starts. Resources that wait for an explicit start are skipped.</source>
-        <target state="translated">Počkejte na každý prostředek, který AppHost spustí. Prostředky, které čekají na explicitní spuštění, se přeskočí.</target>
-        <note />
+        <target state="needs-review-translation">Počkejte na každý prostředek, který AppHost spustí. Prostředky, které čekají na explicitní spuštění, se přeskočí.</target>
+        <note>Help for aspire wait --all. It waits for resources that start automatically, not ones that require a separate explicit start action.</note>
       </trans-unit>
       <trans-unit id="AllResourcesDone">
         <source>Done waiting for {0} resources. ({1:F1}s)</source>
-        <target state="translated">Čekání na tento počet prostředků bylo dokončeno: {0}. ({1:F1} s)</target>
-        <note>{0} is the number of resources waited for; {1} is the elapsed time in seconds.</note>
+        <target state="needs-review-translation">Čekání na tento počet prostředků bylo dokončeno: {0}. ({1:F1} s)</target>
+        <note>Completion summary in aspire wait after all selected resources finish successfully. {0} is the count waited for (for example, 3); {1} is elapsed time in seconds (for example, 2.5). Preserve the one-decimal format in {1:F1}.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Wait for one or more resources to reach a target status</source>
-        <target state="translated">Počkejte, až jeden nebo více prostředků dosáhne cílového stavu</target>
-        <note />
+        <target state="needs-review-translation">Počkejte, až jeden nebo více prostředků dosáhne cílového stavu</target>
+        <note>Help summary for aspire wait, which blocks until selected AppHost resources reach the requested state or the wait ends with an error.</note>
       </trans-unit>
       <trans-unit id="FormatOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Výstupní formát (tabulka nebo JSON)</target>
-        <note />
+        <target state="needs-review-translation">Výstupní formát (tabulka nebo JSON)</target>
+        <note>Help for aspire wait --format. Keep the accepted format names Table and Json unchanged.</note>
       </trans-unit>
       <trans-unit id="HeaderOutcome">
         <source>Outcome</source>
@@ -29,138 +29,138 @@
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>With --all, also wait for hidden resources.</source>
-        <target state="translated">S parametrem --all také počkejte na skryté prostředky.</target>
-        <note />
+        <target state="needs-review-translation">S parametrem --all také počkejte na skryté prostředky.</target>
+        <note>Help for aspire wait --include-hidden, which extends the all-resources wait to hidden resources. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenRequiresAll">
         <source>--include-hidden can only be used with --all.</source>
-        <target state="translated">--include-hidden lze použít pouze s --all.</target>
-        <note />
+        <target state="needs-review-translation">--include-hidden lze použít pouze s --all.</target>
+        <note>Validation error in aspire wait when hidden resources are requested without the all-resources option. Keep --include-hidden and --all unchanged.</note>
       </trans-unit>
       <trans-unit id="InvalidStatusValue">
         <source>Invalid status value '{0}'. Valid values are: healthy, up, down.</source>
-        <target state="translated">Neplatná hodnota stavu „{0}“. Platné hodnoty jsou: healthy, up, down.</target>
-        <note />
+        <target state="needs-review-translation">Neplatná hodnota stavu „{0}“. Platné hodnoty jsou: healthy, up, down.</target>
+        <note>Validation error for aspire wait --status. {0} is the unsupported value entered by the user (for example, ready). Keep healthy, up, and down unchanged as literal accepted values.</note>
       </trans-unit>
       <trans-unit id="NoResourcesToWaitFor">
         <source>No resources to wait for.</source>
-        <target state="translated">Nečeká se na žádné prostředky.</target>
-        <note />
+        <target state="needs-review-translation">Nečeká se na žádné prostředky.</target>
+        <note>Informational message in aspire wait --all when no resources are eligible, for example if every resource waits for an explicit start.</note>
       </trans-unit>
       <trans-unit id="ResourceAmbiguous">
         <source>Resource '{0}' is ambiguous because it has multiple replicas. Specify the exact instance name.</source>
-        <target state="translated">Prostředek {0} je nejednoznačný, protože má více replik. Zadejte přesný název instance.</target>
-        <note>{0} is the resource name.</note>
+        <target state="needs-review-translation">Prostředek {0} je nejednoznačný, protože má více replik. Zadejte přesný název instance.</target>
+        <note>Per-resource error in aspire wait when the requested display name matches multiple replicas. {0} is the requested resource name (for example, api), not the exact instance name.</note>
       </trans-unit>
       <trans-unit id="ResourceAndAllConflict">
         <source>Resource names cannot be combined with --all.</source>
-        <target state="translated">Názvy prostředků nelze kombinovat s --all.</target>
-        <note />
+        <target state="needs-review-translation">Názvy prostředků nelze kombinovat s --all.</target>
+        <note>Validation error in aspire wait when both explicit resource names and --all were provided. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The names of the resources to wait for</source>
-        <target state="translated">Názvy prostředků, na které se má čekat</target>
-        <note />
+        <target state="needs-review-translation">Názvy prostředků, na které se má čekat</target>
+        <note>Help for the positional resource names accepted by aspire wait. The names identify the resources whose states are monitored.</note>
       </trans-unit>
       <trans-unit id="ResourceCompleted">
         <source>Resource '{0}' completed successfully (exit code 0). ({1:F1}s)</source>
-        <target state="translated">Prostředek {0} úspěšně dokončil svou činnost (ukončovací kód 0). ({1:F1} s)</target>
-        <note>{0} is the resource name; {1} is the elapsed time in seconds.</note>
+        <target state="needs-review-translation">Prostředek {0} úspěšně dokončil svou činnost (ukončovací kód 0). ({1:F1} s)</target>
+        <note>Success message in aspire wait when a one-shot resource exits successfully instead of remaining running. {0} is the resource name (for example, migrate); {1} is elapsed time in seconds (for example, 1.5). Preserve the one-decimal format in {1:F1}; exit code 0 denotes success.</note>
       </trans-unit>
       <trans-unit id="ResourceEnteredFailedState">
         <source>Resource '{0}' entered a failed state: {1}</source>
-        <target state="translated">Prostředek {0} přešel do stavu selhání: {1}</target>
-        <note />
+        <target state="needs-review-translation">Prostředek {0} přešel do stavu selhání: {1}</target>
+        <note>Error in aspire wait when the resource fails before reaching the target. {0} is the resource name (for example, worker); {1} is the state with an optional exit code or a fallback error (for example, Exited (exit code: 1)).</note>
       </trans-unit>
       <trans-unit id="ResourceInventoryTimedOut">
         <source>Timed out after {0} seconds waiting for the AppHost to report its resources.</source>
-        <target state="translated">Po {0} sekundách vypršel časový limit při čekání na hlášení prostředků z AppHost.</target>
-        <note>{0} is the timeout in seconds.</note>
+        <target state="needs-review-translation">Po {0} sekundách vypršel časový limit při čekání na hlášení prostředků z AppHost.</target>
+        <note>Error in aspire wait --all when the AppHost does not report its resource inventory before the deadline. {0} is the timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">Prostředek „{0}“ se nenašel.</target>
-        <note />
+        <target state="needs-review-translation">Prostředek „{0}“ se nenašel.</target>
+        <note>Error in aspire wait when the AppHost has no matching resource. {0} is the requested resource name or instance ID (for example, api).</note>
       </trans-unit>
       <trans-unit id="ResourceOrAllRequired">
         <source>Specify one or more resource names, or use --all.</source>
-        <target state="translated">Zadejte jeden nebo více názvů prostředků nebo použijte --all.</target>
-        <note />
+        <target state="needs-review-translation">Zadejte jeden nebo více názvů prostředků nebo použijte --all.</target>
+        <note>Validation error in aspire wait when neither resource names nor the all-resources option were provided. Keep --all unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceOutcomeUnknown">
         <source>Resource '{0}' stopped in state '{1}' without reporting an exit code, so whether it succeeded is unknown.</source>
-        <target state="translated">Prostředek {0} se zastavil ve stavu {1} bez uvedení ukončovacího kódu, takže není známo, zda skončil úspěšně.</target>
-        <note>{0} is the resource name; {1} is the resource state.</note>
+        <target state="needs-review-translation">Prostředek {0} se zastavil ve stavu {1} bez uvedení ukončovacího kódu, takže není známo, zda skončil úspěšně.</target>
+        <note>Error in aspire wait for a stopped resource whose result could not be determined. {0} is the resource name (for example, worker); {1} is the reported state or its localized fallback (for example, Exited or Unknown).</note>
       </trans-unit>
       <trans-unit id="ResourceReachedTargetStatus">
         <source>Resource '{0}' is {1}. ({2:F1}s)</source>
-        <target state="translated">Prostředek {0} je {1}. ({2:F1} s)</target>
-        <note />
+        <target state="needs-review-translation">Prostředek {0} je {1}. ({2:F1} s)</target>
+        <note>Success message for a single resource in aspire wait. {0} is the resource name (for example, api); {1} is the supplied target status label (for example, healthy); {2} is elapsed time in seconds (for example, 2.4). Preserve the one-decimal format in {2:F1}.</note>
       </trans-unit>
       <trans-unit id="ResourcesFailed">
         <source>{0} of {1} resources failed.</source>
-        <target state="translated">Počet prostředků, které selhaly: {0} z(e) {1}</target>
-        <note>{0} is the number of failed resources; {1} is the number of resources waited for.</note>
+        <target state="needs-review-translation">Počet prostředků, které selhaly: {0} z(e) {1}</target>
+        <note>Failure summary in aspire wait for multiple resources. {0} is the failed count (for example, 2); {1} is the total number waited for (for example, 5).</note>
       </trans-unit>
       <trans-unit id="ResourcesOutcomeUnknown">
         <source>{0} of {1} resources stopped without an exit code.</source>
-        <target state="translated">Počet prostředků, které se zastavily bez ukončovacího kódu: {0} z(e) {1}</target>
-        <note>{0} is the number of resources whose outcome is unknown; {1} is the number of resources waited for.</note>
+        <target state="needs-review-translation">Počet prostředků, které se zastavily bez ukončovacího kódu: {0} z(e) {1}</target>
+        <note>Summary in aspire wait when stopped resources have no recorded exit code. {0} is the number with unknown outcomes (for example, 2); {1} is the total number waited for (for example, 5).</note>
       </trans-unit>
       <trans-unit id="ResourcesTimedOut">
         <source>{0} of {1} resources were not {2} after {3}s.</source>
-        <target state="translated">Počet prostředků, které nebyly po {3} s ve stavu {2}: {0} z(e) {1}</target>
-        <note>{0} is the number of resources that timed out; {1} is the number of resources waited for; {2} is the target status; {3} is the timeout in seconds.</note>
+        <target state="needs-review-translation">Počet prostředků, které nebyly po {3} s ve stavu {2}: {0} z(e) {1}</target>
+        <note>Timeout summary in aspire wait for multiple resources. {0} is the count that timed out (for example, 2); {1} is the total count waited for (for example, 5); {2} is the supplied target status label (for example, healthy); {3} is the timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>connect to</source>
-        <target state="translated">připojit k</target>
-        <note />
+        <target state="needs-review-translation">připojit k</target>
+        <note>Action phrase inserted into the running AppHost picker for aspire wait. It must fit after the equivalent of 'Select an AppHost to' and should not include terminal punctuation.</note>
       </trans-unit>
       <trans-unit id="StateWithExitCode">
         <source>{0} (exit code: {1})</source>
-        <target state="translated">{0} (ukončovací kód: {1})</target>
-        <note>{0} is the resource state; {1} is the process exit code.</note>
+        <target state="needs-review-translation">{0} (ukončovací kód: {1})</target>
+        <note>Resource state with its process exit code in aspire wait output. {0} is the reported state (for example, Exited); {1} is the exit code (for example, 1).</note>
       </trans-unit>
       <trans-unit id="StatusOptionDescription">
         <source>The target status to wait for (healthy, up, down). Defaults to healthy.</source>
-        <target state="translated">Cílový stav, na který se má čekat (healthy, up, down). Ve výchozím nastavení je healthy.</target>
-        <note />
+        <target state="needs-review-translation">Cílový stav, na který se má čekat (healthy, up, down). Ve výchozím nastavení je healthy.</target>
+        <note>Help for aspire wait --status. Keep healthy, up, and down unchanged as literal option values; healthy is the default.</note>
       </trans-unit>
       <trans-unit id="TimeoutMustBePositive">
         <source>Timeout must be a positive number of seconds.</source>
-        <target state="translated">Časový limit musí být kladný počet sekund.</target>
-        <note />
+        <target state="needs-review-translation">Časový limit musí být kladný počet sekund.</target>
+        <note>Validation error in aspire wait when the --timeout argument is zero or negative. The input is a number of seconds.</note>
       </trans-unit>
       <trans-unit id="TimeoutOptionDescription">
         <source>Maximum time to wait in seconds. Defaults to 120.</source>
-        <target state="translated">Maximální doba čekání v sekundách. Výchozí hodnota je 120.</target>
-        <note />
+        <target state="needs-review-translation">Maximální doba čekání v sekundách. Výchozí hodnota je 120.</target>
+        <note>Help for aspire wait --timeout. The limit is given in seconds and defaults to 120.</note>
       </trans-unit>
       <trans-unit id="UnknownState">
         <source>Unknown</source>
-        <target state="translated">Neznámý</target>
-        <note />
+        <target state="needs-review-translation">Neznámý</target>
+        <note>Fallback state label in an aspire wait diagnostic when an AppHost does not report the resource state. The label describes unavailable data, not a state to wait for.</note>
       </trans-unit>
       <trans-unit id="WaitTimedOut">
         <source>Timed out waiting for resource '{0}' to be {1} after {2}s.</source>
-        <target state="translated">Při čekání, až prostředek {0} bude {1}, po {2} s vypršel časový limit.</target>
-        <note />
+        <target state="needs-review-translation">Při čekání, až prostředek {0} bude {1}, po {2} s vypršel časový limit.</target>
+        <note>Error in aspire wait when a single resource has not met the target before the deadline. {0} is the resource name (for example, api); {1} is the supplied target status label (for example, healthy); {2} is the timeout in seconds (for example, 120).</note>
       </trans-unit>
       <trans-unit id="WaitingForAllResources">
         <source>Waiting for all resources to be {0}...</source>
-        <target state="translated">Čeká se, až budou všechny prostředky ve stavu {0}...</target>
-        <note>{0} is the target status.</note>
+        <target state="needs-review-translation">Čeká se, až budou všechny prostředky ve stavu {0}...</target>
+        <note>Progress message in aspire wait --all while waiting for the AppHost inventory or for all eligible resources. {0} is the supplied target status label (for example, healthy).</note>
       </trans-unit>
       <trans-unit id="WaitingForResource">
         <source>Waiting for resource '{0}' to be {1}...</source>
-        <target state="translated">Čeká se, až prostředek {0} bude {1}...</target>
-        <note />
+        <target state="needs-review-translation">Čeká se, až prostředek {0} bude {1}...</target>
+        <note>Progress message for a single resource in aspire wait. {0} is the user-specified resource name (for example, api); {1} is the supplied target status label (for example, up (running)).</note>
       </trans-unit>
       <trans-unit id="WaitingForResources">
         <source>Waiting for {0} resources to be {1}...</source>
-        <target state="translated">Čeká se, až bude {0} prostředků ve stavu {1}...</target>
-        <note>{0} is the number of resources; {1} is the target status.</note>
+        <target state="needs-review-translation">Čeká se, až bude {0} prostředků ve stavu {1}...</target>
+        <note>Progress message in aspire wait for a list of explicitly selected resources. {0} is the number of resources (for example, 3); {1} is the supplied target status label (for example, healthy).</note>
       </trans-unit>
     </body>
   </file>
