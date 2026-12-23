@@ -1,0 +1,52 @@
+{
+  "run_id": 51397683802,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51397683802",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-23T18:44:25Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23198,
+    "title": "Report OneLoc translations that break commands, flags, markup and URLs",
+    "author": "adamint",
+    "state": "closed",
+    "head_branch": "adamint-check-oneloc-handbacks",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23198",
+    "merged_at": "2026-12-23T17:43:17Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "fefdee9fa4241524a2dca19c2a12ae8f494fb1d8",
+    "failed_sha": "5f99e3ef4b0a9f431fb1c36108994e91770b2243",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "5f99e3ef4b0a9f431fb1c36108994e91770b2243",
+        "message": "Report OneLoc translations that break commands, flags, markup and URLs (#23198) ## Description A translation can change a command or link without anyone noticing until it ships. The Spanish CLI once translated Spectre’s `[yellow]` to `[amarillo]`, which crashed the update notice. The French `aspire docs api` error changes both commands it tells users to run. This PR moves fixed values out of the text we send to OneLoc. The CLI, dashboard, hosting, Azure provisioning, browser integration, and VS ",
+        "html_url": "https://github.com/microsoft/aspire/commit/5f99e3ef4b0a9f431fb1c36108994e91770b2243",
+        "pull_request": {
+          "number": 23198,
+          "title": "Report OneLoc translations that break commands, flags, markup and URLs",
+          "url": "https://github.com/microsoft/aspire/pull/23198",
+          "merged_at": "2026-12-23T17:43:17Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Tests / No-package tests (regular, Aspire.Cli.Tests, Cli, Cli, tests/Aspire.Cli.Tests/Aspire.Cli.Tests.cs... / Cli (windows-latest)",
+      "id": 158810094473,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51397683802/job/158810094473",
+      "classification": "transient-infra",
+      "reason": "Confirmed hosted-runner loss annotation; no test failures observed and logs unavailable.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "hosted-runner-lost-communication-windows-template-tests"
+  ]
+}
