@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Aspire.Hosting.Health;
 using Aspire.Hosting.Tests.Utils;
@@ -326,6 +327,101 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
             Assert.False(checks.Reader.TryRead(out _));
             timeProvider.Advance(finalStep);
             return await ReadCheckAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NonHealthyReasonIsLoggedOnceIfResourceIsNotHealthyPromptlyAndDashboardIsDisabled(bool dashboardEnabled)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        // Only the test moves this clock, so the resource stays within the quiet period until the test ends it.
+        var timeProvider = new RecordingFakeTimeProvider();
+        var reasons = new ConcurrentQueue<string>();
+        var testSink = new TestSink();
+        testSink.MessageLogged += context =>
+        {
+            if (context.LogLevel >= LogLevel.Warning && context.LoggerName?.Contains("HealthCheck", StringComparison.Ordinal) is true)
+            {
+                reasons.Enqueue(context.Message ?? "");
+            }
+        };
+
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+
+        // Null means healthy.
+        string? unhealthyReason = "First reason";
+        var checkCount = 0;
+        builder.Services.AddHealthChecks().AddCheck("resource_check", () =>
+        {
+            // Count the check before reading the reason, so a check counted after a change always sees the change.
+            Interlocked.Increment(ref checkCount);
+            return Volatile.Read(ref unhealthyReason) is { } reason ? HealthCheckResult.Unhealthy(reason) : HealthCheckResult.Healthy();
+        });
+
+        var resource = builder.AddResource(new ParentResource("resource"))
+                              .WithHealthCheck("resource_check");
+
+        using var app = builder.Build();
+        app.Services.GetRequiredService<DistributedApplicationOptions>().DisableDashboard = !dashboardEnabled;
+        var rhcs = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        rhcs.HealthyHealthCheckInterval = rhcs.MinNonHealthyHealthCheckInterval = rhcs.MaxNonHealthyHealthCheckInterval = TimeSpan.FromMilliseconds(5);
+
+        var abortTokenSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+
+        await app.StartAsync(abortTokenSource.Token).DefaultTimeout();
+
+        await app.ResourceNotifications.PublishUpdateAsync(resource.Resource, s => s with
+        {
+            State = KnownResourceStates.Running
+        }).DefaultTimeout();
+
+        await WaitForChecksAsync();
+        Assert.Empty(reasons);
+
+        timeProvider.Advance(rhcs.NonHealthyLogDelay);
+        await WaitForChecksAsync();
+        AssertLogged("First reason");
+
+        Volatile.Write(ref unhealthyReason, "Second reason");
+        await WaitForChecksAsync();
+        AssertLogged("First reason", "Second reason");
+
+        // A resource that has been healthy isn't starting, so the reason is logged without waiting.
+        Volatile.Write(ref unhealthyReason, null);
+        await WaitForChecksAsync();
+        Volatile.Write(ref unhealthyReason, "Second reason");
+        await WaitForChecksAsync();
+        AssertLogged("First reason", "Second reason", "Second reason");
+
+        await app.StopAsync(abortTokenSource.Token).DefaultTimeout();
+
+        async Task WaitForChecksAsync()
+        {
+            // A check logs after it runs, so wait for a second check to start to know that the first has finished.
+            var targetCount = Volatile.Read(ref checkCount) + 2;
+
+            while (Volatile.Read(ref checkCount) < targetCount)
+            {
+                // A delay can be interrupted and replaced by another, so not every delay is followed by a check.
+                var delay = await timeProvider.ScheduledDelays.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+                timeProvider.Advance(delay);
+                await timeProvider.ScheduledDelays.WaitToReadAsync(abortTokenSource.Token).AsTask().DefaultTimeout();
+            }
+        }
+
+        void AssertLogged(params string[] expectedReasons)
+        {
+            if (dashboardEnabled)
+            {
+                Assert.Empty(reasons);
+                return;
+            }
+
+            Assert.Collection(reasons, expectedReasons.Select(expected => (Action<string>)(actual => Assert.Contains(expected, actual))).ToArray());
         }
     }
 
