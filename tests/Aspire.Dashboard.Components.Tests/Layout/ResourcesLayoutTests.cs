@@ -2152,11 +2152,13 @@ public class ResourcesLayoutTests : DashboardTestContext
             header.FindAll(".resources-tab-header a.resource-tab").Select(t => t.Id)));
     }
 
-    [Fact]
-    public void Header_MissingReplica_LinksToTheReplicasThatReplacedIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Header_MissingReplica_LinksToTheReplicasThatReplacedIt(bool terminal)
     {
         // Restarting the app replaces a replica ("api-old") with ones under new suffixes. The page left open on the old
-        // name says it wasn't found and links to the replicas of the same resource that run now, on the same tab.
+        // name says it wasn't found and links to the replicas of the same resource that run now.
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources:
@@ -2167,7 +2169,9 @@ public class ResourcesLayoutTests : DashboardTestContext
                 ModelTestHelpers.CreateResource(resourceName: "api-gateway", displayName: "api-gateway")
             ],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.ConsoleLogsUrl("api-old"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(terminal
+            ? DashboardUrls.TerminalsUrl("api-old")
+            : DashboardUrls.ConsoleLogsUrl("api-old"));
 
         var cut = Render<ResourcesLayout>(builder => builder.AddCascadingValue(viewport));
 
@@ -2175,7 +2179,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         {
             var link = cut.Find(".resource-header-meta a");
             Assert.Equal("Show api", link.TextContent);
-            Assert.Equal(ResourcesLayout.GetTabUrl(ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
+            // The Terminals page shows one resource's terminal, so the replicas open on their overview, like a row
+            // selection.
+            Assert.Equal(ResourcesLayout.GetTabUrl(terminal ? ResourceTab.Overview : ResourceTab.Console, ["api-new1", "api-new2"]), link.GetAttribute("href"));
         });
     }
 

@@ -719,7 +719,9 @@
                     @Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderNotFound)]
                     @if (GetReplacementReplicas(SelectedResourceName) is { Count: > 0 } replicas)
                     {
-                        <a href="@GetTabUrl(CurrentTab, replicas.Select(replica => replica.Name).ToList())">@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)</a>
+                        @* Select the replacements as a row click would, so a tab that can't show several resources, like
+                           the terminal, moves to one that can. *@
+                        <a href="@GetSelectionUrl(replicas.Select(replica => replica.Name).ToList())">@string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourceHeaderShowReplacement)], replicas[0].DisplayName)</a>
                     }
                 </div>
             </div>

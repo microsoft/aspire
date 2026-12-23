@@ -288,9 +288,11 @@ public sealed partial class Terminals : ComponentBase, IAsyncDisposable, ICompon
     {
         var location = NavigationManager.Uri;
         viewModel.SelectedResource = FindRoutedResource(ResourceName, viewModel.SelectedResource?.Id?.InstanceId);
-        var url = GetUrlFromSerializableViewModel(ConvertViewModelToSerializable());
         await SessionStorage.SetAsync(SessionStorageKey, ConvertViewModelToSerializable());
-        // Persisting state yields to navigation. Never canonicalize an earlier route over a newer selection.
+        // Persisting state yields, so resource updates and navigation can run meanwhile. Build the URL from the
+        // selection afterwards: a routed resource that arrived during the wait must not be replaced with the URL of
+        // the earlier, unresolved selection. Never canonicalize an earlier route over a newer selection either.
+        var url = GetUrlFromSerializableViewModel(ConvertViewModelToSerializable());
         // Selecting a resource without a terminal in the resource list keeps this page open, which then explains
         // that the resource has no terminal. Keep that selection in the URL.
         if (string.Equals(location, NavigationManager.Uri, StringComparison.Ordinal) &&

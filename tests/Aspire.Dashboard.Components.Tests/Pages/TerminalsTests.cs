@@ -300,6 +300,71 @@ public class TerminalsTests : DashboardTestContext
         Assert.Equal(url, navigation.Uri);
     }
 
+    [Fact]
+    public async Task ModernLayout_RoutedResourceArrivesWhileSavingState_KeepsRoute()
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        // The layout and the page each subscribe to resources, so every subscription gets its own channel.
+        var channels = new List<Channel<IReadOnlyList<ResourceViewModelChange>>>();
+        var client = new TestDashboardClient(isEnabled: true, initialResources: [ModelTestHelpers.CreateResource("cache")],
+            resourceChannelProvider: () =>
+            {
+                var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
+                lock (channels)
+                {
+                    channels.Add(channel);
+                }
+                return channel;
+            });
+        TerminalsSetupHelpers.SetupResourcesPage(this, viewport, client);
+        var storage = Assert.IsType<TestSessionStorage>(Services.GetRequiredService<ISessionStorage>());
+        // Hold the first save of the page state open so the routed resource arrives while the page awaits it.
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        storage.OnSetTaskAsync = (key, _) =>
+        {
+            if (key != BrowserStorageKeys.TerminalsPageState || !saveStarted.TrySetResult())
+            {
+                return Task.CompletedTask;
+            }
+            return releaseSave.Task;
+        };
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        const string url = "http://localhost/terminals/resource/api";
+        navigation.NavigateTo(url);
+
+        var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            builder.OpenComponent<Terminals>(0);
+            builder.AddAttribute(1, nameof(Terminals.ResourceName), "api");
+            builder.CloseComponent();
+        }));
+        await saveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() =>
+        {
+            lock (channels)
+            {
+                Assert.Equal(2, channels.Count);
+            }
+        });
+
+        Channel<IReadOnlyList<ResourceViewModelChange>>[] subscribers;
+        lock (channels)
+        {
+            subscribers = [.. channels];
+        }
+        foreach (var channel in subscribers)
+        {
+            await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert, TerminalSetupHelpers.CreateTerminalResource("api"))]);
+        }
+        cut.WaitForAssertion(() => Assert.Equal("api", cut.FindComponent<TerminalView>().Instance.ResourceName));
+
+        releaseSave.SetResult();
+        await cut.InvokeAsync(() => { });
+        Assert.Equal(url, navigation.Uri);
+        Assert.Equal("api", cut.FindComponent<TerminalView>().Instance.ResourceName);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
