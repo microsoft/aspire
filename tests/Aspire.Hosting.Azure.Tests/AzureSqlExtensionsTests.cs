@@ -24,10 +24,9 @@ namespace Aspire.Hosting.Azure.Tests;
 
 public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 {
-    private const string LsaFlushFailed = "** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001";
-    private const string LsaLaunchFailed = "** ERROR: Failed to launch LSA; status=0xc0000001";
     private const string AppLoaderLsaLoadFailed = "** ERROR: [AppLoader] Failed to load LSA: 0xc0000001";
     private const string AppLoaderExited = "AppLoader: Exiting with status=0xc0000001";
+    private static readonly TimeSpan s_lsaRetryDelay = TimeSpan.FromSeconds(30);
 
     [Theory]
     [InlineData(true)]
@@ -323,7 +322,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             // Read both streams in full after exit and before cleanup can remove the container.
             // https://github.com/docker/cli/blob/v29.5.2/cli/command/container/logs.go
             var (stdout, stderr) = await RunDockerProbeAsync(["logs", "--timestamps", containerId], databaseDeadline, stderrLimit: 65_536);
-            if (!HasExactLsaStartupFailure(stdout, stderr, initialStartup: initialVolume is not null))
+            if (!HasExactLsaStartupFailure(stdout, stderr))
             {
                 testOutputHelper.WriteLine("Not retrying SQL emulator startup: Docker logs did not prove the LSA startup failure.");
                 return false;
@@ -342,6 +341,11 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 // Never delete the volume on a replacement retry: it holds the row being tested.
                 await RunDockerProbeAsync(["volume", "rm", initialVolume], destroyDeadline.Token);
             }
+
+            // The crash is a startup race in the SQL platform layer that is more likely while other
+            // containers start on the same host (microsoft/mssql-docker#974). An immediate retry in
+            // CI crashed again 15 s after the first attempt, so let concurrent startups settle first.
+            await Task.Delay(s_lsaRetryDelay, databaseDeadline);
             return true;
 
             async Task<string> ReadLifecycleAsync(CancellationToken cancellationToken)
@@ -413,14 +417,15 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             (!options.TryGetProperty("mode", out var mode) || mode.ValueKind == JsonValueKind.String && mode.ValueEquals("blocking"));
     }
 
-    private static bool HasExactLsaStartupFailure(string stdout, string stderr, bool initialStartup)
+    private static bool HasExactLsaStartupFailure(string stdout, string stderr)
     {
-        var firstMessage = initialStartup ? AppLoaderLsaLoadFailed : LsaFlushFailed;
-        var secondMessage = initialStartup ? AppLoaderExited : LsaLaunchFailed;
-        var firstMatches = 0;
-        var secondMatches = 0;
+        // Every crash observed in CI for #22919, on initial and replacement starts, ends with this AppLoader pair.
+        // Most also log "Failed to flush deferred LSA registry changes" and "Failed to launch LSA" first, but the
+        // 2026-12-11 initial-start crash logged only the pair, so those lines are not required.
+        var loadFailures = 0;
+        var appLoaderExits = 0;
         var lineCount = 0;
-        return Scan(stdout) && Scan(stderr) && firstMatches == 1 && secondMatches == 1;
+        return Scan(stdout) && Scan(stderr) && loadFailures == 1 && appLoaderExits == 1;
 
         bool Scan(string output)
         {
@@ -442,13 +447,13 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 }
 
                 var message = line[(separator + 1)..];
-                if (message.SequenceEqual(firstMessage))
+                if (message.SequenceEqual(AppLoaderLsaLoadFailed))
                 {
-                    firstMatches++;
+                    loadFailures++;
                 }
-                else if (message.SequenceEqual(secondMessage))
+                else if (message.SequenceEqual(AppLoaderExited))
                 {
-                    secondMatches++;
+                    appLoaderExits++;
                 }
             }
 
@@ -498,42 +503,34 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
     [Theory]
     [InlineData(null, true)]
     [InlineData("2026-12-08T03:50:45.000000000Z SQL Server is now ready for client connections.\n", false)]
-    [InlineData("2026-12-08T03:50:45.000000000Z ** ERROR: Failed to launch LSA; status=0xc0000001\n", false)]
+    [InlineData("2026-12-08T03:50:45.000000000Z AppLoader: Exiting with status=0xc0000001\n", false)]
     [InlineData("Docker CLI diagnostic\n", false)]
     public void SqlEmulatorRetryRequiresExactLsaErrorsAndNoReadinessMarker(string? extraOutput, bool expected)
     {
+        // Shape of the replacement-start crash in CI: the LSA errors precede the AppLoader pair.
         const string stdout = "2026-12-08T03:50:44.000000000Z \rStarting SQL Server\r\n" +
             "2026-12-08T03:50:44.066123456Z ** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001\r\n";
-        const string stderr = "2026-12-08T03:50:44.067123456Z ** ERROR: Failed to launch LSA; status=0xc0000001\n";
+        const string stderr = "2026-12-08T03:50:44.067123456Z ** ERROR: Failed to launch LSA; status=0xc0000001\n" +
+            "2026-12-08T03:50:44.067223456Z ** ERROR: [AppLoader] Failed to load LSA: 0xc0000001\n" +
+            "2026-12-08T03:50:44.067323456Z AppLoader: Exiting with status=0xc0000001\n";
 
-        Assert.Equal(expected, HasExactLsaStartupFailure(stdout, stderr + extraOutput, initialStartup: false));
-        Assert.False(HasExactLsaStartupFailure(stdout, stderr + extraOutput, initialStartup: true));
-    }
-
-    [Theory]
-    [InlineData("0002")]
-    [InlineData("0001 (additional text)")]
-    public void SqlEmulatorRetryRejectsSimilarLsaMessages(string status)
-    {
-        const string stdout = "2026-12-08T03:50:44.066000000Z ** ERROR: Failed to flush deferred LSA registry changes; status=0xc0000001\n";
-        var stderr = $"2026-12-08T03:50:44.067000000Z ** ERROR: Failed to launch LSA; status=0xc000{status}\n";
-
-        Assert.False(HasExactLsaStartupFailure(stdout, stderr, initialStartup: false));
+        Assert.Equal(expected, HasExactLsaStartupFailure(stdout, stderr + extraOutput));
     }
 
     [Theory]
     [InlineData("AppLoader: Exiting with status=0xc0000001", null, true)]
     [InlineData("AppLoader: Exiting with status=0xc0000002", null, false)]
+    [InlineData("AppLoader: Exiting with status=0xc0000001 (additional text)", null, false)]
     [InlineData("", null, false)]
     [InlineData("AppLoader: Exiting with status=0xc0000001", "SQL Server is now ready for client connections.", false)]
-    public void SqlEmulatorInitialRetryRequiresExactAppLoaderErrorsAndNoReadinessMarker(string exitMessage, string? extraMessage, bool expected)
+    public void SqlEmulatorRetryAcceptsAppLoaderOnlyCrashAndRejectsSimilarMessages(string exitMessage, string? extraMessage, bool expected)
     {
+        // Shape of the 2026-12-11 initial-start crash in CI: only the AppLoader pair, without the earlier LSA errors.
         const string loadError = "2026-12-11T01:46:31.106399300Z ** ERROR: [AppLoader] Failed to load LSA: 0xc0000001\n";
         var exit = $"2026-12-11T01:46:31.106425800Z {exitMessage}\n";
         var extra = extraMessage is null ? "" : $"2026-12-11T01:46:31.106696000Z {extraMessage}\n";
 
-        Assert.Equal(expected, HasExactLsaStartupFailure(extra, loadError + exit, initialStartup: true));
-        Assert.False(HasExactLsaStartupFailure(extra, loadError + exit, initialStartup: false));
+        Assert.Equal(expected, HasExactLsaStartupFailure(extra, loadError + exit));
     }
 
     [Theory]
