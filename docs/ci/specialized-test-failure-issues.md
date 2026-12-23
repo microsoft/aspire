@@ -47,5 +47,5 @@ and timeouts, and separately watches failed analyzer executions. Those
 infrastructure trackers retain their own workflow-wide reopen behavior. Source
 backstops close on green; analyzer reporting issues require manual closure
 because unrelated or no-op successes do not establish recovery.
-They are not signature issues. Hosted trigger delivery and a missing
-analyzer execution are not established by that failed-execution backstop.
+They are not signature issues. A failed run that never produced an analyzer
+record is reported separately by the watchdog's delivery check.

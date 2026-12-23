@@ -440,6 +440,78 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         Assert.Empty(result.Issues);
     }
 
+    // The analyzer is the only reporter for a selfReports workflow's plain failures. A failed run
+    // with no analysis record past the grace period means its workflow_run event never produced a
+    // published analysis, so the watchdog files one dedicated issue for it.
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task FailedSelfReportsRunWithoutAnalysisRecordIsReported()
+    {
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object> { ["tests-outerloop.yml"] = FailingRun(id: 41, updatedAt: MinutesAgo(7 * 60)) },
+        });
+
+        Assert.False(result.Threw);
+        var issue = Assert.Single(result.Issues);
+        Assert.Contains("<!-- automation-broken:tests-outerloop.yml:unanalyzed -->", issue.Body);
+        Assert.Contains("<!-- autoclose:false -->", issue.Body);
+        Assert.Contains("<!-- run:41 -->", Assert.Single(issue.Comments));
+        Assert.Equal(new ContentRequest("runs/41.json", "memory/ci-failure-analysis"), Assert.Single(result.ContentRequests));
+    }
+
+    [Theory]
+    [InlineData(7 * 60, true, false)]   // analyzed: record present
+    [InlineData(60, false, false)]      // still inside the grace period
+    [InlineData(10 * 60, false, false)] // older than grace + polling window; an earlier tick owned it
+    [InlineData(7 * 60, false, true)]   // record lookup failed: no conclusion, warning only
+    [RequiresTools(["node"])]
+    public async Task SelfReportsRunIsNotReportedWhenAnalyzedOutsideTheCheckedSliceOrUnknown(int minutesAgo, bool recorded, bool lookupFails)
+    {
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object> { ["tests-outerloop.yml"] = FailingRun(id: 41, updatedAt: MinutesAgo(minutesAgo)) },
+            analysisRecords = recorded ? new[] { 41 } : [],
+            analysisRecordError = lookupFails,
+        });
+
+        Assert.False(result.Threw);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task UnanalyzedRunCheckSkipsSucceededRunsAndNonSelfReportsWorkflows()
+    {
+        var result = await InvokeAsync(new
+        {
+            dryRun = false,
+            runsByFile = new Dictionary<string, object>
+            {
+                ["tests-outerloop.yml"] = SucceedingRun(updatedAt: MinutesAgo(7 * 60)),
+                [WatchedFile] = FailingRun(updatedAt: MinutesAgo(7 * 60)),
+            },
+        });
+
+        Assert.Empty(result.ContentRequests);
+    }
+
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task DryRunLogsUnanalyzedRunWithoutMutatingGitHub()
+    {
+        var result = await InvokeAsync(new
+        {
+            dryRun = true,
+            runsByFile = new Dictionary<string, object> { ["tests-quarantine.yml"] = FailingRun(id: 42, updatedAt: MinutesAgo(7 * 60)) },
+        });
+
+        Assert.DoesNotContain(result.Calls, call => call is "create" or "update" or "createComment");
+        Assert.Contains(result.Logs, line => line.Contains("would RECORD unanalyzed run 42 for tests-quarantine.yml", StringComparison.Ordinal));
+    }
+
     private async Task<MonitorResult> InvokeAsync(object scenario)
     {
         var requestPath = Path.Combine(_workspace.Path, $"{Guid.NewGuid():N}.json");
@@ -458,7 +530,9 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
 
     private sealed record HarnessResponse(MonitorResult Result);
 
-    private sealed record MonitorResult(bool Threw, string[] Calls, MonitorIssue[] Issues, string[] Logs, ListRunRequest[] ListRunRequests);
+    private sealed record MonitorResult(bool Threw, string[] Calls, MonitorIssue[] Issues, string[] Logs, ListRunRequest[] ListRunRequests, ContentRequest[] ContentRequests);
+
+    private sealed record ContentRequest(string Path, string Ref);
 
     private sealed record MonitorIssue(int Number, string State, string Body, string[] Labels, string[] Comments);
 

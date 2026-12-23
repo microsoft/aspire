@@ -273,8 +273,11 @@ fails the completion check after collection instead of silently skipping publica
 Threat detection uses strict failure handling for scheduled sources, so a detector
 outage or unreadable verdict cannot leave publication skipped behind a green run.
 Other source events retain the existing warning policy.
-The watchdog cannot prove an analyzer execution was ever delivered, and it has
-a bounded polling window. Manual analyzer executions are not in its watch query.
+The watchdog also checks delivery: a failed scheduled source run with no
+`runs/<run-id>.json` record on the history branch six hours after it completed
+is reported on a per-workflow "Failed scheduled runs were not analyzed" issue.
+Manual analyzer executions are not in its watch query, but a manual analysis
+that publishes the run satisfies the delivery check.
 
 Run/attempt/repository verification, artifact run/SHA checks, resource limits, safe ZIP
 extraction, supported parsers, strict validation and effect gates stay in common

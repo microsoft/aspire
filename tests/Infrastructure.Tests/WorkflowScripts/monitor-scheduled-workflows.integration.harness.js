@@ -9,7 +9,9 @@
 //     "dryRun": true,
 //     "runsByFile": { "generate-api-diffs.yml": { "conclusion": "failure", "html_url": "...", "run_number": 9, "head_sha": "abcd", "updated_at": "..." } },
 //     "issues": [ { "number": 1, "body": "...", "state": "open" } ],
-//     "failUpdate": false
+//     "failUpdate": false,
+//     "analysisRecords": [9],          // run IDs with runs/<id>.json on the analyzer history branch
+//     "analysisRecordError": false     // make every analysis-record lookup fail with HTTP 500
 //   }
 // A workflow file absent from runsByFile yields no completed run (noop). Output:
 //   { threw, calls, issues: [ { number, state, body, labels, comments } ] }
@@ -21,12 +23,14 @@ const path = require('node:path');
 
 const monitor = require('../../../.github/workflows/monitor-scheduled-workflows.js');
 
-function makeGithub(store, runsByFile, { failUpdate }) {
+function makeGithub(store, runsByFile, { failUpdate, analysisRecords = [], analysisRecordError = false }) {
     const calls = [];
     const listRunRequests = [];
+    const contentRequests = [];
     return {
         calls,
         listRunRequests,
+        contentRequests,
         paginate: async (fn, params) => (await fn(params)).data,
         rest: {
             issues: {
@@ -75,6 +79,23 @@ function makeGithub(store, runsByFile, { failUpdate }) {
                     (issue.comments ??= []).push(body);
                 },
             },
+            repos: {
+                getContent: async ({ path: filePath, ref }) => {
+                    contentRequests.push({ path: filePath, ref });
+                    if (analysisRecordError) {
+                        const error = new Error('Server Error');
+                        error.status = 500;
+                        throw error;
+                    }
+                    const match = /^runs\/(\d+)\.json$/.exec(filePath);
+                    if (ref === 'memory/ci-failure-analysis' && match && analysisRecords.includes(Number(match[1]))) {
+                        return { data: { path: filePath } };
+                    }
+                    const error = new Error('Not Found');
+                    error.status = 404;
+                    throw error;
+                },
+            },
             actions: {
                 listWorkflowRuns: async ({ workflow_id, branch, event, status, per_page }) => {
                     listRunRequests.push({ workflowId: workflow_id, perPage: per_page, event });
@@ -102,7 +123,11 @@ async function main() {
         issues: (input.issues ?? []).map(issue => ({ comments: [], state: 'open', ...issue })),
         next: input.nextNumber ?? 1000,
     };
-    const github = makeGithub(store, input.runsByFile ?? {}, { failUpdate: input.failUpdate === true });
+    const github = makeGithub(store, input.runsByFile ?? {}, {
+        failUpdate: input.failUpdate === true,
+        analysisRecords: input.analysisRecords ?? [],
+        analysisRecordError: input.analysisRecordError === true,
+    });
     const logs = [];
     const warnings = [];
     const core = {
@@ -131,6 +156,7 @@ async function main() {
             logs,
             warnings,
             listRunRequests: github.listRunRequests,
+            contentRequests: github.contentRequests,
             issues: store.issues.map(issue => ({
                 number: issue.number,
                 state: issue.state,

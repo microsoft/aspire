@@ -41,6 +41,17 @@ const POLLING_WINDOW_MS = 3 * 60 * 60 * 1000;
 // own full-watch entry.
 const BACKSTOP_CONCLUSIONS = new Set(['startup_failure', 'timed_out']);
 
+// A `selfReports` workflow's plain failures are reported only by Analyze CI Failure. If its
+// workflow_run event is never delivered, nothing else would notice, and the analyzer's own
+// watch entry cannot see an execution that never started. The analyzer records every
+// published scheduled run on its history branch as runs/<run-id>.json, so a failed source
+// run without that record after a grace period was never analyzed. The grace period covers
+// analyzer queueing, Outerloop's automatic rerun attempts (which move updated_at forward)
+// and paced batch publication; the checked slice is as wide as the polling window so the
+// two-hourly schedule overlaps it.
+const ANALYSIS_HISTORY_BRANCH = 'memory/ci-failure-analysis';
+const ANALYSIS_GRACE_MS = 6 * 60 * 60 * 1000;
+
 function buildMarker(workflowFile) {
     return `<!-- ${MARKER_PREFIX}${workflowFile} -->`;
 }
@@ -55,6 +66,52 @@ function selectEnabled(config) {
 
 function buildIssueTitle(displayName) {
     return `Scheduled workflow failing: ${displayName}`;
+}
+
+//   <!-- automation-broken:tests-outerloop.yml:unanalyzed -->
+function buildUnanalyzedMarker(workflowFile) {
+    return `<!-- ${MARKER_PREFIX}${workflowFile}:unanalyzed -->`;
+}
+
+function buildUnanalyzedIssueTitle(displayName) {
+    return `Failed scheduled runs were not analyzed: ${displayName}`;
+}
+
+function buildUnanalyzedIssueBody({ marker, displayName, workflowFile }) {
+    const link = `[\`${workflowFile}\`](../../actions/workflows/${workflowFile})`;
+    return tracking.buildBody({
+        marker,
+        autoClose: false,
+        lead: `A failed scheduled run of ${link} (**${displayName}**) has no Analyze CI Failure record, so its failure was not reported as a cause issue. Analyze the run manually (workflow_dispatch of Analyze CI Failure with its run ID) and check why the analyzer did not run or publish.`,
+        note: [
+            'Filed and updated automatically by the scheduled-workflow watchdog. Each',
+            'unanalyzed run is added as a comment below. Close this issue manually once',
+            'the runs are analyzed and the cause of the missed analysis is understood.',
+            'See [docs/ci/monitor-scheduled-workflows.md](../../blob/main/docs/ci/monitor-scheduled-workflows.md).',
+        ],
+    });
+}
+
+// Failed runs that completed between grace + window and grace ago, oldest first.
+function selectRunsDueForAnalysisCheck(runs, { now = new Date(), graceMs = ANALYSIS_GRACE_MS, pollingWindowMs = POLLING_WINDOW_MS } = {}) {
+    const dueBefore = new Date(now.getTime() - graceMs);
+    return selectRunsForPollingWindow(runs, { now: dueBefore, pollingWindowMs })
+        .filter(run => typeof run.conclusion === 'string' && run.conclusion.toLowerCase() === 'failure');
+}
+
+// true when the analyzer recorded the run, false when the record is absent (HTTP 404),
+// null when the lookup failed for another reason and nothing can be concluded.
+async function hasAnalysisRecord(github, owner, repo, runId, core) {
+    try {
+        await github.rest.repos.getContent({ owner, repo, path: `runs/${runId}.json`, ref: ANALYSIS_HISTORY_BRANCH });
+        return true;
+    } catch (error) {
+        if (error?.status === 404) {
+            return false;
+        }
+        core.warning(`Could not read the analysis record for run ${runId}: ${error?.message ?? error}`);
+        return null;
+    }
 }
 
 // Builds the static issue body. Each failed run is recorded as a comment (see the
@@ -184,6 +241,7 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
     const issues = await tracking.listIssuesByLabel(github, owner, repo, label);
     for (const wf of watched) {
         let recentRuns;
+        let dueForAnalysisCheck = [];
         try {
             // Default event: 'schedule' is required. Watched workflows commonly also have
             // workflow_dispatch (and some, e.g. warm-cli-e2e-image-cache.yml, a
@@ -198,10 +256,14 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
                 owner, repo, workflow_id: wf.file, branch: 'main', event: wf.event ?? 'schedule', status: 'completed', per_page: WORKFLOW_RUN_PAGE_SIZE,
             });
             recentRuns = selectRunsForPollingWindow(runs.data.workflow_runs, { now });
+            dueForAnalysisCheck = wf.selfReports === true
+                ? selectRunsDueForAnalysisCheck(runs.data.workflow_runs, { now }) : [];
         } catch (error) {
             core.warning(`Could not list runs for ${wf.file}: ${error.message}`);
             continue;
         }
+
+        await reportUnanalyzedRuns({ github, context, core, dryRun, log, issues, label, wf, runs: dueForAnalysisCheck });
 
         const marker = buildMarker(wf.file);
         if (recentRuns.length === 0) {
@@ -314,7 +376,50 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
     }
 }
 
+async function reportUnanalyzedRuns({ github, context, core, dryRun, log, issues, label, wf, runs }) {
+    const { owner, repo } = context.repo;
+    const marker = buildUnanalyzedMarker(wf.file);
+    for (const sourceRun of runs) {
+        const recorded = await hasAnalysisRecord(github, owner, repo, sourceRun.id, core);
+        if (recorded !== false) {
+            continue;
+        }
+
+        core.info(`${wf.file}: failed run=${sourceRun.id} has no analysis record -> record`);
+        const issueLabels = [...new Set([label, ...(wf.labels ?? [])])];
+        const issueBody = buildUnanalyzedIssueBody({ marker, displayName: wf.name, workflowFile: wf.file });
+        if (dryRun) {
+            const existing = tracking.findOpenIssueForMarker(issues, marker) ?? tracking.findIssueForMarker(issues, marker);
+            log(`would RECORD unanalyzed run ${sourceRun.id} for ${wf.file} on ${existing ? formatIssueReference(existing) : 'a new issue'}`);
+            if (existing === null) {
+                issues.push({ number: 0, body: issueBody, labels: issueLabels, state: 'open', dryRunPlaceholder: true });
+            }
+            continue;
+        }
+
+        const runLink = sourceRun.html_url ? `[run #${sourceRun.run_number ?? '?'}](${sourceRun.html_url})` : `run ${sourceRun.id}`;
+        const result = await tracking.recordRun(github, context, core, {
+            label, labels: issueLabels, marker, title: buildUnanalyzedIssueTitle(wf.name),
+            runId: sourceRun.id,
+            buildBody: () => issueBody,
+            comment: `The scheduled ${runLink} failed, but Analyze CI Failure has no record of it.`,
+            issues,
+        });
+        if (result.created) {
+            issues.push({ number: result.number, body: issueBody, labels: issueLabels, state: 'open' });
+        } else if (result.reopened) {
+            const recordedIssue = tracking.findIssueForMarker(issues, marker);
+            if (recordedIssue !== null) {
+                recordedIssue.state = 'open';
+            }
+        }
+    }
+}
+
 module.exports = {
+    ANALYSIS_GRACE_MS,
+    buildUnanalyzedMarker,
+    selectRunsDueForAnalysisCheck,
     AUTOMATION_BROKEN_LABEL,
     MARKER_PREFIX,
     FAILURE_CONCLUSIONS,

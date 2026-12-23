@@ -49,7 +49,8 @@ means "broken". The watchdog files an issue on any failure conclusion:
   evidence. Its issue links the analyzer run, whose logs identify the source
   run. This entry has `autoClose: false`: unrelated and no-op analyzer successes
   do not prove recovery. Its issues require manual closure after investigation.
-  This does not detect a missing analyzer execution.
+  A missing analyzer execution is detected separately, by the delivery check
+  below.
 
 **Backstop entries (`selfReports: true`)** — workflows whose normal failures are
 handled by Analyze CI Failure. For these the
@@ -62,6 +63,18 @@ second marker):
   [specialized-test-failure-issues.md](specialized-test-failure-issues.md))
 - `tests-daily-smoke`, `deployment-tests`, `update-actionlint` (see
   [pipeline-failure-issues.md](pipeline-failure-issues.md))
+
+Because the analyzer is the only reporter of these plain failures, the watchdog
+also checks that each one was analyzed. A failed scheduled run that completed
+between six and nine hours ago must have a `runs/<run-id>.json` record on the
+analyzer's `memory/ci-failure-analysis` history branch. The six-hour grace
+covers analyzer queueing, Outerloop's automatic rerun attempts and paced batch
+publication; the three-hour slice matches the polling window, so the two-hourly
+schedule overlaps it. A missing record (HTTP 404) is recorded on a
+per-workflow issue marked `<!-- automation-broken:<file>:unanalyzed -->` and
+titled "Failed scheduled runs were not analyzed: <name>", one comment per run.
+That issue never auto-closes. Any other lookup error is logged as a warning
+without filing, because it proves nothing about the run.
 
 - **To add a full-watch workflow:** add a `{ "file", "name" }` entry (entries
   are watched by default).
