@@ -2946,7 +2946,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection = groupResourceNames;
         }
 
-        _selectionAnchor = selection is [.., var last] ? new(last, groupKey) : null;
+        // Like a row, the clicked group anchors the next range at its own last row, not at whatever the selection ends with.
+        _selectionAnchor = new(groupResourceNames[^1], groupKey);
         await NavigateToSelectionAsync(selection, preserveSidebarScroll: e.ShiftKey || e.CtrlKey || e.MetaKey);
     }
 

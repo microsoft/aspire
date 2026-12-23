@@ -1543,6 +1543,22 @@ public class ResourcesLayoutTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ShiftClick_AfterCtrlClickingGroup_StartsFromGroupsLastRow()
+    {
+        var cut = await RenderTagGroupsAsync(selected: "c", ("a", "Alpha"), ("b", "Alpha"), ("c", "Alpha"), ("d", "Beta"));
+        await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-row-link[aria-label='c']").ClickAsync(new MouseEventArgs());
+        cut.Render();
+        await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { CtrlKey = true });
+        cut.Render();
+        Assert.Equal(["a", "b", "c"], cut.Instance.SelectedResourceNames.Order());
+
+        await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-tag-toggle").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+
+        Assert.Equal(["c", "d"], cut.Instance.SelectedResourceNames.Order());
+    }
+
+    [Fact]
     public async Task ShiftClick_AfterHistoryChangesSelection_DoesNotStartFromLaterClickedRow()
     {
         var cut = await RenderTagGroupsAsync(selected: "tag-c",
