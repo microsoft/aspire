@@ -808,15 +808,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Reset filters.
-        /// </summary>
-        public static string ResourcePaneResetFilters {
-            get {
-                return ResourceManager.GetString("ResourcePaneResetFilters", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Group by.
         /// </summary>
         public static string ResourcePaneGrouping {
@@ -1038,6 +1029,15 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourcePaneReorderUnavailable {
             get {
                 return ResourceManager.GetString("ResourcePaneReorderUnavailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Reset filters.
+        /// </summary>
+        public static string ResourcePaneResetFilters {
+            get {
+                return ResourceManager.GetString("ResourcePaneResetFilters", resourceCulture);
             }
         }
         

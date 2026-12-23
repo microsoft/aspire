@@ -581,7 +581,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("HomeStatusFilterLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Summary.
         /// </summary>
@@ -995,7 +995,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourceFilterNonZeroExitCodeTooltip", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to (Unset).
         /// </summary>
@@ -1004,7 +1004,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourceFilterOptionEmpty", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} ({1}).
         /// </summary>
@@ -1013,7 +1013,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("ResourceFilterStateWithOverviewStatus", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Exit.
         /// </summary>
@@ -1942,6 +1942,42 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Exited (Non-zero).
+        /// </summary>
+        public static string ResourceStateExitedNonZero {
+            get {
+                return ResourceManager.GetString("ResourceStateExitedNonZero", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Finished (Non-zero).
+        /// </summary>
+        public static string ResourceStateFinishedNonZero {
+            get {
+                return ResourceManager.GetString("ResourceStateFinishedNonZero", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Running (Degraded).
+        /// </summary>
+        public static string ResourceStateRunningDegraded {
+            get {
+                return ResourceManager.GetString("ResourceStateRunningDegraded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Running (Unhealthy).
+        /// </summary>
+        public static string ResourceStateRunningUnhealthy {
+            get {
+                return ResourceManager.GetString("ResourceStateRunningUnhealthy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Type.
         /// </summary>
         public static string ResourcesTypeColumnHeader {
@@ -1959,42 +1995,6 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to Exited (Non-zero).
-        /// </summary>
-        public static string ResourceStateExitedNonZero {
-            get {
-                return ResourceManager.GetString("ResourceStateExitedNonZero", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Finished (Non-zero).
-        /// </summary>
-        public static string ResourceStateFinishedNonZero {
-            get {
-                return ResourceManager.GetString("ResourceStateFinishedNonZero", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Running (Degraded).
-        /// </summary>
-        public static string ResourceStateRunningDegraded {
-            get {
-                return ResourceManager.GetString("ResourceStateRunningDegraded", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Running (Unhealthy).
-        /// </summary>
-        public static string ResourceStateRunningUnhealthy {
-            get {
-                return ResourceManager.GetString("ResourceStateRunningUnhealthy", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to Add tag.
         /// </summary>
