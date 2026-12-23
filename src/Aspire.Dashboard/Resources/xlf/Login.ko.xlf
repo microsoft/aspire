@@ -4,78 +4,78 @@
     <body>
       <trans-unit id="AuthorizedUser">
         <source>Authorized User</source>
-        <target state="translated">권한 있는 사용자</target>
-        <note>Placeholder text for the name of the authorized user when no name claim exists</note>
+        <target state="needs-review-translation">권한 있는 사용자</target>
+        <note>Placeholder text for the name of the authorized user when no name claim exists. Shown in the dashboard header's user profile.</note>
       </trans-unit>
       <trans-unit id="Header">
         <source>{0} dashboard</source>
-        <target state="translated">{0} 대시보드</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">{0} 대시보드</target>
+        <note>Main heading on the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpScreenshotAltText">
         <source>Screenshot of example console output showing where to find the dashboard frontend token. A red box highlights the token at the end of a url. The token is the value of a query parameter named 't'.</source>
-        <target state="translated">대시보드 프런트 엔드 토큰을 찾을 위치를 표시하는 예제 콘솔 출력의 스크린샷. 빨간 상자가 URL 끝에 있는 토큰을 강조 표시합니다. 토큰은 't'라는 이름의 쿼리 매개 변수의 값입니다.</target>
-        <note />
+        <target state="needs-review-translation">대시보드 프런트 엔드 토큰을 찾을 위치를 표시하는 예제 콘솔 출력의 스크린샷. 빨간 상자가 URL 끝에 있는 토큰을 강조 표시합니다. 토큰은 't'라는 이름의 쿼리 매개 변수의 값입니다.</target>
+        <note>Alternative text for the screenshot in the login token help. The "t" query parameter name is literal and must stay unchanged; the sentence explains where to find its value.</note>
       </trans-unit>
       <trans-unit id="InvalidTokenErrorMessage">
         <source>Invalid token. Please try again</source>
-        <target state="translated">토큰이 잘못되었습니다. 다시 시도하세요.</target>
-        <note />
+        <target state="needs-review-translation">토큰이 잘못되었습니다. 다시 시도하세요.</target>
+        <note>Validation message beside the login token field after the dashboard rejects the submitted token. The user can correct it and resubmit.</note>
       </trans-unit>
       <trans-unit id="LogInButtonText">
         <source>Log in</source>
-        <target state="translated">로그인</target>
-        <note />
+        <target state="needs-review-translation">로그인</target>
+        <note>Submit button on the dashboard login page. It attempts to sign in using the entered token; this is an action, not the page title.</note>
       </trans-unit>
       <trans-unit id="LoggedInAs">
         <source>Logged in as:</source>
-        <target state="translated">다음으로 로그인:</target>
-        <note />
+        <target state="needs-review-translation">다음으로 로그인:</target>
+        <note>Label in the signed-in user menu, immediately before the displayed account name.</note>
       </trans-unit>
       <trans-unit id="MoreInfoLinkText">
         <source>More information</source>
-        <target state="translated">자세한 정보</target>
-        <note />
+        <target state="needs-review-translation">자세한 정보</target>
+        <note>Link in the expanded login-token help to documentation about finding and using the login token.</note>
       </trans-unit>
       <trans-unit id="PageTitle">
         <source>{0} login</source>
-        <target state="translated">{0} 로그인</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">{0} 로그인</target>
+        <note>Browser tab title for the dashboard login page. {0} is the application name (for example, TestShop); keep the supplied name unchanged.</note>
       </trans-unit>
       <trans-unit id="SignOut">
         <source>Sign out</source>
-        <target state="translated">로그아웃</target>
-        <note />
+        <target state="needs-review-translation">로그아웃</target>
+        <note>Button in the user profile menu that ends the current dashboard sign-in session.</note>
       </trans-unit>
       <trans-unit id="TextFieldPlaceholder">
         <source>Enter token to log in...</source>
-        <target state="translated">로그인할 토큰 입력...</target>
-        <note />
+        <target state="needs-review-translation">로그인할 토큰 입력...</target>
+        <note>Placeholder inside the dashboard login token input, prompting the user to enter the browser login token.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine1">
         <source>Copy the highlighted token from the console to the login page and log in.</source>
-        <target state="translated">콘솔에서 강조 표시된 토큰을 로그인 페이지로 복사하고 로그인합니다.</target>
-        <note />
+        <target state="needs-review-translation">콘솔에서 강조 표시된 토큰을 로그인 페이지로 복사하고 로그인합니다.</target>
+        <note>First instruction under the help screenshot on the login page. The user copies the highlighted token from console output into the login form.</note>
       </trans-unit>
       <trans-unit id="TokenHelpTextLine2">
         <source>Alternatively, click on the console link to automatically log in. The address might not be correct when the dashboard is running in a container and the external port is mapped to a different value.</source>
-        <target state="translated">또는 콘솔 링크를 클릭하여 자동으로 로그인합니다. 대시보드가 컨테이너에서 실행되고 외부 포트가 다른 값에 매핑되는 경우 주소가 올바르지 않을 수 있습니다.</target>
-        <note />
+        <target state="needs-review-translation">또는 콘솔 링크를 클릭하여 자동으로 로그인합니다. 대시보드가 컨테이너에서 실행되고 외부 포트가 다른 값에 매핑되는 경우 주소가 올바르지 않을 수 있습니다.</target>
+        <note>Second instruction under the help screenshot on the login page. It explains automatic sign-in via the link printed to the console and why the address may need a port correction when containerized.</note>
       </trans-unit>
       <trans-unit id="TokenRequiredErrorMessage">
         <source>Token is required</source>
-        <target state="translated">토큰이 필요합니다.</target>
-        <note />
+        <target state="needs-review-translation">토큰이 필요합니다.</target>
+        <note>Form validation message beside the login token field when the user submits it empty.</note>
       </trans-unit>
       <trans-unit id="UnexpectedValidationError">
         <source>Unexpected error when validating the token</source>
-        <target state="translated">토큰의 유효성을 검사하는 동안 예기치 않은 오류가 발생했습니다.</target>
-        <note />
+        <target state="needs-review-translation">토큰의 유효성을 검사하는 동안 예기치 않은 오류가 발생했습니다.</target>
+        <note>Validation message beside the login token field when the dashboard cannot complete token validation due to an unexpected error, distinct from rejecting a bad token.</note>
       </trans-unit>
       <trans-unit id="WhereIsMyTokenLinkText">
         <source>Where do I find the token?</source>
-        <target state="translated">토큰은 어디에서 찾을 수 있나요?</target>
-        <note />
+        <target state="needs-review-translation">토큰은 어디에서 찾을 수 있나요?</target>
+        <note>Link next to the login form that reveals instructions and a screenshot showing where to find the dashboard login token.</note>
       </trans-unit>
     </body>
   </file>

@@ -311,14 +311,6 @@ If a value contains markup or formatting, such as Markdown, Spectre.Console mark
 
 Every build of a project under `src/` checks translator notes, locally and in CI. A neutral `.resx` string (one with a matching `*.Designer.cs`) under `src/` needs a non-empty `<comment>` that mentions each `{N}` placeholder; otherwise `dotnet build` reports `RESXNOTE001` in the build output and the IDE error list, at the entry. The check verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
 
-Strings that had no usable note when the check was added are exempt through [`eng/ResxTranslatorNotes/baseline.txt`](/eng/ResxTranslatorNotes/baseline.txt). Each entry is a resource key and a hash of its English value. The file path in each entry is informational, so moving or renaming a `.resx` file keeps its exemptions. A string is exempt whenever its key and exact English value match any entry, in any file. That means:
-
-- A new string, or a changed English value, needs a note unless the new key and value happen to match another entry.
-- Reverting a value to its baselined text, or re-adding a deleted string with its original key and text, makes it exempt again.
-- Note-only edits never fail the check, as long as the note still mentions each placeholder.
-
-Don't add entries; add a note instead. Stale entries are ignored, so you don't need to remove an entry when you add a note to that string, but you can. [#23227](https://github.com/microsoft/aspire/issues/23227) tracks adding notes to the remaining strings and removing the baseline.
-
 For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
 
 ```json

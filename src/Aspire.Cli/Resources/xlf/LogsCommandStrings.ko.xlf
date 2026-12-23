@@ -4,13 +4,13 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="translated">실행 중인 AppHost의 리소스에서 로그 표시</target>
-        <note />
+        <target state="needs-review-translation">실행 중인 AppHost의 리소스에서 로그 표시</target>
+        <note>Command summary in Aspire CLI help for aspire logs; these are application resource logs, not the CLI's own diagnostic log.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="translated">로그가 작성되면 실시간으로 로그 스트리밍</target>
-        <note />
+        <target state="needs-review-translation">로그가 작성되면 실시간으로 로그 스트리밍</target>
+        <note>Help for aspire logs --follow. This option keeps the command open to display newly written lines instead of returning a snapshot.</note>
       </trans-unit>
       <trans-unit id="HeadAndTailCannotBeCombined">
         <source>The --head and --tail options can't be combined.</source>
@@ -34,73 +34,73 @@
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">출력에 숨겨진 리소스 포함</target>
-        <note />
+        <target state="needs-review-translation">출력에 숨겨진 리소스 포함</target>
+        <note>Help for aspire logs --include-hidden; hidden refers to AppHost resources omitted from ordinary listings, not to suppressed log lines.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">출력 형식(테이블 또는 Json)</target>
-        <note />
+        <target state="needs-review-translation">출력 형식(테이블 또는 Json)</target>
+        <note>Help for aspire logs --format. Table and Json are accepted format values; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="translated">로그를 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">로그를 찾을 수 없습니다.</target>
+        <note>Informational message when a one-time human-readable aspire logs request yields no matching log lines.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">리소스를 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">리소스를 찾을 수 없습니다.</target>
+        <note>Informational CLI message when the selected running AppHost has no resources eligible for log output; this is distinct from a resource having no log lines.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="translated">로그를 가져올 리소스의 이름입니다. 지정하지 않으면 모든 리소스의 로그가 표시됩니다.</target>
-        <note />
+        <target state="needs-review-translation">로그를 가져올 리소스의 이름입니다. 지정하지 않으면 모든 리소스의 로그가 표시됩니다.</target>
+        <note>Help for the optional resource argument of aspire logs; this is the name assigned to a service or other resource in the AppHost, not a file path.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">리소스 '{0}'을(를) 찾을 수 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">리소스 '{0}'을(를) 찾을 수 없습니다.</target>
+        <note>Error from aspire logs when the named resource could not be found in the chosen AppHost. {0} is the resource name from the command line (for example, api); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceRequiredWithoutFollow">
         <source>A resource name is required when not using --follow. Use --follow to stream logs from all resources.</source>
-        <target state="translated">--follow를 사용하지 않을 경우 리소스 이름은 필수 항목입니다. --follow를 사용하여 모든 리소스의 로그를 스트리밍합니다.</target>
-        <note />
+        <target state="needs-review-translation">--follow를 사용하지 않을 경우 리소스 이름은 필수 항목입니다. --follow를 사용하여 모든 리소스의 로그를 스트리밍합니다.</target>
+        <note>Former aspire logs validation error when no resource name was given for a one-time read. Keep --follow unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="translated">로그 내용을 필터링하기 위한 전체 텍스트 검색입니다. 자세한 정보는 https://aka.ms/aspire/cli-search에서 확인하세요.</target>
-        <note />
+        <target state="needs-review-translation">로그 내용을 필터링하기 위한 전체 텍스트 검색입니다. 자세한 정보는 https://aka.ms/aspire/cli-search에서 확인하세요.</target>
+        <note>Help for aspire logs --search, which filters the text of log lines. Keep the documentation URL https://aka.ms/aspire/cli-search unchanged.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
-        <target state="translated">에서 로그 스트리밍</target>
-        <note />
+        <target state="needs-review-translation">에서 로그 스트리밍</target>
+        <note>Action fragment inserted into the interactive AppHost selection prompt, giving the full English prompt 'Select an AppHost to stream logs from:'. Translate as a continuation of that prompt, not a standalone instruction.</note>
       </trans-unit>
       <trans-unit id="TailMustBePositive">
         <source>The --tail value must be a positive number.</source>
-        <target state="translated">--tail 값은 양수여야 합니다.</target>
-        <note />
+        <target state="needs-review-translation">--tail 값은 양수여야 합니다.</target>
+        <note>Validation error from aspire logs when --tail was set to zero or a negative number. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="translated">로그 끝에서 표시할 줄 수(기본값: 모두)</target>
-        <note />
+        <target state="needs-review-translation">로그 끝에서 표시할 줄 수(기본값: 모두)</target>
+        <note>Help for aspire logs --tail. The end means the newest log lines; all means no line limit when the option is omitted.</note>
       </trans-unit>
       <trans-unit id="TailRequiresResource">
         <source>The --tail option requires a resource name to be specified.</source>
-        <target state="translated">--tail 옵션을 사용하려면 리소스 이름을 지정해야 합니다.</target>
-        <note />
+        <target state="needs-review-translation">--tail 옵션을 사용하려면 리소스 이름을 지정해야 합니다.</target>
+        <note>Former aspire logs validation error when --tail was specified without naming a resource. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="translated">각 로그 줄에 대한 타임스탬프 표시</target>
-        <note />
+        <target state="needs-review-translation">각 로그 줄에 대한 타임스탬프 표시</target>
+        <note>Help for aspire logs --timestamps; this controls whether each log entry displays its recorded time.</note>
       </trans-unit>
       <trans-unit id="GettingLogs">
         <source>Getting logs...</source>
-        <target state="translated">로그를 가져오는 중...</target>
-        <note />
+        <target state="needs-review-translation">로그를 가져오는 중...</target>
+        <note>Progress label while aspire logs collects existing lines, both for a one-time read and before following when a tail limit was requested.</note>
       </trans-unit>
     </body>
   </file>

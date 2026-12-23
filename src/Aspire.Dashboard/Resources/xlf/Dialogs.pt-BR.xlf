@@ -90,1053 +90,1053 @@ Para saber mais sobre como usar os agentes de IA com o painel, incluindo como co
       </trans-unit>
       <trans-unit id="AIAgentsDialogTitle">
         <source>AI agents</source>
-        <target state="translated">Agentes de IA</target>
-        <note />
+        <target state="needs-review-translation">Agentes de IA</target>
+        <note>Help tab label in the current dashboard and legacy dialog title for instructions on connecting AI coding agents to Aspire.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackBack">
         <source>Back</source>
-        <target state="translated">Voltar</target>
-        <note />
+        <target state="needs-review-translation">Voltar</target>
+        <note>Button on step 2 of the dashboard feedback dialog that returns to the first step, not to the previous dashboard interface.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackContinue">
         <source>Continue</source>
-        <target state="translated">Continuar</target>
-        <note />
+        <target state="needs-review-translation">Continuar</target>
+        <note>Button on step 1 of the dashboard feedback dialog that advances to the optional free-text questions without submitting feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackCopied">
         <source>Feedback copied to the clipboard.</source>
-        <target state="translated">Comentários copiados para a área de transferência.</target>
-        <note />
+        <target state="needs-review-translation">Comentários copiados para a área de transferência.</target>
+        <note>Success status for copying the prepared dashboard feedback text to the clipboard, not for posting it online.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackCopiedAndOpened">
         <source>Feedback copied. Paste it into the GitHub discussion to share it.</source>
-        <target state="translated">Comentários copiados. Cole-o na discussão do GitHub para compartilhá-la.</target>
-        <note />
+        <target state="needs-review-translation">Comentários copiados. Cole-o na discussão do GitHub para compartilhá-la.</target>
+        <note>Success status after copying dashboard feedback and opening a discussion draft. The user must paste the text to share it; keep the service name GitHub unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackCopy">
         <source>Copy feedback</source>
-        <target state="translated">Copiar comentários</target>
-        <note />
+        <target state="needs-review-translation">Copiar comentários</target>
+        <note>Action label for copying the prepared dashboard feedback text to the clipboard.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackCopyAndOpen">
         <source>Copy and open discussion</source>
-        <target state="translated">Copiar e abrir discussão</target>
-        <note />
+        <target state="needs-review-translation">Copiar e abrir discussão</target>
+        <note>Final button on step 2 of the feedback dialog when not changing dashboard versions. It copies the prepared feedback and opens a new GitHub discussion draft without posting it.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackCopyFailed">
         <source>The clipboard could not be accessed. Copy the preview manually.</source>
-        <target state="translated">Não foi possível acessar a área de transferência. Copie a visualização manualmente.</target>
-        <note />
+        <target state="needs-review-translation">Não foi possível acessar a área de transferência. Copie a visualização manualmente.</target>
+        <note>Status below the preview on step 2 of the dashboard feedback dialog when automatic clipboard access fails. It directs the user to select and copy the preview text manually.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackCopyOpenAndSwitch">
         <source>Open new discussion and switch</source>
-        <target state="translated">Abrir nova discussão e alternar</target>
-        <note />
+        <target state="needs-review-translation">Abrir nova discussão e alternar</target>
+        <note>Final action button on step 2 of the dashboard feedback dialog when reverting the interface. It copies feedback, opens a new GitHub discussion draft, and switches to the previous dashboard.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDescription">
         <source>Your answers stay in this browser until you copy them. GitHub opens in a new tab so you can review and submit the feedback yourself.</source>
-        <target state="translated">Suas respostas permanecem neste navegador até que você as copie. O GitHub é aberto em uma nova guia para que você mesmo possa revisar e enviar os comentários.</target>
-        <note />
+        <target state="needs-review-translation">Suas respostas permanecem neste navegador até que você as copie. O GitHub é aberto em uma nova guia para que você mesmo possa revisar e enviar os comentários.</target>
+        <note>Introductory privacy and submission notice on step 1 of the dashboard feedback dialog. Keep the service name GitHub unchanged; the user reviews and submits the discussion themselves.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDialogTitle">
         <source>Share dashboard feedback</source>
-        <target state="translated">Compartilhar comentários do painel</target>
-        <note />
+        <target state="needs-review-translation">Compartilhar comentários do painel</target>
+        <note>Title of the optional dashboard feedback dialog shown when switching to the previous dashboard interface.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDifficultiesLabel">
         <source>What was harder or less clear than in the previous dashboard?</source>
-        <target state="translated">O que era mais difícil ou menos claro do que no painel anterior?</target>
-        <note />
+        <target state="needs-review-translation">O que era mais difícil ou menos claro do que no painel anterior?</target>
+        <note>Label for the step 2 text box about what felt harder or less clear in the new dashboard; also a heading in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDurationLabel">
         <source>How long have you used the new dashboard?</source>
-        <target state="translated">Há quanto tempo você usou o novo painel?</target>
-        <note />
+        <target state="needs-review-translation">Há quanto tempo você usou o novo painel?</target>
+        <note>Question above the usage-duration dropdown on step 1 of the dashboard feedback dialog; also a heading in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDurationLessThanOneHour">
         <source>Less than an hour</source>
-        <target state="translated">Menos de uma hora</target>
-        <note />
+        <target state="needs-review-translation">Menos de uma hora</target>
+        <note>Usage-duration dropdown option on step 1 of the dashboard feedback dialog for under an hour of use; also used in the exported response.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDurationMoreThanOneWeek">
         <source>More than a week</source>
-        <target state="translated">Mais de uma semana</target>
-        <note />
+        <target state="needs-review-translation">Mais de uma semana</target>
+        <note>Usage-duration dropdown option on step 1 of the dashboard feedback dialog for over a week of use; also used in the exported response.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDurationNotSpecified">
         <source>I'd rather not say</source>
-        <target state="translated">Eu não quero dizer</target>
-        <note />
+        <target state="needs-review-translation">Eu não quero dizer</target>
+        <note>Usage-duration dropdown option on step 1 of the dashboard feedback dialog for declining to disclose how long the new interface was used.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDurationOneDay">
         <source>About a day</source>
-        <target state="translated">Cerca de um dia</target>
-        <note />
+        <target state="needs-review-translation">Cerca de um dia</target>
+        <note>Usage-duration dropdown option on step 1 of the dashboard feedback dialog for approximately one day of use; also used in the exported response.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackDurationTwoToSevenDays">
         <source>2 to 7 days</source>
-        <target state="translated">2 a 7 dias</target>
-        <note />
+        <target state="needs-review-translation">2 a 7 dias</target>
+        <note>Usage-duration dropdown option on step 1 of the dashboard feedback dialog for two through seven days of use, inclusive; also used in the exported response.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackMarkdownTitle">
         <source>Dashboard experience feedback</source>
-        <target state="translated">Comentários sobre a experiência do painel</target>
-        <note />
+        <target state="needs-review-translation">Comentários sobre a experiência do painel</target>
+        <note>Title of the prepared feedback in the Markdown preview, clipboard copy, and new GitHub discussion draft. Supply plain title text; the Markdown heading marker and discussion title prefix are added separately.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackMissingLabel">
         <source>What is missing from the new dashboard?</source>
-        <target state="translated">O que está faltando no novo painel?</target>
-        <note />
+        <target state="needs-review-translation">O que está faltando no novo painel?</target>
+        <note>Label for the step 2 text box about capabilities missing from the new dashboard; also a heading in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackModeAppHost">
         <source>With an AppHost</source>
-        <target state="translated">Com um AppHost</target>
-        <note />
+        <target state="needs-review-translation">Com um AppHost</target>
+        <note>Value in the dashboard feedback preview and exported text indicating that an Aspire AppHost runs the dashboard. Keep the Aspire term AppHost unchanged.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackModeLabel">
         <source>How do you run the dashboard?</source>
-        <target state="translated">Como executar o painel?</target>
-        <note />
+        <target state="needs-review-translation">Como executar o painel?</target>
+        <note>Heading in the prepared dashboard feedback identifying whether the user runs the dashboard from an AppHost or in standalone mode.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackModeStandalone">
         <source>Standalone, for telemetry only</source>
-        <target state="translated">Autônomo, somente para telemetria</target>
-        <note />
+        <target state="needs-review-translation">Autônomo, somente para telemetria</target>
+        <note>Value in the dashboard feedback preview and exported text indicating an independently running dashboard used to view telemetry, without an AppHost.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackOtherPlaceholder">
         <source>Tell us what happened</source>
-        <target state="translated">Conte-nos o que aconteceu</target>
-        <note />
+        <target state="needs-review-translation">Conte-nos o que aconteceu</target>
+        <note>Prompt inside the free-text box that appears when Another reason is checked on step 1 of the dashboard feedback dialog.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackPreviewDisclosure">
         <source>Preview copied feedback</source>
-        <target state="translated">Visualizar comentários copiados</target>
-        <note />
+        <target state="needs-review-translation">Visualizar comentários copiados</target>
+        <note>Expandable heading on step 2 of the dashboard feedback dialog that reveals the feedback text prepared for copying.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackPreviewLabel">
         <source>Your feedback</source>
-        <target state="translated">Seus comentários</target>
-        <note />
+        <target state="needs-review-translation">Seus comentários</target>
+        <note>Label for the dashboard feedback preview showing the text the user can share.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonFindingApplicationUrls">
         <source>I couldn't find my application URLs</source>
-        <target state="translated">Não consegui encontrar as URLs do meu aplicativo</target>
-        <note />
+        <target state="needs-review-translation">Não consegui encontrar as URLs do meu aplicativo</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog for difficulty finding links to running application endpoints. Also used in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonMissingFeature">
         <source>A feature I need is missing</source>
-        <target state="translated">Um recurso de que preciso está ausente</target>
-        <note />
+        <target state="needs-review-translation">Um recurso de que preciso está ausente</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog for a needed capability absent from the new interface. Also used in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonNavigation">
         <source>It was hard to find my way around</source>
-        <target state="translated">Foi difícil encontrar meu caminho</target>
-        <note />
+        <target state="needs-review-translation">Foi difícil encontrar meu caminho</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog: the user found it difficult to navigate the new interface. Also used in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonOther">
         <source>Another reason</source>
-        <target state="translated">Outro motivo</target>
-        <note />
+        <target state="needs-review-translation">Outro motivo</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog for a reason not listed. Also labels the optional explanation field and introduces its text in exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonPerformanceOrAccessibility">
         <source>It was slow or hard to use with assistive technology</source>
-        <target state="translated">Era lento ou difícil de usar com tecnologia adaptativa</target>
-        <note />
+        <target state="needs-review-translation">Era lento ou difícil de usar com tecnologia adaptativa</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog for either poor performance or difficulty using assistive technology such as a screen reader. Also used in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonTelemetryWorkflow">
         <source>The telemetry workflow didn't work for me</source>
-        <target state="translated">O fluxo de trabalho de telemetria não funcionou para mim</target>
-        <note />
+        <target state="needs-review-translation">O fluxo de trabalho de telemetria não funcionou para mim</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog for difficulty with the process of using logs, traces, or metrics. Also used in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonTerminals">
         <source>The terminals didn't work for me</source>
-        <target state="translated">Os terminais não funcionaram para mim</target>
-        <note />
+        <target state="needs-review-translation">Os terminais não funcionaram para mim</target>
+        <note>Checkbox response on step 1 of the dashboard feedback dialog for problems with the dashboard's built-in terminals. Also used in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackReasonsLabel">
         <source>What made you go back? Select all that apply.</source>
-        <target state="translated">O que fez você voltar? Selecione todas as opções aplicáveis.</target>
-        <note />
+        <target state="needs-review-translation">O que fez você voltar? Selecione todas as opções aplicáveis.</target>
+        <note>Legend above the multiple-choice reasons on step 1 of the dashboard feedback dialog; also a heading in the exported feedback.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackSkipAndSwitch">
         <source>Skip and switch</source>
-        <target state="translated">Ignorar e alternar</target>
-        <note />
+        <target state="needs-review-translation">Ignorar e alternar</target>
+        <note>Button in the dashboard feedback dialog that skips sharing feedback and immediately switches to the previous dashboard interface.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackStepOneTitle">
         <source>Why are you going back to the previous dashboard?</source>
-        <target state="translated">Por que você está voltando para o painel anterior?</target>
-        <note />
+        <target state="needs-review-translation">Por que você está voltando para o painel anterior?</target>
+        <note>Heading of step 1 in the dashboard feedback dialog, asking why the user is switching from the new dashboard interface to the previous one.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackStepProgress">
         <source>Step {0} of 2</source>
-        <target state="translated">Etapa {0} de 2</target>
-        <note />
+        <target state="needs-review-translation">Etapa {0} de 2</target>
+        <note>Progress label above the two-step dashboard feedback form. {0} is the current step number (1 or 2); the literal 2 is the total number of steps.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackStepTwoDescription">
         <source>Both questions are optional, but your answers help us decide what to improve.</source>
-        <target state="translated">Ambas as perguntas são opcionais, mas suas respostas nos ajudam a decidir o que melhorar.</target>
-        <note />
+        <target state="needs-review-translation">Ambas as perguntas são opcionais, mas suas respostas nos ajudam a decidir o que melhorar.</target>
+        <note>Hint under the step 2 heading in the dashboard feedback dialog; both free-text questions on that step may be left unanswered.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackStepTwoTitle">
         <source>Is there anything else you want to tell us?</source>
-        <target state="translated">Há mais alguma coisa que você queira nos dizer?</target>
-        <note />
+        <target state="needs-review-translation">Há mais alguma coisa que você queira nos dizer?</target>
+        <note>Heading of step 2 in the dashboard feedback dialog, inviting optional written feedback about the new interface.</note>
       </trans-unit>
       <trans-unit id="DashboardFeedbackSwitchToLegacy">
         <source>Switch to previous dashboard</source>
-        <target state="translated">Alternar para o painel anterior</target>
-        <note />
+        <target state="needs-review-translation">Alternar para o painel anterior</target>
+        <note>Action label for changing to the previous dashboard interface rather than navigating back one page.</note>
       </trans-unit>
       <trans-unit id="DialogCloseButtonText">
         <source>Close</source>
-        <target state="translated">Fechar</target>
-        <note />
+        <target state="needs-review-translation">Fechar</target>
+        <note>Action label on a button that dismisses a dashboard dialog, such as Settings or Add telemetry, without closing the browser tab.</note>
       </trans-unit>
       <trans-unit id="ExemplarsDialogDetailsColumnHeader">
         <source>Details</source>
-        <target state="translated">Detalhes</target>
-        <note />
+        <target state="needs-review-translation">Detalhes</target>
+        <note>Column heading in the metric Exemplars dialog above the buttons that open the associated details.</note>
       </trans-unit>
       <trans-unit id="ExemplarsDialogTimestampColumnHeader">
         <source>Timestamp</source>
-        <target state="translated">Carimbo de data/hora</target>
-        <note />
+        <target state="needs-review-translation">Carimbo de data/hora</target>
+        <note>Column heading in the metric Exemplars dialog for when each exemplar measurement was recorded.</note>
       </trans-unit>
       <trans-unit id="ExemplarsDialogTitle">
         <source>Exemplars</source>
-        <target state="translated">Exemplares</target>
-        <note />
+        <target state="needs-review-translation">Exemplares</target>
+        <note>Title of the dialog opened from a metric data point. Exemplars are representative individual measurements recorded with trace context, not tutorial examples.</note>
       </trans-unit>
       <trans-unit id="ExemplarsDialogTrace">
         <source>Trace</source>
-        <target state="translated">Rastreamento</target>
-        <note />
+        <target state="needs-review-translation">Rastreamento</target>
+        <note>Label prefix in the metric Exemplars grid when the associated trace is shown by ID rather than by a span name. The colon and shortened trace ID are appended by the dashboard.</note>
       </trans-unit>
       <trans-unit id="ExemplarsDialogTraceColumnHeader">
         <source>Trace</source>
-        <target state="translated">Rastreamento</target>
-        <note />
+        <target state="needs-review-translation">Rastreamento</target>
+        <note>Column heading in the metric Exemplars dialog for the distributed trace associated with each measurement.</note>
       </trans-unit>
       <trans-unit id="ExemplarsDialogValueColumnHeader">
         <source>Value</source>
-        <target state="translated">Valor</target>
-        <note />
+        <target state="needs-review-translation">Valor</target>
+        <note>Column heading in the metric Exemplars dialog for the recorded numeric measurement.</note>
       </trans-unit>
       <trans-unit id="FieldRequired">
         <source>A value is required.</source>
-        <target state="translated">Um valor é necessário.</target>
-        <note>{0} is the literal, untranslated field name which we do not want to show, so it is missing.</note>
+        <target state="needs-review-translation">Um valor é necessário.</target>
+        <note>Validation error in the Add/Edit filter dialog when a required selection or value is missing. The formatting API can supply {0}, an untranslated field name such as Parameter, but it is intentionally omitted from the visible message.</note>
       </trans-unit>
       <trans-unit id="FieldTooLong">
         <source>A maximum length of {1} characters is allowed.</source>
-        <target state="translated">Um comprimento máximo de {1} caracteres é permitido.</target>
-        <note>{0} is the field name, whereas {1} is the length. We don't want to show the field name, so it is missing.</note>
+        <target state="needs-review-translation">Um comprimento máximo de {1} caracteres é permitido.</target>
+        <note>Validation error for an overlong text value in the Add/Edit filter dialog. {1} is the maximum character count (for example, 1024). The formatting API also supplies {0}, the untranslated field name (for example, Value), which is intentionally omitted from the visible message.</note>
       </trans-unit>
       <trans-unit id="FilterDialogApplyFilterButtonText">
         <source>Apply filter</source>
-        <target state="translated">Aplicar filtro</target>
-        <note />
+        <target state="needs-review-translation">Aplicar filtro</target>
+        <note>Primary button in the Add/Edit filter dialog that saves the field, condition, and value and applies the filter.</note>
       </trans-unit>
       <trans-unit id="FilterDialogCancelButtonText">
         <source>Cancel</source>
-        <target state="translated">Cancelar</target>
-        <note />
+        <target state="needs-review-translation">Cancelar</target>
+        <note>Footer button in the Add/Edit filter dialog that closes it without applying edits.</note>
       </trans-unit>
       <trans-unit id="FilterDialogConditionInputLabel">
         <source>Condition</source>
-        <target state="translated">Condição</target>
-        <note />
+        <target state="needs-review-translation">Condição</target>
+        <note>Label for the comparison-operator picker in the Add/Edit filter dialog, with options such as equals or contains.</note>
       </trans-unit>
       <trans-unit id="FilterDialogDatePlaceholder">
         <source>e.g. 2024-01-15T09:30:00</source>
-        <target state="translated">por exemplo, 2024-01-15T09:30:00</target>
-        <note />
+        <target state="needs-review-translation">por exemplo, 2024-01-15T09:30:00</target>
+        <note>Example in the Add/Edit filter dialog's timestamp input. Translate the example prefix but keep the literal ISO 8601 date and time 2024-01-15T09:30:00, including the T separator and punctuation, unchanged.</note>
       </trans-unit>
       <trans-unit id="FilterDialogDateValueLabel">
         <source>Date and time</source>
-        <target state="translated">Data e hora</target>
-        <note />
+        <target state="needs-review-translation">Data e hora</target>
+        <note>Label for the date-and-time comparison value in the Add/Edit filter dialog, used for timestamp fields.</note>
       </trans-unit>
       <trans-unit id="FilterDialogDisableAll">
         <source>Disable all</source>
-        <target state="translated">Desabilitar tudo</target>
-        <note />
+        <target state="needs-review-translation">Desabilitar tudo</target>
+        <note>Action in the telemetry Filters menu that stops applying all configured filters without deleting them.</note>
       </trans-unit>
       <trans-unit id="FilterDialogDisableFilterButtonText">
         <source>Disable filter</source>
-        <target state="translated">Desabilitar filtro</target>
-        <note />
+        <target state="needs-review-translation">Desabilitar filtro</target>
+        <note>Tooltip and accessible name for the filter toggle in the Edit filter dialog. Disable means stop applying the filter without deleting its definition.</note>
       </trans-unit>
       <trans-unit id="FilterDialogEnableAll">
         <source>Enable all</source>
-        <target state="translated">Habilitar tudo</target>
-        <note />
+        <target state="needs-review-translation">Habilitar tudo</target>
+        <note>Action in the telemetry Filters menu that turns on all configured filters so they affect the results again.</note>
       </trans-unit>
       <trans-unit id="FilterDialogFieldPlaceholder">
         <source>Field</source>
-        <target state="translated">Campo</target>
-        <note />
+        <target state="needs-review-translation">Campo</target>
+        <note>Placeholder in the Add/Edit filter dialog's field picker, before a telemetry field such as Severity is selected.</note>
       </trans-unit>
       <trans-unit id="FilterDialogInvalidDate">
         <source>Invalid date format</source>
-        <target state="translated">Formato de data inválido</target>
-        <note />
+        <target state="needs-review-translation">Formato de data inválido</target>
+        <note>Validation error under the timestamp value in the Add/Edit filter dialog when the typed date or time cannot be parsed.</note>
       </trans-unit>
       <trans-unit id="FilterDialogParameterInputLabel">
         <source>Parameter</source>
-        <target state="translated">Parâmetro</target>
-        <note />
+        <target state="needs-review-translation">Parâmetro</target>
+        <note>Label for the field picker in the Add/Edit filter dialog. Parameter means the telemetry field being filtered, such as Severity, not an AppHost configuration parameter.</note>
       </trans-unit>
       <trans-unit id="FilterDialogPickDateButtonTitle">
         <source>Pick date and time</source>
-        <target state="translated">Escolher data e hora</target>
-        <note />
+        <target state="needs-review-translation">Escolher data e hora</target>
+        <note>Tooltip and accessible name for the calendar icon beside the timestamp input in the Add/Edit filter dialog; it opens the date-and-time picker.</note>
       </trans-unit>
       <trans-unit id="FilterDialogRemoveFilterButtonText">
         <source>Remove filter</source>
-        <target state="translated">Remover filtro</target>
-        <note />
+        <target state="needs-review-translation">Remover filtro</target>
+        <note>Tooltip and accessible name for the delete icon in the Edit filter dialog. Removes this saved filter rather than just disabling it.</note>
       </trans-unit>
       <trans-unit id="FilterDialogTextValuePlaceholder">
         <source>Value</source>
-        <target state="translated">Valor</target>
-        <note />
+        <target state="needs-review-translation">Valor</target>
+        <note>Label on the value control in the Add/Edit filter dialog. This is the comparison operand, entered as text or a number or picked from known values, depending on the field.</note>
       </trans-unit>
       <trans-unit id="GenAIDetailsTabText">
         <source>Details</source>
-        <target state="translated">Detalhes</target>
-        <note />
+        <target state="needs-review-translation">Detalhes</target>
+        <note>Tab in the generative AI visualizer for details of the selected operation span.</note>
       </trans-unit>
       <trans-unit id="GenAIDisplayErrorMessageText">
         <source>Error displaying GenAI content:</source>
-        <target state="translated">Erro ao exibir conteúdo GenAI:</target>
-        <note />
+        <target state="needs-review-translation">Erro ao exibir conteúdo GenAI:</target>
+        <note>Heading shown in the generative AI visualizer when it could not render the captured operation content. GenAI is short for generative AI; the heading introduces the display error details.</note>
       </trans-unit>
       <trans-unit id="GenAIDurationLabel">
         <source>Duration</source>
-        <target state="translated">Duração</target>
-        <note />
+        <target state="needs-review-translation">Duração</target>
+        <note>Label beside the elapsed time for the AI operation in the generative AI visualizer's span overview.</note>
       </trans-unit>
       <trans-unit id="GenAIErrorHeaderText">
         <source>Error</source>
-        <target state="translated">Erro</target>
-        <note />
+        <target state="needs-review-translation">Erro</target>
+        <note>Section heading on the generative AI visualizer's Input &amp; output tab above error information for the operation.</note>
       </trans-unit>
       <trans-unit id="GenAIEvaluationsTabText">
         <source>Evaluations</source>
-        <target state="translated">Avaliações</target>
-        <note />
+        <target state="needs-review-translation">Avaliações</target>
+        <note>Tab in the generative AI visualizer's span overview for evaluation results, such as scores and explanations.</note>
       </trans-unit>
       <trans-unit id="GenAIInputHeaderText">
         <source>Input</source>
-        <target state="translated">Entrada</target>
-        <note />
+        <target state="needs-review-translation">Entrada</target>
+        <note>Section heading on the generative AI visualizer's Input &amp; output tab for messages sent to the model.</note>
       </trans-unit>
       <trans-unit id="GenAIInputOutputTabText">
         <source>Input &amp; output</source>
-        <target state="translated">Entrada e saída</target>
-        <note />
+        <target state="needs-review-translation">Entrada e saída</target>
+        <note>Tab in the generative AI visualizer's span overview for messages sent to and returned by the AI model.</note>
       </trans-unit>
       <trans-unit id="GenAIInputTokensText">
         <source>Input tokens: {0}</source>
-        <target state="translated">Tokens de entrada: {0}</target>
-        <note>{0} is the number of tokens</note>
+        <target state="needs-review-translation">Tokens de entrada: {0}</target>
+        <note>Line in the generative AI visualizer's token-usage tooltip. {0} is the number of input tokens sent to the model (for example, 128), not a credential.</note>
       </trans-unit>
       <trans-unit id="GenAILLMBadgeText">
         <source>LLM</source>
-        <target state="translated">LLM</target>
-        <note />
+        <target state="needs-review-translation">LLM</target>
+        <note>Short badge next to the operation name in the generative AI visualizer. LLM means large language model; keep the acronym LLM unchanged.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageCategoryMessage">
         <source>Message</source>
-        <target state="translated">Mensagem</target>
-        <note />
+        <target state="needs-review-translation">Mensagem</target>
+        <note>Category badge on a regular message in the generative AI visualizer, as distinct from a tool call, tool response, or error status.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageCategoryOutput">
         <source>Output</source>
-        <target state="translated">Saída</target>
-        <note />
+        <target state="needs-review-translation">Saída</target>
+        <note>Category badge distinguishing model output from other types of messages in the generative AI visualizer.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageCategoryStatus">
         <source>Status</source>
-        <target state="translated">Status</target>
-        <note />
+        <target state="needs-review-translation">Status</target>
+        <note>Category badge applied to an error item recording the status of an AI operation in the generative AI visualizer.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageCategoryToolCalls">
         <source>Tool calls</source>
-        <target state="translated">Chamadas de ferramenta</target>
-        <note />
+        <target state="needs-review-translation">Chamadas de ferramenta</target>
+        <note>Category badge on a generative AI visualizer item that contains requests by the model to invoke one or more tools.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageCategoryToolResponse">
         <source>Tool response</source>
-        <target state="translated">Resposta da ferramenta</target>
-        <note />
+        <target state="needs-review-translation">Resposta da ferramenta</target>
+        <note>Category badge for a message that carries a tool invocation's result back to the model in the generative AI visualizer.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageTitleAssistant">
         <source>Assistant</source>
-        <target state="translated">Assistente</target>
-        <note />
+        <target state="needs-review-translation">Assistente</target>
+        <note>Role badge on a generative AI message from the AI assistant or model.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageTitleError">
         <source>Error</source>
-        <target state="translated">Erro</target>
-        <note />
+        <target state="needs-review-translation">Erro</target>
+        <note>Badge identifying an AI operation error as an item in the generative AI visualizer.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageTitleSystem">
         <source>System</source>
-        <target state="translated">Sistema</target>
-        <note />
+        <target state="needs-review-translation">Sistema</target>
+        <note>Role badge on a generative AI message containing system-level instructions to the model; not the operating system.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageTitleTool">
         <source>Tool</source>
-        <target state="translated">Ferramenta</target>
-        <note />
+        <target state="needs-review-translation">Ferramenta</target>
+        <note>Role badge on a generative AI message identified as coming from a tool, not a command to open a dashboard tool.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageTitleUser">
         <source>User</source>
-        <target state="translated">Usuário</target>
-        <note />
+        <target state="needs-review-translation">Usuário</target>
+        <note>Role badge on a generative AI message sent to the model as user input.</note>
       </trans-unit>
       <trans-unit id="GenAIMessageTreeLabel">
         <source>Generative AI messages</source>
-        <target state="translated">Mensagens de IA generativa</target>
-        <note />
+        <target state="needs-review-translation">Mensagens de IA generativa</target>
+        <note>Accessible label for the tree in the generative AI visualizer sidebar for selecting the span overview or an individual message.</note>
       </trans-unit>
       <trans-unit id="GenAINAText">
         <source>n/a</source>
-        <target state="translated">n/a</target>
-        <note>Abbreviation for Not Available</note>
+        <target state="needs-review-translation">n/a</target>
+        <note>Abbreviation for Not Available in the generative AI visualizer, used when a token total, evaluation score, or score label was not recorded.</note>
       </trans-unit>
       <trans-unit id="GenAINextButtonText">
         <source>Next</source>
-        <target state="translated">Próximo</target>
-        <note />
+        <target state="needs-review-translation">Próximo</target>
+        <note>Navigation button in the generative AI visualizer header that opens the next AI operation span in the trace.</note>
       </trans-unit>
       <trans-unit id="GenAINoMessageContent">
         <source>No message content.</source>
-        <target state="translated">Nenhum conteúdo de mensagem.</target>
-        <note />
+        <target state="needs-review-translation">Nenhum conteúdo de mensagem.</target>
+        <note>Empty-content message in an individual message card of the generative AI visualizer when the message exists but has no displayed body.</note>
       </trans-unit>
       <trans-unit id="GenAINoMessageContentMoreInformationMessage">
         <source>No message content was recorded to telemetry. Additional configuration may be required to view sensitive content. For more information, see &lt;a href="{0}" target="_blank"&gt;AI telemetry configuration&lt;/a&gt;.</source>
-        <target state="translated">Nenhum conteúdo de mensagem foi registrado na telemetria. Configuração adicional pode ser necessária para visualizar conteúdo sensível. Para obter mais informações, consulte &lt;a href="{0}" target="_blank"&gt;configuração de telemetria de IA&lt;/a&gt;.</target>
-        <note>{0} is a URL</note>
+        <target state="needs-review-translation">Nenhum conteúdo de mensagem foi registrado na telemetria. Configuração adicional pode ser necessária para visualizar conteúdo sensível. Para obter mais informações, consulte &lt;a href="{0}" target="_blank"&gt;configuração de telemetria de IA&lt;/a&gt;.</target>
+        <note>Notice on the generative AI visualizer's Input &amp; output tab when telemetry has no message bodies. {0} is the configuration documentation URL (https://aka.ms/aspire/telemetry-ai-content). Keep the URL and the HTML anchor, href="{0}", and target="_blank" syntax unchanged; translate the link text.</note>
       </trans-unit>
       <trans-unit id="GenAINoMessages">
         <source>No messages found.</source>
-        <target state="translated">Nenhuma mensagem encontrada.</target>
-        <note />
+        <target state="needs-review-translation">Nenhuma mensagem encontrada.</target>
+        <note>Empty-state message for a generative AI visualizer section when it has no message records at all.</note>
       </trans-unit>
       <trans-unit id="GenAINoTools">
         <source>No tools found.</source>
-        <target state="translated">Nenhuma ferramenta encontrada.</target>
-        <note />
+        <target state="needs-review-translation">Nenhuma ferramenta encontrada.</target>
+        <note>Empty-state message on the generative AI visualizer's Tools tab when there are no tool definitions to show.</note>
       </trans-unit>
       <trans-unit id="GenAIOutputHeaderText">
         <source>Output</source>
-        <target state="translated">Saída</target>
-        <note />
+        <target state="needs-review-translation">Saída</target>
+        <note>Section heading on the generative AI visualizer's Input &amp; output tab for messages returned by the model.</note>
       </trans-unit>
       <trans-unit id="GenAIOutputTokensText">
         <source>Output tokens: {0}</source>
-        <target state="translated">Tokens de saída: {0}</target>
-        <note>{0} is the number of tokens</note>
+        <target state="needs-review-translation">Tokens de saída: {0}</target>
+        <note>Line in the generative AI visualizer's token-usage tooltip. {0} is the number of tokens generated by the model (for example, 42).</note>
       </trans-unit>
       <trans-unit id="GenAIPreviewTabText">
         <source>Preview</source>
-        <target state="translated">Visualizar</target>
-        <note />
+        <target state="needs-review-translation">Visualizar</target>
+        <note>Tab in the generative AI visualizer for a readable, rendered view of the selected message.</note>
       </trans-unit>
       <trans-unit id="GenAIPreviousButtonText">
         <source>Previous</source>
-        <target state="translated">Anterior</target>
-        <note />
+        <target state="needs-review-translation">Anterior</target>
+        <note>Navigation button in the generative AI visualizer header that opens the previous AI operation span in the trace, not the previous message within the same span.</note>
       </trans-unit>
       <trans-unit id="GenAIRawTabText">
         <source>Raw</source>
-        <target state="translated">Bruto</target>
-        <note />
+        <target state="needs-review-translation">Bruto</target>
+        <note>Tab in the generative AI visualizer for the selected message's or error's underlying data rather than a rendered preview.</note>
       </trans-unit>
       <trans-unit id="GenAITokensLabel">
         <source>Tokens</source>
-        <target state="translated">Tokens</target>
-        <note />
+        <target state="needs-review-translation">Tokens</target>
+        <note>Label beside the total token usage in the generative AI visualizer's span overview. Tokens are units of model input or output, not authentication tokens.</note>
       </trans-unit>
       <trans-unit id="GenAIToolCallButtonText">
         <source>Tool call</source>
-        <target state="translated">Chamada de ferramenta</target>
-        <note />
+        <target state="needs-review-translation">Chamada de ferramenta</target>
+        <note>Button in the generative AI message preview that opens the tool invocation, rather than its definition. This inspects the recorded call, not executes it.</note>
       </trans-unit>
       <trans-unit id="GenAIToolDefinitionButtonText">
         <source>Tool definition</source>
-        <target state="translated">Definição de ferramenta</target>
-        <note />
+        <target state="needs-review-translation">Definição de ferramenta</target>
+        <note>Button in the generative AI message preview for viewing the associated tool's description and parameter schema, not its arguments for a specific call.</note>
       </trans-unit>
       <trans-unit id="GenAIToolNoParameters">
         <source>No parameters</source>
-        <target state="translated">Nenhum parâmetro</target>
-        <note />
+        <target state="needs-review-translation">Nenhum parâmetro</target>
+        <note>Message in a generative AI tool definition when the tool declares no input parameters.</note>
       </trans-unit>
       <trans-unit id="GenAIToolParameterDescription">
         <source>Description</source>
-        <target state="translated">Descrição</target>
-        <note />
+        <target state="needs-review-translation">Descrição</target>
+        <note>Column heading in a tool definition's parameter table in the generative AI visualizer. Shows what each tool argument is for.</note>
       </trans-unit>
       <trans-unit id="GenAIToolParameterName">
         <source>Name</source>
-        <target state="translated">Nome</target>
-        <note />
+        <target state="needs-review-translation">Nome</target>
+        <note>Column heading in a tool definition's parameter table in the generative AI visualizer. Shows the name of the tool argument.</note>
       </trans-unit>
       <trans-unit id="GenAIToolParameterType">
         <source>Type</source>
-        <target state="translated">Tipo</target>
-        <note />
+        <target state="needs-review-translation">Tipo</target>
+        <note>Column heading in a tool definition's parameter table in the generative AI visualizer. Shows the data type of a parameter, such as a string.</note>
       </trans-unit>
       <trans-unit id="GenAIToolRequiredParameter">
         <source>Required parameter</source>
-        <target state="translated">Parâmetro obrigatório</target>
-        <note />
+        <target state="needs-review-translation">Parâmetro obrigatório</target>
+        <note>Legend beside an asterisk in a tool definition's parameter table in the generative AI visualizer. Explains that a marked argument must be supplied; the asterisk is rendered separately.</note>
       </trans-unit>
       <trans-unit id="GenAIToolsTabText">
         <source>Tools</source>
-        <target state="translated">Ferramentas</target>
-        <note />
+        <target state="needs-review-translation">Ferramentas</target>
+        <note>Tab in the generative AI visualizer's span overview that lists tools available to the model and their definitions.</note>
       </trans-unit>
       <trans-unit id="GenAIUnexpectedOrTruncatedContent">
         <source>Unexpected or truncated message content.</source>
-        <target state="translated">Conteúdo da mensagem inesperado ou truncado.</target>
-        <note />
+        <target state="needs-review-translation">Conteúdo da mensagem inesperado ou truncado.</target>
+        <note>Inline error in the generative AI visualizer when a recorded message part cannot be interpreted or was cut off before it was captured in full.</note>
       </trans-unit>
       <trans-unit id="HelpDialogAspireDocumentationDescription">
         <source>Get started with Aspire, its integrations and deployment.</source>
-        <target state="translated">Introdução ao Aspire, suas integrações e implantação.</target>
-        <note />
+        <target state="needs-review-translation">Introdução ao Aspire, suas integrações e implantação.</target>
+        <note>Description under the general Aspire documentation link in Help's Learn section, for getting started and learning about integrations and deployment. Keep Aspire unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogAspireDocumentationTitle">
         <source>Aspire documentation</source>
-        <target state="translated">Documentação do Aspire</target>
-        <note />
+        <target state="needs-review-translation">Documentação do Aspire</target>
+        <note>Link title in Help's Learn section for the general Aspire platform documentation, distinct from the dashboard-specific guide. Keep Aspire unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogCategoryNavigation">
         <source>General</source>
-        <target state="translated">Geral</target>
-        <note />
+        <target state="needs-review-translation">Geral</target>
+        <note>Heading for general keyboard shortcuts in Help, such as Settings and the terminal dock; also used as an accessible label and tooltip in the dashboard header.</note>
       </trans-unit>
       <trans-unit id="HelpDialogCategoryPageNavigation">
         <source>Dashboard navigation</source>
-        <target state="translated">Navegação no painel</target>
-        <note />
+        <target state="needs-review-translation">Navegação no painel</target>
+        <note>Category heading in Help's keyboard shortcuts list for jumping to dashboard pages, such as Resources or Parameters.</note>
       </trans-unit>
       <trans-unit id="HelpDialogCategoryPanels">
         <source>Panels</source>
-        <target state="translated">Painéis</target>
-        <note />
+        <target state="needs-review-translation">Painéis</target>
+        <note>Category heading in Help's keyboard shortcuts list for resizing, reorienting, and closing an open details panel.</note>
       </trans-unit>
       <trans-unit id="HelpDialogCategoryResourceGraph">
         <source>Resource graph</source>
-        <target state="translated">Gráfico de recurso</target>
-        <note />
+        <target state="needs-review-translation">Gráfico de recurso</target>
+        <note>Category heading in Help's keyboard shortcuts list for shortcuts that work when the resource graph has focus.</note>
       </trans-unit>
       <trans-unit id="HelpDialogCategoryTelemetry">
         <source>Logs &amp; telemetry</source>
-        <target state="translated">Logs e telemetria</target>
-        <note />
+        <target state="needs-review-translation">Logs e telemetria</target>
+        <note>Category heading in Help's keyboard shortcuts list for jumping to logs, traces, and metrics.</note>
       </trans-unit>
       <trans-unit id="HelpDialogCommunityHeading">
         <source>Community and support</source>
-        <target state="translated">Comunidade e suporte</target>
-        <note />
+        <target state="needs-review-translation">Comunidade e suporte</target>
+        <note>Section heading in Help's Documentation tab grouping discussion, source code, issue reporting, and feedback links.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDashboardDocumentationDescription">
         <source>Guides and reference for using the Aspire dashboard.</source>
-        <target state="translated">Guias e referência para usar o painel do Aspire.</target>
-        <note />
+        <target state="needs-review-translation">Guias e referência para usar o painel do Aspire.</target>
+        <note>Description under the dashboard documentation link in Help's Learn section. Keep the product name Aspire unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDashboardFeedbackDescription">
         <source>Share feedback about the evolving dashboard experience.</source>
-        <target state="translated">Compartilhe comentários sobre a experiência de painel em evolução.</target>
-        <note />
+        <target state="needs-review-translation">Compartilhe comentários sobre a experiência de painel em evolução.</target>
+        <note>Description under the Dashboard feedback link in Help. It invites comments on the changing dashboard interface.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDashboardFeedbackTitle">
         <source>Dashboard feedback</source>
-        <target state="translated">Comentários sobre o painel</target>
-        <note />
+        <target state="needs-review-translation">Comentários sobre o painel</target>
+        <note>Link title in Help's Community and support section for opening the dashboard feedback discussion form.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDashboardVersion">
         <source>Aspire dashboard version {0}</source>
-        <target state="translated">Versão do painel do Aspire {0}</target>
-        <note />
+        <target state="needs-review-translation">Versão do painel do Aspire {0}</target>
+        <note>About line at the bottom of Help's Documentation tab. {0} is the Aspire dashboard build version (for example, 13.6.0); keep Aspire and the supplied version string unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDecreasePanelSize">
         <source>Decrease panel size</source>
-        <target state="translated">Diminuir tamanho do painel</target>
-        <note />
+        <target state="needs-review-translation">Diminuir tamanho do painel</target>
+        <note>Keyboard shortcut description in Help for making the currently open dashboard details panel smaller.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDiscordDescription">
         <source>Chat with the Aspire team and community.</source>
-        <target state="translated">Converse com a equipe e a comunidade do Aspire.</target>
-        <note />
+        <target state="needs-review-translation">Converse com a equipe e a comunidade do Aspire.</target>
+        <note>Description under the Discord link in Help, inviting the user to chat with the Aspire team and community. Keep Aspire unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDiscordTitle">
         <source>Discord</source>
-        <target state="translated">Discord</target>
-        <note />
+        <target state="needs-review-translation">Discord</target>
+        <note>Link title in Help's Community and support section for the Aspire chat server. Keep the service name Discord unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogDocumentationTab">
         <source>Documentation</source>
-        <target state="translated">Documentação</target>
-        <note />
+        <target state="needs-review-translation">Documentação</target>
+        <note>Tab label in the dashboard Help dialog for links to documentation and community resources.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGameDescription">
         <source>In the resource graph, select Play Aspire Outage, or focus the graph and press O, to play a game starring your resources. Press Esc to return to the graph.</source>
-        <target state="translated">No grafo de recursos, selecione Reproduzir Interrupção do Aspire ou foque no grafo e pressione O para reproduzir um jogo estrelando seus recursos. Pressione Esc para retornar ao grafo.</target>
-        <note />
+        <target state="needs-review-translation">No grafo de recursos, selecione Reproduzir Interrupção do Aspire ou foque no grafo e pressione O para reproduzir um jogo estrelando seus recursos. Pressione Esc para retornar ao grafo.</target>
+        <note>Description under the Aspire Outage link in Help, explaining how to launch the game in the resource graph and then exit. Keep the game name Aspire Outage and the O shortcut key unchanged; use the standard local name for Esc if applicable.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGameTitle">
         <source>Aspire Outage</source>
-        <target state="translated">Interrupção do Aspire</target>
-        <note />
+        <target state="needs-review-translation">Interrupção do Aspire</target>
+        <note>Link title for the hidden game in Help's Community and support section. Keep the game name Aspire Outage unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGetHelpLinkText">
         <source>Go to aspire.dev documentation</source>
-        <target state="translated">Acesse a documentação do aspire.dev</target>
-        <note />
+        <target state="needs-review-translation">Acesse a documentação do aspire.dev</target>
+        <note>Link at the top of the previous dashboard's Help dialog that opens the dashboard documentation. Keep the website name aspire.dev unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToConsoleLogs">
         <source>Console logs (all resources)</source>
-        <target state="translated">Logs do console (todos os recursos)</target>
-        <note />
+        <target state="needs-review-translation">Logs do console (todos os recursos)</target>
+        <note>Keyboard shortcut description in Help for opening console logs with all resources in scope, not only the current resource.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToExtensions">
         <source>Extensions</source>
-        <target state="translated">Extensões</target>
-        <note />
+        <target state="needs-review-translation">Extensões</target>
+        <note>Keyboard shortcut description in Help for opening the Extensions page; this refers to Aspire dashboard extensions.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToGraph">
         <source>Resource graph</source>
-        <target state="translated">Gráfico de recurso</target>
-        <note />
+        <target state="needs-review-translation">Gráfico de recurso</target>
+        <note>Keyboard shortcut description in Help for opening the resource graph, which shows resources and their relationships.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToHelp">
         <source>Keyboard shortcuts</source>
-        <target state="translated">Atalhos de teclado</target>
-        <note />
+        <target state="needs-review-translation">Atalhos de teclado</target>
+        <note>Keyboard shortcut description in Help for opening the Help dialog to the Keyboard shortcuts tab.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToMetrics">
         <source>Metrics</source>
-        <target state="translated">Métricas</target>
-        <note />
+        <target state="needs-review-translation">Métricas</target>
+        <note>Keyboard shortcut description in Help for opening the Metrics page, where collected measurements are charted.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToParameters">
         <source>Parameters</source>
-        <target state="translated">Parâmetros</target>
-        <note />
+        <target state="needs-review-translation">Parâmetros</target>
+        <note>Keyboard shortcut description in Help for opening the Parameters page, where users can see or supply AppHost configuration values.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToResources">
         <source>Resources</source>
-        <target state="translated">Recursos</target>
-        <note />
+        <target state="needs-review-translation">Recursos</target>
+        <note>Keyboard shortcut description in Help for opening the Resources page, the list of application services and other resources.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToSettings">
         <source>Settings</source>
-        <target state="translated">Configurações</target>
-        <note />
+        <target state="needs-review-translation">Configurações</target>
+        <note>Keyboard shortcut description in Help for opening dashboard Settings.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToStructuredLogs">
         <source>Structured logs</source>
-        <target state="translated">Logs estruturados</target>
-        <note />
+        <target state="needs-review-translation">Logs estruturados</target>
+        <note>Keyboard shortcut description in Help for opening the Structured logs page, which shows telemetry log records with named fields.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToTerminals">
         <source>Terminals</source>
-        <target state="translated">Terminais</target>
-        <note />
+        <target state="needs-review-translation">Terminais</target>
+        <note>Keyboard shortcut description in Help for opening the Terminals page; this is navigation, not a command to start a new shell.</note>
       </trans-unit>
       <trans-unit id="HelpDialogGoToTraces">
         <source>Traces</source>
-        <target state="translated">Rastreamentos</target>
-        <note />
+        <target state="needs-review-translation">Rastreamentos</target>
+        <note>Keyboard shortcut description in Help for opening the distributed Traces page.</note>
       </trans-unit>
       <trans-unit id="HelpDialogIncreasePanelSize">
         <source>Increase panel size</source>
-        <target state="translated">Aumentar o tamanho do painel</target>
-        <note />
+        <target state="needs-review-translation">Aumentar o tamanho do painel</target>
+        <note>Keyboard shortcut description in Help for making the currently open dashboard details panel larger.</note>
       </trans-unit>
       <trans-unit id="HelpDialogKeyboardShortcutsTitle">
         <source>Keyboard Shortcuts</source>
-        <target state="translated">Atalhos de Teclado</target>
-        <note />
+        <target state="needs-review-translation">Atalhos de Teclado</target>
+        <note>Heading above the keyboard shortcuts list in the previous dashboard's Help dialog.</note>
       </trans-unit>
       <trans-unit id="HelpDialogLearnHeading">
         <source>Learn</source>
-        <target state="translated">Aprender</target>
-        <note />
+        <target state="needs-review-translation">Aprender</target>
+        <note>Section heading in Help's Documentation tab grouping guides for the dashboard and the Aspire platform.</note>
       </trans-unit>
       <trans-unit id="HelpDialogOpensInNewTab">
         <source>Opens in a new tab</source>
-        <target state="translated">Abre em uma nova guia</target>
-        <note />
+        <target state="needs-review-translation">Abre em uma nova guia</target>
+        <note>Visually hidden text read by screen readers on external links in Help's Documentation tab. It announces what will happen on activation.</note>
       </trans-unit>
       <trans-unit id="HelpDialogPlayGame">
         <source>Play Aspire Outage, when the graph has focus</source>
-        <target state="translated">Reproduzir Interrupção do Aspire, quando o grafo estiver em foco</target>
-        <note>Aspire Outage is the name of a game.</note>
+        <target state="needs-review-translation">Reproduzir Interrupção do Aspire, quando o grafo estiver em foco</target>
+        <note>Keyboard shortcut description under Resource graph in Help. Aspire Outage is the game title and should stay unchanged; the graph must have keyboard focus.</note>
       </trans-unit>
       <trans-unit id="HelpDialogRepoDescription">
         <source>Source code, releases and issues on GitHub.</source>
-        <target state="translated">Código-fonte, versões e problemas no GitHub.</target>
-        <note />
+        <target state="needs-review-translation">Código-fonte, versões e problemas no GitHub.</target>
+        <note>Description under the Aspire repository link in Help's Community and support section. Keep the service name GitHub unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogReportIssueDescription">
         <source>Found a bug or have an idea? Open an issue on GitHub.</source>
-        <target state="translated">Encontrou um bug ou tem uma ideia? Abrir um problema no GitHub.</target>
-        <note />
+        <target state="needs-review-translation">Encontrou um bug ou tem uma ideia? Abrir um problema no GitHub.</target>
+        <note>Description under the Report an issue link in Help. The link opens GitHub to create an issue; keep GitHub unchanged.</note>
       </trans-unit>
       <trans-unit id="HelpDialogReportIssueTitle">
         <source>Report an issue</source>
-        <target state="translated">Relatar um problema</target>
-        <note />
+        <target state="needs-review-translation">Relatar um problema</target>
+        <note>Action link title in Help's Community and support section for reporting a bug or suggesting a feature.</note>
       </trans-unit>
       <trans-unit id="HelpDialogResetPanelSize">
         <source>Reset panel sizes</source>
-        <target state="translated">Redefinir tamanhos do painel</target>
-        <note />
+        <target state="needs-review-translation">Redefinir tamanhos do painel</target>
+        <note>Keyboard shortcut description in Help for restoring default dashboard details panel sizes, not closing the panel.</note>
       </trans-unit>
       <trans-unit id="HelpDialogShortcutsHint">
         <source>Use shortcuts outside text fields and terminal input. Panel shortcuts apply to an open details panel. Press {0} in a terminal to focus its controls before using dashboard shortcuts.</source>
-        <target state="translated">Use atalhos fora dos campos de texto e entrada do terminal. Os atalhos do painel se aplicam a um painel de detalhes aberto. Pressione {0} em um terminal para focar seus controles antes de usar dashboard atalhos.</target>
-        <note>{0} is the F6 key, rendered as a keyboard key.</note>
+        <target state="needs-review-translation">Use atalhos fora dos campos de texto e entrada do terminal. Os atalhos do painel se aplicam a um painel de detalhes aberto. Pressione {0} em um terminal para focar seus controles antes de usar dashboard atalhos.</target>
+        <note>Instruction above the Help dialog's keyboard shortcuts list. {0} is the F6 key, inserted as a styled keyboard key; keep the placeholder once in the position where the key name belongs.</note>
       </trans-unit>
       <trans-unit id="HelpDialogTogglePanelOpen">
         <source>Close panel</source>
-        <target state="translated">Fechar o painel</target>
-        <note />
+        <target state="needs-review-translation">Fechar o painel</target>
+        <note>Keyboard shortcut description in Help for closing the open dashboard details panel; it does not exit the dashboard.</note>
       </trans-unit>
       <trans-unit id="HelpDialogTogglePanelOrientation">
         <source>Toggle panel orientation</source>
-        <target state="translated">Alternar orientação do painel</target>
-        <note />
+        <target state="needs-review-translation">Alternar orientação do painel</target>
+        <note>Keyboard shortcut description in Help for switching the layout of a dashboard details panel between horizontal and vertical orientations.</note>
       </trans-unit>
       <trans-unit id="HelpDialogToggleTerminalDock">
         <source>Toggle terminal dock</source>
-        <target state="translated">Ativar/desativar encaixe de terminal</target>
-        <note />
+        <target state="needs-review-translation">Ativar/desativar encaixe de terminal</target>
+        <note>Keyboard shortcut description in Help for showing or hiding the docked terminal area without ending terminal sessions.</note>
       </trans-unit>
       <trans-unit id="InteractionButtonCancel">
         <source>Cancel</source>
-        <target state="translated">Cancelar</target>
-        <note />
+        <target state="needs-review-translation">Cancelar</target>
+        <note>Default secondary button in an AppHost interaction dialog; cancels or declines the interaction instead of accepting it.</note>
       </trans-unit>
       <trans-unit id="InteractionButtonClose">
         <source>Close</source>
-        <target state="translated">Fechar</target>
-        <note />
+        <target state="needs-review-translation">Fechar</target>
+        <note>Default primary button when an AppHost interaction dialog shows an error; dismisses that message.</note>
       </trans-unit>
       <trans-unit id="InteractionButtonOk">
         <source>OK</source>
-        <target state="translated">OK</target>
-        <note />
+        <target state="needs-review-translation">OK</target>
+        <note>Default primary button in an AppHost interaction dialog; accepts the prompt or acknowledges the message.</note>
       </trans-unit>
       <trans-unit id="InteractionFileExceedsMaxSize">
         <source>Exceeds the maximum size of {0}</source>
-        <target state="translated">Excede o tamanho máximo de {0}</target>
-        <note />
+        <target state="needs-review-translation">Excede o tamanho máximo de {0}</target>
+        <note>Inline error alongside a rejected file in an AppHost interaction dialog's file input. {0} is the formatted upload limit, with units included (for example, 10.0 MB), not the selected file's size.</note>
       </trans-unit>
       <trans-unit id="InteractionFilePlaceholder">
         <source>Choose a file</source>
-        <target state="translated">Escolha um arquivo</target>
-        <note />
+        <target state="needs-review-translation">Escolha um arquivo</target>
+        <note>Prompt in an AppHost interaction dialog's upload control when it accepts a single file.</note>
       </trans-unit>
       <trans-unit id="InteractionFilePlaceholderMultiple">
         <source>Choose files</source>
-        <target state="translated">Escolher arquivos</target>
-        <note />
+        <target state="needs-review-translation">Escolher arquivos</target>
+        <note>Prompt in an AppHost interaction dialog's upload control when it accepts multiple files.</note>
       </trans-unit>
       <trans-unit id="InteractionFileUploadFailed">
         <source>Upload failed</source>
-        <target state="translated">Falha no upload</target>
-        <note />
+        <target state="needs-review-translation">Falha no upload</target>
+        <note>Inline status next to a file in an AppHost interaction dialog when the dashboard could not upload it.</note>
       </trans-unit>
       <trans-unit id="ManageDataAllDataCheckboxLabel">
         <source>All data</source>
-        <target state="translated">Todos os dados</target>
-        <note />
+        <target state="needs-review-translation">Todos os dados</target>
+        <note>Accessible name of the select-all checkbox at the top of the Manage logs and telemetry grid. It selects all available rows across resources and data types.</note>
       </trans-unit>
       <trans-unit id="ManageDataDataTypeForResourceCheckboxLabel">
         <source>{0} for {1}</source>
-        <target state="translated">{0} para {1}</target>
-        <note>{0} is the data type display name. {1} is the parent resource display name.</note>
+        <target state="needs-review-translation">{0} para {1}</target>
+        <note>Accessible checkbox label for a nested data row in Manage logs and telemetry. {0} is the localized data-type label (for example, Console logs). {1} is the parent resource's display name (for example, orders-api) and is not translated.</note>
       </trans-unit>
       <trans-unit id="ManageDataDialogTitle">
         <source>Manage logs and telemetry</source>
-        <target state="translated">Gerenciar logs e telemetria</target>
-        <note />
+        <target state="needs-review-translation">Gerenciar logs e telemetria</target>
+        <note>Title of the dialog for exporting, removing, or importing dashboard logs and telemetry; also the text of the button that opens it from Add telemetry.</note>
       </trans-unit>
       <trans-unit id="ManageDataConsoleLogs">
         <source>Console logs</source>
-        <target state="translated">Logs do console</target>
-        <note />
+        <target state="needs-review-translation">Logs do console</target>
+        <note>Data-type label in Manage logs and telemetry for a resource's console output (standard output and standard error).</note>
       </trans-unit>
       <trans-unit id="ManageDataExportButtonText">
         <source>Export selected</source>
-        <target state="translated">Exportar selecionado</target>
-        <note />
+        <target state="needs-review-translation">Exportar selecionado</target>
+        <note>Button in Manage logs and telemetry that downloads an archive for the selected exportable data rows.</note>
       </trans-unit>
       <trans-unit id="ManageDataImportErrorMessage">
         <source>Failed to import data</source>
-        <target state="translated">Falha ao importar dados</target>
-        <note />
+        <target state="needs-review-translation">Falha ao importar dados</target>
+        <note>Error prefix displayed under the Manage logs and telemetry controls when importing a file fails. The dashboard appends a colon and the underlying error details.</note>
       </trans-unit>
       <trans-unit id="ManageDataManageButtonText">
         <source>Manage</source>
-        <target state="translated">Gerenciar</target>
-        <note />
+        <target state="needs-review-translation">Gerenciar</target>
+        <note>Button in dashboard Settings that opens Manage logs and telemetry to import, export, or remove collected resource data. Translate as an action.</note>
       </trans-unit>
       <trans-unit id="ManageDataMetrics">
         <source>Metrics</source>
-        <target state="translated">Métricas</target>
-        <note />
+        <target state="needs-review-translation">Métricas</target>
+        <note>Data-type label in Manage logs and telemetry for collected numeric measurements for a resource.</note>
       </trans-unit>
       <trans-unit id="ManageDataNoResources">
         <source>No resources found</source>
-        <target state="translated">Nenhum recurso foi encontrado</target>
-        <note />
+        <target state="needs-review-translation">Nenhum recurso foi encontrado</target>
+        <note>Empty-state message in Manage logs and telemetry when there are no resource rows to list.</note>
       </trans-unit>
       <trans-unit id="ManageDataRemoveButtonText">
         <source>Remove selected</source>
-        <target state="translated">Remover selecionados</target>
-        <note />
+        <target state="needs-review-translation">Remover selecionados</target>
+        <note>Button in Manage logs and telemetry that deletes the selected collected data from the dashboard, not the running application resources.</note>
       </trans-unit>
       <trans-unit id="ManageDataResource">
         <source>Resource</source>
-        <target state="translated">Recurso</target>
-        <note />
+        <target state="needs-review-translation">Recurso</target>
+        <note>Data-type label in Manage logs and telemetry for details about an application resource, as distinct from its logs or telemetry.</note>
       </trans-unit>
       <trans-unit id="ManageDataStructuredLogs">
         <source>Structured logs</source>
-        <target state="translated">Logs estruturados</target>
-        <note />
+        <target state="needs-review-translation">Logs estruturados</target>
+        <note>Data-type label in Manage logs and telemetry for a resource's structured log records with named fields, rather than its console output.</note>
       </trans-unit>
       <trans-unit id="ManageDataSummaryColumnHeader">
         <source>Summary</source>
-        <target state="translated">Resumo</target>
-        <note />
+        <target state="needs-review-translation">Resumo</target>
+        <note>Heading over the Manage logs and telemetry column that shows shortcut icons for each resource's available data types.</note>
       </trans-unit>
       <trans-unit id="ManageDataTraces">
         <source>Traces</source>
-        <target state="translated">Rastreamentos</target>
-        <note />
+        <target state="needs-review-translation">Rastreamentos</target>
+        <note>Data-type label in Manage logs and telemetry for a resource's distributed traces.</note>
       </trans-unit>
       <trans-unit id="NotificationCenterDismissAll">
         <source>Dismiss all</source>
-        <target state="translated">Ignorar tudo</target>
-        <note />
+        <target state="needs-review-translation">Ignorar tudo</target>
+        <note>Button in the Notifications dialog that dismisses all current notifications.</note>
       </trans-unit>
       <trans-unit id="NotificationCenterEmpty">
         <source>No notifications</source>
-        <target state="translated">Sem notificações</target>
-        <note />
+        <target state="needs-review-translation">Sem notificações</target>
+        <note>Empty-state text in the Notifications dialog when there are no notifications to display.</note>
       </trans-unit>
       <trans-unit id="NotificationEntryDismiss">
         <source>Dismiss notification</source>
-        <target state="translated">Ignorar notificação</target>
-        <note />
+        <target state="needs-review-translation">Ignorar notificação</target>
+        <note>Accessible name for the icon button that dismisses a single notification, used in the Notifications dialog and on dashboard notification banners.</note>
       </trans-unit>
       <trans-unit id="OpenInTextVisualizer">
         <source>Open in text visualizer</source>
-        <target state="translated">Abrir no visualizador de texto</target>
-        <note />
+        <target state="needs-review-translation">Abrir no visualizador de texto</target>
+        <note>Accessible name of the icon button next to a grid value that opens the full value in the text visualizer dialog.</note>
       </trans-unit>
       <trans-unit id="OpenSpanDialogCancelButtonText">
         <source>Cancel</source>
-        <target state="translated">Cancelar</target>
-        <note />
+        <target state="needs-review-translation">Cancelar</target>
+        <note>Button in the span-loading progress dialog that stops waiting for the selected trace span.</note>
       </trans-unit>
       <trans-unit id="OpenSpanDialogMessage">
         <source>Waiting for span {0} to load...</source>
-        <target state="translated">Aguardando o carregamento do intervalo {0}...</target>
-        <note>{0} is a span ID</note>
+        <target state="needs-review-translation">Aguardando o carregamento do intervalo {0}...</target>
+        <note>Progress message while the dashboard waits for a linked trace span to arrive. {0} is the shortened span ID (for example, a4f3b12); do not translate the ID.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogAppearanceGroup">
         <source>Appearance</source>
-        <target state="translated">Aparência</target>
-        <note />
+        <target state="needs-review-translation">Aparência</target>
+        <note>Section heading in dashboard Settings covering the theme, resource list spacing, and overview layout.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDarkTheme">
         <source>Dark</source>
-        <target state="translated">Escuro</target>
-        <note />
+        <target state="needs-review-translation">Escuro</target>
+        <note>Appearance option in dashboard Settings for the dark color theme.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardExperience">
         <source>Dashboard experience</source>
-        <target state="translated">Experiência do painel</target>
-        <note />
+        <target state="needs-review-translation">Experiência do painel</target>
+        <note>Accessible label for the dashboard UI version selector in Settings. Experience means which version of the interface to use, not user skill level.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardExperienceDescription">
         <source>Choose which dashboard experience to use.</source>
-        <target state="translated">Escolha qual experiência de painel usar.</target>
-        <note />
+        <target state="needs-review-translation">Escolha qual experiência de painel usar.</target>
+        <note>Explanation below the dashboard UI version selector in previous dashboard Settings, where a user chooses the new or previous interface.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardExperienceNew">
         <source>New dashboard</source>
-        <target state="translated">Novo painel</target>
-        <note />
+        <target state="needs-review-translation">Novo painel</target>
+        <note>Option in Settings to use the redesigned dashboard interface. It does not create another dashboard instance.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardExperiencePrevious">
         <source>Previous dashboard</source>
-        <target state="translated">Painel anterior</target>
-        <note />
+        <target state="needs-review-translation">Painel anterior</target>
+        <note>Option in Settings to use the previous dashboard interface, not to go back in browsing history.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardExperienceSelectorLabel">
         <source>Experience</source>
-        <target state="translated">Experiência</target>
-        <note />
+        <target state="needs-review-translation">Experiência</target>
+        <note>Visible label for the New dashboard/Previous dashboard selector in dashboard Settings. Experience means the dashboard interface version.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDashboardLogsAndTelemetry">
         <source>Resource logs and telemetry</source>
-        <target state="translated">Logs e telemetria do recurso</target>
-        <note />
+        <target state="needs-review-translation">Logs e telemetria do recurso</target>
+        <note>Label next to the Manage button in previous dashboard Settings. Refers to the application's resource logs and collected telemetry, not Aspire's own usage reporting.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDataAndTelemetryGroup">
         <source>Data and telemetry</source>
-        <target state="translated">Dados e telemetria</target>
-        <note />
+        <target state="needs-review-translation">Dados e telemetria</target>
+        <note>Section heading in dashboard Settings for resource data management and Aspire dashboard usage-telemetry information.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogDotNetRuntimeVersion">
         <source>Runtime: {0}</source>
-        <target state="translated">Tempo de execução: {0}</target>
-        <note>{0} is the .NET runtime version</note>
+        <target state="needs-review-translation">Tempo de execução: {0}</target>
+        <note>Runtime line in the dashboard Settings footer. {0} is the formatted .NET runtime description (for example, .NET 10.0.0 or .NET 10.0.0 (AOT)); preserve the supplied text.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogExperienceGroup">
         <source>Dashboard experience</source>
-        <target state="translated">Experiência do painel</target>
-        <note />
+        <target state="needs-review-translation">Experiência do painel</target>
+        <note>Section heading in dashboard Settings for choosing the new or previous dashboard interface.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogGroupOverview">
         <source>Overview layout</source>
-        <target state="translated">Layout de visão geral</target>
-        <note />
+        <target state="needs-review-translation">Layout de visão geral</target>
+        <note>Label in dashboard Settings for choosing how a resource group's overview is presented, as a summary or a resource graph.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogGroupOverviewSummary">
         <source>Summary</source>
-        <target state="translated">Resumo</target>
-        <note />
+        <target state="needs-review-translation">Resumo</target>
+        <note>Option for a summary view rather than a resource graph in the resource group overview layout control, shown in Settings and on the overview itself.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogLanguage">
         <source>Language</source>
-        <target state="translated">Idioma</target>
-        <note />
+        <target state="needs-review-translation">Idioma</target>
+        <note>Label for the display-language picker in dashboard Settings, not a programming language setting.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogLanguageAndTimeGroup">
         <source>Language and time</source>
-        <target state="translated">Idioma e horário</target>
-        <note />
+        <target state="needs-review-translation">Idioma e horário</target>
+        <note>Section heading in dashboard Settings for display-language and clock-format options.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogLanguagePageReloads">
         <source>The page will reload on language change.</source>
-        <target state="translated">A página será recarregado com a alteração de idioma.</target>
-        <note />
+        <target state="needs-review-translation">A página será recarregado com a alteração de idioma.</target>
+        <note>Hint for the dashboard Settings language picker, shown as a tooltip or inline text and announcing that selecting a new display language reloads the page.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogLightTheme">
         <source>Light</source>
-        <target state="translated">Claro</target>
-        <note />
+        <target state="needs-review-translation">Claro</target>
+        <note>Appearance option in dashboard Settings for the light color theme, not a brightness control.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogResourceListDensity">
         <source>Resource list density</source>
-        <target state="translated">Densidade da lista de recursos</target>
-        <note />
+        <target state="needs-review-translation">Densidade da lista de recursos</target>
+        <note>Label in dashboard Settings for how much information and spacing the Resources list shows per row.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogResourceListDensityComfortable">
         <source>Comfortable</source>
-        <target state="translated">Confortável</target>
-        <note />
+        <target state="needs-review-translation">Confortável</target>
+        <note>Resource list density option in dashboard Settings for rows with more room and detail. Comfortable refers to the visual layout.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogResourceListDensityCompact">
         <source>Compact</source>
-        <target state="translated">Compacto</target>
-        <note />
+        <target state="needs-review-translation">Compacto</target>
+        <note>Resource list density option in dashboard Settings for a tighter list that fits more resources on screen.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogSystemTheme">
         <source>System</source>
-        <target state="translated">Sistema</target>
-        <note />
+        <target state="needs-review-translation">Sistema</target>
+        <note>Appearance option in dashboard Settings that follows the device's light or dark color preference. System does not mean a resource named System.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTelemetryEnabledInfo">
         <source>Dashboard telemetry is enabled. Aspire will collect usage data and send it to Microsoft.</source>
-        <target state="translated">A telemetria do painel está habilitada. O Aspire recolherá dados de uso e os enviará à Microsoft.</target>
-        <note />
+        <target state="needs-review-translation">A telemetria do painel está habilitada. O Aspire recolherá dados de uso e os enviará à Microsoft.</target>
+        <note>Notice in dashboard Settings that Aspire's own usage reporting is enabled, distinct from application telemetry displayed by the dashboard. Keep the names Aspire and Microsoft unchanged.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTelemetryInfoLinkText">
         <source>Why?</source>
-        <target state="translated">Por quê?</target>
-        <note />
+        <target state="needs-review-translation">Por quê?</target>
+        <note>Short question link immediately following the dashboard Settings notice about collecting usage data. It asks why Aspire collects usage data.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTelemetryInfoLinkTooltip">
         <source>Go to usage telemetry documentation</source>
-        <target state="translated">Ir para a documentação de telemetria de uso</target>
-        <note />
+        <target state="needs-review-translation">Ir para a documentação de telemetria de uso</target>
+        <note>Tooltip on the Why? link in dashboard Settings; the link opens documentation explaining Aspire's collection of dashboard usage data.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTheme">
         <source>Theme</source>
-        <target state="translated">Tema</target>
-        <note />
+        <target state="needs-review-translation">Tema</target>
+        <note>Label for the appearance control that switches the dashboard between light, dark, and device-selected colors.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormat">
         <source>Time format</source>
-        <target state="translated">Formato de hora</target>
-        <note />
+        <target state="needs-review-translation">Formato de hora</target>
+        <note>Label in dashboard Settings for how times are displayed, not the time zone.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormatSystem">
         <source>System</source>
-        <target state="translated">Sistema</target>
-        <note />
+        <target state="needs-review-translation">Sistema</target>
+        <note>Time-format option in dashboard Settings that uses the system's default clock format instead of forcing 12-hour or 24-hour time.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormatTwelveHour">
         <source>12-hour</source>
-        <target state="translated">12 horas</target>
-        <note />
+        <target state="needs-review-translation">12 horas</target>
+        <note>Time-format option in dashboard Settings for a 12-hour clock, with a morning or afternoon indicator where applicable.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogTimeFormatTwentyFourHour">
         <source>24-hour</source>
-        <target state="translated">24 horas</target>
-        <note />
+        <target state="needs-review-translation">24 horas</target>
+        <note>Time-format option in dashboard Settings for a 24-hour clock, for example 18:30 instead of 6:30 PM.</note>
       </trans-unit>
       <trans-unit id="SettingsDialogVersion">
         <source>Version: {0}</source>
-        <target state="translated">Versão: {0}</target>
-        <note>{0} is the dashboard version string</note>
+        <target state="needs-review-translation">Versão: {0}</target>
+        <note>Version line in the dashboard Settings footer. {0} is the Aspire dashboard build version (for example, 13.6.0); preserve the supplied version string.</note>
       </trans-unit>
       <trans-unit id="SettingsExportAllButtonText">
         <source>Export all</source>
-        <target state="translated">Exportar tudo</target>
-        <note />
+        <target state="needs-review-translation">Exportar tudo</target>
+        <note>Data-management button label for exporting all available dashboard data, rather than only selected data.</note>
       </trans-unit>
       <trans-unit id="SettingsImportButtonText">
         <source>Import logs and telemetry</source>
-        <target state="translated">Importar logs e telemetria</target>
-        <note />
+        <target state="needs-review-translation">Importar logs e telemetria</target>
+        <note>Button in Manage logs and telemetry that opens a file picker to import previously exported logs or telemetry; also named in the Add telemetry instructions.</note>
       </trans-unit>
       <trans-unit id="ManageDataExportErrorMessage">
         <source>Failed to export data</source>
-        <target state="translated">Falha ao exportar dados</target>
-        <note />
+        <target state="needs-review-translation">Falha ao exportar dados</target>
+        <note>Error prefix displayed under the Manage logs and telemetry controls when exporting selected data fails. The dashboard appends a colon and the underlying error details.</note>
       </trans-unit>
       <trans-unit id="ManageDataRemoveErrorMessage">
         <source>Failed to remove data</source>
-        <target state="translated">Falha ao remover dados</target>
-        <note />
+        <target state="needs-review-translation">Falha ao remover dados</target>
+        <note>Error prefix displayed under the Manage logs and telemetry controls when deleting selected data fails. The dashboard appends a colon and the underlying error details.</note>
       </trans-unit>
       <trans-unit id="SettingsRemoveAllButtonText">
         <source>Remove all</source>
-        <target state="translated">Remover tudo</target>
-        <note />
+        <target state="needs-review-translation">Remover tudo</target>
+        <note>Action in the telemetry Filters menu on pages such as Traces and Structured logs. Deletes all configured filters in that view; it does not remove any telemetry data.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpApiKeyDescription">
         <source>Set OTEL_EXPORTER_OTLP_HEADERS to x-otlp-api-key=&lt;your-api-key&gt;, replacing &lt;your-api-key&gt; with the dashboard's configured OTLP API key.</source>
-        <target state="translated">Defina OTEL_EXPORTER_OTLP_HEADERS como x-otlp-api-key=&lt;your-api-key&gt;, substituindo &lt;your-api-key&gt; pela chave de API OTLP configurada do painel.</target>
-        <note />
+        <target state="needs-review-translation">Defina OTEL_EXPORTER_OTLP_HEADERS como x-otlp-api-key=&lt;your-api-key&gt;, substituindo &lt;your-api-key&gt; pela chave de API OTLP configurada do painel.</target>
+        <note>Authentication instructions in the Add telemetry dialog when the endpoint requires an API key. Keep OTEL_EXPORTER_OTLP_HEADERS and x-otlp-api-key=&lt;your-api-key&gt; unchanged, including the equals sign and both literal &lt;your-api-key&gt; markers. Only the reader substitutes their own key in the actual configuration. Keep the protocol name OTLP unchanged.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpButtonText">
         <source>Add telemetry</source>
@@ -1145,32 +1145,32 @@ Para saber mais sobre como usar os agentes de IA com o painel, incluindo como co
       </trans-unit>
       <trans-unit id="TelemetryHelpCertificateDescription">
         <source>Configure your OTLP exporter to present a client certificate trusted by the dashboard. Use your SDK's OTLP exporter settings to specify the certificate and private key.</source>
-        <target state="translated">Configure o exportador de OTLP para apresentar um certificado de cliente confiável para o painel. Use as configurações do exportador OTLP do SDK para especificar o certificado e a chave privada.</target>
-        <note />
+        <target state="needs-review-translation">Configure o exportador de OTLP para apresentar um certificado de cliente confiável para o painel. Use as configurações do exportador OTLP do SDK para especificar o certificado e a chave privada.</target>
+        <note>Authentication instructions in the Add telemetry dialog when the endpoint requires a client certificate. The certificate identifies the app exporting telemetry to the dashboard. Keep the protocol name OTLP unchanged.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpContainerDescription">
         <source>The dashboard is running in a container. Access it from the host using port forwarding.</source>
-        <target state="translated">O painel está em execução em um contêiner. Acesse-o do host usando o encaminhamento de porta.</target>
-        <note />
+        <target state="needs-review-translation">O painel está em execução em um contêiner. Acesse-o do host usando o encaminhamento de porta.</target>
+        <note>Paragraph in the Add telemetry dialog shown when the dashboard runs in a container. Host means the machine running the container, not the Aspire AppHost.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpDialogTitle">
         <source>Add telemetry</source>
-        <target state="translated">Adicionar telemetria</target>
-        <note />
+        <target state="needs-review-translation">Adicionar telemetria</target>
+        <note>Title of the dashboard setup dialog explaining how to send live telemetry or import data from a file.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpEndpointHeader">
         <source>Dashboard endpoint</source>
-        <target state="translated">Ponto de extremidade do painel</target>
-        <note />
+        <target state="needs-review-translation">Ponto de extremidade do painel</target>
+        <note>Column heading for the dashboard address that receives telemetry in the Add telemetry dialog's endpoint table. The dashboard adds the Markdown table delimiters.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpImportDescription">
         <source>### 📥 Import telemetry from a file
 
 Import previously exported telemetry or OTLP JSON files by selecting **{0}** in the **{1}** dialog.</source>
-        <target state="translated">### 📥 Importar telemetria de um arquivo
+        <target state="needs-review-translation">### 📥 Importar telemetria de um arquivo
 
 Importe arquivos JSON de telemetria ou OTLP exportados anteriormente selecionando **{0}** na caixa de diálogo **{1}**.</target>
-        <note>Markdown. {0} is the localized import button text, {1} is the localized data management dialog title.</note>
+        <note>Markdown import instructions in the Add telemetry dialog. {0} is the localized import button label (for example, Import logs and telemetry); {1} is the localized data management dialog title (for example, Manage logs and telemetry). Keep the ### heading marker, the 📥 icon, the **bold** delimiters around each placeholder, and the format names OTLP and JSON.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpIntroduction">
         <source>Visualize logs, traces, and metrics in the dashboard. To see telemetry, first send it to the dashboard using OTLP or manually import telemetry JSON files.
@@ -1178,22 +1178,22 @@ Importe arquivos JSON de telemetria ou OTLP exportados anteriormente selecionand
 ### 📡 Send telemetry from your app
 
 Configure your app to export logs, traces, and metrics using [OTLP]({0}).</source>
-        <target state="translated">Visualize logs, rastreamentos e métricas no painel. Para ver a telemetria, primeiro envie-a para o painel usando OTLP ou importe manualmente arquivos JSON de telemetria.
+        <target state="needs-review-translation">Visualize logs, rastreamentos e métricas no painel. Para ver a telemetria, primeiro envie-a para o painel usando OTLP ou importe manualmente arquivos JSON de telemetria.
 
 ### 📡Enviar telemetria do seu aplicativo
 
 Configure seu aplicativo para exportar logs, rastreamentos e métricas usando [OTLP]({0}).</target>
-        <note>Markdown. {0} is the OTLP specification URL.</note>
+        <note>Opening Markdown in the Add telemetry dialog, before the endpoint table. {0} is the OTLP specification URL (https://aka.ms/aspire/otlp-spec). Keep the Markdown heading marker ###, the 📡 icon, the [text]({0}) link syntax, the URL, and the protocol name OTLP.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpManageDataLink">
         <source>Learn about managing dashboard data</source>
-        <target state="translated">Saiba mais sobre como gerenciar dados do painel</target>
-        <note />
+        <target state="needs-review-translation">Saiba mais sobre como gerenciar dados do painel</target>
+        <note>Link text following the file-import instructions in the Add telemetry dialog, leading to documentation about managing stored dashboard data. The dashboard adds the Markdown link syntax and URL.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpMessage">
         <source>Configure your app to send telemetry to the dashboard.</source>
-        <target state="translated">Configure seu aplicativo para enviar telemetria para o painel.</target>
-        <note />
+        <target state="needs-review-translation">Configure seu aplicativo para enviar telemetria para o painel.</target>
+        <note>Prompt on dashboard views with no collected telemetry, encouraging users to connect their application to send logs, traces, and metrics.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpMoreInformation">
         <source>For setup instructions, see</source>
@@ -1202,68 +1202,68 @@ Configure seu aplicativo para exportar logs, rastreamentos e métricas usando [O
       </trans-unit>
       <trans-unit id="TelemetryHelpNoEndpointsDescription">
         <source>No OTLP endpoints are configured. To receive live telemetry, configure an OTLP endpoint when starting the dashboard.</source>
-        <target state="translated">Não há pontos de extremidade OTLP configurados. Para receber telemetria ao vivo, configure um ponto de extremidade OTLP ao iniciar o dashboard.</target>
-        <note />
+        <target state="needs-review-translation">Não há pontos de extremidade OTLP configurados. Para receber telemetria ao vivo, configure um ponto de extremidade OTLP ao iniciar o dashboard.</target>
+        <note>Notice in the Add telemetry dialog when the dashboard has no configured receivers for live telemetry. Keep the protocol name OTLP unchanged.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpProtocolHeader">
         <source>Protocol</source>
-        <target state="translated">Protocolo</target>
-        <note />
+        <target state="needs-review-translation">Protocolo</target>
+        <note>Column heading for the transport protocol (such as OTLP/gRPC) in the Add telemetry dialog's endpoint table. The dashboard adds the Markdown table delimiters.</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpSendTelemetryLink">
         <source>Connect your app to the dashboard</source>
-        <target state="translated">Conectar seu aplicativo ao painel</target>
-        <note />
+        <target state="needs-review-translation">Conectar seu aplicativo ao painel</target>
+        <note>Link text in the Add telemetry dialog for documentation about configuring an application to send telemetry to the dashboard. Markdown link syntax and the URL are added by the dashboard.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerDialogJsonFormat">
         <source>JSON</source>
-        <target state="translated">JSON</target>
-        <note />
+        <target state="needs-review-translation">JSON</target>
+        <note>Option in the text visualizer's format picker for displaying the value as JSON. Keep the format name JSON unchanged.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerDialogMarkdownFormat">
         <source>Markdown</source>
-        <target state="translated">Markdown</target>
-        <note />
+        <target state="needs-review-translation">Markdown</target>
+        <note>Option in the text visualizer's format picker for rendering the value as Markdown. Keep the format name Markdown unchanged.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerDialogPlaintextFormat">
         <source>Unformatted</source>
-        <target state="translated">Não formatado</target>
-        <note />
+        <target state="needs-review-translation">Não formatado</target>
+        <note>Option in the text visualizer's format picker that displays the original text without interpreting it as structured data or markup.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerDialogSqlFormat">
         <source>SQL</source>
-        <target state="translated">SQL</target>
-        <note />
+        <target state="needs-review-translation">SQL</target>
+        <note>Option in the text visualizer's format picker for displaying a SQL query. Keep the language name SQL unchanged.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerDialogXmlFormat">
         <source>XML</source>
-        <target state="translated">XML</target>
-        <note />
+        <target state="needs-review-translation">XML</target>
+        <note>Option in the text visualizer's format picker for displaying the value as XML. Keep the format name XML unchanged.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerSecretWarningAcknowledge">
         <source>Show value</source>
-        <target state="translated">Mostrar valor</target>
-        <note />
+        <target state="needs-review-translation">Mostrar valor</target>
+        <note>Button in the text visualizer's sensitive-value warning that acknowledges the notice and reveals the hidden value.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerSecretWarningDescription">
         <source>Confirm you want to show this value. Once confirmed, the text visualizer in the browser will show values automatically</source>
-        <target state="translated">Confirme se você deseja mostrar este valor. Depois de confirmado, o visualizador de texto no navegador mostrará os valores automaticamente</target>
-        <note />
+        <target state="needs-review-translation">Confirme se você deseja mostrar este valor. Depois de confirmado, o visualizador de texto no navegador mostrará os valores automaticamente</target>
+        <note>Body of the text visualizer's secret warning. Explains that acknowledging it lets the visualizer reveal sensitive values automatically in this browser in the future.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerSecretWarningTitle">
         <source>Sensitive value hidden</source>
-        <target state="translated">Valor confidencial oculto</target>
-        <note />
+        <target state="needs-review-translation">Valor confidencial oculto</target>
+        <note>Heading of the text visualizer warning when a secret, such as a credential, is hidden until the user acknowledges the warning.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerSelectFormatType">
         <source>Select format</source>
-        <target state="translated">Selecione o formato</target>
-        <note />
+        <target state="needs-review-translation">Selecione o formato</target>
+        <note>Label for the text visualizer's display-format picker; it selects how an existing value is rendered, not an export file type.</note>
       </trans-unit>
       <trans-unit id="TextVisualizerWordWrapOff">
         <source>Disable word wrap</source>
-        <target state="translated">Desabilitar quebra automática de linha</target>
-        <note />
+        <target state="needs-review-translation">Desabilitar quebra automática de linha</target>
+        <note>Text visualizer control label for turning off soft line wrapping; the text and its original line breaks are not changed.</note>
       </trans-unit>
     </body>
   </file>

@@ -119,423 +119,560 @@
   </resheader>
   <data name="NotificationTitle" xml:space="preserve">
     <value>Azure provisioning</value>
+    <comment>Title of the dashboard warning notification posted when the AppHost has Azure resources but provisioning context is not configured.</comment>
   </data>
   <data name="NotificationMessage" xml:space="preserve">
     <value>The model contains Azure resources that require an Azure Subscription.</value>
+    <comment>Body of the dashboard warning that offers to open Azure context setup when the AppHost cannot yet provision its Azure resources. The model means the AppHost's application model.</comment>
   </data>
   <data name="NotificationPrimaryButtonText" xml:space="preserve">
     <value>Configure</value>
+    <comment>Primary button in the missing Azure context notification; opens the Azure provisioning inputs dialog rather than starting provisioning immediately.</comment>
   </data>
   <data name="InputsTitle" xml:space="preserve">
     <value>Configure Azure context</value>
+    <comment>Title of the run-mode Azure provisioning inputs dialog, also used for the separate tenant-scoped suffix prompt in publish mode.</comment>
   </data>
   <data name="InputsMessage" xml:space="preserve">
     <value>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
 To learn more, see the [Azure provisioning docs](https://aka.ms/aspire/azure/provisioning).</value>
-    <comment>Contains markdown</comment>
+    <comment>Instructions above the run-mode Azure context inputs in the dashboard. Preserve the blank line and Markdown link syntax [label](URL); translate the link label but keep https://aka.ms/aspire/azure/provisioning unchanged.</comment>
   </data>
   <data name="InputsPrimaryButtonText" xml:space="preserve">
     <value>Save</value>
+    <comment>Primary button in the run-mode Azure context dialog; submits the chosen tenant, subscription, resource group, and location.</comment>
   </data>
   <data name="InputsSecondaryButtonText" xml:space="preserve">
     <value>Cancel</value>
+    <comment>Secondary button in the run-mode Azure context dialog; closes the dialog without saving the entered settings, not a request to cancel a deployment.</comment>
   </data>
   <data name="LocationLabel" xml:space="preserve">
     <value>Location</value>
+    <comment>Field label for the Azure region used for provisioning, including in the dashboard change-location command and publish-mode region prompt.</comment>
   </data>
   <data name="LocationPlaceholder" xml:space="preserve">
     <value>Select location</value>
+    <comment>Hint in the empty Azure region field in the dashboard's Azure context and change-location dialogs; asks for a provisioning region, not a geographical address.</comment>
   </data>
   <data name="SubscriptionIdLabel" xml:space="preserve">
     <value>Subscription ID</value>
+    <comment>Field label for the Azure subscription identifier in provisioning setup and Change Azure context; the value is an ID, even when the choices display subscription names.</comment>
   </data>
   <data name="SubscriptionIdPlaceholder" xml:space="preserve">
     <value>Select subscription ID</value>
+    <comment>Hint in the empty subscription ID input in Azure context setup or Change Azure context; also used in the publish-mode manual entry field.</comment>
   </data>
   <data name="ResourceGroupLabel" xml:space="preserve">
     <value>Resource group</value>
+    <comment>Field label for the Azure resource group name in provisioning setup; users can select an existing group or enter a new name.</comment>
   </data>
   <data name="TenantResourceSuffixLabel" xml:space="preserve">
     <value>Tenant-scoped resource suffix</value>
+    <comment>Label for the optional text field that adds a suffix to names of tenant-wide Azure resources in provisioning setup.</comment>
   </data>
   <data name="TenantResourceSuffixDescription" xml:space="preserve">
     <value>Optional. Appended to the names of tenant-wide resources created by this AppHost. Leave empty to use the names from AppHost code unchanged. Changing the suffix targets different resources; previous resources are not renamed or deleted.</value>
+    <comment>Help text beneath the tenant-scoped suffix field in the dashboard's Azure context inputs. Explain that this targets resources by name; it does not rename or delete previously provisioned resources.</comment>
   </data>
   <data name="TenantResourceSuffixSelectionMessage" xml:space="preserve">
     <value>Add a suffix to tenant-wide resources created by this AppHost (optional).</value>
+    <comment>Instruction above the optional tenant-scoped suffix input in publish-mode provisioning setup, shown when an AppHost resource requires this setting and none was supplied.</comment>
   </data>
   <data name="ValidationSubscriptionIdInvalid" xml:space="preserve">
     <value>Subscription ID must be a valid GUID.</value>
+    <comment>Field validation error after entering an invalid Azure subscription ID in provisioning setup or Change Azure context. Keep the identifier-format acronym GUID unchanged.</comment>
   </data>
   <data name="ValidationResourceGroupNameInvalid" xml:space="preserve">
     <value>Resource group name must be a valid Azure resource group name.</value>
+    <comment>Field validation error in Azure provisioning setup or Change Azure context when the entered resource group name does not meet Azure's naming rules.</comment>
   </data>
   <data name="SubscriptionDialogTitle" xml:space="preserve">
     <value>Azure subscription</value>
+    <comment>Title of the publish-mode Azure subscription prompt, shared by the selection list and the manual ID entry fallback.</comment>
   </data>
   <data name="SubscriptionSelectionMessage" xml:space="preserve">
     <value>Select your Azure subscription:</value>
+    <comment>Instruction above the list of available subscriptions for the selected Azure tenant in publish-mode provisioning setup.</comment>
   </data>
   <data name="SubscriptionManualEntryMessage" xml:space="preserve">
     <value>Enter your Azure subscription ID:</value>
+    <comment>Instruction in the publish-mode fallback prompt to type the subscription identifier when no subscription choices are offered.</comment>
   </data>
   <data name="LocationDialogTitle" xml:space="preserve">
     <value>Azure location and resource group</value>
+    <comment>Title of the publish-mode region prompt shown after choosing a new resource group name, when there is no existing group location to reuse.</comment>
   </data>
   <data name="LocationSelectionMessage" xml:space="preserve">
     <value>Select your Azure location and specify resource group:</value>
+    <comment>Instruction above the region selector in publish-mode provisioning setup after entering a new resource group name.</comment>
   </data>
   <data name="TenantDialogTitle" xml:space="preserve">
     <value>Azure tenant</value>
+    <comment>Title of the publish-mode Azure tenant prompt, shared by the tenant selection list and the manual ID entry fallback.</comment>
   </data>
   <data name="TenantSelectionMessage" xml:space="preserve">
     <value>Select your Azure tenant:</value>
+    <comment>Instruction above the list of available Azure tenants in publish-mode provisioning setup, before asking for a subscription.</comment>
   </data>
   <data name="TenantManualEntryMessage" xml:space="preserve">
     <value>Enter your Azure tenant ID:</value>
+    <comment>Instruction in the publish-mode fallback prompt to type the tenant identifier when no tenant choices are offered.</comment>
   </data>
   <data name="TenantLabel" xml:space="preserve">
     <value>Tenant ID</value>
+    <comment>Field label for the Azure directory tenant identifier in provisioning setup and Change Azure context; it is not the tenant domain or display name.</comment>
   </data>
   <data name="TenantPlaceholder" xml:space="preserve">
     <value>Select tenant ID</value>
+    <comment>Hint in the empty tenant ID input in Azure context setup or Change Azure context; also used in the publish-mode manual entry field.</comment>
   </data>
   <data name="ValidationTenantIdInvalid" xml:space="preserve">
     <value>Tenant ID must be a valid GUID.</value>
+    <comment>Field validation error after entering an invalid Azure tenant ID in provisioning setup or Change Azure context. Keep the identifier-format acronym GUID unchanged.</comment>
   </data>
   <data name="ResourceGroupPlaceholder" xml:space="preserve">
     <value>Select or enter resource group</value>
+    <comment>Hint in the empty resource group input in Azure provisioning setup or Change Azure context; both an existing choice and a new name are allowed.</comment>
   </data>
   <data name="ResourceGroupDialogTitle" xml:space="preserve">
     <value>Azure resource group</value>
+    <comment>Title of the publish-mode prompt to choose a resource group in the selected subscription or name a new group.</comment>
   </data>
   <data name="ResourceGroupSelectionMessage" xml:space="preserve">
     <value>Select your Azure resource group or enter a new name:</value>
+    <comment>Instruction above the publish-mode resource group input; an existing group supplies its location, while a new name is followed by region selection.</comment>
   </data>
   <data name="ResetProvisioningStateCommandName" xml:space="preserve">
     <value>Reset provisioning state</value>
+    <comment>Action label on the dashboard's Azure environment resource for clearing the AppHost's local provisioning context and deployment state, not for deleting live Azure resources.</comment>
   </data>
   <data name="ResetProvisioningStateCommandDescription" xml:space="preserve">
     <value>Clears the cached Azure context and deployment state for this AppHost. This does not delete live Azure resources and may leave them orphaned.</value>
+    <comment>Description of the reset action on the dashboard's Azure environment resource; distinguish clearing local cached data from deleting cloud resources.</comment>
   </data>
   <data name="ResetProvisioningStateCommandConfirmation" xml:space="preserve">
     <value>This only clears the cached Azure tenant, subscription, resource group, location, and deployment state stored for this AppHost. Live Azure resources are not deleted and may be left orphaned. Do you want to continue?</value>
+    <comment>Dashboard confirmation before resetting all locally stored Azure provisioning information for this AppHost. Live Azure resources may remain without local records.</comment>
   </data>
   <data name="ResetProvisioningStateCommandSuccess" xml:space="preserve">
     <value>Azure provisioning state reset.</value>
+    <comment>Success message returned by the environment-wide reset command after the AppHost's Azure provisioning state has been cleared.</comment>
   </data>
   <data name="ChangeAzureContextCommandName" xml:space="preserve">
     <value>Change Azure context</value>
+    <comment>Action label on the dashboard's Azure environment resource for changing provisioning settings before reprovisioning the AppHost's Azure resources.</comment>
   </data>
   <data name="ChangeAzureContextCommandDescription" xml:space="preserve">
     <value>Updates the Azure tenant, subscription, resource group, or location for this AppHost and reprovisions all Azure resources.</value>
+    <comment>Description of the change-context action on the dashboard's Azure environment resource; the new settings apply to the AppHost rather than just one resource.</comment>
   </data>
   <data name="ChangeAzureContextCommandConfirmation" xml:space="preserve">
     <value>This updates the Azure context for this AppHost and reprovisions all Azure resources using the values you enter next.</value>
+    <comment>Message for the dashboard's environment-wide change-context command dialog; the new settings entered there will be used to reprovision the Azure resources.</comment>
   </data>
   <data name="ChangeAzureContextCommandSuccess" xml:space="preserve">
     <value>Azure context updated and resources reprovisioned.</value>
+    <comment>Success message returned after the environment-wide change-context command updates Azure provisioning settings and reprovisions the resources.</comment>
   </data>
   <data name="ForgetStateCommandName" xml:space="preserve">
     <value>Forget state</value>
+    <comment>Action label on an individual Azure-backed resource in the dashboard; discards locally cached deployment information rather than deleting the live resource.</comment>
   </data>
   <data name="ForgetStateCommandDescription" xml:space="preserve">
     <value>Clears the cached Azure deployment state for this resource so it can be provisioned again using the current Azure context.</value>
+    <comment>Description of the per-resource Forget state action in the dashboard; forgetting cached state lets the resource be provisioned again under the existing Azure context.</comment>
   </data>
   <data name="ForgetStateCommandConfirmation" xml:space="preserve">
     <value>This clears the cached Azure deployment state for this resource and resets its provisioning snapshot.</value>
+    <comment>Dashboard confirmation before clearing one resource's cached deployment state and resetting the dashboard state that describes its provisioning.</comment>
   </data>
   <data name="ForgetStateCommandSuccess" xml:space="preserve">
     <value>Azure resource provisioning state reset.</value>
+    <comment>Success message returned by the per-resource Forget state command once local deployment state has been cleared, not a report of cloud deletion.</comment>
   </data>
   <data name="ChangeResourceLocationCommandName" xml:space="preserve">
     <value>Change location</value>
+    <comment>Action label on an individual Azure-backed resource in the dashboard; changes its Azure region, not the environment's default region.</comment>
   </data>
   <data name="ChangeResourceLocationCommandDescription" xml:space="preserve">
     <value>Changes the Azure location for this resource. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost.</value>
+    <comment>Description of the per-resource location change action in the dashboard, shown before selecting a destination region and acknowledging possible deletion.</comment>
   </data>
   <data name="ChangeResourceLocationConfirmDeleteLabel" xml:space="preserve">
     <value>Allow deletion and possible permanent data loss</value>
+    <comment>Checkbox label next to the destination region input in the dashboard change-location dialog; opting in permits destruction of the existing resource if necessary.</comment>
   </data>
   <data name="ChangeResourceLocationConfirmDeleteDescription" xml:space="preserve">
     <value>Allow Aspire to delete and recreate the existing Azure resource when changing its location. Any data in the deleted resource may be permanently lost.</value>
+    <comment>Help text for the deletion consent checkbox in the change-location dialog. Recreation does not recover data from the deleted Azure resource.</comment>
   </data>
   <data name="ChangeResourceLocationDeleteConfirmationRequiredFormat" xml:space="preserve">
     <value>Changing the location of Azure resource '{0}' requires deleting and recreating it. Any data in the deleted resource may be permanently lost. Set the '{1}' command argument to true to continue.</value>
+    <comment>Command error when an existing live deployment target must be deleted to change regions but the caller has not explicitly consented. {0} is the AppHost provisioning resource name (for example, storage). {1} is the argument identifier (for example, confirmDelete); keep it and the Boolean literal true unchanged.</comment>
   </data>
   <data name="ChangeResourceLocationCommandSuccess" xml:space="preserve">
     <value>Azure resource location updated and reprovisioning completed.</value>
+    <comment>Success message returned after the individual resource's location change and reprovisioning have finished.</comment>
   </data>
   <data name="ChangeResourceLocationKeyVaultUnsupported" xml:space="preserve">
     <value>Azure Key Vault resources cannot change location because soft-deleted vault names remain reserved globally. Use delete, reprovision, or forget state to recover this resource.</value>
+    <comment>Command error rejecting a region change that would affect Azure Key Vault. Delete, reprovision, and forget state refer to recovery actions for the resource; these are not literal command identifiers. Keep the Azure Key Vault product name unchanged.</comment>
   </data>
   <data name="GetAzureResourceCommandName" xml:space="preserve">
     <value>Get Azure resource</value>
+    <comment>Action label on an individual Azure-backed resource in the dashboard; retrieves deployment and live existence information without provisioning or modifying the resource.</comment>
   </data>
   <data name="GetAzureResourceCommandDescription" xml:space="preserve">
     <value>Returns cached deployment state and live Azure existence information for this resource.</value>
+    <comment>Description of the per-resource information action in the dashboard; the result combines locally cached deployment state with a live check in Azure.</comment>
   </data>
   <data name="GetAzureResourceCommandSuccess" xml:space="preserve">
     <value>Azure resource information retrieved.</value>
+    <comment>Success message returned alongside the per-resource information result. Retrieving the information does not mean the live Azure resource was found.</comment>
   </data>
   <data name="CancelCommandName" xml:space="preserve">
     <value>Cancel</value>
+    <comment>Action label on an Azure-backed resource in the dashboard; requests cancellation of its active Azure operation, not dismissal of a dialog.</comment>
   </data>
   <data name="CancelCommandDescription" xml:space="preserve">
     <value>Requests cancellation of the active Azure operation or deployment for this resource.</value>
+    <comment>Description of the per-resource cancellation action in the dashboard; the request can apply to an Azure operation or to the Azure deployment itself.</comment>
   </data>
   <data name="CancelCommandConfirmation" xml:space="preserve">
     <value>This requests cancellation of the active Azure operation that includes this resource, or the active Azure deployment for this resource. If the operation includes other Azure resources, they will be canceled too. Azure may continue work that cannot be canceled immediately, and resources already created are not deleted. Do you want to continue?</value>
+    <comment>Dashboard confirmation before requesting cancellation from a resource. The underlying operation can affect multiple resources, and cancellation does not roll back resources already created.</comment>
   </data>
   <data name="CancelCommandSuccess" xml:space="preserve">
     <value>Azure cancellation requested.</value>
+    <comment>Success message returned when cancellation has been requested from an Azure-backed resource; it is not confirmation that Azure has stopped all work.</comment>
   </data>
   <data name="DeleteAzureResourceCommandName" xml:space="preserve">
     <value>Delete Azure resource</value>
+    <comment>Action label on a single Azure-backed resource in the dashboard; deletes targets of that resource's deployment, not the whole resource group.</comment>
   </data>
   <data name="DeleteAzureResourceCommandDescription" xml:space="preserve">
     <value>Cancels the cached Azure deployment, deletes Azure resources targeted by the deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state for this resource.</value>
+    <comment>Description of the per-resource delete action in the dashboard. Purging refers to permanently removing soft-deleted Key Vaults so their names can be reused.</comment>
   </data>
   <data name="DeleteAzureResourceCommandConfirmation" xml:space="preserve">
     <value>This cancels the cached Azure deployment, deletes Azure resources targeted by this resource's deployment, purges recoverable Key Vaults so their names can be reused, and clears cached deployment state. Do you want to continue?</value>
+    <comment>Dashboard confirmation before deleting the targets of this resource's deployment, including purging recoverable vaults and clearing the cached deployment state.</comment>
   </data>
   <data name="DeleteAzureResourceCommandSuccess" xml:space="preserve">
     <value>Azure resources deleted and provisioning state reset.</value>
+    <comment>Success message returned by the per-resource delete command after its Azure deployment targets have been deleted and cached deployment state has been reset.</comment>
   </data>
   <data name="ChangeResourceLocationPromptTitle" xml:space="preserve">
     <value>Change Azure resource location</value>
+    <comment>Title of the separate inputs prompt when the per-resource location change is invoked without supplied command arguments.</comment>
   </data>
   <data name="ChangeResourceLocationPromptMessage" xml:space="preserve">
     <value>Select or enter a new Azure location for '{0}'. If Aspire must delete and recreate the existing Azure resource, any data in it may be permanently lost.</value>
+    <comment>Instructions above the region selector and deletion consent field in the per-resource location-change inputs prompt. {0} is the AppHost resource name supplied to the action (for example, storage).</comment>
   </data>
   <data name="ReprovisionResourceCommandName" xml:space="preserve">
     <value>Reprovision</value>
+    <comment>Action label on a single Azure-backed resource in the dashboard for provisioning it again under the current Azure context.</comment>
   </data>
   <data name="ReprovisionResourceCommandDescription" xml:space="preserve">
     <value>Clears the cached Azure deployment state for this resource and provisions it again using the current Azure context.</value>
+    <comment>Description of the dashboard action to clear one resource's cached deployment state and provision it again without selecting a new environment context.</comment>
   </data>
   <data name="ReprovisionResourceCommandConfirmation" xml:space="preserve">
     <value>This clears the cached Azure deployment state for this resource and reprovisions it again using the current Azure tenant, subscription, resource group, and location.</value>
+    <comment>Dashboard confirmation before reprovisioning a single resource using the currently configured Azure tenant, subscription, resource group, and region.</comment>
   </data>
   <data name="ReprovisionResourceCommandSuccess" xml:space="preserve">
     <value>Azure resource reprovisioning completed.</value>
+    <comment>Success message returned once reprovisioning requested from an individual Azure-backed resource has completed.</comment>
   </data>
   <data name="OperationAlreadyRunningOrQueued" xml:space="preserve">
     <value>Azure operation '{0}' is already running or queued for the same resource scope. Wait for it to finish or run '{2}' before starting '{1}'.</value>
+    <comment>Command error when an Azure operation overlaps the scope of one already active or queued. {0} is the display name of the existing operation (for example, Reprovision Azure resource); {1} is the requested operation's display name (for example, Change Azure resource location); {2} is the cancellation command identifier (for example, cancel-azure-operation), which must stay unchanged.</comment>
   </data>
   <data name="ReprovisionAllCommandName" xml:space="preserve">
     <value>Reprovision all</value>
+    <comment>Action label on the dashboard's Azure environment resource for provisioning all of the AppHost's Azure resources again.</comment>
   </data>
   <data name="ReprovisionAllCommandDescription" xml:space="preserve">
     <value>Clears the cached Azure deployment state for this AppHost and provisions all Azure resources again using the current Azure context.</value>
+    <comment>Description of the environment-wide reprovision action in the dashboard; cached deployment state is cleared but the existing Azure context is reused.</comment>
   </data>
   <data name="ReprovisionAllCommandConfirmation" xml:space="preserve">
     <value>This clears the cached Azure deployment state for this AppHost and reprovisions all Azure resources again using the current Azure tenant, subscription, resource group, and location.</value>
+    <comment>Dashboard confirmation before clearing cached deployment state and reprovisioning all Azure resources for the AppHost using the current settings.</comment>
   </data>
   <data name="ReprovisionAllCommandSuccess" xml:space="preserve">
     <value>Azure reprovisioning completed.</value>
+    <comment>Success message returned when the Azure environment's reprovision-all command finishes.</comment>
   </data>
   <data name="DeleteAzureResourcesCommandName" xml:space="preserve">
     <value>Delete Azure resources</value>
+    <comment>Action label on the dashboard's Azure environment resource for deleting the current resource group; distinguish it from the per-resource delete action.</comment>
   </data>
   <data name="DeleteAzureResourcesCommandDescription" xml:space="preserve">
     <value>Deletes the current Azure resource group for this AppHost, clears cached deployment state, and leaves the Azure context intact for reprovisioning.</value>
+    <comment>Description of the environment-wide delete action on the dashboard. It keeps the Azure context settings so the AppHost can provision into that context again.</comment>
   </data>
   <data name="DeleteAzureResourcesCommandConfirmation" xml:space="preserve">
     <value>This deletes the current Azure resource group and every Azure resource inside it for this AppHost, then clears the cached deployment state. Do you want to continue?</value>
+    <comment>Dashboard confirmation before deleting the AppHost's current Azure resource group and everything inside it, not just resources tracked by Aspire.</comment>
   </data>
   <data name="DeleteAzureResourcesCommandSuccess" xml:space="preserve">
     <value>Azure resources deleted and provisioning state reset.</value>
+    <comment>Environment-wide delete command success message used when there are no out-of-group resources to report as remaining.</comment>
   </data>
   <data name="DeleteAzureResourcesRemainingResourcesFormat" xml:space="preserve">
     <value>Resource-group deletion completed. These resources were not deleted: {0}.</value>
-    <comment>{0} is a list of resource names, provider types, and object IDs.</comment>
+    <comment>Environment-wide delete command result when tenant-scoped resources remain outside the resource group. {0} is a comma-separated list formatted as resource name: provider type (object ID), for example, identity: Microsoft.Graph/servicePrincipals (12345678-1234-1234-1234-123456789abc). A literal ? in place of the ID means it is unknown; leave the generated list unchanged.</comment>
   </data>
   <data name="DeleteAzureResourcesRemainingResourcesWarning" xml:space="preserve">
     <value>The listed resources were not deleted because they exist outside the resource group. Delete them separately using their service's portal or API.</value>
+    <comment>Warning in the environment-wide delete command's structured result shown when tenant-scoped resources remain. The listed objects must be cleaned up separately because resource-group deletion cannot remove them. Keep the acronym API unchanged.</comment>
   </data>
   <data name="ContextPropertyLocationDisplayName" xml:space="preserve">
     <value>Azure location</value>
+    <comment>Highlighted Dashboard resource-details label for the Azure provisioning region of the environment or resource, distinct from a pending operation's target region.</comment>
   </data>
   <data name="ContextPropertyResourceGroupDisplayName" xml:space="preserve">
     <value>Azure resource group</value>
+    <comment>Highlighted Dashboard resource-details label for the resource group name in the Azure provisioning context.</comment>
   </data>
   <data name="ContextPropertySubscriptionIdDisplayName" xml:space="preserve">
     <value>Azure subscription ID</value>
+    <comment>Highlighted Dashboard resource-details label for the subscription identifier used to provision the environment or resource, not the subscription display name.</comment>
   </data>
   <data name="ContextPropertyTenantDomainDisplayName" xml:space="preserve">
     <value>Azure tenant domain</value>
+    <comment>Highlighted Dashboard resource-details label for the Azure directory tenant's domain, distinct from its GUID.</comment>
   </data>
   <data name="ContextPropertyTenantIdDisplayName" xml:space="preserve">
     <value>Azure tenant ID</value>
+    <comment>Highlighted Dashboard resource-details label for the Azure directory tenant identifier, distinct from its domain name.</comment>
   </data>
   <data name="DeploymentOperationSummaryDisplayName" xml:space="preserve">
     <value>Azure deployment diagnostics</value>
+    <comment>Highlighted Dashboard resource-details label for a summary of failed, canceled, or running targets in the Azure Resource Manager deployment.</comment>
   </data>
   <data name="DeploymentOperationFailedResourcesFormat" xml:space="preserve">
     <value>Failed Azure resources: {0}</value>
+    <comment>Highlighted deployment diagnostics property value on the dashboard when Azure reports failed deployment targets. {0} is a comma-separated list of target labels, for example, cache (Microsoft.Cache/redis), storageacct (Microsoft.Storage/storageAccounts); keep the generated names, type identifiers, and resource IDs unchanged.</comment>
   </data>
   <data name="DeploymentOperationCanceledResourcesFormat" xml:space="preserve">
     <value>Canceled Azure resources: {0}</value>
+    <comment>Highlighted deployment diagnostics property value on the dashboard when Azure reports canceled deployment targets. {0} is a comma-separated list of target labels, for example, cache (Microsoft.Cache/redis), storageacct (Microsoft.Storage/storageAccounts); keep the generated names, type identifiers, and resource IDs unchanged.</comment>
   </data>
   <data name="DeploymentOperationRunningResourcesFormat" xml:space="preserve">
     <value>Provisioning Azure resources: {0}</value>
+    <comment>Highlighted deployment diagnostics property value on the dashboard listing targets still being provisioned. {0} is a comma-separated list of target labels, for example, cache (Microsoft.Cache/redis), storageacct (Microsoft.Storage/storageAccounts); keep the generated names, type identifiers, and resource IDs unchanged.</comment>
   </data>
   <data name="OperationPropertyNameDisplayName" xml:space="preserve">
     <value>Azure operation</value>
+    <comment>Highlighted Dashboard resource-details label for the name of the current Azure operation, not the value of its phase or status.</comment>
   </data>
   <data name="OperationPropertyPhaseDisplayName" xml:space="preserve">
     <value>Azure operation phase</value>
+    <comment>Highlighted Dashboard resource-details label for the current step within an active Azure operation, such as deleting an existing resource before reprovisioning.</comment>
   </data>
   <data name="OperationPropertyStatusDisplayName" xml:space="preserve">
     <value>Azure operation status</value>
+    <comment>Highlighted Dashboard resource-details label for the active Azure operation's status, such as running or canceling; this is separate from the resource's overall state.</comment>
   </data>
   <data name="OperationPropertyTargetLocationDisplayName" xml:space="preserve">
     <value>Azure operation target location</value>
+    <comment>Highlighted Dashboard resource-details label for the destination Azure region of an active resource location change, not the currently deployed region.</comment>
   </data>
   <data name="OperationPropertyStartedAtDisplayName" xml:space="preserve">
     <value>Azure operation started</value>
+    <comment>Highlighted Dashboard resource-details label for the date and time the current Azure operation began, not the resource's creation time.</comment>
   </data>
   <data name="FailurePropertyCodeDisplayName" xml:space="preserve">
     <value>Azure error code</value>
+    <comment>Dashboard provisioning failure details label for the Azure service error code, distinct from the numerical HTTP response status.</comment>
   </data>
   <data name="FailurePropertyCorrelationIdDisplayName" xml:space="preserve">
     <value>Azure correlation ID</value>
+    <comment>Dashboard provisioning failure details label for the Azure correlation identifier used to trace related requests, not the ID of an individual request.</comment>
   </data>
   <data name="FailurePropertyCurrentLocationDisplayName" xml:space="preserve">
     <value>Azure current location</value>
+    <comment>Dashboard provisioning failure details label for the Azure region associated with the existing resource, distinct from the list of supported regions.</comment>
   </data>
   <data name="FailurePropertyFailedResourcesDisplayName" xml:space="preserve">
     <value>Failed Azure resources</value>
+    <comment>Highlighted property label on the dashboard's Azure environment resource for the names of AppHost resources that reported provisioning failures.</comment>
   </data>
   <data name="FailurePropertyHttpStatusDisplayName" xml:space="preserve">
     <value>Azure HTTP status</value>
+    <comment>Dashboard provisioning failure details label for the numerical HTTP response status returned by Azure. Keep HTTP unchanged.</comment>
   </data>
   <data name="FailurePropertyMessageDisplayName" xml:space="preserve">
     <value>Azure error message</value>
+    <comment>Dashboard provisioning failure details label for the descriptive error text, as opposed to the separate service error code.</comment>
   </data>
   <data name="FailurePropertyOperationDisplayName" xml:space="preserve">
     <value>Azure operation</value>
+    <comment>Dashboard provisioning failure details label for the operation that produced the error, not the separate active-operation name property.</comment>
   </data>
   <data name="FailurePropertyProviderDisplayName" xml:space="preserve">
     <value>Azure provider</value>
+    <comment>Dashboard provisioning failure details label identifying the provider associated with the error, not the affected resource type.</comment>
   </data>
   <data name="FailurePropertyRecommendedActionsDisplayName" xml:space="preserve">
     <value>Azure recommended actions</value>
+    <comment>Dashboard provisioning failure details label for suggested recovery steps the user can take after an Azure error.</comment>
   </data>
   <data name="FailurePropertyRequestIdDisplayName" xml:space="preserve">
     <value>Azure request ID</value>
+    <comment>Dashboard provisioning failure details label for the identifier of the individual request that failed, distinct from its correlation ID.</comment>
   </data>
   <data name="FailurePropertyResourceNameDisplayName" xml:space="preserve">
     <value>Azure resource name</value>
+    <comment>Dashboard provisioning failure details label for the name of the Azure resource involved in the failure, not its full resource identifier.</comment>
   </data>
   <data name="FailurePropertyResourceTypeDisplayName" xml:space="preserve">
     <value>Azure resource type</value>
+    <comment>Dashboard provisioning failure details label for the Azure resource type involved in the failure, such as a storage account.</comment>
   </data>
   <data name="FailurePropertySupportedLocationsDisplayName" xml:space="preserve">
     <value>Azure supported locations</value>
+    <comment>Dashboard provisioning failure details label for the Azure regions supported for the operation or resource, not the region where the resource is currently deployed.</comment>
   </data>
   <data name="FailurePropertyTargetResourceIdDisplayName" xml:space="preserve">
     <value>Azure target resource ID</value>
+    <comment>Dashboard provisioning failure details label for the Azure resource identifier of the failed operation's target, not its short name.</comment>
   </data>
   <data name="ResourceStateMissingInAzure" xml:space="preserve">
     <value>Missing in Azure</value>
+    <comment>Dashboard state for an individual resource when drift detection checks its cached Azure resource ID and finds that the live resource no longer exists.</comment>
   </data>
   <data name="ResourceStateMissingSubscriptionConfiguration" xml:space="preserve">
     <value>Missing subscription configuration</value>
+    <comment>Dashboard error state for an Azure-backed resource when provisioning cannot proceed because required Azure subscription configuration is missing.</comment>
   </data>
   <data name="ResourceStateDrifted" xml:space="preserve">
     <value>Drifted</value>
+    <comment>Dashboard state on the Azure environment resource after drift detection finds that Aspire's cached deployment state no longer matches Azure because at least one tracked resource is missing.</comment>
   </data>
   <data name="ResourceStateStarting" xml:space="preserve">
     <value>Starting</value>
+    <comment>Dashboard state shown as Azure provisioning begins, before the resource's deployment steps run; this is not an action to start an app.</comment>
   </data>
   <data name="ResourceStateCompilingArmTemplate" xml:space="preserve">
     <value>Compiling ARM template</value>
+    <comment>Dashboard in-progress state for an Azure resource while Bicep is compiled to an Azure Resource Manager template. Keep the acronym ARM unchanged.</comment>
   </data>
   <data name="ResourceStateCreatingArmDeployment" xml:space="preserve">
     <value>Creating ARM Deployment</value>
+    <comment>Dashboard in-progress state for an Azure resource while the provisioner creates the Azure Resource Manager deployment. Keep the acronym ARM unchanged.</comment>
   </data>
   <data name="ResourceStateWaitingForDeployment" xml:space="preserve">
     <value>Waiting for Deployment</value>
+    <comment>Dashboard in-progress state for an Azure resource while Aspire waits for Azure Resource Manager to report deployment progress or completion.</comment>
   </data>
   <data name="ResourceStateChangingLocation" xml:space="preserve">
     <value>Changing location</value>
+    <comment>Dashboard in-progress state for an Azure-backed resource while its deployment region is being changed; also used as the phase label for that operation.</comment>
   </data>
   <data name="ResourceStateDeleting" xml:space="preserve">
     <value>Deleting</value>
+    <comment>Dashboard in-progress state while Aspire deletes an Azure resource or the Azure environment's resource group.</comment>
   </data>
   <data name="ResourceStateCanceling" xml:space="preserve">
     <value>Canceling</value>
+    <comment>Dashboard in-progress resource state and active Azure operation status after cancellation is requested but before it is complete.</comment>
   </data>
   <data name="ResourceStateCanceled" xml:space="preserve">
     <value>Canceled</value>
+    <comment>Dashboard terminal state for an Azure resource or environment after provisioning, deletion, or another Azure operation is canceled; not an action label.</comment>
   </data>
   <data name="ResourceStateProvisioned" xml:space="preserve">
     <value>Provisioned</value>
+    <comment>Dashboard success state after an individual Azure deployment completes or is reused; not a command to provision it.</comment>
   </data>
   <data name="ResourceStateFailedToProvision" xml:space="preserve">
     <value>Failed to Provision</value>
+    <comment>Dashboard error state when Azure provisioning fails for a resource or the environment and there is no more specific deployment failure state to show.</comment>
   </data>
   <data name="ResourceStateFailedToDelete" xml:space="preserve">
     <value>Failed to Delete</value>
+    <comment>Dashboard error state when deletion of a resource or the environment's resource group fails.</comment>
   </data>
   <data name="ResourceStateAzureDeploymentFailed" xml:space="preserve">
     <value>Azure deployment failed</value>
+    <comment>Dashboard error state when Azure Resource Manager reports failure for a deployment or one of its operations, including when Aspire resumes tracking an earlier deployment.</comment>
   </data>
   <data name="ResourceStateAzureDeploymentCanceled" xml:space="preserve">
     <value>Azure deployment canceled</value>
+    <comment>Dashboard terminal state when Azure reports that an earlier deployment Aspire resumed tracking was canceled; not the in-progress cancellation status.</comment>
   </data>
   <data name="ResourceStateProvisioningPrefix" xml:space="preserve">
     <value>Provisioning </value>
+    <comment>Machine-checked prefix for in-progress Azure deployment states in the dashboard. Preserve the trailing space and use the exact same translated prefix at the start of the singular and plural Provisioning state formats.</comment>
   </data>
   <data name="ResourceStateProvisioningResourceFormat" xml:space="preserve">
     <value>Provisioning {0}</value>
+    <comment>Dashboard in-progress state when exactly one Azure deployment target is still being provisioned. {0} is the target label (for example, storageacct (Microsoft.Storage/storageAccounts)); keep the generated name, type, or ID unchanged. Begin with the exact translated Provisioning prefix, including its trailing space.</comment>
   </data>
   <data name="ResourceStateProvisioningMultipleAzureResourcesFormat" xml:space="preserve">
     <value>Provisioning {0} Azure resources</value>
+    <comment>Dashboard in-progress state when multiple named Azure deployment targets are still being provisioned. {0} is their count (for example, 3). Begin with the exact translated Provisioning prefix, including its trailing space.</comment>
   </data>
   <data name="ResourceStateProvisionedMultipleAzureResourcesFormat" xml:space="preserve">
     <value>Provisioned {0} Azure resources</value>
+    <comment>Dashboard in-progress state showing completed Azure deployment operations while the overall deployment is still being monitored. {0} is the number of successful operations (for example, 4).</comment>
   </data>
   <data name="OperationPhaseResettingProvisioningState" xml:space="preserve">
     <value>Resetting provisioning state</value>
+    <comment>Azure operation phase shown in dashboard resource details while the environment-wide reset clears stored context and deployment records.</comment>
   </data>
   <data name="OperationPhaseChangingAzureContext" xml:space="preserve">
     <value>Changing Azure context</value>
+    <comment>Azure operation phase shown in dashboard resource details while changing existing environment provisioning settings and preparing resources to be provisioned again.</comment>
   </data>
   <data name="OperationPhaseApplyingAzureContext" xml:space="preserve">
     <value>Applying Azure context</value>
+    <comment>Azure operation phase shown in dashboard resource details after the missing-context notification's setup dialog saves settings and Aspire applies them to the environment.</comment>
   </data>
   <data name="OperationPhaseProvisioningAzureResources" xml:space="preserve">
     <value>Provisioning Azure resources</value>
+    <comment>Azure operation phase shown in dashboard resource details during the environment's provisioning pass, as distinct from the action that explicitly clears state and reprovisions all resources.</comment>
   </data>
   <data name="OperationPhaseReprovisioningAzureResources" xml:space="preserve">
     <value>Reprovisioning Azure resources</value>
+    <comment>Azure operation phase shown in dashboard resource details when the reprovision-all action clears deployment state and provisions all Azure resources again under the current context.</comment>
   </data>
   <data name="OperationPhaseDeletingAzureResources" xml:space="preserve">
     <value>Deleting Azure resources</value>
+    <comment>Azure operation phase shown in dashboard resource details when the environment-wide delete action deletes the current resource group and resets deployment state.</comment>
   </data>
   <data name="OperationPhaseDeletingAzureResource" xml:space="preserve">
     <value>Deleting Azure resource</value>
+    <comment>Azure operation phase shown in dashboard resource details when deleting an individual deployment's targets or removing the old deployment target before a region change.</comment>
   </data>
   <data name="OperationPhaseChangingLocationToFormat" xml:space="preserve">
     <value>Changing location to {0}</value>
+    <comment>Active Azure operation status in dashboard resource details when the region change begins. {0} is the requested Azure region identifier (for example, eastus); keep that identifier unchanged.</comment>
   </data>
   <data name="OperationPhaseDeletingExistingAzureResourceBeforeChangingLocationFormat" xml:space="preserve">
     <value>Deleting existing Azure resource before changing location to {0}</value>
+    <comment>Active Azure operation status in dashboard resource details during deletion of the existing deployment target before moving it. {0} is the destination Azure region identifier (for example, eastus), not the old region; keep it unchanged.</comment>
   </data>
   <data name="OperationPhaseReprovisioning" xml:space="preserve">
     <value>Reprovisioning</value>
+    <comment>Azure operation phase shown in dashboard resource details when reprovisioning an individual resource, including after updating its region override.</comment>
   </data>
   <data name="OperationPhaseReprovisioningInLocationFormat" xml:space="preserve">
     <value>Reprovisioning in {0}</value>
+    <comment>Active Azure operation status in dashboard resource details as Aspire prepares to provision again in the new region. {0} is the destination Azure region identifier (for example, eastus); keep it unchanged.</comment>
   </data>
   <data name="OperationPhasePurgingDeletedKeyVault" xml:space="preserve">
     <value>Purging deleted Key Vault</value>
+    <comment>Azure operation phase shown in dashboard resource details when reprovisioning must permanently remove a soft-deleted Key Vault before Azure will allow its name to be reused. Keep the Key Vault product name unchanged.</comment>
   </data>
   <data name="OperationPhasePurgingRecoverableKeyVaultFormat" xml:space="preserve">
     <value>Purging recoverable Key Vault {0}</value>
+    <comment>Active Azure operation status in dashboard resource details while a soft-deleted vault is being purged before retrying provisioning. {0} is the Azure Key Vault instance name from the resource ID (for example, kv-aspire-dev); keep it unchanged.</comment>
   </data>
 </root>
