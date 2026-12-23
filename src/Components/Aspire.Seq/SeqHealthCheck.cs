@@ -11,7 +11,16 @@ namespace Aspire.Seq;
 /// <param name="seqUri">The URI of the Seq server to check.</param>
 internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck
 {
-    private readonly HttpClient _client = new(new SocketsHttpHandler { ActivityHeadersPropagator = null }) { BaseAddress = new Uri(seqUri) };
+    private readonly HttpClient _client = new(new SocketsHttpHandler
+    {
+        ActivityHeadersPropagator = null,
+        // The client is shared by all probes, so reconnect now and then to notice DNS changes.
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    })
+    {
+        BaseAddress = new Uri(seqUri)
+    };
+
     private readonly string _displayHealthUri = new Uri(new Uri(seqUri), "/health").GetComponents(UriComponents.HttpRequestUrl, UriFormat.Unescaped);
 
     /// <summary>
