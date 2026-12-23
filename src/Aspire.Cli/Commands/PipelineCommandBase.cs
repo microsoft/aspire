@@ -1476,13 +1476,14 @@ internal abstract class PipelineCommandBase : BaseCommand
         return result;
     }
 
-    // When the console can't read input (for example playground mode with stdout redirected),
-    // prompts answer with the input's default. If the AppHost rejected the previous answer it
-    // sends the same input back with validation errors, and answering with the same default
-    // again would loop forever. Drop the default so the prompt reports it can't be shown.
-    private PromptBinding<T>? CreateInputDefaultBinding<T>(PublishingPromptInput input, T defaultValue) =>
-        input.ValidationErrors is { Count: > 0 } && !InteractionService.SupportsConfirmationPrompts
-            ? null
+    // When no prompt can be shown (for example playground mode with stdout redirected, or an
+    // extension that hands secret prompts to such a console), prompts answer with the input's
+    // default. If the AppHost rejected the previous answer it sends the input back with validation
+    // errors, and answering with the same value again would loop forever. Keep the value as an
+    // interactive prefill only, so whichever service answers reports the prompt can't be shown.
+    internal static PromptBinding<T> CreateInputDefaultBinding<T>(PublishingPromptInput input, T defaultValue) =>
+        input.ValidationErrors is { Count: > 0 }
+            ? PromptBinding.CreateInteractiveDefault(defaultValue)
             : PromptBinding.CreateDefault(defaultValue);
 
     private async Task<string?> HandleSelectInputAsync(PublishingPromptInput input, string promptText, CancellationToken cancellationToken)

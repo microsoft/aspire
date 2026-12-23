@@ -124,6 +124,14 @@ internal static class PromptBinding
         new(null, string.Empty, static _ => (false, default), defaultValue, hasExplicitDefault: true);
 
     /// <summary>
+    /// Creates a <see cref="PromptBinding{T}"/> with no CLI symbol whose <paramref name="interactiveDefaultValue"/> only
+    /// prefills an interactive prompt. When the prompt can't be shown, prompt methods report that instead of answering
+    /// with the value.
+    /// </summary>
+    public static PromptBinding<T> CreateInteractiveDefault<T>(T interactiveDefaultValue) =>
+        new(null, string.Empty, static _ => (false, default), interactiveDefaultValue, hasExplicitDefault: false);
+
+    /// <summary>
     /// Creates a <see cref="PromptBinding{T}"/> for a <c>bool?</c> option that resolves to the inverse of its value.
     /// This is useful for suppress/disable options that should negate a confirmation result.
     /// When not provided in non-interactive mode, defaults to <paramref name="defaultValue"/>.
