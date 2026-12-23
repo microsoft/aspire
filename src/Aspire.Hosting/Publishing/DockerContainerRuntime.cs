@@ -5,6 +5,9 @@
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
 using System.Formats.Tar;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Shared;
@@ -12,7 +15,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.Publishing;
 
-internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContainerRuntime>
+internal sealed partial class DockerContainerRuntime : ContainerRuntimeBase<DockerContainerRuntime>
 {
     private readonly ILogger<DockerContainerRuntime> _logger;
 
@@ -23,6 +26,132 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
 
     protected override string RuntimeExecutable => KnownContainerRuntimes.Docker;
     public override string Name => "Docker";
+
+    public override async Task<IReadOnlyList<ComposeServiceInfo>?> ComposeListServicesAsync(ComposeOperationContext context, CancellationToken cancellationToken)
+    {
+        await EnsureRuntimeAvailableAsync().ConfigureAwait(false);
+
+        // Use the engine because Compose providers can reject ps --format json or omit bindings.
+        // Compose labels identify the running containers without relying on the provider's CLI or file flags.
+        // https://docs.docker.com/reference/compose-file/services/#labels
+        var (listed, containerIds) = await QueryComposeContainersAsync(
+            ["ps", "--filter", $"label=com.docker.compose.project={context.ProjectName}", "--quiet"],
+            context.WorkingDirectory,
+            cancellationToken).ConfigureAwait(false);
+
+        if (!listed)
+        {
+            return await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
+        }
+        if (containerIds.Count == 0)
+        {
+            return [];
+        }
+
+        // Use only the fields needed for the summary; full inspect output contains environment variables.
+        // https://docs.docker.com/reference/cli/docker/inspect/#list-all-port-bindings
+        const string format = """{"Service":{{json (index .Config.Labels "com.docker.compose.service")}},"OneOff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"Ports":{{json .NetworkSettings.Ports}}}""";
+        var inspections = new List<string>();
+        var invalidOutput = false;
+        // Bound argument length for large Compose projects, including on Windows.
+        foreach (var batch in containerIds.Chunk(100))
+        {
+            var (inspected, output) = await QueryComposeContainersAsync(
+                ["container", "inspect", "--format", format, "--", .. batch],
+                context.WorkingDirectory,
+                cancellationToken).ConfigureAwait(false);
+            invalidOutput |= !inspected || output.Count == 0;
+            inspections.AddRange(output);
+        }
+
+        var results = new List<ComposeServiceInfo>();
+        foreach (var inspection in inspections)
+        {
+            // Each line is one container, e.g. {"Service":"web","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"::","HostPort":"51324"}],"443/tcp":null}}.
+            ComposeContainerInspection? container;
+            try
+            {
+                container = JsonSerializer.Deserialize(inspection, ComposeInspectionJsonContext.Default.ComposeContainerInspection);
+            }
+            catch (JsonException)
+            {
+                invalidOutput = true;
+                _logger.LogDebug("Docker container inspect returned an invalid port binding record.");
+                continue;
+            }
+
+            if (container?.Service is not { Length: > 0 } serviceName || container.Ports is null ||
+                string.Equals(container.OneOff, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var publishers = new List<ComposeServicePort>();
+            foreach (var (key, bindings) in container.Ports)
+            {
+                var separator = key.IndexOf('/');
+                if (bindings is null || separator <= 0 || separator == key.Length - 1 ||
+                    !ushort.TryParse(key.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var targetPort) || targetPort == 0)
+                {
+                    continue;
+                }
+
+                foreach (var binding in bindings)
+                {
+                    if (ushort.TryParse(binding.HostPort, NumberStyles.None, CultureInfo.InvariantCulture, out var hostPort) && hostPort > 0)
+                    {
+                        publishers.Add(new ComposeServicePort
+                        {
+                            HostAddress = binding.HostIp,
+                            PublishedPort = hostPort,
+                            TargetPort = targetPort,
+                            Protocol = key[(separator + 1)..]
+                        });
+                    }
+                }
+            }
+
+            results.Add(new ComposeServiceInfo { Service = serviceName, Publishers = publishers });
+        }
+
+        // A container can disappear after ps. Inspect can still return bindings for the other IDs.
+        return results.Count > 0 || !invalidOutput
+            ? results
+            : await base.ComposeListServicesAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<(bool Success, List<string> Output)> QueryComposeContainersAsync(IReadOnlyList<string> arguments, string workingDirectory, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var output = new List<string>();
+        var spec = new ProcessSpec(RuntimeExecutable)
+        {
+            ArgumentList = arguments,
+            WorkingDirectory = workingDirectory,
+            ThrowOnNonZeroReturnCode = false,
+            OnOutputData = line =>
+            {
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    output.Add(line.Trim());
+                }
+            },
+            OnErrorData = error => _logger.LogDebug("Docker endpoint discovery (stderr): {Error}", error)
+        };
+
+        var (pendingResult, processDisposable) = ProcessRunner.Run(spec);
+        await using (processDisposable.ConfigureAwait(false))
+        {
+            var result = await pendingResult.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
+            {
+                _logger.LogDebug("Docker endpoint discovery ({Command}) failed with exit code {ExitCode}.", arguments[0], result.ExitCode);
+            }
+
+            return (result.ExitCode == 0, output);
+        }
+    }
+
     private async Task RunDockerBuildAsync(string contextPath, string dockerfilePath, ContainerImageBuildOptions? options, Dictionary<string, string?> buildArguments, Dictionary<string, BuildImageSecretValue> buildSecrets, string? stage, CancellationToken cancellationToken)
     {
         var imageName = !string.IsNullOrEmpty(options?.Tag)
@@ -388,4 +517,11 @@ internal sealed class DockerContainerRuntime : ContainerRuntimeBase<DockerContai
             _logger.LogWarning(ex, "Failed to remove buildkit instance {BuilderName}", builderName);
         }
     }
+
+    private sealed record ComposeContainerInspection(string? Service, string? OneOff, Dictionary<string, List<ComposePortBinding>?>? Ports);
+
+    private sealed record ComposePortBinding(string? HostIp, string? HostPort);
+
+    [JsonSerializable(typeof(ComposeContainerInspection))]
+    private sealed partial class ComposeInspectionJsonContext : JsonSerializerContext;
 }
