@@ -84,9 +84,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     [CascadingParameter(Name = nameof(ResourcesLayout.ShowHiddenResources))]
     public bool ShowHiddenResources { get; set; }
 
-    [CascadingParameter(Name = nameof(ResourcesLayout.OverviewStatusFilter))]
-    private HealthBucket? OverviewStatusFilter { get; set; }
-
     /// <summary>
     /// Gets or sets whether the summarized resources are telemetry sources rather than resources of the app model,
     /// as they are without an app host or when only telemetry sources are selected. Telemetry sources have no state or
@@ -153,6 +150,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     public ResourcesLayout? ResourceLayout { get; set; }
 
     private bool CanFilterByStatus => ResourceLayout is not null && ResourceNames is null;
+    private HealthBucket? OverviewStatusFilter => ResourceLayout?.OverviewStatusFilter;
 
     private ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
     private IReadOnlyList<IconToggleOption<GroupOverview>> OverviewOptions =>
@@ -202,6 +200,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     {
         ViewPreferences.Changed += OnViewPreferencesChanged;
         TagStore.Changed += OnTagsChanged;
+        ResourceLayout?.OverviewStatusFilterChanged += StateHasChanged;
         await Task.WhenAll(ViewPreferences.EnsureLoadedAsync(), TagStore.EnsureLoadedAsync());
 
         _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
@@ -955,6 +954,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         Interlocked.Exchange(ref _telemetryRefresh, null)?.Dispose();
         ViewPreferences.Changed -= OnViewPreferencesChanged;
         TagStore.Changed -= OnTagsChanged;
+        ResourceLayout?.OverviewStatusFilterChanged -= StateHasChanged;
         _cts.Cancel();
         _logsSubscription?.Dispose();
         _tracesSubscription?.Dispose();

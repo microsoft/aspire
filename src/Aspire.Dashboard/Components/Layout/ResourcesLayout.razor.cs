@@ -338,6 +338,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal event Action? ResourcesChanged;
 
+    /// <summary>
+    /// Raised on the renderer's synchronization context after <see cref="OverviewStatusFilter"/> changes. The layout is a
+    /// fixed cascading value, so rendering it doesn't refresh the overview's selected status.
+    /// </summary>
+    internal event Action? OverviewStatusFilterChanged;
+
     protected override async Task OnInitializedAsync()
     {
         // Switching between the live view and a recording, including restoring one when the dashboard opens,
@@ -1806,7 +1812,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         new(ResourcePaneFilter.StatesGroupId, ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)],
             _filter.ResourceStatesToVisibility, r => [ResourceFilter.GetStateKey(r)], GetStateFilterLabel,
             Preset: OverviewStatusFilter is null ? null : _filter.IsStateVisible,
-            BeforeValuesChange: _filter.FreezeStatusPreset,
+            BeforeValuesChange: FreezeOverviewStatusFilter,
             HideWhenEmpty: ResourceFilter.IsDerivedStateKey,
             GetTooltip: GetStateFilterTooltip,
             QualifyDuplicateLabel: QualifyStateFilterLabel),
@@ -2012,8 +2018,20 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _focusResourcePaneSearch = true;
         }
 
+        OverviewStatusFilterChanged?.Invoke();
         StateHasChanged();
     });
+
+    private void FreezeOverviewStatusFilter()
+    {
+        if (OverviewStatusFilter is null)
+        {
+            return;
+        }
+
+        _filter.FreezeStatusPreset();
+        OverviewStatusFilterChanged?.Invoke();
+    }
 
     [JSInvokable]
     public Task OnResourcePickerClosedAsync() => InvokeAsync(() =>
