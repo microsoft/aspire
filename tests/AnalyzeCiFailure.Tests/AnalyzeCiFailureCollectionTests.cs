@@ -12,14 +12,18 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
-    [InlineData("Build test project", "empty", "success")]
-    [InlineData("Set up .NET Core", "missing", "success")]
-    [InlineData("Build test project", "stale", "success")]
-    [InlineData("Build test project", "missing", "failure")]
+    [InlineData("Build test project", "failure", "empty", "success")]
+    [InlineData("Set up .NET Core", "failure", "missing", "success")]
+    [InlineData("Build test project", "failure", "stale", "success")]
+    [InlineData("Build test project", "failure", "missing", "failure")]
+    [InlineData("Download prebuilt CLI E2E polyglot Docker image", "cancelled", "empty", "success")]
+    [InlineData("Set up .NET Core", "timed_out", "missing", "skipped")]
     [RequiresTools(["git"])]
-    public async Task PreTestFailureDoesNotBlockOtherObservedFailures(string failedStep, string artifact, string uploadConclusion)
+    public async Task PreTestFailureDoesNotBlockOtherObservedFailures(string failedStep, string conclusion, string artifact, string uploadConclusion)
     {
         var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob(failedStep);
+        job["conclusion"] = conclusion;
+        job["steps"]![0]!["conclusion"] = conclusion;
         job["steps"]![5]!["conclusion"] = uploadConclusion;
         var result = await RunCollectionAsync("pre-test-" + artifact, useWorkflowAdapter: true, testJob: job);
 
@@ -69,20 +73,29 @@ public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper ou
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData("missing-test")]
+    [InlineData("extra-test-failure")]
+    [InlineData("bare-test-ran")]
+    [InlineData("unnamed-failure")]
     [RequiresTools(["git"])]
-    public async Task MissingReportsBlockAnalysisWhenTheExecutionInventoryIsIncompleteOrHasAnExtraFailure(bool extraTestFailure)
+    public async Task MissingReportsBlockAnalysisWhenStepMetadataCannotProveTestsWereSkipped(string scenario)
     {
         var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
         var steps = job["steps"]!.AsArray();
-        if (extraTestFailure)
+        switch (scenario)
         {
-            steps[0]!["name"] = "Run tests (Linux ARM64)";
-        }
-        else
-        {
-            steps.RemoveAt(3);
+            case "missing-test":
+                steps.RemoveAt(3);
+                break;
+            case "extra-test-failure":
+                steps[0]!["name"] = "Run tests (Linux ARM64)";
+                break;
+            case "bare-test-ran":
+                steps.Add(new JsonObject { ["number"] = 7, ["name"] = "Run tests", ["status"] = "completed", ["conclusion"] = "success" });
+                break;
+            case "unnamed-failure":
+                steps[0]!.AsObject().Remove("name");
+                break;
         }
 
         var result = await RunCollectionAsync("pre-test-missing", useWorkflowAdapter: true, testJob: job);

@@ -83,9 +83,9 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
 
     private static bool TestsWereSkippedAfterFailure(JsonObject job, JsonArray steps)
     {
-        if (Text(job["status"]) != "completed" || Text(job["conclusion"]) != "failure" ||
+        if (Text(job["status"]) != "completed" || !IsFailureOrInterruption(Text(job["conclusion"])) ||
             steps.Any(step => Text(Field(step, "status")) != "completed" ||
-                Text(Field(step, "conclusion")) is not ("success" or "failure" or "skipped") ||
+                !IsKnownStepConclusion(Text(Field(step, "conclusion"))) ||
                 Field(step, "number") is not JsonValue number || !number.TryGetValue<int>(out var value) || value <= 0))
         {
             return false;
@@ -98,8 +98,7 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
             "Run tests (Linux/macOS)" or "Run tests (Windows)" or
             "Run nuget dependent tests (Linux/macOS)" or "Run nuget dependent tests (Windows)").ToArray();
         if (tests.Length != 4 || tests.Select(step => Text(Field(step, "name"))).Distinct().Count() != 4 ||
-            steps.Any(step => Text(Field(step, "conclusion")) != "skipped" &&
-                TestExecutionStepNameRegex().IsMatch(Text(Field(step, "name")) ?? "")) ||
+            steps.Any(step => Text(Field(step, "conclusion")) != "skipped" && IsTestExecutionOrUnnamed(step)) ||
             steps.Select(step => Field(step, "number")!.GetValue<int>()).Distinct().Count() != steps.Count)
         {
             return false;
@@ -108,14 +107,26 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
         var firstTest = tests.Min(step => Field(step, "number")!.GetValue<int>());
 
         // A later diagnostics upload can fail even when setup prevented test execution.
-        return steps.Any(step => Text(Field(step, "conclusion")) == "failure" &&
+        return steps.Any(step => IsFailureOrInterruption(Text(Field(step, "conclusion"))) &&
             Field(step, "number")!.GetValue<int>() < firstTest);
+    }
+
+    private static bool IsKnownStepConclusion(string? conclusion) =>
+        conclusion is "success" or "skipped" || IsFailureOrInterruption(conclusion);
+
+    private static bool IsFailureOrInterruption(string? conclusion) =>
+        conclusion is "failure" or "cancelled" or "timed_out";
+
+    private static bool IsTestExecutionOrUnnamed(JsonNode? step)
+    {
+        var name = Text(Field(step, "name"));
+        return string.IsNullOrWhiteSpace(name) || TestExecutionStepNameRegex().IsMatch(name);
     }
 
     [GeneratedRegex(@"^Tests / (No-package tests|Package tests - (Linux|Windows|macOS)|CLI archive tests)( \(| / )")]
     private static partial Regex RequiredTestJobNameRegex();
 
-    [GeneratedRegex(@"^Run (nuget dependent )?tests \(")]
+    [GeneratedRegex(@"^Run (nuget dependent )?tests(?:\z| \()")]
     private static partial Regex TestExecutionStepNameRegex();
 
     [GeneratedRegex(@"^(Fail if|Check ).*(depend|failed)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -159,15 +159,17 @@ Evidence policy is separate from the result format:
 | `RequiredForInterruptedExecution` | Remaining capacity | Test evidence unavailable, including omission due to limits |
 
 For C# jobs, `AspireCiWorkflowConventions` keeps the expected logs artifact
-identity but uses `OptionalDiagnostics` only when a completed failed job
-positively confirms pre-test failure. All four execution steps from
+identity but uses `OptionalDiagnostics` only when a completed job concluded
+with `failure`, `cancelled` or `timed_out` and the step metadata confirms
+testing never started. All four execution steps from
 `.github/workflows/run-tests.yml` must be present, completed and skipped, with
-at least one failed step before the first execution step. A later log upload
-failure does not invalidate that proof. All step statuses, conclusions and source
-numbers must be known and consistent. Unknown or absent metadata, renamed or
-missing execution steps, non-skipped steps matching the test-execution naming
-pattern (including additional steps), cancellation, timeout,
-runner interruption and mixed execution remain conservative: TRX is required.
+at least one step that failed, was cancelled or timed out before the first
+execution step. A later log upload failure does not invalidate that proof.
+All step statuses, conclusions and source numbers must be known and consistent.
+Unknown or absent metadata, renamed or missing execution steps, and any
+non-skipped step that is unnamed or matches the test-execution naming pattern
+(including additional steps) still require TRX. Cancellation or timeout during
+test execution requires TRX just like any other non-skipped test execution.
 `artifact-plan` diagnostics expose `results_required` independently of the
 producer identity. Current-attempt filtering and run/SHA validation still apply
 to optional diagnostic archives; stale uploads cannot contribute observations.

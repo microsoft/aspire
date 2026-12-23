@@ -28,14 +28,26 @@ public sealed class AnalyzeCiFailureWorkflowAdapterTests
     }
 
     [Theory]
-    [InlineData("job", "conclusion", "cancelled")]
-    [InlineData("job", "conclusion", "timed_out")]
+    [InlineData("cancelled", "failure")]
+    [InlineData("timed_out", "failure")]
+    [InlineData("failure", "cancelled")]
+    [InlineData("failure", "timed_out")]
+    public void InterruptedSetupKeepsReportsOptionalWhenAllTestsWereSkipped(string jobConclusion, string setupConclusion)
+    {
+        var job = AnalyzeCiFailureFixtures.CreatePreTestFailureJob();
+        job["conclusion"] = jobConclusion;
+        job["steps"]![0]!["conclusion"] = setupConclusion;
+
+        var plan = Assert.Single(new AspireCiWorkflowConventions().DescribeTestArtifacts(job, runAttempt: 2));
+
+        Assert.Equal(TestEvidencePolicy.OptionalDiagnostics, plan.EvidencePolicy);
+    }
+
+    [Theory]
     [InlineData("job", "conclusion", null)]
     [InlineData("job", "status", "in_progress")]
     [InlineData("job", "status", null)]
     [InlineData("setup", "conclusion", "success")]
-    [InlineData("setup", "conclusion", "cancelled")]
-    [InlineData("setup", "conclusion", "timed_out")]
     [InlineData("setup", "status", "in_progress")]
     [InlineData("setup", "number", null)]
     [InlineData("test", "conclusion", "failure")]
