@@ -502,6 +502,35 @@ public class ResourceCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ResourceCommand_Rebuild_WritesBuildOutputToStdout()
+    {
+        const string buildOutput = "[build] Building project...\n[build] Build succeeded. Stopped instances were not restarted. Start them to run the updated binary.";
+
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var interactionService = new TestInteractionService();
+        var backchannel = new TestAppHostAuxiliaryBackchannel
+        {
+            ExecuteResourceCommandResult = new ExecuteResourceCommandResponse
+            {
+                Success = true,
+                Value = new ExecuteResourceCommandResult
+                {
+                    Value = buildOutput,
+                    Format = CommandResultFormat.Text
+                }
+            }
+        };
+        await using var provider = CreateServiceProvider(workspace, outputHelper, backchannel, interactionService);
+
+        var command = provider.GetRequiredService<RootCommand>();
+        var exitCode = await command.Parse("resource myresource rebuild").InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.Equal("Resource 'myresource' rebuilt successfully.", Assert.Single(interactionService.DisplayedSuccess));
+        Assert.Equal((buildOutput, ConsoleOutput.Standard), Assert.Single(interactionService.DisplayedRawText));
+    }
+
+    [Fact]
     public async Task ResourceCommand_RoutesStatusToStderrAndResultToStdout()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
