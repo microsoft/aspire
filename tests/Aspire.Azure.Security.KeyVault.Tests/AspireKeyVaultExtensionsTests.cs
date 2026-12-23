@@ -177,6 +177,28 @@ public class AspireKeyVaultExtensionsTests
         Assert.Equal("named-probe", createdSecretValue);
     }
 
+    [Fact]
+    public void AddAzureKeyVaultSecretsReadsNamedSettings()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:VaultUri", "https://unused.vault.azure.net/"),
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:secrets:VaultUri", ConformanceConstants.VaultUri),
+            new KeyValuePair<string, string?>("Aspire:Azure:Security:KeyVault:secrets:ClientOptions:DisableChallengeResourceVerification", "true")
+        ]);
+        var transport = new MockTransport(CreateResponse("""{ "value": [], "nextLink": null }"""));
+        var disableVerification = false;
+
+        builder.Configuration.AddAzureKeyVaultSecrets("secrets", configureClientOptions: o =>
+        {
+            disableVerification = o.DisableChallengeResourceVerification;
+            o.Transport = transport;
+        });
+
+        Assert.Equal(new Uri(ConformanceConstants.VaultUri).Host, Assert.Single(transport.Requests).Uri.Host);
+        Assert.True(disableVerification);
+    }
+
     [Theory]
     [InlineData("secrets", "ConnectionStrings:secrets")]
     [InlineData("9-secrets.name", "ConnectionStrings:_9_secrets_name")]
