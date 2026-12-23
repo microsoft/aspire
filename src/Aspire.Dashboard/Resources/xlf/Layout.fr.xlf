@@ -422,6 +422,11 @@
         <target state="needs-review-translation">Effacez la recherche et les filtres, puis réessayez de réorganiser les groupes.</target>
         <note>Warning toast when a group in the resource sidebar can't be reordered while search or filters are active.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneGroupSelectAll">
+        <source>Select all</source>
+        <target state="new">Select all</target>
+        <note>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</note>
+      </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
         <target state="needs-review-translation">Regrouper par</target>
@@ -512,25 +517,25 @@
         <target state="translated">Les paramètres ne produisent pas de journaux d’activité de console.</target>
         <note>Message shown in the Console logs pane when a parameter resource is selected. "Parameters" refers to Aspire parameter resources, which have no process and therefore no console output.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoMetrics">
-        <source>Parameters do not produce metrics. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Les paramètres ne produisent pas de mesures. Sélectionnez cette option pour afficher la vue d’ensemble de ce paramètre.</target>
-        <note>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Metrics view; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutMetrics">
+        <source>Parameters do not produce metrics.</source>
+        <target state="new">Parameters do not produce metrics.</target>
+        <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoStructuredLogs">
-        <source>Parameters do not produce structured logs. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Les paramètres ne produisent pas de journaux structurés. Sélectionnez cette option pour afficher la vue d’ensemble de ce paramètre.</target>
-        <note>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Structured logs view; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutStructuredLogs">
+        <source>Parameters do not produce structured logs.</source>
+        <target state="new">Parameters do not produce structured logs.</target>
+        <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTerminal">
-        <source>Parameters do not support terminal sessions. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Les paramètres ne prennent pas en charge les sessions de terminal. Sélectionnez cette option pour afficher la vue d’ensemble de ce paramètre.</target>
-        <note>Unavailable-view explanation in the resource list when a parameter has no terminal session; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutTerminal">
+        <source>Parameters do not support terminal sessions.</source>
+        <target state="new">Parameters do not support terminal sessions.</target>
+        <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
-      <trans-unit id="ResourcePaneParameterNoTraces">
-        <source>Parameters do not produce traces. Select to view this parameter's overview.</source>
-        <target state="needs-review-translation">Les paramètres ne produisent pas de traces. Sélectionnez cette option pour afficher la vue d’ensemble de ce paramètre.</target>
-        <note>Unavailable-view explanation in the resource list for an Aspire parameter selected in the Traces view; the parameter row opens its Overview instead.</note>
+      <trans-unit id="ResourcePaneParameterWithoutTraces">
+        <source>Parameters do not produce traces.</source>
+        <target state="new">Parameters do not produce traces.</target>
+        <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">
         <source>References {0}</source>
@@ -560,12 +565,7 @@
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
         <target state="needs-review-translation">{0}, {1}</target>
-        <note>Accessible name of a group link in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneTagGroupToggle">
-        <source>Expand or collapse {0}</source>
-        <target state="needs-review-translation">Développer ou réduire : {0}</target>
-        <note>Accessible name of the resource sidebar button that expands or collapses a group. {0} is the group name, such as backend.</note>
+        <note>Accessible name of the button that expands or collapses a group in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>

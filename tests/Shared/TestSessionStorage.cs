@@ -10,6 +10,7 @@ public sealed class TestSessionStorage : ISessionStorage
     public Func<string, (bool Success, object? Value)>? OnGetAsync { get; set; }
     public Func<string, Task<(bool Success, object? Value)>>? OnGetTaskAsync { get; set; }
     public Action<string, object?>? OnSetAsync { get; set; }
+    public Func<string, object?, Task>? OnSetTaskAsync { get; set; }
 
     public async Task<StorageResult<T>> GetAsync<T>(string key)
     {
@@ -35,6 +36,6 @@ public sealed class TestSessionStorage : ISessionStorage
             callback(key, value);
         }
 
-        return Task.CompletedTask;
+        return OnSetTaskAsync?.Invoke(key, value) ?? Task.CompletedTask;
     }
 }

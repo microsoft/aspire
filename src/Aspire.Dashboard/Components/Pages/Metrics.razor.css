@@ -291,26 +291,14 @@
 
 ::deep .metrics-filter-results-meter {
     margin: 0 0 var(--spacingVerticalS) 0;
-    color: var(--colorNeutralForeground1);
     font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
 }
 
 .metrics-section-toggle {
-    display: flex;
-    align-items: center;
-    gap: var(--aspire-space-2);
     width: 100%;
     min-height: 24px;
     padding: 0 4px;
-    border: 0;
     border-radius: var(--aspire-radius-small);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    line-height: 20px;
-    text-align: start;
-    cursor: pointer;
 }
 
 .metrics-section-toggle:hover {
@@ -320,15 +308,7 @@
 }
 
 .metrics-section-toggle:focus-visible {
-    outline: 2px solid var(--colorStrokeFocus2);
     outline-offset: 1px;
-}
-
-/* The dotted rule runs to the chevron at the end, so the header reads as one collapsible row. */
-.metrics-section-rule {
-    flex: 1 1 auto;
-    min-width: 16px;
-    border-top: 2px dotted var(--colorNeutralStroke3);
 }
 
 .metrics-section-toggle ::deep .metrics-section-chevron {

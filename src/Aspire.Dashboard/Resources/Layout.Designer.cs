@@ -853,6 +853,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Select all.
+        /// </summary>
+        public static string ResourcePaneGroupSelectAll {
+            get {
+                return ResourceManager.GetString("ResourcePaneGroupSelectAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Resources.
         /// </summary>
         public static string ResourcePaneLandmark {
@@ -979,38 +988,38 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce metrics. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not produce metrics..
         /// </summary>
-        public static string ResourcePaneParameterNoMetrics {
+        public static string ResourcePaneParameterWithoutMetrics {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoMetrics", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutMetrics", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce structured logs. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not produce structured logs..
         /// </summary>
-        public static string ResourcePaneParameterNoStructuredLogs {
+        public static string ResourcePaneParameterWithoutStructuredLogs {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoStructuredLogs", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutStructuredLogs", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not support terminal sessions. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not support terminal sessions..
         /// </summary>
-        public static string ResourcePaneParameterNoTerminal {
+        public static string ResourcePaneParameterWithoutTerminal {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoTerminal", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutTerminal", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Parameters do not produce traces. Select to view this parameter&apos;s overview..
+        ///   Looks up a localized string similar to Parameters do not produce traces..
         /// </summary>
-        public static string ResourcePaneParameterNoTraces {
+        public static string ResourcePaneParameterWithoutTraces {
             get {
-                return ResourceManager.GetString("ResourcePaneParameterNoTraces", resourceCulture);
+                return ResourceManager.GetString("ResourcePaneParameterWithoutTraces", resourceCulture);
             }
         }
         
@@ -1065,15 +1074,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourcePaneTagGroupLabel {
             get {
                 return ResourceManager.GetString("ResourcePaneTagGroupLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Expand or collapse {0}.
-        /// </summary>
-        public static string ResourcePaneTagGroupToggle {
-            get {
-                return ResourceManager.GetString("ResourcePaneTagGroupToggle", resourceCulture);
             }
         }
         

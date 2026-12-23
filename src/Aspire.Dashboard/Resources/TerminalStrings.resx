@@ -193,6 +193,10 @@
     <value>Select a resource to view its terminal</value>
     <comment>Empty-state prompt on the Terminals page before a resource is selected. On narrow screens it is a link that opens the picker.</comment>
   </data>
+  <data name="TerminalsResourceHasNoTerminal" xml:space="preserve">
+    <value>The selected resource doesn't have a terminal</value>
+    <comment>Empty-state message on the Terminals page when the resource selected in the resource list has no interactive terminal session, for example a parameter or a resource that doesn't run in a terminal.</comment>
+  </data>
   <data name="TerminalToolbarDecreaseFontSize" xml:space="preserve">
     <value>Decrease font size</value>
     <comment>Tooltip and accessible name of the minus button in the terminal footer. It shrinks the displayed text, not the terminal grid.</comment>

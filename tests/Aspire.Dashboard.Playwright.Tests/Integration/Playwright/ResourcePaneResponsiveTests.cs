@@ -1969,14 +1969,15 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
     }
 
     [Theory]
-    [InlineData(420)]
-    [InlineData(560)]
+    [InlineData("Comfortable", 420)]
+    [InlineData("Compact", 420)]
+    [InlineData("Compact", 560)]
+    // Below 380px, compact rows hide the type and end with the state dot.
+    [InlineData("Compact", 340)]
     [OuterloopTest("Resource-intensive Playwright browser test")]
-    public async Task CompactSidebar_ErrorBadgeKeepsItsPlaceWhileActionsShow(int paneWidth)
+    public async Task Sidebar_ErrorBadgeIsAtTheRowsEndOrBeforeTheTypeAndFollowsShownActions(string density, int paneWidth)
     {
-        // The fixture's persistent "cache" container widens every row's compact type column. That is when the badge
-        // used to move: at rest it sat before the wide columns, and while the actions showed it went to the end of the
-        // narrower name track, out from under a pointer that was on it.
+        // The rows' types differ in width: "Project" and "Container (persistent)".
         await AddErrorLogsAsync("api", "cache");
 
         try
@@ -1986,83 +1987,160 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await page.SetViewportSizeAsync(1440, 900);
                 await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
                 await page.GotoAsync("/resources/cache?pane=tags");
-                await UseCompactSidebarAsync(page, paneWidth);
+                await UseSidebarAsync(page, density, paneWidth);
                 var pane = page.Locator(".resource-pane");
 
-                // Per row: the badge's box; whether it is the topmost element at its center; the hidden spacer's box,
-                // which stops the name before the badge; the end of the name's text; whether the badge overlaps a
-                // shown column or action; and whether any action is shown.
+                // Per row: the badge's left and right; whether it is the topmost element at its center; the left and right
+                // of the hidden spacer, which stops the name before the badge at rest; the end of the name's text; the end
+                // of the row link's content; the start of the first shown type or state dot; the start of the first and the
+                // end of the last shown action; and the start of the badge's link, which is wider than the badge. The type and
+                // action positions are -1 when nothing is shown.
                 var measure = $$"""
                     row => {
                         const box = el => el.getBoundingClientRect();
                         const shown = {{IsShown}};
-                        const badge = row.querySelector(':scope > .resource-row-error-link');
+                        const range = selector => {
+                            const boxes = [...row.querySelectorAll(selector)].filter(shown).map(box);
+                            return boxes.length ? [Math.min(...boxes.map(b => b.left)), Math.max(...boxes.map(b => b.right))] : [-1, -1];
+                        };
+                        const badge = row.querySelector('.resource-row-error-link > .error-badge');
                         const b = box(badge);
                         const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
                         const spacer = box(row.querySelector('.error-badge-spacer'));
-                        const others = [...row.querySelectorAll('.resource-row-meta > *, .resource-row-actions .resource-row-action, .resource-row-actions .resource-row-toggle')]
-                            .filter(shown);
-                        const overlaps = others.some(el => { const o = box(el); return o.left < b.right - 0.5 && o.right > b.left + 0.5; });
-                        return [b.left, b.top, b.right, b.bottom, top?.closest('.resource-row-error-link') === badge ? 1 : 0,
-                            spacer.left, spacer.right, box(row.querySelector('.resource-row-text')).right, overlaps ? 1 : 0,
-                            [...row.querySelectorAll('.resource-row-actions .resource-row-action')].some(shown) ? 1 : 0];
+                        const link = row.querySelector('.resource-row-link');
+                        return [b.left, b.right, top === badge ? 1 : 0,
+                            spacer.left, spacer.right, box(row.querySelector('.resource-row-text')).right,
+                            box(link).right - parseFloat(getComputedStyle(link).paddingRight),
+                            range('.resource-row-meta > *')[0], ...range('.resource-row-actions :is(.resource-row-action, .aspire-menu-button)'),
+                            box(badge.parentElement).left];
                     }
                     """;
 
-                // With the persistent type in the list, the wide columns decide the badge's place. Filtered down to
-                // "api", the columns are 64px and the actions decide it instead.
-                await AssertRowAsync("api", "persistent types", typeWidth: 128);
-                await AssertRowAsync("cache", "persistent types", typeWidth: 128);
-                await pane.GetByRole(AriaRole.Searchbox).FillAsync("api");
-                await Assertions.Expect(pane.Locator("[data-resource-name='cache']")).ToHaveCountAsync(0);
-                await AssertRowAsync("api", "no persistent types", typeWidth: 64);
-
-                async Task AssertRowAsync(string name, string stage, double typeWidth)
+                foreach (var name in new[] { "api", "cache" })
                 {
                     var row = pane.Locator($"[data-resource-name='{name}']").First;
-                    var badge = row.Locator(":scope > .resource-row-error-link");
-                    var context = $"{name} ({stage})";
                     await row.ScrollIntoViewIfNeededAsync();
                     await page.Mouse.MoveAsync(1, 1);
-                    await Assertions.Expect(badge).ToHaveTextAsync("1");
-                    var type = await row.Locator(".resource-row-meta .resource-row-type").BoundingBoxAsync();
-                    Assert.NotNull(type);
-                    Assert.Equal(typeWidth, type.Width, 0.5);
-                    var rest = await row.EvaluateAsync<double[]>(measure);
-                    AssertBadge(rest, rest, context, "rest", actionsShown: false);
+                    await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
+                    if (density == "Compact")
+                    {
+                        await Assertions.Expect(row.Locator(".resource-row-meta .resource-row-type")).ToBeVisibleAsync(new() { Visible = paneWidth >= 380 });
+                    }
 
-                    // Pointing at the row or at the badge itself, focusing the row, and opening its menu all show the
-                    // actions in place of the columns. None of them may move or cover the badge.
+                    // The end of the row's content, where the badge goes once the actions show. A comfortable row's badge is
+                    // already there, so it doesn't move.
+                    var contentEnd = await AssertBadgeAtRestAsync(row, name);
+
                     await row.Locator(".resource-row-name").HoverAsync();
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "row hover", actionsShown: true);
+                    await AssertBadgeFollowsActionsAsync(row, name, "row hover", contentEnd);
 
-                    await page.Mouse.MoveAsync(1, 1);
-                    await page.Mouse.MoveAsync((float)((rest[0] + rest[2]) / 2), (float)((rest[1] + rest[3]) / 2));
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "badge hover", actionsShown: true);
+                    // The badge can still be reached once the actions show.
+                    await row.Locator(".resource-row-error-link").HoverAsync();
+                    await AssertBadgeFollowsActionsAsync(row, name, "badge hover", contentEnd);
 
                     await page.Mouse.MoveAsync(1, 1);
                     await page.Keyboard.PressAsync("Tab");
                     await row.Locator(".resource-row-link").FocusAsync();
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "focus", actionsShown: true);
+                    await AssertBadgeFollowsActionsAsync(row, name, "focus", contentEnd);
 
                     await row.HoverAsync();
                     await row.Locator(".resource-row-actions .aspire-menu-button").Last.ClickAsync();
                     await page.Mouse.MoveAsync(1, 1);
-                    AssertBadge(rest, await row.EvaluateAsync<double[]>(measure), context, "menu open", actionsShown: true);
+                    await AssertBadgeFollowsActionsAsync(row, name, "menu open", contentEnd);
                     await page.Keyboard.PressAsync("Escape");
+                    await page.EvaluateAsync("() => document.activeElement?.blur()");
                 }
 
-                static void AssertBadge(double[] rest, double[] current, string row, string state, bool actionsShown)
+                async Task<double> AssertBadgeAtRestAsync(ILocator row, string name)
                 {
-                    var context = $"{row}, {state}";
-                    Assert.True(Math.Abs(current[0] - rest[0]) < 0.5 && Math.Abs(current[1] - rest[1]) < 0.5,
-                        $"{context}: the badge moved from ({rest[0]}, {rest[1]}) to ({current[0]}, {current[1]}).");
-                    Assert.True(current[4] == 1, $"{context}: something covers the badge.");
-                    Assert.True(Math.Abs(current[5] - current[0]) < 0.5 && Math.Abs(current[6] - current[2]) < 0.5,
-                        $"{context}: the spacer ({current[5]}-{current[6]}) is not under the badge ({current[0]}-{current[2]}).");
-                    Assert.True(current[7] <= current[0] + 0.5, $"{context}: the name ends at {current[7]}, under the badge at {current[0]}.");
-                    Assert.True(current[8] == 0, $"{context}: the badge overlaps a column or an action.");
-                    Assert.Equal(actionsShown ? 1d : 0d, current[9]);
+                    var current = await row.EvaluateAsync<double[]>(measure);
+                    var (left, right, linkEnd, metaStart) = (current[0], current[1], current[6], current[7]);
+                    Assert.True(current[2] == 1, $"{name}: something covers the badge.");
+                    Assert.True(Math.Abs(current[3] - left) < 0.5 && Math.Abs(current[4] - right) < 0.5,
+                        $"{name}: the spacer ({current[3]}-{current[4]}) is not under the badge ({left}-{right}).");
+                    Assert.True(current[5] <= left + 0.5, $"{name}: the name ends at {current[5]}, under the badge at {left}.");
+                    Assert.Equal(-1d, current[8]);
+                    if (density == "Compact")
+                    {
+                        Assert.True(metaStart - right is >= 0 and <= 8.5, $"{name}: the badge ends at {right}, not just before the type or state dot at {metaStart}.");
+                    }
+                    else
+                    {
+                        Assert.True(Math.Abs(right - linkEnd) < 0.5, $"{name}: the badge ends at {right}, not at the end of the row link at {linkEnd}.");
+                    }
+
+                    return linkEnd;
+                }
+
+                async Task AssertBadgeFollowsActionsAsync(ILocator row, string name, string state, double contentEnd)
+                {
+                    var context = $"{name}, {state}";
+                    var current = await row.EvaluateAsync<double[]>(measure);
+                    var (right, actionsStart, actionsEnd, linkStart) = (current[1], current[8], current[9], current[10]);
+                    Assert.True(current[2] == 1, $"{context}: something covers the badge.");
+                    Assert.Equal(-1d, current[7]);
+                    Assert.True(actionsStart >= 0, $"{context}: no actions are shown.");
+                    Assert.True(current[5] <= actionsStart + 0.5, $"{context}: the name ends at {current[5]}, under the actions at {actionsStart}.");
+                    Assert.True(linkStart - actionsEnd is >= 0 and <= 2.5, $"{context}: the badge's link starts at {linkStart}, not just after the actions at {actionsEnd}.");
+                    Assert.True(Math.Abs(right - contentEnd) < 0.5, $"{context}: the badge ends at {right}, not at the end of the row's content at {contentEnd}.");
+                }
+            });
+        }
+        finally
+        {
+            await ClearErrorLogsAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(769)]
+    [InlineData(1440)]
+    [InlineData(2048)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task FullCanvas_CompactErrorBadgeIsJustBeforeTheType(int width)
+    {
+        // The rows' types differ in width: "Project" and "Container (persistent)".
+        await AddErrorLogsAsync("api", "cache");
+
+        try
+        {
+            await RunTestAsync(async page =>
+            {
+                await page.SetViewportSizeAsync(1440, 900);
+                await page.GotoAsync("/resources/cache?pane=tags");
+                await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
+                await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
+                await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+                await page.SetViewportSizeAsync(width, 900);
+                await ResourcePaneNavigation.GoHomeAsync(page);
+                await Assertions.Expect(page.Locator(".resource-pane .resource-row-table").First).ToBeVisibleAsync();
+
+                foreach (var name in new[] { "api", "cache" })
+                {
+                    var row = page.Locator($".resource-pane [data-resource-name='{name}']").First;
+                    await row.ScrollIntoViewIfNeededAsync();
+                    await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
+
+                    // The badge's left and right; whether it is the topmost element at its center; the left and right of its
+                    // hidden spacer in the row link; the end of the name; and the start of the type's text.
+                    var current = await row.EvaluateAsync<double[]>("""
+                        row => {
+                            const box = selector => row.querySelector(selector).getBoundingClientRect();
+                            const b = box('.resource-row-error-link > .error-badge');
+                            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+                            const spacer = box('.error-badge-spacer');
+                            const text = document.createRange();
+                            text.selectNodeContents(row.querySelector('.resource-row-meta .resource-row-type'));
+                            return [b.left, b.right, top?.closest('.resource-row-error-link') ? 1 : 0,
+                                spacer.left, spacer.right, box('.resource-row-text').right, text.getBoundingClientRect().left];
+                        }
+                        """);
+                    var (left, right) = (current[0], current[1]);
+                    Assert.True(current[2] == 1, $"{name}: something covers the badge.");
+                    Assert.True(Math.Abs(current[3] - left) < 0.5 && Math.Abs(current[4] - right) < 0.5,
+                        $"{name}: the spacer ({current[3]}-{current[4]}) is not under the badge ({left}-{right}).");
+                    Assert.True(current[5] <= left + 0.5, $"{name}: the name ends at {current[5]}, under the badge at {left}.");
+                    Assert.True(current[6] - right is >= 0 and <= 8.5, $"{name}: the badge ends at {right}, not just before the type at {current[6]}.");
                 }
             });
         }
@@ -2088,7 +2166,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await page.GetByRole(AriaRole.Button, new() { Name = density, Exact = true }).ClickAsync();
                 await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
                 var row = page.Locator(".resource-pane [data-resource-name='api']").First;
-                await Assertions.Expect(row.Locator(":scope > .resource-row-error-link")).ToHaveTextAsync("1");
+                await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
                 await page.Mouse.MoveAsync(1, 1);
 
                 // The line flows as text, so when it doesn't fit before the badge it's cut once, at its end, rather than
@@ -2109,7 +2187,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     row => {
                         const sub = row.querySelector('.resource-row-sub');
                         const state = sub.querySelector('.state-dot + span');
-                        const badge = row.querySelector(':scope > .resource-row-error-link').getBoundingClientRect();
+                        const badge = row.querySelector('.resource-row-error-link > .error-badge').getBoundingClientRect();
                         const box = sub.getBoundingClientRect();
                         const style = getComputedStyle(sub);
                         return [style.display === 'block' ? 1 : 0, style.textOverflow === 'ellipsis' ? 1 : 0,
@@ -2294,11 +2372,13 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
         });
     }
 
-    // Switches the list to Compact and drags the resource pane's resizer to the given width.
-    private static async Task UseCompactSidebarAsync(IPage page, int paneWidth)
+    private static Task UseCompactSidebarAsync(IPage page, int paneWidth) => UseSidebarAsync(page, "Compact", paneWidth);
+
+    // Switches the list to the given density and drags the resource pane's resizer to the given width.
+    private static async Task UseSidebarAsync(IPage page, string density, int paneWidth)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "Settings", Exact = true }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Compact", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = density, Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
         // The closing dialog's overlay would take the drag, and the handle only responds once its handlers are attached.
         await Assertions.Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
@@ -2647,7 +2727,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             Assert.NotNull(restoredTargetBox);
             Assert.Equal(targetBox.Height, restoredTargetBox.Height);
             Assert.Equal(targetBox.Width, restoredTargetBox.Width);
-            await pane.GetByRole(AriaRole.Group, new() { Name = "Backend", Exact = true }).Locator(".resource-tag-link").ClickAsync();
+            await ResourcePaneNavigation.SelectAllInGroupAsync(page, pane.GetByRole(AriaRole.Group, new() { Name = "Backend", Exact = true }));
             await Assertions.Expect(pane.Locator("[data-resource-name='frontend'].selected")).ToHaveCountAsync(0);
             await Assertions.Expect(pane.Locator("[data-resource-name='api'].selected")).ToHaveCountAsync(2);
             await Assertions.Expect(pane.Locator("[data-resource-name='cache'].selected")).ToHaveCountAsync(2);
