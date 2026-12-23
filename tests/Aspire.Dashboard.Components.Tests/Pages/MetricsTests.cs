@@ -1309,22 +1309,18 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ChartContainer_TickDuringInitialFetch_RespectsSelectionPriority(bool deferTickFetchDuringSelection)
+    [Fact]
+    public async Task ChartContainer_TickDuringSelectionFetch_RedrawsWithoutFetching()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         MetricsSetupHelpers.SetupMetricsPage(this);
         var timeProvider = new SignalingFakeTimeProvider();
         Services.AddSingleton<TimeProvider>(timeProvider);
 
-        // Hold both queries independently so the rendered instrument can be attributed to the correct fetch.
         var fetchCount = 0;
-        var initialFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseInitialFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var selectionFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSelectionFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var tickFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseTickFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Services.AddSingleton<ITelemetryRepository>(provider =>
         {
             var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
@@ -1334,13 +1330,12 @@ public partial class MetricsTests : DashboardTestContext
                 {
                     switch (Interlocked.Increment(ref fetchCount))
                     {
-                        case 1:
-                            initialFetchStarted.TrySetResult();
-                            await releaseInitialFetch.Task.WaitAsync(cancellationToken);
-                            break;
                         case 2:
+                            selectionFetchStarted.TrySetResult();
+                            await releaseSelectionFetch.Task.WaitAsync(cancellationToken);
+                            break;
+                        case 3:
                             tickFetchStarted.TrySetResult();
-                            await releaseTickFetch.Task.WaitAsync(cancellationToken);
                             break;
                     }
 
@@ -1350,8 +1345,6 @@ public partial class MetricsTests : DashboardTestContext
         });
 
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
-        // No attributes: an instrument with dimensions makes the tick re-render through the dimension filter
-        // change check, which would hide the missing re-render this test covers.
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
             new ResourceMetrics
@@ -1364,7 +1357,8 @@ public partial class MetricsTests : DashboardTestContext
                         Scope = CreateScope(name: "test-meter"),
                         Metrics =
                         {
-                            CreateSumMetric(metricName: "test-instrument", startTime: DateTime.UtcNow)
+                            CreateSumMetric(metricName: "instrument-1", startTime: DateTime.UtcNow),
+                            CreateSumMetric(metricName: "instrument-2", startTime: DateTime.UtcNow)
                         }
                     }
                 }
@@ -1372,71 +1366,49 @@ public partial class MetricsTests : DashboardTestContext
         });
         var resource = telemetryRepository.GetResources().Single();
 
-        var tickCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var listener = ActivityListenerHelper.Create(
-            Services.GetRequiredService<DashboardActivitySource>().ActivitySource,
-            onActivityStopped: activity =>
-            {
-                if (activity.OperationName == "Update metric chart data from tick")
-                {
-                    tickCompleted.TrySetResult();
-                }
-            });
-
         try
         {
             var cut = Render<ChartContainer>(builder =>
             {
                 builder.Add(component => component.ResourceKey, resource.ResourceKey);
                 builder.Add(component => component.MeterName, "test-meter");
-                builder.Add(component => component.InstrumentName, "test-instrument");
+                builder.Add(component => component.InstrumentName, "instrument-1");
                 builder.Add(component => component.Duration, TimeSpan.FromMinutes(5));
-                builder.Add(component => component.ActiveView, MetricViewKind.Graph);
+                builder.Add(component => component.ActiveView, MetricViewKind.Table);
                 builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
                 builder.Add(component => component.ShowRunningTotal, true);
                 builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
                 builder.Add(component => component.ShowChangePerIntervalOption, true);
-                builder.Add(component => component.DeferTickFetchDuringSelection, deferTickFetchDuringSelection);
                 builder.Add(component => component.Resources, [resource]);
                 builder.Add(component => component.PinResourceNames, [resource.ResourceName]);
             });
+            cut.WaitForAssertion(() => Assert.Equal("instrument-1", cut.Find(".metrics-chart-title h3").TextContent));
+            await timeProvider.TimerCreated.Task.DefaultTimeout();
 
-            await initialFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
-            await timeProvider.TimerCreated.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
-            timeProvider.Advance(TimeSpan.FromMilliseconds(200));
+            cut.Render(builder => builder.Add(component => component.InstrumentName, "instrument-2"));
+            await selectionFetchStarted.Task.DefaultTimeout();
 
-            if (deferTickFetchDuringSelection)
+            // Only a tick can push data to the chart while the selection fetch is held.
+            var chartRedrawn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.AddDataUpdateSubscription(() =>
             {
-                var tickOutcome = await Task.WhenAny(tickCompleted.Task, tickFetchStarted.Task).DefaultTimeout();
-                Assert.Same(tickCompleted.Task, tickOutcome);
-                Assert.Equal(1, Volatile.Read(ref fetchCount));
-
-                releaseInitialFetch.TrySetResult();
-                cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
-                timeProvider.Advance(TimeSpan.FromSeconds(1));
-                await tickFetchStarted.Task.DefaultTimeout();
-                releaseTickFetch.TrySetResult();
-            }
-            else
-            {
-                await tickFetchStarted.Task.DefaultTimeout();
-
-                // In the legacy view the initial fetch loses the race, so the tick must render the instrument.
-                var renderCountBeforeInitialFetchCompletes = cut.RenderCount;
-                releaseInitialFetch.TrySetResult();
-                cut.WaitForState(() => cut.RenderCount > renderCountBeforeInitialFetchCompletes);
-                Assert.Empty(cut.FindAll(".metrics-chart-title h3"));
-
-                releaseTickFetch.TrySetResult();
-                cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
-            }
+                chartRedrawn.TrySetResult();
+                return Task.CompletedTask;
+            });
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await chartRedrawn.Task.DefaultTimeout();
             Assert.Equal(2, Volatile.Read(ref fetchCount));
+
+            releaseSelectionFetch.TrySetResult();
+            cut.WaitForAssertion(() => Assert.Equal("instrument-2", cut.Find(".metrics-chart-title h3").TextContent));
+
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            await tickFetchStarted.Task.DefaultTimeout();
         }
         finally
         {
-            // Unblock any fetch still waiting so disposing the component, which awaits the tick loop, cannot hang.
-            releaseInitialFetch.TrySetResult();
-            releaseTickFetch.TrySetResult();
+            // Unblock the fetch so disposing the component, which awaits the tick loop, cannot hang.
+            releaseSelectionFetch.TrySetResult();
         }
     }
 

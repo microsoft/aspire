@@ -343,12 +343,12 @@ public partial class TraceDetailsTests : DashboardTestContext
             finishInitialRead.SetResult();
             await liveReadStarted.Task.DefaultTimeout();
             await AddSpanAsync("child2", "root");
-            await notifyTraces().DefaultTimeout();
+            var nextRefresh = notifyTraces();
             await notifyTraces().DefaultTimeout();
             Assert.Equal(2, Volatile.Read(ref reads));
 
             finishLiveRead.SetResult();
-            await refresh.DefaultTimeout();
+            await Task.WhenAll(refresh, nextRefresh).DefaultTimeout();
             cut.WaitForAssertion(() => Assert.Equal(3, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
             Assert.Equal(3, Volatile.Read(ref reads));
         }

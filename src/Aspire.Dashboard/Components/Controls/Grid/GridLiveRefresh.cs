@@ -9,8 +9,7 @@ internal sealed class GridLiveRefresh
 {
     private int _activeLoads;
     private TaskCompletionSource? _loadsCompleted;
-    private bool _refreshRunning;
-    private bool _refreshRequested;
+    private bool _refreshPending;
 
     public LoadScope BeginLoad()
     {
@@ -20,34 +19,26 @@ internal sealed class GridLiveRefresh
 
     public async Task RequestRefreshAsync(Func<Task> refreshAsync)
     {
-        _refreshRequested = true;
-        if (_refreshRunning)
+        // The refresh that's already waiting will include this notification's data.
+        if (_refreshPending)
         {
             return;
         }
 
-        _refreshRunning = true;
-        try
+        _refreshPending = true;
+        while (_activeLoads > 0)
         {
-            while (_refreshRequested)
-            {
-                while (_activeLoads > 0)
-                {
-                    _loadsCompleted ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    await _loadsCompleted.Task;
+            _loadsCompleted ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await _loadsCompleted.Task;
 
-                    // Give the virtualizer a turn to consume the provider result before starting a refresh.
-                    await Task.Yield();
-                }
+            // Give the virtualizer a turn to consume the provider result before starting a refresh.
+            await Task.Yield();
+        }
+        _refreshPending = false;
 
-                _refreshRequested = false;
-                await refreshAsync();
-            }
-        }
-        finally
-        {
-            _refreshRunning = false;
-        }
+        // Count the whole refresh as a load so the next notification waits for it.
+        using var load = BeginLoad();
+        await refreshAsync();
     }
 
     public readonly struct LoadScope(GridLiveRefresh owner) : IDisposable

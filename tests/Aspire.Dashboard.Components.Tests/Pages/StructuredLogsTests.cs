@@ -851,7 +851,7 @@ public partial class StructuredLogsTests : DashboardTestContext
             var logs = await inner.GetLogSummariesAsync(context, cancellationToken);
             loadedLogCounts.Writer.TryWrite(logs.TotalItemCount);
             return logs;
-        }, logSubscriptions.Add);
+        }, (subscription, _) => logSubscriptions.Add(subscription));
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         foreach (var name in selectedResources)
         {
@@ -915,8 +915,11 @@ public partial class StructuredLogsTests : DashboardTestContext
             return logs;
         },
         // Drive the callbacks explicitly so multiple notifications reach the page even with the subscription throttle.
-        onNewLogsSubscribed: subscription => subscription.Dispose(),
-        onNewLogsRegistered: (_, _, callback) => notifyLogs = callback);
+        (subscription, callback) =>
+        {
+            subscription.Dispose();
+            notifyLogs = callback;
+        });
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         foreach (var name in selectedResources)
         {
@@ -940,13 +943,13 @@ public partial class StructuredLogsTests : DashboardTestContext
             await cut.WaitForAssertionAsync(() => Assert.Equal(selectedResources.Length + 1, GetGridRowCount()));
 
             await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
-            await notifyLogs().DefaultTimeout();
+            var nextRefresh = notifyLogs();
             await notifyLogs().DefaultTimeout();
             Assert.False(secondToken.IsCancellationRequested);
             Assert.Equal(2, Volatile.Read(ref loads));
 
             finishSecondLoad.SetResult();
-            await refresh.DefaultTimeout();
+            await Task.WhenAll(refresh, nextRefresh).DefaultTimeout();
             await cut.WaitForAssertionAsync(() => Assert.Equal(selectedResources.Length + 3, GetGridRowCount()));
             Assert.Equal(3, Volatile.Read(ref loads));
         }
@@ -961,8 +964,7 @@ public partial class StructuredLogsTests : DashboardTestContext
 
     private ViewportInformation SetupResourcesLayoutWithLogLoads(
         Func<ITelemetryRepository, GetLogsContext, CancellationToken, Task<PagedResult<LogSummary>>> loadLogs,
-        Action<Subscription> onNewLogsSubscribed,
-        Action<ResourceKey?, SubscriptionType, Func<Task>>? onNewLogsRegistered = null)
+        Action<Subscription, Func<Task>> onNewLogsRegistered)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -974,7 +976,6 @@ public partial class StructuredLogsTests : DashboardTestContext
                 return new TestTelemetryRepository(inner)
                 {
                     GetLogSummariesAsyncHandler = (context, cancellationToken) => loadLogs(inner, context, cancellationToken),
-                    OnNewLogsSubscribed = onNewLogsSubscribed,
                     OnNewLogsRegistered = onNewLogsRegistered
                 };
             }));

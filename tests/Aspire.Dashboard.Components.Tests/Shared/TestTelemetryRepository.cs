@@ -16,8 +16,7 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public Func<GetInstrumentRequest, CancellationToken, Task<OtlpInstrumentData?>>? GetInstrumentAsyncHandler { get; init; }
     public Func<GetRequestSpansRequest, CancellationToken, Task<GetRequestSpansResponse>>? GetRequestSpansAsyncHandler { get; init; }
     public Action<Func<Task>>? OnUnviewedErrorLogsChangedRegistered { get; init; }
-    public Action<Subscription>? OnNewLogsSubscribed { get; init; }
-    public Action<ResourceKey?, SubscriptionType, Func<Task>>? OnNewLogsRegistered { get; init; }
+    public Action<Subscription, Func<Task>>? OnNewLogsRegistered { get; init; }
     public Action<Subscription, Func<Task>>? OnNewTracesRegistered { get; init; }
     public Action<Subscription>? OnNewResourcesSubscribed { get; init; }
 
@@ -45,9 +44,8 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     }
     public Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback)
     {
-        OnNewLogsRegistered?.Invoke(resourceKey, subscriptionType, callback);
         var subscription = inner.OnNewLogs(resourceKey, subscriptionType, callback);
-        OnNewLogsSubscribed?.Invoke(subscription);
+        OnNewLogsRegistered?.Invoke(subscription, callback);
         return subscription;
     }
     public Subscription OnUnviewedErrorLogsChanged(Func<Task> callback)
