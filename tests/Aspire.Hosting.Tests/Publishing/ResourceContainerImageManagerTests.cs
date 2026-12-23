@@ -177,7 +177,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 #pragma warning disable CS0618 // Retain legacy ProjectResource SDK image and container publishing behavior.
         var servicea = builder.AddProject<Projects.ServiceA>("servicea")
 #pragma warning restore CS0618
-            // Use a smaller non-default image to reduce the cost of pulling the base image during the build.
+            // Use a smaller non-default base image to reduce the pull cost during the build.
             .WithDockerfileBaseImage(runtimeImage: "mcr.microsoft.com/dotnet/aspnet:10.0-alpine");
 
         using var app = builder.Build();
