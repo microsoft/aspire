@@ -2011,7 +2011,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         return [b.left, b.right, top === badge ? 1 : 0,
                             spacer.left, spacer.right, box(row.querySelector('.resource-row-text')).right,
                             box(link).right - parseFloat(getComputedStyle(link).paddingRight),
-                            range('.resource-row-meta > *')[0], ...range('.resource-row-actions :is(.resource-row-action, .aspire-menu-button)'),
+                            range('.resource-row-link .resource-row-meta > *')[0], ...range('.resource-row-actions :is(.resource-row-action, .aspire-menu-button)'),
                             box(badge.parentElement).left];
                     }
                     """;
@@ -2024,7 +2024,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     await Assertions.Expect(row.Locator(".resource-row-error-link")).ToHaveTextAsync("1");
                     if (density == "Compact")
                     {
-                        await Assertions.Expect(row.Locator(".resource-row-meta .resource-row-type")).ToBeVisibleAsync(new() { Visible = paneWidth >= 380 });
+                        await Assertions.Expect(row.Locator(".resource-row-link .resource-row-meta .resource-row-type")).ToBeVisibleAsync(new() { Visible = paneWidth >= 380 });
                     }
 
                     // The end of the row's content, where the badge goes once the actions show. A comfortable row's badge is

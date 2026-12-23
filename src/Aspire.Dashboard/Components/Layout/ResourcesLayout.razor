@@ -860,15 +860,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    <span class="resource-row-meta">
-                        @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left
-                           out, which leaves its name the room. *@
-                        @if (!resource.IsParameter)
-                        {
-                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
-                        }
-                        @{ RenderRowStateDot(__builder, item); }
-                    </span>
+                    RenderRowMeta(__builder, item, isSpacer: false);
                 }
                 else
                 {
@@ -929,14 +921,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    <span class="resource-row-meta">
-                        @* A parameter's type says nothing its key icon and the Parameters section don't. *@
-                        @if (!resource.IsParameter)
-                        {
-                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
-                        }
-                        @{ RenderRowStateDot(__builder, item); }
-                    </span>
+                    RenderRowMeta(__builder, item, isSpacer: false);
                 }
                 else
                 {
@@ -1125,10 +1110,21 @@
         }
     }
 
-    private void RenderRowStateDot(RenderTreeBuilder __builder, ResourceRowContext item)
+    // The type and state dot at the end of a compact row. The spacer is a hidden copy that takes the same width, which holds
+    // the error badge just before the real one (see RenderRowErrorOverlay).
+    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item, bool isSpacer)
     {
-        <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
-            <span class="state-dot @GetStateClass(item.Resource)"></span>
+        var resource = item.Resource;
+        <span class="@(isSpacer ? "resource-row-meta resource-row-error-meta-spacer" : "resource-row-meta")" aria-hidden="@(isSpacer ? "true" : null)">
+            @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left out, which leaves
+               its name the room. *@
+            @if (!resource.IsParameter)
+            {
+                <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+            }
+            <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
+                <span class="state-dot @GetStateClass(resource)"></span>
+            </span>
         </span>
     }
 
@@ -1155,13 +1151,7 @@
                 @{ RenderRowErrorLink(__builder, item); }
                 @if (IsCompact)
                 {
-                    <span class="resource-row-error-meta-spacer" aria-hidden="true">
-                        @if (!item.Resource.IsParameter)
-                        {
-                            <span class="resource-row-type">@GetResourceTypeLabel(item.Resource)</span>
-                        }
-                        <span class="resource-row-meta-state"></span>
-                    </span>
+                    RenderRowMeta(__builder, item, isSpacer: true);
                 }
             </span>
         }
