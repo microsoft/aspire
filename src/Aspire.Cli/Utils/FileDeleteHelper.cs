@@ -59,14 +59,17 @@ internal static class FileDeleteHelper
 
     /// <summary>
     /// Deletes a directory recursively, retrying transient I/O and access failures
-    /// for up to two seconds before rethrowing the final failure.
+    /// for up to ten seconds before rethrowing the final failure. Deletion usually succeeds
+    /// within about 100 ms of a process exiting, but a starved Windows machine can hold
+    /// a just-exited child's loaded DLLs for seconds, so the budget is deliberately generous;
+    /// it is only spent while a lock persists.
     /// Unlike <see cref="TryDeleteDirectory"/>, this does not rename locked content.
     /// </summary>
     internal static async Task DeleteDirectoryWithRetryAsync(string path, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         var delay = TimeSpan.FromMilliseconds(20);
         var maxDelay = TimeSpan.FromMilliseconds(250);
-        var retryBudget = TimeSpan.FromSeconds(2);
+        var retryBudget = TimeSpan.FromSeconds(10);
         var start = timeProvider.GetTimestamp();
 
         while (true)

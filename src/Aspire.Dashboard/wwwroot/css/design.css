@@ -378,7 +378,9 @@
     --accent-olive-text: #fff;
 }
 
-.log-overflow {
+/* The overview card's console preview reuses the console log palette. */
+.log-overflow,
+.overview-console {
     --console-theme-black: #0C0C0C;
     --console-theme-blue: #0037DA;
     --console-theme-cyan: #3A96DD;

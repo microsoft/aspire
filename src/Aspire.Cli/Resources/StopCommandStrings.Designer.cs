@@ -10,8 +10,8 @@
 
 namespace Aspire.Cli.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Cli.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class StopCommandStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal StopCommandStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Cli.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Cli.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The {0} and {1} options cannot be used together..
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AllAndProjectMutuallyExclusive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stop all running AppHosts.
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AllOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Multiple AppHost connections match PID {0}. No AppHosts were stopped..
         /// </summary>
@@ -86,7 +86,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AmbiguousAppHostPid", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} (PID {1}).
         /// </summary>
@@ -95,7 +95,16 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AppHostIdentifierWithProcessId", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} may still be tearing down its resources, so it was left running. Run &apos;aspire stop&apos; without {1} to stop it now instead of waiting for the teardown to finish..
+        /// </summary>
+        internal static string AppHostLeftRunningDuringResourceTeardown {
+            get {
+                return ResourceManager.GetString("AppHostLeftRunningDuringResourceTeardown", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to No running AppHost at &apos;{0}&apos; with PID {1} was found. No AppHosts were stopped..
         /// </summary>
@@ -104,7 +113,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AppHostNotRunningAtPathWithPid", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No running AppHost with PID {0} was found. No AppHosts were stopped..
         /// </summary>
@@ -113,7 +122,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AppHostNotRunningWithPid", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} stopped successfully..
         /// </summary>
@@ -122,7 +131,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("AppHostStoppedSuccessfully", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Cleaning up persistent resources for {0}....
         /// </summary>
@@ -131,7 +140,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("CleaningPersistentResources", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not determine the AppHost project path..
         /// </summary>
@@ -140,7 +149,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("CouldNotDetermineAppHostPath", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not inspect the AppHost project to verify persistent resource cleanup compatibility. Persistent resource cleanup will still be attempted..
         /// </summary>
@@ -149,7 +158,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DcpCleanupCompatibilityCheckFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to DCP cleanup exited with code {0}..
         /// </summary>
@@ -158,7 +167,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DcpCleanupExitCode", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Failed to clean up persistent resources for {0}. {1}.
         /// </summary>
@@ -167,7 +176,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DcpCleanupFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not find the DCP executable needed to clean up persistent resources..
         /// </summary>
@@ -176,7 +185,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DcpCleanupUnavailable", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to This AppHost uses Aspire.Hosting {0}, which might not support persistent resource cleanup. Persistent resource cleanup requires Aspire.Hosting {1} or later, or an AppHost configured to use the Aspire CLI bundle. Persistent resource cleanup will still be attempted..
         /// </summary>
@@ -185,7 +194,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DcpCleanupUnsupportedAppHostVersion", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to This AppHost uses Aspire.Hosting {0}, which might not support persistent volume cleanup. Persistent volume cleanup requires Aspire.Hosting {1} or later, or an AppHost configured to use the Aspire CLI bundle. Persistent volume cleanup will still be attempted..
         /// </summary>
@@ -194,7 +203,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DcpVolumeCleanupUnsupportedAppHostVersion", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stop a running AppHost.
         /// </summary>
@@ -203,7 +212,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("Description", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Failed to stop {0}..
         /// </summary>
@@ -212,7 +221,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("FailedToStopAppHost", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stop the AppHost and clean up its persistent resources, preserving volumes by default.
         /// </summary>
@@ -221,7 +230,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ForceOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Found running AppHost: {0}.
         /// </summary>
@@ -230,7 +239,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("FoundRunningAppHost", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Multiple AppHosts are running. Use {0} to specify which one to stop, or use {1} to stop all of them..
         /// </summary>
@@ -239,7 +248,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("MultipleAppHostsNonInteractive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:.
         /// </summary>
@@ -248,7 +257,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("MultipleAppHostsRunning", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Persistent resources for {0} cleaned up..
         /// </summary>
@@ -257,7 +266,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PersistentResourcesCleaned", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The --pid option must be a positive integer..
         /// </summary>
@@ -266,7 +275,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PidMustBePositive", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stop only the AppHost with this positive process ID (not the CLI process ID). With --apphost, the project file path must also match exactly. Cannot be combined with --all or --force..
         /// </summary>
@@ -275,7 +284,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("PidOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The path to the Aspire AppHost project file or a directory to search.
         /// </summary>
@@ -284,7 +293,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ProjectArgumentDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed..
         /// </summary>
@@ -293,7 +302,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ProtocolRequiresExactIdentity", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The non-persistent resources of {0} were torn down..
         /// </summary>
@@ -302,7 +311,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourcesTornDown", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Resources may still be stopping in the background. Use {0} to wait until they are torn down..
         /// </summary>
@@ -311,16 +320,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceTeardownMayContinue", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to {0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish..
-        /// </summary>
-        internal static string AppHostLeftRunningDuringResourceTeardown {
-            get {
-                return ResourceManager.GetString("AppHostLeftRunningDuringResourceTeardown", resourceCulture);
-            }
-        }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not confirm that the resources of {0} were torn down. They may still be stopping in the background..
         /// </summary>
@@ -329,7 +329,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceTeardownNotConfirmed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The resources of {0} were not torn down within {1} seconds. They may still be stopping in the background..
         /// </summary>
@@ -338,7 +338,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceTeardownTimedOut", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} does not support waiting for its resources to be torn down, so they may still be stopping in the background. Update the AppHost to a newer Aspire version to use {1}..
         /// </summary>
@@ -347,7 +347,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("ResourceTeardownUnsupported", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to stop.
         /// </summary>
@@ -356,7 +356,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SelectAppHostAction", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Sending stop signal to {0}....
         /// </summary>
@@ -365,7 +365,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("SendingStopSignal", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Stopping {0}....
         /// </summary>
@@ -374,7 +374,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("StoppingAppHost", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Timeout must be between 1 and {0} seconds..
         /// </summary>
@@ -383,7 +383,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TimeoutInvalid", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Maximum time in seconds to wait for resources to be torn down (requires --wait).
         /// </summary>
@@ -392,7 +392,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TimeoutOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The {0} option requires the {1} option..
         /// </summary>
@@ -401,7 +401,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("TimeoutRequiresWait", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to an unknown version.
         /// </summary>
@@ -410,7 +410,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("UnknownAspireHostingVersion", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Also remove persistent volumes created by Aspire (requires --force).
         /// </summary>
@@ -419,7 +419,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("VolumesOptionDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The {0} option requires the {1} option..
         /// </summary>
@@ -428,7 +428,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("VolumesRequiresForce", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Waiting for the non-persistent resources of {0} to be torn down....
         /// </summary>
@@ -437,9 +437,9 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("WaitingForResourceTeardown", resourceCulture);
             }
         }
-
+        
         /// <summary>
-        ///   Looks up a localized string similar to Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified.
+        ///   Looks up a localized string similar to Wait until the AppHost&apos;s non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified.
         /// </summary>
         internal static string WaitOptionDescription {
             get {

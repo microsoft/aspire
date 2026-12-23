@@ -200,8 +200,10 @@ internal sealed class NewCommand : BaseCommand
             .Select(static languageId => (LanguageId: languageId, DisplayName: GetLanguageDisplayName(languageId)))
             .ToArray();
 
+        var prompt = InteractionServiceStrings.SelectAppHostLanguage;
+        InteractionService.EnsureSelectionPromptAvailable(prompt, $"'{_languageOption.Name} <language>'");
         var selected = await InteractionService.PromptForSelectionAsync(
-            "Which language would you like to use?",
+            prompt,
             choices,
             choice => choice.DisplayName.EscapeMarkup(),
             cancellationToken: cancellationToken);
@@ -354,7 +356,7 @@ internal sealed class NewCommand : BaseCommand
             InteractionService.DisplayError(NewCommandStrings.NonInteractiveTemplateRequired);
             var templateNames = string.Join(", ", templatesForTemplateArgument.Select(t => t.Name));
             InteractionService.DisplaySubtleMessage(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveAvailableValues, templateNames));
-            throw new NonInteractiveException("template");
+            throw NonInteractiveException.ForRequiredInput("template");
         }
 
         var templatesForPrompt = GetTemplatesForPrompt(availableTemplates, parseResult);
@@ -381,6 +383,7 @@ internal sealed class NewCommand : BaseCommand
             {
                 InteractionService.DisplaySourceTrustWarning(ExecutionContext);
             }
+            InteractionService.EnsureSelectionPromptAvailable(NewCommandStrings.SelectAProjectTemplate, "'aspire new <template>'");
             return (await _prompter.PromptForTemplateAsync(templatesForPrompt, cancellationToken), false);
         }
 
@@ -740,6 +743,19 @@ internal sealed class NewCommand : BaseCommand
             Channel = resolvedChannelName,
             Language = selectedLanguageId
         };
+
+        // Templates reject an unusable explicit --output before writing anything. Run that check before
+        // preparing the bundle too, so an extraction failure can't hide the --output error.
+        if (!string.IsNullOrWhiteSpace(inputs.Output) &&
+            OutputPathHelper.ValidateOutputPath(inputs.Output, ExecutionContext.WorkingDirectory.FullName) is { } outputPathError)
+        {
+            return CommandResult.Failure(CliExitCodes.FailedToCreateNewProject, outputPathError);
+        }
+
+        // A generated AppHost can run directly through dotnet, which cannot extract the bundle.
+        // Prepare it before applying the template so an extraction failure leaves --output retryable.
+        await _bundleService.EnsureExtractedAsync(cancellationToken);
+
         TemplateResult templateResult;
         try
         {
@@ -821,13 +837,6 @@ internal sealed class NewCommand : BaseCommand
 
     private async Task<CommandResult> CompleteTemplateAsync(TemplateResult templateResult, ConfigSource? configSource, ParseResult parseResult, CancellationToken cancellationToken)
     {
-        // Generated AppHosts can be run directly by dotnet, which cannot trigger lazy bundle
-        // extraction. Ensure the bundle is ready instead of relying on best-effort prefetching.
-        if (templateResult.ExitCode == CliExitCodes.Success)
-        {
-            await _bundleService.EnsureExtractedAsync(cancellationToken);
-        }
-
         var workspaceRoot = new DirectoryInfo(templateResult.OutputPath ?? ExecutionContext.WorkingDirectory.FullName);
         if (templateResult.ExitCode == CliExitCodes.Success && configSource is not null)
         {
@@ -1023,7 +1032,6 @@ internal class NewCommandPrompter(IInteractionService interactionService) : INew
             return candidatePackages.First();
         }
 
-        // Prompt user for the top-level selection
         var topSelection = await interactionService.PromptForSelectionAsync(
             NewCommandStrings.SelectATemplateVersion,
             rootChoices,

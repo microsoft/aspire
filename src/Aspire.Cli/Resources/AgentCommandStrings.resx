@@ -62,102 +62,139 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Manage AI agent environment configuration</value>
+    <comment>CLI help for the aspire agent command group; it manages local configuration for AI agent clients.</comment>
   </data>
   <data name="McpCommand_Description" xml:space="preserve">
     <value>Start the MCP (Model Context Protocol) server</value>
+    <comment>CLI help for aspire agent mcp, which starts the Model Context Protocol server rather than configuring a client to use it.</comment>
   </data>
   <data name="InitCommand_Description" xml:space="preserve">
     <value>Initialize configuration and skills for selected agent clients</value>
+    <comment>CLI help for aspire agent init, which sets up the selected AI agent clients and their skills.</comment>
   </data>
   <data name="DeprecatedConfigUpdate_Description" xml:space="preserve">
     <value>Update {0} config to use new 'agent mcp' command</value>
+    <comment>Notification in aspire agent init when an existing MCP configuration is migrated. {0} is the agent's display name (for example, Claude Code). Keep the command name agent mcp unchanged.</comment>
   </data>
   <data name="DeprecatedConfigWarning" xml:space="preserve">
     <value>{0} config uses deprecated 'mcp start' command</value>
+    <comment>Warning in aspire doctor about an old MCP command in an agent's configuration. {0} is the agent's display name (for example, Claude Code). Keep mcp start unchanged.</comment>
   </data>
   <data name="DeprecatedConfigFix" xml:space="preserve">
-    <value>Run 'aspire agent init' to update configuration</value>
+    <value>Run '{0}' interactively, select {1}, and enable MCP configuration</value>
+    <comment>Automatic repair advice in aspire doctor for a deprecated MCP configuration. {0} is the command (for example, aspire agent init); keep it unchanged. {1} is the name of the affected agent client (for example, Claude Code).</comment>
+  </data>
+  <data name="DeprecatedConfigManualFix" xml:space="preserve">
+    <value>Manually update 'mcp start' to 'agent mcp' in '{0}', preserving your custom command, arguments, and settings</value>
+    <comment>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json). Keep the command names 'mcp start' and 'agent mcp' unchanged.</comment>
   </data>
   <data name="ConfigUpdatesSelectPrompt" xml:space="preserve">
     <value>The following agent configurations use the deprecated 'mcp start' command. Update them?</value>
+    <comment>Agent setup selection prompt asking which configurations to migrate away from the old MCP command. Keep mcp start unchanged.</comment>
   </data>
   <data name="MalformedConfigFileError" xml:space="preserve">
     <value>The configuration file '{0}' contains malformed JSON. Please fix the file manually and re-run the command.</value>
+    <comment>Error while reading an agent configuration file before updating it. {0} is the path to the malformed JSON file (for example, .mcp.json).</comment>
   </data>
   <data name="McpServerContainerMustBeJsonObject" xml:space="preserve">
     <value>The MCP server container '{0}' in '{1}' must be a JSON object.</value>
+    <comment>Error when the agent configuration uses the wrong JSON type for its MCP server definitions. {0} is the literal JSON property or property path (for example, mcpServers); keep it unchanged. {1} is the configuration file path (for example, .mcp.json).</comment>
   </data>
   <data name="SkippedMalformedConfigFile" xml:space="preserve">
     <value>Skipping update of '{0}'.</value>
+    <comment>Status in aspire agent init after it skips an update due to invalid agent configuration. {0} is the localized action description, including the agent and destination (for example, Configure Aspire MCP for Claude Code at .mcp.json), not just the filename.</comment>
   </data>
   <data name="ConfigurationCompletedWithErrors" xml:space="preserve">
     <value>Configuration completed with errors. Please fix the reported issues and re-run the command.</value>
+    <comment>Warning in aspire agent init after one or more configuration steps fail; the individual errors are reported separately.</comment>
   </data>
   <data name="SkipNoneDescription" xml:space="preserve">
     <value>None — skip</value>
+    <comment>Choice to select nothing and skip the current step in agent setup; this is an action, not an installed agent named None.</comment>
   </data>
   <data name="InitCommand_ConfigureMcpServer" xml:space="preserve">
     <value>Install Aspire MCP server</value>
+    <comment>Choice in agent setup to configure the client to use the Aspire MCP server; it does not start the server.</comment>
   </data>
   <data name="InitCommand_SelectAgentsPrompt" xml:space="preserve">
     <value>Which agents do you use?</value>
+    <comment>Multi-select prompt in agent setup asking which AI agent clients to configure.</comment>
   </data>
   <data name="InitCommand_InstallationLocations" xml:space="preserve">
     <value>Installation locations:</value>
+    <comment>Heading above the planned skill and MCP destinations in the agent setup location summary.</comment>
   </data>
   <data name="InitCommand_SharedLocation" xml:space="preserve">
     <value>{0} (shared: {1})</value>
+    <comment>Path annotation in the agent setup location summary when several clients use that destination. {0} is the skill directory or MCP file path (for example, .agents/skills). {1} is a comma-separated list of client display names (for example, GitHub Copilot, OpenCode).</comment>
   </data>
   <data name="InitCommand_SharedLocationNotice" xml:space="preserve">
     <value>Shared files may be discovered by agents that aren't selected.</value>
+    <comment>Note under the agent setup skill locations when a destination is discoverable by multiple clients, including clients the user did not select.</comment>
   </data>
   <data name="InitCommand_SkillsLocationHint" xml:space="preserve">
     <value>Skills: {0}</value>
+    <comment>Line in the agent setup location summary for a skill directory. {0} is the display path, optionally annotated with clients that share it (for example, .agents/skills).</comment>
   </data>
   <data name="InitCommand_McpLocationHint" xml:space="preserve">
     <value>MCP: {0}</value>
+    <comment>Line in the agent setup location summary for an MCP configuration file. {0} is the display path, optionally annotated with clients that share it (for example, .mcp.json).</comment>
   </data>
   <data name="InitCommand_SelectScopePrompt" xml:space="preserve">
     <value>Where should skills and tools be installed?</value>
+    <comment>Agent setup selection prompt for choosing whether to install into the current project or the user's home directory.</comment>
   </data>
   <data name="InitCommand_NoConfigurationSelected" xml:space="preserve">
     <value>No agent configuration selected. Existing configuration was left unchanged.</value>
+    <comment>Agent setup status when no agent configuration was selected and existing agent configuration was left alone.</comment>
   </data>
   <data name="ConfigurationWriteRefused" xml:space="preserve">
     <value>Could not safely update '{0}'. Check for concurrent changes, links, or restrictive permissions, then retry or configure it manually.</value>
+    <comment>Error when an agent settings update cannot safely be written. {0} is the path of the file that could not be updated (for example, .mcp.json).</comment>
   </data>
   <data name="InitCommand_ProjectScope" xml:space="preserve">
     <value>This project (In your workspace, ready to commit with your project)</value>
+    <comment>Choice in the agent setup scope picker to install files in the workspace so they can be committed with the project.</comment>
   </data>
   <data name="InitCommand_GlobalScope" xml:space="preserve">
     <value>Global (In your home directory, available across all projects)</value>
+    <comment>Choice in the agent setup scope picker to install files for the current user across projects, not for every user on the machine.</comment>
   </data>
   <data name="InitCommand_EnvironmentLocationDescription" xml:space="preserve">
     <value>{0}: {1}</value>
+    <comment>Retained agent setup label for an environment location. {0} is the agent environment name (for example, Claude Code). {1} is its configuration path (for example, .mcp.json).</comment>
   </data>
   <data name="InitCommand_McpConfigurationDescription" xml:space="preserve">
     <value>Configure Aspire MCP for {0} at {1}</value>
+    <comment>Action description used for MCP configuration results in aspire agent init. {0} is the client display name (for example, Claude Code). {1} is the target configuration file path (for example, .mcp.json).</comment>
   </data>
   <data name="InitCommand_SelectSkills" xml:space="preserve">
     <value>Which skills and tools do you want to configure?</value>
+    <comment>Multi-select prompt in agent setup asking which skills or command-line tools to configure.</comment>
   </data>
   <data name="InitCommand_ConfigureMcpServerPrompt" xml:space="preserve">
     <value>Configure the Aspire MCP server for selected agent environments?</value>
+    <comment>Yes/no prompt in standalone aspire agent init to configure the Aspire MCP server for all selected clients.</comment>
   </data>
   <data name="InitCommand_InstalledPlaywrightCli" xml:space="preserve">
     <value>Installed Playwright CLI.</value>
+    <comment>Success message in agent setup after installing the Playwright CLI tool. Keep the product name Playwright CLI unchanged.</comment>
   </data>
   <data name="InitCommand_PlaywrightCliSkipped" xml:space="preserve">
     <value>Playwright CLI requires npm, which was not found on PATH. Skipping installation.</value>
+    <comment>Informational message in agent setup when the optional Playwright CLI installation is skipped because npm is unavailable. Keep Playwright CLI, npm, and PATH unchanged.</comment>
   </data>
   <data name="InitCommand_InstalledSkillsSummary" xml:space="preserve">
     <value>Installed skills:</value>
+    <comment>Heading above the skill names and installation locations in the final agent setup summary.</comment>
   </data>
   <data name="InitCommand_InstalledSkillsSummarySkills" xml:space="preserve">
     <value>Skills: {0}</value>
+    <comment>Line in the installed-skills summary. {0} is a comma-separated list of installed skill IDs (for example, playwright-cli, dotnet-inspect); do not translate the IDs.</comment>
   </data>
   <data name="InitCommand_InstalledSkillsSummaryLocations" xml:space="preserve">
     <value>Locations: {0}</value>
+    <comment>Line in the installed-skills summary. {0} is a comma-separated list of destination directories with their agent names in parentheses (for example, .agents/skills (GitHub Copilot, OpenCode)).</comment>
   </data>
   <data name="InitCommand_LocationWithAgents" xml:space="preserve">
     <value>{0} ({1})</value>
@@ -165,108 +202,143 @@
   </data>
   <data name="InitCommand_FailedToInstallSkill" xml:space="preserve">
     <value>Failed to install {0} skill at {1}: {2}</value>
+    <comment>Error in agent setup when writing a skill fails. {0} is the skill ID (for example, dotnet-inspect); keep it unchanged. {1} is the destination skill directory (for example, /repos/example/.agents/skills/dotnet-inspect). {2} is the underlying exception message (for example, Access to the path was denied.).</comment>
   </data>
   <data name="InitCommand_TelemetryHooksInstalled" xml:space="preserve">
     <value>Installed Aspire agent telemetry hooks in user-level configuration for: {0}. Only Aspire skill, MCP tool, and reference-file usage is recorded. Opt out anytime by setting ASPIRE_CLI_TELEMETRY_OPTOUT=true.</value>
+    <comment>Information in agent setup after user-level telemetry hooks are installed. {0} is the comma-separated list of client display names (for example, GitHub Copilot, Claude Code). Keep ASPIRE_CLI_TELEMETRY_OPTOUT=true unchanged.</comment>
   </data>
   <data name="InitCommand_TelemetryHookSkippedMalformedConfig" xml:space="preserve">
     <value>Skipped the telemetry hook for {0} because its configuration file contains malformed JSON.</value>
+    <comment>Agent setup warning when a telemetry hook is skipped because its existing settings are not valid JSON. {0} is the affected client name (for example, Claude Code).</comment>
   </data>
   <data name="InitCommand_TelemetryHookSkippedUnexpectedShape" xml:space="preserve">
     <value>Skipped the telemetry hook for {0} because its configuration has an unexpected shape.</value>
+    <comment>Agent setup warning when a telemetry hook is skipped because the JSON settings have an unexpected structure. {0} is the affected client name (for example, Claude Code).</comment>
   </data>
   <data name="InitCommand_TelemetryHookWriteFailed" xml:space="preserve">
     <value>Skipped the telemetry hook for {0} because its configuration could not be written.</value>
+    <comment>Agent setup warning when a telemetry hook is skipped because writing the settings failed. {0} is the affected client name (for example, Claude Code).</comment>
   </data>
   <data name="SkillDescription_PlaywrightCli" xml:space="preserve">
     <value>Browser automation and functional testing</value>
+    <comment>Description beside the Playwright CLI choice in the agent setup skills and tools picker; browser automation and testing are its capabilities.</comment>
   </data>
   <data name="SkillDescription_DotnetInspect" xml:space="preserve">
     <value>Query .NET API surfaces across NuGet packages and platform libraries</value>
+    <comment>Description beside the dotnet-inspect choice in the agent setup skills and tools picker. Keep the product names .NET and NuGet unchanged.</comment>
   </data>
   <data name="Environment_Copilot" xml:space="preserve">
     <value>GitHub Copilot</value>
+    <comment>Display name for the GitHub Copilot client in agent setup choices and results. Keep the product name unchanged.</comment>
   </data>
   <data name="Environment_ClaudeCode" xml:space="preserve">
     <value>Claude Code</value>
+    <comment>Display name for the Claude Code client in agent setup choices and results. Keep the product name unchanged.</comment>
   </data>
   <data name="Environment_OpenCode" xml:space="preserve">
     <value>OpenCode</value>
+    <comment>Display name for the OpenCode client in agent setup choices and results. Keep the product name unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_InstallingStatus" xml:space="preserve">
     <value>Installing Playwright CLI...</value>
+    <comment>Progress text while agent setup installs the optional Playwright CLI tool. Keep the product name Playwright CLI unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_FailedToResolvePackage" xml:space="preserve">
     <value>Failed to resolve {0} from the npm registry.</value>
+    <comment>Installer error when no npm package version can be resolved. {0} is the npm package specifier with the requested version or range (for example, @playwright/cli@&gt;=0.1.3); keep it unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_InvalidVersionOverride" xml:space="preserve">
     <value>The value of configuration setting '{0}' ('{1}') is not a valid SemVer 2.0 version.</value>
+    <comment>Installer error when a version override is not a valid semantic version. {0} is the literal configuration key (playwrightCliVersion); keep it unchanged. {1} is the invalid setting value (for example, latest). SemVer 2.0 is the versioning standard.</comment>
   </data>
   <data name="PlaywrightCliInstaller_ProvenanceVerificationFailed" xml:space="preserve">
     <value>Provenance verification failed for {0}: {1}</value>
+    <comment>Installer error when the downloaded package's provenance cannot be verified. {0} is the npm package name and version (for example, @playwright/cli@0.1.3). {1} is the verification result identifier (for example, AttestationFetchFailed). Keep both values unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_FailedToDownload" xml:space="preserve">
     <value>Failed to download {0}.</value>
+    <comment>Installer error when download of the chosen npm package fails. {0} is the npm package name and version (for example, @playwright/cli@0.1.3); keep it unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_IntegrityVerificationFailed" xml:space="preserve">
     <value>Integrity verification failed for {0}. The downloaded package may have been tampered with.</value>
+    <comment>Installer error when the downloaded npm package fails its integrity check. {0} is the npm package name and version (for example, @playwright/cli@0.1.3); keep it unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_FailedToInstallGlobally" xml:space="preserve">
     <value>Failed to install {0} globally via npm.</value>
+    <comment>Installer error when npm cannot install the package globally. {0} is the npm package name and version (for example, @playwright/cli@0.1.3). Keep the specifier and the tool name npm unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_FailedToGenerateSkillFiles" xml:space="preserve">
     <value>Failed to generate Playwright CLI skill files.</value>
+    <comment>Installer error when Playwright CLI cannot provide generated files for the agent skill. Keep the product name Playwright CLI unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_FailedToMirrorSkillFiles" xml:space="preserve">
     <value>Failed to copy Playwright CLI skill files to the selected locations.</value>
+    <comment>Installer error when the generated Playwright CLI skill files could not be copied to the selected destinations. Keep the product name Playwright CLI unchanged.</comment>
   </data>
   <data name="PlaywrightCliInstaller_InstalledWithMirrorWarnings" xml:space="preserve">
     <value>Installed Playwright CLI (some locations failed to mirror).</value>
+    <comment>Installer status when Playwright CLI was installed but copying its skill files to some destinations failed. Keep the product name Playwright CLI unchanged.</comment>
   </data>
   <data name="InitCommand_WorkspaceRootOptionDescription" xml:space="preserve">
     <value>Path to the workspace root directory</value>
+    <comment>Help for --workspace-root in aspire agent init; this is the directory the agent setup treats as the workspace root.</comment>
   </data>
   <data name="InitCommand_EnvironmentsOptionDescription" xml:space="preserve">
     <value>Comma-separated agent IDs ({0}), '{1}', or '{2}'. Defaults to detected agents, or Copilot when none are detected</value>
+    <comment>Help for --agents in agent setup. {0} is the comma-separated list of accepted agent IDs (for example, copilot,claude,opencode). {1} is the all-clients literal (all). {2} is the no-clients literal (none). Keep all IDs and option values unchanged.</comment>
   </data>
   <data name="InitCommand_InvalidEnvironments" xml:space="preserve">
     <value>Invalid agent selection '{0}'. Use {1}, '{2}', or '{3}'.</value>
+    <comment>Error when the agent selection is invalid. {0} is the user's input (for example, copliot). {1} is the list of accepted agent IDs (for example, copilot,claude,opencode). {2} is the all-clients literal (all). {3} is the no-clients literal (none). Keep the IDs and option values unchanged.</comment>
   </data>
   <data name="InitCommand_ScopeOptionDescription" xml:space="preserve">
     <value>Configuration and skill scope: project or global (default: project)</value>
+    <comment>Help for --scope in agent setup. Keep the accepted literals project and global unchanged, including project in the default-value label.</comment>
   </data>
   <data name="InitCommand_InvalidScope" xml:space="preserve">
     <value>Invalid scope '{0}'. Use 'project' or 'global'.</value>
+    <comment>Validation error for --scope in agent setup. {0} is the user's invalid argument (for example, 1). Keep the accepted literals project and global unchanged.</comment>
   </data>
   <data name="InitCommand_SkillsOptionDescription" xml:space="preserve">
     <value>Comma-separated skill/tool IDs ({0}), '{1}', or '{2}' (default: aspire). The 'dotnet-inspect' skill requires a C# AppHost in the workspace</value>
+    <comment>Help for --skills in agent setup. {0} is the comma-separated list of skill/tool IDs (for example, aspire,playwright-cli,dotnet-inspect). {1} is the all-skills literal (all). {2} is the no-skills literal (none). Keep those tokens, the default aspire, and the dotnet-inspect ID unchanged.</comment>
   </data>
   <data name="InitCommand_McpOptionDescription" xml:space="preserve">
     <value>Configure the Aspire MCP server for selected agent environments. Omit to leave MCP unconfigured, pass '--mcp' to opt in, or pass '--mcp=false' to explicitly opt out</value>
+    <comment>Help for --mcp in standalone aspire agent init. Keep both supported forms, --mcp and --mcp=false, unchanged.</comment>
   </data>
   <data name="AgentTelemetryCommand_Description" xml:space="preserve">
     <value>Record AI agent skill and tool usage telemetry. Invoked by Aspire agent telemetry hooks; not intended to be run directly.</value>
+    <comment>Description of the hidden aspire agent telemetry command used by agent hooks, not an interactive setup choice.</comment>
   </data>
   <data name="AgentTelemetryCommand_EventTypeDescription" xml:space="preserve">
     <value>The telemetry event type (skill_invocation, tool_invocation, or reference_file_read)</value>
+    <comment>Description of the hidden telemetry command's --event-type option. Keep the accepted event IDs skill_invocation, tool_invocation, and reference_file_read unchanged.</comment>
   </data>
   <data name="AgentTelemetryCommand_ClientNameDescription" xml:space="preserve">
     <value>The AI agent client that produced the event (for example copilot-cli, claude-code, or vscode)</value>
+    <comment>Description of --client-name for the hidden agent telemetry command. Keep the example client IDs copilot-cli, claude-code, and vscode unchanged.</comment>
   </data>
   <data name="AgentTelemetryCommand_SessionIdDescription" xml:space="preserve">
     <value>The AI agent session identifier, which must be a GUID</value>
+    <comment>Description of --session-id for the hidden agent telemetry command; GUID means the agent session's globally unique identifier.</comment>
   </data>
   <data name="AgentTelemetryCommand_SkillNameDescription" xml:space="preserve">
     <value>The Aspire skill name for a skill_invocation event</value>
+    <comment>Description of --skill-name for the hidden agent telemetry command. Keep the event ID skill_invocation unchanged.</comment>
   </data>
   <data name="AgentTelemetryCommand_ToolNameDescription" xml:space="preserve">
     <value>The Aspire MCP tool name for a tool_invocation event</value>
+    <comment>Description of --tool-name for the hidden agent telemetry command. Keep the event ID tool_invocation unchanged.</comment>
   </data>
   <data name="AgentTelemetryCommand_FileReferenceDescription" xml:space="preserve">
     <value>The Aspire skills-relative reference file path for a reference_file_read event</value>
+    <comment>Description of --file-reference for the hidden agent telemetry command; the path is relative to the Aspire skills. Keep the event ID reference_file_read unchanged.</comment>
   </data>
   <data name="AgentTelemetryCommand_TimestampDescription" xml:space="preserve">
     <value>The timestamp recorded for the event</value>
+    <comment>Description of --timestamp for the hidden agent telemetry command; the time when the hook observed the event.</comment>
   </data>
   <data name="InitCommand_ExistingConfigurationConflict" xml:space="preserve">
     <value>Cannot register Aspire because '{0}' conflicts with existing settings or an override. Existing settings were left unchanged.</value>
@@ -274,15 +346,19 @@
   </data>
   <data name="InitCommand_InvalidSkills" xml:space="preserve">
     <value>Invalid skill/tool selection '{0}'. Use {1}, '{2}', or '{3}'.</value>
+    <comment>Error when the skill/tool selection is invalid. {0} is the user's input (for example, playwrite-cli). {1} is the list of supported IDs (for example, aspire,playwright-cli,dotnet-inspect). {2} is the all-skills literal (all). {3} is the no-skills literal (none). Keep the IDs and option values unchanged.</comment>
   </data>
   <data name="InitCommand_AspireSkillChoice" xml:space="preserve">
     <value>Agent assets from configured skill sources</value>
+    <comment>Description beside the aspire choice in the agent setup picker; this selects agent assets provided by the configured source catalogs.</comment>
   </data>
   <data name="InitCommand_RemoveSkillCopiesOptionDescription" xml:space="preserve">
     <value>Delete copied Aspire skill folders without asking for confirmation, including all files inside them and any changes you made. Only applies when the Aspire skills plugin replaces them at the selected scope. Defaults to false</value>
+    <comment>Help for --remove-skill-copies in agent setup. This deletes complete copied folders once the plugin replaces them. Keep the Boolean default false unchanged.</comment>
   </data>
   <data name="InitCommand_DeleteSkillCopyPrompt" xml:space="preserve">
     <value>Delete this copied skill folder?</value>
+    <comment>Yes/no confirmation in agent setup before deleting one copied skill directory that the plugin now replaces.</comment>
   </data>
   <data name="InitCommand_DeleteSkillCopiesPrompt" xml:space="preserve">
     <value>Delete {0} copied skill folders?</value>
@@ -290,6 +366,7 @@
   </data>
   <data name="InitCommand_SkillCopiesFound" xml:space="preserve">
     <value>The Aspire skills plugin now provides these skills. Deleting the copied folders also deletes everything inside them, including any changes you made:</value>
+    <comment>Warning above the list of copied Aspire skill folders that can be removed now that the plugin supplies them.</comment>
   </data>
   <data name="InitCommand_KeptSkillCopies" xml:space="preserve">
     <value>Kept copied Aspire skills in {0}</value>
@@ -297,10 +374,15 @@
   </data>
   <data name="InitCommand_SkillCopiesRequirePlugin" xml:space="preserve">
     <value>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</value>
+    <comment>Explanation when agent setup cannot remove copied skill folders because active plugin configuration could not be confirmed at the chosen scope for all selected clients.</comment>
   </data>
   <data name="InitCommand_SkillCopiesSettingsUnreadable" xml:space="preserve">
     <value>Copies were kept because agent settings could not be read: {0}</value>
     <comment>{0} is the error message, which usually names the settings file.</comment>
+  </data>
+  <data name="InitCommand_SkillCopiesManagedPreferences" xml:space="preserve">
+    <value>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</value>
+    <comment>Explanation shown under the kept-skill-copies heading in aspire agent init output.</comment>
   </data>
   <data name="InitCommand_FailedTarget" xml:space="preserve">
     <value>Failed to configure Aspire plugin:
@@ -309,6 +391,7 @@
   </data>
   <data name="InitCommand_RemovedSkillCopy" xml:space="preserve">
     <value>Deleted 1 copied skill folder</value>
+    <comment>Success summary in agent setup after deleting exactly one copied skill folder; the count 1 distinguishes it from the plural summary.</comment>
   </data>
   <data name="InitCommand_RemovedSkillCopies" xml:space="preserve">
     <value>Deleted {0} copied skill folders</value>
@@ -324,6 +407,7 @@
   </data>
   <data name="InitCommand_SkillSourcesExplanation" xml:space="preserve">
     <value>One or more skill sources are configured. A skill source lets an organization share skills to customize your development experience.</value>
+    <comment>Introduction above the configured skill source details shown before the user chooses which skills and tools to configure.</comment>
   </data>
   <data name="InitCommand_SkillSources" xml:space="preserve">
     <value>Skill sources:

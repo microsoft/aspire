@@ -601,7 +601,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         using var nativeProvider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var nativeRunner = nativeProvider.GetRequiredService<IDotNetCliRunner>();
         var inspectionCount = 0;
@@ -615,7 +615,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                     inspectionCount++;
                     Assert.Equal(inspectionCount == 1, result.ExitCode != 0);
                 }
-                return result;
+                return (result.ExitCode, result.Output);
             },
             SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
                 (0, [new NuGetPackageCli { Id = query, Version = newVersion, Source = newFeed.FullName }]),
@@ -703,7 +703,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         using var nativeProvider = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.DotNetCliExecutionFactoryFactory = _ =>
-                new ProcessExecutionFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<ProcessExecutionFactory>.Instance);
+                new CliChildProcessFactory(new TestEnvironment(), new Aspire.Shared.TemporaryStorage(), NullLogger<CliChildProcessFactory>.Instance);
         }).BuildServiceProvider();
         var nativeRunner = nativeProvider.GetRequiredService<IDotNetCliRunner>();
         var evaluatedMetadata = false;
@@ -722,7 +722,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
                 Assert.Equal(evaluatedPath, package.GetProperty("DefiningProjectFullPath").GetString());
                 evaluatedMetadata = true;
             }
-            return result;
+            return (result.ExitCode, result.Output);
         };
         runner.SearchPackagesAsyncCallback = (_, query, _, _, _, _, _, _, _, _) =>
             (0, [new NuGetPackageCli { Id = query, Version = newVersion, Source = feed.FullName }]);
@@ -736,9 +736,11 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         {
             restoreCount++;
             var output = new OutputCollector();
-            options.StandardOutputCallback = output.AppendOutput;
-            options.StandardErrorCallback = output.AppendError;
-            var exitCode = await nativeRunner.RestoreAsync(file, options, token);
+            var exitCode = await nativeRunner.RestoreAsync(file, options with
+            {
+                StandardOutputCallback = output.AppendOutput,
+                StandardErrorCallback = output.AppendError
+            }, token);
             Assert.True(exitCode == 0, string.Join(Environment.NewLine, output.GetLines().Select(static line => line.Line)));
             return succeeds ? 0 : 1;
         };
@@ -1128,7 +1130,27 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var projectFile = await CreateAppHostAsync(workspace, fileName);
         var originalProject = await File.ReadAllBytesAsync(projectFile.FullName);
-        var configFile = await WriteCurrentPolicyAsync(workspace, "https://old.example/v3/index.json", configureCache: false);
+        const string dailySource = "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet9/nuget/v3/index.json";
+        const string oldSource = "https://old.example/v3/index.json";
+        const string retainedSource = "https://retained.example/v3/index.json";
+        var configFile = new FileInfo(Path.Combine(workspace.Path, "NuGet.Config"));
+        await File.WriteAllTextAsync(configFile.FullName, $$"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="aspire-staging" value="{{oldSource}}" />
+                <add key="aspire-pr-old" value="{{retainedSource}}" />
+              </packageSources>
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="aspire-staging"><package pattern="Aspire*" /></packageSource>
+                <packageSource key="aspire-pr-old">
+                  <package pattern="Aspire*" />
+                  <package pattern="Private.*" />
+                </packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
         var originalConfig = await File.ReadAllBytesAsync(configFile.FullName);
         var aspireConfigPath = Path.Combine(workspace.Path, AspireConfigFile.FileName);
         const string originalAspireConfig = """{ "channel": "staging", "sdkVersion": "9.4.1" }""";
@@ -1140,7 +1162,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
             {
                 Id = query,
                 Version = "9.4.2",
-                Source = "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet9/nuget/v3/index.json"
+                Source = dailySource
             }]);
         runner.GetNuGetConfigPathsAsyncCallback = (_, _, _) => (0,
             [configFile.FullName, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "NuGet.Config")]);
@@ -1156,7 +1178,7 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         interaction.ConfirmCallback = (prompt, _) => prompt == UpdateCommandStrings.PerformUpdatesPrompt;
         var channel = PackageChannel.CreateExplicitChannel(
             "daily", PackageChannelQuality.Both,
-            [new("Aspire*", "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet9/nuget/v3/index.json")],
+            [new("Aspire*", dailySource)],
             provider.GetRequiredService<INuGetPackageCache>(), new TestFeatures(), NullLogger.Instance);
         var additionalEditApplied = false;
         var context = new UpdatePackagesContext
@@ -1181,6 +1203,19 @@ public class ProjectUpdaterNuGetConfigurationTests(ITestOutputHelper outputHelpe
         Assert.Equal(originalConfig, await File.ReadAllBytesAsync(configFile.FullName));
         Assert.Equal(originalAspireConfig, await File.ReadAllTextAsync(aspireConfigPath));
         Assert.Equal(2, interaction.BooleanPromptCalls.Count);
+
+        // The preview is shown before the user confirms, so it must describe proposed changes rather than
+        // claim they were already applied (https://github.com/microsoft/aspire/issues/19191).
+        Assert.Equal(
+            [
+                $"Add: {dailySource}",
+                "   Mapping: Aspire* (add)",
+                $"Remove: {oldSource}",
+                $"Keep: {retainedSource}",
+                "   Mapping: Aspire* (remove)",
+                "   Mapping: Private.*"
+            ],
+            interaction.DisplayedPlainText);
     }
 
     [Theory]

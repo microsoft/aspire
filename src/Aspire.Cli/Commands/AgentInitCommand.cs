@@ -411,7 +411,7 @@ internal sealed class AgentInitCommand : BaseCommand
                     aspireSkillsRegistered: false,
                     cancellationToken))
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                InteractionService.DisplayWarning(AgentCommandStrings.ConfigurationCompletedWithErrors);
                 return new(CliExitCodes.InvalidCommand, [], []);
             }
 
@@ -551,7 +551,7 @@ internal sealed class AgentInitCommand : BaseCommand
                 AspireSkillsPluginState.Inactive.Instance, cancellationToken);
             if (!await WriteAgentInstructionsForScopeAsync(aspireSkillsRegistered: false))
             {
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+                InteractionService.DisplayWarning(AgentCommandStrings.ConfigurationCompletedWithErrors);
                 return new(CliExitCodes.InvalidCommand, selectedClients, []);
             }
 
@@ -565,6 +565,7 @@ internal sealed class AgentInitCommand : BaseCommand
 
         if (!scopeProvided && _hostEnvironment.SupportsInteractiveInput)
         {
+            InteractionService.EnsureSelectionPromptAvailable(AgentCommandStrings.InitCommand_SelectScopePrompt, $"'{s_scopeOption.Name} <project|global>'");
             scope = await InteractionService.PromptForSelectionAsync(
                 AgentCommandStrings.InitCommand_SelectScopePrompt,
                 new[] { AgentConfigurationScope.Project, AgentConfigurationScope.Global },
@@ -673,7 +674,7 @@ internal sealed class AgentInitCommand : BaseCommand
                         InteractionService.DisplayMessage(KnownEmojis.CheckMarkButton, AgentCommandStrings.InitCommand_InstalledPlaywrightCli);
                         break;
                     case PlaywrightInstallStatus.InstalledWithWarnings:
-                        InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, message!);
+                        InteractionService.DisplayWarning(message!);
                         break;
                     case PlaywrightInstallStatus.Failed:
                         InteractionService.DisplayError(message!);
@@ -796,7 +797,7 @@ internal sealed class AgentInitCommand : BaseCommand
 
         if (hasErrors)
         {
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, AgentCommandStrings.ConfigurationCompletedWithErrors);
+            InteractionService.DisplayWarning(AgentCommandStrings.ConfigurationCompletedWithErrors);
         }
         else
         {
@@ -1285,6 +1286,7 @@ internal sealed class AgentInitCommand : BaseCommand
             _ when removalProvided && !removeSkillCopies => null,
             AspireSkillsPluginState.Unreadable unreadable =>
                 string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_SkillCopiesSettingsUnreadable, unreadable.Error),
+            AspireSkillsPluginState.ManagedPreferences when removalProvided => AgentCommandStrings.InitCommand_SkillCopiesManagedPreferences,
             AspireSkillsPluginState.Inactive when removalProvided => AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin,
             _ => null
         };
@@ -1349,7 +1351,7 @@ internal sealed class AgentInitCommand : BaseCommand
     }
 
     private void DisplaySkillCopiesToDelete(IReadOnlyList<string> skillDirectories, DirectoryInfo workspaceRoot)
-        => InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Join(Environment.NewLine,
+        => InteractionService.DisplayWarning(string.Join(Environment.NewLine,
         [
             $"[yellow]{AgentCommandStrings.InitCommand_SkillCopiesFound.EscapeMarkup()}[/]",
             .. FormatSkillCopyFolders(skillDirectories, workspaceRoot)
@@ -1438,9 +1440,16 @@ internal sealed class AgentInitCommand : BaseCommand
         try
         {
             // Configured sources can enable unrelated plugins that would not replace the copied Aspire skills.
-            return client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn])
-                ? AspireSkillsPluginState.Active.Instance
-                : AspireSkillsPluginState.Inactive.Instance;
+            var blockedByManagedPreferences = false;
+            var active = client is OpenCodeAgentClient openCode
+                ? openCode.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn], out blockedByManagedPreferences)
+                : client.HasIntegrationRegistration(workspaceRoot, scope, [SkillSource.BuiltIn]);
+            if (blockedByManagedPreferences)
+            {
+                return AspireSkillsPluginState.ManagedPreferences.Instance;
+            }
+
+            return active ? AspireSkillsPluginState.Active.Instance : AspireSkillsPluginState.Inactive.Instance;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -1501,6 +1510,11 @@ internal sealed class AgentInitCommand : BaseCommand
 
         // Settings could not be read, so the plugin cannot be confirmed active.
         public sealed record Unreadable(string Error) : AspireSkillsPluginState;
+
+        public sealed record ManagedPreferences : AspireSkillsPluginState
+        {
+            public static ManagedPreferences Instance { get; } = new();
+        }
     }
 }
 

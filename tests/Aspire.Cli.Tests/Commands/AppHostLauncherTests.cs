@@ -6,7 +6,6 @@ using System.Globalization;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
 using Aspire.Cli.Layout;
 using Aspire.Cli.Processes;
 using Aspire.Cli.Projects;
@@ -19,6 +18,7 @@ using Aspire.Cli.Tests.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.Backchannel;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -55,13 +55,13 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public void GenerateChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
+    public void GenerateDetachedChildLogFilePath_UsesDetachChildNamingWithoutProcessId()
     {
         var logsDirectory = Path.Combine(Path.GetTempPath(), "aspire-cli-tests");
         var now = new DateTimeOffset(2026, 02, 12, 18, 00, 00, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(now);
 
-        var path = AppHostLauncher.GenerateChildLogFilePath(logsDirectory, timeProvider);
+        var path = AutomaticLogFiles.GenerateDetachedChildLogFilePath(logsDirectory, timeProvider);
         var fileName = Path.GetFileName(path);
 
         Assert.StartsWith(logsDirectory, path, StringComparison.OrdinalIgnoreCase);
@@ -147,12 +147,20 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
         await harness.ProcessFactory.Started.Task.DefaultTimeout();
         Assert.NotSame(launchTask, await Task.WhenAny(launchTask, Task.Delay(TimeSpan.FromMilliseconds(100))).DefaultTimeout());
+        var statusFile = Assert.IsType<string>(harness.ProcessFactory.CreatedEnvironmentVariables[KnownConfigNames.CliStartupStatusFile]);
+        Assert.StartsWith(harness.TemporaryStoragePath, statusFile, StringComparison.Ordinal);
+        Assert.True(File.Exists(statusFile));
+        var childArguments = Assert.IsAssignableFrom<IReadOnlyList<string>>(harness.ProcessFactory.CreatedArguments);
+        var logFileIndex = Array.IndexOf(childArguments.ToArray(), "--log-file");
+        Assert.InRange(logFileIndex, 0, childArguments.Count - 2);
+        Assert.True(AutomaticLogFiles.IsDetachedChildLogFileName(Path.GetFileName(childArguments[logFileIndex + 1])));
 
         readiness.SetResult(new WaitForAppHostReadyResponse { IsReady = true });
 
         var result = await launchTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.Success, result.ExitCode);
+        Assert.False(File.Exists(statusFile));
         Assert.Contains(RunCommandStrings.StartingAppHostInBackground, harness.InteractionService.DynamicStatusTexts);
         Assert.Empty(harness.InteractionService.DisplayedErrors);
     }
@@ -864,7 +872,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         });
         var childStartedAt = new DateTimeOffset(2026, 8, 25, 12, 0, 0, TimeSpan.Zero);
         var execution = new NonExitingProcessExecution { StartTime = childStartedAt };
-        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IProcessExecution>(execution);
+        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IChildProcess>(execution);
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
@@ -906,7 +914,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         using var harness = AppHostLauncherHarness.Create(outputHelper);
         using var cts = new CancellationTokenSource();
         var execution = new NonExitingProcessExecution();
-        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IProcessExecution>(execution);
+        harness.ProcessFactory.StartHandler = (_, _, _, _, _, _) => Task.FromResult<IChildProcess>(execution);
 
         var launchTask = harness.Launcher.LaunchDetachedAsync(
             harness.AppHostFile,
@@ -1213,11 +1221,13 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         private readonly TemporaryWorkspace _workspace;
         private readonly DirectoryInfo _homeDirectory;
         private readonly FileLoggerProvider _fileLoggerProvider;
+        private readonly PrivateTemporaryStorage _temporaryStorage;
 
         private AppHostLauncherHarness(
             TemporaryWorkspace workspace,
             DirectoryInfo homeDirectory,
             FileLoggerProvider fileLoggerProvider,
+            PrivateTemporaryStorage temporaryStorage,
             AppHostLauncher launcher,
             FileInfo appHostFile,
             FileInfo locatedAppHostFile,
@@ -1228,6 +1238,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             _workspace = workspace;
             _homeDirectory = homeDirectory;
             _fileLoggerProvider = fileLoggerProvider;
+            _temporaryStorage = temporaryStorage;
             Launcher = launcher;
             AppHostFile = appHostFile;
             LocatedAppHostFile = locatedAppHostFile;
@@ -1254,6 +1265,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         public TestAuxiliaryBackchannelMonitor Monitor { get; }
 
         public TestDetachedProcessFactory ProcessFactory { get; }
+
+        public string TemporaryStoragePath => _temporaryStorage.GetTempPath();
 
         public static AppHostLauncherHarness Create(ITestOutputHelper outputHelper) =>
             Create(outputHelper, appHostSelectionOrigin: null, selectionWasPrompted: false, TimeProvider.System);
@@ -1348,7 +1361,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             processShutdownService ??= new ProcessTreeGracefulShutdownService(
                 new FixedLayoutDiscovery(),
                 new NullBundleService(),
-                new LayoutProcessRunner(new TestProcessExecutionFactory()),
+                new LayoutProcessRunner(new TestChildProcessFactory()),
                 executionContext, new TestEnvironment(),
                 NullLogger<ProcessTreeGracefulShutdownService>.Instance,
                 timeProvider);
@@ -1361,6 +1374,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                     })
             };
             var projectFactory = new TestAppHostProjectFactory();
+            var configuration = CreateConfiguration((KnownConfigNames.CliAppHostSelectionOrigin, appHostSelectionOrigin));
+            var temporaryStorage = new PrivateTemporaryStorage(homeDirectory.FullName, configuration);
             var launcher = new AppHostLauncher(
                 projectLocator,
                 projectFactory,
@@ -1373,7 +1388,8 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 fileLoggerProvider,
                 processShutdownService,
                 processFactory,
-                CreateConfiguration((KnownConfigNames.CliAppHostSelectionOrigin, appHostSelectionOrigin)),
+                temporaryStorage,
+                configuration,
                 NullLogger<AppHostLauncher>.Instance,
                 timeProvider);
 
@@ -1381,6 +1397,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
                 workspace,
                 homeDirectory,
                 fileLoggerProvider,
+                temporaryStorage,
                 launcher,
                 appHostFile,
                 locatedAppHostFile,
@@ -1428,11 +1445,12 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         {
             ProcessFactory.Dispose();
             _fileLoggerProvider.Dispose();
+            _temporaryStorage.Dispose();
             _workspace.Dispose();
         }
     }
 
-    private sealed class TestDetachedProcessFactory : IProcessExecutionFactory, IDisposable
+    private sealed class TestDetachedProcessFactory : IChildProcessFactory, IDisposable
     {
         public enum ChildProcessMode
         {
@@ -1457,7 +1475,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         public IReadOnlyDictionary<string, string?> CreatedEnvironmentVariables =>
             CreatedExecution?.EnvironmentVariables ?? throw new InvalidOperationException("Expected a detached process execution.");
 
-        public Func<string, IReadOnlyList<string>, string, Func<string, bool>?, IReadOnlyDictionary<string, string>?, CancellationToken, Task<IProcessExecution>>? StartHandler { get; set; }
+        public Func<string, IReadOnlyList<string>, string, Func<string, bool>?, IReadOnlyDictionary<string, string>?, CancellationToken, Task<IChildProcess>>? StartHandler { get; set; }
 
         public void StopStartedProcess()
         {
@@ -1468,30 +1486,24 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             }
         }
 
-        public IProcessExecution CreateExecution(string fileName, string[] args, IDictionary<string, string>? env, DirectoryInfo workingDirectory, ProcessInvocationOptions options)
+        public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
         {
-            var environment = env is null ? null : new Dictionary<string, string>(env);
-            CreatedExecution = new TestDetachedProcessExecution(this, fileName, args, workingDirectory.FullName, environment, options);
-            return CreatedExecution;
-        }
-
-        public IProcessExecution CreateExecution(ProcessStartInfo startInfo, ProcessInvocationOptions options)
-        {
-            var args = startInfo.ArgumentList.ToArray();
-            var env = startInfo.Environment
-                .Where(static kvp => kvp.Value is not null)
-                .ToDictionary(static kvp => kvp.Key, static kvp => kvp.Value!);
+            var environment = options.EnvironmentVariables is { } environmentVariables
+                ? new Dictionary<string, string>(environmentVariables)
+                : startInfo.Environment
+                    .Where(static kvp => kvp.Value is not null)
+                    .ToDictionary(static kvp => kvp.Key, static kvp => kvp.Value!);
             var workingDirectory = string.IsNullOrEmpty(startInfo.WorkingDirectory) ? Directory.GetCurrentDirectory() : startInfo.WorkingDirectory;
 
-            CreatedExecution = new TestDetachedProcessExecution(this, startInfo.FileName, args, workingDirectory, env, options);
+            CreatedExecution = new TestDetachedProcessExecution(this, startInfo.FileName, startInfo.ArgumentList.ToArray(), workingDirectory, environment, options);
             return CreatedExecution;
         }
 
-        private Task<IProcessExecution> StartCoreAsync(
+        private Task<IChildProcess> StartCoreAsync(
             string fileName,
             IReadOnlyList<string> arguments,
             string workingDirectory,
-            ProcessInvocationOptions options,
+            ChildProcessOptions options,
             IReadOnlyDictionary<string, string>? additionalEnvironmentVariables,
             CancellationToken cancellationToken)
         {
@@ -1513,7 +1525,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
             StartedProcess = Process.Start(CreateProcessStartInfo(workingDirectory)) ?? throw new InvalidOperationException("Failed to start test child process.");
             Started.SetResult();
-            return Task.FromResult<IProcessExecution>(new MonitoredProcessExecutionAdapter(StartedProcess));
+            return Task.FromResult<IChildProcess>(new MonitoredProcessExecutionAdapter(StartedProcess));
         }
 
         public void Dispose()
@@ -1582,9 +1594,9 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
             IReadOnlyList<string> arguments,
             string workingDirectory,
             IReadOnlyDictionary<string, string>? environment,
-            ProcessInvocationOptions options) : IProcessExecution
+            ChildProcessOptions options) : IChildProcess
         {
-            private IProcessExecution? _inner;
+            private IChildProcess? _inner;
 
             public string FileName => fileName;
 
@@ -1604,7 +1616,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
 
             public int DisposeCount { get; private set; }
 
-            private IProcessExecution Inner =>
+            private IChildProcess Inner =>
                 _inner ?? throw new InvalidOperationException("Test detached process has not been started.");
 
             public async Task<bool> StartAsync(CancellationToken cancellationToken)
@@ -1625,7 +1637,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         }
     }
 
-    private sealed class MonitoredProcessExecutionAdapter(Process process, Process? exitMonitorProcess = null, DateTimeOffset? startTime = null, bool useSuppliedStartTime = false) : IProcessExecution
+    private sealed class MonitoredProcessExecutionAdapter(Process process, Process? exitMonitorProcess = null, DateTimeOffset? startTime = null, bool useSuppliedStartTime = false) : IChildProcess
     {
         public string FileName => string.Empty;
 
@@ -1694,7 +1706,7 @@ public class AppHostLauncherTests(ITestOutputHelper outputHelper)
         }
     }
 
-    private sealed class NonExitingProcessExecution : IProcessExecution
+    private sealed class NonExitingProcessExecution : IChildProcess
     {
         private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _waitForExitCallCount;

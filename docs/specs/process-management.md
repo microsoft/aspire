@@ -12,7 +12,7 @@ This document describes process management, not integration discovery, RPC recov
 | `OwnedTree` | Helpers, primary guest-language runtimes, integration hosts, and integration package installation | Launches a guardian that contains the runtime and its workers. Owner death, natural runtime exit, cancellation, and disposal retire the contained scope. Successful full completion requires containment cleanup. |
 | `AppHost` | .NET AppHosts and AppHost servers | Preserves existing console, Windows breakaway-job, and cooperative owner-watchdog behavior so DCP can finish resource cleanup. Does not add an owned-tree guardian. |
 
-The CLI's existing `KillOnParentExit` option selects `OwnedTree` unless the caller explicitly selects `AppHost`. It is not just a Windows option for ordinary owned children.
+The `KillOnParentExit` option selects `OwnedTree` unless the caller explicitly selects `AppHost`. It is not just a Windows option for ordinary owned children.
 
 Detachment is a separate launch option. Detached CLI children intentionally survive their launcher, have null standard handles, and are not guardian-owned. `Detached` and `OwnedTree` cannot be combined. Callers must retain or relinquish the execution according to their intended lifetime rather than disposing it while expecting the child to remain running.
 
@@ -20,15 +20,16 @@ Do not make every subprocess `OwnedTree`. Build servers can intentionally outliv
 
 ## Components and ownership
 
-The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI and RemoteHost. They share source and behavior, not a single object or process.
+The types under [`src/Shared`](../../src/Shared) are compiled into the CLI, RemoteHost, and Aspire.Hosting. They share source and behavior, not a single object or process. Every host creates children through the same `IChildProcessFactory` shape and `ChildProcessOptions` record; hosts differ only in the launch policy their factory applies. Aspire.Dashboard also compiles `IChildProcess`, `ChildProcess`, `ChildProcessOptions`, and `ProcessSupervisor`, but not the factory: its only `ChildProcess` is the internal-environment probe in the shared telemetry code, which constructs a `CallerManaged` `ChildProcess` directly.
 
 | Component | Responsibility |
 | --- | --- |
 | `IChildProcess` / `ChildProcess` | Lazy OS launch, process identity, output pumps, root/full exit waits, shutdown, containment verification, and handle disposal. |
-| `ChildProcessOptions` / `ChildProcessLifetime` | Lifetime policy, output callbacks, graceful-shutdown callbacks, deadlines, clock, and guardian launch construction. |
-| `IChildProcessFactory` / `ChildProcessFactory` | Injectable creation boundary used by RemoteHost. |
-| `IProcessExecutionFactory` / `ProcessExecutionFactory` | CLI creation boundary; configures command arguments, environment filtering, redaction, console behavior, and launch options. |
-| `ProcessInvocationOptions` / `ProcessExecution` | CLI policy adaptation. `ProcessExecution` **inherits** `ChildProcess` and supplies the command-wide graceful window and process-tree signaler; it does not contain a second execution or implement another shutdown ladder. |
+| `ChildProcessOptions` / `ChildProcessLifetime` | Lifetime policy, per-stream line or data output callbacks, standard input, environment filtering and overrides, console and parent-exit launch options, graceful-shutdown callbacks, deadlines, clock, and guardian launch construction. Hosts derive records from it for host-specific settings. |
+| `IChildProcessFactory` / `ChildProcessFactory` | Injectable creation boundary for every host. `ChildProcessFactory` copies the caller's command and environment, then applies launch mode from the options so every child is spawned the same way. Console isolation and Windows parent-exit jobs require .NET 11. |
+| `CliChildProcessFactory` | CLI implementation of `IChildProcessFactory`. Strips CLI identity variables, redacts forwarded AppHost arguments in logs, hides child windows, and pins UTF-8 output decoding before delegating to `ChildProcessFactory`. |
+| `HostingChildProcessFactory` | Aspire.Hosting implementation of `IChildProcessFactory`. Enforces `CallerManaged` without `KillOnParentExit` before delegating to `ChildProcessFactory`, because user AppHost entry points do not host `ProcessSupervisor`. |
+| `DotNetCliOptions` / `WithGracefulShutdown` | CLI policy adaptation. `DotNetCliOptions` derives from `ChildProcessOptions` to add the `dotnet` command-line choices made by `DotNetCliRunner`. `WithGracefulShutdown` connects the graceful-shutdown callbacks to the command-wide window and process-tree signaler; it does not implement another shutdown ladder. |
 | `ProcessScope` | Holds an `IChildProcess` and its root-exit task for a supervising owner. Delegates full completion and disposal to the execution without adding termination policy. |
 | `ProcessSupervisor` | Runs in a separate guardian process, establishes OS containment, launches the runtime, watches the owner, forwards graceful signals, and hands off runtime completion status. |
 | `ParentProcessLivenessMonitor` / `ProcessStartTimeHelper` | Detects owner death using PID plus stable start identity rather than PID alone. |
@@ -36,6 +37,8 @@ The types under [`src/Shared`](../../src/Shared) are compiled into both the CLI 
 | `ProcessStartInfoHelper` | Formats executable arguments, including Windows batch shims and the .NET Framework argument-quoting path. |
 
 CLI layout helpers use `LayoutProcessRunner`. `GuestRuntime` supplies its injected process factory to `ProcessGuestLauncher`, and integration package installation in `GuestAppHostProject` uses the same factory. RemoteHost's `IntegrationHostProcessLauncher` supplies the raw runtime command to `ChildProcessFactory` with `OwnedTree`, then retains the started execution in a `ProcessScope`.
+
+Aspire.Hosting registers `HostingChildProcessFactory` as its `IChildProcessFactory`. Pipeline output capture runs Git through `RunAndCaptureTextAsync`, which uses the raw data callbacks and exact standard input so NUL-delimited records, line endings, and hashed input bytes are preserved. A zero exit fails with an I/O error when the input was not fully written; a nonzero exit returns the child's diagnostics. Capture does not require output to reach EOF: a descendant such as a Git filter's background job can hold an inherited pipe past the drain budget, but Git's own output is complete once it exits. Because a canceled capture returns no output, it sets `CanceledOutputDrainIdleTimeout` to zero so such a descendant does not delay cancellation. Hosting children stay `CallerManaged`: `OwnedTree` requires the owner's entry point to reenter `ProcessSupervisor`, and an AppHost's entry point belongs to the user.
 
 Factories configure executions without starting them. This matters for extension-managed launches, which inspect command and environment metadata without starting a CLI-owned process. Guardian wrapping happens only inside `ChildProcess.StartAsync`, so constructing an execution does not allocate a guardian or orphan a runtime.
 
@@ -76,6 +79,41 @@ The default completion directory is securely created on start and deleted on dis
 
 Integration package installation succeeds only after command completion and cleanup have both been verified. Installation is a CLI restore operation; integration-host recovery does not reinstall dependencies.
 
+## Launcher watchdogs for long-running commands
+
+Streaming CLI commands (`aspire ps --follow`, `aspire describe --follow`) are spawned as child processes by a host such as the VS Code extension. A host that is force-killed never runs its own cleanup, and an idle follower never writes to its stdout pipe, so it never notices the broken pipe and would wait forever. `LauncherWatchdog` covers that case by watching the launcher and cancelling the command when the launcher disappears.
+
+The launcher supplies its identity through environment variables (see `getCliParentWatchdogEnvironment()` in the extension):
+
+| Variable | Value |
+| --- | --- |
+| `ASPIRE_CLI_PARENT_PID` | The launcher's process ID. Required. |
+| `ASPIRE_CLI_PARENT_STARTED` | Start time in whole Unix seconds, compared against `Process.StartTime` with a one-second tolerance. Used on macOS and Windows. |
+| `ASPIRE_CLI_PARENT_STARTED_STABLE` | Start time in the `ProcessStartTimeHelper.TryGetProcessStartTime` domain, in milliseconds. Takes precedence over the variable above. Used on Linux, where the value counts from boot. |
+
+The start time guards against PID reuse, and a mismatch is treated as a dead launcher. A launcher that cannot read the OS value must omit it rather than estimate it; the PID is then watched alone. When `ASPIRE_CLI_PARENT_PID` is missing or invalid, as in an interactive invocation, no monitor is created and only the caller's own cancellation ends the command.
+
+### Arm the watchdog before any awaited setup
+
+A command must not arm the watchdog from inside its own execution. Connection resolution, the RPC handshake, and the initial state load can each stall on an unresponsive AppHost; a follower stuck in one of those awaits never reaches a later watchdog and is orphaned again. This ordering is enforced structurally rather than by convention:
+
+- A command opts in by overriding `RunsUnderLauncherWatchdog(ParseResult)` on `BaseCommand`.
+- `BaseCommand` calls `LauncherWatchdog.StartScope` **before** `ExecuteAsync` and replaces the invocation token with the scope's token. Command code therefore never holds an unwatched token.
+- `LauncherWatchdogScope` owns both the linked `CancellationTokenSource` and the monitor, so the token and the monitor are created together. By convention `BaseCommand` is the only caller of `StartScope`; the compiler does not enforce this.
+
+### Teardown
+
+The watchdog tears down in two stages, mirroring `aspire-managed`:
+
+1. Cancel the scope token so cooperative awaits unwind.
+2. After the grace period, force-exit with code 124 for operations that ignore cancellation. Disposing the scope disarms this stage, except while a cancellation callback is still blocked: disposal waits for that callback, so only the force-exit can end the wait. The CLI exits through the `IProcessExit` service, so tests that run commands in-process can replace it, and both the poll and the grace period use the injected `TimeProvider`.
+
+A launcher-triggered cancellation is a normal end of stream: `BaseCommand` maps it to a successful exit, and commands must not report it as a failure. The scope token is linked to the caller's token, so `BaseCommand` checks `LauncherWatchdogScope.LauncherExited` rather than the token.
+
+The caller's own cancellation stays distinct from launcher loss, which never prints the cancellation message. The outcome of the caller's cancellation depends on how far the command got. During `describe --follow` setup (connection resolution and the initial snapshot load) it produces the cancelled exit code and message. Once streaming has started, both follow commands treat it as the normal end of the stream and return success, and `BaseCommand` prints the message only if the command takes longer than 200 ms to unwind.
+
+Commands that need to stop background work (for example `ps --follow` stopping its watcher) cancel their own linked token source. `BaseCommand` alone disposes the scope, so the force-exit backstop stays armed until the command has unwound.
+
 ## Cancellation and disposal
 
 `ChildProcess` owns the common shutdown implementation for both cancellation and disposal:
@@ -91,13 +129,19 @@ On Unix, the guardian forwards graceful signals to the runtime while remaining a
 
 Termination and group-disappearance phases are bounded. `ChildProcessOptions` defaults to five seconds for termination and five seconds of output-drain inactivity; callers can supply different values and a `TimeProvider`. The CLI supplies its shared command-wide graceful-shutdown window rather than allocating a new grace period for every child.
 
+When a pipeline command or `aspire run --capture-profile` loses the backchannel before the AppHost acknowledges a stop, the AppHost is usually already exiting, so the CLI waits a bounded time for the run to complete. The budget covers five seconds for the AppHost to exit plus the default termination and output-drain windows, so trailing output and AppHost server teardown do not turn a known exit into a timeout. If the run still has not completed, the CLI reports a lost connection, cancels the launch, and gives teardown a bounded wait. If `--list-steps` already failed, the inspection error remains primary and any shutdown failure is logged.
+
 Cleanup failures are logged and propagated. Cancellation plus failed termination preserves both errors. Launch owners preserve an operation failure together with a cleanup failure rather than losing one during disposal. Recovery must not start a replacement while cleanup of the previous scope is unverified.
 
 ## Output and diagnostics
 
-Children receive null input or an immediately closed redirected input writer, so package-manager lifecycle scripts see EOF rather than inheriting a terminal and blocking. Output pumps read stdout and stderr concurrently. Root-exit observation is separate from output drain because a surviving descendant can hold inherited pipes open.
+Children never inherit their owner's input. By default they receive null input or an immediately closed redirected input writer, so package-manager lifecycle scripts see EOF rather than inheriting a terminal and blocking. A caller can instead supply an exact byte payload through `StandardInput`. It is written concurrently with output reads, without an added newline, and then closed. After the root exits, a pending write gets the output-drain budget before it is cancelled; caller cancellation ends that grace early. Delivery is best effort by default: a successful write only reaches the pipe buffer, so whether a child that ignores its input causes a write failure depends on payload size and timing. Callers that need to detect incomplete writes can set `RequireStandardInputWrite`. In that mode, `WaitForExitAsync` reports an I/O error after draining output if the child exits successfully but writing stdin failed. A nonzero exit still returns the child's exit code. Owned trees do not accept input because the guardian gives the runtime empty input.
 
-Output drain uses an idle budget: progressing output resets the clock. A throwing consumer callback does not stop the pump and back-pressure the runtime; its failure is logged during drain. Idle-budget exhaustion produces a warning rather than an unbounded wait.
+Output pumps read stdout and stderr concurrently. Each stream is read either as lines or as data: `StandardOutputDataCallback` and `StandardErrorDataCallback` receive the bytes exactly as written, in unframed chunks that are valid only during the callback. Callbacks across both streams run one at a time, whichever mode each stream uses. An owned tree's stderr must be read as lines because it carries the guardian's diagnostic records. Root-exit observation is separate from output drain because a surviving descendant can hold inherited pipes open. When the drain budget is spent, disposal stops admitting callbacks, cancels the pumps, and closes the parent's ends of the pipes. An admitted callback that outlasts the termination timeout can complete after disposal; the timeout is logged.
+
+Output drain after exit is bounded in both modes: an idle budget that progressing output resets, and a 30-second total deadline. After the caller cancels a wait, or when disposal stops a child that is still running, the drain uses `CanceledOutputDrainIdleTimeout` instead. It defaults to the regular idle budget, so the child gets its full grace period to deliver trailing output; a caller that discards output on cancellation can set it to zero to stop reading immediately. A throwing consumer callback does not stop the pump and back-pressure the runtime; its failure is logged during drain. Exhausting either budget produces a warning rather than an unbounded wait, and disposal then discards whatever remains unread. Typically that is output a surviving descendant writes after the root exits, but callbacks too slow to consume the root's buffered output within the total deadline also lose the rest of that output.
+
+The npm CLI update lookup uses `OwnedTree`, limits captured stdout before splitting it into lines, and drains stderr without decoding or logging it. It rejects partial or oversized stdout rather than parsing a potentially valid-looking prefix. These capture modes are `StandardOutputCharacterLimit`, which applies only when stdout is read as lines, and `DiscardStandardError`, which cannot be combined with either stderr callback; `HasDrainedOutput` reports whether the output reached EOF within them.
 
 The guardian starts before normal application logging is initialized. `ProcessSupervisorLogger` writes single-line JSON records to inherited stderr with a reserved prefix, original severity, supervisor PID, and escaped exception text. It flushes synchronously because Unix group cleanup terminates the guardian itself.
 
@@ -105,7 +149,7 @@ The owner forwards valid records through `ILogger`. Startup and successful compl
 
 ## Command construction and testability
 
-Callers pass raw runtime commands to injected factories rather than manually wrapping them in a guardian. `GuestRuntime` and scaffolding use the supplied `IProcessExecutionFactory` instead of creating a private factory. This keeps launch policy consistent and allows tests to substitute the creation boundary.
+Callers pass raw runtime commands to injected factories rather than manually wrapping them in a guardian. `GuestRuntime` and scaffolding use the supplied `IChildProcessFactory` instead of creating a private factory. This keeps launch policy consistent and allows tests to substitute the creation boundary.
 
 Windows `.cmd` and `.bat` commands still require `cmd.exe`. `ProcessStartInfoHelper` preserves empty arguments, quoted values, shell metacharacters, literal percent/exclamation text, and trailing backslashes. Guardian handoff preserves the formatter's raw command line rather than reconstructing it from `ArgumentList`.
 

@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 using Aspire.Cli.Diagnostics;
-using Aspire.Cli.DotNet;
+using Aspire.Cli.Processes;
 using Aspire.Cli.Telemetry;
 using Aspire.Cli.Utils;
 using Microsoft.Extensions.Logging;
@@ -20,21 +20,21 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
     private readonly string _language;
     private readonly ILogger _logger;
     private readonly FileLoggerProvider? _fileLoggerProvider;
-    private readonly IProcessExecutionFactory _processExecutionFactory;
+    private readonly IChildProcessFactory _childProcessFactory;
+    private readonly Action<OutputCollector>? _outputCollectorCreated;
 
     public ProcessGuestLauncher(
         string language,
         ILogger logger,
         FileLoggerProvider? fileLoggerProvider,
-        IProcessExecutionFactory processExecutionFactory)
+        IChildProcessFactory childProcessFactory,
+        Action<OutputCollector>? outputCollectorCreated)
     {
         _language = language;
         _logger = logger;
         _fileLoggerProvider = fileLoggerProvider;
-        // The guest launcher does its own per-line trace logging via the per-line callbacks below,
-        // so callers pass a factory whose execution logger is suppressed (NullLogger) to avoid
-        // double-logging each stdout/stderr line.
-        _processExecutionFactory = processExecutionFactory;
+        _outputCollectorCreated = outputCollectorCreated;
+        _childProcessFactory = childProcessFactory;
     }
 
     public async Task<(int ExitCode, OutputCollector? Output)> LaunchAsync(
@@ -68,14 +68,15 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         _logger.LogDebug("{ExecutingCommandPrefix}{Command} {Args}", CliLogFormat.MessagePrefixes.Executing, resolvedCommand, string.Join(" ", args));
 
         var outputCollector = new OutputCollector(_fileLoggerProvider, CliLogFormat.Categories.AppHost);
+        _outputCollectorCreated?.Invoke(outputCollector);
         var firstStdoutSeen = 0;
         var firstStderrSeen = 0;
 
-        // The execution local is forward-referenced by the per-line callbacks so they can read the
-        // child's pid per line. ProcessInvocationOptions.StandardOutputCallback is Action<string>
-        // (line only), but the guest wants the pid in each trace line. ProcessExecution publishes the
-        // child pid before it starts stdout/stderr pumps so immediate output can read ProcessId.
-        IProcessExecution execution = null!;
+        // The execution local is forward-referenced by the per-line callbacks so first-output events
+        // can carry the child's pid; ChildProcessOptions.StandardOutputCallback receives only the line.
+        // ChildProcess publishes the pid before it starts the stdout/stderr pumps, and it already
+        // traces each line, so the callbacks don't log them again.
+        IChildProcess execution = null!;
 
         void HandleStdoutLine(string line)
         {
@@ -85,7 +86,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
                 AddEvent(activity, ProfilingTelemetry.Events.GuestFirstStdout, TelemetryConstants.Tags.ProcessPid, pid);
             }
 
-            _logger.LogTrace("{Language}({ProcessId}) stdout: {Line}", _language, pid, line);
             outputCollector.AppendOutput(line);
         }
 
@@ -97,7 +97,6 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
                 AddEvent(activity, ProfilingTelemetry.Events.GuestFirstStderr, TelemetryConstants.Tags.ProcessPid, pid);
             }
 
-            _logger.LogTrace("{Language}({ProcessId}) stderr: {Line}", _language, pid, line);
             outputCollector.AppendError(line);
         }
 
@@ -122,7 +121,7 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
         }
 
         var isolateConsoleForGracefulShutdown = options?.IsolateConsoleForGracefulShutdown == true;
-        var invocationOptions = new ProcessInvocationOptions
+        var invocationOptions = new ChildProcessOptions
         {
             StandardOutputCallback = HandleStdoutLine,
             StandardErrorCallback = HandleStderrLine,
@@ -132,17 +131,15 @@ internal sealed class ProcessGuestLauncher : IGuestProcessLauncher
             IsolateConsole = isolateConsoleForGracefulShutdown,
             KillOnParentExit = isolateConsoleForGracefulShutdown,
             Lifetime = ChildProcessLifetime.OwnedTree,
-            GracefulShutdownSignaler = options?.GracefulShutdownSignaler,
-            ShutdownService = options?.ShutdownService,
             // The guest is the AppHost's primary process; always tree-kill on escalation so no
             // descendants (tsx/node) are orphaned. This fallback only governs the no-graceful path
             // (non-Run callers); the graceful ladder always tree-kills regardless.
             KillEntireProcessTreeOnCancel = true,
-        };
+        }.WithGracefulShutdown(options?.GracefulShutdownSignaler, options?.ShutdownService);
 
         AddEvent(activity, ProfilingTelemetry.Events.GuestProcessStart);
 
-        execution = _processExecutionFactory.CreateExecution(startInfo, invocationOptions);
+        execution = _childProcessFactory.Create(startInfo, invocationOptions);
 
         try
         {

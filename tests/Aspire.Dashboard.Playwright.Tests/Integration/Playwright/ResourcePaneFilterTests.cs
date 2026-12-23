@@ -90,7 +90,7 @@ public sealed class ResourcePaneFilterTests : PlaywrightTestsBase<ResourcePaneFi
             await page.SetViewportSizeAsync(1440, 900);
             await OpenResourcePaneAsync(page);
             await page.GetByRole(AriaRole.Button, new() { Name = Resources.ControlsStrings.ChartContainerFiltersHeader, Exact = true }).ClickAsync();
-            var dialog = page.Locator(".resource-filter-popover").Locator("[part='dialog']");
+            var dialog = page.Locator(".filter-popover").Locator("[part='dialog']");
             await Assertions.Expect(dialog).ToBeVisibleAsync();
 
             // Measure in the same browser task as native dismissal, before Blazor can remove the content.
@@ -141,7 +141,7 @@ public sealed class ResourcePaneFilterTests : PlaywrightTestsBase<ResourcePaneFi
             var viewport = page.ViewportSize!;
             foreach (var element in new[]
             {
-                page.Locator(".resource-filter-popover").Locator("[part='dialog']"),
+                page.Locator(".filter-popover").Locator("[part='dialog']"),
                 filter,
                 filter.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneFilterReset, Exact = true }),
                 filter.GetByRole(AriaRole.Button, new() { Name = Resources.Layout.ResourcePaneFilterDone, Exact = true })
@@ -190,7 +190,7 @@ public sealed class ResourcePaneLongFilterTests : PlaywrightTestsBase<ResourcePa
             await Assertions.Expect(filter).ToBeVisibleAsync();
             await ResourcePaneFilterTests.AssertContainedAsync(page, filter);
 
-            var body = filter.Locator(".resource-filter-body");
+            var body = filter.Locator(".filter-popover-body");
             Assert.True(await body.EvaluateAsync<bool>("e => e.scrollHeight > e.clientHeight"));
             await body.HoverAsync();
             await page.Mouse.WheelAsync(0, 1500);

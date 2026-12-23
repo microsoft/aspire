@@ -316,6 +316,19 @@ internal sealed class AzureResourcePreparer(
                             prerequisiteResources.Add(peAnnotation.PrivateEndpointResource);
                         }
                     }
+
+                    // SecuredByPerimeter consumers must wait for the association in the perimeter module.
+                    // The perimeter itself references its targets, so exclude a self-dependency.
+                    if (azureReference.TryGetAnnotationsOfType<NetworkSecurityPerimeterEnforcedAnnotation>(out var nspAnnotations))
+                    {
+                        foreach (var nspAnnotation in nspAnnotations)
+                        {
+                            if (!ReferenceEquals(resource, nspAnnotation.NetworkSecurityPerimeterResource))
+                            {
+                                prerequisiteResources.Add(nspAnnotation.NetworkSecurityPerimeterResource);
+                            }
+                        }
+                    }
                 }
 
                 // A direct dependency that is not itself an Azure resource can still "front" one

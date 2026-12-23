@@ -555,6 +555,12 @@ internal sealed class UpdateCommand : BaseCommand
                 }
             }
         }
+        catch (ProjectUpdaterException ex) when (ex is RepositoryToolPackageNotFoundException or AppHostSdkResolutionException)
+        {
+            var message = Markup.Escape(ex.Message);
+            _logger.LogError(ex, "{ErrorMessage}", ex.Message);
+            return CommandResult.Failure(CliExitCodes.FailedToUpgradeProject, message);
+        }
         catch (ProjectUpdaterException ex)
         {
             var message = Markup.Escape(ex.Message);
@@ -700,7 +706,7 @@ internal sealed class UpdateCommand : BaseCommand
                 // The packages were already updated successfully; a migration failure should warn
                 // but not fail the overall update so the user keeps the successful package update.
                 _logger.LogDebug(ex, "Migration '{MigrationId}' apply failed", migration.Id);
-                InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, UpdateCommandStrings.MigrationApplyFailedWarning);
+                InteractionService.DisplayWarning(UpdateCommandStrings.MigrationApplyFailedWarning);
             }
         }
     }
@@ -895,7 +901,7 @@ internal sealed class UpdateCommand : BaseCommand
                     var channelOptionDisplayName = $"'{_channelOption.Name}'";
                     InteractionService.DisplayError(
                         string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.NonInteractiveOptionRequired, channelOptionDisplayName));
-                    throw new NonInteractiveException(channelOptionDisplayName);
+                    return CommandResult.Failure(CliExitCodes.MissingRequiredArgument);
                 }
             }
             else
@@ -910,6 +916,7 @@ internal sealed class UpdateCommand : BaseCommand
             }
         }
 
+        string installedVersion;
         try
         {
             // Get current executable path for display purposes only
@@ -927,9 +934,7 @@ internal sealed class UpdateCommand : BaseCommand
 
             // Replace the current CLI in-place. Package-manager-owned installs that should not
             // be mutated, such as dotnet tool, npm, and Nix, are handled before this path.
-            await ExtractAndUpdateAsync(archivePath, channel, cancellationToken);
-
-            return CommandResult.Success();
+            installedVersion = await ExtractAndUpdateAsync(archivePath, channel, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -941,9 +946,11 @@ internal sealed class UpdateCommand : BaseCommand
             var errorMessage = $"Failed to update CLI: {ex.Message}";
             return CommandResult.Failure(CliExitCodes.InvalidCommand, errorMessage);
         }
+        InteractionService.DisplaySuccess($"Updated to version: {installedVersion}");
+        return CommandResult.Success();
     }
 
-    private async Task ExtractAndUpdateAsync(string archivePath, string channel, CancellationToken cancellationToken)
+    private async Task<string> ExtractAndUpdateAsync(string archivePath, string channel, CancellationToken cancellationToken)
     {
         // Archive self-update is a same-directory replacement, not an installer that searches
         // for a writable fallback. If the executable is package-manager-owned, installing
@@ -1019,8 +1026,7 @@ internal sealed class UpdateCommand : BaseCommand
                     SetExecutablePermission(targetExePath);
                 }
 
-                // Test the new executable and display its version
-                _logger.LogDebug("Testing new CLI executable and displaying version");
+                _logger.LogDebug("Testing new CLI executable and reading its version");
                 var newVersion = await GetNewVersionAsync(targetExePath, cancellationToken);
                 if (newVersion is null)
                 {
@@ -1047,6 +1053,7 @@ internal sealed class UpdateCommand : BaseCommand
 
                 // If we get here, both the executable and its identity were updated successfully.
                 FileDeleteHelper.TryCleanupOldItems(exeDir, exeName);
+                return newVersion;
             }
             catch
             {
@@ -1111,7 +1118,7 @@ internal sealed class UpdateCommand : BaseCommand
         }
     }
 
-    private async Task<string?> GetNewVersionAsync(string exePath, CancellationToken cancellationToken)
+    private static async Task<string?> GetNewVersionAsync(string exePath, CancellationToken cancellationToken)
     {
         try
         {
@@ -1119,9 +1126,7 @@ internal sealed class UpdateCommand : BaseCommand
 
             if (result.ExitStatus.ExitCode == 0)
             {
-                var version = result.StandardOutput.Trim();
-                InteractionService.DisplaySuccess($"Updated to version: {version}");
-                return version;
+                return result.StandardOutput.Trim();
             }
 
             return null;
