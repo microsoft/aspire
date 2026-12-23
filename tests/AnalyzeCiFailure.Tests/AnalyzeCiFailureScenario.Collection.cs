@@ -24,7 +24,8 @@ public abstract partial class AnalyzeCiFailureScenario
         IReadOnlyDictionary<string, string>? environment = null,
         string runId = "123",
         string? runAttempt = "2",
-        bool useWorkflowAdapter = false)
+        bool useWorkflowAdapter = false,
+        JsonObject? testJob = null)
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
         var runnerFailure = scenario.StartsWith("runner-", StringComparison.Ordinal);
@@ -56,6 +57,10 @@ public abstract partial class AnalyzeCiFailureScenario
             [{"jobs":[{"id":77,"name":{{JsonSerializer.Serialize(jobName)}},"conclusion":"failure","check_run_url":"https://api.github.com/repos/microsoft/aspire/check-runs/88","steps":[{"name":"Run tests","conclusion":"failure"}]}]},
              {"jobs":[{"id":78,"name":"Final Results","conclusion":"failure","steps":[{"name":"Check dependent jobs failed","conclusion":"failure"}]}]}]
             """)!.AsArray();
+        if (testJob is not null)
+        {
+            jobs[0]!["jobs"]![0] = testJob.DeepClone();
+        }
         if (scenario == "independent-wrappers")
         {
             jobs[1]!["jobs"] = new JsonArray(
@@ -136,7 +141,9 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 await WriteZipEntryAsync(
                     archive,
-                    scenario == "unsafe-archive" ? "../failure.trx" : scenario == "missing-trx" ? "ignored.txt" : mocha ? "nested/mocha.json" : "nested/failure.trx",
+                    scenario == "unsafe-archive" ? "../failure.trx" :
+                    scenario.StartsWith("pre-test-", StringComparison.Ordinal) ? "Build.binlog" :
+                    scenario == "missing-trx" ? "ignored.txt" : mocha ? "nested/mocha.json" : "nested/failure.trx",
                     scenario is "malformed-trx" or "malformed-mocha" ? "malformed" :
                     """
                     <TestRun><TestDefinitions><UnitTest id="duplicate"/><UnitTest id="duplicate"/></TestDefinitions><Results><UnitTestResult testName="Suite.Case(value: a/b)" outcome="Failed"><Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>frame</StackTrace></ErrorInfo><StdErr>stderr evidence</StdErr></Output></UnitTestResult></Results></TestRun>
@@ -177,6 +184,10 @@ public abstract partial class AnalyzeCiFailureScenario
             ["workflow_run"] = new JsonObject { ["id"] = scenario == "wrong-artifact-run" ? 999 : 123, ["head_sha"] = scenario == "wrong-artifact-sha" ? "other-sha" : "failed-sha" },
         };
         var artifacts = new JsonArray();
+        if (scenario == "pre-test-stale")
+        {
+            artifact["created_at"] = "2026-09-04T11:59:00Z";
+        }
         if (scenario == "runner-confirmed-loss-invalid-size")
         {
             artifact["size_in_bytes"] = "invalid";
@@ -185,7 +196,7 @@ public abstract partial class AnalyzeCiFailureScenario
         {
             artifact["expired"] = true;
         }
-        if (scenario is not "missing-artifact" and not "optional-missing-mocha" && !scenario.EndsWith("-missing-artifact", StringComparison.Ordinal) &&
+        if (scenario is not "missing-artifact" and not "optional-missing-mocha" and not "pre-test-missing" && !scenario.EndsWith("-missing-artifact", StringComparison.Ordinal) &&
             scenario != "runner-confirmed-loss-ambiguous-job" &&
             (!runnerFailure || scenario is "runner-empty-artifact" or "runner-download-failure" ||
             scenario.StartsWith("runner-confirmed-loss-", StringComparison.Ordinal)))
@@ -196,7 +207,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 artifacts.Add(artifact.DeepClone());
             }
         }
-        if (scenario.StartsWith("runner-confirmed-loss-", StringComparison.Ordinal))
+        if (scenario.StartsWith("runner-confirmed-loss-", StringComparison.Ordinal) || scenario.StartsWith("pre-test-", StringComparison.Ordinal))
         {
             var otherZip = Path.Combine(responses, "other.zip");
             using (var archive = ZipFile.Open(otherZip, ZipArchiveMode.Create))
