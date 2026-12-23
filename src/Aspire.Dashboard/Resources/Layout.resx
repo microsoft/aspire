@@ -563,11 +563,11 @@
   </data>
   <data name="ResourcePaneTagGroupLabel" xml:space="preserve">
     <value>{0}, {1}</value>
-    <comment>Accessible name of a group link in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</comment>
+    <comment>Accessible name of the button that expands or collapses a group in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</comment>
   </data>
-  <data name="ResourcePaneTagGroupToggle" xml:space="preserve">
-    <value>Expand or collapse {0}</value>
-    <comment>Accessible name of the resource sidebar button that expands or collapses a group. {0} is the group name, such as backend.</comment>
+  <data name="ResourcePaneGroupSelectAll" xml:space="preserve">
+    <value>Select all</value>
+    <comment>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</comment>
   </data>
   <data name="PlaceholderPageComingSoon" xml:space="preserve">
     <value>Coming soon</value>

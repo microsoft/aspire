@@ -2647,7 +2647,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             Assert.NotNull(restoredTargetBox);
             Assert.Equal(targetBox.Height, restoredTargetBox.Height);
             Assert.Equal(targetBox.Width, restoredTargetBox.Width);
-            await pane.GetByRole(AriaRole.Group, new() { Name = "Backend", Exact = true }).Locator(".resource-tag-link").ClickAsync();
+            await ResourcePaneNavigation.SelectAllInGroupAsync(page, pane.GetByRole(AriaRole.Group, new() { Name = "Backend", Exact = true }));
             await Assertions.Expect(pane.Locator("[data-resource-name='frontend'].selected")).ToHaveCountAsync(0);
             await Assertions.Expect(pane.Locator("[data-resource-name='api'].selected")).ToHaveCountAsync(2);
             await Assertions.Expect(pane.Locator("[data-resource-name='cache'].selected")).ToHaveCountAsync(2);

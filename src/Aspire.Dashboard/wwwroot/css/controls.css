@@ -1499,6 +1499,35 @@ fluent-badge.property-details-accordion-badge {
     margin-inline-start: var(--inline-icon-margin);
 }
 
+/* A section header that expands and collapses the section when clicked. Used by the Metrics page's meters and the resource
+   list's groups. Each sets its own size and hover background. */
+.aspire-section-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    font-family: inherit;
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 20px;
+    text-align: start;
+    cursor: pointer;
+}
+
+.aspire-section-toggle:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+}
+
+/* The dotted rule runs to the chevron at the end, so the header reads as one collapsible row. */
+.aspire-section-rule {
+    flex: 1 1 auto;
+    min-width: 16px;
+    border-top: 2px dotted var(--colorNeutralStroke3);
+}
+
 /* A single line of tags. app-tag-overflow.js marks the tags that don't fit and fills the "+N" tag. */
 aspire-tag-overflow {
     display: flex;

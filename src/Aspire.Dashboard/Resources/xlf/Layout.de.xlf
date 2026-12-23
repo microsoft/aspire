@@ -422,6 +422,11 @@
         <target state="needs-review-translation">Löschen Sie die Suche und Filter, und versuchen Sie erneut, Gruppen zu sortieren.</target>
         <note>Warning toast when a group in the resource sidebar can't be reordered while search or filters are active.</note>
       </trans-unit>
+      <trans-unit id="ResourcePaneGroupSelectAll">
+        <source>Select all</source>
+        <target state="new">Select all</target>
+        <note>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</note>
+      </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
         <source>Group by</source>
         <target state="needs-review-translation">Gruppieren nach</target>
@@ -560,12 +565,7 @@
       <trans-unit id="ResourcePaneTagGroupLabel">
         <source>{0}, {1}</source>
         <target state="needs-review-translation">{0}, {1}</target>
-        <note>Accessible name of a group link in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</note>
-      </trans-unit>
-      <trans-unit id="ResourcePaneTagGroupToggle">
-        <source>Expand or collapse {0}</source>
-        <target state="needs-review-translation">{0} erweitern oder reduzieren</target>
-        <note>Accessible name of the resource sidebar button that expands or collapses a group. {0} is the group name, such as backend.</note>
+        <note>Accessible name of the button that expands or collapses a group in the resource sidebar. {0} is the group name, such as backend; {1} is the localized count phrase for its contents, such as 3 resources.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneTelemetryOnlyGroup">
         <source>Telemetry sources</source>

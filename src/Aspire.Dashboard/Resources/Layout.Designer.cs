@@ -853,6 +853,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Select all.
+        /// </summary>
+        public static string ResourcePaneGroupSelectAll {
+            get {
+                return ResourceManager.GetString("ResourcePaneGroupSelectAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Resources.
         /// </summary>
         public static string ResourcePaneLandmark {
@@ -1065,15 +1074,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ResourcePaneTagGroupLabel {
             get {
                 return ResourceManager.GetString("ResourcePaneTagGroupLabel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Expand or collapse {0}.
-        /// </summary>
-        public static string ResourcePaneTagGroupToggle {
-            get {
-                return ResourceManager.GetString("ResourcePaneTagGroupToggle", resourceCulture);
             }
         }
         
