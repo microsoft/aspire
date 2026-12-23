@@ -673,6 +673,23 @@ public class AnalyzeCiFailureAzureTests
         Assert.Contains(AzureBuildEvidenceClient.TokenVariable, exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, "cli-token", 1)]
+    [InlineData("", "", 0)]
+    [InlineData("explicit-token", "explicit-token", 0)]
+    public void TokenVariableWinsWhenSetAndOnlyAnUnsetOneFallsBackToTheAzureCli(string? variable, string expected, int cliCalls)
+    {
+        var calls = 0;
+
+        var token = AzureBuildEvidenceClient.ResolveToken(variable, () =>
+        {
+            calls++;
+            return "cli-token";
+        });
+
+        Assert.Equal((expected, cliCalls), (token, calls));
+    }
+
     private static Task<AzureFailureReport> AnalyzeAsync(HttpClient http)
         => AzureBuildAnalysis.AnalyzeAsync(http, AzureBuildLink.Parse(Results), Token, TestContext.Current.CancellationToken);
 

@@ -167,19 +167,21 @@ diagnosing a different scope. This command examines the current build timeline,
 not historical job attempts.
 
 After setting up the repository SDK with `./restore.sh`, sign in to Azure CLI
-with access to the build and run the following in Bash.
-Use the [Azure DevOps Entra resource ID][entra-token] so the bearer is not
-passed as an argument or printed. Do not run the command with shell tracing.
+(`az login`) with access to the build and run the following in Bash.
 
 ```bash
-./.dotnet/dotnet build tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj && (
-  token="$(az account get-access-token \
-    --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)" || exit
-  ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN="$token" \
-    ./.dotnet/dotnet tools/AnalyzeCiFailure/bin/Debug/net11.0/AnalyzeCiFailure.dll analyze \
-      'https://dev.azure.com/example/Build%20Lab/_build/results?buildId=42'
-)
+./.dotnet/dotnet build tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj &&
+  ./.dotnet/dotnet tools/AnalyzeCiFailure/bin/Debug/net11.0/AnalyzeCiFailure.dll analyze \
+    'https://dev.azure.com/example/Build%20Lab/_build/results?buildId=42'
 ```
+
+The bearer comes from `ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN` when that variable is
+set, even to an empty value, so an explicit token never falls back to another
+identity. When it is unset, the analyzer runs
+`az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798`
+for the [Azure DevOps Entra resource ID][entra-token] and keeps the token in
+memory; it is never passed as an argument or printed. A missing CLI, a lost
+sign-in or a CLI call over 60 seconds reports the missing token.
 
 The command verifies the requested organization, project and build against
 the returned build and timeline. It reports failed and continued errors

@@ -50,6 +50,54 @@ internal sealed partial record AzureBuildLink(string Organization, string Projec
 internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBuildLink build, string token)
 {
     internal const string TokenVariable = "ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN";
+
+    /// <summary>The Azure DevOps resource (application) ID that Microsoft Entra tokens for Azure DevOps are issued for.</summary>
+    /// <remarks>https://learn.microsoft.com/azure/devops/integrate/get-started/authentication/service-principal-managed-identity</remarks>
+    internal const string AzureDevOpsResource = "499b84ac-1321-427f-aa17-267ca6975798";
+
+    /// <summary>
+    /// The token to use: <see cref="TokenVariable"/> whenever it is set, even when empty (so an explicit value never
+    /// falls back to another identity), otherwise the host's Azure CLI login.
+    /// </summary>
+    internal static string? ResolveToken(string? variable, Func<string?> readAzureCliToken)
+        => variable ?? readAzureCliToken();
+
+    /// <summary>
+    /// Reads an Azure DevOps access token from the host's Azure CLI login, or returns <see langword="null"/> when the CLI
+    /// is missing, not logged in or slow. The token stays in memory and is never written to output or diagnostics.
+    /// </summary>
+    internal static string? ReadAzureCliToken()
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("az")
+            {
+                ArgumentList = { "account", "get-access-token", "--resource", AzureDevOpsResource, "--query", "accessToken", "-o", "tsv" },
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            });
+            if (process is null)
+            {
+                return null;
+            }
+            // Read both streams concurrently so a full stderr pipe can't block the CLI.
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(TimeSpan.FromSeconds(60)))
+            {
+                process.Kill(entireProcessTree: true);
+                return null;
+            }
+            _ = error.Result;
+            return process.ExitCode == 0 && output.Result.Trim() is { Length: > 0 } token ? token : null;
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // The Azure CLI isn't installed or couldn't start: the caller reports the missing token.
+            return null;
+        }
+    }
     private const int MaxMetadataBytes = 4 * 1024 * 1024;
     private const int MaxLogBytes = 1024 * 1024;
 

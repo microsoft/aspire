@@ -40,7 +40,7 @@ internal static partial class AzureBuildAnalysis
     {
         if (string.IsNullOrWhiteSpace(token) || token.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '.' and not '-' and not '_' and not '~' and not '+' and not '/' and not '='))
         {
-            throw new ValidationException($"Set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token.");
+            throw new ValidationException($"Set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token, or leave it unset and sign in with 'az login'.");
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

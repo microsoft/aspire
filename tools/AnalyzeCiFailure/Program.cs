@@ -26,7 +26,9 @@ public static class Program
         var result = AnalysisCommands.CreateRootCommand(
                 createGitHubClient,
                 AzureBuildEvidenceClient.CreateLocalClient,
-                static () => AnalysisCommandContext.GetEnvironmentVariable(AzureBuildEvidenceClient.TokenVariable))
+                static () => AzureBuildEvidenceClient.ResolveToken(
+                    AnalysisCommandContext.GetEnvironmentVariable(AzureBuildEvidenceClient.TokenVariable),
+                    AzureBuildEvidenceClient.ReadAzureCliToken))
             .Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
         var exitCode = await result.InvokeAsync(new InvocationConfiguration
         {
