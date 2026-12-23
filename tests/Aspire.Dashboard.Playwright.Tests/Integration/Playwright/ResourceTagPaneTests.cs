@@ -75,6 +75,38 @@ public sealed class ResourceTagPaneTests : PlaywrightTestsBase<ResourceTagPaneTe
         });
     }
 
+    [Fact]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task BrowserHistoryDoesNotReuseLaterTagRowAsTheRangeAnchor()
+    {
+        await RunTestAsync(async page =>
+        {
+            await DashboardServerFixture.AddResourceTagsAsync(page, new()
+            {
+                ["tag-a"] = ["Alpha"],
+                ["tag-b"] = ["Beta"],
+                ["tag-c"] = ["Alpha", "Beta"]
+            });
+            await page.SetViewportSizeAsync(1280, 900);
+            await page.GotoAsync("/resources/tag-c?pane=tags");
+
+            var pane = page.Locator(".resource-pane");
+            var alpha = pane.GetByRole(AriaRole.Group, new() { Name = "Alpha", Exact = true });
+            var beta = pane.GetByRole(AriaRole.Group, new() { Name = "Beta", Exact = true });
+            await beta.GetByRole(AriaRole.Link, new() { Name = "tag-b", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-b$"));
+            await beta.GetByRole(AriaRole.Link, new() { Name = "tag-c", Exact = true }).ClickAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-c$"));
+            await page.GoBackAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/resources/tag-b$"));
+            await page.GoBackAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources/tag-c\?pane=tags$"));
+            await alpha.GetByRole(AriaRole.Link, new() { Name = "tag-a", Exact = true }).ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
+
+            await Assertions.Expect(page).ToHaveURLAsync(new Regex(@"/resources\?resource=tag-a&resource=tag-c$"));
+        });
+    }
+
     public sealed class TaggedResourcesFixture : DashboardServerFixture
     {
         protected override IReadOnlyList<ResourceViewModel>? Resources =>

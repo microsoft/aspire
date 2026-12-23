@@ -135,6 +135,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
     private SelectionAnchor? _selectionAnchor;
+    // The location this layout navigated to for a selection it made. The anchor only describes that selection, so any
+    // other navigation that changes the selection, such as Back, Forward or a link, drops it.
+    private string? _selectionAnchorLocation;
     private double? _paneWidthPreference;
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
@@ -644,6 +647,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         _isResourcePickerOpen = _isResourcePickerOpen && string.Equals(location, _resourcePickerSelectionLocation, StringComparison.Ordinal);
         _resourcePickerSelectionLocation = null;
         var selectionChanged = !previousSelection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName);
+        if (selectionChanged && !string.Equals(location, _selectionAnchorLocation, StringComparison.Ordinal))
+        {
+            // History can return to a selection whose anchor row was clicked later, in another group. Ranges then start
+            // from the selected resource without a remembered row.
+            _selectionAnchor = null;
+        }
+        _selectionAnchorLocation = null;
         if (selectionChanged)
         {
             // Changing the tab or a filter keeps the selection, so it must not move the list.
@@ -3004,6 +3014,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var location = NavigationManager.ToAbsoluteUri(url).AbsoluteUri;
         _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1 ? location : null;
         _resourcePickerSelectionLocation = _isResourcePickerOpen ? location : null;
+        _selectionAnchorLocation = location;
         // Modifier selection is an edit in the current list, not a request to reveal its first selected row.
         _preserveSidebarScrollLocation = preserveSidebarScroll && ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas
             ? location

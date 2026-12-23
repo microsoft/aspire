@@ -1542,6 +1542,33 @@ public class ResourcesLayoutTests : DashboardTestContext
         static string GetGroup(string group) => $".resource-tag-group[aria-label='{group}']";
     }
 
+    [Fact]
+    public async Task ShiftClick_AfterHistoryChangesSelection_DoesNotStartFromLaterClickedRow()
+    {
+        var cut = await RenderTagGroupsAsync(selected: "tag-c",
+            ("tag-a", "Alpha"), ("tag-c", "Alpha"), ("tag-b", "Beta"), ("tag-c", "Beta"));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        var start = navigation.Uri;
+
+        await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-row-link[aria-label='tag-b']").ClickAsync(new MouseEventArgs());
+        cut.Render();
+        await cut.Find(".resource-tag-group[aria-label='Beta'] .resource-row-link[aria-label='tag-c']").ClickAsync(new MouseEventArgs());
+        cut.Render();
+        var tagB = DashboardUrls.ResourceOverviewUrl("tag-b");
+
+        // Back twice: through tag-b to the starting tag-c, which the later Beta click doesn't describe.
+        await cut.InvokeAsync(() => navigation.NavigateTo(tagB));
+        cut.Render();
+        await cut.InvokeAsync(() => navigation.NavigateTo(start));
+        cut.Render();
+        Assert.Equal(["tag-c"], cut.Instance.SelectedResourceNames);
+
+        await cut.Find(".resource-tag-group[aria-label='Alpha'] .resource-row-link[aria-label='tag-a']").ClickAsync(new MouseEventArgs { ShiftKey = true });
+        cut.Render();
+
+        Assert.Equal(["tag-a", "tag-c"], cut.Instance.SelectedResourceNames.Order());
+    }
+
     [Theory]
     [InlineData("Tags", "Tags:A new group")]
     [InlineData("ResourceType", "ResourceType:AAA")]
@@ -2926,7 +2953,10 @@ public class ResourcesLayoutTests : DashboardTestContext
         var trigger = cut.Find($".resource-pane-group[aria-label='{groupName}'] .resource-tag-action");
         await trigger.ClickAsync(new MouseEventArgs());
         var menu = cut.FindComponents<AspireMenu>().Single(m => m.Instance.Anchor == trigger.Id);
-        await cut.InvokeAsync(menu.Instance.Items.Single(item => item.Text == "Select all").OnClick!);
+        // Activate the rendered item, not the menu model's delegate, so a disabled item fails instead of still selecting.
+        var selectAll = menu.FindAll("fluent-menu-item").Single(e => e.TextContent.Trim() == "Select all");
+        Assert.False(selectAll.HasAttribute("disabled"));
+        await cut.InvokeAsync(() => selectAll.TriggerEvent("onmenuitemchange", new MenuItemEventArgs { Id = selectAll.Id, Text = "Select all" }));
     }
 
     // The filters are a popover that stays open while values change. Expands only the given group, so the checkboxes
