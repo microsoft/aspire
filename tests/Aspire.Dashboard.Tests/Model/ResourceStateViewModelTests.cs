@@ -52,6 +52,9 @@ public class ResourceStateViewModelTests
         /* state */ "Container", KnownResourceState.Running, null, "Unhealthy", null,
         /* expected output */ $"Localized:{nameof(Columns.RunningAndUnhealthyResourceStateToolTip)}", "CheckmarkCircleWarning", Color.Warning, "Running (Unhealthy)")]
     [InlineData(
+        /* state */ "Container", KnownResourceState.Running, null, "Degraded", null,
+        /* expected output */ $"Localized:{nameof(Columns.RunningAndUnhealthyResourceStateToolTip)}", "CheckmarkCircleWarning", Color.Warning, "Running (Degraded)")]
+    [InlineData(
         /* state */ "Container", KnownResourceState.Running, null, "Healthy", "warning",
         /* expected output */ "Running", "Warning", Color.Warning, "Running")]
     [InlineData(

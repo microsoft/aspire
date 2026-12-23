@@ -22,10 +22,12 @@ public enum HealthBucket
 internal sealed class ResourceFilter
 {
     // State keys have the form "{State}:{Variant}", for example "Running:" or "Initializing: Azure:InProgress".
-    // The variant separates resources with the same state text that the Overview counts under different statuses.
+    // The variant separates resources with the same state text that the Overview counts under different statuses,
+    // and degraded resources, which it counts as Running but which need their own checkbox to be found or hidden.
     // It follows the last ':' because a state label can itself contain colons. Only known states have no variant:
     // the state dictionary ignores case, so a custom state such as "running" must not share the known "Running:" key.
     private const string UnhealthyVariant = "Unhealthy";
+    private const string DegradedVariant = "Degraded";
     private const string NonZeroVariant = "NonZero";
     private const string SuccessVariant = "Success";
     private const string InProgressVariant = "InProgress";
@@ -33,6 +35,7 @@ internal sealed class ResourceFilter
     private const string CustomVariant = "Custom";
 
     public const string RunningUnhealthyStateKey = $"{nameof(KnownResourceState.Running)}:{UnhealthyVariant}";
+    public const string RunningDegradedStateKey = $"{nameof(KnownResourceState.Running)}:{DegradedVariant}";
     public const string ExitedNonZeroStateKey = $"{nameof(KnownResourceState.Exited)}:{NonZeroVariant}";
     public const string FinishedNonZeroStateKey = $"{nameof(KnownResourceState.Finished)}:{NonZeroVariant}";
 
@@ -99,6 +102,7 @@ internal sealed class ResourceFilter
     public static string GetStateKey(ResourceViewModel resource) => resource switch
     {
         { KnownState: KnownResourceState.Running, HealthStatus: HealthStatus.Unhealthy } => RunningUnhealthyStateKey,
+        { KnownState: KnownResourceState.Running, HealthStatus: HealthStatus.Degraded } => RunningDegradedStateKey,
         { KnownState: KnownResourceState.Exited } when resource.TryGetNonZeroExitCode(out _) => ExitedNonZeroStateKey,
         { KnownState: KnownResourceState.Finished } when resource.TryGetNonZeroExitCode(out _) => FinishedNonZeroStateKey,
         { KnownState: null, StateStyle: KnownResourceStateStyles.Success } => $"{resource.State}:{SuccessVariant}",
@@ -110,8 +114,8 @@ internal sealed class ResourceFilter
         _ => $"{resource.State}:"
     };
 
-    public static bool IsDerivedAttentionStateKey(string key) =>
-        key is RunningUnhealthyStateKey or ExitedNonZeroStateKey or FinishedNonZeroStateKey;
+    public static bool IsDerivedStateKey(string key) =>
+        key is RunningUnhealthyStateKey or RunningDegradedStateKey or ExitedNonZeroStateKey or FinishedNonZeroStateKey;
 
     public static string GetStateName(string key) => key[..key.LastIndexOf(':')];
 
@@ -123,7 +127,7 @@ internal sealed class ResourceFilter
     public static HealthBucket GetHealthBucket(string stateKey) => GetStateVariant(stateKey) switch
     {
         UnhealthyVariant or NonZeroVariant or AttentionVariant => HealthBucket.Attention,
-        SuccessVariant => HealthBucket.Running,
+        SuccessVariant or DegradedVariant => HealthBucket.Running,
         InProgressVariant => HealthBucket.Pending,
         CustomVariant => HealthBucket.Unknown,
         _ => Enum.TryParse<KnownResourceState>(GetStateName(stateKey), out var state) ? GetHealthBucket(state) : HealthBucket.Unknown

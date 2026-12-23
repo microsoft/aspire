@@ -162,6 +162,7 @@ public class ApplicationSummaryTests : DashboardTestContext
                 ModelTestHelpers.CreateResource("broken", state: KnownResourceState.FailedToStart, reportHealthStatus: HealthStatus.Healthy),
                 ModelTestHelpers.CreateResource("logged-1", displayName: "logged", state: KnownResourceState.Running),
                 ModelTestHelpers.CreateResource("unhealthy", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Unhealthy),
+                ModelTestHelpers.CreateResource("degraded", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Degraded),
                 ModelTestHelpers.CreateResource("job", state: KnownResourceState.Finished),
                 CreateWithExitCode("migrator", KnownResourceState.Exited, 0),
                 CreateWithExitCode("exit-error", KnownResourceState.Exited, -1),
@@ -211,7 +212,7 @@ public class ApplicationSummaryTests : DashboardTestContext
 
         var expected = new (string Status, string[] Rows)[]
         {
-            ("Running", ["api", "logged"]),
+            ("Running", ["api", "degraded", "logged"]),
             ("Pending", ["build"]),
             ("Need attention", ["broken", "exit-error", "finished-error", "missing-parameter", "unhealthy"]),
             ("Finished", ["job", "migrator"]),
@@ -261,7 +262,7 @@ public class ApplicationSummaryTests : DashboardTestContext
         await ClearOverviewPresetAsync();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(["api", "broken", "browser", "build", "exit-error", "finished-error", "job", "logged", "migrator", "missing-parameter", "mystery", "parameter", "unhealthy", "worker"], GetPaneRowNames());
+            Assert.Equal(["api", "broken", "browser", "build", "degraded", "exit-error", "finished-error", "job", "logged", "migrator", "missing-parameter", "mystery", "parameter", "unhealthy", "worker"], GetPaneRowNames());
             Assert.Empty(cut.FindAll("button.home-legend-button[aria-pressed='true']"));
         });
 
@@ -274,7 +275,7 @@ public class ApplicationSummaryTests : DashboardTestContext
             Assert.Equal(
                 [("Building", false), ("Exited", false), ("Exited (Non-zero)", true), ("FailedToStart", true),
                     ("Finished", false), ("Finished (Non-zero)", true), ("NotStarted", false), ("Running", false),
-                    ("Running (Unhealthy)", true), ("Unknown", false), ("ValueMissing", true)],
+                    ("Running (Degraded)", false), ("Running (Unhealthy)", true), ("Unknown", false), ("ValueMissing", true)],
                 stateCheckboxes.Select(box => (box.Instance.Label, box.Instance.Value)));
 
             var unhealthy = Assert.Single(stateCheckboxes, box => box.Instance.Label == "Running (Unhealthy)");
@@ -296,7 +297,7 @@ public class ApplicationSummaryTests : DashboardTestContext
                 await subscription.Writer.WriteAsync(successfulExits);
             }
             await filter.WaitForAssertionAsync(() =>
-                Assert.Equal(["Building", "Exited", "FailedToStart", "Finished", "NotStarted", "Running", "Running (Unhealthy)", "Unknown", "ValueMissing"],
+                Assert.Equal(["Building", "Exited", "FailedToStart", "Finished", "NotStarted", "Running", "Running (Degraded)", "Running (Unhealthy)", "Unknown", "ValueMissing"],
                     GetStateCheckboxes().Select(box => box.Instance.Label)));
             await cut.InvokeAsync(() => cut.Find(".filter-popover-done").ClickAsync(new()));
 

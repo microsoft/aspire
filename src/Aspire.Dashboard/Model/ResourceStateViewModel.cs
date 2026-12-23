@@ -165,6 +165,7 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
     internal static string? GetDerivedStateLabel(string? stateKey) => stateKey switch
     {
         ResourceFilter.RunningUnhealthyStateKey => ResourceStrings.ResourceStateRunningUnhealthy,
+        ResourceFilter.RunningDegradedStateKey => ResourceStrings.ResourceStateRunningDegraded,
         ResourceFilter.ExitedNonZeroStateKey => ResourceStrings.ResourceStateExitedNonZero,
         ResourceFilter.FinishedNonZeroStateKey => ResourceStrings.ResourceStateFinishedNonZero,
         _ => null
@@ -174,7 +175,6 @@ internal class ResourceStateViewModel(string text, Icon icon, Color color)
         GetDerivedStateLabel(ResourceFilter.GetStateKey(resource)) ?? (resource switch
         {
             { State: null or "" } => loc[Columns.UnknownStateLabel],
-            { KnownState: KnownResourceState.Running, HealthStatus: not HealthStatus.Healthy } => $"{resource.State.Humanize()} ({(resource.HealthStatus ?? HealthStatus.Unhealthy).Humanize()})",
             _ => resource.State.Humanize()
         });
 }

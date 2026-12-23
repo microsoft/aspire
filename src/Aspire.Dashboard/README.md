@@ -18,8 +18,10 @@ available only in the sidebar or mobile drawer.
 In **All resources > Overview**, select a status count such as **2 Not started** to filter the
 resource list to that status. The selected count stays pressed. If the resource list is collapsed, it stays
 closed; open it from the toolbar to see the matching resources.
-The selection is reflected under **Filters > State**. **Running** includes running resources that
-do not report **Unhealthy**. **Running (Unhealthy)** appears only when there are unhealthy running
+The selection is reflected under **Filters > State**. The **Running** count includes running
+resources that do not report **Unhealthy**. Under **State**, degraded resources have their own
+**Running (Degraded)** checkbox, which the **Running** count also selects.
+**Running (Degraded)** and **Running (Unhealthy)** appear only when there are matching running
 resources. **Exited (Non-zero)** and **Finished (Non-zero)** also appear only when matching
 resources exist. The picker and Status card use the same labels for these states.
 Both non-zero states have a red status dot in the resource list; plain **Exited** and

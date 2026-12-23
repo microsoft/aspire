@@ -837,6 +837,11 @@
         <target state="new">Finished (Non-zero)</target>
         <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource finished and reported an exit code other than zero.</note>
       </trans-unit>
+      <trans-unit id="ResourceStateRunningDegraded">
+        <source>Running (Degraded)</source>
+        <target state="new">Running (Degraded)</target>
+        <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report a degraded status, which is less severe than unhealthy.</note>
+      </trans-unit>
       <trans-unit id="ResourceStateRunningUnhealthy">
         <source>Running (Unhealthy)</source>
         <target state="new">Running (Unhealthy)</target>

@@ -2933,8 +2933,10 @@ public class ResourcesLayoutTests : DashboardTestContext
     private static Task SetAllFilterValuesAsync(IRenderedComponent<ResourcesLayout> cut, IRenderedComponent<ResourcePaneFilter> filter, string groupId, bool isVisible) =>
         cut.InvokeAsync(() => GetFilterCheckboxes(filter, groupId)[0].Instance.CheckStateChanged.InvokeAsync(isVisible));
 
-    [Fact]
-    public async Task FilterPopover_ShowsStateCountsAndSplitsUnhealthyRunningResources()
+    [Theory]
+    [InlineData(HealthStatus.Unhealthy, "Running (Unhealthy)")]
+    [InlineData(HealthStatus.Degraded, "Running (Degraded)")]
+    public async Task FilterPopover_ShowsStateCountsAndSplitsRunningResourcesByHealth(HealthStatus healthStatus, string label)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
@@ -2959,9 +2961,9 @@ public class ResourcesLayoutTests : DashboardTestContext
         Assert.Equal([("FailedToStart", "1"), ("Running", "2")], GetStateCounts());
 
         await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
-            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Unhealthy))]);
+            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: healthStatus))]);
         await filter.WaitForAssertionAsync(() =>
-            Assert.Equal([("FailedToStart", "1"), ("Running", "1"), ("Running (Unhealthy)", "1")], GetStateCounts()));
+            Assert.Equal([("FailedToStart", "1"), ("Running", "1"), (label, "1")], GetStateCounts()));
 
         var running = Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == "Running");
         await running.InvokeAsync(() => running.Instance.ValueChanged.InvokeAsync(false));
@@ -2976,18 +2978,18 @@ public class ResourcesLayoutTests : DashboardTestContext
         });
 
         await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
-            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Unhealthy))]);
+            ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: healthStatus))]);
         await filter.WaitForAssertionAsync(() => Assert.Equal(["cache", "worker"], GetResourceNames()));
-        var unhealthy = Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == "Running (Unhealthy)");
-        await unhealthy.InvokeAsync(() => unhealthy.Instance.ValueChanged.InvokeAsync(false));
+        var derived = Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == label);
+        await derived.InvokeAsync(() => derived.Instance.ValueChanged.InvokeAsync(false));
 
         // An unchecked state stays listed after its last resource leaves it, so its exclusion can still be cleared.
         await channel.Writer.WriteAsync([new(ResourceViewModelChangeType.Upsert,
             ModelTestHelpers.CreateResource("worker", state: KnownResourceState.Running, reportHealthStatus: HealthStatus.Healthy))]);
         await filter.WaitForAssertionAsync(() =>
         {
-            Assert.Equal([("FailedToStart", "1"), ("Running", "2"), ("Running (Unhealthy)", "0")], GetStateCounts());
-            Assert.False(Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == "Running (Unhealthy)").Instance.Value);
+            Assert.Equal([("FailedToStart", "1"), ("Running", "2"), (label, "0")], GetStateCounts());
+            Assert.False(Assert.Single(filter.FindComponents<FluentCheckbox>(), box => box.Instance.Label == label).Instance.Value);
             Assert.Equal(["cache"], GetResourceNames());
         });
 

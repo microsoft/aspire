@@ -1978,6 +1978,15 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Running (Degraded).
+        /// </summary>
+        public static string ResourceStateRunningDegraded {
+            get {
+                return ResourceManager.GetString("ResourceStateRunningDegraded", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Running (Unhealthy).
         /// </summary>
         public static string ResourceStateRunningUnhealthy {

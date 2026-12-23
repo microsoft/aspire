@@ -1807,7 +1807,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _filter.ResourceStatesToVisibility, r => [ResourceFilter.GetStateKey(r)], GetStateFilterLabel,
             Preset: OverviewStatusFilter is null ? null : _filter.IsStateVisible,
             BeforeValuesChange: _filter.FreezeStatusPreset,
-            HideWhenEmpty: ResourceFilter.IsDerivedAttentionStateKey,
+            HideWhenEmpty: ResourceFilter.IsDerivedStateKey,
             GetTooltip: GetStateFilterTooltip,
             QualifyDuplicateLabel: QualifyStateFilterLabel),
         new(ResourcePaneFilter.TagsGroupId,
