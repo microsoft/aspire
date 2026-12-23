@@ -3384,15 +3384,49 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("9.2.0", addedPackageVersion);
     }
 
-    [Fact]
-    public async Task AddCommandUsesSourceForDiscoveryAndPackageRestore()
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task AddCommandUsesSourceForDiscoveryAndPackageRestore(bool mappingEnabled, bool installSucceeds)
     {
-        string? addUsedSource = null;
+        string? restoreDirectory = null;
+        string[] integrationSources = [];
+        string[] dependencySources = [];
+        string[] sdkSources = [];
         var interaction = new TestInteractionService();
         var searchSources = new ConcurrentBag<string[]>();
         const string expectedSource = "https://custom-nuget-source.test/v3/index.json";
+        const string dependencySource = "https://dependencies.test/v3/index.json";
+        const string sdkSource = "https://sdk.test/v3/index.json";
 
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostDirectory = workspace.CreateDirectory("AppHost");
+        var appHostFile = new FileInfo(Path.Combine(appHostDirectory.FullName, "AppHost.csproj"));
+        File.WriteAllText(appHostFile.FullName, "<Project />");
+        var configPath = Path.Combine(appHostDirectory.FullName, "NuGet.Config");
+        var sdkFeed = mappingEnabled ? $"""<add key="sdk" value="{sdkSource}" />""" : "";
+        var mapping = mappingEnabled ? """
+              <packageSourceMapping>
+                <clear />
+                <packageSource key="dependencies"><package pattern="*" /></packageSource>
+                <packageSource key="sdk">
+                  <package pattern="Aspire*" />
+                  <package pattern="Aspire.Hosting.Redis" />
+                </packageSource>
+              </packageSourceMapping>
+            """ : "";
+        File.WriteAllText(configPath, $$"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="dependencies" value="{{dependencySource}}" />
+                {{sdkFeed}}
+              </packageSources>
+            {{mapping}}
+            </configuration>
+            """);
+        var originalConfig = File.ReadAllBytes(configPath);
         File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, AspireConfigFile.FileName), """
             {
               "channel": "unavailable-channel"
@@ -3446,11 +3480,15 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
 
                 runner.AddPackageAsyncCallback = (projectFilePath, packageName, packageVersion, nugetSource, noRestore, options, cancellationToken) =>
                 {
-                    // Capture the source used for add
-                    addUsedSource = nugetSource;
-
-                    // Simulate adding the package.
-                    return 0; // Success.
+                    Assert.Null(nugetSource);
+                    Assert.False(noRestore);
+                    Assert.NotNull(options.EnvironmentVariables);
+                    restoreDirectory = options.EnvironmentVariables["RestoreRootConfigDirectory"];
+                    var settings = NuGetTestHelper.LoadSettings(restoreDirectory);
+                    integrationSources = NuGetTestHelper.GetEligiblePackageSources(settings, "Aspire.Hosting.Redis");
+                    dependencySources = NuGetTestHelper.GetEligiblePackageSources(settings, "StackExchange.Redis");
+                    sdkSources = NuGetTestHelper.GetEligiblePackageSources(settings, "Aspire.AppHost.Sdk");
+                    return installSucceeds ? 0 : 1;
                 };
 
                 return runner;
@@ -3459,12 +3497,18 @@ public class AddCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
 
         var command = provider.GetRequiredService<AddCommand>();
-        var result = command.Parse($"add redis --source {expectedSource}");
+        var result = command.Parse($"add redis --source {expectedSource} --apphost \"{appHostFile.FullName}\"");
 
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
-        Assert.Equal(0, exitCode);
-        Assert.Equal(expectedSource, addUsedSource);
+        Assert.Equal(installSucceeds ? CliExitCodes.Success : CliExitCodes.FailedToAddPackage, exitCode);
+        Assert.NotNull(restoreDirectory);
+        Assert.Equal([expectedSource], integrationSources);
+        string[] unmappedSources = [expectedSource, dependencySource];
+        Assert.Equal(mappingEnabled ? [dependencySource] : unmappedSources, dependencySources);
+        Assert.Equal(mappingEnabled ? [sdkSource] : unmappedSources, sdkSources);
+        Assert.False(Directory.Exists(restoreDirectory));
+        Assert.Equal(originalConfig, File.ReadAllBytes(configPath));
         Assert.NotEmpty(searchSources);
         Assert.All(searchSources, sources => Assert.Equal([expectedSource], sources));
         Assert.Single(interaction.DisplayedMessages,
