@@ -889,39 +889,80 @@ public partial class StructuredLogsTests : DashboardTestContext
     [Theory]
     [InlineData("api")]
     [InlineData("api", "worker")]
-    public async Task ResourcesLayout_LogAddedDuringLoad_LogsLoadedAgain(params string[] selectedResources)
+    public async Task ResourcesLayout_LogsAddedDuringLoad_CoalescesRefreshes(params string[] selectedResources)
     {
-        var loadedLogCounts = Channel.CreateUnbounded<int>();
-        var continueLoads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        var firstRead = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondRead = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishSecondLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<Task>? notifyLogs = null;
         SetupStructureLogsServices();
         var viewport = SetupResourcesLayoutWithLogLoads(async (inner, context, cancellationToken) =>
         {
-            // The first load has already read the logs when the new one is added, so its result is stale.
+            var load = Interlocked.Increment(ref loads);
             var logs = await inner.GetLogSummariesAsync(context, cancellationToken);
-            loadedLogCounts.Writer.TryWrite(logs.TotalItemCount);
-            await continueLoads.Task.WaitAsync(cancellationToken);
+            if (load == 1)
+            {
+                firstRead.SetResult(cancellationToken);
+                await finishFirstLoad.Task.WaitAsync(cancellationToken);
+            }
+            else if (load == 2)
+            {
+                secondRead.SetResult(cancellationToken);
+                await finishSecondLoad.Task.WaitAsync(cancellationToken);
+            }
             return logs;
-        });
+        },
+        // Drive the callbacks explicitly so multiple notifications reach the page even with the subscription throttle.
+        onNewLogsSubscribed: subscription => subscription.Dispose(),
+        onNewLogsRegistered: (_, _, callback) => notifyLogs = callback);
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         foreach (var name in selectedResources)
         {
-            await AddLogAsync(repository, name, SeverityNumber.Error);
+            await AddLogAsync(repository, name, SeverityNumber.Info);
         }
 
         var cut = RenderSelectedResources(viewport, selectedResources);
-        Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        try
+        {
+            var firstToken = await firstRead.Task.DefaultTimeout();
+            Assert.NotNull(notifyLogs);
+            await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
+            var refresh = notifyLogs();
+            await notifyLogs().DefaultTimeout();
+            await notifyLogs().DefaultTimeout();
+            Assert.False(firstToken.IsCancellationRequested);
+            Assert.Equal(1, Volatile.Read(ref loads));
 
-        await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
+            finishFirstLoad.SetResult();
+            var secondToken = await secondRead.Task.DefaultTimeout();
+            await cut.WaitForAssertionAsync(() => Assert.Equal(selectedResources.Length + 1, GetGridRowCount()));
 
-        // The refresh runs in the background. Wait for its load before the first one finishes so the two always overlap.
-        Assert.Equal(selectedResources.Length + 1, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
-        continueLoads.SetResult();
-        cut.WaitForAssertion(() => Assert.Empty(repository.GetResourceUnviewedErrorLogsCount()));
+            await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
+            await notifyLogs().DefaultTimeout();
+            await notifyLogs().DefaultTimeout();
+            Assert.False(secondToken.IsCancellationRequested);
+            Assert.Equal(2, Volatile.Read(ref loads));
+
+            finishSecondLoad.SetResult();
+            await refresh.DefaultTimeout();
+            await cut.WaitForAssertionAsync(() => Assert.Equal(selectedResources.Length + 3, GetGridRowCount()));
+            Assert.Equal(3, Volatile.Read(ref loads));
+        }
+        finally
+        {
+            finishFirstLoad.TrySetResult();
+            finishSecondLoad.TrySetResult();
+        }
+
+        int GetGridRowCount() => int.Parse(cut.Find(".logs-grid-container [role=grid]").GetAttribute("aria-rowcount")!, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private ViewportInformation SetupResourcesLayoutWithLogLoads(
         Func<ITelemetryRepository, GetLogsContext, CancellationToken, Task<PagedResult<LogSummary>>> loadLogs,
-        Action<Subscription>? onNewLogsSubscribed = null)
+        Action<Subscription> onNewLogsSubscribed,
+        Action<ResourceKey?, SubscriptionType, Func<Task>>? onNewLogsRegistered = null)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
@@ -933,7 +974,8 @@ public partial class StructuredLogsTests : DashboardTestContext
                 return new TestTelemetryRepository(inner)
                 {
                     GetLogSummariesAsyncHandler = (context, cancellationToken) => loadLogs(inner, context, cancellationToken),
-                    OnNewLogsSubscribed = onNewLogsSubscribed
+                    OnNewLogsSubscribed = onNewLogsSubscribed,
+                    OnNewLogsRegistered = onNewLogsRegistered
                 };
             }));
         Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);

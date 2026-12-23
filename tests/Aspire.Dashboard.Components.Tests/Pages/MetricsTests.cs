@@ -1309,17 +1309,17 @@ public partial class MetricsTests : DashboardTestContext
         }
     }
 
-    [Fact]
-    public async Task ChartContainer_TickPublishesAfterInitialFetchLosesRace_RendersInstrument()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChartContainer_TickDuringInitialFetch_RespectsSelectionPriority(bool deferTickFetchDuringSelection)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         MetricsSetupHelpers.SetupMetricsPage(this);
         var timeProvider = new SignalingFakeTimeProvider();
         Services.AddSingleton<TimeProvider>(timeProvider);
 
-        // Gate each fetch so the test controls the interleaving that a slow SQLite query causes in production:
-        // the initial fetch starts first, the tick's fetch starts while it is still running, and the initial
-        // fetch finishes first. The initial fetch is then stale and only the tick can publish the instrument.
+        // Hold both queries independently so the rendered instrument can be attributed to the correct fetch.
         var fetchCount = 0;
         var initialFetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseInitialFetch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1372,6 +1372,17 @@ public partial class MetricsTests : DashboardTestContext
         });
         var resource = telemetryRepository.GetResources().Single();
 
+        var tickCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var listener = ActivityListenerHelper.Create(
+            Services.GetRequiredService<DashboardActivitySource>().ActivitySource,
+            onActivityStopped: activity =>
+            {
+                if (activity.OperationName == "Update metric chart data from tick")
+                {
+                    tickCompleted.TrySetResult();
+                }
+            });
+
         try
         {
             var cut = Render<ChartContainer>(builder =>
@@ -1385,28 +1396,40 @@ public partial class MetricsTests : DashboardTestContext
                 builder.Add(component => component.ShowRunningTotal, true);
                 builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
                 builder.Add(component => component.ShowChangePerIntervalOption, true);
+                builder.Add(component => component.DeferTickFetchDuringSelection, deferTickFetchDuringSelection);
                 builder.Add(component => component.Resources, [resource]);
                 builder.Add(component => component.PinResourceNames, [resource.ResourceName]);
             });
 
-            // The initial fetch must stamp its version before the tick starts, or the tick takes the older
-            // version and the race runs the other way.
             await initialFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
             await timeProvider.TimerCreated.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
             timeProvider.Advance(TimeSpan.FromMilliseconds(200));
-            await tickFetchStarted.Task.WaitAsync(DefaultWaitTimeout, Xunit.TestContext.Current.CancellationToken);
 
-            // The markup shows "unable to display" both before and after the initial fetch, so the render count is
-            // the only sign that OnParametersSetAsync has finished and rendered without an instrument. Releasing the
-            // tick before that render would let the render pick up the tick's instrument and hide the bug.
-            var renderCountBeforeInitialFetchCompletes = cut.RenderCount;
-            releaseInitialFetch.TrySetResult();
-            cut.WaitForState(() => cut.RenderCount > renderCountBeforeInitialFetchCompletes);
-            Assert.Empty(cut.FindAll(".metrics-chart-title h3"));
+            if (deferTickFetchDuringSelection)
+            {
+                var tickOutcome = await Task.WhenAny(tickCompleted.Task, tickFetchStarted.Task).DefaultTimeout();
+                Assert.Same(tickCompleted.Task, tickOutcome);
+                Assert.Equal(1, Volatile.Read(ref fetchCount));
 
-            releaseTickFetch.TrySetResult();
+                releaseInitialFetch.TrySetResult();
+                cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
+                timeProvider.Advance(TimeSpan.FromSeconds(1));
+                await tickFetchStarted.Task.DefaultTimeout();
+                releaseTickFetch.TrySetResult();
+            }
+            else
+            {
+                await tickFetchStarted.Task.DefaultTimeout();
 
-            cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
+                // In the legacy view the initial fetch loses the race, so the tick must render the instrument.
+                var renderCountBeforeInitialFetchCompletes = cut.RenderCount;
+                releaseInitialFetch.TrySetResult();
+                cut.WaitForState(() => cut.RenderCount > renderCountBeforeInitialFetchCompletes);
+                Assert.Empty(cut.FindAll(".metrics-chart-title h3"));
+
+                releaseTickFetch.TrySetResult();
+                cut.WaitForAssertion(() => Assert.Equal("test-instrument", cut.Find(".metrics-chart-title h3").TextContent));
+            }
             Assert.Equal(2, Volatile.Read(ref fetchCount));
         }
         finally

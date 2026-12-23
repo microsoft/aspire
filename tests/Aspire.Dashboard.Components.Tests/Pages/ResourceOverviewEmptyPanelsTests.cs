@@ -891,7 +891,13 @@ public class ResourceOverviewEmptyPanelsTests : DashboardTestContext
             configureServices: services => services.AddSingleton<ITelemetryRepository>(provider =>
                 new TestTelemetryRepository(provider.GetRequiredService<SqliteTelemetryRepository>())
                 {
-                    OnOverviewLogsRegistered = callback => notifyLogs = callback,
+                    OnNewLogsRegistered = (key, type, callback) =>
+                    {
+                        if (key is not null && type == SubscriptionType.Other)
+                        {
+                            notifyLogs = callback;
+                        }
+                    },
                     OnNewResourcesSubscribed = subscription => subscription.Dispose(),
                     GetOverviewLogsAsyncHandler = async (_, _, _, token) =>
                     {

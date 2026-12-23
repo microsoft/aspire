@@ -286,6 +286,96 @@ public partial class TraceDetailsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task SpansAddedDuringWaterfallLoads_CoalesceRefreshes()
+    {
+        SetupTraceDetailsServices();
+        var initialReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var liveReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishInitialRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishLiveRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        Func<Task>? notifyTraces = null;
+        Services.AddSingleton<ITelemetryRepository>(services =>
+        {
+            var inner = services.GetRequiredService<SqliteTelemetryRepository>();
+            return new TestTelemetryRepository(inner)
+            {
+                OnNewTracesRegistered = (subscription, callback) =>
+                {
+                    subscription.Dispose();
+                    notifyTraces = callback;
+                },
+                GetLogSummariesAsyncHandler = async (request, token) =>
+                {
+                    switch (Interlocked.Increment(ref reads))
+                    {
+                        case 1:
+                            initialReadStarted.SetResult();
+                            await finishInitialRead.Task.WaitAsync(token);
+                            break;
+                        case 2:
+                            liveReadStarted.SetResult();
+                            await finishLiveRead.Task.WaitAsync(token);
+                            break;
+                    }
+
+                    return await inner.GetLogSummariesAsync(request, token);
+                }
+            };
+        });
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        const string traceId = "trace";
+        await AddSpanAsync("root", parentId: null);
+        var cut = Render<TraceDetail>(p => p.Add(p => p.TraceId, Convert.ToHexString(Encoding.UTF8.GetBytes(traceId))).AddCascadingValue(viewport));
+
+        try
+        {
+            await initialReadStarted.Task.DefaultTimeout();
+            Assert.NotNull(notifyTraces);
+            await AddSpanAsync("child1", "root");
+            var refresh = notifyTraces();
+            await notifyTraces().DefaultTimeout();
+            Assert.Equal(1, Volatile.Read(ref reads));
+
+            finishInitialRead.SetResult();
+            await liveReadStarted.Task.DefaultTimeout();
+            await AddSpanAsync("child2", "root");
+            await notifyTraces().DefaultTimeout();
+            await notifyTraces().DefaultTimeout();
+            Assert.Equal(2, Volatile.Read(ref reads));
+
+            finishLiveRead.SetResult();
+            await refresh.DefaultTimeout();
+            cut.WaitForAssertion(() => Assert.Equal(3, cut.Instance.PageViewModel.SpanWaterfallViewModels?.Count));
+            Assert.Equal(3, Volatile.Read(ref reads));
+        }
+        finally
+        {
+            finishInitialRead.TrySetResult();
+            finishLiveRead.TrySetResult();
+        }
+
+        Task AddSpanAsync(string spanId, string? parentId) => repository.AddTracesAsync(new AddContext(),
+        [
+            new ResourceSpans
+            {
+                Resource = CreateResource(),
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = CreateScope(),
+                        Spans = { CreateSpan(traceId: traceId, spanId: spanId, parentSpanId: parentId, startTime: s_testTime, endTime: s_testTime.AddSeconds(1)) }
+                    }
+                }
+            }
+        ]);
+    }
+
+    [Fact]
     public async Task Render_FocusesAccessibleScrollContainerOnInitialRender()
     {
         SetupTraceDetailsServices();

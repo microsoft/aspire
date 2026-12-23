@@ -30,6 +30,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     private DateTimeOffset? _dataEndTime;
     private long _lastDataFetchTimestamp = -1;
     private long _instrumentUpdateVersion;
+    private int _activeSelectionRefreshes;
     private int _disposed;
     private Pages.Metrics.MetricViewKind _activeView;
 
@@ -79,6 +80,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowChangePerIntervalOption { get; set; }
+
+    [Parameter]
+    public bool DeferTickFetchDuringSelection { get; set; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
@@ -160,18 +164,14 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
                 {
                     using var activity = DashboardActivitySource.ActivitySource.StartActivity("Update metric chart data from tick");
 
-                    var result = await GetInstrumentAsync(useIncrementalCache: true, cancellationToken).ConfigureAwait(false);
-                    if (!TryPublishInstrument(result, out var previousInstrument))
+                    var update = await GetInstrumentAsync(useIncrementalCache: true, cancellationToken).ConfigureAwait(false);
+                    if (update is not { } result || !TryPublishInstrument(result, out var previousInstrument))
                     {
                         continue;
                     }
 
                     // The tick usually only pushes new data points to the chart, which doesn't need a render.
-                    // It must render when it publishes a different instrument than the markup was built from:
-                    // when the initial fetch from RefreshChartAsync takes longer than a tick (a slow SQLite
-                    // query, for example), the tick stamps a newer version, the initial fetch is discarded as
-                    // stale, and the component renders the "unable to display" branch because _instrument is
-                    // still null. Without this render it stays there, because nothing else renders the component.
+                    // Render if the tick recovers a missing instrument or changes the available filters.
                     var hasInstrumentIdentityChanged = !IsSameInstrument(previousInstrument, result.Instrument);
                     var haveDimensionFilterValuesChanged = result.Instrument is not null && HaveDimensionFilterValuesChanged(result.Instrument);
                     if (hasInstrumentIdentityChanged || haveDimensionFilterValuesChanged)
@@ -207,18 +207,10 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     public async Task DimensionValuesChangedAsync(DimensionFilterViewModel dimensionViewModel)
     {
-        var result = await GetInstrumentAsync(useIncrementalCache: false, _disposeCts.Token).ConfigureAwait(false);
-        if (!TryPublishInstrument(result))
+        if (await RefreshSelectedInstrumentAsync(instrumentSelectionChanged: null).ConfigureAwait(false) && _instrument is { } instrument)
         {
-            return;
+            await UpdateInstrumentDataAsync(instrument);
         }
-
-        if (_instrument is null)
-        {
-            return;
-        }
-
-        await UpdateInstrumentDataAsync(_instrument);
     }
 
     private async Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
@@ -283,44 +275,52 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
 
     private async Task RefreshChartAsync()
     {
-        // Track the selection change before awaiting. hasInstrumentChanged describes the selected
-        // parameters, not the fetched data, so it must not be lost when a concurrent tick wins the
-        // version race below.
+        // Track the selection change before awaiting so a subsequent refresh sees the latest selection.
         var hasInstrumentChanged = PreviousMeterName != MeterName || PreviousInstrumentName != InstrumentName;
         PreviousMeterName = MeterName;
         PreviousInstrumentName = InstrumentName;
 
-        var result = await GetInstrumentAsync(useIncrementalCache: false, _disposeCts.Token).ConfigureAwait(false);
-        if (!TryPublishInstrument(result))
+        if (await RefreshSelectedInstrumentAsync(hasInstrumentChanged).ConfigureAwait(false) && _instrument is { } instrument)
         {
-            // A newer fetch owns _instrument now, but the dimension filters still belong to this
-            // selection. The tick loop only ever calls UpdateDimensionFilters with
-            // hasInstrumentChanged: false, which carries the previous instrument's selections forward by
-            // attribute name, so returning here would leave the new instrument filtered by the old one.
-            if (hasInstrumentChanged)
-            {
-                UpdateDimensionFilters(hasInstrumentChanged: true);
-            }
-
-            return;
+            await UpdateInstrumentDataAsync(instrument);
         }
-
-        if (_instrument == null)
-        {
-            return;
-        }
-
-        UpdateDimensionFilters(hasInstrumentChanged);
-
-        await UpdateInstrumentDataAsync(_instrument);
     }
 
-    private async Task<(long UpdateVersion, OtlpInstrumentData? Instrument)> GetInstrumentAsync(bool useIncrementalCache, CancellationToken cancellationToken)
+    private async Task<bool> RefreshSelectedInstrumentAsync(bool? instrumentSelectionChanged)
+    {
+        Interlocked.Increment(ref _activeSelectionRefreshes);
+        try
+        {
+            var result = await GetInstrumentAsync(useIncrementalCache: false, _disposeCts.Token).ConfigureAwait(false);
+            var published = result is { } update && TryPublishInstrument(update, out _);
+
+            // A dimension-values refresh keeps the filters as they are. For a parameter change, reset
+            // filters from the previous instrument even if a newer fetch already owns the result.
+            if (instrumentSelectionChanged is { } changed && (published ? _instrument is not null : changed))
+            {
+                UpdateDimensionFilters(changed);
+            }
+
+            return published;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeSelectionRefreshes);
+        }
+    }
+
+    private async Task<(long UpdateVersion, OtlpInstrumentData? Instrument)?> GetInstrumentAsync(bool useIncrementalCache, CancellationToken cancellationToken)
     {
         long updateVersion;
         OtlpInstrumentData? baseInstrument;
         lock (_instrumentUpdateLock)
         {
+            // Leave the active selection's version alone. The timer will check again on its next tick.
+            if (useIncrementalCache && DeferTickFetchDuringSelection && Volatile.Read(ref _activeSelectionRefreshes) != 0)
+            {
+                return null;
+            }
+
             updateVersion = ++_instrumentUpdateVersion;
 
             // Capture the base instrument under the same lock that stamps the version. TryPublishInstrument
@@ -404,9 +404,6 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             : refreshedInstrument;
         return (updateVersion, instrument);
     }
-
-    private bool TryPublishInstrument((long UpdateVersion, OtlpInstrumentData? Instrument) result) =>
-        TryPublishInstrument(result, out _);
 
     private bool TryPublishInstrument((long UpdateVersion, OtlpInstrumentData? Instrument) result, out OtlpInstrumentData? previousInstrument)
     {
