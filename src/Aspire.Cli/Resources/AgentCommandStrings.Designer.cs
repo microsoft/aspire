@@ -176,7 +176,7 @@ namespace Aspire.Cli.Resources {
                 return ResourceManager.GetString("DeprecatedConfigManualFix", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Update {0} config to use new &apos;agent mcp&apos; command.
         /// </summary>
@@ -601,7 +601,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active..
+        ///   Looks up a localized string similar to OpenCode managed preferences are present, so Aspire couldn&apos;t confirm the configured skill catalog is active..
         /// </summary>
         internal static string InitCommand_SkillCopiesManagedPreferences {
             get {
@@ -610,7 +610,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings..
+        ///   Looks up a localized string similar to Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace&apos;s settings..
         /// </summary>
         internal static string InitCommand_SkillCopiesRequirePlugin {
             get {

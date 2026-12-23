@@ -10,8 +10,8 @@
 
 namespace Aspire.Dashboard.Resources {
     using System;
-
-
+    
+    
     /// <summary>
     ///   A strongly-typed resource class, for looking up localized strings, etc.
     /// </summary>
@@ -23,15 +23,15 @@ namespace Aspire.Dashboard.Resources {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     public class TerminalStrings {
-
+        
         private static global::System.Resources.ResourceManager resourceMan;
-
+        
         private static global::System.Globalization.CultureInfo resourceCulture;
-
+        
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
-        internal TerminalStrings() {
+        public TerminalStrings() {
         }
-
+        
         /// <summary>
         ///   Returns the cached ResourceManager instance used by this class.
         /// </summary>
@@ -45,7 +45,7 @@ namespace Aspire.Dashboard.Resources {
                 return resourceMan;
             }
         }
-
+        
         /// <summary>
         ///   Overrides the current thread's CurrentUICulture property for all
         ///   resource lookups using this strongly typed resource class.
@@ -59,7 +59,7 @@ namespace Aspire.Dashboard.Resources {
                 resourceCulture = value;
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Toggle terminal (`).
         /// </summary>
@@ -68,7 +68,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("MainLayoutToggleTerminalDock", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Close tab.
         /// </summary>
@@ -77,7 +77,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalCloseTab", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not copy to clipboard..
         /// </summary>
@@ -86,7 +86,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalCopyFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Copy terminal title: {0}.
         /// </summary>
@@ -95,7 +95,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalCopyTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Copy working directory: {0}.
         /// </summary>
@@ -104,7 +104,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalCopyWorkingDirectory", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The terminal disconnected and automatic retries have stopped. Check that the resource is running, then retry..
         /// </summary>
@@ -113,7 +113,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDisconnected", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal disconnected. The last output has been preserved..
         /// </summary>
@@ -122,7 +122,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDisconnectedMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal disconnected (exit code {0}). The last output has been preserved..
         /// </summary>
@@ -131,7 +131,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDisconnectedWithExitCode", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dismiss.
         /// </summary>
@@ -140,7 +140,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDismissError", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Close terminal &apos;{0}&apos;.
         /// </summary>
@@ -149,7 +149,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockCloseTab", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Timed out waiting for terminal &apos;{0}&apos; to shut down. Cleanup is continuing in the background..
         /// </summary>
@@ -158,7 +158,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockCloseTimedOutMessage", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal close timed out.
         /// </summary>
@@ -167,7 +167,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockCloseTimedOutTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Open terminal in a new window.
         /// </summary>
@@ -176,7 +176,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockDetach", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The browser blocked the terminal window. Allow pop-ups for the dashboard and try again..
         /// </summary>
@@ -185,7 +185,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockDetachBlocked", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to This terminal is running in a separate window..
         /// </summary>
@@ -194,7 +194,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockDetached", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Focus window.
         /// </summary>
@@ -203,7 +203,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockFocusWindow", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to {0} pixels high.
         /// </summary>
@@ -212,7 +212,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockHeight", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Hide terminal panel (`).
         /// </summary>
@@ -221,7 +221,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockHide", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to More information.
         /// </summary>
@@ -230,7 +230,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockMoreInformation", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No docked terminals.
         /// </summary>
@@ -239,7 +239,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockPanelHeading", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Press the backtick key (`) to hide this panel..
         /// </summary>
@@ -248,7 +248,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockPanelHint", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to This terminal may still be open in a separate window. Focus it or return it to the panel to continue..
         /// </summary>
@@ -257,7 +257,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockRecoveringWindow", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Drag to reorder tabs, or use Alt+Shift+Left or Alt+Shift+Right while a tab is focused..
         /// </summary>
@@ -266,7 +266,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockReorderHelp", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Use Up or Down to resize, Shift for larger steps, Home for minimum height, and End for maximum height..
         /// </summary>
@@ -275,7 +275,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockResizeHelp", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Return to panel.
         /// </summary>
@@ -284,7 +284,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockReturnToDock", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Scroll terminal tabs left.
         /// </summary>
@@ -293,7 +293,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockScrollLeft", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Scroll terminal tabs right.
         /// </summary>
@@ -302,7 +302,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockScrollRight", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminals.
         /// </summary>
@@ -311,7 +311,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalDockTabs", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Expand terminal.
         /// </summary>
@@ -320,7 +320,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalExpand", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Focus terminal controls.
         /// </summary>
@@ -329,7 +329,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalFocusControlsDescription", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The terminal could not complete the input or clipboard action. Check browser clipboard permissions and try again..
         /// </summary>
@@ -338,7 +338,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalInputFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Interactive terminal input.
         /// </summary>
@@ -347,7 +347,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalInputLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The terminal could not connect or initialize its renderer. Check that the resource is running and your browser supports WebGPU or WebGL2, then reconnect to try again. You can still view this resource&apos;s console logs..
         /// </summary>
@@ -356,7 +356,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalMountFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Open terminal for {0}.
         /// </summary>
@@ -365,7 +365,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalOpenForResource", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal palette.
         /// </summary>
@@ -374,7 +374,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalPalette", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Dark.
         /// </summary>
@@ -383,7 +383,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalPaletteDark", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Palette.
         /// </summary>
@@ -392,7 +392,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalPaletteLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Light.
         /// </summary>
@@ -401,7 +401,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalPaletteLight", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Unable to save the terminal palette. Check that browser storage is available and try again..
         /// </summary>
@@ -410,7 +410,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalPaletteSaveFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal progress.
         /// </summary>
@@ -419,7 +419,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalProgress", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Error.
         /// </summary>
@@ -428,7 +428,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalProgressError", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Warning.
         /// </summary>
@@ -437,7 +437,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalProgressWarning", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Restart resource.
         /// </summary>
@@ -446,7 +446,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalRestartResource", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Reconnect terminal.
         /// </summary>
@@ -455,7 +455,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalRetry", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminals.
         /// </summary>
@@ -464,7 +464,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalsHeader", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal disconnected. Show recovery actions.
         /// </summary>
@@ -473,7 +473,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalShowDisconnectedBanner", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal disconnected (exit code {0}). Show recovery actions.
         /// </summary>
@@ -482,7 +482,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalShowDisconnectedBannerWithExitCode", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Show terminal.
         /// </summary>
@@ -491,7 +491,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalShowOutput", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Size.
         /// </summary>
@@ -500,7 +500,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalSizeLabel", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The terminal could not take resize control or change its dimensions. Try selecting the dimensions again..
         /// </summary>
@@ -509,7 +509,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalSizingFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminals.
         /// </summary>
@@ -518,7 +518,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalsPageTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Select a resource to view its terminal.
         /// </summary>
@@ -527,7 +527,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalsSelectAResource", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Select resource.
         /// </summary>
@@ -536,7 +536,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalsSelectResourceToolbar", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to View options.
         /// </summary>
@@ -545,7 +545,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalsSettings", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal.
         /// </summary>
@@ -554,7 +554,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Decrease font size.
         /// </summary>
@@ -563,7 +563,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarDecreaseFontSize", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Terminal dimensions.
         /// </summary>
@@ -572,7 +572,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarGridSize", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Fit terminal to available space.
         /// </summary>
@@ -581,7 +581,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarGridSizeAuto", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Increase font size.
         /// </summary>
@@ -590,7 +590,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarIncreaseFontSize", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Open in new window.
         /// </summary>
@@ -599,7 +599,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarOpenInWindow", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The browser blocked the terminal window. Allow pop-ups for this site and try again..
         /// </summary>
@@ -608,7 +608,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarOpenInWindowBlocked", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Unable to open the terminal window. Reload the dashboard and try again..
         /// </summary>
@@ -617,7 +617,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalToolbarOpenInWindowFailed", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to This terminal has ended..
         /// </summary>
@@ -626,7 +626,7 @@ namespace Aspire.Dashboard.Resources {
                 return ResourceManager.GetString("TerminalWindowEnded", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Unable to recover the terminal window state. Check browser storage permissions, reload, or explicitly return the terminal to the panel..
         /// </summary>
