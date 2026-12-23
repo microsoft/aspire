@@ -4,52 +4,52 @@
     <body>
       <trans-unit id="AppCommands">
         <source>App commands:</source>
-        <target state="needs-review-translation">App-Befehle:</target>
+        <target state="translated">App-Befehle:</target>
         <note>Section heading in root CLI help for commands that create, start, stop or update apps, such as new and run.</note>
       </trans-unit>
       <trans-unit id="Deployment">
         <source>Deployment:</source>
-        <target state="needs-review-translation">Bereitstellung:</target>
+        <target state="translated">Bereitstellung:</target>
         <note>Section heading in root CLI help for pipeline commands such as publish, deploy and destroy. It names a category, not an action or status.</note>
       </trans-unit>
       <trans-unit id="HelpHint">
         <source>Use "aspire &lt;command&gt; --help" for more information about a command.</source>
-        <target state="needs-review-translation">Verwenden Sie „aspire &lt;command&gt; --help“, um weitere Informationen zu einem Befehl zu erhalten.</target>
+        <target state="translated">Verwenden Sie „aspire &lt;command&gt; --help“, um weitere Informationen zu einem Befehl zu erhalten.</target>
         <note>Hint at the bottom of root CLI help. Keep aspire, --help and the angle brackets unchanged; &lt;command&gt; is a metavariable to replace with a command name, not a literal argument.</note>
       </trans-unit>
       <trans-unit id="Monitoring">
         <source>Monitoring:</source>
-        <target state="needs-review-translation">Überwachung:</target>
+        <target state="translated">Überwachung:</target>
         <note>Section heading in root CLI help for commands that inspect running apps and telemetry, such as logs and describe.</note>
       </trans-unit>
       <trans-unit id="Options">
         <source>Options:</source>
-        <target state="needs-review-translation">Optionen:</target>
+        <target state="translated">Optionen:</target>
         <note>Heading above the available CLI flags in root and resource command help. It introduces a list of options, not a choice to select.</note>
       </trans-unit>
       <trans-unit id="OtherCommands">
         <source>Other commands:</source>
-        <target state="needs-review-translation">Andere Befehle:</target>
+        <target state="translated">Andere Befehle:</target>
         <note>Fallback section heading for visible root commands with no assigned category.</note>
       </trans-unit>
       <trans-unit id="ResourceManagement">
         <source>Resource management:</source>
-        <target state="needs-review-translation">Ressourcenverwaltung:</target>
+        <target state="translated">Ressourcenverwaltung:</target>
         <note>Section heading in root CLI help for commands that operate on an app's individual resources, such as resource and wait.</note>
       </trans-unit>
       <trans-unit id="ToolsAndConfiguration">
         <source>Tools &amp; configuration:</source>
-        <target state="needs-review-translation">Tools und Konfiguration:</target>
+        <target state="translated">Tools und Konfiguration:</target>
         <note>Section heading in root CLI help for setup, troubleshooting and CLI configuration commands, such as doctor and config.</note>
       </trans-unit>
       <trans-unit id="Usage">
         <source>Usage:</source>
-        <target state="needs-review-translation">Nutzung:</target>
+        <target state="translated">Nutzung:</target>
         <note>Heading preceding the command syntax examples in CLI help. It introduces how to invoke a command, not a measure of consumption.</note>
       </trans-unit>
       <trans-unit id="UsageSyntax">
         <source>aspire &lt;command&gt; [options]</source>
-        <target state="needs-review-translation">aspire &lt;command&gt; [Optionen]</target>
+        <target state="translated">aspire &lt;command&gt; [Optionen]</target>
         <note>Syntax line in root CLI help. Keep the executable name aspire, the angle brackets around the required command, and the square brackets around optional options. The bracketed words are syntax metavariables, not literal arguments.</note>
       </trans-unit>
     </body>
