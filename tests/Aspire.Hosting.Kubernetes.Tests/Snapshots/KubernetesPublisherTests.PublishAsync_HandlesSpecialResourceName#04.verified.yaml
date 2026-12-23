@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - image: "{{ .Values.parameters.SpeciaL_ApP.SpeciaL_ApP_image }}"
-          name: "SpeciaL-ApP"
+          name: "special-app"
           envFrom:
             - configMapRef:
                 name: "special-app-config"
