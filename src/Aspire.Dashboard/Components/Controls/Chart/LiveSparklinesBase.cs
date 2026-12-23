@@ -2,14 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Web;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
-using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Localization;
 
 namespace Aspire.Dashboard.Components;
 
@@ -69,9 +68,6 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
 
     [Inject]
     public required IInstrumentUnitResolver InstrumentUnitResolver { get; init; }
-
-    [Inject]
-    public required IStringLocalizer<MetricUnits> UnitsLoc { get; init; }
 
     [Inject]
     public required PauseManager PauseManager { get; init; }
@@ -166,9 +162,11 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         return _sparklines.TryGetValue((GetResourceKey(instrument), instrument.GetKey()), out var data) ? data : SparklineData.Empty;
     }
 
-    protected string FormatUnit(OtlpInstrumentSummary instrument, double value)
+    protected MarkupString FormatInstrumentValue(OtlpInstrumentSummary instrument, double value, string numberClass)
     {
-        return InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: value != 1);
+        var number = HttpUtility.HtmlEncode(FormatCompactValue(value, CultureInfo.CurrentCulture));
+        return InstrumentUnitResolver.ResolveValueFormat(instrument, value)
+            .FormatWithNumberMarkup(new MarkupString($"<span class=\"metric-instrument-value-number {HttpUtility.HtmlAttributeEncode(numberClass)}\">{number}</span>"));
     }
 
     private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
@@ -389,28 +387,23 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         return new SparklineData(latestValue, SparklineKind.Line, line, area);
     }
 
-    protected string FormatCompactValue(double value) => FormatCompactValue(value, CultureInfo.CurrentCulture, UnitsLoc);
-
-    internal static string FormatCompactValue(double value, CultureInfo culture, IStringLocalizer<MetricUnits> loc)
+    internal static string FormatCompactValue(double value, CultureInfo culture)
     {
-        // Cards have limited room, so large values use a short form from resources, e.g. 125300000 -> "125.3M".
-        // .NET has no compact number format, so each language supplies its own abbreviations.
+        // Keep the magnitude suffixes fixed and localize the number, e.g. "125.3M" or "125,3M".
         // Small values keep their decimals because durations such as 0.004 seconds are meaningful.
         var abs = Math.Abs(value);
-        var (scaled, format) = abs switch
+        var (scaled, suffix) = abs switch
         {
             // Gauges can report infinity, which shouldn't get a trillions suffix.
             double.PositiveInfinity => (value, null),
-            >= 1e12 => (value / 1e12, nameof(MetricUnits.CompactNumberTrillions)),
-            >= 1e9 => (value / 1e9, nameof(MetricUnits.CompactNumberBillions)),
-            >= 1e6 => (value / 1e6, nameof(MetricUnits.CompactNumberMillions)),
-            >= 1e4 => (value / 1e3, nameof(MetricUnits.CompactNumberThousands)),
+            >= 1e12 => (value / 1e12, "T"),
+            >= 1e9 => (value / 1e9, "B"),
+            >= 1e6 => (value / 1e6, "M"),
+            >= 1e4 => (value / 1e3, "K"),
             _ => (value, null)
         };
 
-        return format is not null
-            ? string.Format(culture, loc[format], FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 1, culture))
-            : FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: 3, culture);
+        return FormatHelpers.FormatNumberWithOptionalDecimalPlaces(scaled, maxDecimalPlaces: suffix is null ? 3 : 1, culture) + suffix;
     }
 
     /// <summary>

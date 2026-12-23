@@ -5,10 +5,6 @@ using System.Globalization;
 using Aspire.Dashboard.Components;
 using Aspire.Dashboard.Components.Controls.Chart;
 using Aspire.Dashboard.Otlp.Model;
-using Aspire.Dashboard.Resources;
-using Microsoft.Extensions.Localization;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Aspire.Dashboard.Tests;
@@ -145,26 +141,12 @@ public class SparklinePathTests
     [InlineData(double.NegativeInfinity, "-Infinity")]
     public void FormatCompactValue_FormatsWithSuffix(double value, string expected)
     {
-        var previousUICulture = CultureInfo.CurrentUICulture;
-        try
-        {
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
-            var loc = new StringLocalizer<MetricUnits>(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
-
-            Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture, loc));
-        }
-        finally
-        {
-            CultureInfo.CurrentUICulture = previousUICulture;
-        }
+        Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture));
     }
 
     [Fact]
-    public void FormatCompactValue_UsesLocalizedAbbreviation()
+    public void FormatCompactValue_LocalizesNumberWithoutChangingSuffix()
     {
-        var loc = new TestStringLocalizer<MetricUnits>();
-        loc.Overrides[nameof(MetricUnits.CompactNumberMillions)] = "{0} mln";
-
-        Assert.Equal("125,3 mln", LiveSparklinesBase.FormatCompactValue(125300000, CultureInfo.GetCultureInfo("pl-PL"), loc));
+        Assert.Equal("125,3M", LiveSparklinesBase.FormatCompactValue(125300000, CultureInfo.GetCultureInfo("pl-PL")));
     }
 }

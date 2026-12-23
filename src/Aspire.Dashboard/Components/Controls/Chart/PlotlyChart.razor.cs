@@ -46,12 +46,12 @@ public partial class PlotlyChart : ChartBase
         var formattedValue = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
         if (InstrumentViewModel?.Instrument is { } instrument)
         {
-            formattedValue += " " + InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: yValue != 1);
+            formattedValue = InstrumentUnitResolver.ResolveValueFormat(instrument, yValue).FormatText(formattedValue);
         }
         return $"""
                 <b>{HttpUtility.HtmlEncode(title)}</b><br />
-                {Loc[nameof(ControlsStrings.PlotlyChartValue)]}: {formattedValue}<br />
-                {Loc[nameof(ControlsStrings.PlotlyChartTime)]}: {FormatHelpers.FormatTime(TimeProvider, xValue)}
+                {FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue)}<br />
+                {FormatTooltipTime(xValue)}
                 """;
     }
 

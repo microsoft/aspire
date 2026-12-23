@@ -61,8 +61,7 @@
                         {
                             <span class="metric-instrument-value-label">P50</span>
                         }
-                        <span class="meter-card-value-number metric-instrument-value-number">@FormatCompactValue(latestValue)</span>
-                        <span class="metric-instrument-value-unit">@FormatUnit(instrument, latestValue)</span>
+                        <span class="metric-instrument-value-unit">@FormatInstrumentValue(instrument, latestValue, "meter-card-value-number")</span>
                     </div>
                     <MetricSparkline Data="@cardData" />
                 }

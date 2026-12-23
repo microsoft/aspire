@@ -18,6 +18,7 @@ using Aspire.Dashboard.Model.BrowserStorage;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Otlp.Storage;
+using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Dashboard.Utils;
 using Aspire.Tests.Shared;
@@ -30,6 +31,7 @@ using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -2158,10 +2160,22 @@ public partial class MetricsTests : DashboardTestContext
         });
     }
 
-    [Fact]
-    public async Task LiveMetricTiles_ShowsLatestValueAndSparkline()
+    [Theory]
+    [InlineData(false, "12.3K widget")]
+    [InlineData(true, "second: 12.3K <mV>")]
+    public async Task LiveMetricTiles_ShowsLatestValueAndSparkline(bool isRate, string expectedMeasurement)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
+        var metric = CreateSumMetric(metricName: "test-instrument", startTime: s_testTime.AddMinutes(1), value: 12345);
+        if (isRate)
+        {
+            metric.Unit = "<mV>/s";
+            var localizer = new TestStringLocalizer<Resources.MetricUnits>();
+            localizer.Overrides[nameof(Resources.MetricUnits.PerUnitSecond)] = "second";
+            localizer.Overrides[nameof(Resources.MetricUnits.UnitRateValueFormat)] = "{2}: {0} {1}";
+            Services.AddSingleton<IStringLocalizer<Resources.MetricUnits>>(localizer);
+            Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+        }
 
         // Read-only telemetry anchors each sparkline to the instrument's latest data, so the
         // historical test timestamps fall inside the sparkline's time range.
@@ -2177,7 +2191,7 @@ public partial class MetricsTests : DashboardTestContext
                         Scope = CreateScope(name: "test-meter"),
                         Metrics =
                         {
-                            CreateSumMetric(metricName: "test-instrument", startTime: s_testTime.AddMinutes(1), value: 12345)
+                            metric
                         }
                     }
                 }
@@ -2204,6 +2218,7 @@ public partial class MetricsTests : DashboardTestContext
             // The tile doesn't show the meter, to stay compact; its tooltip names it.
             Assert.Equal("test-meter \u203A test-instrument\nTest metric description", tile.GetAttribute("data-tooltip"));
             Assert.Equal("12.3K", tile.QuerySelector(".live-metric-tile-number")!.TextContent);
+            Assert.Equal(expectedMeasurement, tile.QuerySelector(".metric-instrument-value-unit")!.TextContent);
             // A counter's sparkline shows bars of the increase per interval.
             Assert.NotNull(tile.QuerySelector(".metric-sparkline-bars"));
         });

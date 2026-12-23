@@ -99,6 +99,39 @@ public sealed class DefaultInstrumentUnitResolverTests
         Assert.Equal(expected, resolver.ResolveDisplayedUnit(CreateInstrument(unit, "instrument_name"), capitalize: false, pluralize));
     }
 
+    [Theory]
+    [InlineData("By/mV", "mV başına bayt")]
+    [InlineData("1/mV", "mV başına")]
+    [InlineData("mV/s", "Saniye başına mV")]
+    public void ResolveDisplayedUnit_ReorderedRatePreservesSymbolCasing(string unit, string expected)
+    {
+        var unitsLoc = new TestStringLocalizer<MetricUnits>();
+        unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOther)] = "bayt";
+        unitsLoc.Overrides[nameof(MetricUnits.PerUnitSecond)] = "saniye";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitRateFormat)] = "{1} başına {0}";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitDimensionlessRateFormat)] = "{0} başına";
+        var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), unitsLoc);
+
+        Assert.Equal(expected, resolver.ResolveDisplayedUnit(CreateInstrument(unit, "instrument_name"), capitalize: true, pluralize: true));
+    }
+
+    [Theory]
+    [InlineData("By/s", 1, "1", "second: 1 byte")]
+    [InlineData("By/s", 12300, "12.3K", "second: 12.3K bytes")]
+    [InlineData("1/s", 5, "5", "second: 5")]
+    public void ResolveValueFormat_RatePlacesQuantityWithNumerator(string unit, double value, string formattedNumber, string expected)
+    {
+        var unitsLoc = new TestStringLocalizer<MetricUnits>();
+        unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOne)] = "byte";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOther)] = "bytes";
+        unitsLoc.Overrides[nameof(MetricUnits.PerUnitSecond)] = "second";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitRateValueFormat)] = "{2}: {0} {1}";
+        unitsLoc.Overrides[nameof(MetricUnits.UnitDimensionlessRateValueFormat)] = "{1}: {0}";
+        var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), unitsLoc);
+
+        Assert.Equal(expected, resolver.ResolveValueFormat(CreateInstrument(unit, "instrument_name"), value).FormatText(formattedNumber));
+    }
+
     private static StringLocalizer<MetricUnits> CreateMetricUnitsLocalizer() =>
         new(new ResourceManagerStringLocalizerFactory(Options.Create(new LocalizationOptions()), NullLoggerFactory.Instance));
 

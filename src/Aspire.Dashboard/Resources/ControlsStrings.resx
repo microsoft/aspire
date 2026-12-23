@@ -435,7 +435,11 @@
   </data>
   <data name="PlotlyChartTime" xml:space="preserve">
     <value>Time</value>
-    <comment>Label for the time axis of the Metrics plot.</comment>
+    <comment>Label for the time of a measurement in a Metrics chart tooltip. The punctuation and timestamp come from PlotlyChartTooltipFieldFormat.</comment>
+  </data>
+  <data name="PlotlyChartTooltipFieldFormat" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>Label and value on a line of a Metrics chart tooltip. {0} is the field label or the series name (for example, "Time" or "Value"). {1} is the formatted timestamp or measurement (for example, "14:30:25" or "5 bytes per second"). Use punctuation and spacing appropriate for your language.</comment>
   </data>
   <data name="PlotlyChartExemplars" xml:space="preserve">
     <value>Exemplars</value>

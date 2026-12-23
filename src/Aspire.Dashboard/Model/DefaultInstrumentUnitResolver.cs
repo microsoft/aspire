@@ -64,6 +64,20 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
             capitalize ? value : value.ToLower(CultureInfo.CurrentCulture);
     }
 
+    public MetricValueFormat ResolveValueFormat(OtlpInstrumentSummary instrument, double value)
+    {
+        var pluralize = value != 1;
+        if (instrument.Unit is { Length: > 0 } rawUnit &&
+            TryGetRate(OtlpUnits.RemoveAnnotations(rawUnit), pluralize, out var rate))
+        {
+            return rate.Numerator is null
+                ? new MetricValueFormat(unitsLoc[nameof(MetricUnits.UnitDimensionlessRateValueFormat)], rate.Denominator, null)
+                : new MetricValueFormat(unitsLoc[nameof(MetricUnits.UnitRateValueFormat)], rate.Numerator, rate.Denominator);
+        }
+
+        return MetricValueFormat.ForUnit(ResolveDisplayedUnit(instrument, capitalize: false, pluralize));
+    }
+
     // Expands UCUM units to localized words, e.g. "ms" -> "milliseconds" and "By/s" -> "bytes per second".
     // Unknown units such as "mV" are kept as written. Dimensionless "1" has no text.
     // OpenTelemetry's unit conversion rules:
@@ -75,21 +89,20 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
             return (string.Empty, false);
         }
 
-        var slashIndex = unit.IndexOf('/');
-        if (slashIndex >= 0 && slashIndex < unit.Length - 1)
+        if (TryGetRate(unit, pluralize: true, out var rate))
         {
-            // A rate such as "bytes per second" is never inflected by its value.
-            var numerator = unit.AsSpan(0, slashIndex);
-            var perName = OtlpUnits.GetPerUnitResourceName(unit.AsSpan(slashIndex + 1));
-            var perText = perName is not null ? unitsLoc[perName].Value : unit[(slashIndex + 1)..];
-            if (numerator is "1" or "")
+            // A translated label can start with either unit. Never change the casing of a raw symbol.
+            if (rate.Numerator is null)
             {
-                return (string.Format(CultureInfo.CurrentCulture, unitsLoc[nameof(MetricUnits.UnitDimensionlessRateFormat)], perText), true);
+                var format = unitsLoc[nameof(MetricUnits.UnitDimensionlessRateFormat)].Value;
+                var startsWithSymbol = !rate.DenominatorIsWord && format.StartsWith("{0}", StringComparison.Ordinal);
+                return (string.Format(CultureInfo.CurrentCulture, format, rate.Denominator), !startsWithSymbol);
             }
 
-            var numeratorName = OtlpUnits.GetUnitResourceName(numerator);
-            var numeratorText = numeratorName is not null ? unitsLoc[numeratorName + "Other"].Value : numerator.ToString();
-            return (string.Format(CultureInfo.CurrentCulture, unitsLoc[nameof(MetricUnits.UnitRateFormat)], numeratorText, perText), numeratorName is not null);
+            var rateFormat = unitsLoc[nameof(MetricUnits.UnitRateFormat)].Value;
+            var startsWithRawSymbol = (!rate.NumeratorIsWord && rateFormat.StartsWith("{0}", StringComparison.Ordinal)) ||
+                (!rate.DenominatorIsWord && rateFormat.StartsWith("{1}", StringComparison.Ordinal));
+            return (string.Format(CultureInfo.CurrentCulture, rateFormat, rate.Numerator, rate.Denominator), !startsWithRawSymbol);
         }
 
         var name = OtlpUnits.GetUnitResourceName(unit);
@@ -97,4 +110,27 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
             ? (unitsLoc[name + (pluralize ? "Other" : "One")], true)
             : (unit, false);
     }
+
+    private bool TryGetRate(string unit, bool pluralize, out Rate rate)
+    {
+        var slashIndex = unit.IndexOf('/');
+        if (slashIndex < 0 || slashIndex == unit.Length - 1)
+        {
+            rate = default;
+            return false;
+        }
+
+        var numerator = unit.AsSpan(0, slashIndex);
+        var denominator = unit.AsSpan(slashIndex + 1);
+        var numeratorName = OtlpUnits.GetUnitResourceName(numerator);
+        var denominatorName = OtlpUnits.GetPerUnitResourceName(denominator);
+        rate = new Rate(
+            numerator is "1" or "" ? null : numeratorName is null ? numerator.ToString() : unitsLoc[numeratorName + (pluralize ? "Other" : "One")].Value,
+            denominatorName is null ? denominator.ToString() : unitsLoc[denominatorName].Value,
+            numeratorName is not null,
+            denominatorName is not null);
+        return true;
+    }
+
+    private readonly record struct Rate(string? Numerator, string Denominator, bool NumeratorIsWord, bool DenominatorIsWord);
 }

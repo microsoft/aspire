@@ -183,8 +183,15 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     private string FormatTooltip(string name, double yValue, DateTimeOffset xValue)
     {
-        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{HttpUtility.HtmlEncode(name)}: {FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture)}<br />{HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.PlotlyChartTime)])}: {FormatHelpers.FormatTime(TimeProvider, xValue)}";
+        var value = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture);
+        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{FormatTooltipField(name, value)}<br />{FormatTooltipTime(xValue)}";
     }
+
+    protected string FormatTooltipField(string label, string value) =>
+        HttpUtility.HtmlEncode(string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)], label, value));
+
+    protected string FormatTooltipTime(DateTimeOffset time) =>
+        FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
 
     private async Task UpdateChartAsync(bool tickUpdate, DateTimeOffset inProgressDataTime)
     {

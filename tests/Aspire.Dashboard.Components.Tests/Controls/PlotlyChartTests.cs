@@ -10,9 +10,11 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Utils;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Metrics.V1;
 using Xunit;
@@ -26,12 +28,23 @@ public class PlotlyChartTests : DashboardTestContext
 {
     private static string GetContainerHtml(string divId) => $"""<div id="{divId}" class="plotly-chart-container"></div>""";
 
-    [Fact]
-    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips()
+    [Theory]
+    [InlineData(false, "Value: 1 ms", "Time: 0:59:57")]
+    [InlineData(true, "1 ms [Value]", "0:59:57 [Time]")]
+    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips(bool reorderFields, string expectedValueField, string expectedTimeField)
     {
         var timeProvider = new TestTimeProvider { ConfiguredTimeFormat = TimeFormat.TwentyFourHour };
         FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         MetricsSetupHelpers.SetupPlotlyChart(this);
+        if (reorderFields)
+        {
+            var localizer = new TestStringLocalizer<ControlsStrings>();
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)] = "{1} [{0}]";
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTime)] = "Time";
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartValue)] = "Value";
+            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTrace)] = "Trace";
+            Services.AddSingleton<IStringLocalizer<ControlsStrings>>(localizer);
+        }
         var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var summary = new OtlpInstrumentSummary
@@ -76,8 +89,8 @@ public class PlotlyChartTests : DashboardTestContext
             Assert.All(trace.Tooltips, tooltip => Assert.Equal(
                 $"""
                 <b>Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}</b><br />
-                Value: 1 ms<br />
-                Time: 0:59:57
+                {expectedValueField}<br />
+                {expectedTimeField}
                 """,
                 tooltip, ignoreLineEndingDifferences: true));
         });

@@ -61,42 +61,6 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0}B.
-        /// </summary>
-        public static string CompactNumberBillions {
-            get {
-                return ResourceManager.GetString("CompactNumberBillions", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0}M.
-        /// </summary>
-        public static string CompactNumberMillions {
-            get {
-                return ResourceManager.GetString("CompactNumberMillions", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0}K.
-        /// </summary>
-        public static string CompactNumberThousands {
-            get {
-                return ResourceManager.GetString("CompactNumberThousands", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0}T.
-        /// </summary>
-        public static string CompactNumberTrillions {
-            get {
-                return ResourceManager.GetString("CompactNumberTrillions", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to day.
         /// </summary>
         public static string PerUnitDay {
@@ -549,9 +513,27 @@ namespace Aspire.Dashboard.Resources {
         /// <summary>
         ///   Looks up a localized string similar to {0} per {1}.
         /// </summary>
+        public static string UnitDimensionlessRateValueFormat {
+            get {
+                return ResourceManager.GetString("UnitDimensionlessRateValueFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} per {1}.
+        /// </summary>
         public static string UnitRateFormat {
             get {
                 return ResourceManager.GetString("UnitRateFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} {1} per {2}.
+        /// </summary>
+        public static string UnitRateValueFormat {
+            get {
+                return ResourceManager.GetString("UnitRateValueFormat", resourceCulture);
             }
         }
         
