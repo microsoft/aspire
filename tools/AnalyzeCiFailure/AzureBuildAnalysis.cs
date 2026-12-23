@@ -133,6 +133,7 @@ internal static partial class AzureBuildAnalysis
     {
         var failedDescendants = new HashSet<Guid>();
         var continuedDescendants = new HashSet<Guid>();
+        var ancestors = new Dictionary<Guid, List<Guid>>();
         var jobs = new Dictionary<Guid, TimelineRecord>();
         var timedOutJobs = records.Values.Where(record => record.IsJobTimeout).Select(record => record.Id).ToHashSet();
         foreach (var record in records.Values)
@@ -140,6 +141,7 @@ internal static partial class AzureBuildAnalysis
             cancellationToken.ThrowIfCancellationRequested();
             // An unexamined detail timeline alone cannot explain its parent's failure.
             var detailOnly = record.HasSubTimeline && record.LogId is null && record.Errors.Length == 0;
+            var chain = ancestors[record.Id] = [];
             var parentId = record.ParentId;
             for (var depth = 0; parentId is { } id; depth++)
             {
@@ -147,8 +149,8 @@ internal static partial class AzureBuildAnalysis
                 {
                     throw new ValidationException("Azure DevOps returned an incomplete or cyclic timeline hierarchy.");
                 }
-                if (!detailOnly && (record.Result == "failed" || timedOutJobs.Contains(record.Id) ||
-                    (record.Result is "canceled" or "abandoned" && record.Errors.Length > 0)))
+                chain.Add(id);
+                if (!detailOnly && ExplainsFailure(record))
                 {
                     failedDescendants.Add(id);
                 }
@@ -164,12 +166,21 @@ internal static partial class AzureBuildAnalysis
             }
         }
 
-        var findings = new List<AzureFailureFinding>();
+        // A parent is only a rollup once a descendant has produced usable evidence (errors or a log excerpt).
+        // Until then its own scoped log is the remaining diagnosis, e.g. when every failed child's log returns 404.
+        var failureEvidence = new HashSet<Guid>();
+        var continuedEvidence = new HashSet<Guid>();
+        var findings = new List<(int Order, AzureFailureFinding Finding)>();
         var logCount = 0;
         var missingDiagnostics = 0;
         var omittedFindings = 0;
         var hasDirectEvidence = false;
-        foreach (var record in records.Values)
+        var ordered = records.Values.Select((record, order) => (Record: record, Order: order)).ToList();
+        // Diagnose possible rollups after other records, deepest first, so descendant evidence is known
+        // before deciding whether a parent's log is needed. Findings keep timeline order.
+        var possibleRollups = ordered.Where(item => IsPossibleRollup(item.Record)).ToList();
+        foreach (var (record, order) in ordered.Where(item => !IsPossibleRollup(item.Record))
+            .Concat(possibleRollups.OrderByDescending(item => ancestors[item.Record.Id].Count)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             jobs.TryGetValue(record.Id, out var job);
@@ -190,7 +201,7 @@ internal static partial class AzureBuildAnalysis
 
             var errors = record.Errors.Select(error => client.Sanitize(error, 1024)).Where(error => !string.IsNullOrWhiteSpace(error)).Take(10).ToArray();
             var summary = errors.Length == 0 && !timeout && !fallout &&
-                (failedDescendants.Contains(record.Id) || continued && continuedDescendants.Contains(record.Id));
+                (failureEvidence.Contains(record.Id) || continued && continuedEvidence.Contains(record.Id));
             var kind = timeout ? "job_timeout_reported" :
                 fallout ? "interrupted_under_timed_out_job" :
                 summary ? "parent_rollup" :
@@ -232,12 +243,23 @@ internal static partial class AzureBuildAnalysis
                 }
             }
 
+            if (errors.Length > 0 || logExcerpt is not null)
+            {
+                if (ExplainsFailure(record))
+                {
+                    failureEvidence.UnionWith(ancestors[record.Id]);
+                }
+                if (continued)
+                {
+                    continuedEvidence.UnionWith(ancestors[record.Id]);
+                }
+            }
             if (findings.Count == MaxFindings)
             {
                 omittedFindings++;
                 // Prefer a directly evidenced failure over a rollup or timeout fallout.
                 var replace = !summary && !fallout
-                    ? findings.FindLastIndex(finding => finding.Kind is "parent_rollup" or "interrupted_under_timed_out_job")
+                    ? findings.FindLastIndex(finding => finding.Finding.Kind is "parent_rollup" or "interrupted_under_timed_out_job")
                     : -1;
                 if (replace < 0)
                 {
@@ -246,13 +268,20 @@ internal static partial class AzureBuildAnalysis
                 findings.RemoveAt(replace);
             }
             hasDirectEvidence |= !summary && !fallout;
-            findings.Add(new(record.Id, record.ParentId, client.Sanitize(record.Name, 256), client.Sanitize(record.Type, 64),
-                record.Result!, kind, errors, logExcerpt));
+            findings.Add((order, new(record.Id, record.ParentId, client.Sanitize(record.Name, 256), client.Sanitize(record.Type, 64),
+                record.Result!, kind, errors, logExcerpt)));
         }
 
         return hasDirectEvidence || unexaminedDetailTimelines > 0 || missingDiagnostics > 0
-            ? (findings, missingDiagnostics, omittedFindings)
+            ? (findings.OrderBy(finding => finding.Order).Select(finding => finding.Finding).ToList(), missingDiagnostics, omittedFindings)
             : throw new ValidationException("Azure DevOps timeline has no supported failure evidence for this build.");
+
+        bool ExplainsFailure(TimelineRecord record)
+            => record.Result == "failed" || timedOutJobs.Contains(record.Id) ||
+                (record.Result is "canceled" or "abandoned" && record.Errors.Length > 0);
+
+        bool IsPossibleRollup(TimelineRecord record)
+            => failedDescendants.Contains(record.Id) || continuedDescendants.Contains(record.Id);
     }
 
     private static JsonElement Property(JsonElement value, string name)

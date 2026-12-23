@@ -186,8 +186,11 @@ the returned build and timeline. It reports failed and continued errors
 separately, identifies job timeouts when the job's timeline reports the Azure timeout message, and
 distinguishes interrupted descendants from separate failures. It prefers
 timeline errors and fetches a scoped task or job log only if necessary.
-A child with only an unexamined detail timeline does not suppress its parent's
-scoped log. Detail timelines are not fetched, and succeeded or skipped records
+A parent is reported as a rollup, without reading its own scoped log, only once
+a descendant yields timeline errors or a log excerpt. A child with only an
+unexamined detail timeline, or whose scoped log is unavailable, therefore does
+not suppress its parent's log; the unavailable child still counts as a missing
+diagnostic record. Detail timelines are not fetched, and succeeded or skipped records
 do not make coverage incomplete merely because they reference one.
 Requests are HTTPS GETs to `dev.azure.com`, without redirects or a credential
 fallback. The collection deadline is 60 seconds, with at most eight 1 MiB logs,

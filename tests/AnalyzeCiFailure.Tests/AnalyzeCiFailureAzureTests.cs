@@ -403,6 +403,70 @@ public class AnalyzeCiFailureAzureTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnavailableChildLogFallsBackToParentLog(bool childFirst)
+    {
+        var parent = $$"""
+            {"id":"{{Job}}","name":"Build","type":"Job","state":"completed","result":"failed","log":{"id":5} }
+            """;
+        var child = $$"""
+            {"id":"{{TaskId}}","parentId":"{{Job}}","name":"Compile","type":"Task","state":"completed","result":"failed","log":{"id":6} }
+            """;
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(),
+            Api + "/timeline?api-version=7.1" => Timeline(childFirst ? $"{child},{parent}" : $"{parent},{child}"),
+            $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/5?api-version=7.1" =>
+                Respond("Parent diagnostics", "text/plain"),
+            $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/6?api-version=7.1" =>
+                Respond("", "text/plain", HttpStatusCode.NotFound),
+            _ => throw new InvalidOperationException("Unexpected request"),
+        });
+
+        var report = await AnalyzeAsync(http);
+
+        Assert.Equal(1, report.MissingDiagnosticRecords);
+        Assert.Equal(0, report.UnexaminedDetailTimelines);
+        Assert.Equal(0, report.OmittedFindings);
+        var finding = Assert.Single(report.Findings);
+        Assert.Equal(Guid.Parse(Job), finding.RecordId);
+        Assert.Equal("failed", finding.Kind);
+        Assert.Equal("Parent diagnostics", finding.LogExcerpt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EvidencedChildStillMakesParentARollupWithoutReadingItsLog(bool childFirst)
+    {
+        var parent = $$"""
+            {"id":"{{Job}}","name":"Build","type":"Job","state":"completed","result":"failed","log":{"id":5} }
+            """;
+        var child = $$"""
+            {"id":"{{TaskId}}","parentId":"{{Job}}","name":"Compile","type":"Task","state":"completed","result":"failed","log":{"id":6} }
+            """;
+        using var http = CreateClient(request => request.RequestUri!.AbsoluteUri switch
+        {
+            Api + "?api-version=7.1" => Build(),
+            Api + "/timeline?api-version=7.1" => Timeline(childFirst ? $"{child},{parent}" : $"{parent},{child}"),
+            $"https://dev.azure.com/example/{ProjectId}/_apis/build/builds/42/logs/6?api-version=7.1" =>
+                Respond("Child diagnostics", "text/plain"),
+            _ => throw new InvalidOperationException("A parent with an evidenced child must not read its own log."),
+        });
+
+        var report = await AnalyzeAsync(http);
+
+        Assert.Equal(0, report.MissingDiagnosticRecords);
+        Assert.Collection(report.Findings,
+            finding => Assert.Equal((Guid.Parse(childFirst ? TaskId : Job), childFirst ? "failed" : "parent_rollup"),
+                (finding.RecordId, finding.Kind)),
+            finding => Assert.Equal((Guid.Parse(childFirst ? Job : TaskId), childFirst ? "parent_rollup" : "failed"),
+                (finding.RecordId, finding.Kind)));
+        Assert.Equal("Child diagnostics", Assert.Single(report.Findings, finding => finding.LogExcerpt is not null).LogExcerpt);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(200)]
