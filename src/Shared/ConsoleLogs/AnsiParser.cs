@@ -213,23 +213,7 @@ internal sealed class AnsiParser
             // If Xterm color sequence: 38;5;{code} or 38;2;{red};{green};{blue} (48 for background)
             if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode && i + 2 < parameters.Length)
             {
-                var isRgb = parameters[i + 1] == XtermRgbMode;
-                string? hexColor = null;
-                if (isRgb)
-                {
-                    if (i + 4 < parameters.Length &&
-                        parameters[i + 2] is >= 0 and < 256 and var red &&
-                        parameters[i + 3] is >= 0 and < 256 and var green &&
-                        parameters[i + 4] is >= 0 and < 256 and var blue)
-                    {
-                        hexColor = $"#{red:x2}{green:x2}{blue:x2}";
-                    }
-                }
-                else if (parameters[i + 1] == XtermPaletteMode)
-                {
-                    TryGetXtermRgbHexColor(parameters[i + 2], out hexColor);
-                }
-
+                var hexColor = GetXtermHexColor(parameters.AsSpan(i + 1));
                 if (hexColor is not null)
                 {
                     if (parameter == XtermBackgroundSequenceCode)
@@ -243,7 +227,7 @@ internal sealed class AnsiParser
                 }
 
                 // Skip ahead over the parameters that are part of the Xterm color sequence
-                i += isRgb ? 4 : 2;
+                i += parameters[i + 1] == XtermRgbMode ? 4 : 2;
             }
             else if (TryGetForegroundColor(parameter, out var color))
             {
@@ -605,6 +589,14 @@ internal sealed class AnsiParser
         };
         return color != null || number == 49;
     }
+
+    // The arguments follow 38 or 48: 5;{code} or 2;{red};{green};{blue}.
+    private static string? GetXtermHexColor(ReadOnlySpan<int> arguments) => arguments switch
+    {
+        [XtermPaletteMode, var code, ..] when TryGetXtermRgbHexColor(code, out var hexColor) => hexColor,
+        [XtermRgbMode, >= 0 and <= 255 and var red, >= 0 and <= 255 and var green, >= 0 and <= 255 and var blue, ..] => $"#{red:x2}{green:x2}{blue:x2}",
+        _ => null
+    };
 
     private static bool TryGetXtermRgbHexColor(int number, out string? rgbHex)
     {
