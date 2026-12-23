@@ -35,8 +35,7 @@ The [scheduled-workflow watchdog](monitor-scheduled-workflows.md) reports failed
 analyzer executions, including collection, classification and publication
 failures, as reporting-infrastructure issues.
 
-The watchdog separately backstops source `startup_failure` and `timed_out` runs.
-It does not duplicate ordinary source failures as workflow-wide trackers.
-Its reporting-infrastructure issues retain their workflow-wide lifecycle,
-separate from signature issues. Analyzer reporting issues require manual
-closure: an unrelated or skipped analyzer success cannot establish recovery.
+The watchdog also reports source runs that failed to start or timed out, and
+failed runs with no analysis record. It does not duplicate ordinary source
+failures. Its issues are separate from signature issues, are never closed or
+reopened automatically, and link the previous issue when a closed one recurs.

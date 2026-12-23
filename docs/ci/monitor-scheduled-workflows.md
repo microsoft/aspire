@@ -1,18 +1,21 @@
-# Scheduled-workflow failure notifications
+# Scheduled-workflow watchdog
 
-Several scheduled GitHub Actions workflows in this repo run unattended
-(generate diffs, refresh manifests/SDKs, update models/dependencies, clean up
-deployments, retrain the labeler, backmerge releases). When one of them fails,
-GitHub only emails the last person who edited the workflow file — so a broken
-scheduled job can sit unnoticed for days.
-
+[Analyze CI Failure](analyze-ci-failure.md) reports ordinary failures of the
+scheduled workflows on `main` as cause issues titled with the workflow's tag, for
+example `[API Diffs] ...` or `[Outerloop] ...`.
 [`monitor-scheduled-workflows.yml`](../../.github/workflows/monitor-scheduled-workflows.yml)
-watches those workflows and files, updates, or closes a single deduplicated
-GitHub issue per workflow.
+reports what that analysis cannot:
 
-This is the GitHub Actions counterpart to the internal AzDO build notifier.
-It reuses the same file → update → close-on-green contract, keyed per *workflow*
-instead of per branch.
+- **Backstop:** a scheduled run that failed to start (`startup_failure`) or timed
+  out (`timed_out`). The analyzer's `workflow_run` trigger admits only `failure`.
+- **Unanalyzed:** a failed scheduled run with no analysis record, because its
+  `workflow_run` event never produced a published analysis.
+- **Reporting:** a failed Analyze CI Failure execution (collection, agent,
+  completion or publication), including scheduled limited-evidence completion
+  failures. Its issue links the analyzer run, whose logs identify the source run.
+
+Plain `failure` of a scheduled workflow is never filed by the watchdog, so it
+does not duplicate the analyzer's cause issues.
 
 ## Schedule
 
@@ -20,149 +23,100 @@ Runs every 2 hours (`cron: '0 */2 * * *'`) and on `workflow_dispatch`. The
 manual dispatch accepts a `dry_run` boolean that logs the issue actions it
 *would* take without mutating anything on GitHub.
 
-Each run fetches recent completed scheduled runs and processes the runs updated
-in a three-hour polling window, oldest to newest. That prevents an hourly
-workflow failure from being hidden by a later success before the next watchdog
-tick; the per-run comment marker still deduplicates repeat observations.
+Each run fetches recent completed runs on `main` (scheduled runs, or the
+analyzer's `workflow_run` executions) and processes those updated in a
+three-hour polling window, oldest to newest. A per-run comment marker
+deduplicates repeat observations.
 
 ## What it watches
 
-The watch-list lives in
+The watch list lives in
 [`monitor-scheduled-workflows.config.json`](../../.github/workflows/monitor-scheduled-workflows.config.json)
-(not in the workflow script), as an array of
-`{ file, name, enabled, selfReports?, labels?, event?, autoClose? }` entries. The event defaults
-to `schedule`; the analyzer reporting entry explicitly uses `workflow_run`.
+as `{ file, name, titleTag, enabled?, labels?, event? }` entries:
 
-**Full-watch entries** — workflows whose `failure` conclusion *unambiguously*
-means "broken". The watchdog files an issue on any failure conclusion:
+- `name` is the workflow's `name:`, shown in issue titles and bodies.
+- `titleTag` is the bracketed title tag, the same tag Analyze CI Failure uses for
+  that workflow's cause issues.
+- `event` defaults to `schedule`. The Analyze CI Failure entry uses
+  `workflow_run`.
+- `labels` are added to `automation-broken` on filed issues.
+- `enabled: false` stops watching an entry without deleting it.
 
-- `generate-api-diffs`, `generate-ats-diffs` (main and configured release branches)
-- `refresh-manifests`
-- `update-dependencies`, `update-ai-foundry-models`, `update-azure-vm-sizes`
-- `deployment-cleanup`
-- `labeler-cache-retention`
-- `warm-cli-e2e-image-cache`
-- `locker`
-- `backmerge-release`
-- `analyze-ci-failure.lock.yml`: collection, agent, completion and publication
-  failures from automatic analyzer executions, including scheduled limited
-  evidence. Its issue links the analyzer run, whose logs identify the source
-  run. This entry has `autoClose: false`: unrelated and no-op analyzer successes
-  do not prove recovery. Its issues require manual closure after investigation.
-  A missing analyzer execution is detected separately, by the delivery check
-  below.
+`MonitorScheduledWorkflowsTests.ConfigNamesMatchWorkflowDisplayNamesAndEveryEntryHasATitleTag`
+checks each `name` against the workflow file.
 
-**Backstop entries (`selfReports: true`)** — workflows whose normal failures are
-handled by Analyze CI Failure. For these the
-watchdog records **only** `startup_failure` and `timed_out` — the two
-conclusions outside the analyzer's failure trigger — and **never**
-plain `failure` (which the analyzer owns; recording it would double-file under a
-second marker):
+To watch another scheduled workflow, add it to Analyze CI Failure first (see
+[analyze-ci-failure.md](analyze-ci-failure.md)), then add an entry here with the
+same tag.
 
-- `tests-outerloop`, `tests-quarantine` (see
-  [specialized-test-failure-issues.md](specialized-test-failure-issues.md))
-- `tests-daily-smoke`, `deployment-tests`, `update-actionlint` (see
-  [pipeline-failure-issues.md](pipeline-failure-issues.md))
+### Analysis-record check
 
-Because the analyzer is the only reporter of these plain failures, the watchdog
-also checks that each one was analyzed. A failed scheduled run that completed
-between six and nine hours ago must have a `runs/<run-id>.json` record on the
-analyzer's `memory/ci-failure-analysis` history branch. The six-hour grace
-covers analyzer queueing, Outerloop's automatic rerun attempts and paced batch
-publication; the three-hour slice matches the polling window, so the two-hourly
-schedule overlaps it. A missing record (HTTP 404) is recorded on a
-per-workflow issue marked `<!-- automation-broken:<file>:unanalyzed -->` and
-titled `Failed scheduled runs were not analyzed: <name>`, one comment per run.
-That issue never auto-closes. Any other lookup error is logged as a warning
-without filing, because it proves nothing about the run.
+For every scheduled entry, a failed run that completed between six and nine
+hours ago must have a `runs/<run-id>.json` record on the analyzer's
+`memory/ci-failure-analysis` history branch. The six-hour grace covers analyzer
+queueing, Outerloop's automatic rerun attempts and paced batch publication. The
+three-hour slice matches the polling window, so the two-hourly schedule overlaps
+it. A missing record (HTTP 404) is recorded on the workflow's unanalyzed issue.
+Any other lookup error is logged as a warning without filing, because it proves
+nothing about the run.
 
-- **To add a full-watch workflow:** add a `{ "file", "name" }` entry (entries
-  are watched by default).
-- **To add a backstop for a self-reporting workflow:** add
-  `"selfReports": true`.
-- **To add labels** to the filed issue (beyond `automation-broken`): add a
-  `"labels": [ ... ]` array.
-- **To stop watching one** (without deleting it): set `"enabled": false`.
-  Disabled entries are skipped and logged.
+### Not watched
 
-### Why backstop entries record only `startup_failure` / `timed_out`
+- **`workflow_call` building blocks** (for example `tests.yml`, `run-tests.yml`):
+  their failures surface in the caller.
+- **`ci.yml`**: Analyze CI Failure reports its push failures on `main` and
+  `release/**`; see [ci-failure-issues.md](ci-failure-issues.md).
+- **Other agentic `*.lock.yml` workflows**: `gh-aw` has its own error reporting.
+- **This watchdog**: it is not in the analyzer's workflow list, so it is never
+  analyzed recursively.
 
-Analyze CI Failure admits source `failure` conclusions. A source
-`startup_failure` or `timed_out` is outside that trigger, so the watchdog retains
-those signals. Ordinary failures are not also filed as workflow-wide issues.
-The analyzer itself is full-watched: failed collection or publication, or a
-scheduled limited-evidence completion failure, becomes a reporting-infrastructure
-issue without guessing a source cause. The watchdog is not in the analyzer's
-workflow-name list, avoiding recursive analysis.
-
-### Deliberately excluded
-
-- **`backmerge-release` infra** is full-watched here; it also files a "merge
-  conflicts" issue on a *green* run (handled in its own workflow).
-- **`workflow_call` building blocks** (e.g. `tests.yml`, `run-tests.yml`) —
-  their failures surface in the caller, which is where the signal belongs.
-- **`ci.yml`** — red-main push failures are filed (and self-closed) by ci.yml
-  itself; see [ci-failure-issues.md](ci-failure-issues.md).
-- **Other agentic `*.lock.yml` workflows** — `gh-aw` has its own error reporting.
+`backmerge-release` also files its own "merge conflicts" issue on a green run;
+that issue is managed by the workflow itself.
 
 ## What gets filed
 
-When a watched workflow has a completed scheduled run on `main` in the watchdog
-polling window that concluded `failure`, `timed_out`, or `startup_failure`:
+Each workflow has at most one open issue per kind, labelled `automation-broken`
+plus any per-entry `labels`:
 
-- **Title:** `Scheduled workflow failing: <display name>`
-- **Label:** `automation-broken` (created idempotently by the workflow)
-- **Body marker:** the first line is a hidden HTML comment
-  `<!-- automation-broken:<workflow-file> -->`, used for dedup.
+| Kind | Title | Body marker (first line) |
+|---|---|---|
+| Backstop | `[<tag>] Scheduled workflow did not complete: <name>` | `<!-- automation-broken:<file> -->` |
+| Unanalyzed | `[<tag>] Failed scheduled runs were not analyzed: <name>` | `<!-- automation-broken:<file>:unanalyzed -->` |
+| Reporting | `[Analyze CI Failure] Reporting workflow failing` | `<!-- automation-broken:analyze-ci-failure.lock.yml -->` |
 
-Only one open issue per workflow exists at a time. The body is a fixed
-description written once at filing (the hidden marker plus prose); each failed
-run is recorded as a **comment** carrying the run link, commit, and conclusion.
-The comment is what fires notifications.
+The body is written once at filing. It names the workflow (name and a link to
+the workflow file) and the branch, and explains the kind. Each run is recorded as
+a **comment** carrying the run link, commit and conclusion, plus a hidden
+`<!-- run:<id> -->` marker. The comment fires notifications, and the marker stops
+a run seen on several ticks from being commented twice. Issues filed before
+titles carried a tag use the same markers and still match.
 
-Comments are deduplicated by run: the scanner can observe the same failed run on
-multiple ticks. Each comment embeds a hidden `<!-- run:<id> -->` marker; a run
-whose comment already exists is a no-op (no duplicate comment) until a newer run
-completes.
+`cancelled` and `skipped` conclusions are ignored: operator cancellation and
+skipped runs are not workflow defects.
 
-`cancelled` and `skipped` conclusions are intentionally ignored — operator
-cancellation and skipped runs are not workflow defects. A `timed_out` run, by
-contrast, is treated as a failure and files an issue. For **backstop entries**
-(`selfReports: true`) a plain `failure` is also ignored (its analyzer
-owns it); only `startup_failure` and `timed_out` file an issue, and the body says
-so to distinguish it from signature issues. Issues carry `automation-broken`
-plus any per-entry `labels`. Normal entries are stamped `autoclose:true`;
-the analyzer reporting entry is stamped `autoclose:false`.
+## Closing and recurrence
 
-## What gets closed
+The watchdog never closes or reopens an issue. A successful run does not show
+that a recorded failure was understood, and closing on green made issues flap
+open and closed when a workflow alternated between red and green.
 
-When the newest completed scheduled run in the polling window concludes
-`success`, any open `automation-broken` issue for that workflow gets a "latest
-run succeeded" comment and is closed with `state_reason: completed`.
-The analyzer entry is excluded even if an existing issue has an old
-`autoclose:true` stamp: successful analysis of another source run, or a skipped
-no-op invocation, cannot close an unresolved reporting failure.
+Close an issue manually once the cause is understood. If the same kind recurs
+for that workflow afterwards, the watchdog files a **new** issue whose body ends
+with `Previous issue: #<n>`, linking the newest closed one. A run already
+recorded on the closed issue is skipped rather than filed again.
 
-## Dedup
-
-These are workflow-wide infrastructure trackers, not analyzer signature issues.
-Their shared tracking engine can reopen a closed tracker when a later run fails.
-Normal entries close on green; the analyzer entry requires manual closure.
-The analyzer's fresh-issue-after-closure policy for cause issues does not change
-that infrastructure lifecycle.
-
-Issue lookup uses `GET /issues?labels=automation-broken&state=open` (strongly
-consistent) plus a local body-marker filter — the Search API is avoided because
+Issue lookup uses `GET /issues?labels=automation-broken&state=all` (strongly
+consistent) plus a local body-marker filter. The Search API is avoided because
 its eventual-consistency window could let near-simultaneous runs each see
-"0 hits". If two open issues ever carry the same marker, the oldest (lowest
-number) is treated as canonical.
+"0 hits". If two open issues carry the same marker, the oldest (lowest number)
+is canonical.
 
 ## Permissions and auth
 
-The job uses the default `GITHUB_TOKEN` with `actions: read` (list runs) and
-`issues: write` (file/comment/close). No app token is needed — issues are
-created in the same repo and the watchdog deliberately does *not* trigger
-downstream automation.
+The job uses the default `GITHUB_TOKEN` with `contents: read` (checkout and the
+analysis-record lookup), `actions: read` (list runs) and `issues: write` (file
+and comment). No app token is needed: issues are created in the same repo, and
+the watchdog deliberately does *not* trigger downstream automation.
 
 ## Why it never fails noisily
 
@@ -171,24 +125,20 @@ warning and is skipped rather than failing the whole watchdog run.
 
 ## Logic and tests
 
-The reusable issue mechanics (marker dedup, the comment-recording loop with
-per-run dedup, octokit primitives) live in the generic, repo-agnostic engine
-[`tracking-issue.js`](../../.github/workflows/tracking-issue.js), shared with the
-[specialized-test failure reporter](specialized-test-failure-issues.md), the
-[scheduled-pipeline failure reporter](pipeline-failure-issues.md), the
-[red-main CI reporter](ci-failure-issues.md), and
-unit-tested by
+The issue mechanics (marker lookup, the comment-recording loop with per-run
+dedup and never-reopen recurrence, octokit primitives) live in
+[`tracking-issue.js`](../../.github/workflows/tracking-issue.js), unit-tested by
 [`TrackingIssueTests`](../../tests/Infrastructure.Tests/WorkflowScripts/TrackingIssueTests.cs).
 
-The watchdog-specific content (markers, titles, body/comment formatting, the
-record/close/noop decision) and the `run()` orchestrator that reads the config,
-loops, and drives the engine live in
+The watchdog content (markers, titles, bodies, comments, run classification)
+and the `run()` orchestrator live in
 [`monitor-scheduled-workflows.js`](../../.github/workflows/monitor-scheduled-workflows.js),
-invoked from the workflow's `github-script` step. The pure helpers are unit-tested by
+invoked from the workflow's `github-script` step. The pure helpers are tested by
 [`MonitorScheduledWorkflowsTests`](../../tests/Infrastructure.Tests/WorkflowScripts/MonitorScheduledWorkflowsTests.cs)
-via the Node harness
-[`monitor-scheduled-workflows.harness.js`](../../tests/Infrastructure.Tests/WorkflowScripts/monitor-scheduled-workflows.harness.js).
+and `run()` by
+[`MonitorScheduledWorkflowsIntegrationTests`](../../tests/Infrastructure.Tests/WorkflowScripts/MonitorScheduledWorkflowsIntegrationTests.cs),
+through Node harnesses next to them.
 
 When changing the workflow's job/step names or the module's exported contract,
-keep the workflow YAML, the `.js` module, the harness, the test, and this doc
+keep the workflow YAML, the `.js` modules, the harnesses, the tests and this doc
 aligned.

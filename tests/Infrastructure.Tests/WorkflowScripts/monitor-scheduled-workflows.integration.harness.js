@@ -1,20 +1,19 @@
 // Integration harness for the scheduled-workflow watchdog's run() orchestrator
 // (.github/workflows/monitor-scheduled-workflows.js). Drives run() against an
 // in-memory octokit fake so the dry-run no-mutation contract, comment-based
-// dedup, and close-on-green — all outside the reach of the pure-helper tests —
-// are exercised directly.
+// dedup, never-reopen recurrence and the analysis-record check (all outside the
+// reach of the pure-helper tests) are exercised directly.
 //
 // Input payload (JSON, first argv):
 //   {
 //     "dryRun": true,
-//     "runsByFile": { "generate-api-diffs.yml": { "conclusion": "failure", "html_url": "...", "run_number": 9, "head_sha": "abcd", "updated_at": "..." } },
+//     "runsByFile": { "generate-api-diffs.yml": { "conclusion": "startup_failure", "html_url": "...", "run_number": 9, "head_sha": "abcd", "updated_at": "..." } },
 //     "issues": [ { "number": 1, "body": "...", "state": "open" } ],
-//     "failUpdate": false,
 //     "analysisRecords": [9],          // run IDs with runs/<id>.json on the analyzer history branch
 //     "analysisRecordError": false     // make every analysis-record lookup fail with HTTP 500
 //   }
 // A workflow file absent from runsByFile yields no completed run (noop). Output:
-//   { threw, calls, issues: [ { number, state, body, labels, comments } ] }
+//   { threw, calls, issues: [ { number, title, state, body, labels, comments } ] }
 
 'use strict';
 
@@ -23,7 +22,7 @@ const path = require('node:path');
 
 const monitor = require('../../../.github/workflows/monitor-scheduled-workflows.js');
 
-function makeGithub(store, runsByFile, { failUpdate, analysisRecords = [], analysisRecordError = false }) {
+function makeGithub(store, runsByFile, { analysisRecords = [], analysisRecordError = false }) {
     const calls = [];
     const listRunRequests = [];
     const contentRequests = [];
@@ -37,7 +36,7 @@ function makeGithub(store, runsByFile, { failUpdate, analysisRecords = [], analy
                 createLabel: async () => { calls.push('createLabel'); },
                 listForRepo: async ({ labels, state }) => {
                     // Production narrows by the lookup label before the marker filter
-                    // (tracking-issue.js listOpenIssuesByLabel). Fail loudly if that
+                    // (tracking-issue.js listIssuesByLabel). Fail loudly if that
                     // narrowing is ever dropped so the regression is caught here
                     // rather than masked by the fake returning every open issue.
                     if (!labels) {
@@ -54,14 +53,9 @@ function makeGithub(store, runsByFile, { failUpdate, analysisRecords = [], analy
                     store.issues.push(issue);
                     return { data: issue };
                 },
-                update: async ({ issue_number, body, state }) => {
+                update: async () => {
+                    // The watchdog never edits, closes or reopens an issue.
                     calls.push('update');
-                    if (failUpdate) {
-                        throw new Error('transient update failure');
-                    }
-                    const issue = store.issues.find(i => i.number === issue_number);
-                    if (body !== undefined) { issue.body = body; }
-                    if (state) { issue.state = state; }
                 },
                 listComments: async ({ issue_number }) => {
                     const issue = store.issues.find(i => i.number === issue_number);
@@ -124,7 +118,6 @@ async function main() {
         next: input.nextNumber ?? 1000,
     };
     const github = makeGithub(store, input.runsByFile ?? {}, {
-        failUpdate: input.failUpdate === true,
         analysisRecords: input.analysisRecords ?? [],
         analysisRecordError: input.analysisRecordError === true,
     });
@@ -159,6 +152,7 @@ async function main() {
             contentRequests: github.contentRequests,
             issues: store.issues.map(issue => ({
                 number: issue.number,
+                title: issue.title ?? null,
                 state: issue.state,
                 body: issue.body,
                 labels: issue.labels ?? [],

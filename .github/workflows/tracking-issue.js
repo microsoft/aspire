@@ -7,14 +7,15 @@
 //
 // This module owns the reusable *mechanics* — marker-based dedup lookup, the
 // per-run comment-recording loop, and the octokit primitives to
-// create/comment/close an issue. Callers own the *content and policy*: they build
+// create/comment on an issue. Callers own the *content and policy*: they build
 // the marker text, title, body, comments, and labels, and decide what action to
 // take. Nothing here is specific to any repository, label, workflow, or product —
 // keep it that way.
 //
-// The pure helpers (no network) are unit-tested via
-// tests/Infrastructure.Tests/WorkflowScripts/TrackingIssueTests.cs. The octokit
-// primitives and recordRun are exercised by the consumers' integration paths.
+// Its only consumer is the scheduled-workflow watchdog
+// (monitor-scheduled-workflows.js). The pure helpers (no network) are unit-tested
+// via tests/Infrastructure.Tests/WorkflowScripts/TrackingIssueTests.cs; the octokit
+// primitives and recordRun are exercised by the watchdog's integration tests.
 
 'use strict';
 
@@ -38,6 +39,18 @@ function findIssueForMarker(issues, marker) {
     return matches.reduce((oldest, issue) => (issue.number < oldest.number ? issue : oldest));
 }
 
+// Returns the newest issue (highest number) whose body carries the marker. A closed
+// subject's newest issue is the one a fresh issue links back to.
+function findLatestIssueForMarker(issues, marker) {
+    const matches = (issues ?? []).filter(
+        issue => typeof issue?.body === 'string' && issue.body.includes(marker));
+    if (matches.length === 0) {
+        return null;
+    }
+
+    return matches.reduce((newest, issue) => (issue.number > newest.number ? issue : newest));
+}
+
 function findOpenIssueForMarker(issues, marker) {
     return findIssueForMarker((issues ?? []).filter(issue => issue?.state === undefined || issue.state === 'open'), marker);
 }
@@ -51,55 +64,20 @@ function runMarker(runId) {
     return `<!-- run:${runId} -->`;
 }
 
-// Builds a standard tracking-issue body: the hidden marker, an optional hidden
-// auto-close stamp, a one-line lead, then a short explanatory note (closing
-// policy + docs link). Consumers supply only the parts that differ; the skeleton
-// (marker placement, spacing) is shared so every tracking issue reads the same.
-// The body is static — failures are recorded as comments, not appended here.
-//
-// `autoClose` (optional) embeds a hidden close-policy stamp right after the
-// marker (see autoCloseStamp). Pass `true` for issues a green run should close
-// automatically (infra/automation), `false` for issues a human must close after
-// triage (test failures). Omit it when the body carries no close policy.
-function buildBody({ marker, lead, note, autoClose }) {
-    const head = autoClose === undefined ? [marker] : [marker, autoCloseStamp(autoClose)];
+// Builds a standard tracking-issue body: the hidden marker, a one-line lead, then
+// a short explanatory note (closing policy + docs link). Consumers supply only the
+// parts that differ; the skeleton (marker placement, spacing) is shared so every
+// tracking issue reads the same. The body is static: failures are recorded as
+// comments, not appended here.
+function buildBody({ marker, lead, note }) {
     return [
-        ...head,
+        marker,
         '',
         lead,
         '',
         ...note,
         '',
     ].join('\n');
-}
-
-// Hidden close-policy stamp embedded in an issue body, e.g.
-//   <!-- autoclose:true -->
-// `true`  => a watchdog may close the issue when the subject's latest run is green.
-// `false` => the issue must be closed by a human (e.g. a flaky test where a single
-//            green run does not prove the problem is fixed).
-// Kept in an HTML comment so it never renders in the issue.
-function autoCloseStamp(autoClose) {
-    return `<!-- autoclose:${autoClose ? 'true' : 'false'} -->`;
-}
-
-// Reads the close-policy stamp from an issue body. Returns `true`/`false` when a
-// stamp is present, or `null` when it is missing or unparseable. Callers MUST
-// treat `null` conservatively (do not auto-close) so a human-edited body or an
-// issue filed before stamping was introduced is never closed out from under a
-// triager. Matches the autoCloseStamp shape, tolerant of surrounding whitespace:
-//   <!-- autoclose:true -->  /  <!--autoclose:false-->
-function readAutoClose(body) {
-    if (typeof body !== 'string') {
-        return null;
-    }
-
-    const match = /<!--\s*autoclose:(true|false)\s*-->/i.exec(body);
-    if (match === null) {
-        return null;
-    }
-
-    return match[1].toLowerCase() === 'true';
 }
 
 // ---------------------------------------------------------------------------
@@ -130,10 +108,6 @@ async function listIssuesByLabel(github, owner, repo, label, { state = 'all' } =
     return items.filter(item => !item.pull_request);
 }
 
-async function listOpenIssuesByLabel(github, owner, repo, label) {
-    return await listIssuesByLabel(github, owner, repo, label, { state: 'open' });
-}
-
 async function createIssue(github, owner, repo, { title, body, labels }) {
     const created = await github.rest.issues.create({ owner, repo, title, body, labels });
     return created.data;
@@ -141,14 +115,6 @@ async function createIssue(github, owner, repo, { title, body, labels }) {
 
 async function addComment(github, owner, repo, issueNumber, body) {
     await github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
-}
-
-async function closeIssue(github, owner, repo, issueNumber, { stateReason = 'completed' } = {}) {
-    await github.rest.issues.update({ owner, repo, issue_number: issueNumber, state: 'closed', state_reason: stateReason });
-}
-
-async function reopenIssue(github, owner, repo, issueNumber) {
-    await github.rest.issues.update({ owner, repo, issue_number: issueNumber, state: 'open' });
 }
 
 // True when a comment carrying `marker` already exists on the issue. The marker is
@@ -173,55 +139,55 @@ async function hasCommentForRun(github, owner, repo, issueNumber, marker) {
 //   marker      - per-subject body marker used to find the canonical issue.
 //   title       - title for a newly-filed issue.
 //   runId       - stable run identifier; the dedup key (see runMarker).
-//   buildBody   - () => string, the static issue body for a fresh issue.
+//   buildBody   - (previousIssue | null) => string, the static body for a fresh issue.
 //   comment     - the failure comment text; the run marker is appended to it.
 //   issues      - optional pre-fetched all-state issue list (a multi-subject caller,
 //                 e.g. the watchdog, lists once and reuses it across subjects).
-// Returns { number, created } when a comment was posted, or { number, skipped }
-// when the run was already recorded.
+//
+// A closed issue is never reopened. Issues are closed by a human once the problem is
+// understood, so a later failure starts a new issue that links the newest closed one
+// (buildBody receives it). Reopening instead would undo that triage decision, and a
+// subject that alternates between red and green would flap open and closed. A run
+// already recorded on the newest closed issue is still skipped, so a poller that sees
+// the same run again after the issue was closed does not file a new issue for it.
+//
+// Returns { number, created, previousNumber } when a comment was posted, or
+// { number, skipped } when the run was already recorded.
 async function recordRun(github, context, core, { label, labels, marker, title, runId, buildBody, comment, issues }) {
     const { owner, repo } = context.repo;
     const list = issues ?? await listIssuesByLabel(github, owner, repo, label);
-    const issue = findOpenIssueForMarker(list, marker) ?? findIssueForMarker(list, marker);
+    const open = findOpenIssueForMarker(list, marker);
+    const latest = open ?? findLatestIssueForMarker(list, marker);
     const runComment = runMarker(runId);
     const commentBody = `${comment}\n\n${runComment}`;
 
-    if (issue === null) {
-        const created = await createIssue(github, owner, repo, { title, body: buildBody(), labels: labels ?? [label] });
+    if (latest !== null && await hasCommentForRun(github, owner, repo, latest.number, runComment)) {
+        core.info(`Run ${runId} already recorded in #${latest.number}; skipping duplicate comment.`);
+        return { number: latest.number, skipped: true };
+    }
+
+    if (open === null) {
+        const created = await createIssue(github, owner, repo, { title, body: buildBody(latest), labels: labels ?? [label] });
         // A fresh issue has no comments, so the first failure is always posted
         // without a dedup check; the comment is what notifies subscribers.
         await addComment(github, owner, repo, created.number, commentBody);
-        return { number: created.number, created: true };
+        return { number: created.number, created: true, previousNumber: latest?.number ?? null };
     }
 
-    if (await hasCommentForRun(github, owner, repo, issue.number, runComment)) {
-        core.info(`Run ${runId} already recorded in #${issue.number}; skipping duplicate comment.`);
-        return { number: issue.number, skipped: true };
-    }
-
-    const reopened = issue.state === 'closed';
-    if (reopened) {
-        await reopenIssue(github, owner, repo, issue.number);
-    }
-
-    await addComment(github, owner, repo, issue.number, commentBody);
-    return { number: issue.number, created: false, reopened };
+    await addComment(github, owner, repo, open.number, commentBody);
+    return { number: open.number, created: false };
 }
 
 module.exports = {
     findIssueForMarker,
+    findLatestIssueForMarker,
     findOpenIssueForMarker,
     runMarker,
     buildBody,
-    autoCloseStamp,
-    readAutoClose,
     ensureLabel,
     listIssuesByLabel,
-    listOpenIssuesByLabel,
     createIssue,
     addComment,
-    closeIssue,
-    reopenIssue,
     hasCommentForRun,
     recordRun,
 };

@@ -42,10 +42,8 @@ Above ten causes, publication continues in paced batches of ten with durable
 pending progress. A failed or interrupted batch can resume without duplicating
 completed issue creation.
 
-The [watchdog](monitor-scheduled-workflows.md) backstops source startup failures
-and timeouts, and separately watches failed analyzer executions. Those
-infrastructure trackers retain their own workflow-wide reopen behavior. Source
-backstops close on green; analyzer reporting issues require manual closure
-because unrelated or no-op successes do not establish recovery.
-They are not signature issues. A failed run that never produced an analyzer
-record is reported separately by the watchdog's delivery check.
+The [watchdog](monitor-scheduled-workflows.md) reports source runs that failed to
+start or timed out, failed runs that never produced an analyzer record, and
+failed analyzer executions. These are not signature issues. They are never
+closed or reopened automatically; a recurrence after manual closure files a new
+issue that links the previous one.
