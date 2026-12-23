@@ -34,6 +34,12 @@ public interface ITelemetryRepository : IDisposable
 
     Subscription OnNewResources(Func<Task> callback);
     Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
+
+    /// <summary>
+    /// Subscribes to changes in the counts returned by <see cref="GetResourceUnviewedErrorLogsCount"/>. New logs that
+    /// don't change the counts, such as informational logs, don't raise a notification.
+    /// </summary>
+    Subscription OnUnviewedErrorLogsChanged(Func<Task> callback);
     Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
     Subscription OnNewTraces(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
 

@@ -52,6 +52,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private Task? _resourceSubscriptionTask;
     private Task? _activityRefreshTask;
     private Subscription? _logsSubscription;
+    private Subscription? _unviewedErrorLogsSubscription;
     private Subscription? _tracesSubscription;
     private Subscription? _metricsSubscription;
     private Dictionary<ResourceKey, int>? _unviewedErrorCounts;
@@ -201,6 +202,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         TagStore.Changed += OnTagsChanged;
         await Task.WhenAll(ViewPreferences.EnsureLoadedAsync(), TagStore.EnsureLoadedAsync());
 
+        // Subscribe before reading the counts so a change between the two isn't missed.
+        _unviewedErrorLogsSubscription = TelemetryRepository.OnUnviewedErrorLogsChanged(OnUnviewedErrorLogsChanged);
         _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
         _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, OnTelemetryChanged);
         _tracesSubscription = TelemetryRepository.OnNewTraces(null, SubscriptionType.Other, OnTelemetryChanged);
@@ -342,6 +345,19 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         }
     }
 
+    // The counts are separate from the telemetry, so viewing errors updates them without querying telemetry again.
+    private Task OnUnviewedErrorLogsChanged() => InvokeAsync(() =>
+    {
+        if (_isDisposing)
+        {
+            return;
+        }
+
+        // Callbacks can overlap. Read the counts here so an earlier callback can't replace them with older ones.
+        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
+        StateHasChanged();
+    });
+
     private Task OnTelemetryChanged()
     {
         QueueTelemetryRefresh();
@@ -388,7 +404,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
 
                     cancellationToken.ThrowIfCancellationRequested();
                     var telemetry = await LoadTelemetryAsync(refresh.ResourceKeys, cancellationToken).ConfigureAwait(false);
-                    var unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
                     await InvokeAsync(() =>
                     {
                         if (!ReferenceEquals(_telemetryRefresh, refresh))
@@ -397,7 +412,6 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                         }
 
                         _telemetry = telemetry;
-                        _unviewedErrorCounts = unviewedErrorCounts;
                         StateHasChanged();
                     }).ConfigureAwait(false);
                 }
@@ -988,6 +1002,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         TagStore.Changed -= OnTagsChanged;
         _cts.Cancel();
         _logsSubscription?.Dispose();
+        _unviewedErrorLogsSubscription?.Dispose();
         _tracesSubscription?.Dispose();
         _metricsSubscription?.Dispose();
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);

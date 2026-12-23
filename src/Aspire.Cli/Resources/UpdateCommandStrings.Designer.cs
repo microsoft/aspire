@@ -196,6 +196,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Checking package {0}....
+        /// </summary>
+        internal static string CheckingPackageFormat {
+            get {
+                return ResourceManager.GetString("CheckingPackageFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The download of the Aspire CLI file &apos;{0}&apos; from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry &apos;{2}&apos;..
         /// </summary>
         internal static string CliDownloadInterruptedFormat {
@@ -300,6 +309,24 @@ namespace Aspire.Cli.Resources {
         internal static string DotNetToolSelfUpdateMessage {
             get {
                 return ResourceManager.GetString("DotNetToolSelfUpdateMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} / {1}.
+        /// </summary>
+        internal static string DownloadSizesFormat {
+            get {
+                return ResourceManager.GetString("DownloadSizesFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Downloading {0}.
+        /// </summary>
+        internal static string DownloadingCliFileFormat {
+            get {
+                return ResourceManager.GetString("DownloadingCliFileFormat", resourceCulture);
             }
         }
 
@@ -745,6 +772,15 @@ namespace Aspire.Cli.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Resolving update channel {0}....
+        /// </summary>
+        internal static string ResolvingUpdateChannelFormat {
+            get {
+                return ResourceManager.GetString("ResolvingUpdateChannelFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Run &apos;{0}&apos; in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel&apos;s feed..
         /// </summary>
         internal static string RestoreRepositoryDotNetToolFormat {
@@ -930,6 +966,15 @@ namespace Aspire.Cli.Resources {
         internal static string UsingConfiguredChannelFormat {
             get {
                 return ResourceManager.GetString("UsingConfiguredChannelFormat", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Verifying CLI archive checksum....
+        /// </summary>
+        internal static string VerifyingCliChecksum {
+            get {
+                return ResourceManager.GetString("VerifyingCliChecksum", resourceCulture);
             }
         }
 

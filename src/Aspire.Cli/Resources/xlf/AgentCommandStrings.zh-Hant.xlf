@@ -294,6 +294,11 @@
         <target state="translated">Aspire 技能外掛程式現在提供以下技能。刪除複製的資料夾也會刪除其中的所有內容，包括您所做的任何變更:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">只有在所選範圍內針對每個選取的代理程式設定 Aspire 技能外掛程式，且工作區設定未將其停用時，才會移除複本。</target>

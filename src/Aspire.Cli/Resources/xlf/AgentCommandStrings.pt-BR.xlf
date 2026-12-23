@@ -294,6 +294,11 @@
         <target state="translated">O plugin de habilidades do Aspire agora fornece estas habilidades. Excluir as pastas copiadas também exclui todo o conteúdo delas, incluindo quaisquer alterações que você tenha feito:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">As cópias só são removidas quando o plug-in de habilidades do Aspire é configurado no escopo selecionado para cada agente selecionado e não é desabilitado pelas configurações deste workspace.</target>

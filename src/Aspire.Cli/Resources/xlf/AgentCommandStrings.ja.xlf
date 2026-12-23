@@ -294,6 +294,11 @@
         <target state="translated">Aspire スキル プラグインは、次のスキルを提供するようになりました。コピーしたフォルダーを削除すると、加えた変更を含め、フォルダー内のすべてが削除されます:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">選択したすべてのエージェントについて、選択したスコープで Aspire スキル プラグインが構成されており、このワークスペースの設定によって無効化されていない場合にのみ、コピーが削除されます。</target>

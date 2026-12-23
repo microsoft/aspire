@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model.Otlp;
@@ -496,7 +497,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("lang", culture);
                 await fixture.PublishAsync([new(ResourceViewModelChangeType.Upsert, MetadataResourcesFixture.CreateDynamicChild(0))]);
                 await Assertions.Expect(page.Locator("[data-resource-name='rebuilder-0']")).ToBeVisibleAsync();
-                foreach (var width in new[] { 300, 560, 769, 1279, 1280, 1440, 2000 })
+                foreach (var width in new[] { ResourcesLayout.MinimumPaneWidthPx, 560, 769, 1279, 1280, 1440, 2000 })
                 {
                     if (await page.Locator(".pane-full-canvas").CountAsync() > 0)
                     {
@@ -507,7 +508,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                     {
                         // The handle takes keyboard focus only once its handlers are attached, so a key pressed earlier is lost.
                         await Assertions.Expect(page.Locator(".resource-pane-resizer")).ToHaveAttributeAsync("tabindex", "0");
-                        await page.Locator(".resource-pane-resizer").PressAsync(width == 300 ? "Home" : "End");
+                        await page.Locator(".resource-pane-resizer").PressAsync(width == ResourcesLayout.MinimumPaneWidthPx ? "Home" : "End");
                         await Assertions.Expect(page.Locator(".resource-pane-resizer"))
                             .ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
                     }
@@ -980,7 +981,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                 await page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
                 await AssertGeometryAsync(density);
                 var pane = page.Locator(".resource-pane");
-                foreach (var width in new[] { 300, 560, 769, 960, 990, 1279, 1280, 1281, 1304, 1439, 1440, 1441, 1599, 1600, 1601, 1799, 1800, 1801, 2000 })
+                foreach (var width in new[] { ResourcesLayout.MinimumPaneWidthPx, 560, 769, 960, 990, 1279, 1280, 1281, 1304, 1439, 1440, 1441, 1599, 1600, 1601, 1799, 1800, 1801, 2000 })
                 {
                     stage = $"{density}-{width}-expanded";
                     if (await page.Locator(".pane-full-canvas").CountAsync() > 0)
@@ -994,7 +995,7 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
                         // The handle takes keyboard focus only once its handlers are attached, so a key pressed earlier is lost.
                         await Assertions.Expect(separator).ToHaveAttributeAsync("tabindex", "0");
                         await separator.FocusAsync();
-                        await separator.PressAsync(width == 300 ? "Home" : "End");
+                        await separator.PressAsync(width == ResourcesLayout.MinimumPaneWidthPx ? "Home" : "End");
                         await Assertions.Expect(separator).ToHaveAttributeAsync("aria-valuenow", width.ToString(CultureInfo.InvariantCulture));
                     }
                     else
@@ -2401,10 +2402,10 @@ public sealed class ResourcePaneResponsiveTests(ResourcePaneResponsiveTests.Meta
             await AssertTabsClearOfActionsAsync();
 
             await resizer.PressAsync("Home");
-            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", "300");
+            await Assertions.Expect(resizer).ToHaveAttributeAsync("aria-valuenow", ResourcesLayout.MinimumPaneWidthPx.ToString(CultureInfo.InvariantCulture));
             var resizedPane = await page.Locator(".resource-pane").BoundingBoxAsync();
             Assert.NotNull(resizedPane);
-            Assert.InRange(resizedPane.Width, 299.5, 300.5);
+            Assert.InRange(resizedPane.Width, ResourcesLayout.MinimumPaneWidthPx - .5, ResourcesLayout.MinimumPaneWidthPx + .5);
             var resizedBrand = await brand.BoundingBoxAsync();
             Assert.NotNull(resizedBrand);
             Assert.InRange(resizedBrand.Width, restoredBrand.Width - 0.5, restoredBrand.Width + 0.5);

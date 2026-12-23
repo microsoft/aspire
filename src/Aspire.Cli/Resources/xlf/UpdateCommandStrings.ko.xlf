@@ -77,6 +77,11 @@
         <target state="translated">업데이트를 확인하는 중...</target>
         <note />
       </trans-unit>
+      <trans-unit id="CheckingPackageFormat">
+        <source>Checking package {0}...</source>
+        <target state="new">Checking package {0}...</target>
+        <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
+      </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
         <source>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</source>
         <target state="translated">{1} 채널에서 '{0}' Aspire CLI 파일의 다운로드가 완료되기 전에 중단되었습니다. 설치된 CLI가 변경되지 않았습니다. 네트워크 연결을 확인하고 '{2}' 다시 시도하세요.</target>
@@ -136,6 +141,16 @@
         <source>To update the Aspire CLI when installed as a .NET tool, run:</source>
         <target state="translated">.NET 도구로 설치된 Aspire CLI를 업데이트하려면 다음 명령을 실행합니다.</target>
         <note />
+      </trans-unit>
+      <trans-unit id="DownloadSizesFormat">
+        <source>{0} / {1}</source>
+        <target state="new">{0} / {1}</target>
+        <note>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</note>
+      </trans-unit>
+      <trans-unit id="DownloadingCliFileFormat">
+        <source>Downloading {0}</source>
+        <target state="new">Downloading {0}</target>
+        <note>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</note>
       </trans-unit>
       <trans-unit id="DryRunBackupRecoveryFormat">
         <source>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</source>
@@ -419,6 +434,11 @@
         <target state="translated">리포지토리의 Aspire CLI 참조가 업데이트되었습니다. 실행 중인 CLI는 교체되지 않았습니다.</target>
         <note />
       </trans-unit>
+      <trans-unit id="ResolvingUpdateChannelFormat">
+        <source>Resolving update channel {0}...</source>
+        <target state="new">Resolving update channel {0}...</target>
+        <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
+      </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
         <source>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</source>
         <target state="translated">리포지토리에서 '{0}' 실행하여 업데이트된 .NET 도구를 사용합니다. NuGet 구성에 선택한 채널의 피드가 포함되어 있는지 확인합니다.</target>
@@ -523,6 +543,11 @@
         <source>Using channel '{0}' from Aspire configuration. Pass --channel to override.</source>
         <target state="translated">Aspire 구성에서 채널 '{0}' 사용합니다. 재정의하려면 --channel을 전달합니다.</target>
         <note>{0} = configured channel name.</note>
+      </trans-unit>
+      <trans-unit id="VerifyingCliChecksum">
+        <source>Verifying CLI archive checksum...</source>
+        <target state="new">Verifying CLI archive checksum...</target>
+        <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">
         <source>Which directory for NuGet.config file?</source>

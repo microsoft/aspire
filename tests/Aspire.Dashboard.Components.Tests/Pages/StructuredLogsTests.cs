@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Controls.Grid;
@@ -22,6 +23,7 @@ using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
@@ -828,6 +830,134 @@ public partial class StructuredLogsTests : DashboardTestContext
 
         static int GetUnviewedErrorCount(SqliteTelemetryRepository repository, string name) =>
             repository.GetResourceUnviewedErrorLogsCount().Where(entry => entry.Key.Name == name).Sum(entry => entry.Value);
+    }
+
+    [Theory]
+    [InlineData("api")]
+    [InlineData("api", "worker")]
+    public async Task ResourcesLayout_OpenedWithUnviewedErrors_LogsLoadedOnce(params string[] selectedResources)
+    {
+        var loadCount = 0;
+        var logSubscriptions = new ConcurrentBag<Subscription>();
+        var loadedLogCounts = Channel.CreateUnbounded<int>();
+        var firstLoadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SetupStructureLogsServices();
+        var viewport = SetupResourcesLayoutWithLogLoads(async (inner, context, cancellationToken) =>
+        {
+            Interlocked.Increment(ref loadCount);
+            firstLoadStarted.TrySetResult();
+            await continueFirstLoad.Task.WaitAsync(cancellationToken);
+            var logs = await inner.GetLogSummariesAsync(context, cancellationToken);
+            loadedLogCounts.Writer.TryWrite(logs.TotalItemCount);
+            return logs;
+        }, logSubscriptions.Add);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        foreach (var name in selectedResources)
+        {
+            await AddLogAsync(repository, name, SeverityNumber.Error);
+        }
+
+        RenderSelectedResources(viewport, selectedResources);
+        await firstLoadStarted.Task.DefaultTimeout();
+
+        var errorsViewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = repository.OnUnviewedErrorLogsChanged(() =>
+        {
+            if (repository.GetResourceUnviewedErrorLogsCount().Count == 0)
+            {
+                errorsViewed.TrySetResult();
+            }
+            return Task.CompletedTask;
+        });
+        continueFirstLoad.SetResult();
+        await errorsViewed.Task.DefaultTimeout();
+        Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+
+        // Marking the errors as viewed didn't notify the log subscriptions. Check the notifications instead of only the
+        // loads because a load they cause runs in the background and could start after this check.
+        Assert.NotEmpty(logSubscriptions);
+        Assert.All(logSubscriptions, s => Assert.Equal(0, s.NotificationCount));
+        Assert.Equal(1, Volatile.Read(ref loadCount));
+
+        // New logs still refresh the page.
+        await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
+        Assert.Equal(selectedResources.Length + 1, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.Equal(2, Volatile.Read(ref loadCount));
+    }
+
+    [Theory]
+    [InlineData("api")]
+    [InlineData("api", "worker")]
+    public async Task ResourcesLayout_LogAddedDuringLoad_LogsLoadedAgain(params string[] selectedResources)
+    {
+        var loadedLogCounts = Channel.CreateUnbounded<int>();
+        var continueLoads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SetupStructureLogsServices();
+        var viewport = SetupResourcesLayoutWithLogLoads(async (inner, context, cancellationToken) =>
+        {
+            // The first load has already read the logs when the new one is added, so its result is stale.
+            var logs = await inner.GetLogSummariesAsync(context, cancellationToken);
+            loadedLogCounts.Writer.TryWrite(logs.TotalItemCount);
+            await continueLoads.Task.WaitAsync(cancellationToken);
+            return logs;
+        });
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        foreach (var name in selectedResources)
+        {
+            await AddLogAsync(repository, name, SeverityNumber.Error);
+        }
+
+        var cut = RenderSelectedResources(viewport, selectedResources);
+        Assert.Equal(selectedResources.Length, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+
+        await AddLogAsync(repository, selectedResources[0], SeverityNumber.Info);
+
+        // The refresh runs in the background. Wait for its load before the first one finishes so the two always overlap.
+        Assert.Equal(selectedResources.Length + 1, await loadedLogCounts.Reader.ReadAsync().AsTask().DefaultTimeout());
+        continueLoads.SetResult();
+        cut.WaitForAssertion(() => Assert.Empty(repository.GetResourceUnviewedErrorLogsCount()));
+    }
+
+    private ViewportInformation SetupResourcesLayoutWithLogLoads(
+        Func<ITelemetryRepository, GetLogsContext, CancellationToken, Task<PagedResult<LogSummary>>> loadLogs,
+        Action<Subscription>? onNewLogsSubscribed = null)
+    {
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
+            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("worker")],
+            resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>),
+            configureServices: services => services.AddSingleton<ITelemetryRepository>(provider =>
+            {
+                var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
+                return new TestTelemetryRepository(inner)
+                {
+                    GetLogSummariesAsyncHandler = (context, cancellationToken) => loadLogs(inner, context, cancellationToken),
+                    OnNewLogsSubscribed = onNewLogsSubscribed
+                };
+            }));
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        return viewport;
+    }
+
+    private IRenderedComponent<ResourcesLayout> RenderSelectedResources(ViewportInformation viewport, string[] selectedResources)
+    {
+        var url = selectedResources is [var resource]
+            ? DashboardUrls.StructuredLogsUrl(resource)
+            : DashboardUrls.StructuredLogsUrl() + "?" + string.Join('&', selectedResources.Select(name => $"resource={name}"));
+        Services.GetRequiredService<NavigationManager>().NavigateTo(url);
+
+        return Render<ResourcesLayout>(p => p.AddCascadingValue(viewport).Add(p => p.Body, builder =>
+        {
+            // As with the router, only the route's resource is a direct parameter. The page gets several resources from the
+            // query string. Passing the array here would make each layout render set the page's parameters and load logs.
+            builder.OpenComponent<StructuredLogs>(0);
+            if (selectedResources is [var resource])
+            {
+                builder.AddAttribute(1, nameof(StructuredLogs.ResourceName), resource);
+            }
+            builder.CloseComponent();
+        }));
     }
 
     private static async Task<IEnumerable<LogLevel>> GetGridSeveritiesAsync(IRenderedComponent<StructuredLogs> cut)

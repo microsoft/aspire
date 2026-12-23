@@ -1,0 +1,11 @@
+﻿{
+  "process": {
+    "effectiveArgs": [],
+    "effectiveEnv": []
+  },
+  "container": {
+    "effectiveCommand": [],
+    "effectiveEntrypoint": [],
+    "effectiveEnv": []
+  }
+}

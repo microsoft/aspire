@@ -76,6 +76,95 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
             capturedOptions.EnvironmentVariables);
     }
 
+    [Fact]
+    public async Task DeployCommandInExtensionForwardsClearCacheConsentArguments()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        DebugSessionOptions? capturedOptions = null;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp =>
+            {
+                var interactionService = new TestExtensionInteractionService(sp);
+                interactionService.StartDebugSessionCallback = (_, _, _, debugSessionOptions) =>
+                {
+                    capturedOptions = debugSessionOptions;
+                };
+                return interactionService;
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var result = command.Parse("deploy --environment Staging --output-path output --clear-cache --yes -- --yes");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedOptions);
+        var args = Assert.IsType<string[]>(capturedOptions.Args);
+        Assert.Equal(
+            [
+                "--environment", "Staging", "--clear-cache", "--yes",
+                "--output-path", Path.GetFullPath("output", workspace.WorkspaceRoot.FullName),
+                "--", "--yes"
+            ],
+            args);
+    }
+
+    [Fact]
+    public async Task DeployCommandInExtensionDoesNotDelegateWhenNonInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
+        DebugSessionOptions? capturedOptions = null;
+        var buildInvoked = false;
+
+        var projectLocator = new TestProjectLocator
+        {
+            UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (passedProjectFile, behavior, _, _) =>
+            {
+                Assert.Equal(MultipleAppHostProjectsFoundBehavior.Throw, behavior);
+                var selectedProjectFile = passedProjectFile ?? appHostFile;
+                return Task.FromResult(new AppHostProjectSearchResult(selectedProjectFile, [selectedProjectFile]));
+            }
+        };
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => projectLocator;
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp =>
+            {
+                var interactionService = new TestExtensionInteractionService(sp);
+                interactionService.StartDebugSessionCallback = (_, _, _, debugSessionOptions) =>
+                {
+                    capturedOptions = debugSessionOptions;
+                };
+                return interactionService;
+            };
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (_, _, _, _) =>
+                {
+                    buildInvoked = true;
+                    return 1;
+                }
+            };
+        });
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var result = command.Parse($"deploy --non-interactive --apphost \"{appHostFile.FullName}\"");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Null(capturedOptions);
+        Assert.True(buildInvoked);
+        Assert.NotEqual(CliExitCodes.Success, exitCode);
+    }
+
     [Theory]
     [InlineData("deploy", "deploy", null, false, "default-discovery")]
     [InlineData("deploy", "deploy", null, true, "explicit-cli")]
@@ -223,6 +312,120 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DeployCommandRequiresExplicitConsentForOlderAppHostWhenNonInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
+        var buildInvoked = false;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (passedProjectFile, _, _, _) =>
+                {
+                    var selectedProjectFile = passedProjectFile ?? appHostFile;
+                    return Task.FromResult(new AppHostProjectSearchResult(selectedProjectFile, [selectedProjectFile]));
+                }
+            };
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, "0.0.0"),
+                BuildAsyncCallback = (_, _, _, _) =>
+                {
+                    buildInvoked = true;
+                    return 0;
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"deploy --clear-cache --non-interactive --apphost \"{appHostFile.FullName}\"");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
+        Assert.False(buildInvoked);
+    }
+
+    [Fact]
+    public async Task DeployCommandDoesNotRequireClearCacheCapabilityWhenListingSteps()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
+        var buildInvoked = false;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (passedProjectFile, _, _, _) =>
+                {
+                    var selectedProjectFile = passedProjectFile ?? appHostFile;
+                    return Task.FromResult(new AppHostProjectSearchResult(selectedProjectFile, [selectedProjectFile]));
+                }
+            };
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, "17.0.0"),
+                BuildAsyncCallback = (_, _, _, _) =>
+                {
+                    buildInvoked = true;
+                    return 1;
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"deploy --clear-cache --non-interactive --list-steps --apphost \"{appHostFile.FullName}\"");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.True(buildInvoked);
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+    }
+
+    [Fact]
+    public async Task DeployCommandAllowsExplicitConsentWhenNonInteractive()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var appHostFile = new FileInfo(Path.Combine(workspace.WorkspaceRoot.FullName, "AppHost.csproj"));
+        await File.WriteAllTextAsync(appHostFile.FullName, "<Project />");
+        var buildInvoked = false;
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.ProjectLocatorFactory = _ => new TestProjectLocator
+            {
+                UseOrFindAppHostProjectFileWithBehaviorAsyncCallback = (passedProjectFile, _, _, _) =>
+                {
+                    var selectedProjectFile = passedProjectFile ?? appHostFile;
+                    return Task.FromResult(new AppHostProjectSearchResult(selectedProjectFile, [selectedProjectFile]));
+                }
+            };
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                BuildAsyncCallback = (_, _, _, _) =>
+                {
+                    buildInvoked = true;
+                    return 1;
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse($"deploy --clear-cache --yes --non-interactive --apphost \"{appHostFile.FullName}\"");
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.True(buildInvoked);
+        Assert.Equal(CliExitCodes.FailedToBuildArtifacts, exitCode);
+    }
+
+    [Fact]
     public async Task DeployCommandFailsWhenAppHostBuildFails()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
@@ -290,6 +493,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                         // Verify that --step deploy is passed by default
                         Assert.Contains("--step", args);
                         Assert.Contains("deploy", args);
+                        Assert.Equal(["--yes", "false"], args.TakeLast(2));
 
                         var deployModeCompleted = new TaskCompletionSource();
                         var backchannel = new TestAppHostBackchannel
@@ -317,7 +521,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var command = provider.GetRequiredService<RootCommand>();
 
         // Act
-        var result = command.Parse("deploy");
+        var result = command.Parse("deploy --clear-cache --non-interactive -- --yes true");
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         // Assert
@@ -362,6 +566,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                         // Verify that --step deploy is passed by default
                         Assert.Contains("--step", args);
                         Assert.Contains("deploy", args);
+                        Assert.Equal(["--yes", "true"], args.TakeLast(2));
 
                         var deployModeCompleted = new TaskCompletionSource();
                         var backchannel = new TestAppHostBackchannel
@@ -389,7 +594,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var command = provider.GetRequiredService<RootCommand>();
 
         // Act
-        var result = command.Parse("deploy");
+        var result = command.Parse("deploy -- --yes true");
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         // Assert
@@ -503,7 +708,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task DeployCommandIncludesDeployFlagInArguments()
+    public async Task DeployCommandIncludesDeploymentArguments()
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
 
@@ -539,6 +744,10 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                             // Verify that --step deploy is passed by default
                             Assert.Contains("--step", args);
                             Assert.Contains("deploy", args);
+                            Assert.Contains("--clear-cache", args);
+                            Assert.Equal("true", args[Array.IndexOf(args, "--clear-cache") + 1]);
+                            Assert.Contains("--yes", args);
+                            Assert.Equal("true", args[Array.IndexOf(args, "--yes") + 1]);
 
                             var deployModeCompleted = new TaskCompletionSource();
                             var backchannel = new TestAppHostBackchannel
@@ -566,7 +775,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var command = provider.GetRequiredService<RootCommand>();
 
         // Act
-        var result = command.Parse($"deploy --output-path {testOutputPath}");
+        var result = command.Parse($"deploy --output-path {testOutputPath} --clear-cache --yes");
         var exitCode = await result.InvokeAsync().DefaultTimeout();
 
         // Assert
@@ -656,6 +865,7 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
         var timeProvider = new SignalingFakeTimeProvider(classificationWindow);
         var errorDisplayed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var appHostStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var errorRecorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var interactionService = new TestInteractionService
         {
@@ -686,7 +896,15 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
                     {
                         GetPublishingActivitiesAsyncCallback = LoseConnectionAsync
                     });
-                    await appHostStopped.Task.WaitAsync(cancellationToken);
+                    try
+                    {
+                        await appHostStopped.Task.WaitAsync(cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        launchCancelled.TrySetResult();
+                        throw;
+                    }
                     return appHostExitCode;
                 }
             };
@@ -724,6 +942,12 @@ public class DeployCommandTests(ITestOutputHelper outputHelper)
 
             var exitCode = await invokeTask.DefaultTimeout();
             Assert.Equal(debug && !cancelAfterClassification ? appHostExitCode : CliExitCodes.FailedToBuildArtifacts, exitCode);
+            // No stop was requested, so the AppHost is left running for its orphan detector to shut it down
+            // gracefully rather than being killed in the middle of the deployment.
+            if (!cancelAfterClassification)
+            {
+                Assert.False(launchCancelled.Task.IsCompleted);
+            }
             Assert.Single(interactionService.DisplayedErrors, error => error.StartsWith(
                 InteractionServiceStrings.AppHostConnectionLost.Split("{0}")[0],
                 StringComparison.Ordinal));

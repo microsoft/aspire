@@ -294,6 +294,11 @@
         <target state="translated">Tyto dovednosti teď poskytuje modul plug-in dovedností Aspire. Odstraněním zkopírovaných složek se odstraní i veškerý jejich obsah včetně vašich změn:</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
+        <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
+        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
+      </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
         <source>Copies are only removed when the Aspire skills plugin is configured at the selected scope for every selected agent and is not disabled by this workspace's settings.</source>
         <target state="translated">Kopie se odeberou jen tehdy, když je modul plug-in pro dovednosti Aspire ve vybraném oboru nakonfigurovaný pro každého vybraného agenta a nastavení tohoto pracovního prostoru ho nezakazuje.</target>
