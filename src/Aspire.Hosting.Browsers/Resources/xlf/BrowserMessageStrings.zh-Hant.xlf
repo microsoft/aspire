@@ -14,17 +14,17 @@
       </trans-unit>
       <trans-unit id="BrowserLogsDefaultProfileName">
         <source>(default)</source>
-        <target state="needs-review-translation">(預設)</target>
+        <target state="translated">(預設)</target>
         <note>Profile name shown in a tracked browser conflict message when no explicit user profile was selected. Keep the surrounding parentheses.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEmptyBrowserConfiguration">
         <source>Tracked browser configuration resolved an empty browser value.</source>
-        <target state="needs-review-translation">追蹤的瀏覽器設定解析了空的瀏覽器值。</target>
+        <target state="translated">追蹤的瀏覽器設定解析了空的瀏覽器值。</target>
         <note>Configuration exception when a tracked browser setting resolves to a blank browser name or executable path.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEmptyProfileConfiguration">
         <source>Tracked browser configuration resolved an empty profile value.</source>
-        <target state="needs-review-translation">追蹤的瀏覽器設定解析了空的設定檔值。</target>
+        <target state="translated">追蹤的瀏覽器設定解析了空的設定檔值。</target>
         <note>Configuration exception when an explicitly configured tracked browser profile resolves to a blank name.</note>
       </trans-unit>
       <trans-unit id="BrowserLogsEndpointNotAllocated">
