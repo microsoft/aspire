@@ -2,8 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
-using System.IO.Hashing;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
@@ -39,7 +37,9 @@ internal sealed class DcpExecutorV2(
     private readonly CancellationTokenSource _shutdown = new();
     private readonly List<DcpWorkloadV2> _workloads = [];
     private readonly List<DcpServiceV2> _services = [];
-    private readonly V2.Namespace _namespace = V2.Namespace.Create(GetNamespaceName(model, configuration, options.Value));
+    // Each run owns a fresh namespace. Persistent workloads are reused through DCP's host-scoped
+    // containerName/processName identities, which are independent of the namespace.
+    private readonly V2.Namespace _namespace = V2.Namespace.Create($"aspire-{DcpNameGenerator.GetRandomNameSuffix()}");
     private DcpResourceWatcherV2? _watcher;
     private int _stopped;
     private bool _namespaceCreated;
@@ -129,24 +129,6 @@ internal sealed class DcpExecutorV2(
         }
     }
 
-    internal static string GetNamespaceName(DistributedApplicationModel model, IConfiguration configuration, DcpOptions options)
-    {
-        if (!model.GetProjectResources().Cast<IResource>().Concat(model.GetExecutableResources()).Any(r => !r.IsContainer() && r.HasPersistentLifetime()))
-        {
-            return $"aspire-{DcpNameGenerator.GetRandomNameSuffix()}";
-        }
-        var identity = configuration["AppHost:DeploymentStatePathSha256"] ??
-            configuration["AppHost:FilePath"] ?? configuration["AppHost:Path"] ??
-            configuration[KnownConfigNames.DcpWorkloadId] ??
-            configuration["AppHost:PathSha256"] ?? configuration["AppHost:Sha256"] ??
-            throw new DistributedApplicationException("A stable AppHost identity is required for persistent DCP V2 processes.");
-        var hash = XxHash3.Hash(Encoding.UTF8.GetBytes($"{identity}/{options.ResourceNameSuffix}"));
-        // DcpHost starts a dedicated API server using a fresh Locations.DcpKubeconfigPath for
-        // each run. Stable names here share only DCP's persistent-process lease identity, not
-        // API objects with another run. A conflicting create is never adopted.
-        return $"aspire-{Convert.ToHexString(hash).ToLowerInvariant()}";
-    }
-
     private async Task ProbeAsync<T>(DcpInfo? info, CancellationToken cancellationToken) where T : CustomResource, IKubernetesStaticMetadata
     {
         try
@@ -157,8 +139,8 @@ internal sealed class DcpExecutorV2(
         {
             throw new DistributedApplicationException(
                 $"DCP '{info?.VersionString ?? "unknown version"}' does not expose the required V2 {T.ObjectKind} API. " +
-                "Use a DCP build with the logical V2 service/port APIs (DcpPublisher:CliPath), or disable DcpPublisher:UseV2. " +
-                "A minimum released DCP version has not yet been established.", ex);
+                "DcpPublisher:UseV2 requires DCP 0.28.0 or later (or a compatible development build selected with DcpPublisher:CliPath); " +
+                "disable DcpPublisher:UseV2 to use the V1 pipeline.", ex);
         }
     }
 
@@ -383,8 +365,10 @@ internal sealed class DcpExecutorV2(
                 {
                     throw new DistributedApplicationException($"Container '{parent.ModelResource.Name}' must be started before '{workload.ModelResource.Name}'.");
                 }
+                // Running also covers paused and stopping containers; only Ready=True accepts an exec.
                 await WaitForAsync<V2.LogicalContainer>([parent.DcpResourceName],
-                    c => c.Status?.Phase == V2.LogicalContainerPhase.Running, ct).ConfigureAwait(false);
+                    c => c.Status?.Phase == V2.LogicalContainerPhase.Running &&
+                        ResourceSnapshotBuilderV2.GetReadyCondition(c.Status.Conditions)?.Status == "True", ct).ConfigureAwait(false);
                 workload.DcpResource = await kubernetesService.CreateAsync(exec, ct).ConfigureAwait(false);
                 break;
             default:
@@ -592,13 +576,35 @@ internal sealed class DcpExecutorV2(
         }
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public Task StopAsync(CancellationToken cancellationToken)
+        => StopCoreAsync(options.Value.WaitForResourceCleanup, cancellationToken);
+
+    public async Task<bool> StopAndWaitForResourceCleanupAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await StopCoreAsync(waitForResourceCleanup: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <returns>
+    /// <see langword="true"/> when this run's namespace was observed fully finalized (or this run never owned one)
+    /// before this method returned.
+    /// </returns>
+    private async Task<bool> StopCoreAsync(bool waitForResourceCleanup, CancellationToken cancellationToken)
     {
         if (Interlocked.Exchange(ref _stopped, 1) != 0)
         {
-            return;
+            // The earlier stop may not have waited for cleanup, so cleanup cannot be confirmed here.
+            return false;
         }
         _shutdown.Cancel();
+        // A collision means another run owns the namespace; this run created nothing that needs cleanup.
+        var resourcesCleanedUp = waitForResourceCleanup && !_namespaceCreated;
         Exception? monitoringFailure = null;
         if (_watcher is not null)
         {
@@ -619,7 +625,7 @@ internal sealed class DcpExecutorV2(
                 // Namespace finalization deletes logical children before physical children. Persistent
                 // container modes retain the runtime container; named volumes are not removed.
                 await kubernetesService.DeleteAsync(_namespace, cancellationToken).ConfigureAwait(false);
-                if (options.Value.WaitForResourceCleanup)
+                if (waitForResourceCleanup)
                 {
                     while (true)
                     {
@@ -631,6 +637,7 @@ internal sealed class DcpExecutorV2(
             catch (HttpOperationException ex) when (ex.Response.StatusCode == HttpStatusCode.NotFound)
             {
                 // Namespace finalization has completed.
+                resourcesCleanedUp = waitForResourceCleanup;
             }
         }
         if (!_namespaceCollision)
@@ -641,6 +648,7 @@ internal sealed class DcpExecutorV2(
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(monitoringFailure).Throw();
         }
+        return resourcesCleanedUp;
     }
 
     public async ValueTask DisposeAsync()

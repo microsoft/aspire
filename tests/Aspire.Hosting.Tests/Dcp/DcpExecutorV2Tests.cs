@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.IO.Pipelines;
 using System.Threading.Channels;
+using Aspire.Dashboard.Model;
 using Aspire.Hosting.Orchestrator;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
@@ -203,7 +204,7 @@ public class DcpExecutorV2Tests(ITestOutputHelper outputHelper)
         var container = builder.AddContainer("container", "image")
             .WithHttpEndpoint(targetPort: 80, name: "http", isProxied: !persistent)
             .WithVolume("shared-data", "/data").WithBindMount(".", "/host", isReadOnly: true)
-            .WithContainerRuntimeArgs("--label", "test=value")
+            .WithContainerRuntimeArgs("--label", "test=value", "--cpus=2")
             .WithEnvironment("HOST_URL", host.GetEndpoint("http"));
         if (persistent)
         {
@@ -224,7 +225,7 @@ public class DcpExecutorV2Tests(ITestOutputHelper outputHelper)
         Assert.False(volume.Spec.RemoveRuntimeVolumeOnDelete);
         Assert.Equal(volume.Metadata.Name, Assert.Single(spec.VolumeMounts!, m => m.Target == "/data").VolumeRef);
         Assert.True(Assert.Single(spec.VolumeMounts!, m => m.Target == "/host").ReadOnly);
-        Assert.Equal("test", Assert.Single(spec.Labels!).Key);
+        Assert.Equal(["--label", "test=value", "--cpus=2"], spec.RunArgs);
         var network = Assert.Single(kubernetes.CreatedResources.OfType<V2.LogicalContainerNetwork>());
         Assert.Equal(network.Metadata.Name, Assert.Single(spec.Networks!).NetworkRef);
         Assert.Equal(persistent ? V2.LogicalContainerNetworkMode.Persistent : V2.LogicalContainerNetworkMode.Session, network.Spec.Mode);
@@ -348,6 +349,64 @@ public class DcpExecutorV2Tests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("process", "Pending", "Starting", "Starting")]
+    [InlineData("process", "Running", "Running", "Running")]
+    [InlineData("process", "Running", "Stopping", "Stopping")]
+    [InlineData("process", "Exited", "Completed", "Finished")]
+    [InlineData("process", "Failed", "Missing", "Finished")]
+    [InlineData("process", "Failed", "FailedToStart", "FailedToStart")]
+    [InlineData("container", "Running", "Paused", "Paused")]
+    [InlineData("container", "Running", "Stopping", "Stopping")]
+    [InlineData("container", "Exited", "Stopped", "Exited")]
+    [InlineData("container", "Unknown", "LookupFailed", "Unknown")]
+    [InlineData("exec", "Exited", "Completed", "Finished")]
+    public void StatusQualifiesPhaseWithReadyReason(string kind, string phase, string reason, string expected)
+    {
+        List<k8s.Models.V1Condition> conditions = [TestKubernetesService.V2Ready(reason == "Running", reason)];
+        CustomResource resource = kind switch
+        {
+            "process" => new V2.LogicalProcess(new()) { Status = new() { Phase = phase, Conditions = conditions } },
+            "container" => new V2.LogicalContainer(new()) { Status = new() { Phase = phase, Conditions = conditions } },
+            _ => new V2.LogicalContainerExec(new()) { Status = new() { Phase = phase, Conditions = conditions } }
+        };
+        Assert.Equal(expected, ResourceSnapshotBuilderV2.GetStatus(resource).State);
+    }
+
+    [Fact]
+    public async Task SnapshotsPreferEffectiveLaunchValuesOnceReported()
+    {
+        var kubernetes = new TestKubernetesService { EmulateV2Controllers = true };
+        var builder = CreateBuilder(kubernetes);
+        builder.AddExecutable("app", "program", ".", "--declared").WithEnvironment("DECLARED", "{{ template }}");
+        var snapshots = new ConcurrentQueue<CustomResourceSnapshot>();
+        var events = new DcpExecutorEvents();
+        events.Subscribe<OnResourceChangedContext>(context =>
+        {
+            snapshots.Enqueue(context.UpdateSnapshot(new() { ResourceType = "Executable", Properties = [] }));
+            return Task.CompletedTask;
+        });
+        builder.Services.AddSingleton(events);
+        await using var app = builder.Build();
+        await app.Services.GetRequiredService<DcpExecutorV2>().RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+        var process = Assert.Single(kubernetes.CreatedResources.OfType<V2.LogicalProcess>());
+        process.Status = new()
+        {
+            Phase = V2.LogicalProcessPhase.Running,
+            Conditions = [TestKubernetesService.V2Ready(true, V2.LogicalProcessReason.Running)],
+            EffectiveArgs = ["--effective"],
+            EffectiveEnv = [new() { Name = "DECLARED", Value = "evaluated" }, new() { Name = "INHERITED", Value = "ambient" }]
+        };
+        kubernetes.PushResourceModified(process);
+        await AsyncTestHelpers.AssertIsTrueRetryAsync(() => snapshots.Any(s => s.EnvironmentVariables.Any(e => e.Name == "INHERITED")), "Effective values are projected.");
+        var snapshot = snapshots.Last(s => s.EnvironmentVariables.Any(e => e.Name == "INHERITED"));
+        Assert.Collection(snapshot.EnvironmentVariables,
+            e => Assert.Equal(("DECLARED", "evaluated", true), (e.Name, e.Value, e.IsFromSpec)),
+            e => Assert.Equal(("INHERITED", "ambient", false), (e.Name, e.Value, e.IsFromSpec)));
+        Assert.Equal(["--effective"], Assert.IsAssignableFrom<IEnumerable<string>>(
+            Assert.Single(snapshot.Properties, p => p.Name == KnownProperties.Executable.Args).Value));
+    }
+
+    [Theory]
     [InlineData("localhost", V2.ServiceAddressAllocationMode.Localhost)]
     [InlineData("0.0.0.0", V2.ServiceAddressAllocationMode.IPv4AllInterfaces)]
     [InlineData("::", V2.ServiceAddressAllocationMode.IPv6AllInterfaces)]
@@ -367,71 +426,64 @@ public class DcpExecutorV2Tests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
-    public async Task PersistentProcessesKeepNamespaceNameLifetimeAndParentIdentityAcrossRuns()
+    public async Task PersistentProcessesUseStableProcessNameAcrossPerRunNamespaces()
     {
         var first = new TestKubernetesService { EmulateV2Controllers = true };
         var second = new TestKubernetesService { EmulateV2Controllers = true };
+        var other = new TestKubernetesService { EmulateV2Controllers = true };
         var firstBuilder = CreateBuilder(first);
         var secondBuilder = CreateBuilder(second);
+        var otherBuilder = CreateBuilder(other);
+        otherBuilder.Configuration["AppHost:Sha256"] = "fedcba9876543210";
         firstBuilder.AddExecutable("persistent", "program", ".").WithParentProcessLifetime(Environment.ProcessId);
         secondBuilder.AddExecutable("persistent", "program", ".").WithParentProcessLifetime(Environment.ProcessId);
+        otherBuilder.AddExecutable("persistent", "program", ".").WithParentProcessLifetime(Environment.ProcessId);
+        firstBuilder.AddExecutable("session", "program", ".");
         await using var firstApp = firstBuilder.Build();
         await using var secondApp = secondBuilder.Build();
+        await using var otherApp = otherBuilder.Build();
         var firstExecutor = firstApp.Services.GetRequiredService<DcpExecutorV2>();
         var secondExecutor = secondApp.Services.GetRequiredService<DcpExecutorV2>();
         await firstExecutor.RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
         await secondExecutor.RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
-        var one = Assert.Single(first.CreatedResources.OfType<V2.LogicalProcess>());
+        await otherApp.Services.GetRequiredService<DcpExecutorV2>().RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+        var one = Assert.Single(first.CreatedResources.OfType<V2.LogicalProcess>(), p => p.AppModelResourceName == "persistent");
+        var session = Assert.Single(first.CreatedResources.OfType<V2.LogicalProcess>(), p => p.AppModelResourceName == "session");
         var two = Assert.Single(second.CreatedResources.OfType<V2.LogicalProcess>());
-        Assert.Equal(one.Metadata.NamespaceProperty, two.Metadata.NamespaceProperty);
-        Assert.Equal(one.Metadata.Name, two.Metadata.Name);
+        var three = Assert.Single(other.CreatedResources.OfType<V2.LogicalProcess>());
+        Assert.NotEqual(one.Metadata.NamespaceProperty, two.Metadata.NamespaceProperty);
         Assert.Equal(V2.LogicalProcessMode.Persistent, one.Spec.Mode);
+        Assert.Equal(one.Metadata.Name, one.Spec.ProcessName);
+        Assert.Equal(one.Spec.ProcessName, two.Spec.ProcessName);
+        Assert.NotEqual(one.Spec.ProcessName, three.Spec.ProcessName);
+        Assert.Equal(V2.LogicalProcessMode.Session, session.Spec.Mode);
+        Assert.Null(session.Spec.ProcessName);
         Assert.Equal(Environment.ProcessId, one.Spec.MonitorPid);
         Assert.Equal(one.Spec.MonitorTimestamp, two.Spec.MonitorTimestamp);
         Assert.NotNull(one.Spec.MonitorTimestamp);
         Assert.Null(one.Spec.LifecycleKey);
-        Assert.Null(two.Spec.LifecycleKey);
         await firstExecutor.StopAsync(TestContext.Current.CancellationToken);
         Assert.Single(await second.ListAsync<V2.LogicalProcess>(secondExecutor.NamespaceName));
-        Assert.Single(await second.ListAsync<V2.Namespace>());
         Assert.Equal([firstExecutor.NamespaceName], first.DeletedResources);
-    }
-
-    [Fact]
-    public void PersistentNamespaceSeparatesAppHostsAndResourceSuffixes()
-    {
-        var resource = new ExecutableResource("app", "program", ".");
-        resource.Annotations.Add(new PersistenceAnnotation { Mode = PersistenceMode.Persistent });
-        var model = new DistributedApplicationModel([resource]);
-        var first = new Microsoft.Extensions.Configuration.ConfigurationManager();
-        first["AppHost:PathSha256"] = "first";
-        var second = new Microsoft.Extensions.Configuration.ConfigurationManager();
-        second["AppHost:PathSha256"] = "second";
-        Assert.Equal(DcpExecutorV2.GetNamespaceName(model, first, new()), DcpExecutorV2.GetNamespaceName(model, first, new()));
-        Assert.NotEqual(DcpExecutorV2.GetNamespaceName(model, first, new()), DcpExecutorV2.GetNamespaceName(model, second, new()));
-        Assert.NotEqual(DcpExecutorV2.GetNamespaceName(model, first, new()), DcpExecutorV2.GetNamespaceName(model, first, new() { ResourceNameSuffix = "isolated" }));
     }
 
     [Fact]
     public async Task ConflictingNamespaceIsNotAdoptedDeletedOrStopped()
     {
         var kubernetes = new TestKubernetesService { EmulateV2Controllers = true };
-        var firstBuilder = CreateBuilder(kubernetes);
-        var secondBuilder = CreateBuilder(kubernetes);
-        firstBuilder.AddExecutable("app", "program", ".").WithPersistentLifetime();
-        secondBuilder.AddExecutable("app", "program", ".").WithPersistentLifetime();
-        await using var first = firstBuilder.Build();
-        await using var second = secondBuilder.Build();
-        var firstExecutor = first.Services.GetRequiredService<DcpExecutorV2>();
-        var secondExecutor = second.Services.GetRequiredService<DcpExecutorV2>();
-        await firstExecutor.RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+        var builder = CreateBuilder(kubernetes);
+        builder.AddExecutable("app", "program", ".");
+        await using var app = builder.Build();
+        var executor = app.Services.GetRequiredService<DcpExecutorV2>();
+        var existing = await kubernetes.CreateAsync(V2.Namespace.Create(executor.NamespaceName));
         var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
-            secondExecutor.RunApplicationAsync(TestContext.Current.CancellationToken)).DefaultTimeout();
+            executor.RunApplicationAsync(TestContext.Current.CancellationToken)).DefaultTimeout();
         Assert.Contains("will not adopt or clean up another run", error.Message);
-        await secondExecutor.StopAsync(TestContext.Current.CancellationToken);
+        await executor.StopAsync(TestContext.Current.CancellationToken);
         Assert.Equal(0, kubernetes.StopServerCalls);
         Assert.Empty(kubernetes.DeletedResources);
-        Assert.Single(await kubernetes.ListAsync<V2.LogicalProcess>(firstExecutor.NamespaceName));
+        Assert.Equal(existing.Metadata.Uid, (await kubernetes.GetAsync<V2.Namespace>(executor.NamespaceName)).Metadata.Uid);
+        Assert.Empty(kubernetes.CreatedResources.OfType<V2.LogicalProcess>());
     }
 
     [Fact]
@@ -451,6 +503,50 @@ public class DcpExecutorV2Tests(ITestOutputHelper outputHelper)
         Assert.Equal(replacement.Metadata.Uid, (await kubernetes.GetAsync<V2.Namespace>(replacement.Metadata.Name)).Metadata.Uid);
         Assert.Equal(0, kubernetes.StopServerCalls);
         Assert.Single(kubernetes.DeletedResources);
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupConfirmsNamespaceFinalization()
+    {
+        var kubernetes = new TestKubernetesService { EmulateV2Controllers = true };
+        var builder = CreateBuilder(kubernetes);
+        builder.AddExecutable("app", "program", ".");
+        await using var app = builder.Build();
+        var executor = app.Services.GetRequiredService<DcpExecutorV2>();
+        await executor.RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.True(await executor.StopAndWaitForResourceCleanupAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+        Assert.Equal([executor.NamespaceName], kubernetes.DeletedResources);
+        Assert.Equal(1, kubernetes.StopServerCalls);
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupCannotConfirmCleanupAfterARegularStop()
+    {
+        var kubernetes = new TestKubernetesService { EmulateV2Controllers = true };
+        var builder = CreateBuilder(kubernetes);
+        builder.AddExecutable("app", "program", ".");
+        await using var app = builder.Build();
+        var executor = app.Services.GetRequiredService<DcpExecutorV2>();
+        await executor.RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+        await executor.StopAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.False(await executor.StopAndWaitForResourceCleanupAsync(TestContext.Current.CancellationToken).DefaultTimeout());
+        Assert.Equal([executor.NamespaceName], kubernetes.DeletedResources);
+        Assert.Equal(1, kubernetes.StopServerCalls);
+    }
+
+    [Fact]
+    public async Task StopAndWaitForResourceCleanupReportsCanceledCleanupAsUnconfirmed()
+    {
+        var kubernetes = new TestKubernetesService { EmulateV2Controllers = true };
+        var builder = CreateBuilder(kubernetes);
+        builder.AddExecutable("app", "program", ".");
+        await using var app = builder.Build();
+        var executor = app.Services.GetRequiredService<DcpExecutorV2>();
+        await executor.RunApplicationAsync(TestContext.Current.CancellationToken).DefaultTimeout();
+
+        Assert.False(await executor.StopAndWaitForResourceCleanupAsync(new CancellationToken(canceled: true)).DefaultTimeout());
     }
 
     [Fact]
@@ -679,6 +775,7 @@ public class DcpExecutorV2Tests(ITestOutputHelper outputHelper)
             "Own and cross-resource URLs become active after controller endpoint publication.");
         var service = Assert.Single(kubernetes.CreatedResources.OfType<V2.LogicalService>());
         service.Status!.Phase = V2.LogicalServicePhase.Failed;
+        service.Status.Conditions = [TestKubernetesService.V2Ready(false, V2.LogicalServiceReason.FailedToStart)];
         kubernetes.PushResourceModified(service);
         await AsyncTestHelpers.AssertIsTrueRetryAsync(() => snapshots.Values.All(s => s.Urls[0].IsInactive),
             "A listener failure makes both own and cross-resource URLs inactive.");

@@ -6,10 +6,12 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREEXTENSION001
 
+using System.Diagnostics;
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Model;
 using Aspire.Hosting.Dcp.Process;
+using Aspire.Hosting.Internal;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -26,7 +28,7 @@ internal sealed class DcpWorkloadCreatorV2(
     DistributedApplicationExecutionContext executionContext,
     DistributedApplicationOptions applicationOptions,
     IConfiguration configuration,
-    IProcessRunner processRunner)
+    IChildProcessFactory processFactory)
 {
     public IEnumerable<DcpWorkloadV2> Prepare(DistributedApplicationModel model, string namespaceName)
     {
@@ -116,7 +118,17 @@ internal sealed class DcpWorkloadCreatorV2(
             Args = plan.Arguments?.ToList(),
             Env = plan.EnvironmentVariables.Select(e => new V2.EnvVar { Name = e.Key, Value = e.Value }).ToList()
         };
-        process.Spec.Mode = workload.ModelResource.HasPersistentLifetime() ? V2.LogicalProcessMode.Persistent : V2.LogicalProcessMode.Session;
+        if (workload.ModelResource.HasPersistentLifetime())
+        {
+            process.Spec.Mode = V2.LogicalProcessMode.Persistent;
+            // DCP leases persistent processes by this host-scoped name. The DCP instance name is already
+            // stable per AppHost for persistent resources (project hash suffix), as persistent container names are.
+            process.Spec.ProcessName = workload.DcpResourceName;
+        }
+        else
+        {
+            process.Spec.Mode = V2.LogicalProcessMode.Session;
+        }
         if (workload.ModelResource.TryGetParentProcessLifetime(out var pid, out var timestamp))
         {
             process.Spec.MonitorPid = pid;
@@ -186,7 +198,7 @@ internal sealed class DcpWorkloadCreatorV2(
                 Target = m.Target,
                 ReadOnly = m.IsReadOnly
             }).ToList(),
-            Labels = await BuildLabelsAsync(resource, logger, cancellationToken).ConfigureAwait(false),
+            RunArgs = await BuildRunArgsAsync(resource, logger, cancellationToken).ConfigureAwait(false),
             CreateFiles = await BuildFilesAsync(resource, resolved, cancellationToken).ConfigureAwait(false)
         };
         container.Spec.ContainerName = workload.DcpResourceName;
@@ -244,8 +256,9 @@ internal sealed class DcpWorkloadCreatorV2(
         };
     }
 
-    private async Task<List<V2.Label>> BuildLabelsAsync(IResource resource, ILogger logger, CancellationToken cancellationToken)
+    private async Task<List<string>> BuildRunArgsAsync(IResource resource, ILogger logger, CancellationToken cancellationToken)
     {
+        // Passed verbatim before the image name, as V1 does with Container.spec.runArgs.
         var arguments = new List<string>();
         await resource.ProcessContainerRuntimeArgValues(executionContext, (value, error) =>
         {
@@ -258,34 +271,7 @@ internal sealed class DcpWorkloadCreatorV2(
                 arguments.Add(text);
             }
         }, logger, cancellationToken).ConfigureAwait(false);
-        var labels = new List<V2.Label>();
-        // Runtime arguments arrive as ["--label", "key=value"] or ["--label=key=value"].
-        // V2 has typed labels but no arbitrary runtime CLI argument escape hatch.
-        for (var index = 0; index < arguments.Count; index++)
-        {
-            var argument = arguments[index];
-            string label;
-            if (argument is "--label" or "-l" && index + 1 < arguments.Count)
-            {
-                label = arguments[++index];
-            }
-            else if (argument.StartsWith("--label=", StringComparison.Ordinal))
-            {
-                label = argument["--label=".Length..];
-            }
-            else
-            {
-                throw new DistributedApplicationException($"Container '{resource.Name}' uses runtime arguments that have no DCP V2 equivalent. Only --label is supported; disable DcpPublisher:UseV2 to use other runtime arguments.");
-            }
-            var separator = label.IndexOf('=');
-            var key = separator < 0 ? label : label[..separator];
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                throw new DistributedApplicationException($"Container '{resource.Name}' has an empty label key.");
-            }
-            labels.Add(new() { Key = key, Value = separator < 0 ? "" : label[(separator + 1)..] });
-        }
-        return labels;
+        return arguments;
     }
 
     private async Task<List<V2.CreateFileSystem>> BuildFilesAsync(
@@ -446,9 +432,9 @@ internal sealed class DcpWorkloadCreatorV2(
                 // OpenSSL SSL_CERT_DIR requires X509_NAME_hash filenames, e.g. "9a5ba575.0".
                 // The canonical-name hash is defined by OpenSSL, not a hash of the certificate DER.
                 // https://docs.openssl.org/3.0/man1/openssl-rehash/
-                var result = await processRunner.RunAndCaptureTextAsync(
-                    "openssl", ["x509", "-hash", "-noout", "-in", filePath], directory,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                var result = await processFactory.RunAndCaptureTextAsync(
+                    new ProcessStartInfo("openssl", ["x509", "-hash", "-noout", "-in", filePath]) { WorkingDirectory = directory },
+                    standardInput: null, cancellationToken).ConfigureAwait(false);
                 var hash = result.StandardOutput.Trim();
                 if (result.ExitCode != 0 || hash.Length != 8 || !hash.All(Uri.IsHexDigit))
                 {

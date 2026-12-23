@@ -520,11 +520,13 @@ internal sealed class TestKubernetesService : IKubernetesService
                         {
                             process.Status ??= new();
                             process.Status.Phase = V2.LogicalProcessPhase.Exited;
+                            process.Status.Conditions = [V2Ready(false, V2.LogicalProcessReason.Stopped)];
                         }
                         if (result is V2.LogicalContainer { Spec.Stop: true } container)
                         {
                             container.Status ??= new();
                             container.Status.Phase = V2.LogicalContainerPhase.Exited;
+                            container.Status.Conditions = [V2Ready(false, V2.LogicalContainerReason.Stopped)];
                         }
                     }
 
@@ -584,10 +586,11 @@ internal sealed class TestKubernetesService : IKubernetesService
                 break;
             case V2.LogicalService service when _allocateServiceAddresses &&
                 service.Spec.AddressAllocationMode != V2.ServiceAddressAllocationMode.Proxyless:
-                // Proxies allocate listeners before they have endpoints, so they are not yet Ready.
+                // Proxies allocate listeners before they have endpoints: Running, but not yet Ready.
                 service.Status ??= new()
                 {
-                    Phase = V2.LogicalServicePhase.Pending,
+                    Phase = V2.LogicalServicePhase.Running,
+                    Conditions = [V2Ready(false, V2.LogicalServiceReason.Allocated)],
                     EffectiveAddresses = [new()
                     {
                         Address = service.Spec.Address ?? "127.0.0.1",
@@ -602,7 +605,7 @@ internal sealed class TestKubernetesService : IKubernetesService
                 volume.Status ??= new() { Phase = V2.PhysicalContainerVolumePhase.Ready };
                 break;
             case V2.LogicalProcess process:
-                process.Status ??= new() { Phase = V2.LogicalProcessPhase.Running };
+                process.Status ??= new() { Phase = V2.LogicalProcessPhase.Running, Conditions = [V2Ready(true, V2.LogicalProcessReason.Running)] };
                 foreach (var port in process.Spec.Ports ?? [])
                 {
                     PublishEndpoint(port.ServiceRef!, port.Name, port.Address ?? "localhost", port.Port);
@@ -611,7 +614,10 @@ internal sealed class TestKubernetesService : IKubernetesService
             case V2.LogicalContainer container:
                 container.Status ??= new()
                 {
-                    Phase = container.Spec.Mode == V2.LogicalContainerMode.Existing ? V2.LogicalContainerPhase.Pending : V2.LogicalContainerPhase.Running
+                    Phase = container.Spec.Mode == V2.LogicalContainerMode.Existing ? V2.LogicalContainerPhase.Pending : V2.LogicalContainerPhase.Running,
+                    Conditions = [container.Spec.Mode == V2.LogicalContainerMode.Existing
+                        ? V2Ready(false, V2.LogicalContainerReason.Starting)
+                        : V2Ready(true, V2.LogicalContainerReason.Running)]
                 };
                 if (container.Spec.Mode != V2.LogicalContainerMode.Existing)
                 {
@@ -623,7 +629,7 @@ internal sealed class TestKubernetesService : IKubernetesService
                 }
                 break;
             case V2.LogicalContainerExec exec:
-                exec.Status ??= new() { Phase = V2.ContainerExecPhase.Running };
+                exec.Status ??= new() { Phase = V2.LogicalContainerExecPhase.Running, Conditions = [V2Ready(true, V2.LogicalContainerExecReason.Running)] };
                 break;
         }
         return updates;
@@ -643,12 +649,16 @@ internal sealed class TestKubernetesService : IKubernetesService
             _resources[(typeof(V2.ServiceEndpoint), resource.Namespace()!, endpoint.Metadata.Name)] = endpoint;
             updates.Add(endpoint);
             service.Status ??= new();
-            service.Status.Phase = V2.LogicalServicePhase.Ready;
+            service.Status.Phase = V2.LogicalServicePhase.Running;
+            service.Status.Conditions = [V2Ready(true, V2.LogicalServiceReason.Ready)];
             service.Status.EffectiveAddresses ??= endpoint.Spec.Addresses;
             StampResourceVersion(service);
             updates.Add(service);
         }
     }
+
+    internal static V1Condition V2Ready(bool ready, string reason)
+        => new() { Type = "Ready", Status = ready ? "True" : "False", Reason = reason, LastTransitionTime = DateTime.UtcNow };
 
     private static List<TunnelStatus>? CreateReadyTunnelStatuses(List<TunnelConfiguration>? tunnels)
     {
