@@ -49,12 +49,13 @@ function text(element) {
     return typeof element === 'string' ? element : element?._ ?? '';
 }
 
-// A handback built from an older catalog can repeat a unit that was added to the catalog after
-// OneLoc took its snapshot: one copy carries the translation and the other is the untranslated unit
-// the sync seeded. For example:
+// Git can merge a OneLoc handback with main cleanly when both added the same unit in different
+// places, leaving two copies in one section. Usually one carries OneLoc's translation and the other
+// is the untranslated unit the sync seeded on main:
 //   <trans-unit id="open"><source>Open</source><target state="translated">Ouvrir</target></trans-unit>
-//   <trans-unit id="open"><source>Open</source><target state="new">Open</target></trans-unit>
-// Keep the copy with the translation. Anything else is ambiguous, so fail rather than pick one.
+//   <trans-unit id="open"><source>Open</source></trans-unit>
+// Keep the translated copy, or either copy if neither is translated. Fail if the English sources or
+// the translations differ, because picking one could ship the wrong text or lose a review marker.
 function mergeDuplicateUnit(existing, duplicate, location) {
     const id = existing.$.id;
     if (text(existing.source[0]) !== text(duplicate.source[0])) {
@@ -64,19 +65,21 @@ function mergeDuplicateUnit(existing, duplicate, location) {
     // OneLoc marks untranslated units with state="new", usually with the English source copied in.
     const translation = unit => {
         const target = unit.target?.[0];
-        return target === undefined || target?.$?.state === 'new' || !text(target)
+        return target?.$?.state === 'new' || !text(target).trim()
             ? undefined
             : JSON.stringify([text(target), target?.$?.state ?? null]);
     };
     const existingTranslation = translation(existing);
     const duplicateTranslation = translation(duplicate);
     if (existingTranslation !== undefined && duplicateTranslation !== undefined && existingTranslation !== duplicateTranslation) {
-        throw new Error(`${location} has duplicate translation unit "${id}" with different translations.`);
+        throw new Error(`${location} has duplicate translation unit "${id}" with different translations or states.`);
     }
 
     const kept = existingTranslation === undefined && duplicateTranslation !== undefined ? duplicate : existing;
-    if (kept.target !== undefined && !text(kept.target[0])) {
-        // @vscode/l10n-dev rejects an empty <target/>; an absent target falls back to English.
+    if (translation(kept) === undefined) {
+        // Without a translation the runtime should fall back to the current English source. Drop any
+        // draft or empty target so the result doesn't depend on copy order; @vscode/l10n-dev also
+        // rejects an empty <target/>.
         delete kept.target;
     }
 

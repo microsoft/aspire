@@ -251,32 +251,39 @@ suite('VS Code localization catalogs', () => {
 
     test('keeps the translated copy of a unit a stale handback duplicates', async () => {
         const reference = englishCatalog({ added: 'Open', other: 'Close' });
-        for (const [first, second] of [['translated', 'untranslated'], ['untranslated', 'translated']]) {
-            const units = {
-                translated: `
+        const translated = `
       <trans-unit id="added">
         <source xml:lang="en">Open</source>
         <target state="translated">Ouvrir</target>
-      </trans-unit>`,
-                untranslated: `
+      </trans-unit>`;
+        const untranslatedCopies = [`
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+      </trans-unit>`, `
+      <trans-unit id="added">
+        <source xml:lang="en">Open</source>
+        <target>   </target>
+      </trans-unit>`, `
       <trans-unit id="added">
         <source xml:lang="en">Open</source>
         <target state="new">Open</target>
-      </trans-unit>`,
-            };
-            const locale = localeCatalog(`${units[first as keyof typeof units]}${units[second as keyof typeof units]}
+      </trans-unit>`];
+        for (const untranslated of untranslatedCopies) {
+            for (const units of [translated + untranslated, untranslated + translated]) {
+                const locale = localeCatalog(`${units}
       <trans-unit id="other">
         <source xml:lang="en">Close</source>
       </trans-unit>
     `);
 
-            const updated = await syncLocaleXlf(reference, locale, 'fr');
+                const updated = await syncLocaleXlf(reference, locale, 'fr');
 
-            assert.equal(updated.match(/<trans-unit id="added">/g)?.length, 1);
-            assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<target state="translated">Ouvrir<\/target>\s*<\/trans-unit>/);
-            assert.match(updated, /<trans-unit id="other">\s*<source xml:lang="en">Close<\/source>\s*<\/trans-unit>/);
-            assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: { added: 'Ouvrir' } }]);
-            assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
+                assert.equal(updated.match(/<trans-unit id="added">/g)?.length, 1);
+                assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<target state="translated">Ouvrir<\/target>\s*<\/trans-unit>/);
+                assert.match(updated, /<trans-unit id="other">\s*<source xml:lang="en">Close<\/source>\s*<\/trans-unit>/);
+                assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: { added: 'Ouvrir' } }]);
+                assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
+            }
         }
     });
 
@@ -294,22 +301,21 @@ suite('VS Code localization catalogs', () => {
         assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: { added: 'Ouvrir' } }]);
     });
 
-    test('prefers an importable copy when neither duplicate is translated', async () => {
+    test('falls back to English when neither duplicate is translated, in any order', async () => {
         const reference = englishCatalog({ added: 'Open' });
-        const empty = `
+        const unit = (target: string) => `
       <trans-unit id="added">
-        <source xml:lang="en">Open</source>
-        <target />
+        <source xml:lang="en">Open</source>${target}
       </trans-unit>`;
-        const absent = `
-      <trans-unit id="added">
-        <source xml:lang="en">Open</source>
-      </trans-unit>`;
+        const copies = ['', '<target />', '<target>   </target>', '<target state="new">Ouvrir (draft)</target>'].map(unit);
 
-        for (const locale of [localeCatalog(empty + absent), localeCatalog(absent + empty), localeCatalog(empty + empty)]) {
-            const updated = await syncLocaleXlf(reference, locale, 'fr');
-            assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<\/trans-unit>/);
-            assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);
+        for (const first of copies) {
+            for (const second of copies) {
+                const updated = await syncLocaleXlf(reference, localeCatalog(first + second), 'fr');
+                assert.match(updated, /<trans-unit id="added">\s*<source xml:lang="en">Open<\/source>\s*<\/trans-unit>/);
+                assert.deepStrictEqual(await getL10nFilesFromXlf(updated), [{ name: 'package', language: 'fr', messages: {} }]);
+                assert.equal(await syncLocaleXlf(reference, updated, 'fr'), updated);
+            }
         }
     });
 
@@ -325,10 +331,10 @@ suite('VS Code localization catalogs', () => {
             /fr \(package\) has duplicate translation unit "added" with different English sources\./);
         await assert.rejects(
             syncLocaleXlf(reference, localeCatalog(unit('Open', '<target state="translated">Ouvrir</target>') + unit('Open', '<target state="translated">Ouvre</target>')), 'fr'),
-            /fr \(package\) has duplicate translation unit "added" with different translations\./);
+            /fr \(package\) has duplicate translation unit "added" with different translations or states\./);
         await assert.rejects(
             syncLocaleXlf(reference, localeCatalog(unit('Open', '<target state="translated">Ouvrir</target>') + unit('Open', '<target state="final">Ouvrir</target>')), 'fr'),
-            /fr \(package\) has duplicate translation unit "added" with different translations\./);
+            /fr \(package\) has duplicate translation unit "added" with different translations or states\./);
     });
 
     test('rejects duplicate units in the English reference', async () => {
