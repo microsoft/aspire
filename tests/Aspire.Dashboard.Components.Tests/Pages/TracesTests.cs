@@ -133,6 +133,8 @@ public class TracesTests : DashboardTestContext
         SetupTracesServices();
         var firstRead = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var finishFirstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishSecondRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var reads = 0;
         Func<Task>? notifyTraces = null;
         Services.AddSingleton<ITelemetryRepository>(services =>
@@ -153,6 +155,11 @@ public class TracesTests : DashboardTestContext
                     {
                         firstRead.SetResult(token);
                         await finishFirstRead.Task.WaitAsync(token);
+                    }
+                    else if (read == 2)
+                    {
+                        secondRead.SetResult();
+                        await finishSecondRead.Task.WaitAsync(token);
                     }
                     return result;
                 }
@@ -177,13 +184,24 @@ public class TracesTests : DashboardTestContext
             Assert.Equal(1, Volatile.Read(ref reads));
 
             finishFirstRead.SetResult();
+            await secondRead.Task.DefaultTimeout();
+            // The first result must be displayed while the follow-up query is still running.
+            await cut.WaitForAssertionAsync(() => Assert.Single(cut.FindAll(".trace-service-tag")));
+            Assert.False(refresh.IsCompleted);
+
+            finishSecondRead.SetResult();
             await refresh.DefaultTimeout();
-            cut.WaitForAssertion(() => Assert.Equal("Showing 2 traces", cut.Find(".result-count").TextContent.Trim()));
+            await cut.WaitForAssertionAsync(() =>
+            {
+                Assert.Equal(2, cut.FindAll(".trace-service-tag").Count);
+                Assert.Equal("Showing 2 traces", cut.Find(".result-count").TextContent.Trim());
+            });
             Assert.Equal(2, Volatile.Read(ref reads));
         }
         finally
         {
             finishFirstRead.TrySetResult();
+            finishSecondRead.TrySetResult();
         }
     }
 
