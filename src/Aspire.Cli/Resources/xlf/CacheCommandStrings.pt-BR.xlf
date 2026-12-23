@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="CacheAlreadyEmpty">
         <source>Cache is already empty.</source>
-        <target state="needs-review-translation">O cache já está vazio.</target>
+        <target state="translated">O cache já está vazio.</target>
         <note>Result of aspire cache clear when there were no entries to remove; this is not an error.</note>
       </trans-unit>
       <trans-unit id="CacheClearFailed">
@@ -14,17 +14,17 @@
       </trans-unit>
       <trans-unit id="CacheCleared">
         <source>Cache cleared successfully.</source>
-        <target state="needs-review-translation">Cache limpo com êxito.</target>
+        <target state="translated">Cache limpo com êxito.</target>
         <note>Success message after aspire cache clear removes the stored entries.</note>
       </trans-unit>
       <trans-unit id="ClearCommand_Description">
         <source>Clear all cache entries</source>
-        <target state="needs-review-translation">Limpar todas as entradas de cache</target>
+        <target state="translated">Limpar todas as entradas de cache</target>
         <note>CLI help for aspire cache clear, which removes all entries from the CLI disk cache.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage disk cache for CLI operations</source>
-        <target state="needs-review-translation">Gerenciar cache de disco para operações da CLI</target>
+        <target state="translated">Gerenciar cache de disco para operações da CLI</target>
         <note>CLI help for the aspire cache command group; this is the CLI's on-disk cache, not an application resource.</note>
       </trans-unit>
     </body>

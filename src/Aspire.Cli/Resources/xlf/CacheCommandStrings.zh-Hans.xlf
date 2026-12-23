@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="CacheAlreadyEmpty">
         <source>Cache is already empty.</source>
-        <target state="needs-review-translation">缓存已为空。</target>
+        <target state="translated">缓存已为空。</target>
         <note>Result of aspire cache clear when there were no entries to remove; this is not an error.</note>
       </trans-unit>
       <trans-unit id="CacheClearFailed">
@@ -14,17 +14,17 @@
       </trans-unit>
       <trans-unit id="CacheCleared">
         <source>Cache cleared successfully.</source>
-        <target state="needs-review-translation">已成功清除缓存。</target>
+        <target state="translated">已成功清除缓存。</target>
         <note>Success message after aspire cache clear removes the stored entries.</note>
       </trans-unit>
       <trans-unit id="ClearCommand_Description">
         <source>Clear all cache entries</source>
-        <target state="needs-review-translation">清除所有缓存条目</target>
+        <target state="translated">清除所有缓存条目</target>
         <note>CLI help for aspire cache clear, which removes all entries from the CLI disk cache.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage disk cache for CLI operations</source>
-        <target state="needs-review-translation">管理 CLI 操作的高速磁盘缓存</target>
+        <target state="translated">管理 CLI 操作的高速磁盘缓存</target>
         <note>CLI help for the aspire cache command group; this is the CLI's on-disk cache, not an application resource.</note>
       </trans-unit>
     </body>
