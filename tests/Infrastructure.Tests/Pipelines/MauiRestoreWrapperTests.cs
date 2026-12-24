@@ -29,17 +29,20 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         VerifyWrapperAsync(buildArguments, restoreMaui, restore, build, bundle, splat: false, workloadExitCode: 0);
 
     [Theory]
-    [InlineData("-b -r")]
-    [InlineData("-bui -res")]
-    [InlineData("-build -restore")]
+    [InlineData("-b -r", true, true)]
+    [InlineData("-bui -res", true, true)]
+    [InlineData("-build -restore", true, true)]
+    [InlineData("-r", false, false)]
     [RequiresTools(["pwsh"])]
-    public Task RestoreDoesNotDuplicateForwardedActions(string buildArguments) =>
-        VerifyWrapperAsync(buildArguments, restoreMaui: true, restore: true, build: true, bundle: false, splat: true, workloadExitCode: 0);
+    public Task RestoreForwardsOnlyTheRequestedActions(string buildArguments, bool restoreMaui, bool build) =>
+        VerifyWrapperAsync(buildArguments, restoreMaui, restore: true, build, bundle: false, splat: true, workloadExitCode: 0);
 
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [RequiresTools(["pwsh"])]
-    public Task RestoreContinuesAfterMauiWorkloadInstallFails() =>
-        VerifyWrapperAsync(null, restoreMaui: true, restore: true, build: false, bundle: false, splat: false, workloadExitCode: 1);
+    public Task RestoreContinuesAfterMauiWorkloadInstallFails(bool nativeCommandErrors) =>
+        VerifyWrapperAsync(null, restoreMaui: true, restore: true, build: false, bundle: false, splat: false, workloadExitCode: 1, nativeCommandErrors);
 
     [Theory]
     [InlineData("restore.cmd -mauirestore -restore")]
@@ -62,7 +65,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         Assert.True(result.ExitCode == 1, result.Output);
     }
 
-    private async Task VerifyWrapperAsync(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle, bool splat, int workloadExitCode)
+    private async Task VerifyWrapperAsync(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle, bool splat, int workloadExitCode, bool nativeCommandErrors = false)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
@@ -146,15 +149,16 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             ["ASPIRE_TEST_WORKLOAD_EXIT_CODE"] = workloadExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         ProcessResult result;
-        if (splat)
+        if (splat || nativeCommandErrors)
         {
             environment["ASPIRE_TEST_FORWARDED_ACTIONS"] = action;
-            var script = """
+            var script = $$"""
+                $PSNativeCommandUseErrorActionPreference = {{(nativeCommandErrors ? "$true" : "$false")}}
                 $actions = $env:ASPIRE_TEST_FORWARDED_ACTIONS.Split(' ')
-                & ./eng/build.ps1 -mauirestore -warnAsError false @actions
+                & ./eng/build.ps1 {{flag}} -warnAsError false @actions
                 exit $LASTEXITCODE
                 """;
-            result = OperatingSystem.IsWindows()
+            result = OperatingSystem.IsWindows() && !nativeCommandErrors
                 ? await TestProcessRunner.RunAsync(output, "powershell", ["-ExecutionPolicy", "Bypass", "-NoProfile", "-Command", script], root, environment)
                 : await TestProcessRunner.RunAsync(output, "pwsh", ["-NoProfile", "-Command", script], root, environment);
         }

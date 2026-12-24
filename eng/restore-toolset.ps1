@@ -135,8 +135,12 @@ if ($restoreMaui) {
       Join-Path $RepoRoot "dotnet.sh"
     }
 
-    # Windows PowerShell can turn redirected native stderr into a terminating error.
-    & $dotnetCmd workload install maui
+    # Leave stderr unredirected for Windows PowerShell. In pwsh, disable native
+    # exit-code promotion only for this call so a failed install is still a warning.
+    & {
+      $PSNativeCommandUseErrorActionPreference = $false
+      & $dotnetCmd workload install maui
+    }
     if ($LASTEXITCODE -ne 0) {
       Write-Host ""
       Write-Warning "Failed to install MAUI workload. You may need to run this command manually:"
