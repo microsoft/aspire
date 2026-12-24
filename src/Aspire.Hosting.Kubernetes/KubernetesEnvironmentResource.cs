@@ -710,7 +710,12 @@ public sealed class KubernetesEnvironmentResource : Resource, IComputeEnvironmen
                 cancellationToken).ConfigureAwait(false);
         }
 
-        return string.Format(System.Globalization.CultureInfo.InvariantCulture, expression.Format, args);
+        var resolvedExpression = string.Format(System.Globalization.CultureInfo.InvariantCulture, expression.Format, args);
+        // Index lookups contain quoted keys. Evaluate and quote the complete expression before YAML
+        // serialization can escape those quotes inside a double-quoted manifest scalar.
+        return resolvedExpression.Contains("index .Values.", StringComparison.Ordinal)
+            ? resolvedExpression.ToQuotedHelmTemplateExpression()
+            : resolvedExpression;
     }
 
     private async Task<string> ResolveValueProviderAsync(
