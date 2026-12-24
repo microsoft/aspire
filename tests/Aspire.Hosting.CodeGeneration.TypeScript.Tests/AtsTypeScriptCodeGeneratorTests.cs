@@ -55,6 +55,14 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
+    public void BaseModule_DeclaresAllInputTypes()
+    {
+        var baseModule = EmbeddedResources.Read("base.mts");
+
+        Assert.All(Enum.GetNames<InputType>(), name => Assert.Contains($"    {name} = '{name}'", baseModule));
+    }
+
+    [Fact]
     public void GenerateDistributedApplication_EmitsBaseAndTransportResourcesVerbatim()
     {
         var atsContext = CreateContextFromTestAssembly();
