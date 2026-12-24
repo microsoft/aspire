@@ -546,13 +546,11 @@ suite('E2E launch profile', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const runner = fs.readFileSync(path.join(extensionRoot, 'scripts', 'run-e2e.js'), 'utf8');
 
-        assert.ok(runner.includes("'get-vscode'"));
-        assert.ok(runner.includes("ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_ATTEMPTS', 5"));
-        assert.ok(runner.includes("ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_RETRY_DELAY_MS', 15000"));
-        assert.ok(runner.includes("ASPIRE_EXTENSION_E2E_SETUP_DOWNLOAD_TIMEOUT_MS', 240000"));
-        assert.ok(runner.includes("'get-chromedriver'"));
-        assert.ok(runner.includes('const setupDownloadRetryOptions = getSetupDownloadRetryOptions(stagingDirectory, downloadDirectory);'));
-        assert.ok(runner.includes('runWithRetries(() => run(command, args, extraEnv, options), {'));
+        // The retry policy and the ExTester commands are exercised in e2eSetupDownload.test.ts; this
+        // only pins that the runner hands that module its real environment and process runner.
+        assert.ok(runner.includes('downloadSetupArtifacts({'));
+        assert.ok(runner.includes('env: process.env,'));
+        assert.ok(runner.includes('execute: run,'));
     });
 
     test('guards destructive E2E workspace cleanup', () => {
@@ -621,11 +619,12 @@ suite('E2E launch profile', () => {
             loadCodeVersion(version: string): string;
         };
         const previousCodeVersion = process.env.CODE_VERSION;
-        const defaultVsCodeVersion = '1.130.0';
+        const defaultVsCodeVersion = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'scripts', 'e2e-vscode-version.json'), 'utf8')).defaultVersion as string;
         const macOsLegacyExecutableRemovalVersion = '1.131.0';
         const extesterMacOsExecutableFallbackVersion = '8.24.0';
 
-        assert.ok(runner.includes(`process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || '${defaultVsCodeVersion}'`));
+        assert.strictEqual(defaultVsCodeVersion, '1.130.0');
+        assert.ok(runner.includes('process.env.ASPIRE_EXTENSION_E2E_VSCODE_VERSION || defaultVsCodeVersion'));
         assert.strictEqual(installedPackageJson.version, '8.23.0');
         assert.ok(compareVersionStrings(defaultVsCodeVersion, macOsLegacyExecutableRemovalVersion) < 0);
         assert.ok(compareVersionStrings(installedPackageJson.version, extesterMacOsExecutableFallbackVersion) < 0);
@@ -2898,8 +2897,10 @@ cleanupTemporaryRunRoot();`, {
         // The storage path handed to ExTester is derived from the staging directory rather than
         // being it verbatim, because ExTester interpolates it unquoted into shell commands.
         assert.ok(populateBody.includes('projectCommandSafeStagingDirectory(stagingDirectory)'));
-        assert.ok(populateBody.includes("'get-vscode', '--storage', downloadDirectory"));
-        assert.ok(populateBody.includes("'get-chromedriver', '--storage', downloadDirectory"));
+        // The ExTester arguments are built in e2e-setup-download.js and checked in
+        // e2eSetupDownload.test.ts; here the runner only has to hand it the projected directory.
+        assert.ok(populateBody.includes('downloadSetupArtifacts({'));
+        assert.ok(populateBody.includes('downloadDirectory,'));
         assert.ok(!populateBody.includes('--storage\', storageDir'));
     });
 
@@ -3061,17 +3062,16 @@ cleanupTemporaryRunRoot();`, {
         // spawnSync's timeout signals only the process it started, so ExTester's shelled-out
         // `unzip` survives and keeps writing into a staging directory that is about to be
         // published as an immutable cache entry. The behaviour of the cleanup itself is covered
-        // functionally in e2eDownloadRetry.test.ts; this pins the wiring that reaches it.
+        // functionally in e2eDownloadRetry.test.ts, and e2eSetupDownload.test.ts checks that every
+        // download attempt is given the orphan directory and `beforeRetry`; this pins the runner side.
         assert.ok(runStart >= 0);
         assert.ok(runner.includes("} = require('./e2e-download-retry');"));
-        assert.ok(runner.includes('terminateOrphansUnder: downloadDirectory,'));
         assert.ok(runBody.includes("result.error?.code === 'ETIMEDOUT' && options.terminateOrphansUnder"));
         assert.ok(runBody.includes('terminateOrphanedDescendants(options.terminateOrphansUnder);'));
 
         // A cleanup that cannot account for the orphans must not fall through to another attempt,
         // because `beforeRetry` would then wipe a directory something may still be writing into.
         assert.ok(runBody.includes('throw markErrorNonRetryable(new Error('));
-        assert.ok(runner.includes('beforeRetry: options.beforeRetry,'));
     });
 
     test('keeps setup downloads in the terminal foreground process group', () => {

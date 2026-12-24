@@ -11,6 +11,9 @@ interface DownloadRetryModule {
     runWithRetries(execute: () => void, options: {
         attempts: number;
         retryDelayMs: number;
+        backoffFactor?: number;
+        maxRetryDelayMs?: number;
+        sleep?: (milliseconds: number) => void;
         beforeRetry?: () => void;
         description: string;
     }): void;
@@ -136,6 +139,21 @@ suite('E2E download retry and orphan cleanup', () => {
         });
 
         assert.deepStrictEqual(observed, ['attempt-1', 'clean', 'attempt-2', 'clean', 'attempt-3']);
+    });
+
+    test('waits longer after each failed attempt when a backoff factor is set', () => {
+        const run = (options: { attempts: number; retryDelayMs: number; backoffFactor?: number; maxRetryDelayMs?: number }) => {
+            const sleeps: number[] = [];
+            assert.throws(() => retry.runWithRetries(() => {
+                throw new Error('rate limited');
+            }, { ...options, description: 'rate limited command', sleep: milliseconds => sleeps.push(milliseconds) }), /rate limited/);
+            return sleeps;
+        };
+
+        assert.deepStrictEqual(run({ attempts: 5, retryDelayMs: 15000, backoffFactor: 2 }), [15000, 30000, 60000, 120000]);
+        assert.deepStrictEqual(run({ attempts: 4, retryDelayMs: 15000 }), [15000, 15000, 15000]);
+        assert.deepStrictEqual(run({ attempts: 7, retryDelayMs: 15000, backoffFactor: 2, maxRetryDelayMs: 120000 }), [15000, 30000, 60000, 120000, 120000, 120000]);
+        assert.deepStrictEqual(run({ attempts: 4, retryDelayMs: 300000, backoffFactor: 2, maxRetryDelayMs: 120000 }), [300000, 300000, 300000]);
     });
 
     test('stops immediately and skips cleanup when a failure is non-retryable', () => {
