@@ -92,6 +92,15 @@ public class StructuredLogsViewModel
         ClearData();
     }
 
+    /// <summary>
+    /// Removes every log level field filter, including disabled ones. Other filters aren't changed.
+    /// </summary>
+    public void ClearLogLevelFilters()
+    {
+        _filters.RemoveAll(filter => filter.Field == KnownStructuredLogFields.LevelField);
+        ClearData();
+    }
+
     public int StartIndex { get => _logsStartIndex; set => SetValue(ref _logsStartIndex, value); }
     public int Count { get => _logsCount; set => SetValue(ref _logsCount, value); }
     public LogLevel? LogLevel { get => _logLevel; set => SetValue(ref _logLevel, value); }

@@ -43,6 +43,8 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private List<OtlpResource> _resources = default!;
     private List<SelectViewModel<ResourceTypeDetails>> _resourceViewModels = default!;
     private List<SelectViewModel<LogLevel?>> _logLevels = default!;
+    private List<SelectViewModel<LogLevel?>> _logLevelsWithCustom = default!;
+    private SelectViewModel<LogLevel?> _customLogLevel = default!;
     private readonly CancellationTokenSource _cts = new();
     private Subscription? _resourcesSubscription;
     private Subscription? _logsSubscription;
@@ -251,6 +253,11 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             new() { Id = LogLevel.Critical, Name = "Critical" },
         ];
 
+        // Options are compared by ID, so this needs an ID that no preset uses. A null ID would make it equal to (All).
+        // It's only displayed and never applied as a minimum log level.
+        _customLogLevel = new() { Id = LogLevel.None, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelCustom)] };
+        _logLevelsWithCustom = [.. _logLevels, _customLogLevel];
+
         PageViewModel = new StructuredLogsPageViewModel
         {
             SelectedLogLevel = _logLevels[0],
@@ -377,6 +384,22 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private Task HandleSelectedResourceChangedAsync()
     {
         return this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: true);
+    }
+
+    // The column header only adds level filters when a minimum log level can't express the selected levels, so with any
+    // enabled level filter the level select shows (Custom) instead of a preset.
+    private bool HasActiveLogLevelFilters => ViewModel.Filters.Any(StructuredLogsViewModel.IsActiveLogLevelFilter);
+
+    private void HandleLogLevelPresetSelected(SelectViewModel<LogLevel?> logLevel)
+    {
+        if (logLevel == _customLogLevel)
+        {
+            // (Custom) describes the current filters, so there is nothing to apply.
+            return;
+        }
+
+        PageViewModel.SelectedLogLevel = logLevel;
+        ViewModel.ClearLogLevelFilters();
     }
 
     private async Task HandleSelectedLogLevelChangedAsync()
