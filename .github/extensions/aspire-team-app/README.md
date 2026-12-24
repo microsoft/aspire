@@ -292,6 +292,8 @@ limit and checks each half before recording coverage. Missing, expired, or
 incomplete artifacts cannot lower an already verified failure count for the
 same attempt and time window. `All-TestResults` stages only sources whose run
 and attempt metadata match, and does not mark malformed reports as covered.
+This includes XML cut off in a recognizable test-report opening tag;
+unrelated XML stays out of the aggregate.
 The collector rejects mismatched log metadata even within the attempt's
 timestamp window. After a rerun, unlabeled logs cannot prove failures for an
 individual attempt. A verified aggregate lets the collector ignore artifacts

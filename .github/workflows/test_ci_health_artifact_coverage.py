@@ -131,6 +131,36 @@ class ArtifactCoverageTests(unittest.TestCase):
                                  marker["sources"])
                 self.assertEqual(contents, (destination / "ubuntu-latest" / "broken.TRX").read_text(encoding="utf-8"))
 
+    def test_only_recognizable_damaged_xml_prevents_coverage(self):
+        for contents, encoding, is_report in (
+            ("<testsuite", "utf-8", True),
+            ("<?xml version='1.0'?><!-- runner output --><j:testsuites xmlns:j=", "utf-16", True),
+            ("<!-- <testsuite> --><settings", "utf-8", False),
+            ("<testsuiteSettings", "utf-8", False),
+            (" " * (4096 - len("<testsuite")) + "<testsuiteSettings", "utf-8", False),
+        ):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                directories = {os_name: root / os_name for os_name in
+                               ("ubuntu-latest", "windows-latest", "macos-latest")}
+                source = directories["ubuntu-latest"]
+                source.mkdir()
+                name = "logs-Hosting-ubuntu-latest"
+                self.write_metadata(source, name)
+                (source / "valid.trx").write_text("<TestRun/>", encoding="utf-8")
+                xml = source / "extra.xml"
+                xml.write_text(contents, encoding=encoding)
+                inventory = {name: 10}
+                marker = build_marker(inventory, inventory, dict.fromkeys(directories, "success"),
+                                      directories, [name], 1, 1)
+                (root / "ci-health-aggregate.json").write_text(json.dumps(marker), encoding="utf-8")
+                destination = root / "staged"
+                stage_reports(root, destination)
+
+                self.assertEqual([{"id": 10, "name": name, "covered": not is_report}], marker["sources"])
+                expected_reports = ["valid.trx", "extra.xml"] if is_report else ["valid.trx"]
+                self.assertCountEqual(expected_reports, [path.name for path in (destination / source.name).iterdir()])
+
     def test_selective_rerun_expects_only_jobs_in_the_current_attempt(self):
         manifest = [
             {"name": "logs-Hosting-ubuntu-latest", "job_name": "Hosting (ubuntu-latest)"},

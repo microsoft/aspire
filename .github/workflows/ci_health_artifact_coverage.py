@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -9,6 +10,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 OS_NAMES = ("ubuntu-latest", "windows-latest", "macos-latest")
+REPORT_ROOTS = {"TestRun", "testsuite", "testsuites"}
+ROOT_START = re.compile(r"<(?:[^\s<>/:]+:)?(?P<name>[^\s<>/:=]+)")
 DOWNLOAD_OUTCOMES = {"success", "failure", "skipped", "cancelled", "unknown"}
 INFRASTRUCTURE_ARTIFACTS = {
     "logs-enumerate-tests-linux",
@@ -103,7 +106,7 @@ def _is_report(path: Path, *, validate_contents: bool = False) -> bool:
         with path.open("rb") as stream:
             events = ElementTree.iterparse(stream, events=("start", "end"))
             _, root = next(events)
-            if root.tag.rsplit("}", 1)[-1] not in {"TestRun", "testsuite", "testsuites"}:
+            if root.tag.rsplit("}", 1)[-1] not in REPORT_ROOTS:
                 return False
             if validate_contents:
                 # Coverage requires reaching EOF, but completed subtrees needn't stay in memory.
@@ -120,13 +123,35 @@ def _is_report(path: Path, *, validate_contents: bool = False) -> bool:
     return True
 
 
+def _has_damaged_report_root(path: Path) -> bool:
+    # A report cut off in its opening tag (e.g. "<testsuite") produces no
+    # parser start event. Look only at the leading markup, not arbitrary XML
+    # text or the filename. Rootless files have no evidence of being reports.
+    limit = 4096
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    prefix = raw[:limit].decode(encoding, errors="replace").lstrip(" \t\r\n")
+    while prefix.startswith(("<?", "<!--")):
+        terminator = "?>" if prefix.startswith("<?") else "-->"
+        end = prefix.find(terminator)
+        if end == -1:
+            return False
+        prefix = prefix[end + len(terminator):].lstrip(" \t\r\n")
+    root = ROOT_START.match(prefix)
+    if root is None or root["name"] not in REPORT_ROOTS:
+        return False
+    # A scan boundary is not EOF: the root name could continue past it.
+    return (prefix[root.end()] in " \t\r\n/>" if root.end() < len(prefix) else len(raw) <= limit)
+
+
 def _report_files(directory: Path) -> Iterator[Path]:
     for path in directory.rglob("*"):
         if path.is_symlink() or not path.is_file():
             continue
         suffix = path.suffix.casefold()
         # A .trx is a report even when damaged. Keep it so the collector can flag it.
-        if suffix == ".trx" or (suffix == ".xml" and _is_report(path)):
+        if suffix == ".trx" or (suffix == ".xml" and (_is_report(path) or _has_damaged_report_root(path))):
             yield path
 
 
