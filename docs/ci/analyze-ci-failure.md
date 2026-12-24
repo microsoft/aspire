@@ -892,39 +892,4 @@ separately authorized workflow execution in an isolated destination.
 
 ### Previewing publication with `publish --dry-run`
 
-`publish --dry-run` shows which issues, comments, reruns and check runs a
-publication would create or update, without changing GitHub or the history
-branch. It needs the same credentials as `publish`, because it reads current
-state:
-
-- It runs the same validation, reads a fresh clone of
-  `memory/ci-failure-analysis`, and sends the same GitHub GET requests, so the
-  preview reflects current issues, comments and runs.
-- Every other GitHub request is intercepted in the HTTP transport beneath every
-  analyzer client, including the check-run client, so no code path can reach
-  GitHub with a write. Each one is recorded and answered with a synthetic
-  success. An edit is answered with the current resource, read from GitHub,
-  overlaid with the requested fields; if that read fails, the dry run fails as
-  the edit would.
-- History is committed only in the local checkout. The checkout gets no push
-  credential helper, nothing is pushed, and the `history-push` receipt is
-  `dry-run`.
-
-Outputs go to the invocation's `dry-run/` directory (`dry_run_dir`), and are also
-written when publication fails part-way:
-
-- `effects.json`: the intercepted requests in order, each with `method`, API
-  `path`, JSON `body`, the synthetic `status` and the `response` the analyzer
-  received.
-- `summary.md`: the would-be issues (create, or update with the existing issue
-  number, title, labels and full body), comments with full bodies, reruns and
-  check runs.
-
-Created issues, comments and check runs get synthetic numbers and IDs from
-999999001 upward, with URLs that look canonical so the analyzer's response
-validation accepts them. Those values then appear in rendered cross-links, such
-as a check run's `Cause issue:` line, and in the local history commit, which is
-kept only when `--history-dir` names the checkout. They never name a real GitHub
-object. The dry run doesn't see its own writes, so a later step that reads back
-a write sees current GitHub state instead. Diagnostics are finalized with status
-`dry-run`, and exit codes are the same as `publish`.
+`publish --dry-run` previews the issues, comments, reruns and check runs publication would create or update, and saves `effects.json` and `summary.md` in `dry_run_dir` without sending GitHub writes or pushing history.

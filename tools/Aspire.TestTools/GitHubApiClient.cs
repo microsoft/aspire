@@ -41,6 +41,7 @@ public sealed class GitHubApiClient : IDisposable
     private const int MaximumRedirects = 5;
     private static readonly TimeSpan s_requestTimeout = TimeSpan.FromMinutes(2);
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _defaultHeadersClient;
     private readonly Uri _apiBaseUri;
     private readonly Lazy<Task<string>> _token;
     private readonly CancellationTokenSource _lifetime = new();
@@ -52,6 +53,11 @@ public sealed class GitHubApiClient : IDisposable
     /// Tokens are resolved once, lazily, and are only sent to the configured HTTPS API origin.
     /// </summary>
     public GitHubApiClient(HttpClient httpClient, Func<CancellationToken, Task<string>> tokenProvider, Uri apiBaseUri)
+        : this(httpClient, tokenProvider, apiBaseUri, httpClient)
+    {
+    }
+
+    private GitHubApiClient(HttpClient httpClient, Func<CancellationToken, Task<string>> tokenProvider, Uri apiBaseUri, HttpClient defaultHeadersClient)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(tokenProvider);
@@ -63,6 +69,7 @@ public sealed class GitHubApiClient : IDisposable
         }
 
         _httpClient = httpClient;
+        _defaultHeadersClient = defaultHeadersClient;
         _apiBaseUri = apiBaseUri;
         _token = new Lazy<Task<string>>(() => ResolveTokenAsync(tokenProvider));
     }
@@ -94,7 +101,7 @@ public sealed class GitHubApiClient : IDisposable
     public GitHubApiClient WithToken(string token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        return new GitHubApiClient(_httpClient, _ => Task.FromResult(token), _apiBaseUri);
+        return new GitHubApiClient(_httpClient, _ => Task.FromResult(token), _apiBaseUri, _defaultHeadersClient);
     }
 
     /// <summary>
@@ -113,7 +120,7 @@ public sealed class GitHubApiClient : IDisposable
         ArgumentNullException.ThrowIfNull(handler);
         handler.InnerHandler = new ForwardingHandler(_httpClient);
         var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        return new GitHubApiClient(http, WaitForTokenAsync, _apiBaseUri) { _ownsHttpClient = true };
+        return new GitHubApiClient(http, WaitForTokenAsync, _apiBaseUri, _defaultHeadersClient) { _ownsHttpClient = true };
     }
 
     // Reads _token.Value only when the derived client first authenticates, so creating it does not start authentication.
@@ -296,7 +303,7 @@ public sealed class GitHubApiClient : IDisposable
     {
         // Defaults are implicitly copied onto every request, including external signed downloads.
         // Requiring request-local headers prevents a caller's default authorization/cookie from leaking.
-        if (_httpClient.DefaultRequestHeaders.Any())
+        if (_defaultHeadersClient.DefaultRequestHeaders.Any())
         {
             throw Error(method, original, "the HTTP client must not have default request headers.");
         }

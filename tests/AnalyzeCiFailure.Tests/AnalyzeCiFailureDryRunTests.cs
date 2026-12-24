@@ -77,6 +77,28 @@ public sealed class AnalyzeCiFailureDryRunTests(ITestOutputHelper output) : Anal
 
     [Fact]
     [RequiresTools(["git"])]
+    public async Task DryRunSummaryIncludesUnchangedIssueBodyWhenReopening()
+    {
+        await WriteGroupedFixtureAsync();
+        PublicationDryRun = true;
+        var body = ExistingGroupedIssue.Replace(
+            "Operator notes: keep this.",
+            "Operator notes: keep this.\n<!-- ci-failure-tests:start -->",
+            StringComparison.Ordinal);
+
+        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Empty(PublicationMutations);
+        var reopen = Assert.Single(await ReadEffectsAsync(), effect =>
+            Field(effect, "method") == "PATCH" &&
+            Field(effect, "path") == "repos/microsoft/aspire/issues/77");
+        Assert.Null(reopen["body"]!["body"]);
+        Assert.Contains(body.TrimEnd(), await File.ReadAllTextAsync(Path.Combine(DryRunDirectory, "summary.md")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
     public async Task DryRunPreviewsPullRequestCommentWithoutPostingIt()
     {
         await WriteGroupedFixtureAsync(pullRequest: true);
@@ -88,6 +110,66 @@ public sealed class AnalyzeCiFailureDryRunTests(ITestOutputHelper output) : Anal
         Assert.Empty(PublicationMutations);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "pr-comment.md")));
         await Verifier.Verify(await File.ReadAllTextAsync(Path.Combine(DryRunDirectory, "summary.md")), "md").UseDirectory("Snapshots");
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task DryRunPreviewsEditingAnExistingPullRequestComment()
+    {
+        await WriteGroupedFixtureAsync(pullRequest: true);
+        var existingBody = $"{AnalyzeCiFailure.PullRequestComment.Marker(123)}\n" +
+            "<!-- analyze-ci-failure attempts:1=reported/flaky-test -->\n" +
+            "Existing analysis comment.\n<!-- analyze-ci-failure history -->\n";
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.Path, "comments.json"),
+            new JsonArray(new JsonArray(new JsonObject
+            {
+                ["id"] = 99,
+                ["body"] = existingBody,
+                ["user"] = new JsonObject { ["login"] = "github-actions[bot]" },
+            })).ToJsonString());
+        await File.WriteAllTextAsync(
+            Path.Combine(_workspace.Path, "pr-comment-existing.json"),
+            new JsonObject
+            {
+                ["id"] = 99,
+                ["body"] = existingBody,
+                ["html_url"] = "https://github.com/microsoft/aspire/pull/42#issuecomment-99",
+            }.ToJsonString());
+        PublicationDryRun = true;
+
+        var result = await RunSuccessfulGroupedPublicationAsync(pullRequestMode: "enforce");
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Empty(PublicationMutations);
+        var edit = Assert.Single(await ReadEffectsAsync(), effect =>
+            Field(effect, "method") == "PATCH" &&
+            Field(effect, "path") == "repos/microsoft/aspire/issues/comments/99");
+        Assert.Equal(99, edit["response"]?["id"]?.GetValue<int>());
+        Assert.Equal("https://github.com/microsoft/aspire/pull/42#issuecomment-99", Field(edit["response"]!.AsObject(), "html_url"));
+        var summary = await File.ReadAllTextAsync(Path.Combine(DryRunDirectory, "summary.md"));
+        Assert.Contains("### Update comment 99", summary, StringComparison.Ordinal);
+        Assert.Contains("CI Failure Analysis", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task DryRunRecordsPatchWhenPreviewReadThrows()
+    {
+        await WriteGroupedFixtureAsync();
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "fail-issue-preview-read"), "");
+        PublicationDryRun = true;
+
+        var result = await RunSuccessfulGroupedPublicationAsync(body: ExistingGroupedIssue);
+
+        Assert.NotEqual(0, result.ExitCode);
+        var patch = Assert.Single(await ReadEffectsAsync(), effect =>
+            Field(effect, "method") == "PATCH" &&
+            Field(effect, "path") == "repos/microsoft/aspire/issues/77");
+        Assert.True(patch["previewFailed"]!.GetValue<bool>());
+        Assert.Null(patch["status"]);
+        var summary = await File.ReadAllTextAsync(Path.Combine(DryRunDirectory, "summary.md"));
+        Assert.Contains("### Update issue #77", summary, StringComparison.Ordinal);
     }
 
     private string DryRunDirectory => Path.Combine(_invocationDirectory!, "dry-run");

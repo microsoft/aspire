@@ -41,19 +41,43 @@ internal sealed partial class PublicationDryRun : DelegatingHandler
         var body = request.Content is { } content
             ? JsonNode.Parse(await content.ReadAsStringAsync(cancellationToken))
             : null;
-        var (status, response) = request.Method == HttpMethod.Patch
-            ? await PreviewPatchAsync(request, body, cancellationToken)
-            : Synthesize(request.Method, path, body);
+        var effect = new JsonObject
+        {
+            ["method"] = request.Method.Method,
+            ["path"] = path,
+            ["body"] = body?.DeepClone(),
+            ["status"] = null,
+            ["response"] = null,
+        };
         lock (_effects)
         {
-            _effects.Add(new JsonObject
+            _effects.Add(effect);
+        }
+
+        HttpStatusCode status;
+        JsonNode? response;
+        try
+        {
+            (status, response) = request.Method == HttpMethod.Patch
+                ? await PreviewPatchAsync(request, body, cancellationToken)
+                : Synthesize(request.Method, path, body);
+        }
+        catch
+        {
+            if (request.Method == HttpMethod.Patch)
             {
-                ["method"] = request.Method.Method,
-                ["path"] = path,
-                ["body"] = body?.DeepClone(),
-                ["status"] = (int)status,
-                ["response"] = response?.DeepClone(),
-            });
+                lock (_effects)
+                {
+                    effect["previewFailed"] = true;
+                }
+            }
+
+            throw;
+        }
+        lock (_effects)
+        {
+            effect["status"] = (int)status;
+            effect["response"] = response?.DeepClone();
         }
 
         return new HttpResponseMessage(status)
@@ -218,7 +242,7 @@ internal sealed partial class PublicationDryRun : DelegatingHandler
                 issues.Append(CultureInfo.InvariantCulture, $"- Changes: {string.Join(", ", changes.Select(field => field.Key == "state" ? $"state → {Text(field.Value)}" : field.Key))}\n");
                 issues.Append(CultureInfo.InvariantCulture, $"- Labels: {FormatLabels(existing.Concat(added).Distinct(StringComparer.Ordinal))}");
                 issues.Append(added.Length == 0 ? "\n" : $" (adds {FormatLabels(added)})\n");
-                AppendBody(issues, Text(changes["body"]));
+                AppendBody(issues, changes.ContainsKey("body") ? Text(changes["body"]) : Text(edits[^1]["response"]?["body"]));
             }
             else if (method == "POST" && IssueLabelsPathRegex().IsMatch(path))
             {
