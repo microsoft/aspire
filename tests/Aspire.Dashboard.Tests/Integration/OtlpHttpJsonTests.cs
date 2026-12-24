@@ -59,7 +59,7 @@ public class OtlpHttpJsonTests
                       "name": "I'm a server span",
                       "startTimeUnixNano": "1544712660000000000",
                       "endTimeUnixNano": "1544712661000000000",
-                      "kind": 2,
+                      "kind": 2e0,
                       "attributes": [
                         {
                           "key": "my.span.attr",
@@ -110,10 +110,11 @@ public class OtlpHttpJsonTests
                   },
                   "logRecords": [
                     {
-                      "timeUnixNano": "1544712660300000000",
+                      "timeUnixNano": 1544712660300000000.0,
                       "observedTimeUnixNano": "1544712660300000000",
-                      "severityNumber": 10,
+                      "severityNumber": "10",
                       "severityText": "Information",
+                      "flags": "1",
                       "traceId": "5B8EFFF798038103D269B633813FC60C",
                       "spanId": "EEE19B7EC3C1B174",
                       "body": {
@@ -139,9 +140,39 @@ public class OtlpHttpJsonTests
                           }
                         },
                         {
+                          "key": "int.exponentString",
+                          "value": {
+                            "intValue": "1e2"
+                          }
+                        },
+                        {
+                          "key": "int.exponentNumber",
+                          "value": {
+                            "intValue": 1e2
+                          }
+                        },
+                        {
+                          "key": "int.zeroFraction",
+                          "value": {
+                            "intValue": 100.0
+                          }
+                        },
+                        {
+                          "key": "int.maxNumberZeroFraction",
+                          "value": {
+                            "intValue": 9223372036854775807.0
+                          }
+                        },
+                        {
                           "key": "double.attribute",
                           "value": {
                             "doubleValue": 637.704
+                          }
+                        },
+                        {
+                          "key": "double.quotedFinite",
+                          "value": {
+                            "doubleValue": "637.704"
                           }
                         },
                         {
@@ -191,7 +222,44 @@ public class OtlpHttpJsonTests
                               ]
                             }
                           }
-                        }
+                        },
+                          {
+                            "key": "map.nullValue",
+                            "value": {
+                              "kvlistValue": {
+                                "values": [
+                                  {
+                                    "key": "missing",
+                                    "value": null
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "key": "bytes.standardPadded",
+                            "value": {
+                              "bytesValue": "+/8="
+                            }
+                          },
+                          {
+                            "key": "bytes.standardUnpadded",
+                            "value": {
+                              "bytesValue": "+/8"
+                            }
+                          },
+                          {
+                            "key": "bytes.urlSafePadded",
+                            "value": {
+                              "bytesValue": "-_8="
+                            }
+                          },
+                          {
+                            "key": "bytes.urlSafeUnpadded",
+                            "value": {
+                              "bytesValue": "-_8"
+                            }
+                          }
                       ]
                     }
                   ]
@@ -424,7 +492,7 @@ public class OtlpHttpJsonTests
                         "isMonotonic": true,
                         "dataPoints": [
                           {
-                            "asDouble": 5,
+                            "asDouble": "5",
                             "startTimeUnixNano": "1544712660300000000",
                             "timeUnixNano": "1544712660300000000",
                             "attributes": [
@@ -446,7 +514,7 @@ public class OtlpHttpJsonTests
                       "gauge": {
                         "dataPoints": [
                           {
-                            "asDouble": 10,
+                            "asDouble": "10",
                             "timeUnixNano": "1544712660300000000",
                             "attributes": [
                               {
@@ -471,11 +539,11 @@ public class OtlpHttpJsonTests
                             "startTimeUnixNano": "1544712660300000000",
                             "timeUnixNano": "1544712660300000000",
                             "count": "2",
-                            "sum": 2,
+                            "sum": "2",
                             "bucketCounts": ["1", "1"],
-                            "explicitBounds": [1],
-                            "min": 0,
-                            "max": 2,
+                            "explicitBounds": ["1"],
+                            "min": "0",
+                            "max": "2",
                             "attributes": [
                               {
                                 "key": "my.histogram.attr",
@@ -617,6 +685,7 @@ public class OtlpHttpJsonTests
         Assert.Equal(new DateTime(2018, 12, 13, 14, 51, 0, 300, DateTimeKind.Utc), log.TimeStamp);
         Assert.Equal("5b8efff798038103d269b633813fc60c", log.TraceId);
         Assert.Equal("eee19b7ec3c1b174", log.SpanId);
+        Assert.Equal(1u, log.Flags);
         Assert.Equal("my.library", log.Scope.Name);
         Assert.Equal("1.0.0", log.Scope.Version);
         Assert.Collection(log.Attributes,
@@ -637,7 +706,32 @@ public class OtlpHttpJsonTests
             },
             a =>
             {
+                Assert.Equal("int.exponentString", a.Key);
+                Assert.Equal("100", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("int.exponentNumber", a.Key);
+                Assert.Equal("100", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("int.zeroFraction", a.Key);
+                Assert.Equal("100", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("int.maxNumberZeroFraction", a.Key);
+                Assert.Equal("9223372036854775807", a.Value);
+            },
+            a =>
+            {
                 Assert.Equal("double.attribute", a.Key);
+                Assert.Equal("637.704", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("double.quotedFinite", a.Key);
                 Assert.Equal("637.704", a.Value);
             },
             a =>
@@ -662,7 +756,95 @@ public class OtlpHttpJsonTests
             a =>
             {
                 Assert.Equal("map.attribute", a.Key);
+            },
+            a =>
+            {
+                Assert.Equal("map.nullValue", a.Key);
+                Assert.Equal("""{"missing":null}""", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("bytes.standardPadded", a.Key);
+                Assert.Equal("fbff", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("bytes.standardUnpadded", a.Key);
+                Assert.Equal("fbff", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("bytes.urlSafePadded", a.Key);
+                Assert.Equal("fbff", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("bytes.urlSafeUnpadded", a.Key);
+                Assert.Equal("fbff", a.Value);
             });
+    }
+
+    [Theory]
+    [InlineData("\"1\"", 1u)]
+    [InlineData("null", 0u)]
+    public async Task CallService_Logs_JsonContentType_AcceptsProtoJsonFlags(string flags, uint expectedFlags)
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(_testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var httpClient = IntegrationTestHelpers.CreateHttpClient($"http://{app.OtlpServiceHttpEndPointAccessor().EndPoint}");
+        var json = $$"""
+            {
+              "resourceLogs": [
+                {
+                  "resource": {
+                    "attributes": [
+                      {
+                        "key": "service.name",
+                        "value": {
+                          "stringValue": "my.service"
+                        }
+                      }
+                    ]
+                  },
+                  "scopeLogs": [
+                    {
+                      "logRecords": [
+                        {
+                          "body": {
+                            "stringValue": "Flags test"
+                          },
+                          "flags": {{flags}}
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        var responseMessage = await httpClient.PostAsync(
+            "/v1/logs",
+            new StringContent(json, Encoding.UTF8, OtlpHttpEndpointsBuilder.JsonContentType)).DefaultTimeout();
+        responseMessage.EnsureSuccessStatusCode();
+
+        var responseBody = await responseMessage.Content.ReadAsStringAsync().DefaultTimeout();
+        var response = System.Text.Json.JsonSerializer.Deserialize(responseBody, OtlpJsonSerializerContext.Default.OtlpExportLogsServiceResponseJson);
+        Assert.NotNull(response);
+        Assert.Null(response.PartialSuccess);
+
+        var telemetryRepository = app.Services.GetRequiredService<ITelemetryRepository>();
+        var resource = AssertMyServiceResource(telemetryRepository);
+        var logs = await telemetryRepository.GetLogsAsync(new GetLogsContext
+        {
+            ResourceKeys = [resource.ResourceKey],
+            StartIndex = 0,
+            Count = 10,
+            Filters = []
+        }, cancellationToken: CancellationToken.None);
+
+        Assert.Equal(expectedFlags, Assert.Single(logs.Items).Flags);
     }
 
     [Fact]

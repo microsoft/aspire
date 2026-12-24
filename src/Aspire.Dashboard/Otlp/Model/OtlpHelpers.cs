@@ -192,8 +192,13 @@ public static partial class OtlpHelpers
         };
     }
 
-    private static JsonNode? ConvertAnyValue(AnyValue value)
+    private static JsonNode? ConvertAnyValue(AnyValue? value)
     {
+        if (value is null)
+        {
+            return null;
+        }
+
         // Recursively convert AnyValue types to JsonNode types to produce more idiomatic JSON.
         // Recursing over incoming values is safe because Protobuf serializer imposes a safe limit on recursive messages.
         return value.ValueCase switch

@@ -822,9 +822,26 @@ internal static class OtlpJsonToProtobufConverter
         }
         else if (json.BytesValue is not null)
         {
-            anyValue.BytesValue = ByteString.FromBase64(json.BytesValue);
+            anyValue.BytesValue = ByteString.CopyFrom(DecodeBase64(json.BytesValue));
         }
         return anyValue;
+    }
+
+    private static byte[] DecodeBase64(string value)
+    {
+        var standardBase64 = value.Replace('-', '+').Replace('_', '/');
+        var paddingLength = standardBase64.Length % 4;
+        if (paddingLength == 1)
+        {
+            throw new FormatException("Invalid Base64 length.");
+        }
+
+        if (paddingLength > 1)
+        {
+            standardBase64 = standardBase64.PadRight(standardBase64.Length + 4 - paddingLength, '=');
+        }
+
+        return Convert.FromBase64String(standardBase64);
     }
 
     private static ArrayValue ToProtobuf(OtlpArrayValueJson json)

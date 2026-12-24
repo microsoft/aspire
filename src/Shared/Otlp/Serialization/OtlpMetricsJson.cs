@@ -140,6 +140,7 @@ internal sealed class OtlpSumJson
     /// Aggregation temporality. Serialized as integer per OTLP/JSON spec.
     /// </summary>
     [JsonPropertyName("aggregationTemporality")]
+    [JsonConverter(typeof(ProtoJsonNullableInt32Converter))]
     public int? AggregationTemporality { get; set; }
 
     /// <summary>
@@ -165,6 +166,7 @@ internal sealed class OtlpHistogramJson
     /// Aggregation temporality. Serialized as integer per OTLP/JSON spec.
     /// </summary>
     [JsonPropertyName("aggregationTemporality")]
+    [JsonConverter(typeof(ProtoJsonNullableInt32Converter))]
     public int? AggregationTemporality { get; set; }
 }
 
@@ -183,6 +185,7 @@ internal sealed class OtlpExponentialHistogramJson
     /// Aggregation temporality. Serialized as integer per OTLP/JSON spec.
     /// </summary>
     [JsonPropertyName("aggregationTemporality")]
+    [JsonConverter(typeof(ProtoJsonNullableInt32Converter))]
     public int? AggregationTemporality { get; set; }
 }
 
@@ -213,27 +216,28 @@ internal sealed class OtlpNumberDataPointJson
     /// Start time of the aggregation. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("startTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? StartTimeUnixNano { get; set; }
 
     /// <summary>
     /// Time when the data point was recorded. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// Double value.
     /// </summary>
     [JsonPropertyName("asDouble")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? AsDouble { get; set; }
 
     /// <summary>
     /// Integer value. Serialized as string per protojson spec for sfixed64.
     /// </summary>
     [JsonPropertyName("asInt")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonInt64Converter))]
     public long? AsInt { get; set; }
 
     /// <summary>
@@ -246,6 +250,7 @@ internal sealed class OtlpNumberDataPointJson
     /// Flags that apply to this specific data point.
     /// </summary>
     [JsonPropertyName("flags")]
+    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public uint Flags { get; set; }
 }
@@ -265,40 +270,42 @@ internal sealed class OtlpHistogramDataPointJson
     /// Start time of the aggregation. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("startTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? StartTimeUnixNano { get; set; }
 
     /// <summary>
     /// Time when the data point was recorded. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// Count is the number of values in the population. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("count")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? Count { get; set; }
 
     /// <summary>
     /// Sum of the values in the population.
     /// </summary>
     [JsonPropertyName("sum")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? Sum { get; set; }
 
     /// <summary>
     /// Bucket counts for each bucket. Serialized as strings per protojson spec for uint64.
     /// </summary>
     [JsonPropertyName("bucketCounts")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64ArrayConverter))]
     public ulong[]? BucketCounts { get; set; }
 
     /// <summary>
     /// Explicit bucket boundaries.
     /// </summary>
     [JsonPropertyName("explicitBounds")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double[]? ExplicitBounds { get; set; }
 
     /// <summary>
@@ -311,6 +318,7 @@ internal sealed class OtlpHistogramDataPointJson
     /// Flags that apply to this specific data point.
     /// </summary>
     [JsonPropertyName("flags")]
+    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public uint Flags { get; set; }
 
@@ -318,12 +326,14 @@ internal sealed class OtlpHistogramDataPointJson
     /// Minimum value over (start_time, end_time].
     /// </summary>
     [JsonPropertyName("min")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? Min { get; set; }
 
     /// <summary>
     /// Maximum value over (start_time, end_time].
     /// </summary>
     [JsonPropertyName("max")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? Max { get; set; }
 }
 
@@ -342,33 +352,35 @@ internal sealed class OtlpExponentialHistogramDataPointJson
     /// Start time of the aggregation. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("startTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? StartTimeUnixNano { get; set; }
 
     /// <summary>
     /// Time when the data point was recorded. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// The number of values in the population. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("count")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? Count { get; set; }
 
     /// <summary>
     /// Sum of the values in the population.
     /// </summary>
     [JsonPropertyName("sum")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? Sum { get; set; }
 
     /// <summary>
     /// Scale describes the resolution of the histogram.
     /// </summary>
     [JsonPropertyName("scale")]
+    [JsonConverter(typeof(ProtoJsonInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Scale { get; set; }
 
@@ -376,7 +388,7 @@ internal sealed class OtlpExponentialHistogramDataPointJson
     /// The count of values that are either exactly zero or within the zero region. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("zeroCount")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? ZeroCount { get; set; }
 
     /// <summary>
@@ -395,6 +407,7 @@ internal sealed class OtlpExponentialHistogramDataPointJson
     /// Flags that apply to this specific data point.
     /// </summary>
     [JsonPropertyName("flags")]
+    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public uint Flags { get; set; }
 
@@ -408,18 +421,21 @@ internal sealed class OtlpExponentialHistogramDataPointJson
     /// Minimum value over (start_time, end_time].
     /// </summary>
     [JsonPropertyName("min")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? Min { get; set; }
 
     /// <summary>
     /// Maximum value over (start_time, end_time].
     /// </summary>
     [JsonPropertyName("max")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? Max { get; set; }
 
     /// <summary>
     /// Zero threshold conveys the width of the zero region.
     /// </summary>
     [JsonPropertyName("zeroThreshold")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double ZeroThreshold { get; set; }
 }
@@ -433,6 +449,7 @@ internal sealed class OtlpExponentialHistogramBucketsJson
     /// The bucket index of the first entry in the bucket_counts array.
     /// </summary>
     [JsonPropertyName("offset")]
+    [JsonConverter(typeof(ProtoJsonInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Offset { get; set; }
 
@@ -440,7 +457,7 @@ internal sealed class OtlpExponentialHistogramBucketsJson
     /// An array of count values. Serialized as strings per protojson spec for uint64.
     /// </summary>
     [JsonPropertyName("bucketCounts")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64ArrayConverter))]
     public ulong[]? BucketCounts { get; set; }
 }
 
@@ -459,27 +476,28 @@ internal sealed class OtlpSummaryDataPointJson
     /// Start time of the aggregation. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("startTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? StartTimeUnixNano { get; set; }
 
     /// <summary>
     /// Time when the data point was recorded. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// Count is the number of values in the population. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("count")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? Count { get; set; }
 
     /// <summary>
     /// Sum of the values in the population.
     /// </summary>
     [JsonPropertyName("sum")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double Sum { get; set; }
 
@@ -493,6 +511,7 @@ internal sealed class OtlpSummaryDataPointJson
     /// Flags that apply to this specific data point.
     /// </summary>
     [JsonPropertyName("flags")]
+    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public uint Flags { get; set; }
 }
@@ -506,6 +525,7 @@ internal sealed class OtlpValueAtQuantileJson
     /// The quantile of a distribution.
     /// </summary>
     [JsonPropertyName("quantile")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double Quantile { get; set; }
 
@@ -513,6 +533,7 @@ internal sealed class OtlpValueAtQuantileJson
     /// The value at the given quantile of a distribution.
     /// </summary>
     [JsonPropertyName("value")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double Value { get; set; }
 }
@@ -532,20 +553,21 @@ internal sealed class OtlpExemplarJson
     /// Time when this exemplar was recorded. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// Double value.
     /// </summary>
     [JsonPropertyName("asDouble")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals | JsonNumberHandling.AllowReadingFromString)]
     public double? AsDouble { get; set; }
 
     /// <summary>
     /// Integer value. Serialized as string per protojson spec for sfixed64.
     /// </summary>
     [JsonPropertyName("asInt")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    [JsonConverter(typeof(ProtoJsonInt64Converter))]
     public long? AsInt { get; set; }
 
     /// <summary>

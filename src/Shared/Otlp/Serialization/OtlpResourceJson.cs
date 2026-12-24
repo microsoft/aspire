@@ -20,6 +20,7 @@ internal sealed class OtlpResourceJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
+    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public uint DroppedAttributesCount { get; set; }
 
