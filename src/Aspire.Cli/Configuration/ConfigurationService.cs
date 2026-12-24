@@ -53,8 +53,9 @@ internal sealed class ConfigurationService(IConfiguration configuration, CliExec
 
         ConfigurationHelper.NormalizeSettings(settings);
         var keyParts = ParseKey(key);
-        var resolvedKey = TemplateSourceConfiguration.ValidateEditKey(settings, string.Join('.', keyParts.Select(part => part.Name)));
+        var resolvedKey = TemplateSourceConfiguration.ValidateEditKey(settings, ConfigurationKey.Join(keyParts.Select(part => part.Name)));
         ResolveKeyParts(keyParts, resolvedKey);
+        keyParts = AlignWithExistingProperties(settings, keyParts);
 
         // Validate the candidate under the config lock, before writing. A rejected edit must
         // preserve the original file, including comments and unrelated settings.
@@ -96,7 +97,8 @@ internal sealed class ConfigurationService(IConfiguration configuration, CliExec
         }
 
         ConfigurationHelper.NormalizeSettings(settings);
-        ResolveKeyParts(keyParts, TemplateSourceConfiguration.ResolveEditKey(settings, string.Join('.', keyParts.Select(part => part.Name))));
+        ResolveKeyParts(keyParts, TemplateSourceConfiguration.ResolveEditKey(settings, ConfigurationKey.Join(keyParts.Select(part => part.Name))));
+        keyParts = AlignWithExistingProperties(settings, keyParts);
         var removedFlat = settings.Remove(string.Join(':', keyParts.Select(part => part.Name)));
         var deleted = DeleteNestedValue(settings, keyParts, key, 0) || removedFlat;
 
@@ -344,8 +346,9 @@ internal sealed class ConfigurationService(IConfiguration configuration, CliExec
     {
         foreach (var kvp in obj)
         {
-            // Normalize colon-separated keys to dot notation for consistent display
-            var normalizedKey = kvp.Key.Replace(':', '.');
+            // Escape literal dots so listed keys can be used by config get/set/delete,
+            // while retaining the normalization of legacy colon-separated paths.
+            var normalizedKey = ConfigurationKey.Join(kvp.Key.Split(':'));
             var key = string.IsNullOrEmpty(prefix) ? normalizedKey : $"{prefix}.{normalizedKey}";
 
             FlattenJsonValue(kvp.Value, result, key);
@@ -524,7 +527,7 @@ internal sealed class ConfigurationService(IConfiguration configuration, CliExec
         // Paths such as "sources.team.plugins[0]" and "matrix[0][1].name" use
         // brackets only for non-negative indices. Dotted numbers remain object
         // property names unless traversal reaches an existing JSON array.
-        foreach (var segment in key.Replace(':', '.').Split('.'))
+        foreach (var segment in ConfigurationKey.Split(key))
         {
             var bracket = segment.IndexOf('[');
             var name = bracket < 0 ? segment : segment[..bracket];
@@ -559,11 +562,113 @@ internal sealed class ConfigurationService(IConfiguration configuration, CliExec
 
     private static void ResolveKeyParts(KeyPart[] parts, string resolvedKey)
     {
-        var names = resolvedKey.Split('.');
+        var names = ConfigurationKey.Split(resolvedKey);
         for (var i = 0; i < parts.Length; i++)
         {
             parts[i] = parts[i] with { Name = names[i] };
         }
+    }
+
+    /// <summary>
+    /// Maps parsed key parts onto the property names already stored in the settings file.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// IConfiguration keys are case-insensitive, and the JSON configuration provider rejects
+    /// properties that differ only by case. Editing <c>skillSources.Team\.Ops.url</c> when the
+    /// file stores <c>"team.ops"</c> must therefore update the stored property rather than add
+    /// a case-variant duplicate that would break the next configuration load.
+    /// </para>
+    /// <para>
+    /// <c>config list</c> flattens a nested property such as
+    /// <c>{"skillSources":{"team.ops":{"custom:key":"v"}}}</c> to
+    /// <c>skillSources.team\.ops.custom.key</c>, because ':' is the IConfiguration path separator.
+    /// Below the root, consecutive object segments whose ':'-joined name matches an existing
+    /// literal property are collapsed back into that property so the listed key stays editable.
+    /// Root-level colon keys are legacy flattened settings and keep their existing migration
+    /// behavior in <see cref="RemoveConflictingFlattenedKeys"/>.
+    /// </para>
+    /// </remarks>
+    private static KeyPart[] AlignWithExistingProperties(JsonObject settings, KeyPart[] parts)
+    {
+        var aligned = new List<KeyPart>(parts.Length);
+        JsonNode? current = settings;
+        var i = 0;
+
+        while (i < parts.Length)
+        {
+            var part = parts[i];
+            var consumed = 1;
+
+            if (current is JsonObject obj && !part.IsArrayIndex)
+            {
+                if (aligned.Count > 0)
+                {
+                    // Prefer the longest match so "a:b:c" wins over "a:b" when both exist.
+                    for (var end = parts.Length; end > i + 1; end--)
+                    {
+                        if (parts.Skip(i).Take(end - i).Any(p => p.IsArrayIndex))
+                        {
+                            continue;
+                        }
+
+                        var literalName = string.Join(':', parts.Skip(i).Take(end - i).Select(p => p.Name));
+                        if (FindPropertyName(obj, literalName) is { } storedLiteral)
+                        {
+                            part = part with { Name = storedLiteral };
+                            consumed = end - i;
+                            break;
+                        }
+                    }
+                }
+
+                if (consumed == 1 && FindPropertyName(obj, part.Name) is { } storedName)
+                {
+                    part = part with { Name = storedName };
+                }
+
+                current = obj[part.Name];
+            }
+            else if (current is JsonArray array && part.IsArrayIndex
+                && int.TryParse(part.Name, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                && index < array.Count)
+            {
+                current = array[index];
+            }
+            else
+            {
+                current = null;
+            }
+
+            aligned.Add(part);
+            i += consumed;
+
+            if (current is null)
+            {
+                aligned.AddRange(parts.Skip(i));
+                break;
+            }
+        }
+
+        return aligned.ToArray();
+    }
+
+    private static string? FindPropertyName(JsonObject obj, string name)
+    {
+        if (obj.ContainsKey(name))
+        {
+            return name;
+        }
+
+        foreach (var property in obj)
+        {
+            if (string.Equals(property.Key, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Key;
+            }
+        }
+
+        return null;
     }
 
     private static int GetArrayIndex(KeyPart part, string key)
