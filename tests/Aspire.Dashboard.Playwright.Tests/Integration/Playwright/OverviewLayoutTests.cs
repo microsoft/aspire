@@ -17,6 +17,63 @@ public class OverviewLayoutTests(ResourcesTests.ResourcesDashboardServerFixture 
     : PlaywrightTestsBase<ResourcesTests.ResourcesDashboardServerFixture>(fixture)
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [OuterloopTest("Resource-intensive Playwright browser test")]
+    public async Task BrowserBackReturnsToAllResourcesAfterSelectingAResource(bool showGraph, bool selectGraphNode)
+    {
+        await RunTestAsync(async page =>
+        {
+            await page.SetViewportSizeAsync(1440, 900);
+            await page.GotoAsync("/resources");
+            var summary = page.Locator(".home-hero-headline");
+            var graph = page.Locator(".home-resource-graph-layout");
+            var graphButton = page.GetByRole(AriaRole.Button, new() { Name = ResourceStrings.GraphPageTitle, Exact = true });
+            await Assertions.Expect(summary).ToHaveTextAsync("All 3 resources are running");
+
+            if (showGraph)
+            {
+                await graphButton.ClickAsync();
+                await Assertions.Expect(graph).ToBeVisibleAsync();
+            }
+
+            if (selectGraphNode)
+            {
+                await graph.Locator(".resource-group[resource-name='TestResource'] .resource-scale").ClickAsync();
+            }
+            else
+            {
+                await page.Locator(".resource-pane").GetByRole(AriaRole.Link, new() { Name = "TestResource", Exact = true }).ClickAsync();
+            }
+
+            var resourceTitle = page.Locator(".resource-title");
+            await Assertions.Expect(resourceTitle).ToHaveTextAsync("TestResource");
+
+            await page.WaitForFunctionAsync("key => sessionStorage.getItem(key) !== null", BrowserStorageKeys.LastSelectedResources);
+
+            await page.GoBackAsync();
+            // The overview can briefly render before an unwanted redirect. Verify it responds to a view change.
+            var toggle = showGraph
+                ? page.GetByRole(AriaRole.Button, new() { Name = Dialogs.SettingsDialogGroupOverviewSummary, Exact = true })
+                : graphButton;
+            await Assertions.Expect(showGraph ? graph : summary).ToBeVisibleAsync();
+            await toggle.ClickAsync();
+            await Assertions.Expect(showGraph ? summary : graph).ToBeVisibleAsync();
+            Assert.Equal("/resources", new Uri(page.Url).PathAndQuery);
+
+            await page.GoForwardAsync();
+            await Assertions.Expect(resourceTitle).ToHaveTextAsync("TestResource");
+            Assert.Equal("/resources/TestResource", new Uri(page.Url).PathAndQuery);
+
+            // A fresh landing in this tab still restores the remembered resource.
+            await page.GotoAsync("/resources");
+            await Assertions.Expect(resourceTitle).ToHaveTextAsync("TestResource");
+            Assert.Equal("/resources/TestResource", new Uri(page.Url).PathAndQuery);
+        });
+    }
+
+    [Theory]
     [InlineData(390, 844, "Light")]
     [InlineData(390, 844, "Dark")]
     [InlineData(768, 1024, "Light")]
