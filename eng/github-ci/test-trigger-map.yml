@@ -187,6 +187,9 @@ path_rules:
       - eng/WarningPolicy.proj
       - eng/build.ps1
       - eng/build.sh
+      # Arcade loads these hooks as part of the repository build.
+      - eng/restore-toolset.ps1
+      - eng/restore-toolset.sh
     targets: [ALL]
     reason: shared MSBuild/build infrastructure is imported across the build and test graph
 
@@ -264,6 +267,11 @@ path_rules:
       - .github/workflows/build-cli-native-archives.yml
     targets: [CLI_ARCHIVE_CONSUMERS]
     reason: this reusable workflow only produces native CLI archives, so only jobs/tests that list build_cli_archive_* or require CLI archives are affected
+
+  - paths:
+      - build.cmd
+    targets: [test:Aspire.Templates.Tests, job:cli-starter-validation, job:extension-e2e, job:native-dashboard-validation, job:winget-installer]
+    reason: Bundle.proj invokes build.cmd to produce the Windows CLI archives consumed by these tests and jobs
 
   # --- convention misses: integration dirs whose covering test is NOT the same-named one ------
   - paths: [src/Aspire.Hosting.Azure.*/**]
@@ -379,6 +387,7 @@ path_rules:
     reason: the reusable workflow, PR installer, scenario script, and diagnostics staging script implement starter validation
   - paths:
       - .github/workflows/native-dashboard-validation.yml
+      - dotnet.cmd
       - eng/scripts/test-native-dashboard.ps1
       - tests/Aspire.Dashboard.Tests/Aspire.Dashboard.Tests.csproj
       - tests/Aspire.Dashboard.Playwright.Tests/Aspire.Dashboard.Playwright.Tests.csproj
@@ -632,6 +641,11 @@ path_rules:
       - eng/Signing.props
       - eng/Publishing.props
       # Script behavior and packaging fixtures.
+      - build.cmd
+      - dotnet.cmd
+      - restore.cmd
+      - playground/AspireWithMaui/restore.cmd
+      - playground/AspireWithMaui/restore.sh
       - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1

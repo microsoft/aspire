@@ -1,4 +1,4 @@
-# Install MAUI workload if -restoreMaui was passed
+# Install the MAUI workload when the Aspire build wrapper receives -mauirestore.
 # Only on Windows and macOS (MAUI doesn't support Linux)
 
 Set-StrictMode -Off
@@ -135,7 +135,12 @@ if ($restoreMaui) {
       Join-Path $RepoRoot "dotnet.sh"
     }
 
-    & $dotnetCmd workload install maui 2>&1 | Out-Host
+    # Leave stderr unredirected for Windows PowerShell. In pwsh, disable native
+    # exit-code promotion only for this call so a failed install is still a warning.
+    & {
+      $PSNativeCommandUseErrorActionPreference = $false
+      & $dotnetCmd workload install maui
+    }
     if ($LASTEXITCODE -ne 0) {
       Write-Host ""
       Write-Warning "Failed to install MAUI workload. You may need to run this command manually:"
@@ -153,16 +158,16 @@ if ($restoreMaui) {
     Write-Host "Skipping MAUI workload installation on Linux (not supported)."
   }
 
-  # Generate AspireWithMaui.slnx from the base Aspire.slnx
-  Write-Host "Generating AspireWithMaui.slnx..."
+  # Keep the generated solution out of the playground's default solution discovery.
   $sourceSlnx = Join-Path $RepoRoot "Aspire.slnx"
-  $outputPath = Join-Path $RepoRoot "playground/AspireWithMaui"
+  $outputPath = Join-Path $RepoRoot "playground/AspireWithMaui/.generated"
   $outputSlnx = Join-Path $outputPath "AspireWithMaui.slnx"
 
   if (-not (Test-Path $sourceSlnx)) {
     Write-Warning "Source solution file not found: $sourceSlnx"
   }
   else {
+    Write-Host "Generating $outputSlnx..."
     if (-not (Test-Path $outputPath)) {
       New-Item -ItemType Directory -Force -Path $outputPath | Out-Null
     }
@@ -193,6 +198,6 @@ if ($restoreMaui) {
       $writer.Dispose()
     }
 
-    Write-Host "Generated AspireWithMaui.slnx at: $outputSlnx"
+    Write-Host "Generated $outputSlnx"
   }
 }

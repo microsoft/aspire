@@ -1207,6 +1207,23 @@ public sealed class TestTriggerMapTests
     }
 
     [Fact]
+    public void WindowsBuildLauncherSelectsWindowsArchiveConsumingTestProjects()
+    {
+        GraphAffectedProjects.EnsureMSBuildRegistered();
+        // The Windows package-test bucket depends on the Windows archive. The
+        // separate RequiresCliArchive bucket depends on the Linux archive.
+        var consumers = LoadArtifactConsumingTestProjectMetadata(Path.Combine(RepoRoot.Path, "Aspire.slnx"))
+            .Where(project => !project.SkipTests && project.RunsOnWindows && project.RequiresNugets && !project.RequiresCliArchive)
+            .Select(project => project.Name)
+            .ToArray();
+        Assert.NotEmpty(consumers);
+
+        var result = SelectWithRealMap("build.cmd");
+
+        Assert.Equal(consumers.Append("Infrastructure.Tests").Order(StringComparer.Ordinal), result.TestProjects.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void TestArchiveSupportFilesSelectEveryRegularNuGetConsumerWithoutJobs()
     {
         GraphAffectedProjects.EnsureMSBuildRegistered();
@@ -1241,13 +1258,16 @@ public sealed class TestTriggerMapTests
         var jobs = Assert.IsType<YamlMappingNode>(root.Children[new YamlScalarNode("jobs")]);
         var packageSelectedJobs = SelectWithRealMap(".github/workflows/build-packages.yml").Jobs.ToHashSet(StringComparer.Ordinal);
         var cliArchiveSelectedJobs = SelectWithRealMap(".github/workflows/build-cli-native-archives.yml").Jobs.ToHashSet(StringComparer.Ordinal);
+        var windowsArchiveSelectedJobs = SelectWithRealMap("build.cmd").Jobs.ToHashSet(StringComparer.Ordinal);
 
         var packageConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_packages").ToList();
         var cliArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_").ToList();
+        var windowsArchiveConsumerTargets = ArtifactConsumingWorkflowJobTargets(jobs, "build_cli_archive_windows").ToList();
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "polyglot_validation");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "extension_e2e_tests");
         Assert.Contains(packageConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.Contains(cliArchiveConsumerTargets, target => target.WorkflowJobId == "native_dashboard_validation_linux_x64");
+        Assert.Contains(windowsArchiveConsumerTargets, target => target.WorkflowJobId == "prepare_winget_installer_artifacts");
         Assert.DoesNotContain(packageSelectedJobs, job => job == "job:native-dashboard-validation");
 
         foreach (var (workflowJobId, target) in packageConsumerTargets)
@@ -1263,6 +1283,10 @@ public sealed class TestTriggerMapTests
                 cliArchiveSelectedJobs.Contains(target),
                 $"{workflowJobId} consumes build_cli_archive_* artifacts, so {target} must be selected.");
         }
+
+        Assert.Equal(
+            windowsArchiveConsumerTargets.Select(target => target.Target).Distinct().Order(StringComparer.Ordinal),
+            windowsArchiveSelectedJobs.Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -1422,12 +1446,14 @@ public sealed class TestTriggerMapTests
             .Select(node => new ArtifactConsumingTestProject(
                 Path.GetFileNameWithoutExtension(node.ProjectInstance.FullPath)!,
                 IsTrue(node.ProjectInstance.GetPropertyValue("SkipTests")),
-                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets"))))
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RequiresCliArchive")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsWindows"))))
             .GroupBy(project => project.Name, StringComparer.Ordinal)
             .Select(group => group.First());
     }
 
-    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets);
+    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets, bool RequiresCliArchive, bool RunsOnWindows);
 
     private static bool IsMatrixTestProject(string projectPath)
     {
