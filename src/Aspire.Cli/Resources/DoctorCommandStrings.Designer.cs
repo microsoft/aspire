@@ -151,6 +151,60 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Could not run npm while resolving {0}..
+        /// </summary>
+        internal static string CliVersionNpmExecutionFailedDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmExecutionFailedDetailsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to npm exited with code {0} while resolving {1}..
+        /// </summary>
+        internal static string CliVersionNpmExitedDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmExitedDetailsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to npm returned incomplete or oversized output while resolving {0} (limit: {1} characters)..
+        /// </summary>
+        internal static string CliVersionNpmIncompleteOutputDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmIncompleteOutputDetailsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to npm returned an invalid version while resolving {0}; expected one version line but received {1}..
+        /// </summary>
+        internal static string CliVersionNpmInvalidVersionDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmInvalidVersionDetailsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to npm is not installed or not found in PATH..
+        /// </summary>
+        internal static string CliVersionNpmNotFoundDetails {
+            get {
+                return ResourceManager.GetString("CliVersionNpmNotFoundDetails", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Timed out after {0} seconds while resolving {1} through npm..
+        /// </summary>
+        internal static string CliVersionNpmTimedOutDetailsFormat {
+            get {
+                return ResourceManager.GetString("CliVersionNpmTimedOutDetailsFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Run &apos;{0}&apos; to update Aspire CLI..
         /// </summary>
         internal static string CliVersionOutOfDateFixFormat {
@@ -268,7 +322,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Install Docker Desktop: https://www.docker.com/products/docker-desktop.
+        ///   Looks up a localized string similar to Install Docker Desktop: {0}.
         /// </summary>
         internal static string ContainerRuntimeInstallDockerFix {
             get {
@@ -277,7 +331,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Install Docker Desktop: https://www.docker.com/products/docker-desktop or Podman: https://podman.io/getting-started/installation.
+        ///   Looks up a localized string similar to Install Docker Desktop: {0} or Podman: {1}.
         /// </summary>
         internal static string ContainerRuntimeInstallFix {
             get {
@@ -295,7 +349,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Install Podman: https://podman.io/getting-started/installation.
+        ///   Looks up a localized string similar to Install Podman: {0}.
         /// </summary>
         internal static string ContainerRuntimeInstallPodmanFix {
             get {
@@ -304,7 +358,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Install Docker Desktop: https://www.docker.com/products/docker-desktop or Podman: https://podman.io/getting-started/installation or WSLc: https://aka.ms/aspire/containers.
+        ///   Looks up a localized string similar to Install Docker Desktop: {0} or Podman: {1} or WSLc: {2}.
         /// </summary>
         internal static string ContainerRuntimeInstallWindowsFix {
             get {
@@ -313,7 +367,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Install WSLc on Windows: https://aka.ms/aspire/containers.
+        ///   Looks up a localized string similar to Install WSLc on Windows: {0}.
         /// </summary>
         internal static string ContainerRuntimeInstallWslcFix {
             get {
@@ -349,7 +403,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Set ASPIRE_CONTAINER_RUNTIME to docker or podman..
+        ///   Looks up a localized string similar to Set {0} to {1} or {2}..
         /// </summary>
         internal static string ContainerRuntimeSelectAlternativeFix {
             get {
@@ -394,7 +448,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Ensure the WSLc session manager is running. Check its status with: wslc info --format json.
+        ///   Looks up a localized string similar to Ensure the WSLc session manager is running. Check its status with: {0}.
         /// </summary>
         internal static string ContainerRuntimeStartWslcFix {
             get {
@@ -430,7 +484,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Upgrade WSLc to version {0} or later. See: https://aka.ms/aspire/containers.
+        ///   Looks up a localized string similar to Upgrade WSLc to version {0} or later. See: {1}.
         /// </summary>
         internal static string ContainerRuntimeUpgradeWslcFixFormat {
             get {
@@ -871,7 +925,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The OpenSSL certificate cache at &apos;{0}&apos; does not contain certificate {1} from the .NET current user certificate store. Run &apos;aspire certs clean&apos; and then &apos;aspire certs trust&apos; to remove stale or corrupt certificates and regenerate trusted development certificates..
+        ///   Looks up a localized string similar to The OpenSSL certificate cache at &apos;{0}&apos; does not contain certificate {1} from the .NET current user certificate store. Run &apos;{2}&apos; and then &apos;{3}&apos; to remove stale or corrupt certificates and regenerate trusted development certificates..
         /// </summary>
         internal static string DevCertsOpenSslCacheMissingDetailsFormat {
             get {
@@ -898,7 +952,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Could not read certificate files under &apos;{0}&apos;: {1}. Run &apos;aspire certs clean&apos; and then &apos;aspire certs trust&apos; to remove stale or corrupt certificates and regenerate trusted development certificates..
+        ///   Looks up a localized string similar to Could not read certificate files under &apos;{0}&apos;: {1}. Run &apos;{2}&apos; and then &apos;{3}&apos; to remove stale or corrupt certificates and regenerate trusted development certificates..
         /// </summary>
         internal static string DevCertsOpenSslCacheUnreadableFilesDetailsFormat {
             get {
@@ -916,7 +970,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The certificate is in the trusted store, but SSL_CERT_DIR is not configured to include &apos;{0}&apos;. Some applications may not trust the certificate. &apos;aspire run&apos; will configure this automatically..
+        ///   Looks up a localized string similar to The certificate is in the trusted store, but {1} is not configured to include &apos;{0}&apos;. Some applications may not trust the certificate. &apos;{2}&apos; will configure this automatically..
         /// </summary>
         internal static string DevCertsPartiallyTrustedDetailsFormat {
             get {
@@ -1060,7 +1114,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Run &apos;aspire init&apos; (or any aspire run/add/update/pipeline command) to migrate to aspire.config.json. The legacy file continues to work — this is a non-blocking warning..
+        ///   Looks up a localized string similar to Run &apos;{0}&apos; (or any {1} command) to migrate to {2}. The legacy file continues to work — this is a non-blocking warning..
         /// </summary>
         internal static string LegacySettingsDetectedFix {
             get {
@@ -1074,6 +1128,33 @@ namespace Aspire.Cli.Resources {
         internal static string LegacySettingsDetectedMessageFormat {
             get {
                 return ResourceManager.GetString("LegacySettingsDetectedMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Run &apos;aspire agent init --agents {0} --skills none --mcp=false&apos; to update the hook to use the Aspire CLI directly..
+        /// </summary>
+        internal static string LegacyTelemetryHookFixFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookFixFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The {0} telemetry hook is out of date and still runs a legacy script..
+        /// </summary>
+        internal static string LegacyTelemetryHookMessageFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookMessageFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a symbolic link, which &apos;aspire agent init&apos; does not modify. Replace the legacy hook in the linked file manually, or replace the link with a regular file and run &apos;aspire agent init --agents {1} --skills none --mcp=false&apos;..
+        /// </summary>
+        internal static string LegacyTelemetryHookSymlinkFixFormat {
+            get {
+                return ResourceManager.GetString("LegacyTelemetryHookSymlinkFixFormat", resourceCulture);
             }
         }
         
@@ -1096,7 +1177,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Run &apos;aspire update --migrate&apos; to apply the recommended migration..
+        ///   Looks up a localized string similar to Run &apos;{0}&apos; to apply the recommended migration..
         /// </summary>
         internal static string PendingMigrationFix {
             get {

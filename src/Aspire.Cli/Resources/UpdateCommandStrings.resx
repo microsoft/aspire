@@ -14,118 +14,171 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Update integrations and repository Aspire CLI references</value>
+    <comment>Help summary for aspire update. Covers integration packages and repository-pinned Aspire CLI versions, distinct from replacing the running CLI with --self.</comment>
   </data>
   <data name="ProjectArgumentDescription" xml:space="preserve">
     <value>The path to the Aspire AppHost project file or a directory to search</value>
+    <comment>Help for aspire update --apphost (also accepted as --project). Describes the AppHost file or the directory in which to discover it.</comment>
   </data>
   <data name="SelectChannelPrompt" xml:space="preserve">
     <value>Select a channel:</value>
+    <comment>Interactive picker in aspire update when the user needs to select the package channel that supplies target versions.</comment>
   </data>
   <data name="AnalyzingProjectStatus" xml:space="preserve">
     <value>Analyzing project...</value>
+    <comment>Progress message in aspire update while inspecting the AppHost and its dependencies to build an update plan.</comment>
   </data>
   <data name="ProjectUpToDateMessage" xml:space="preserve">
     <value>Project is up to date! (no updates necessary)</value>
+    <comment>Result in aspire update after dependency analysis finds no project changes to apply. This is about the project, not the installed CLI version.</comment>
   </data>
   <data name="PerformUpdatesPrompt" xml:space="preserve">
     <value>Perform updates?</value>
+    <comment>Yes/no confirmation in aspire update after previewing project or repository tool changes. Asks for permission to apply the displayed plan.</comment>
   </data>
   <data name="WhichDirectoryNuGetConfigPrompt" xml:space="preserve">
     <value>Which directory for NuGet.config file?</value>
+    <comment>Picker in aspire update asking where to write the selected channel's source configuration. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="ExecutingUpdateStepFormat" xml:space="preserve">
     <value>Executing: {0}</value>
+    <comment>Progress detail in aspire update for the step currently being applied. {0} is the already-formatted step description (for example, Update package Aspire.Hosting.Redis from 13.5.0 to 13.6.0).</comment>
   </data>
   <data name="UpdateSuccessfulMessage" xml:space="preserve">
     <value>Update successful!</value>
+    <comment>Success message after aspire update applies the planned project changes, including any required validation or regeneration.</comment>
   </data>
   <data name="AnalyzeAppHost" xml:space="preserve">
     <value>Analyze AppHost</value>
+    <comment>Progress step label in aspire update before inspecting the AppHost. Uses an action verb, not a result or completed state.</comment>
   </data>
   <data name="AnalyzeAppHostSdk" xml:space="preserve">
     <value>Analyze AppHost SDK</value>
+    <comment>Progress step label in aspire update when examining the AppHost SDK declaration to plan a version change.</comment>
   </data>
   <data name="AnalyzeProjectFormat" xml:space="preserve">
     <value>Analyze project: {0}</value>
+    <comment>Progress step label in aspire update when examining a project or AppHost file for dependency changes. {0} is its path or filename (for example, AppHost.csproj).</comment>
   </data>
   <data name="UpdatePackageFormat" xml:space="preserve">
     <value>Update package {0} from {1} to {2}</value>
+    <comment>Action in the aspire update plan describing a package version change. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the current version (for example, 13.5.0); {2} is the proposed version (for example, 13.6.0). Keep the ID and versions unchanged.</comment>
   </data>
   <data name="FailedDiscoverNuGetConfig" xml:space="preserve">
     <value>Failed to discover NuGet.config files.</value>
+    <comment>Error in aspire update when it cannot discover the NuGet configuration files needed to choose where to write the channel policy. Keep NuGet.config unchanged.</comment>
+  </data>
+  <data name="CommandFailedWithExitCodeFormat" xml:space="preserve">
+    <value>Command '{0}' failed with exit code {1}.</value>
+    <comment>Error in aspire update for a failed child process without output to display. {0} is the command line that was run (for example, dotnet restore); keep it unchanged. {1} is the process exit code (for example, 1).</comment>
+  </data>
+  <data name="CommandFailedWithExitCodeAndOutputFormat" xml:space="preserve">
+    <value>Command '{0}' failed with exit code {1}:</value>
+    <comment>Error heading in aspire update for a failed child process. {0} is the command line that was run (for example, dotnet restore); keep it unchanged. {1} is the process exit code (for example, 1). The command's own output follows on indented lines; retain the introductory punctuation.</comment>
   </data>
   <data name="ChannelUpdateRequiresAmbientNuGetConfigurationFormat" xml:space="preserve">
     <value>Cannot apply channel '{0}' for '{1}' because MSBuild overrides NuGet configuration: {2}. Remove these overrides to enable channel updates. Updates without a command-line or configured channel remain supported.</value>
+    <comment>Error in aspire update when an AppHost specifies explicit MSBuild restore settings that prevent applying a channel. {0} is the target channel (for example, daily); {1} is the AppHost file path (for example, C:/repo/AppHost.csproj); {2} is a comma-separated list of the overridden MSBuild property names (for example, RestoreConfigFile, RestoreSources). Keep the channel and property names unchanged.</comment>
   </data>
   <data name="ChannelFeedAlreadyConfiguredFormat" xml:space="preserve">
     <value>Cannot modify '{0}' because channel source '{1}' is disabled, or the source or its package mappings are inherited or user-owned. Update the NuGet configuration manually instead.</value>
+    <comment>Error in aspire update when it cannot safely change ownership or state of an existing NuGet source or its mappings. {0} is the configuration path or comma-separated paths (for example, C:/repo/NuGet.config); {1} is the source key or name (for example, aspire-daily). Keep the supplied paths and source name unchanged.</comment>
   </data>
   <data name="FailedFetchItemsAndPropertiesFormat" xml:space="preserve">
     <value>Failed to fetch items and properties for project: {0}</value>
+    <comment>Error in aspire update when the CLI cannot read MSBuild-evaluated items and properties from a project. {0} is the project file path (for example, C:/repo/AppHost.csproj).</comment>
+  </data>
+  <data name="AppHostSdkNotFoundFormat" xml:space="preserve">
+    <value>No eligible version of Aspire.AppHost.Sdk was found in channel '{0}'. Check the selected channel and the NuGet sources and package source mappings for this AppHost.</value>
+    <comment>Error in aspire update when no eligible AppHost SDK version is found. {0} is the selected package channel name (for example, stable). Do not translate the package ID Aspire.AppHost.Sdk or the channel name.</comment>
+  </data>
+  <data name="AppHostSdkSearchIncompleteFormat" xml:space="preserve">
+    <value>The search for Aspire.AppHost.Sdk in channel '{0}' was incomplete. Check the AppHost's NuGet sources and credentials, then retry 'aspire update'.</value>
+    <comment>Error in aspire update when one or more NuGet sources did not return a complete SDK search result. {0} is the selected package channel name (for example, daily). Do not translate Aspire.AppHost.Sdk, aspire update, or the channel name.</comment>
   </data>
   <data name="NoPackageFoundFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'.</value>
+    <comment>Error in aspire update when a required package cannot be found in the selected channel. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the channel name (for example, stable). Keep both identifiers unchanged.</comment>
+  </data>
+  <data name="NoRepositoryToolPackageFormat" xml:space="preserve">
+    <value>Could not find an eligible Aspire.Cli version for the tool manifest '{0}' in channel '{1}'. Check that the channel's package source is reachable and contains Aspire.Cli. The manifest was not changed.</value>
+    <comment>Error in aspire update when the available channel cannot provide a version for a repository .NET tool pin. {0} is the tool manifest path (for example, C:/repo/.config/dotnet-tools.json); {1} is the selected channel name (for example, daily). Do not translate the package ID Aspire.Cli or the channel name.</comment>
   </data>
   <data name="PackageNotFoundInChannelWarningFormat" xml:space="preserve">
     <value>No package found with ID '{0}' in channel '{1}'. Skipping.</value>
+    <comment>Warning logged by aspire update when it skips an optional package update because the selected channel has no matching package. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the channel name (for example, daily). Keep both identifiers unchanged.</comment>
   </data>
   <data name="CouldNotFindRootProjectElementFormat" xml:space="preserve">
     <value>Could not find root &lt;Project&gt; element in {0}</value>
+    <comment>Error in aspire update when parsing a project file without the required root XML element. {0} is the project file path (for example, C:/repo/AppHost.csproj). Keep the literal XML tag &lt;Project&gt; unchanged.</comment>
   </data>
   <data name="CouldNotFindSdkElementFormat" xml:space="preserve">
     <value>Could not find &lt;Sdk Name='Aspire.AppHost.Sdk' /&gt; element in {0}</value>
+    <comment>Error in aspire update when the AppHost project lacks the expected SDK declaration. {0} is the project file path (for example, C:/repo/AppHost.csproj). Keep the XML example &lt;Sdk Name='Aspire.AppHost.Sdk' /&gt; unchanged.</comment>
   </data>
   <data name="ProjectReferenceNoFullPath" xml:space="preserve">
     <value>Project reference does not have FullPath.</value>
+    <comment>Error in aspire update when MSBuild project-reference data is missing the metadata that identifies the referenced file's absolute location. Keep the metadata name FullPath unchanged.</comment>
   </data>
   <data name="PackageReferenceNoIdentity" xml:space="preserve">
     <value>Package reference does not have Identity.</value>
+    <comment>Error in aspire update when a package reference returned by MSBuild does not have its package ID metadata. Keep the metadata name Identity unchanged.</comment>
   </data>
   <data name="PackageReferenceNoVersion" xml:space="preserve">
     <value>Package reference does not have Version.</value>
+    <comment>Diagnostic for update analysis when a package reference does not carry its version metadata. Keep the metadata name Version unchanged.</comment>
   </data>
   <data name="FailedUpdatePackageReferenceFormat" xml:space="preserve">
     <value>Failed to update package reference for {0} in project {1}.</value>
+    <comment>Error in aspire update when writing a package version change to a project fails. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the project file path (for example, C:/repo/AppHost.csproj).</comment>
   </data>
   <data name="UnexpectedCodePath" xml:space="preserve">
     <value>Unexpected code path.</value>
-  </data>
-  <data name="CentralPackageManagementNotSupported" xml:space="preserve">
-    <value>Central package management is currently not supported by 'aspire update'.</value>
+    <comment>Internal update diagnostic for a branch that should not be reached. Code path means a program execution branch, not a file path.</comment>
   </data>
   <data name="CouldNotFindPackageVersionInDirectoryPackagesProps" xml:space="preserve">
     <value>Could not find PackageVersion element for '{0}' in {1}</value>
+    <comment>Error in aspire update when a central package version entry cannot be located. {0} is the package ID (for example, Aspire.Hosting.Redis); {1} is the central package configuration path (for example, C:/repo/Directory.Packages.props). Keep the XML element name PackageVersion unchanged.</comment>
   </data>
   <data name="NoChangesDetectedInNuGetConfig" xml:space="preserve">
     <value>No changes detected in NuGet.config</value>
+    <comment>Message in the aspire update configuration preview when no feed or mapping edits are needed. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="ApplyChangesToNuGetConfig" xml:space="preserve">
     <value>Apply these changes to NuGet.config?</value>
+    <comment>Yes/no prompt in aspire update after listing proposed feed and mapping changes. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="AddedFeedFormat" xml:space="preserve">
-    <value>Added: {0}</value>
+    <value>Add: {0}</value>
+    <comment>Action label in the aspire update NuGet configuration preview for a source to be added. {0} is the feed URL or local source path (for example, https://api.nuget.org/v3/index.json); keep it unchanged.</comment>
   </data>
   <data name="RemovedFeedFormat" xml:space="preserve">
-    <value>Removed: {0}</value>
+    <value>Remove: {0}</value>
+    <comment>Action label in the aspire update NuGet configuration preview for a source to be removed. {0} is the feed URL or local source path (for example, C:/repo/packages); keep it unchanged.</comment>
   </data>
   <data name="RetainedFeedFormat" xml:space="preserve">
-    <value>Retained: {0}</value>
+    <value>Keep: {0}</value>
+    <comment>Action label in the aspire update NuGet configuration preview for a source to retain. {0} is the feed URL or local path (for example, https://api.nuget.org/v3/index.json), or the source key for a mapping-only entry (for example, nuget.org). Keep it unchanged.</comment>
   </data>
   <data name="MappingAddedFormat" xml:space="preserve">
-    <value>   Mapping: {0} (added)</value>
+    <value>   Mapping: {0} (add)</value>
+    <comment>Indented line in the aspire update NuGet configuration preview for a package-source mapping to add. {0} is a package ID pattern (for example, Aspire.*); keep it unchanged and retain the three leading spaces.</comment>
   </data>
   <data name="MappingRemovedFormat" xml:space="preserve">
-    <value>   Mapping: {0} (removed)</value>
+    <value>   Mapping: {0} (remove)</value>
+    <comment>Indented line in the aspire update NuGet configuration preview for a package-source mapping to remove. {0} is a package ID pattern (for example, Aspire.*); keep it unchanged and retain the three leading spaces.</comment>
   </data>
   <data name="MappingRetainedFormat" xml:space="preserve">
     <value>   Mapping: {0}</value>
+    <comment>Indented line in the aspire update NuGet configuration preview for a package-source mapping that stays in place. {0} is a package ID pattern (for example, Aspire.*); keep it unchanged and retain the three leading spaces.</comment>
   </data>
   <data name="FallbackParsingWarning" xml:space="preserve">
-    <value>Note: Update plan generated using fallback parsing due to unresolvable AppHost SDK. Dependency analysis may have reduced accuracy.</value>
+    <value>Note: Update plan generated using fallback parsing because MSBuild could not evaluate the AppHost project. Dependency analysis may have reduced accuracy.</value>
+    <comment>Warning in aspire update when dependency analysis used project XML instead of successfully evaluated MSBuild data. Keep the tool name MSBuild unchanged.</comment>
   </data>
   <data name="UpdateChannelStepDescriptionFormat" xml:space="preserve">
     <value>Update aspire.config.json channel from '{0}' to '{1}'</value>
-    <comment>{0} = current channel name (or '(none)' if absent). {1} = new channel name.</comment>
+    <comment>Action in the aspire update plan for changing the channel recorded in the project configuration. {0} is the current channel name (for example, stable) or the localized absence marker; {1} is the new channel name (for example, daily) or the absence marker. Keep aspire.config.json and channel names unchanged.</comment>
   </data>
   <data name="ChannelNonePlaceholder" xml:space="preserve">
     <value>(none)</value>
@@ -137,190 +190,271 @@
   </data>
   <data name="NoAppHostFoundUpdateCliPrompt" xml:space="preserve">
     <value>No Aspire AppHost project found. Would you like to update the Aspire CLI instead?</value>
+    <comment>Yes/no prompt in aspire update when no AppHost is found and the user can update the installed Aspire CLI instead.</comment>
   </data>
   <data name="UpdateCliAfterProjectUpdatePrompt" xml:space="preserve">
     <value>An update is available for the Aspire CLI. Would you like to update it now?</value>
+    <comment>Yes/no prompt after the aspire update project flow when a newer CLI version is available to install separately.</comment>
   </data>
   <data name="UpdateCliBeforeGuestProjectUpdatePrompt" xml:space="preserve">
     <value>The selected Aspire SDK is newer than this Aspire CLI. Update the Aspire CLI now and re-run `aspire update` to update this project?</value>
+    <comment>Yes/no prompt in aspire update for a non-.NET AppHost when its target SDK requires a newer CLI. Keep the command aspire update and its surrounding backticks unchanged.</comment>
   </data>
   <data name="ChannelOptionDescription" xml:space="preserve">
     <value>Channel to update to (stable, daily)</value>
+    <comment>Help for aspire update --channel when staging is unavailable. Keep stable and daily unchanged as literal channel names accepted by the CLI.</comment>
   </data>
   <data name="ChannelOptionDescriptionWithStaging" xml:space="preserve">
     <value>Channel to update to (stable, staging, daily)</value>
+    <comment>Help for aspire update --channel when staging is enabled. Keep stable, staging, and daily unchanged as literal channel names accepted by the CLI.</comment>
   </data>
   <data name="QualityOptionDescription" xml:space="preserve">
     <value>Quality level to update to (stable, daily)</value>
+    <comment>Help text for the hidden legacy aspire update --quality option when staging is unavailable. Keep stable and daily unchanged as literal option values.</comment>
   </data>
   <data name="QualityOptionDescriptionWithStaging" xml:space="preserve">
     <value>Quality level to update to (stable, staging, daily)</value>
+    <comment>Help text for the hidden legacy aspire update --quality option when staging is enabled. Keep stable, staging, and daily unchanged as literal option values.</comment>
   </data>
   <data name="DotNetToolSelfUpdateMessage" xml:space="preserve">
     <value>To update the Aspire CLI when installed as a .NET tool, run:</value>
+    <comment>Instruction in aspire update when the installed CLI is a .NET tool and cannot update itself directly. A runnable .NET tool update command is printed separately after the colon.</comment>
   </data>
   <data name="NpmSelfUpdateMessage" xml:space="preserve">
     <value>To update the Aspire CLI when installed from npm, run:</value>
+    <comment>Instruction in aspire update when the installed CLI came from npm. A runnable npm update command is printed separately after the colon. Keep npm unchanged.</comment>
   </data>
   <data name="NixSelfUpdateMessage" xml:space="preserve">
     <value>To update the Aspire CLI when installed from Nix, update the profile package or flake input:</value>
+    <comment>Instruction in aspire update when the installed CLI is managed by Nix. Runnable Nix commands follow on separate lines after the colon. Keep Nix unchanged; a flake input is a Nix dependency reference.</comment>
   </data>
   <data name="ProjectUpdateSkippedAfterCliUpdateMessage" xml:space="preserve">
     <value>Project update skipped. Update the Aspire CLI, then re-run `aspire update`.</value>
+    <comment>Message in aspire update when a newer CLI is required before proceeding with the project update. Keep the command aspire update and its surrounding backticks unchanged.</comment>
   </data>
   <data name="MigratedToNewSdkFormat" xml:space="preserve">
     <value>Migrated to new project format: &lt;Project Sdk="Aspire.AppHost.Sdk/{0}"&gt;</value>
+    <comment>Message in aspire update after converting a legacy AppHost project to the SDK-based format. {0} is the AppHost SDK package version (for example, 13.6.0). Keep the complete XML opening tag and SDK identifier unchanged, including / between the ID and version.</comment>
   </data>
   <data name="RemovedObsoleteAppHostPackage" xml:space="preserve">
     <value>Removed obsolete Aspire.Hosting.AppHost package reference</value>
+    <comment>Update plan line or completion detail in aspire update for removing the old package reference during SDK migration. Keep the package ID Aspire.Hosting.AppHost unchanged.</comment>
   </data>
   <data name="NoWritePermissionToInstallDirectory" xml:space="preserve">
     <value>Cannot write to installation directory '{0}'. Please run the update with elevated permissions (e.g., using sudo on Linux/macOS).</value>
+    <comment>Error from aspire update when the CLI installation directory is not writable. {0} is that directory path (for example, /usr/local/bin). Keep the command sudo and platform names Linux/macOS unchanged.</comment>
   </data>
   <data name="CheckingForUpdates" xml:space="preserve">
     <value>Checking for updates...</value>
+    <comment>Progress message in aspire update while resolving the package channels for the requested update.</comment>
   </data>
   <data name="ApplyingUpdates" xml:space="preserve">
     <value>Applying updates...</value>
+    <comment>Progress message in aspire update while executing the selected edits. Describes updates in progress, not successful completion.</comment>
   </data>
   <data name="RestoringPackagesAfterUpdate" xml:space="preserve">
     <value>Restoring packages...</value>
+    <comment>Progress message in aspire update while running package restore to validate a .NET project/channel change.</comment>
   </data>
   <data name="FailedToRestoreAfterUpdateFormat" xml:space="preserve">
     <value>Validation restore for {0} channel update failed for project {1}. The update was not applied. Review the restore output for details.</value>
-    <comment>{0} = Channel name. {1} = AppHost file path.</comment>
+    <comment>Error in aspire update after the .NET restore that validates a channel change fails. {0} is the channel name (for example, daily); {1} is the AppHost file path (for example, C:/repo/AppHost.csproj). The candidate edits are not kept.</comment>
   </data>
   <data name="FailedToRegenerateSdkAfterUpdateFormat" xml:space="preserve">
     <value>Update failed regenerating the SDK code for project {0}. Configuration changes were not persisted.</value>
-    <comment>{0} = AppHost file path.</comment>
+    <comment>Error in aspire update when SDK code generation for a non-.NET AppHost fails. {0} is the AppHost file path (for example, C:/repo/apphost.mts). The configuration edits are not kept.</comment>
   </data>
   <data name="ExtractingNewCli" xml:space="preserve">
     <value>Extracting new CLI...</value>
+    <comment>Progress message while aspire update unpacks the new native CLI archive before replacing the installed executable.</comment>
   </data>
   <data name="ExtractedNewCli" xml:space="preserve">
     <value>Extracted new CLI</value>
+    <comment>Stage completion message in the native CLI update after unpacking the archive. It does not mean installation has completed.</comment>
   </data>
   <data name="RegeneratingSdkCode" xml:space="preserve">
     <value>Regenerating SDK code with updated packages...</value>
+    <comment>Progress message in aspire update while rebuilding the generated SDK bindings for a non-.NET AppHost with the updated package versions.</comment>
   </data>
   <data name="RegeneratedSdkCode" xml:space="preserve">
     <value>Regenerated SDK code with updated packages.</value>
+    <comment>Confirmation in aspire update that generated SDK bindings for a non-.NET AppHost have been regenerated after project or channel changes.</comment>
   </data>
   <data name="SelfOptionDescription" xml:space="preserve">
     <value>Update the Aspire CLI itself to the latest version</value>
+    <comment>Help for aspire update --self, which updates the CLI installation instead of updating an AppHost or a repository tool manifest.</comment>
   </data>
   <data name="YesOptionDescription" xml:space="preserve">
     <value>Automatically confirm all update prompts without asking</value>
+    <comment>Help for aspire update --yes (or -y). Describes noninteractive acceptance of ordinary update confirmation prompts.</comment>
   </data>
   <data name="NuGetConfigDirOptionDescription" xml:space="preserve">
     <value>Directory to create or update the NuGet.config file in</value>
+    <comment>Help for aspire update --nuget-config-dir, which sets the destination directory for the channel's NuGet configuration. Keep the filename NuGet.config unchanged.</comment>
   </data>
   <data name="DryRunOptionDescription" xml:space="preserve">
     <value>Validate an explicit .NET AppHost channel update using temporary NuGet caches, without proposing or applying changes.</value>
+    <comment>Help for aspire update --dry-run. Describes validation of a .NET AppHost channel change with temporary NuGet caches, without leaving any update in place.</comment>
   </data>
   <data name="DryRunRequiresChannel" xml:space="preserve">
     <value>--dry-run requires an explicit --channel or --quality other than default, and cannot be combined with --self or --migrate.</value>
+    <comment>Option validation error when aspire update dry-run arguments do not select a usable channel or request an incompatible action. Keep --dry-run, --channel, --quality, --self, and --migrate unchanged; default refers to the default channel.</comment>
   </data>
   <data name="DryRunRequiresDotNet" xml:space="preserve">
     <value>--dry-run is supported only for .NET AppHosts.</value>
+    <comment>Error when aspire update --dry-run is requested for an AppHost not supported by this validation mode. Keep --dry-run and .NET unchanged.</comment>
   </data>
   <data name="DryRunSuccessful" xml:space="preserve">
     <value>Channel update validation succeeded. Original files have been restored; no update was applied.</value>
+    <comment>Success message when aspire update --dry-run validates the candidate update and restores the original project files.</comment>
   </data>
   <data name="DryRunValidating" xml:space="preserve">
     <value>Validating the channel update...</value>
+    <comment>Progress message in aspire update --dry-run while applying and checking temporary candidate edits that are to be rolled back.</comment>
   </data>
   <data name="DryRunExistingBackupsFormat" xml:space="preserve">
     <value>Backups from an earlier dry run already exist. Preserve them for recovery if needed before replacing them:
 {0}</value>
+    <comment>Warning in aspire update --dry-run when backup files already exist from an earlier run. {0} is a list of existing backup paths, one per line (for example, C:/repo/AppHost.csproj.aspire-backup). Preserve the line break before {0} so the paths start on their own line.</comment>
   </data>
   <data name="DryRunReplaceBackupsPrompt" xml:space="preserve">
     <value>Replace the existing backups with the current file contents? This discards the previous recovery copies.</value>
+    <comment>Yes/no recovery prompt in aspire update --dry-run when existing backup files could be overwritten. Asks for explicit permission to discard older recovery copies.</comment>
   </data>
   <data name="DryRunBackupsNotReplaced" xml:space="preserve">
     <value>Dry run cancelled without replacing existing backups. Recover the originals from the listed backup files or move them aside before retrying.</value>
+    <comment>Cancellation error in aspire update --dry-run when existing backups cannot be replaced without confirmation. No earlier recovery copies were overwritten.</comment>
   </data>
   <data name="DryRunBackupRecoveryFormat" xml:space="preserve">
     <value>Could not restore '{0}'. Its recovery backup was preserved at '{1}'. Restore the backup manually before retrying.</value>
+    <comment>Recovery error in aspire update when rollback of an original file fails but its backup remains. {0} is the original file path (for example, C:/repo/AppHost.csproj); {1} is the backup file path (for example, C:/repo/AppHost.csproj.aspire-backup).</comment>
   </data>
   <data name="NoChannelFoundMatching" xml:space="preserve">
     <value>No channel found matching '{0}'. Valid options are: {1}.</value>
+    <comment>Error in aspire update when a requested channel does not exist. {0} is the requested name (for example, preview); {1} is the comma-separated list of available channel names (for example, stable, daily). Keep the names unchanged.</comment>
   </data>
   <data name="ConfiguredChannelNotFoundFormat" xml:space="preserve">
     <value>Cannot use channel '{0}' from Aspire configuration. {1}</value>
-    <comment>{0} = configured channel name. {1} = reason the channel could not be resolved.</comment>
+    <comment>Error in aspire update when the channel pinned in Aspire configuration cannot be resolved. {0} is the configured channel name (for example, preview); {1} is the formatted reason (for example, No channel found matching 'preview'. Valid options are: stable, daily.).</comment>
   </data>
   <data name="UsingConfiguredChannelFormat" xml:space="preserve">
     <value>Using channel '{0}' from Aspire configuration. Pass --channel to override.</value>
-    <comment>{0} = configured channel name.</comment>
+    <comment>Informational message in aspire update when the channel comes from Aspire configuration instead of the command line. {0} is the configured channel name (for example, daily). Keep the name and --channel unchanged.</comment>
   </data>
   <data name="PendingMigrationsHeader" xml:space="preserve">
     <value>This project has pending migrations:</value>
+    <comment>Heading in aspire update above a list of project migrations that have not been applied.</comment>
   </data>
   <data name="PendingMigrationsHint" xml:space="preserve">
     <value>Run 'aspire update --migrate' to apply them.</value>
+    <comment>Hint shown with the pending migration list in aspire update. Keep the executable command aspire update --migrate unchanged.</comment>
   </data>
   <data name="MigrateOptionDescription" xml:space="preserve">
     <value>Apply any pending migrations to the project after updating its packages.</value>
+    <comment>Help for aspire update --migrate, which applies pending project migrations after updating packages.</comment>
   </data>
   <data name="MigrationApplyFailedWarning" xml:space="preserve">
     <value>The project packages were updated, but applying migrations failed. Run 'aspire update --migrate' again to retry.</value>
+    <comment>Warning in aspire update when package changes succeeded but running the migrations did not. Keep the retry command aspire update --migrate unchanged.</comment>
   </data>
-  <data name="RepositoryToolUpdateFormat" xml:space="preserve">
-    <value>{0}: [bold yellow]{1}[/] [bold green]{2}[/] to [bold green]{3}[/]</value>
-    <comment>{0} = manifest path, {1} = package ID, {2} = current version, {3} = new version. Values are markup-escaped.</comment>
+  <data name="RepositoryToolVersionChangeFormat" xml:space="preserve">
+    <value>{0}: {1} {2} to {3}</value>
+    <comment>One line per repository CLI version change in the aspire update plan. {0} is the manifest path (for example, .config/dotnet-tools.json); {1} is the package ID (for example, Aspire.Cli); {2} is the current version (for example, 13.5.0); {3} is the new version (for example, 13.6.0). Keep the supplied identifiers and Spectre.Console-formatted placeholders whole.</comment>
   </data>
   <data name="RepositoryToolsUpToDate" xml:space="preserve">
     <value>Repository Aspire CLI references are up to date.</value>
+    <comment>Message in aspire update when the repository's Aspire CLI version pins require no changes. It does not describe the installed CLI's version.</comment>
   </data>
   <data name="UpdateRepositoryTools" xml:space="preserve">
     <value>Update repository Aspire CLI references</value>
+    <comment>Action label for an aspire update step that rewrites repository manifests pinning the Aspire CLI version. It does not update the running executable.</comment>
   </data>
   <data name="RepositoryToolsUpdated" xml:space="preserve">
     <value>Repository Aspire CLI references updated. The running CLI was not replaced.</value>
+    <comment>Success message after aspire update rewrites repository CLI version pins without changing the running executable.</comment>
   </data>
-  <data name="RestoreRepositoryDotNetTool" xml:space="preserve">
-    <value>Run 'dotnet tool restore' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</value>
+  <data name="RestoreRepositoryDotNetToolFormat" xml:space="preserve">
+    <value>Run '{0}' in the repository to use the updated .NET tool. Ensure its NuGet configuration includes the selected channel's feed.</value>
+    <comment>{0} = the invariant command "dotnet tool restore".</comment>
   </data>
-  <data name="RestoreRepositoryNpmTool" xml:space="preserve">
-    <value>Lockfiles were not changed. Run your package manager's install command (for example, 'npm install') to refresh the lockfile and use the updated npm tool.</value>
+  <data name="RestoreRepositoryNpmToolFormat" xml:space="preserve">
+    <value>Lockfiles were not changed. Run your package manager's install command (for example, '{0}') to refresh the lockfile and use the updated npm tool.</value>
+    <comment>{0} = the invariant command "npm install".</comment>
   </data>
   <data name="UnsupportedToolVersionFormat" xml:space="preserve">
     <value>Skipping the Aspire CLI reference in '{0}': '{1}' is not an exact version or a simple ^/~ version range.</value>
+    <comment>Warning in aspire update when a repository CLI version specification cannot safely be rewritten. {0} is the manifest path (for example, C:/repo/package.json); {1} is the unsupported version expression (for example, workspace:*). Keep the npm range operator symbols ^ and ~ unchanged.</comment>
   </data>
   <data name="ToolManifestChangedFormat" xml:space="preserve">
     <value>The tool manifest '{0}' changed during update. Run 'aspire update' again.</value>
+    <comment>Error in aspire update when a repository tool manifest changes between planning and writing the update. {0} is the manifest path (for example, C:/repo/.config/dotnet-tools.json). Keep the retry command aspire update unchanged.</comment>
   </data>
   <data name="FailedResolveNpmToolFormat" xml:space="preserve">
     <value>Could not resolve @microsoft/aspire-cli@{0} from npm. Check that npm is available and this version is published. Repository tool manifests were not changed.</value>
+    <comment>Error in aspire update when the npm registry cannot resolve the requested Aspire CLI tool version. {0} is the version or dist-tag sent to npm (for example, 13.6.0 or latest). Keep npm and the package syntax @microsoft/aspire-cli@{0} intact, including both @ characters.</comment>
   </data>
   <data name="FailedReadToolManifestFormat" xml:space="preserve">
     <value>Failed to read tool manifest '{0}': {1}</value>
+    <comment>Error in aspire update when loading a repository .NET or npm tool manifest fails. {0} is the manifest path (for example, C:/repo/package.json); {1} is the underlying error (for example, Invalid JSON.).</comment>
   </data>
   <data name="PreparingSdkForUpdateStatus" xml:space="preserve">
     <value>Preparing the target AppHost SDK...</value>
+    <comment>Progress message in aspire update while obtaining the target AppHost SDK needed to evaluate or validate the update.</comment>
   </data>
   <data name="UpdateCandidateFileChangedFormat" xml:space="preserve">
     <value>The file '{0}' changed after the update was planned. Run 'aspire update' again.</value>
+    <comment>Error in aspire update when an input file changes after the candidate update was planned. {0} is the path to the changed file (for example, C:/repo/NuGet.config). Keep the retry command aspire update unchanged.</comment>
   </data>
   <data name="UpdateCandidatePolicyChangedFormat" xml:space="preserve">
     <value>NuGet policy for '{0}' changed while the update was being validated. Run 'aspire update' again.</value>
+    <comment>Error in aspire update when the effective NuGet policy changes during validation. {0} is the project or restore working directory path (for example, C:/repo/src/AppHost). Keep the retry command aspire update unchanged.</comment>
   </data>
   <data name="UpdateCandidateRollbackFileChangedFormat" xml:space="preserve">
     <value>Could not restore '{0}' because it changed after the candidate edit.</value>
+    <comment>Error during aspire update rollback when a file changed after the CLI edited it and cannot safely be overwritten. {0} is the path to the affected file (for example, C:/repo/AppHost.csproj).</comment>
   </data>
   <data name="UpdateCandidateRollbackFailed" xml:space="preserve">
     <value>The update failed and some original files could not be restored.</value>
+    <comment>Error heading in aspire update when undoing the temporary or failed update could not restore all the original files.</comment>
   </data>
   <data name="NuGetConfigOutsideHierarchyFormat" xml:space="preserve">
     <value>NuGet configuration '{0}' must be in '{1}' or an ancestor directory so that native restore uses the updated policy.</value>
+    <comment>Error in aspire update when the chosen configuration location will not apply to the root project during its native NuGet restore. {0} is the selected configuration file path (for example, C:/other/NuGet.config); {1} is the root project directory (for example, C:/repo/src/AppHost).</comment>
   </data>
   <data name="ConditionalSdkEvaluationRequiredFormat" xml:space="preserve">
     <value>Cannot determine active conditional Aspire.AppHost.Sdk declarations for '{0}' without successful MSBuild evaluation; update the conditional SDK version explicitly.</value>
-    <comment>{0} = AppHost project path.</comment>
+    <comment>Error in aspire update when MSBuild evaluation fails and active conditional SDK declarations cannot be identified. {0} is the AppHost project path (for example, C:/repo/AppHost.csproj). Keep the SDK ID Aspire.AppHost.Sdk and the tool name MSBuild unchanged.</comment>
   </data>
   <data name="ConditionalSdkExplicitEditRequiredFormat" xml:space="preserve">
     <value>Cannot safely update conditional Aspire.AppHost.Sdk declarations for '{0}'; update the conditional SDK version explicitly.</value>
-    <comment>{0} = AppHost project path.</comment>
+    <comment>Error in aspire update when a conditional SDK declaration cannot safely be rewritten automatically. {0} is the AppHost project path (for example, C:/repo/AppHost.csproj). Keep the SDK ID Aspire.AppHost.Sdk unchanged.</comment>
+  </data>
+  <data name="CliDownloadInterruptedFormat" xml:space="preserve">
+    <value>The download of the Aspire CLI file '{0}' from the {1} channel was interrupted before it completed. The installed CLI was not changed. Check your network connection and retry '{2}'.</value>
+    <comment>Error in aspire update --self when a CLI release download is interrupted. {0} is the archive or checksum filename (for example, aspire-cli-win-x64.zip); {1} is the channel name (for example, stable); {2} is the runnable retry command, aspire update --self. Keep the inserted filename, channel, and command unchanged.</comment>
+  </data>
+  <data name="CliDownloadTimedOutFormat" xml:space="preserve">
+    <value>The download of the Aspire CLI file '{0}' from the {1} channel timed out after {2} seconds. The installed CLI was not changed. Check your network connection and retry '{3}'.</value>
+    <comment>Error in aspire update --self when downloading a CLI release file exceeds its time limit. {0} is the archive or checksum filename (for example, aspire-cli-win-x64.zip); {1} is the channel name (for example, stable); {2} is the timeout in seconds (for example, 600 for the archive); {3} is the runnable retry command, aspire update --self. Keep the filename, channel, and command unchanged.</comment>
+  </data>
+  <data name="ResolvingUpdateChannelFormat" xml:space="preserve">
+    <value>Resolving update channel {0}...</value>
+    <comment>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</comment>
+  </data>
+  <data name="DownloadingCliFileFormat" xml:space="preserve">
+    <value>Downloading {0}</value>
+    <comment>CLI progress while downloading an update. {0} is the archive or checksum file name (for example, aspire-cli-win-x64.zip).</comment>
+  </data>
+  <data name="VerifyingCliChecksum" xml:space="preserve">
+    <value>Verifying CLI archive checksum...</value>
+    <comment>CLI progress while checking the integrity of the downloaded archive before installation.</comment>
+  </data>
+  <data name="DownloadSizesFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+    <comment>CLI download progress after the file name and optional progress bar. {0} is the amount downloaded (for example, 5 MB). {1} is the total file size (for example, 10 MB).</comment>
+  </data>
+  <data name="CheckingPackageFormat" xml:space="preserve">
+    <value>Checking package {0}...</value>
+    <comment>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</comment>
   </data>
 </root>

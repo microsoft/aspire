@@ -46,7 +46,7 @@ internal sealed class ConfigCommand : BaseCommand
             return CommandResult.DisplayHelp();
         }
 
-        // Prompt for the action that the user wants to perform
+        InteractionService.EnsureSelectionPromptAvailable(ConfigCommandStrings.ExtensionActionPrompt, "'aspire config <subcommand>'");
         var subcommand = await InteractionService.PromptForSelectionAsync(
             ConfigCommandStrings.ExtensionActionPrompt,
             Subcommands.Cast<BaseConfigSubCommand>(),
@@ -314,7 +314,7 @@ internal sealed class ConfigCommand : BaseCommand
                         InteractionService.DisplayMarkupLine($"    [dim]{feature.Description.EscapeMarkup()}[/]");
                     }
                     InteractionService.DisplayEmptyLine();
-                    InteractionService.DisplayMarkupLine($"  [dim]{ConfigCommandStrings.SetFeatureHint.EscapeMarkup()}[/]");
+                    InteractionService.DisplayMarkupLine($"  [dim]{string.Format(CultureInfo.CurrentCulture, ConfigCommandStrings.SetFeatureHint, "aspire config set features.<name> true|false").EscapeMarkup()}[/]");
                 }
                 else
                 {
@@ -461,6 +461,8 @@ internal sealed class ConfigCommand : BaseCommand
             };
             Options.Add(jsonOption);
         }
+
+        internal override bool DiscardsLogOnSuccess(ParseResult parseResult) => true;
 
         protected override async Task<CommandResult> ExecuteAsync(ParseResult parseResult, CancellationToken cancellationToken)
         {

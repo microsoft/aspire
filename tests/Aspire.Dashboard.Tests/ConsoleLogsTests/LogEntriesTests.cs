@@ -22,6 +22,127 @@ public class LogEntriesTests
         logEntries.InsertSorted(logEntry);
     }
 
+    [Fact]
+    public void RemoveEntries_RemovesSourceAndRenumbersRemainingEntries()
+    {
+        var entries = CreateLogEntries();
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        AddEntry("a", start, "a1");
+        AddEntry("b", start.AddSeconds(1), "b1");
+        AddEntry("a", start.AddSeconds(2), "a2");
+        var pauseEntry = LogEntry.CreatePause("b", start.AddSeconds(3));
+        pauseEntry.SourceResourceName = pauseEntry.Pause!.SourceResourceName = "b";
+        entries.InsertSorted(pauseEntry);
+
+        var hidden = LogEntry.Create(start.AddSeconds(4), "hidden", isErrorMessage: false);
+        hidden.SourceResourceName = "b";
+        Assert.Same(pauseEntry.Pause, entries.FindPauseFilter(hidden));
+
+        entries.RemoveEntries(e => e.SourceResourceName == "b", pause => pause.SourceResourceName != "b");
+
+        Assert.Equal([(1, "a1"), (2, "a2")], entries.GetEntries().Select(e => (e.LineNumber, e.Content)));
+        Assert.Null(entries.FindPauseFilter(hidden));
+
+        void AddEntry(string source, DateTime timestamp, string content)
+        {
+            var entry = LogEntry.Create(timestamp, content, isErrorMessage: false);
+            entry.SourceResourceName = source;
+            entries.InsertSorted(entry);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(3, 1)]
+    public void RemoveEntries_BelowRemovedPause_KeepsAtMostRetainedPauseGap(int apiHidden, int workerHidden)
+    {
+        var entries = CreateLogEntries();
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        AddEntry("api", start, "api1");
+        AddPause("api", apiHidden);
+        AddPause("worker", workerHidden);
+        AddEntry("api", start.AddSeconds(3), "api2");
+        Assert.Equal([(1, "api1"), (2 + workerHidden, "api2")], GetLines());
+
+        entries.RemoveEntries(e => e.SourceResourceName == "worker", pause => pause.SourceResourceName != "worker");
+
+        Assert.Equal([(1, "api1"), (2 + Math.Min(apiHidden, workerHidden), "api2")], GetLines());
+
+        void AddPause(string source, int filteredCount)
+        {
+            var pause = LogEntry.CreatePause(source, start.AddSeconds(1), start.AddSeconds(2));
+            pause.SourceResourceName = pause.Pause!.SourceResourceName = source;
+            pause.Pause.FilteredCount = filteredCount;
+            entries.InsertSorted(pause);
+        }
+
+        void AddEntry(string source, DateTime timestamp, string content)
+        {
+            var entry = LogEntry.Create(timestamp, content, isErrorMessage: false);
+            entry.SourceResourceName = source;
+            entries.InsertSorted(entry);
+        }
+
+        IEnumerable<(int, string?)> GetLines() => entries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
+    }
+
+    [Fact]
+    public void RemoveEntries_FullBuffer_OlderLineContinuesRetainedNumbering()
+    {
+        var entries = CreateLogEntries(maximumEntryCount: 3);
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        AddEntry("api", start, "api0");
+        AddEntry("worker", start.AddSeconds(2), "worker2");
+        AddEntry("worker", start.AddSeconds(3), "worker3");
+        AddEntry("api", start.AddSeconds(4), "api4");
+
+        entries.RemoveEntries(e => e.SourceResourceName == "worker", static _ => true);
+        Assert.Equal([(2, "api4")], GetLines());
+
+        // api0 was dropped at the limit, so a late line older than api4 takes the next number after it.
+        AddEntry("api", start.AddSeconds(1), "api1");
+        Assert.Equal([(2, "api1"), (3, "api4")], GetLines());
+
+        void AddEntry(string source, DateTime timestamp, string content)
+        {
+            var entry = LogEntry.Create(timestamp, content, isErrorMessage: false);
+            entry.SourceResourceName = source;
+            entries.InsertSorted(entry);
+        }
+
+        IEnumerable<(int, string?)> GetLines() => entries.GetEntries().Select(e => (e.LineNumber, e.Content));
+    }
+
+    [Fact]
+    public void RemoveEntries_LeadingRetainedPause_OlderLineKeepsPauseGap()
+    {
+        var entries = CreateLogEntries();
+        var start = new DateTime(2024, 8, 19, 6, 0, 0, DateTimeKind.Utc);
+        var pause = LogEntry.CreatePause("api", start, start.AddSeconds(1));
+        pause.SourceResourceName = pause.Pause!.SourceResourceName = "api";
+        pause.Pause.FilteredCount = 2;
+        entries.InsertSorted(pause);
+        AddEntry("worker", start.AddSeconds(2), "worker2");
+        AddEntry("api", start.AddSeconds(3), "api3");
+        Assert.Equal([(3, "worker2"), (4, "api3")], GetLines());
+
+        entries.RemoveEntries(e => e.SourceResourceName == "worker", static _ => true);
+        Assert.Equal([(3, "api3")], GetLines());
+
+        // The base excludes the leading pause's gap, so a line inserted below that pause is still numbered after it.
+        AddEntry("api", start.AddSeconds(2), "api2");
+        Assert.Equal([(3, "api2"), (4, "api3")], GetLines());
+
+        void AddEntry(string source, DateTime timestamp, string content)
+        {
+            var entry = LogEntry.Create(timestamp, content, isErrorMessage: false);
+            entry.SourceResourceName = source;
+            entries.InsertSorted(entry);
+        }
+
+        IEnumerable<(int, string?)> GetLines() => entries.GetEntries().Where(e => e.Pause is null).Select(e => (e.LineNumber, e.Content));
+    }
+
     [Theory]
     [InlineData(int.MaxValue)]
     [InlineData(300)]
@@ -365,6 +486,37 @@ public class LogEntriesTests
         Assert.Collection(entries,
             l => Assert.Equal("2", l.Content),
             l => Assert.Equal("3", l.Content));
+    }
+
+    [Fact]
+    public void InsertSorted_FullBuffer_RenumbersEntriesAfterInsertion()
+    {
+        var logEntries = CreateLogEntries(maximumEntryCount: 3);
+        var timestamp = DateTime.UtcNow;
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(1), "1", isErrorMessage: false));
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(3), "3", isErrorMessage: false));
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(5), "5", isErrorMessage: false));
+
+        logEntries.InsertSorted(LogEntry.Create(timestamp.AddSeconds(4), "4", isErrorMessage: false));
+        Assert.Equal([(2, "3"), (3, "4"), (4, "5")], GetNumberedLogs());
+
+        logEntries.InsertSorted(LogEntry.Create(timestamp, "0", isErrorMessage: false));
+        Assert.Equal([(3, "3"), (4, "4"), (5, "5")], GetNumberedLogs());
+
+        IEnumerable<(int, string?)> GetNumberedLogs() => logEntries.GetEntries().Select(e => (e.LineNumber, e.Content));
+    }
+
+    [Theory]
+    [InlineData(">")]
+    [InlineData("<")]
+    [InlineData("?")]
+    public void CreateLogEntry_PrivateSequence_IsRemovedAndKeepsStyle(string prefix)
+    {
+        var parser = new LogParser(ConsoleColor.Black, encodeForHtml: true);
+
+        var entry = parser.CreateLogEntry($"\x1B[31mte\x1B[{prefix}4;mxt", isErrorOutput: false, resourcePrefix: null);
+
+        Assert.Equal("<span class=\"ansi-fg-red\">text</span>", entry.Content);
     }
 
     [Fact]

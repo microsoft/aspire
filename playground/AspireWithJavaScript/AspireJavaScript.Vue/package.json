@@ -25,12 +25,12 @@
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.9.1",
+    "eslint": "^10.15.0",
     "eslint-plugin-vue": "^10.10.0",
     "npm-run-all2": "^8.0.4",
     "prettier": "^3.9.6",
     "typescript": "~5.9.3",
-    "vite": "^8.2.4",
+    "vite": "^8.4.4",
     "vue-tsc": "^3.3.11"
   },
   "overrides": {

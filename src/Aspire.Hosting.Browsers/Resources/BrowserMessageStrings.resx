@@ -14,12 +14,15 @@
   </resheader>
   <data name="BrowserLogsDefaultProfileName" xml:space="preserve">
     <value>(default)</value>
+    <comment>Profile name shown in a tracked browser conflict message when no explicit user profile was selected. Keep the surrounding parentheses.</comment>
   </data>
   <data name="BrowserLogsEmptyBrowserConfiguration" xml:space="preserve">
     <value>Tracked browser configuration resolved an empty browser value.</value>
+    <comment>Configuration exception when a tracked browser setting resolves to a blank browser name or executable path.</comment>
   </data>
   <data name="BrowserLogsEmptyProfileConfiguration" xml:space="preserve">
     <value>Tracked browser configuration resolved an empty profile value.</value>
+    <comment>Configuration exception when an explicitly configured tracked browser profile resolves to a blank name.</comment>
   </data>
   <data name="BrowserLogsProfileRequiresSharedUserDataMode" xml:space="preserve">
     <value>Tracked browser configuration set '{0}' to '{1}' while '{2}' is '{3}'. Profiles can only be selected when '{2}' is '{4}'.</value>

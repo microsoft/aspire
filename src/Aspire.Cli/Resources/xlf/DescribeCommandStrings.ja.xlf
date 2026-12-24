@@ -4,83 +4,83 @@
     <body>
       <trans-unit id="Description">
         <source>Describe resources in a running AppHost</source>
-        <target state="translated">実行中の AppHost のリソースを説明します</target>
-        <note />
+        <target state="needs-review-translation">実行中の AppHost のリソースを説明します</target>
+        <note>Description of aspire describe in CLI help. It shows resources of an already running AppHost, not project metadata from disk.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Continuously stream resource state changes</source>
-        <target state="translated">リソースの状態の変化を継続的にストリームします</target>
-        <note />
+        <target state="needs-review-translation">リソースの状態の変化を継続的にストリームします</target>
+        <note>Help for aspire describe --follow. It keeps the command open and streams resource state updates after the initial snapshot.</note>
       </trans-unit>
       <trans-unit id="HeaderHealth">
         <source>Health</source>
-        <target state="translated">正常性</target>
-        <note />
+        <target state="needs-review-translation">正常性</target>
+        <note>Column heading for the resource health-check status in the aspire describe table, distinct from its lifecycle state.</note>
       </trans-unit>
       <trans-unit id="HeaderName">
         <source>Name</source>
-        <target state="translated">名前</target>
-        <note />
+        <target state="needs-review-translation">名前</target>
+        <note>Column heading for resource display names in the aspire describe and aspire wait tables.</note>
       </trans-unit>
       <trans-unit id="HeaderState">
         <source>State</source>
-        <target state="translated">状態</target>
-        <note />
+        <target state="needs-review-translation">状態</target>
+        <note>Column heading for the resource lifecycle state in the aspire describe and aspire wait tables, for example Running or Stopped.</note>
       </trans-unit>
       <trans-unit id="HeaderType">
         <source>Type</source>
-        <target state="translated">型</target>
-        <note />
+        <target state="needs-review-translation">型</target>
+        <note>Column heading for the resource kind in the aspire describe table, for example a container or project.</note>
       </trans-unit>
       <trans-unit id="HeaderURLs">
         <source>URLs</source>
-        <target state="translated">URL</target>
-        <note />
+        <target state="needs-review-translation">URL</target>
+        <note>Column heading for a resource's endpoint links in the aspire describe and aspire wait tables; the cells can contain multiple URLs.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">出力に非表示のリソースを含める</target>
-        <note />
+        <target state="needs-review-translation">出力に非表示のリソースを含める</target>
+        <note>Help for aspire describe --include-hidden. It shows resources hidden by the AppHost in addition to normally visible resources.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table, Json, or Mermaid)</source>
-        <target state="translated">出力形式 (Table、JSON、または Mermaid)</target>
-        <note />
+        <target state="needs-review-translation">出力形式 (Table、JSON、または Mermaid)</target>
+        <note>Help for aspire describe --format. Table, Json and Mermaid are accepted values and must stay unchanged.</note>
       </trans-unit>
       <trans-unit id="MermaidFollowNotSupported">
         <source>The Mermaid output format does not support --follow. Omit --follow to export a resource graph snapshot.</source>
-        <target state="translated">Mermaid 出力形式では --follow はサポートされていません。--follow を省略してリソース グラフ スナップショットをエクスポートします。</target>
-        <note />
+        <target state="needs-review-translation">Mermaid 出力形式では --follow はサポートされていません。--follow を省略してリソース グラフ スナップショットをエクスポートします。</target>
+        <note>CLI option-validation error when the user requests both Mermaid graph output and live updates. Keep the output-format name Mermaid and the --follow flag unchanged.</note>
       </trans-unit>
       <trans-unit id="NoAppHostFound">
         <source>No AppHost project found.</source>
-        <target state="translated">AppHost プロジェクトは見つかりません。</target>
-        <note />
+        <target state="needs-review-translation">AppHost プロジェクトは見つかりません。</target>
+        <note>CLI error when aspire describe cannot locate an AppHost project to inspect; it does not mean that the AppHost has no resources.</note>
       </trans-unit>
       <trans-unit id="NoTelemetryReceived">
         <source>OpenTelemetry export is configured, but no telemetry has been received from: {0}</source>
-        <target state="new">OpenTelemetry export is configured, but no telemetry has been received from: {0}</target>
+        <target state="translated">OpenTelemetry のエクスポートは構成されていますが、次のリソースからテレメトリを受信していません: {0}</target>
         <note>{0} is a comma-separated list of resource names.</note>
       </trans-unit>
       <trans-unit id="NoTelemetryReceivedHint">
         <source>The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</source>
-        <target state="new">The OTEL_* settings only take effect when the app registers an OpenTelemetry SDK. For Node.js apps, install @opentelemetry/auto-instrumentations-node and start the app with --require @opentelemetry/auto-instrumentations-node/register. An idle app may also have nothing to report yet.</target>
-        <note />
+        <target state="needs-review-translation">OTEL_* 設定は、アプリが OpenTelemetry SDK を登録した場合にのみ有効になります。Node.js アプリの場合は、@opentelemetry/auto-instrumentations-node をインストールし、--require @opentelemetry/auto-instrumentations-node/register を指定してアプリを起動します。アイドル状態のアプリでは、まだ報告するデータがない場合もあります。</target>
+        <note>CLI hint below the aspire describe notice about running resources that have sent no telemetry. Keep the OTEL_* pattern, npm package name @opentelemetry/auto-instrumentations-node, flag --require, and module path @opentelemetry/auto-instrumentations-node/register unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to display. If not specified, all resources are shown.</source>
-        <target state="translated">表示するリソースの名前。指定しない場合は、すべてのリソースが表示されます。</target>
-        <note />
+        <target state="needs-review-translation">表示するリソースの名前。指定しない場合は、すべてのリソースが表示されます。</target>
+        <note>Help for the optional resource positional argument to aspire describe. The name selects one resource; omitting it shows all visible resources by default.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' not found.</source>
-        <target state="translated">リソース '{0}' が見つかりません。</target>
-        <note />
+        <target state="needs-review-translation">リソース '{0}' が見つかりません。</target>
+        <note>CLI error when the requested resource is not in the output of aspire describe. {0} is the requested resource name or display name, for example api.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>describe</source>
-        <target state="translated">説明</target>
-        <note />
+        <target state="needs-review-translation">説明</target>
+        <note>Infinitive verb inserted into the CLI prompt 'Select an AppHost to {0}:'. It means to inspect that running app's resources, not to name a command literally.</note>
       </trans-unit>
       <trans-unit id="StateWithExitCode">
         <source>{0} (exit code: {1})</source>

@@ -7,6 +7,7 @@ using Aspire.Cli.Agents;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Agents.Copilot;
 using Aspire.Cli.Agents.Hooks;
+using Aspire.Cli.Agents.OpenCode;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.DotNet;
@@ -1040,8 +1041,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     [Fact]
     public async Task AgentInitCommand_DoesNotFail_WhenTelemetryHookConfigurationThrows()
     {
-        // Hook installation is best-effort transparency tooling. A non-IO failure such as a missing
-        // embedded hook script (InvalidOperationException from the installer) must not abort `agent init`.
+        // Hook installation is best-effort transparency tooling, so even non-IO failures must not abort `agent init`.
         const string failureMessage = "simulated hook configuration failure";
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var homeDirectory = workspace.CreateDirectory("fake-home");
@@ -1378,6 +1378,82 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("""{"skills":{"urls":[]}}""", false)]
+    [InlineData("""{"skills":{"urls":["https://example.com/team/"]}}""", false)]
+    [InlineData("""{"skills":["./team-skills"]}""", false)]
+    [InlineData("""{"skills":{"paths":["./team-skills"]}}""", true)]
+    public async Task Remote_RemovesGlobalOpenCodeCopyOnlyWhenProjectInheritsCatalog(string projectSettings, bool removed)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillDirectory = Path.Combine(context.Home.FullName, ".agents", "skills", "aspire");
+        var skillPath = Path.Combine(skillDirectory, "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        var projectPath = Path.Combine(context.Project.FullName, "opencode.json");
+        await AgentConfigurationTestContext.WriteAsync(projectPath, projectSettings);
+        using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            "agent init --agents opencode --scope global --skills aspire --mcp=false --remove-skill-copies --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        Assert.Equal(projectSettings, await File.ReadAllTextAsync(projectPath));
+        Assert.Equal(!removed, Directory.Exists(skillDirectory));
+        if (!removed)
+        {
+            Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        }
+    }
+
+    [Theory]
+    [InlineData(" --remove-skill-copies", true)]
+    [InlineData(" --remove-skill-copies=false", false)]
+    [InlineData("", false)]
+    public async Task Remote_KeepsSkillCopiesWhenOpenCodeManagedPreferencesBlockVerification(string option, bool expectExplanation)
+    {
+        using var context = new AgentConfigurationTestContext(outputHelper);
+        var skillPath = Path.Combine(context.Project.FullName, ".agents", "skills", "aspire", "SKILL.md");
+        const string skill = "My customized Aspire instructions.";
+        await AgentConfigurationTestContext.WriteAsync(skillPath, skill);
+        var interaction = new TestInteractionService();
+        var services = context.CreateServiceCollection(outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+        });
+        services.Remove(services.Single(service => service.ServiceType == typeof(IAgentClient) &&
+            service.ImplementationType == typeof(OpenCodeAgentClient)));
+        var openCode = new OpenCodeAgentClient(context.ExecutionContext, context.Environment)
+        {
+            ManagedPreferencesExist = _ => true
+        };
+        services.AddSingleton<IAgentClient>(openCode);
+        using var provider = services.BuildServiceProvider();
+
+        var result = provider.GetRequiredService<RootCommand>().Parse(
+            $"agent init --agents opencode --scope project --skills aspire --mcp=false{option} --non-interactive");
+
+        Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
+        var configPath = openCode.GetIntegrationConfigPath(AgentConfigurationScope.Project, context.Project);
+        var config = JsonNode.Parse(await File.ReadAllTextAsync(configPath))!;
+        Assert.Equal("https://raw.githubusercontent.com/microsoft/aspire-skills/main/opencode/v1/",
+            (string?)Assert.Single(config["skills"]!["urls"]!.AsArray()));
+        Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
+        var keptMessages = interaction.DisplayMessageCalls.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+            message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
+        if (expectExplanation)
+        {
+            var displayed = Assert.Single(keptMessages);
+            Assert.True(displayed.AllowMarkup);
+            Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesManagedPreferences}[/]",
+                displayed.Message.Split(Environment.NewLine)[1]);
+        }
+        else
+        {
+            Assert.Empty(keptMessages);
+        }
+    }
+
+    [Theory]
     [InlineData("not-selected")]
     [InlineData("registration-failed")]
     [InlineData("project-scope")]
@@ -1433,10 +1509,11 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
                 string.Format(CultureInfo.CurrentCulture, AgentCommandStrings.InitCommand_KeptSkillCopies, ".agents/skills/aspire"),
                 $"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin}[/]"
             ])];
-        Assert.Equal(kept, interaction.DisplayedMessages
+        var keptMessages = interaction.DisplayMessageCalls
             .Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
-                message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal))
-            .Select(message => message.Message));
+                message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
+        Assert.Equal(kept, keptMessages.Select(message => message.Message));
+        Assert.All(keptMessages, message => Assert.True(message.AllowMarkup));
     }
 
     [Theory]
@@ -1444,6 +1521,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
     [InlineData("copilot", "other-scope", false)]
     [InlineData("opencode", "selected-scope", true)]
     [InlineData("opencode", "inline-config", false)]
+    [InlineData("opencode", "inline-override", false)]
     public async Task Remote_RemovesSkillCopiesOnlyWhenSelectedScopeHasAspireSkills(string agent, string replacement, bool removed)
     {
         using var context = new AgentConfigurationTestContext(outputHelper);
@@ -1468,6 +1546,12 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             case "inline-config":
                 context.SetVariable("OPENCODE_CONFIG_CONTENT", settings);
                 break;
+            case "inline-override":
+                // With new registrations disabled, the existing catalog reaches the
+                // cleanup check without an earlier inline configuration conflict.
+                await AgentConfigurationTestContext.WriteAsync(settingsPath, settings);
+                context.SetVariable("OPENCODE_CONFIG_CONTENT", """{"skills":{"urls":[]}}""");
+                break;
         }
         using var provider = context.CreateServiceCollection(outputHelper).BuildServiceProvider();
 
@@ -1476,7 +1560,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(!removed, Directory.Exists(skillDirectory));
-        if (replacement == "selected-scope")
+        if (replacement is "selected-scope" or "inline-override")
         {
             Assert.Equal(settings, await File.ReadAllTextAsync(settingsPath));
         }
@@ -1652,7 +1736,7 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Success, await result.InvokeAsync().DefaultTimeout());
         Assert.Equal(skill, await File.ReadAllTextAsync(skillPath));
-        var keptMessages = interaction.DisplayedMessages.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
+        var keptMessages = interaction.DisplayMessageCalls.Where(message => message.Emoji.Equals(KnownEmojis.FileFolder) &&
             message.Message.StartsWith(AgentCommandStrings.InitCommand_KeptSkillCopies.Split("{0}")[0], StringComparison.Ordinal));
         if (explanation is null)
         {
@@ -1660,7 +1744,9 @@ public class AgentInitCommandTests(ITestOutputHelper outputHelper)
             return;
         }
 
-        var displayed = Assert.Single(keptMessages).Message.Split(Environment.NewLine)[1];
+        var keptMessage = Assert.Single(keptMessages);
+        Assert.True(keptMessage.AllowMarkup);
+        var displayed = keptMessage.Message.Split(Environment.NewLine)[1];
         if (explanation == "plugin")
         {
             Assert.Equal($"[dim]{AgentCommandStrings.InitCommand_SkillCopiesRequirePlugin}[/]", displayed);

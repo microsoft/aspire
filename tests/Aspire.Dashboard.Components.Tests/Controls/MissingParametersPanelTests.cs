@@ -46,6 +46,31 @@ public class MissingParametersPanelTests : DashboardTestContext
         Assert.All(cut.FindComponents<FluentButton>(), button => Assert.True(button.Instance.Disabled));
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task RequestPrompt_WithMountedPanel_OnlyAcceptsIfEditable(bool isReadOnly, int expectedAcceptCount)
+    {
+        var input = new InteractionInput { Name = "Value", Label = "Value", InputType = InputType.Text };
+        var parameter = CreateParameter(CreateSetCommand(input));
+        var cut = RenderPanel(parameter, isReadOnly);
+        var state = Services.GetRequiredService<ParameterInteractionState>();
+        var acceptCount = 0;
+
+        await cut.InvokeAsync(() =>
+        {
+            state.SetNotification(1, [parameter.Name], () =>
+            {
+                acceptCount++;
+                return Task.CompletedTask;
+            });
+            Assert.Equal(0, acceptCount);
+            Assert.True(state.TryRequestPrompt(1));
+            Assert.True(state.TryRequestPrompt(1));
+            Assert.Equal(expectedAcceptCount, acceptCount);
+        });
+    }
+
     [Fact]
     public async Task FileInputWithoutInteraction_RunsSetCommand()
     {

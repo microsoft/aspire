@@ -75,9 +75,12 @@ public sealed class BundleSmokeTests(ITestOutputHelper output)
 
         var appHostProject = File.ReadAllText(appHostProjectPath);
         Assert.Contains("<Nullable>enable</Nullable>", appHostProject);
+        // Previously released templates do not declare IsAspireHost.
         Assert.Equal(
             ["OutputType", "TargetFramework", "ImplicitUsings", "Nullable", "UserSecretsId"],
-            XDocument.Parse(appHostProject).Root!.Elements("PropertyGroup").Elements().Select(property => property.Name.LocalName).ToArray());
+            XDocument.Parse(appHostProject).Root!.Elements("PropertyGroup").Elements()
+                .Where(property => property.Name.LocalName != "IsAspireHost")
+                .Select(property => property.Name.LocalName).ToArray());
 
         File.WriteAllText(
             appHostSourcePath,

@@ -24,7 +24,7 @@
 
 .parameter-value-card {
     grid-column: 2;
-    align-self: start;
+    min-height: 220px;
 }
 
 .parameter-card-header {
@@ -58,9 +58,36 @@
     font-family: var(--fontFamilyBase);
 }
 
-.parameter-value-form {
-    display: grid;
+/* The card stretches to the Status card's height, so fill the card and keep the read and edit actions at its bottom. */
+.parameter-value-form,
+.parameter-value-read {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     gap: var(--aspire-space-2);
+}
+
+.parameter-value-display {
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    box-sizing: border-box;
+    min-width: 70%;
+    max-width: 100%;
+    min-height: 32px;
+    padding: 0 2px 0 10px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--aspire-radius-medium);
+    background: var(--colorNeutralBackground2);
+}
+
+.parameter-value-display ::deep .container {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.parameter-value-display ::deep .button-container {
+    margin-left: var(--spacingHorizontalXXS);
 }
 
 .parameter-value-input {
@@ -71,7 +98,8 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--aspire-space-2);
-    margin-top: 4px;
+    margin-top: auto;
+    padding-top: 4px;
 }
 
 @container (max-width: 760px) {

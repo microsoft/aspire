@@ -13,8 +13,9 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
     internal const string ResultsUploadStep = "Upload logs, and test results";
     internal const string ExtensionTestStep = "Run extension E2E tests";
     internal const string FinalResultsJob = "Final Results";
+    internal const string CiWorkflowPath = ".github/workflows/ci.yml";
 
-    public string WorkflowPath => ".github/workflows/ci.yml";
+    public string WorkflowPath => CiWorkflowPath;
 
     public bool IsAggregationJob(JsonObject job)
     {
@@ -55,11 +56,14 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
         }
         if (required)
         {
+            // A broad compile failure can skip dozens of test jobs. Requiring their logs would
+            // exhaust the download budget even though they never produced TRX files.
             return [new(
                 name,
                 $"logs-{match.Groups["short"].Value}-{match.Groups["runner"].Value}",
                 TestArtifactFormat.Trx,
-                TestEvidencePolicy.Required)];
+                TestsWereSkippedAfterFailure(job, steps)
+                    ? TestEvidencePolicy.OptionalDiagnostics : TestEvidencePolicy.Required)];
         }
 
         var interrupted = !steps.Any(step => Text(Field(step, "conclusion")) == "failure") ||
@@ -77,8 +81,53 @@ internal sealed partial class AspireCiWorkflowConventions : IGitHubWorkflowConve
                 ? TestEvidencePolicy.RequiredForInterruptedExecution : TestEvidencePolicy.OptionalDiagnostics)];
     }
 
+    private static bool TestsWereSkippedAfterFailure(JsonObject job, JsonArray steps)
+    {
+        if (Text(job["status"]) != "completed" || !IsFailureOrInterruption(Text(job["conclusion"])) ||
+            steps.Any(step => Text(Field(step, "status")) != "completed" ||
+                !IsKnownStepConclusion(Text(Field(step, "conclusion"))) ||
+                Field(step, "number") is not JsonValue number || !number.TryGetValue<int>(out var value) || value <= 0))
+        {
+            return false;
+        }
+
+        // Require the complete execution-step inventory from run-tests.yml. Missing or
+        // renamed steps cannot prove non-execution. GitHub gives skipped steps a
+        // started_at too: {"status":"completed","conclusion":"skipped",...}.
+        var tests = steps.Where(step => Text(Field(step, "name")) is
+            "Run tests (Linux/macOS)" or "Run tests (Windows)" or
+            "Run nuget dependent tests (Linux/macOS)" or "Run nuget dependent tests (Windows)").ToArray();
+        if (tests.Length != 4 || tests.Select(step => Text(Field(step, "name"))).Distinct().Count() != 4 ||
+            steps.Any(step => Text(Field(step, "conclusion")) != "skipped" && IsTestExecutionOrUnnamed(step)) ||
+            steps.Select(step => Field(step, "number")!.GetValue<int>()).Distinct().Count() != steps.Count)
+        {
+            return false;
+        }
+
+        var firstTest = tests.Min(step => Field(step, "number")!.GetValue<int>());
+
+        // A later diagnostics upload can fail even when setup prevented test execution.
+        return steps.Any(step => IsFailureOrInterruption(Text(Field(step, "conclusion"))) &&
+            Field(step, "number")!.GetValue<int>() < firstTest);
+    }
+
+    private static bool IsKnownStepConclusion(string? conclusion) =>
+        conclusion is "success" or "skipped" || IsFailureOrInterruption(conclusion);
+
+    private static bool IsFailureOrInterruption(string? conclusion) =>
+        conclusion is "failure" or "cancelled" or "timed_out";
+
+    private static bool IsTestExecutionOrUnnamed(JsonNode? step)
+    {
+        var name = Text(Field(step, "name"));
+        return string.IsNullOrWhiteSpace(name) || TestExecutionStepNameRegex().IsMatch(name);
+    }
+
     [GeneratedRegex(@"^Tests / (No-package tests|Package tests - (Linux|Windows|macOS)|CLI archive tests)( \(| / )")]
     private static partial Regex RequiredTestJobNameRegex();
+
+    [GeneratedRegex(@"^Run (nuget dependent )?tests(?:\z| \()")]
+    private static partial Regex TestExecutionStepNameRegex();
 
     [GeneratedRegex(@"^(Fail if|Check ).*(depend|failed)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AggregationStepNameRegex();

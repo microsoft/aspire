@@ -51,7 +51,7 @@ internal sealed class ConfiguredTemplateSourceService(
             TemplateSourceConfiguration.ValidateName(name);
             if (definition is null)
             {
-                throw new TemplateSourceConfigurationException($"{AspireConfigFile.TemplateSourcesSectionName}.{name}", NewCommandStrings.InvalidConfiguredTemplateSource);
+                throw new TemplateSourceConfigurationException($"{AspireConfigFile.TemplateSourcesSectionName}.{name}", string.Format(CultureInfo.CurrentCulture, NewCommandStrings.InvalidConfiguredTemplateSource, "path", "repository", "ref", "aspire template source add"));
             }
             var source = TemplateSourceConfiguration.Parse(
                 definition.Path, definition.Repository, definition.Ref, definition.DisplayName, $"{AspireConfigFile.TemplateSourcesSectionName}.{name}", requireComplete: true);
@@ -112,7 +112,7 @@ internal sealed class ConfiguredTemplateSourceService(
     }
 
     private void Warn(string source, string message) =>
-        interactionService.DisplayMessage(KnownEmojis.PoliceCarLight, string.Format(
+        interactionService.DisplayWarning(string.Format(
             CultureInfo.CurrentCulture, NewCommandStrings.TemplateSourceSearchFailed, source, message));
 }
 

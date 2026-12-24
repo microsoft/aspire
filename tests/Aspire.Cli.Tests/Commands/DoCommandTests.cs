@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Aspire.Cli.Commands;
+using Aspire.Cli.Resources;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Tests.Utils;
 using Aspire.Cli.Tests.TestServices;
@@ -11,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Aspire.Cli.Utils;
 using Aspire.Hosting;
 using Microsoft.AspNetCore.InternalTesting;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Commands;
 
@@ -41,6 +44,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.CliHostEnvironmentFactory = _ => TestHelpers.CreateInteractiveHostEnvironment();
             options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
             options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp)
             {
@@ -58,6 +62,35 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.Cancelled, exitCode);
         Assert.Empty(displayedErrors);
+    }
+
+    [Theory]
+    [InlineData("do --non-interactive", true)]
+    [InlineData("do", false)]
+    public async Task DoCommand_WithoutStepInNonInteractiveExtension_RejectsWithoutPrompting(string commandLine, bool supportsInteractiveInput)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var promptCalled = false;
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.CliHostEnvironmentFactory = _ => new TestCliHostEnvironment(supportsInteractiveInput: supportsInteractiveInput);
+            options.ExtensionBackchannelFactory = _ => new TestExtensionBackchannel();
+            options.InteractionServiceFactory = sp => new TestExtensionInteractionService(sp)
+            {
+                PromptForStringCallback = (_, _, _, _, _, _) =>
+                {
+                    promptCalled = true;
+                    throw new InvalidOperationException("Unexpected step prompt.");
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var result = provider.GetRequiredService<RootCommand>().Parse(commandLine);
+
+        Assert.Equal(DoCommandStrings.StepArgumentRequired, Assert.Single(result.Errors).Message);
+        Assert.Equal(CliExitCodes.InvalidCommand, await result.InvokeAsync().DefaultTimeout());
+        Assert.False(promptCalled);
     }
 
     [Fact]
@@ -428,6 +461,103 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal("api", step.GetProperty("resourceName").GetString());
     }
 
+    [Theory]
+    [InlineData("do deploy", 42)]
+    [InlineData("do --list-steps --format json", 0)]
+    [InlineData("do --list-steps --format json", 42)]
+    public async Task UnacknowledgedStopReturnsAppHostExitCode(string arguments, int processExitCode)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+        var services = CreateUnacknowledgedStopServices(workspace, clock, new TestInteractionService(), processExit.Task, launchCancelled: null);
+
+        using var provider = services.BuildServiceProvider();
+        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        try
+        {
+            await clock.TimerCreated.Task.DefaultTimeout();
+            Assert.False(invocation.IsCompleted);
+            processExit.SetResult(processExitCode);
+
+            Assert.Equal(processExitCode, await invocation.DefaultTimeout());
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
+    }
+
+    [Theory]
+    [InlineData("do deploy")]
+    [InlineData("do deploy --debug")]
+    [InlineData("do --list-steps --format json")]
+    [InlineData("do --list-steps --format json --debug")]
+    public async Task UnacknowledgedStopReportsConnectionLostAndStopsAppHostWhenItKeepsRunning(string arguments)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+        var interaction = new TestInteractionService();
+        var services = CreateUnacknowledgedStopServices(workspace, clock, interaction, processExit.Task, launchCancelled);
+
+        using var provider = services.BuildServiceProvider();
+        var invocation = provider.GetRequiredService<RootCommand>().Parse(arguments).InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        try
+        {
+            await clock.TimerCreated.Task.DefaultTimeout();
+            Assert.False(launchCancelled.Task.IsCompleted);
+            clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+
+            Assert.Equal(CliExitCodes.FailedToBuildArtifacts, await invocation.DefaultTimeout());
+            Assert.True(launchCancelled.Task.IsCompleted);
+            Assert.Equal(
+                [string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.AppHostConnectionLost, new ConnectionLostException().Message)],
+                interaction.DisplayedErrors);
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
+    }
+
+    private IServiceCollection CreateUnacknowledgedStopServices(TemporaryWorkspace workspace, TimeProvider clock, TestInteractionService interaction, Task<int> processExit, TaskCompletionSource? launchCancelled)
+    {
+        var backchannel = new TestAppHostBackchannel
+        {
+            StopAcknowledged = false,
+            GetPipelineStepsAsyncCallback = (_, _) => Task.FromResult(new GetPipelineStepsResponse { Steps = [] })
+        };
+
+        return CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.TimeProvider = clock;
+            options.InteractionServiceFactory = _ => interaction;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (_, _, _, _) => 0,
+                GetAppHostInformationAsyncCallback = (_, _, _) => (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (_, _, _, _, _, _, connected, _, launchToken) =>
+                {
+                    connected!.SetResult(backchannel);
+                    try
+                    {
+                        return await processExit.WaitAsync(launchToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        launchCancelled?.TrySetResult();
+                        throw;
+                    }
+                }
+            };
+        });
+    }
+
     [Fact]
     public async Task DoCommandWithListStepsPropagatesAppHostExitCode()
     {
@@ -682,6 +812,7 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var appHostExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backchannelFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
@@ -695,7 +826,12 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                 {
                     options.StandardErrorCallback?.Invoke("Unhandled exception. Aspire.Hosting.DistributedApplicationException: Invalid operation specified. Valid operations are 'publish' or 'run'.");
                     backchannelCompletionSource!.SetException(
-                        new FailedToConnectBackchannelConnection("The AppHost process exited unexpectedly with exit code 1", new InvalidOperationException()));
+                        new FailedToConnectBackchannelConnection(
+                            "The AppHost process exited unexpectedly with exit code 1",
+                            new InvalidOperationException(),
+                            exitCode: 1,
+                            requiresProcessOutputDrain: true));
+                    backchannelFailed.TrySetResult();
                     return appHostExit.Task;
                 }
             };
@@ -704,8 +840,10 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
-        var exitCode = await command.Parse("do --list-steps --format json").InvokeAsync().DefaultTimeout();
+        var invocationTask = command.Parse("do --list-steps --format json").InvokeAsync();
+        await backchannelFailed.Task.DefaultTimeout();
         appHostExit.SetResult(1);
+        var exitCode = await invocationTask.DefaultTimeout();
 
         Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
     }
@@ -740,14 +878,21 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         Assert.False(runCalled);
     }
 
-    [Fact]
-    public async Task DoCommandWithListStepsStopsAppHostWhenCapabilityIsMissing()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DoCommandWithListStepsStopsAppHostWhenCapabilityIsMissing(bool stopAcknowledged)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var requestStopCalled = new TaskCompletionSource();
+        var processExit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new SignalingFakeTimeProvider(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+        var interaction = new TestInteractionService();
 
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {
+            options.TimeProvider = clock;
+            options.InteractionServiceFactory = _ => interaction;
             options.ProjectLocatorFactory = _ => new TestProjectLocator();
             options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
             {
@@ -759,6 +904,61 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
                     backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
                     {
                         RequestStopAsyncCalled = requestStopCalled,
+                        StopAcknowledged = stopAcknowledged,
+                        GetCapabilitiesAsyncCallback = _ => Task.FromResult<string[]>(["baseline.v2"])
+                    });
+                    await requestStopCalled.Task.DefaultTimeout();
+                    return stopAcknowledged ? 0 : await processExit.Task.WaitAsync(cancellationToken);
+                }
+            };
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+
+        var invocation = command.Parse("do --list-steps --format json")
+            .InvokeAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        try
+        {
+            if (!stopAcknowledged)
+            {
+                await clock.TimerCreated.Task.DefaultTimeout();
+                clock.Advance(BackchannelDisconnectHelpers.s_unacknowledgedStopExitTimeout);
+            }
+
+            Assert.Equal(CliExitCodes.AppHostIncompatible, await invocation.DefaultTimeout());
+            Assert.Contains("The AppHost does not support --list-steps. Update the AppHost to a newer version of Aspire.", interaction.DisplayedErrors);
+            Assert.True(requestStopCalled.Task.IsCompleted);
+        }
+        finally
+        {
+            processExit.TrySetResult(0);
+        }
+    }
+
+    [Fact]
+    public async Task DoCommandWithListStepsKeepsInspectionErrorWhenStopRequestFails()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var requestStopCalled = new TaskCompletionSource();
+        var interaction = new TestInteractionService();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => interaction;
+            options.ProjectLocatorFactory = _ => new TestProjectLocator();
+            options.DotNetCliRunnerFactory = _ => new TestDotNetCliRunner
+            {
+                BuildAsyncCallback = (projectFile, noRestore, options, cancellationToken) => 0,
+                GetAppHostInformationAsyncCallback = (projectFile, options, cancellationToken) =>
+                    (0, true, VersionHelper.GetDefaultTemplateVersion()),
+                RunAsyncCallback = async (projectFile, watch, noBuild, noRestore, args, env, backchannelCompletionSource, options, cancellationToken) =>
+                {
+                    backchannelCompletionSource?.SetResult(new TestAppHostBackchannel
+                    {
+                        RequestStopAsyncCalled = requestStopCalled,
+                        RequestStopAsyncCallback = () => throw new InvalidOperationException("Stop request failed."),
                         GetCapabilitiesAsyncCallback = _ => Task.FromResult<string[]>(["baseline.v2"])
                     });
                     await requestStopCalled.Task.DefaultTimeout();
@@ -770,9 +970,12 @@ public class DoCommandTests(ITestOutputHelper outputHelper)
         using var provider = services.BuildServiceProvider();
         var command = provider.GetRequiredService<RootCommand>();
 
-        var exitCode = await command.Parse("do --list-steps --format json").InvokeAsync().DefaultTimeout();
+        var exitCode = await command.Parse("do --list-steps --format json")
+            .InvokeAsync(cancellationToken: TestContext.Current.CancellationToken)
+            .DefaultTimeout();
 
         Assert.Equal(CliExitCodes.AppHostIncompatible, exitCode);
+        Assert.Equal(["The AppHost does not support --list-steps. Update the AppHost to a newer version of Aspire."], interaction.DisplayedErrors);
         Assert.True(requestStopCalled.Task.IsCompleted);
     }
 

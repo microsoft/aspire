@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
-    <NoWarn>$(NoWarn);OPENAI001</NoWarn>
+    <NoWarn>$(NoWarn);OPENAI001;AAIP002</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <None Include="$(RepoRoot)src\Components\Aspire.Azure.AI.Extensions.OpenAI\ConfigurationSchema.json" CopyToOutputDirectory="PreserveNewest" />

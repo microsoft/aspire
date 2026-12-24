@@ -22,6 +22,13 @@
     </StableSectionContent>
 }
 
+@if (RendersBreadcrumbInLayoutHeader && _trace is { } headerTrace)
+{
+    <StableSectionContent SectionName="@Aspire.Dashboard.Components.Layout.ResourcesLayout.PageHeaderTitleSectionName">
+        @GetBreadcrumb(headerTrace)
+    </StableSectionContent>
+}
+
 <div class="page-content-container">
     @if (_trace is { } trace)
     {
@@ -32,10 +39,10 @@
             HideDesktopToolbar="@ViewportInformation.IsDesktop"
             @ref="@_layout">
             <PageTitleSection>
-                <h1 class="page-header">
-                    <span>@GetPageTitle()</span>
-                    <span class="trace-id">@OtlpHelpers.ToShortenedId(trace.TraceId)</span>
-                </h1>
+                @if (!RendersBreadcrumbInLayoutHeader)
+                {
+                    @GetBreadcrumb(trace)
+                }
             </PageTitleSection>
             <ToolbarSection>
                 @if (!ViewportInformation.IsDesktop)
@@ -109,12 +116,11 @@
                         <div class="trace-summary-layout">
                             @if (ViewportInformation.IsDesktop)
                             {
-                                @GetDesktopToolbar(trace)
+                                @GetDesktopToolbar()
                             }
                             else
                             {
                                 <div class="trace-details-mobile">
-                                    <div class="trace-back-mobile">@GetBackButton()</div>
                                     @GetTraceDetailsFragment()
                                 </div>
                             }
@@ -194,7 +200,7 @@
                                                                 {
                                                                     icon = new Icons.Filled.Size16.Database();
                                                                 }
-                                                                else if (context.Span.Attributes.HasKey("messaging.system"))
+                                                                else if (TraceHelpers.HasMessagingSystem(context.Span.Attributes))
                                                                 {
                                                                     icon = new Icons.Filled.Size16.Mail();
                                                                 }
@@ -360,28 +366,30 @@
                            PausedAt="@PausedAt"
                            PauseCaptureType="@TracesLoc[nameof(Dashboard.Resources.Traces.TracesHeader)]" />;
 
-    // The trace detail page is reached by drilling into a row of the traces list, so the back button makes the way
-    // back explicit. It uses the same toolbar button styling as the rest of the row so it reads as a page control.
-    private RenderFragment GetBackButton()
+    // The trace detail page is reached by drilling into a row of the traces list, so breadcrumbs show where the
+    // trace sits and link back to the list. The trace name is both the page heading and the current breadcrumb.
+    // See https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/
+    private RenderFragment GetBreadcrumb(OtlpTrace trace)
     {
-        return @<FluentButton Appearance="ButtonAppearance.Default"
-                              Class="toolbar-button trace-back-button"
-                              data-tooltip="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailBackToTraces)]"
-                              IconStart="@(new Icons.Regular.Size16.ArrowLeft().WithColor(Color.Primary))"
-                              OnClick="@(() => NavigationManager.NavigateTo(TracesListUrl))">
-            @Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailBackToTracesButton)]
-        </FluentButton>;
+        return @<nav class="trace-breadcrumb" aria-label="@Loc[nameof(Dashboard.Resources.TraceDetail.TraceDetailBreadcrumb)]">
+            <ol>
+                <li>
+                    <a href="@TracesListUrl">@TracesLoc[nameof(Dashboard.Resources.Traces.TracesHeader)]</a>
+                </li>
+                <li>
+                    <FluentIcon Class="trace-breadcrumb-separator" Value="@(new Icons.Regular.Size16.ChevronRight())" Color="Color.Default" aria-hidden="true" />
+                    <h1 class="trace-breadcrumb-current" aria-current="page" data-tooltip="@GetPageTitle()">
+                        <span class="trace-breadcrumb-title">@GetPageTitle()</span>
+                        <span class="trace-id">@OtlpHelpers.ToShortenedId(trace.TraceId)</span>
+                    </h1>
+                </li>
+            </ol>
+        </nav>;
     }
 
-    private RenderFragment GetDesktopToolbar(OtlpTrace trace)
+    private RenderFragment GetDesktopToolbar()
     {
         return @<div class="trace-header main-toolbar">
-            <div class="trace-header-nav">
-                @GetBackButton()
-                <span class="trace-header-title" data-tooltip="@GetPageTitle()">@GetPageTitle()</span>
-                <span class="trace-id">@OtlpHelpers.ToShortenedId(trace.TraceId)</span>
-            </div>
-            @GetTraceDetailsFragment()
             <div class="trace-header-filters filter-toolbar"
                  role="group"
                  aria-label="@ControlStringsLoc[nameof(ControlsStrings.PageToolbarLandmark)]">
@@ -437,6 +445,7 @@
                                       Title="@ControlStringsLoc[nameof(ControlsStrings.ActionsButtonText)]" />
                 </div>
             </div>
+            @GetTraceDetailsFragment()
         </div>;
     }
 

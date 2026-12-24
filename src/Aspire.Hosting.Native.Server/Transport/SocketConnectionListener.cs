@@ -8,11 +8,18 @@ namespace Aspire.Hosting.Native.Transport;
 /// <summary>Owns bounded concurrent socket connections independently of their application protocol.</summary>
 internal static class SocketConnectionListener
 {
-    public static async Task RunAsync(Socket listener, int maximumConnections,
-        Func<Stream, CancellationToken, Task> serve, CancellationToken cancellationToken)
+    public static Task RunAsync(Socket listener, int maximumConnections,
+        Func<Stream, CancellationToken, Task> serve, CancellationToken cancellationToken) =>
+        RunAsync(listener, maximumConnections, serve, cancellationToken,
+            static (socket, token) => socket.AcceptAsync(token));
+
+    internal static async Task RunAsync(Socket listener, int maximumConnections,
+        Func<Stream, CancellationToken, Task> serve, CancellationToken cancellationToken,
+        Func<Socket, CancellationToken, ValueTask<Socket>> acceptAsync)
     {
         ArgumentNullException.ThrowIfNull(listener);
         ArgumentNullException.ThrowIfNull(serve);
+        ArgumentNullException.ThrowIfNull(acceptAsync);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumConnections, 1);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var clients = new List<Task>();
@@ -21,7 +28,16 @@ internal static class SocketConnectionListener
         {
             while (!lifetime.IsCancellationRequested)
             {
-                var socket = await listener.AcceptAsync(lifetime.Token).ConfigureAwait(false);
+                Socket socket;
+                try
+                {
+                    socket = await acceptAsync(listener, lifetime.Token).ConfigureAwait(false);
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.OperationAborted && lifetime.IsCancellationRequested)
+                {
+                    // Windows can report an aborted socket operation when shutdown races an accept.
+                    break;
+                }
                 try
                 {
                     // Reap after accept: a client may have ended while accept was pending.

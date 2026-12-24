@@ -4,83 +4,103 @@
     <body>
       <trans-unit id="Description">
         <source>Display logs from resources in a running AppHost</source>
-        <target state="translated">Afficher les journaux à partir de ressources dans un AppHost en cours d’exécution</target>
-        <note />
+        <target state="needs-review-translation">Afficher les journaux à partir de ressources dans un AppHost en cours d’exécution</target>
+        <note>Command summary in Aspire CLI help for aspire logs; these are application resource logs, not the CLI's own diagnostic log.</note>
       </trans-unit>
       <trans-unit id="FollowOptionDescription">
         <source>Stream logs in real-time as they are written</source>
-        <target state="translated">Diffusez les journaux en temps réel au fur et à mesure de leur écriture</target>
-        <note />
+        <target state="needs-review-translation">Diffusez les journaux en temps réel au fur et à mesure de leur écriture</target>
+        <note>Help for aspire logs --follow. This option keeps the command open to display newly written lines instead of returning a snapshot.</note>
+      </trans-unit>
+      <trans-unit id="HeadAndTailCannotBeCombined">
+        <source>The --head and --tail options can't be combined.</source>
+        <target state="translated">Vous ne pouvez pas associer les options --head et --tail.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --tail; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadCannotBeCombinedWithFollow">
+        <source>The --head option can't be combined with --follow.</source>
+        <target state="translated">Vous ne pouvez pas associer l’option --head avec --follow.</target>
+        <note>Error from 'aspire logs' when both options are used. Do not translate --head or --follow; they are command-line options.</note>
+      </trans-unit>
+      <trans-unit id="HeadMustBePositive">
+        <source>The --head value must be a positive number.</source>
+        <target state="translated">La valeur de l’option --head doit être un nombre positif.</target>
+        <note>Error from 'aspire logs' when the number given to --head is zero or negative. Do not translate --head; it is a command-line option.</note>
+      </trans-unit>
+      <trans-unit id="HeadOptionDescription">
+        <source>Number of lines to show from the start of logs (default: all)</source>
+        <target state="translated">Nombre de lignes à afficher à partir du début des journaux (par défaut : tous)</target>
+        <note>Description of the --head option in the help of 'aspire logs'. "Start" means the beginning of the logs (the oldest lines), not an action.</note>
       </trans-unit>
       <trans-unit id="IncludeHiddenOptionDescription">
         <source>Include hidden resources in the output</source>
-        <target state="translated">Inclure des ressources masquées dans la sortie</target>
-        <note />
+        <target state="needs-review-translation">Inclure des ressources masquées dans la sortie</target>
+        <note>Help for aspire logs --include-hidden; hidden refers to AppHost resources omitted from ordinary listings, not to suppressed log lines.</note>
       </trans-unit>
       <trans-unit id="JsonOptionDescription">
         <source>Output format (Table or Json)</source>
-        <target state="translated">Format de sortie (Table ou JSON)</target>
-        <note />
+        <target state="needs-review-translation">Format de sortie (Table ou JSON)</target>
+        <note>Help for aspire logs --format. Table and Json are accepted format values; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="NoLogsFound">
         <source>No logs found.</source>
-        <target state="translated">Aucun journal trouvé.</target>
-        <note />
+        <target state="needs-review-translation">Aucun journal trouvé.</target>
+        <note>Informational message when a one-time human-readable aspire logs request yields no matching log lines.</note>
       </trans-unit>
       <trans-unit id="NoResourcesFound">
         <source>No resources found.</source>
-        <target state="translated">Ressources introuvables.</target>
-        <note />
+        <target state="needs-review-translation">Ressources introuvables.</target>
+        <note>Informational CLI message when the selected running AppHost has no resources eligible for log output; this is distinct from a resource having no log lines.</note>
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The name of the resource to get logs for. If not specified, logs from all resources are shown.</source>
-        <target state="translated">Le nom de la ressource pour laquelle obtenir les journaux. Si aucun nom n’est spécifié, les journaux d’activité de toutes les ressources sont affichées.</target>
-        <note />
+        <target state="needs-review-translation">Le nom de la ressource pour laquelle obtenir les journaux. Si aucun nom n’est spécifié, les journaux d’activité de toutes les ressources sont affichées.</target>
+        <note>Help for the optional resource argument of aspire logs; this is the name assigned to a service or other resource in the AppHost, not a file path.</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">
         <source>Resource '{0}' was not found.</source>
-        <target state="translated">Ressource i» {0} »ntrouvable.</target>
-        <note />
+        <target state="needs-review-translation">Ressource i» {0} »ntrouvable.</target>
+        <note>Error from aspire logs when the named resource could not be found in the chosen AppHost. {0} is the resource name from the command line (for example, api); keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceRequiredWithoutFollow">
         <source>A resource name is required when not using --follow. Use --follow to stream logs from all resources.</source>
-        <target state="translated">Un nom de ressource est requis si vous n’utilisez pas --follow. Utilisez --follow pour diffuser en continu les journaux de toutes les ressources.</target>
-        <note />
+        <target state="needs-review-translation">Un nom de ressource est requis si vous n’utilisez pas --follow. Utilisez --follow pour diffuser en continu les journaux de toutes les ressources.</target>
+        <note>Former aspire logs validation error when no resource name was given for a one-time read. Keep --follow unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Full-text search to filter log content. See https://aka.ms/aspire/cli-search for more details</source>
-        <target state="translated">Recherche en texte intégral pour filtrer le contenu du journal. Consultez https://aka.ms/aspire/cli-search pour plus de détails</target>
-        <note />
+        <target state="needs-review-translation">Recherche en texte intégral pour filtrer le contenu du journal. Consultez https://aka.ms/aspire/cli-search pour plus de détails</target>
+        <note>Help for aspire logs --search, which filters the text of log lines. Keep the documentation URL https://aka.ms/aspire/cli-search unchanged.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stream logs from</source>
-        <target state="translated">transmettre les journaux de</target>
-        <note />
+        <target state="needs-review-translation">transmettre les journaux de</target>
+        <note>Action fragment inserted into the interactive AppHost selection prompt, giving the full English prompt 'Select an AppHost to stream logs from:'. Translate as a continuation of that prompt, not a standalone instruction.</note>
       </trans-unit>
       <trans-unit id="TailMustBePositive">
         <source>The --tail value must be a positive number.</source>
-        <target state="translated">La valeur --tail doit être un nombre positif.</target>
-        <note />
+        <target state="needs-review-translation">La valeur --tail doit être un nombre positif.</target>
+        <note>Validation error from aspire logs when --tail was set to zero or a negative number. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TailOptionDescription">
         <source>Number of lines to show from the end of logs (default: all)</source>
-        <target state="translated">Nombre de lignes à afficher à partir de la fin des journaux (par défaut : toutes)</target>
-        <note />
+        <target state="needs-review-translation">Nombre de lignes à afficher à partir de la fin des journaux (par défaut : toutes)</target>
+        <note>Help for aspire logs --tail. The end means the newest log lines; all means no line limit when the option is omitted.</note>
       </trans-unit>
       <trans-unit id="TailRequiresResource">
         <source>The --tail option requires a resource name to be specified.</source>
-        <target state="translated">L’option --tail requiert la spécification d’un nom de ressource.</target>
-        <note />
+        <target state="needs-review-translation">L’option --tail requiert la spécification d’un nom de ressource.</target>
+        <note>Former aspire logs validation error when --tail was specified without naming a resource. Keep --tail unchanged as a CLI option.</note>
       </trans-unit>
       <trans-unit id="TimestampsOptionDescription">
         <source>Show timestamps for each log line</source>
-        <target state="translated">Afficher les horodatages pour chaque ligne de journal</target>
-        <note />
+        <target state="needs-review-translation">Afficher les horodatages pour chaque ligne de journal</target>
+        <note>Help for aspire logs --timestamps; this controls whether each log entry displays its recorded time.</note>
       </trans-unit>
       <trans-unit id="GettingLogs">
         <source>Getting logs...</source>
-        <target state="translated">Récupération des journaux...</target>
-        <note />
+        <target state="needs-review-translation">Récupération des journaux...</target>
+        <note>Progress label while aspire logs collects existing lines, both for a one-time read and before following when a tail limit was requested.</note>
       </trans-unit>
     </body>
   </file>

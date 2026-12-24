@@ -43,6 +43,12 @@ public partial class FoundryModel
         public static readonly FoundryModel ClaudeHaiku45 = new() { Name = "claude-haiku-4-5", Version = "2", Format = "Anthropic" };
 
         /// <summary>
+        /// Claude Haiku 5.5 is the fastest and most efficient model in the Claude 5.5 family, built for high-volume, latency-sensitive work. It is Anthropic's most capable Haiku yet, and a step up over Haiku 4.5 on coding and agent tasks.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel ClaudeHaiku55 = new() { Name = "claude-haiku-5-5", Version = "2", Format = "Anthropic" };
+
+        /// <summary>
         /// Claude Mythos 5 (gated) is a new class of intelligence for cybersecurity, coding, and long-running agents. Only available as a gated research preview with access prioritized for defensive cybersecurity use cases
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -217,6 +223,12 @@ public partial class FoundryModel
         public static readonly FoundryModel CohereParseV5 = new() { Name = "Cohere-parse-v5", Version = "1", Format = "Cohere" };
 
         /// <summary>
+        /// Cohere Parse 5.1 is a high-performance document vision parser.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel CohereParseV51 = new() { Name = "Cohere-parse-v5.1", Version = "1", Format = "Cohere" };
+
+        /// <summary>
         /// Rerank improves search systems by sorting documents based on their semantic similarity to a query
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -343,10 +355,28 @@ public partial class FoundryModel
         public static readonly FoundryModel MetaLlama318BInstruct = new() { Name = "Meta-Llama-3.1-8B-Instruct", Version = "6", Format = "Meta" };
 
         /// <summary>
+        /// Muse Ember 1.1 is built for repeatable, high-volume tasks like document processing, chat responses, and coding subtasks. Pair it with Muse Spark or Muse Wonder when the broader workflow needs deeper planning or reasoning.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MuseEmber11 = new() { Name = "muse-ember-1.1", Version = "1", Format = "Meta" };
+
+        /// <summary>
         /// Muse-Glimmer-30B is Meta's dense multimodal language model distilled from Muse Spark for autonomous agentic work, multi-step reasoning, schema-based tool calling, and failure recovery.
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel MuseGlimmer30B = new() { Name = "Muse-Glimmer-30B", Version = "1", Format = "Meta" };
+
+        /// <summary>
+        /// Muse-Spark-1.3 is is Meta's reasoning model for everyday coding and agent workflows. It sustains longer-horizon work in a single, long thread, uses tools to build its own context across messy and conflicting sources, and corrects gaps in its plan as it goe
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MuseSpark13 = new() { Name = "muse-spark-1.3", Version = "1", Format = "Meta" };
+
+        /// <summary>
+        /// Muse Wonder is Meta's frontier model for complex engineering work. Use it for challenging coding problems, long-running agent workflows, and tasks that require advanced computer use.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MuseWonder10 = new() { Name = "muse-wonder-1.0", Version = "1", Format = "Meta" };
     }
 
     /// <summary>
@@ -1477,6 +1507,12 @@ public partial class FoundryModel
         public static readonly FoundryModel MaiTranscribe2 = new() { Name = "MAI-Transcribe-2", Version = "2026-09-03", Format = "Microsoft" };
 
         /// <summary>
+        /// The fourth generation of our speech-to-text model family more accurate, faster, and built to handle a wider range of real-world audio. MAI-Transcribe-2.5 transcribes reliably across accents, speaking styles, and noisy environments, and now covers 65 langua
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel MaiTranscribe25 = new() { Name = "MAI-Transcribe-2.5", Version = "2026-12-03", Format = "Microsoft" };
+
+        /// <summary>
         /// MAI-Voice-1 is a text-to-speech (TTS) model that generates high-quality single-speaker speech and, soon, multi-speaker speech for public preview. It produces audio that strictly follows the input transcript and supports per-turn emotion control as well as
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -2298,6 +2334,12 @@ public partial class FoundryModel
         public static readonly FoundryModel Gpt62Sol = new() { Name = "gpt-6.2-sol", Version = "2026-11-17", Format = "OpenAI" };
 
         /// <summary>
+        /// GPT-6.3 Astra is OpenAI’s flagship model for coding, visual design and professional work such as financial analysis.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel Gpt63Astra = new() { Name = "gpt-6.3-astra", Version = "2026-12-11", Format = "OpenAI" };
+
+        /// <summary>
         /// Best suited for rich, asynchronous audio input/output interactions, such as creating spoken summaries from text.
         /// </summary>
         [AspireValue("FoundryModels")]
@@ -2352,10 +2394,34 @@ public partial class FoundryModel
         public static readonly FoundryModel GptImage25Sunburst = new() { Name = "gpt-image-2.5-sunburst", Version = "2026-09-08", Format = "OpenAI" };
 
         /// <summary>
+        /// A fast, efficient image generation and editing model optimized for everyday use, with improved prompt adherence, more consistent editing, and stable, high-quality outputs.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel GptImage26Flare = new() { Name = "gpt-image-2.6-flare", Version = "2026-11-04", Format = "OpenAI" };
+
+        /// <summary>
+        /// A high-quality image generation and editing model designed for more consistent edits, stronger prompt adherence, and stable, high-quality outputs with fewer artifacts.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel GptImage26Sunburst = new() { Name = "gpt-image-2.6-sunburst", Version = "2026-11-04", Format = "OpenAI" };
+
+        /// <summary>
         /// Gpt-live-1 is a bidirectional voice API that lets applications listen and speak simultaneously instead of forcing rigid turn boundaries. It is being developed as a new specialized API surface rather than a small extension of the current Realtime S2S deploy
         /// </summary>
         [AspireValue("FoundryModels")]
         public static readonly FoundryModel GptLive1 = new() { Name = "gpt-live-1", Version = "2026-09-10", Format = "OpenAI" };
+
+        /// <summary>
+        /// Gpt-live-1.1 is a bidirectional voice API that lets applications listen and speak simultaneously instead of forcing rigid turn boundaries. It is being developed as a new specialized API surface rather than a small extension of the current Realtime S2S depl
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel GptLive11 = new() { Name = "gpt-live-1.1", Version = "2026-11-19", Format = "OpenAI" };
+
+        /// <summary>
+        /// Gpt-live-1.2 is a bidirectional voice API that lets applications listen and speak simultaneously instead of forcing rigid turn boundaries. It is a specialized API surface distinct from the current Realtime S2S deployment.
+        /// </summary>
+        [AspireValue("FoundryModels")]
+        public static readonly FoundryModel GptLive12 = new() { Name = "gpt-live-1.2", Version = "2026-12-18", Format = "OpenAI" };
 
         /// <summary>
         /// A new real-time speech-to-text (STT) model with enhanced transcription accuracy and low-latency streaming capabilities.

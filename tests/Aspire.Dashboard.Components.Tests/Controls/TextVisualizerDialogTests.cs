@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -27,6 +28,35 @@ namespace Aspire.Dashboard.Components.Tests.Controls;
 
 public class TextVisualizerDialogTests : DashboardTestContext
 {
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_CopyButton_SuppliesLocalizedClipboardFeedback(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, async () =>
+        {
+            var getCut = SetUpDialog(out var dialogService);
+            await dialogService.ShowDialogAsync<TextVisualizerDialog>(
+                new TextVisualizerDialogViewModel("text", "Title", ContainsSecret: false), new DialogParameters());
+
+            var button = getCut().Find(".text-visualizer-copy");
+            Assert.Equal(Resources.ControlsStrings.GridValueCopyToClipboard, button.GetAttribute("data-precopy"));
+            Assert.Equal(Resources.ControlsStrings.GridValueCopied, button.GetAttribute("data-postcopy"));
+            Assert.Equal(Resources.ControlsStrings.GridValueCopyFailed, button.GetAttribute("data-copyfailed"));
+        });
+
+    [Fact]
+    public async Task Render_CopyButton_ReadsClipboardFeedbackFromDashboardResources()
+    {
+        // GridValueCopyFailed is untranslated for now, so a sentinel localizer shows the attribute isn't hardcoded English.
+        Services.AddSingleton<IStringLocalizer<Resources.ControlsStrings>>(new TestStringLocalizer<Resources.ControlsStrings>());
+        var getCut = SetUpDialog(out var dialogService);
+        await dialogService.ShowDialogAsync<TextVisualizerDialog>(
+            new TextVisualizerDialogViewModel("text", "Title", ContainsSecret: false), new DialogParameters());
+
+        var button = getCut().Find(".text-visualizer-copy");
+        Assert.Equal("Localized:GridValueCopied", button.GetAttribute("data-postcopy"));
+        Assert.Equal("Localized:GridValueCopyFailed", button.GetAttribute("data-copyfailed"));
+    }
+
     [Theory]
     [InlineData(DashboardUIHelpers.PlaintextFormat)]
     [InlineData(DashboardUIHelpers.JsonFormat)]
@@ -49,6 +79,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
         Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap"));
         Assert.Equal(formattedText.ReplaceLineEndings("\n"), cut.Find("[data-copybutton='true']").GetAttribute("data-text"));
+        Assert.Equal(Aspire.Dashboard.Resources.ControlsStrings.GridValueCopyFailed, cut.Find("[data-copybutton='true']").GetAttribute("data-copyfailed"));
 
         cut.FindComponent<TextVisualizerDialog>().Render(parameters => parameters.Add(p => p.Content, content));
         Assert.True(cut.FindComponent<TextVisualizer>().Instance.NoWrap);
@@ -61,14 +92,25 @@ public class TextVisualizerDialogTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task Render_TextVisualizerDialog_MaskedSecretHidesWordWrapAsync()
+    public async Task Render_TextVisualizerDialog_WordWrapCanBeDisabledBeforeRevealingSecretAsync()
     {
         var getCut = SetUpDialog(out var dialogService);
         await dialogService.ShowDialogAsync<TextVisualizerDialog>(
             new TextVisualizerDialogViewModel("Text", "Text", ContainsSecret: true), new DialogParameters());
         var cut = getCut();
 
-        Assert.Empty(cut.FindAll(".text-visualizer-word-wrap"));
+        var wrapButton = cut.Find(".text-visualizer-word-wrap");
+        Assert.Equal("false", wrapButton.GetAttribute("aria-pressed"));
+
+        wrapButton.Click();
+
+        Assert.Equal("true", cut.Find(".text-visualizer-word-wrap").GetAttribute("aria-pressed"));
+        Assert.Single(cut.FindAll(".block-warning"));
+        Assert.False(cut.HasComponent<TextVisualizer>());
+
+        cut.Find(".text-visualizer-unmask-content").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".log-container.text-visualizer-no-wrap")));
     }
 
     [Fact]
@@ -687,6 +729,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
         Services.AddSingleton<DashboardDialogService>(services => new DashboardDialogService(
             testDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>()),
             services.GetRequiredService<DimensionManager>()));
         dialogService = Services.GetRequiredService<DashboardDialogService>();
         return () => cut ?? throw new InvalidOperationException("The dialog was not rendered.");

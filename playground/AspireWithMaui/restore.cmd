@@ -9,7 +9,7 @@ ECHO.
 
 REM Run the main Aspire restore with MAUI workload installation
 ECHO Running main Aspire restore with MAUI workload installation...
-CALL "%~dp0..\..\restore.cmd" -installMaui
+CALL "%~dp0..\..\restore.cmd" -mauirestore
 IF ERRORLEVEL 1 (
     ECHO ERROR: Failed to restore Aspire. Please check the output above.
     EXIT /B 1

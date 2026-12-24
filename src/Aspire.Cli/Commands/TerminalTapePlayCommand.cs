@@ -30,7 +30,7 @@ internal sealed class TerminalTapePlayCommand : BaseCommand
     private readonly TimeProvider _timeProvider;
     private readonly Argument<string> _resourceArgument = new("resource")
     {
-        Description = TerminalCommandStrings.ResourceArgumentDescription
+        Description = string.Format(CultureInfo.CurrentCulture, TerminalCommandStrings.ResourceArgumentDescription, "aspire ps", "aspire describe")
     };
     private readonly Option<string> _tapeFileOption = new("--tape-file")
     {
@@ -104,7 +104,7 @@ internal sealed class TerminalTapePlayCommand : BaseCommand
                 string.Format(CultureInfo.CurrentCulture, TerminalCommandStrings.TapeFileReadFailed, tapePath, ex.Message));
         }
 
-        var connectionResult = await _connectionResolver.ResolveConnectionAsync(
+        await using var connectionResult = await _connectionResolver.ResolveConnectionAsync(
             parseResult.GetValue(_appHostOption),
             SharedCommandStrings.ScanningForRunningAppHosts,
             string.Format(CultureInfo.CurrentCulture, SharedCommandStrings.SelectAppHost, TerminalCommandStrings.TapeSelectAppHostAction),

@@ -119,161 +119,206 @@
   </resheader>
   <data name="StartingDashboard" xml:space="preserve">
     <value>Starting dashboard...</value>
+    <comment>Progress animation in aspire test while the Aspire Dashboard process is starting alongside the test AppHost.</comment>
   </data>
   <data name="Dashboard" xml:space="preserve">
     <value>Dashboard</value>
+    <comment>Label before the Aspire Dashboard URL in the aspire test startup details. It names the linked UI, not an action.</comment>
   </data>
   <data name="Logs" xml:space="preserve">
     <value>Logs</value>
+    <comment>Label before the test AppHost's log-file link in the aspire test startup details.</comment>
   </data>
   <data name="ConnectingToAppHost" xml:space="preserve">
     <value>Connecting to AppHost...</value>
+    <comment>Progress animation in aspire test while establishing the connection to the newly launched AppHost.</comment>
   </data>
   <data name="DashboardFailedToStart" xml:space="preserve">
     <value>Aspire Dashboard failed to start or is disabled.</value>
+    <comment>Warning in aspire test after dashboard startup fails or is disabled. The tests can continue without the dashboard.</comment>
   </data>
   <data name="AppHost" xml:space="preserve">
     <value>AppHost</value>
+    <comment>Label before the selected AppHost project path in the aspire test startup details.</comment>
   </data>
   <data name="AppHostExitedWithCode" xml:space="preserve">
     <value>AppHost process exited with code {0}.</value>
+    <comment>Error in aspire test when the AppHost process returns a nonzero exit code. {0} is the process exit code (for example, 1).</comment>
   </data>
   <data name="TimeoutWaitingForAppHost" xml:space="preserve">
     <value>Timed out waiting {0}s for AppHost to start. If the AppHost is still building or starting, set {1} to a higher value and try again.</value>
-    <comment>Do not localize the {1} placeholder. It is an environment variable name.</comment>
+    <comment>Error in aspire test if the AppHost does not become ready in time. {0} is the startup timeout in seconds (for example, 120); keep the unit of seconds. {1} is the environment variable name ASPIRE_CLI_START_TIMEOUT; do not translate it.</comment>
   </data>
   <data name="RecentAppHostStartupOutput" xml:space="preserve">
     <value>Recent AppHost startup output</value>
+    <comment>Heading above the last lines captured from the AppHost when startup fails during aspire test. The CLI adds a colon after this heading.</comment>
   </data>
   <data name="IsolatedModeRunningInstanceWarning" xml:space="preserve">
     <value>A running instance of this AppHost was found and will be stopped. To run multiple isolated instances simultaneously, run from different directories such as git worktree directories.</value>
+    <comment>Warning in aspire test before stopping an existing run of the same AppHost so the test run can start in isolation. Keep the tool name git unchanged.</comment>
   </data>
   <data name="NoBuildArgumentDescription" xml:space="preserve">
     <value>Do not build or restore the AppHost before testing</value>
+    <comment>Help for aspire test --no-build. This disables both the app build and package restore before the test run.</comment>
   </data>
   <data name="Description" xml:space="preserve">
     <value>Run an AppHost until all resources marked with WithTesting() and their collectors finish (Preview)</value>
+    <comment>Help summary for aspire test. WithTesting() is the API that marks resources to await; keep it unchanged. Collectors publish test results or artifacts, and Preview describes feature maturity.</comment>
   </data>
   <data name="IncompatibleOptions" xml:space="preserve">
     <value>aspire test does not support detached execution, profile capture, or extension-managed debug sessions.</value>
+    <comment>Option validation error in aspire test when requested run behaviors are not supported for testing. Keep the command aspire test unchanged.</comment>
   </data>
   <data name="AppHostIncompatible" xml:space="preserve">
     <value>This AppHost does not support aspire test. Update its Aspire.Hosting package to a version that supports test resource lifetimes.</value>
+    <comment>Error in aspire test when the connected AppHost does not expose test resource lifetime support. Keep the command aspire test and the package ID Aspire.Hosting unchanged.</comment>
   </data>
   <data name="AppHostExitedEarly" xml:space="preserve">
     <value>The AppHost exited before all test resources completed.</value>
+    <comment>Error in aspire test when the AppHost process stops before all test resources complete, regardless of the AppHost's own exit code.</comment>
   </data>
   <data name="RunningHeader" xml:space="preserve">
     <value>Tests are running</value>
+    <comment>Heading in normal aspire test console output as a test run begins. Describes the current state, not an action.</comment>
   </data>
   <data name="OutputDirectory" xml:space="preserve">
     <value>Test output: {0}</value>
+    <comment>Line in aspire test showing where it writes this run's artifacts. {0} is the run directory path (for example, ~/.aspire/testruns/run-id), possibly supplied as a Spectre.Console hyperlink; keep the placeholder whole.</comment>
   </data>
   <data name="SummaryHeader" xml:space="preserve">
     <value>Test run {0}</value>
+    <comment>Heading in the aspire test console summary. {0} is the localized, color-formatted run outcome (for example, passed); keep the Spectre.Console-formatted placeholder whole.</comment>
   </data>
   <data name="SummaryFile" xml:space="preserve">
     <value>Summary JSON: {0}</value>
+    <comment>Line in aspire test pointing to its machine-readable summary. {0} is the summary file path (for example, ~/.aspire/testruns/run-id/summary.json), possibly supplied as a Spectre.Console hyperlink; keep the placeholder whole. JSON is the file format name.</comment>
   </data>
   <data name="ResourceStatus" xml:space="preserve">
     <value>Resource {0}: {1}</value>
+    <comment>State-change line for a test resource in aspire test. {0} is the resource name, optionally with its instance ID (for example, smoke-tests); {1} is the reported state (for example, Running). Keep the Spectre.Console-formatted placeholders whole.</comment>
   </data>
   <data name="TerminalResourceStatus" xml:space="preserve">
     <value>Resource {0}: {1} (exit code {2})</value>
+    <comment>Final-state line for a test resource in aspire test. {0} is the resource name, optionally with its instance ID (for example, smoke-tests); {1} is the reported state (for example, Exited); {2} is its process exit code or a localized fallback (for example, 0 or unknown). Keep the markup-bearing placeholders whole.</comment>
   </data>
   <data name="UnknownExitCode" xml:space="preserve">
     <value>unknown</value>
+    <comment>Fallback in the exit-code portion of an aspire test resource status line when the process did not report a code. Describes unavailable data, not a result category.</comment>
   </data>
   <data name="ResourceResults" xml:space="preserve">
     <value>Resource {0}: {1}; {2} passed, {3} failed, {4} other</value>
-    <comment>Other counts published skipped test results. Counts are final after resources and collectors complete.</comment>
+    <comment>Final per-resource summary in aspire test after the test resource and its collector complete. {0} is the resource name (for example, smoke-tests); {1} is its localized outcome (for example, failed); {2} is the passed count (for example, 12); {3} is the failed count (for example, 1); {4} is the other count (for example, 2), which counts published skipped results. Keep the Spectre.Console-formatted placeholders whole.</comment>
   </data>
   <data name="PartialResourceResults" xml:space="preserve">
     <value>Resource {0}: {1}; published so far: {2} passed, {3} failed, {4} other</value>
-    <comment>Other counts published skipped test results. Partial counts do not imply collector completion.</comment>
+    <comment>Per-resource summary in aspire test when only partial published results are available; it does not imply collector completion. {0} is the resource name (for example, smoke-tests); {1} is its localized outcome (for example, incomplete); {2} is the passed count (for example, 8); {3} is the failed count (for example, 1); {4} is the other count (for example, 2), which counts published skipped results. Keep the Spectre.Console-formatted placeholders whole.</comment>
   </data>
   <data name="Outcome" xml:space="preserve">
     <value>Outcome</value>
+    <comment>Column label in human-readable aspire test results for the test outcome, such as passed or failed, distinct from the resource's runtime state.</comment>
   </data>
   <data name="ExitCode" xml:space="preserve">
     <value>Exit code</value>
+    <comment>Column label in human-readable aspire test results for the numeric process exit code.</comment>
   </data>
   <data name="Passed" xml:space="preserve">
     <value>passed</value>
+    <comment>Human-readable outcome label in aspire test for a successful test, resource result, or run. It is not a JSON status token.</comment>
   </data>
   <data name="Failed" xml:space="preserve">
     <value>failed</value>
+    <comment>Human-readable outcome label in aspire test indicating failure of a test, resource result, or run. It is not a JSON status token.</comment>
   </data>
   <data name="Cancelled" xml:space="preserve">
     <value>cancelled</value>
+    <comment>Human-readable outcome label in aspire test indicating that the operation was cancelled. It describes a completed cancellation, not a command to cancel.</comment>
   </data>
   <data name="Incomplete" xml:space="preserve">
     <value>incomplete</value>
+    <comment>Human-readable outcome label in aspire test when there is no complete result. It describes an unfinished collection or run, not a failed assertion.</comment>
   </data>
   <data name="Pending" xml:space="preserve">
     <value>pending</value>
+    <comment>Fallback outcome label in aspire test for an outstanding or otherwise unclassified result. Describes a state, not an action.</comment>
   </data>
   <data name="ArtifactFailure" xml:space="preserve">
     <value>Failed to create or write test run artifacts: {0}</value>
+    <comment>Error in aspire test when creating the run's output directory or writing its artifacts fails. {0} is the underlying error (for example, Access to the path was denied.).</comment>
   </data>
   <data name="KeepAliveDescription" xml:space="preserve">
     <value>Keep the CLI and AppHost running after tests complete for dashboard inspection</value>
+    <comment>Help for aspire test --keep-alive, which leaves both processes running so the user can inspect the completed run in the dashboard.</comment>
   </data>
   <data name="FormatDescription" xml:space="preserve">
     <value>Output format for test results (JSON or table; table renders log-style text)</value>
+    <comment>Help for aspire test --format. Keep the accepted format names JSON and table unchanged; table means log-style human-readable lines here, not a grid.</comment>
   </data>
   <data name="KeepAliveMessage" xml:space="preserve">
     <value>Tests have completed. The CLI and AppHost are still running for inspection. Press Ctrl+C to stop.</value>
+    <comment>After-run message in aspire test --keep-alive telling the user how to stop inspection mode. Ctrl+C is the terminal interrupt shortcut; preserve the key combination.</comment>
   </data>
   <data name="KeepAliveDisconnected" xml:space="preserve">
     <value>The AppHost disconnected while being kept alive for test inspection and did not finish shutting down.</value>
+    <comment>Error in aspire test --keep-alive when the AppHost connection drops during inspection and the process does not finish shutting down.</comment>
   </data>
   <data name="PublishedResult" xml:space="preserve">
     <value>Test {0} / {1}: {2}</value>
+    <comment>A line in the live aspire test output for one result received from a collector. {0} is the resource name (for example, smoke-tests); {1} is the test name (for example, HomePageLoads); {2} is the localized outcome (for example, passed). Keep the Spectre.Console-formatted placeholders whole and the slash separator between resource and test name.</comment>
   </data>
   <data name="PublishedSummary" xml:space="preserve">
     <value>Published test results: {0} passed, {1} failed, {2} skipped</value>
-    <comment>Failed includes failed, inconclusive, error, timed out, and cancelled test results. Each published result is counted once.</comment>
+    <comment>Aggregate of published results in the aspire test console summary. {0} is the passed count (for example, 12); {1} is the failed count (for example, 1), including inconclusive, error, timed out, and cancelled results; {2} is the skipped count (for example, 2). Each published result is counted once. Keep the Spectre.Console-formatted placeholders whole.</comment>
   </data>
   <data name="Skipped" xml:space="preserve">
     <value>skipped</value>
+    <comment>Human-readable test outcome in aspire test when a test was skipped instead of run. Describes a result, not a skip action.</comment>
   </data>
   <data name="Inconclusive" xml:space="preserve">
     <value>inconclusive</value>
+    <comment>Human-readable test outcome in aspire test when a collector cannot establish a definite pass or fail.</comment>
   </data>
   <data name="Error" xml:space="preserve">
     <value>error</value>
+    <comment>Human-readable test outcome in aspire test for a collector-reported error, distinct from a failed assertion.</comment>
   </data>
   <data name="LogCaptureFailed" xml:space="preserve">
     <value>No longer receiving logs from the test AppHost.</value>
+    <comment>Warning in aspire test when the CLI can no longer stream logs from the AppHost. It does not report test failure.</comment>
   </data>
   <data name="Resource" xml:space="preserve">
     <value>Resource</value>
+    <comment>Column label in human-readable aspire test results for the AppHost resource running tests.</comment>
   </data>
   <data name="State" xml:space="preserve">
     <value>State</value>
+    <comment>Column label in human-readable aspire test results for a resource's runtime state, such as Running or Exited, distinct from its test outcome.</comment>
   </data>
   <data name="InvalidStartupTimeout" xml:space="preserve">
     <value>{0} must be a positive integer number of seconds for test AppHost startup.</value>
+    <comment>Validation error in aspire test for an invalid startup-timeout setting. {0} is the environment variable name ASPIRE_CLI_START_TIMEOUT; keep it unchanged.</comment>
   </data>
   <data name="UnrecognizedAppHost" xml:space="preserve">
     <value>The selected AppHost type is not supported for testing.</value>
+    <comment>Error in aspire test when the selected AppHost cannot be launched as a supported testable project type.</comment>
   </data>
   <data name="ShutdownTimeout" xml:space="preserve">
     <value>The test AppHost did not shut down within {0} seconds.</value>
+    <comment>Error in aspire test when an AppHost left running for inspection does not finish shutting down in time. {0} is the graceful shutdown budget in seconds (for example, 5).</comment>
   </data>
   <data name="TimeoutSecondsDescription" xml:space="preserve">
     <value>Limit the entire test command, including build, startup, collection and keep-alive inspection, to this many seconds (no limit by default)</value>
+    <comment>Help for aspire test --timeout-seconds. This is a deadline for the entire invocation, including any time spent inspecting the completed run in keep-alive mode, not only the startup or test execution time.</comment>
   </data>
   <data name="InvalidTimeoutSeconds" xml:space="preserve">
     <value>--timeout-seconds must be an integer between 1 and {0}.</value>
-    <comment>Do not localize --timeout-seconds. It is a command-line option.</comment>
+    <comment>Validation error in aspire test for a timeout outside the allowed range. Do not localize --timeout-seconds. It is a command-line option. {0} is the inclusive upper bound in seconds (for example, 4294967).</comment>
   </data>
   <data name="CommandTimedOut" xml:space="preserve">
     <value>The test command exceeded its {0}-second --timeout-seconds deadline.</value>
-    <comment>Do not localize --timeout-seconds. It is a command-line option.</comment>
+    <comment>Error in aspire test when the overall command deadline expires. Do not localize --timeout-seconds. It is a command-line option. {0} is the user-supplied time limit in seconds (for example, 300).</comment>
   </data>
   <data name="TimedOut" xml:space="preserve">
     <value>timed out</value>
+    <comment>Human-readable test or run outcome in aspire test when a deadline was exceeded. It describes a result, not a timeout setting.</comment>
   </data>
 </root>

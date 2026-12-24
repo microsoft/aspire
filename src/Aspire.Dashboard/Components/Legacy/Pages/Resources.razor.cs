@@ -38,7 +38,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private const string ActionsColumn = nameof(ActionsColumn);
     private const string ResourceContextMenuHeaderId = "resource-context-menu-header";
 
-    private Subscription? _logsSubscription;
+    private Subscription? _unviewedErrorLogsSubscription;
     private IList<GridColumn>? _gridColumns;
     private EventCallback _onToggleCollapseAllCallback;
     private EventCallback _onToggleResourceTypeCallback;
@@ -233,17 +233,23 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         await SubscribeResourcesAsync();
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _unviewedErrorLogsSubscription = TelemetryRepository.OnUnviewedErrorLogsChanged(async () =>
         {
-            var newResourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
-
-            // Only update UI if the error counts have changed.
-            if (ResourceErrorCountsChanged(newResourceUnviewedErrorCounts))
+            await InvokeAsync(async () =>
             {
-                _resourceUnviewedErrorCounts = newResourceUnviewedErrorCounts;
-                await InvokeAsync(_dataGrid.SafeRefreshDataAsync);
-            }
+                // Callbacks can overlap. Read the counts here so an earlier callback can't replace them with older ones.
+                var newResourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
+
+                // Only update UI if the error counts have changed.
+                if (ResourceErrorCountsChanged(newResourceUnviewedErrorCounts))
+                {
+                    _resourceUnviewedErrorCounts = newResourceUnviewedErrorCounts;
+                    await _dataGrid.SafeRefreshDataAsync();
+                }
+            });
         });
+        // The counts could have changed after they were first read and before the subscription was added.
+        _resourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 
         async Task SubscribeResourcesAsync()
         {
@@ -459,7 +465,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         {
             DialogService = DialogService,
             ValueDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)],
-            MarkdownDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidDescription)],
+            MarkdownDescription = Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidDescription), "https://aka.ms/aspire/about-mermaid"],
             // Map the current model even while the graph's asynchronous initialization is pending.
             Value = ResourceGraphMermaidExporter.Export(GetResourceGraphResources()),
             DownloadFileName = "resources.mmd",
@@ -714,6 +720,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
                 showTerminalItem: true,
                 showConsoleLogsItem: true,
                 showUrls: true);
+            ResourceMenuBuilder.AddViewJsonMenuItem(_contextMenuItems, resource, _resourceByName);
 
             await contextMenu.OpenAsync(clientX, clientY);
             StateHasChanged();
@@ -855,19 +862,6 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private async Task ExecuteResourceCommandAsync(ResourceViewModel resource, CommandViewModel command)
     {
         await DashboardCommandExecutor.ExecuteAsync(resource, command, GetResourceName);
-    }
-
-    private static (string? Value, bool IsSensitive, bool IsUnresolved) GetParameterValue(ResourceViewModel resource)
-    {
-        var isUnresolved = !resource.IsRunningState();
-
-        if (resource.Properties.TryGetValue(KnownProperties.Parameter.Value, out var property))
-        {
-            // If unresolved, the value contains the exception message - don't show it
-            var value = isUnresolved ? null : (property.Value.HasStringValue ? property.Value.StringValue : null);
-            return (value, property.IsValueSensitive, isUnresolved);
-        }
-        return (null, false, isUnresolved);
     }
 
     private async Task OnToggleCollapse(ResourceGridViewModel viewModel)
@@ -1067,7 +1061,7 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
 
         _resourcesInteropReference?.Dispose();
         _cts.Cancel();
-        _logsSubscription?.Dispose();
+        _unviewedErrorLogsSubscription?.Dispose();
         TelemetryContext.Dispose();
         await JSInteropHelpers.SafeDisposeAsync(_jsModule);
 

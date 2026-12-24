@@ -4,18 +4,18 @@
     <body>
       <trans-unit id="LaunchSettingsFileDoesNotContainProfileExceptionMessage">
         <source>Launch settings file does not contain '{0}' profile.</source>
-        <target state="translated">起動設定ファイルに '{0}' プロファイルが含まれていません。</target>
-        <note />
+        <target state="needs-review-translation">起動設定ファイルに '{0}' プロファイルが含まれていません。</target>
+        <note>Project resource error when a requested profile is not in the launch settings file. {0} is the profile name, such as https.</note>
       </trans-unit>
       <trans-unit id="ProjectDoesNotContainMetadataExceptionMessage">
         <source>Project does not contain project metadata.</source>
-        <target state="translated">プロジェクトにプロジェクト メタデータが含まれていません。</target>
-        <note />
+        <target state="needs-review-translation">プロジェクトにプロジェクト メタデータが含まれていません。</target>
+        <note>Exception when project launch settings cannot be resolved because the resource has no project metadata.</note>
       </trans-unit>
       <trans-unit id="ProjectFileNotFoundExceptionMessage">
         <source>Project file '{0}' was not found.</source>
-        <target state="translated">プロジェクト ファイル '{0}' が見つかりませんでした。</target>
-        <note />
+        <target state="needs-review-translation">プロジェクト ファイル '{0}' が見つかりませんでした。</target>
+        <note>Exception when the project file needed to resolve launch settings cannot be found. {0} is the file path, such as ./Api/Api.csproj.</note>
       </trans-unit>
     </body>
   </file>

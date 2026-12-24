@@ -52,6 +52,183 @@ public class TelemetryLogsCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
     }
 
+    [Theory]
+    [InlineData("otel logs --severity Warnng")]
+    [InlineData("otel logs --severity Warnng --follow")]
+    public async Task TelemetryLogsCommand_WithInvalidSeverity_ReturnsInvalidCommandListingValidLevels(string commandLine)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+
+        var testInteractionService = new TestInteractionService();
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(commandLine);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        // No AppHost or dashboard is available, so this also proves the value is rejected before connecting.
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        var errorMessage = Assert.Single(testInteractionService.DisplayedErrors);
+        Assert.Equal(
+            string.Format(
+                CultureInfo.CurrentCulture,
+                TelemetryCommandStrings.InvalidSeverity,
+                "Warnng",
+                "Trace, Debug, Information, Warning, Error, Critical", "--severity"),
+            errorMessage);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TelemetryLogsCommand_WithSearchRejectedByDashboard_ShowsDashboardErrorAndReturnsInvalidCommand(bool follow)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string detail = "The search filter 'severity:Warnng' is not valid: 'Warnng' doesn't match any severity. Valid values are: Trace, Debug, Information, Warning, Error, Critical.";
+        string? capturedUrl = null;
+
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.Contains("/api/telemetry/resources"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            if (url.Contains("/api/telemetry/logs"))
+            {
+                capturedUrl = url;
+                return TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Invalid search", detail);
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var testInteractionService = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        string[] args = ["otel", "logs", "--dashboard-url", "http://localhost:18888", "--search=severity:Warnng", .. follow ? ["--follow"] : Array.Empty<string>()];
+        var result = command.Parse(args);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        // The CLI sends the search unchanged: the dashboard is the only place that checks it.
+        Assert.NotNull(capturedUrl);
+        Assert.Contains("search=severity%3AWarnng", capturedUrl);
+        Assert.Equal(CliExitCodes.InvalidCommand, exitCode);
+        Assert.Equal(detail, Assert.Single(testInteractionService.DisplayedErrors));
+    }
+
+    [Fact]
+    public async Task TelemetryLogsCommand_WhenResourceListIsRejected_ShowsDetailAndReturnsDashboardFailure()
+    {
+        // The resource list is fetched before every query and carries none of the user's arguments, so a 400 for it,
+        // for example from a proxy, is a dashboard failure even though it explains itself.
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        const string detail = "Request rejected by proxy.";
+        var logsRequested = false;
+
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.Contains("/api/telemetry/resources"))
+            {
+                return TelemetryTestHelper.CreateProblemDetailsResponse(HttpStatusCode.BadRequest, "Bad request", detail);
+            }
+            if (url.Contains("/api/telemetry/logs"))
+            {
+                logsRequested = true;
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var testInteractionService = new TestInteractionService();
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.InteractionServiceFactory = _ => testInteractionService;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var result = command.Parse(["otel", "logs", "--dashboard-url", "http://localhost:18888"]);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.False(logsRequested);
+        Assert.Equal(CliExitCodes.DashboardFailure, exitCode);
+        Assert.Equal(
+            string.Format(CultureInfo.CurrentCulture, TelemetryCommandStrings.FailedToFetchTelemetry, detail),
+            Assert.Single(testInteractionService.DisplayedErrors));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TelemetryLogsCommand_WithSeverityInAnotherCase_SendsCanonicalSeverity(bool follow)
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        string? capturedUrl = null;
+
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.Contains("/api/telemetry/resources"))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            if (url.Contains("/api/telemetry/logs"))
+            {
+                capturedUrl = url;
+                return follow
+                    ? new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(string.Empty, System.Text.Encoding.UTF8, "application/x-ndjson")
+                    }
+                    : new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(BuildLogsJson(), System.Text.Encoding.UTF8, "application/json")
+                    };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
+        {
+            options.OutputTextWriter = new TestOutputTextWriter(outputHelper);
+            options.DisableAnsi = true;
+        });
+        services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(new MockHttpClientFactory(handler)));
+
+        using var provider = services.BuildServiceProvider();
+        var command = provider.GetRequiredService<RootCommand>();
+        var commandLine = "otel logs --dashboard-url http://localhost:18888 --severity warning";
+        var result = command.Parse(follow ? $"{commandLine} --follow" : commandLine);
+
+        var exitCode = await result.InvokeAsync().DefaultTimeout();
+
+        Assert.Equal(CliExitCodes.Success, exitCode);
+        Assert.NotNull(capturedUrl);
+        var expectedQuery = follow ? "?severity=Warning&follow=true" : "?severity=Warning";
+        Assert.Equal($"http://localhost:18888/api/telemetry/logs{expectedQuery}", capturedUrl);
+    }
+
     [Fact]
     public async Task TelemetryLogsCommand_TableOutput_ResolvesUniqueResourceNames()
     {

@@ -119,5 +119,6 @@
   </resheader>
   <data name="Manage" xml:space="preserve">
     <value>Manage</value>
+    <comment>Resource URL label that opens a management web interface, such as Redis Commander or pgAdmin. It names an action. The dashboard may append a suffix such as "(pgAdmin)" unchanged; translate only "Manage".</comment>
   </data>
 </root>

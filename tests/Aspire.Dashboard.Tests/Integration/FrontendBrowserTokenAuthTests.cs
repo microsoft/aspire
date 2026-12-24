@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.IO.Compression;
 using System.Net;
 using System.Web;
 using Aspire.Dashboard.Authentication;
@@ -44,7 +45,7 @@ public class FrontendBrowserTokenAuthTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(DashboardUrls.LoginUrl(returnUrl: DashboardUrls.StructuredLogsUrl()), response.RequestMessage!.RequestUri!.PathAndQuery);
+        Assert.Equal(DashboardUrls.LoginUrl(returnUrl: DashboardUrls.ResourceListUrl()), response.RequestMessage!.RequestUri!.PathAndQuery);
     }
 
     [Fact]
@@ -330,10 +331,11 @@ public class FrontendBrowserTokenAuthTests
     }
 
     [Theory]
-    [InlineData(FrontendAuthMode.BrowserToken, "TestKey123!", HttpStatusCode.OK, true)]
-    [InlineData(FrontendAuthMode.BrowserToken, "Wrong!", HttpStatusCode.OK, false)]
-    [InlineData(FrontendAuthMode.Unsecured, "Wrong!", HttpStatusCode.NotFound, null)]
-    public async Task Post_ValidateTokenApi_AvailableBasedOnOptions(FrontendAuthMode authMode, string requestToken, HttpStatusCode statusCode, bool? result)
+    [InlineData(FrontendAuthMode.BrowserToken, "TestKey123!", HttpStatusCode.OK, true, false)]
+    [InlineData(FrontendAuthMode.BrowserToken, "TestKey123!", HttpStatusCode.OK, true, true)]
+    [InlineData(FrontendAuthMode.BrowserToken, "Wrong!", HttpStatusCode.OK, false, false)]
+    [InlineData(FrontendAuthMode.Unsecured, "Wrong!", HttpStatusCode.NotFound, null, false)]
+    public async Task Post_ValidateTokenApi_AvailableBasedOnOptions(FrontendAuthMode authMode, string requestToken, HttpStatusCode statusCode, bool? result, bool compressRequest)
     {
         // Arrange
         var apiKey = "TestKey123!";
@@ -345,9 +347,23 @@ public class FrontendBrowserTokenAuthTests
         await app.StartAsync().DefaultTimeout();
 
         using var client = new HttpClient { BaseAddress = new Uri($"http://{app.FrontendSingleEndPointAccessor().EndPoint}") };
+        using var jsonContent = JsonContent.Create(new { Token = requestToken });
+        using var buffer = new MemoryStream();
+        using var compressedContent = compressRequest ? new StreamContent(buffer) : null;
+        if (compressedContent is not null)
+        {
+            await using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                await jsonContent.CopyToAsync(gzip);
+            }
+
+            buffer.Position = 0;
+            compressedContent.Headers.ContentType = jsonContent.Headers.ContentType;
+            compressedContent.Headers.ContentEncoding.Add("gzip");
+        }
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/validatetoken", new { Token = requestToken }).DefaultTimeout();
+        using var response = await client.PostAsync("/api/validatetoken", (HttpContent?)compressedContent ?? jsonContent).DefaultTimeout();
 
         // Assert
         Assert.Equal(statusCode, response.StatusCode);

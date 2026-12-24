@@ -56,4 +56,7 @@ public class AzureKeyVaultSecretResource(string name, string secretName, AzureKe
     /// <returns>The secret value.</returns>
     ValueTask<string?> IValueProvider.GetValueAsync(CancellationToken cancellationToken) =>
         _secret.GetValueAsync(cancellationToken);
+
+    ValueTask<string?> IValueProvider.GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken) =>
+        _secret.GetValueAsync(context, cancellationToken);
 }

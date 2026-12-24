@@ -119,23 +119,30 @@
   </resheader>
   <data name="Description" xml:space="preserve">
     <value>Destroy a previously deployed AppHost environment</value>
+    <comment>Description of aspire destroy in CLI help. It removes deployed resources from an environment, not the local AppHost project.</comment>
   </data>
   <data name="NonInteractiveRequiresYes" xml:space="preserve">
     <value>The destroy command requires --yes when the --non-interactive option is specified.</value>
+    <comment>CLI validation error for unattended destroy without explicit confirmation. Keep the destroy command name and the --yes and --non-interactive flags unchanged.</comment>
   </data>
   <data name="OutputPathArgumentDescription" xml:space="preserve">
     <value>The output path containing the deployment artifacts to destroy</value>
+    <comment>Help for aspire destroy --output-path. The directory is where the artifacts from the earlier deployment can be found, not a destination for new artifacts.</comment>
   </data>
   <data name="DestroyCanceled" xml:space="preserve">
     <value>The destroy operation was canceled.</value>
+    <comment>CLI cancellation message when removal of the deployed environment is interrupted.</comment>
   </data>
   <data name="OperationCompletedPrefix" xml:space="preserve">
     <value>Destroy completed</value>
+    <comment>Completion status prefix for the aspire destroy pipeline. It reports an outcome, not a prompt to take action.</comment>
   </data>
   <data name="OperationFailedPrefix" xml:space="preserve">
     <value>Destroy failed</value>
+    <comment>Failure status prefix for the aspire destroy pipeline. It reports an outcome, not a command.</comment>
   </data>
   <data name="YesOptionDescription" xml:space="preserve">
     <value>Do not prompt for confirmation before destroying resources</value>
+    <comment>Help for aspire destroy --yes. The flag confirms resource removal in advance so no confirmation prompt is shown.</comment>
   </data>
 </root>

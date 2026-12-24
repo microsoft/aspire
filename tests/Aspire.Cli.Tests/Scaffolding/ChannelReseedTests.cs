@@ -90,7 +90,7 @@ public class ChannelReseedTests(ITestOutputHelper outputHelper)
             executionContext: workspace.CreateExecutionContext(),
             profilingTelemetry: new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             features: new TestFeatures(),
-            processExecutionFactory: new TestProcessExecutionFactory());
+            childProcessFactory: new TestChildProcessFactory());
 
         var context = new ScaffoldContext(
             Language: language,
@@ -129,7 +129,7 @@ public class ChannelReseedTests(ITestOutputHelper outputHelper)
             executionContext: workspace.CreateExecutionContext(),
             profilingTelemetry: new ProfilingTelemetry(new ConfigurationBuilder().Build()),
             features: new TestFeatures(),
-            processExecutionFactory: new TestProcessExecutionFactory());
+            childProcessFactory: new TestChildProcessFactory());
     }
 
     private sealed class CapturingAppHostServerProject(string appDirectoryPath) : IAppHostServerProject

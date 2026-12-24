@@ -4,103 +4,103 @@
     <body>
       <trans-unit id="ActionLogMessageText">
         <source>Log message</source>
-        <target state="translated">Protokollmeldung</target>
-        <note />
+        <target state="needs-review-translation">Protokollmeldung</target>
+        <note>Action in a structured log row's menu that opens the full log message in a text viewer.</note>
       </trans-unit>
       <trans-unit id="MessageExceededLimitBody">
         <source>A maximum of {0} structured logs are stored. Old structured logs are automatically removed.</source>
-        <target state="translated">Es werden maximal {0} strukturierte Protokolle gespeichert. Alte strukturierte Protokolle werden automatisch entfernt.</target>
-        <note>{0} is the max count</note>
+        <target state="needs-review-translation">Es werden maximal {0} strukturierte Protokolle gespeichert. Alte strukturierte Protokolle werden automatisch entfernt.</target>
+        <note>Warning banner text on Structured logs when the live telemetry store is full. {0} is the configured maximum number of retained log entries, such as 100000.</note>
       </trans-unit>
       <trans-unit id="MessageExceededLimitTitle">
         <source>Exceeded structured log limit</source>
-        <target state="translated">Grenzwert für strukturiertes Protokoll überschritten</target>
-        <note />
+        <target state="needs-review-translation">Grenzwert für strukturiertes Protokoll überschritten</target>
+        <note>Heading of the warning banner on Structured logs when the dashboard reaches the storage limit for log entries.</note>
       </trans-unit>
       <trans-unit id="PauseInProgressText">
         <source>Structured logs capture paused at {0}</source>
-        <target state="translated">Die Erfassung strukturierter Protokolle wurde angehalten um {0}</target>
-        <note />
+        <target state="needs-review-translation">Die Erfassung strukturierter Protokolle wurde angehalten um {0}</target>
+        <note>Structured log capture-paused warning text; the current dashboard uses the shared pause indicator instead. {0} is the formatted time at which capture was paused, such as 2:30 PM.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsEntryDetails">
         <source>Log entry details</source>
-        <target state="translated">Protokolleintragsdetails</target>
-        <note />
+        <target state="needs-review-translation">Protokolleintragsdetails</target>
+        <note>Fallback title in a trace's log preview when the log has no event name, and accessible label of the button that opens the log entry details.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsHeader">
         <source>Structured logs</source>
-        <target state="translated">Strukturierte Protokolle</target>
-        <note />
+        <target state="needs-review-translation">Strukturierte Protokolle</target>
+        <note>Page heading, resource view tab, and grid region name for structured telemetry logs, not console output. Also names this signal when capture is paused.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsLevelColumnHeader">
         <source>Level</source>
-        <target state="translated">Ebene</target>
-        <note />
+        <target state="needs-review-translation">Ebene</target>
+        <note>Column heading in the Structured logs table and field label in trace log previews for a log's severity, such as Warning.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsLevels">
         <source>Level</source>
-        <target state="translated">Ebene</target>
-        <note />
+        <target state="needs-review-translation">Ebene</target>
+        <note>Label beside the minimum severity selector in the structured logs toolbar. Level means log severity, not verbose display detail.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsMessageColumnHeader">
         <source>Message</source>
-        <target state="translated">Nachricht</target>
-        <note />
+        <target state="needs-review-translation">Nachricht</target>
+        <note>Column heading in the Structured logs table and field label in a trace log preview for the log's message text. Also titles its text viewer.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsMessageFilter">
         <source>Message filter</source>
-        <target state="translated">Nachrichtenfilter</target>
-        <note />
+        <target state="needs-review-translation">Nachrichtenfilter</target>
+        <note>Tooltip on the Structured logs toolbar search field. It filters by text in the log message.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsMinimumLogFilter">
         <source>Minimum log level filter</source>
-        <target state="translated">Mindestprotokolliergradfilter</target>
-        <note />
+        <target state="needs-review-translation">Mindestprotokolliergradfilter</target>
+        <note>Label for filtering structured logs by minimum severity. The current selector uses a separate visible and accessible label.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsNoLogsFound">
         <source>No structured logs found</source>
-        <target state="translated">Keine strukturierten Protokolle gefunden.</target>
-        <note />
+        <target state="needs-review-translation">Keine strukturierten Protokolle gefunden.</target>
+        <note>Empty-state message in the Structured logs results grid when no log entries match the current selection and filters.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsPageTitle">
         <source>{0} structured logs</source>
-        <target state="translated">Strukturierte Protokolle von {0}</target>
-        <note>{0} is an application name</note>
+        <target state="needs-review-translation">Strukturierte Protokolle von {0}</target>
+        <note>Browser tab title for the dashboard Structured logs page. {0} is the application name, such as Shop App; keep the application name as supplied.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsResourceColumnHeader">
         <source>Resource</source>
-        <target state="translated">Ressource</target>
-        <note />
+        <target state="needs-review-translation">Ressource</target>
+        <note>Column heading in the Structured logs table for the resource or telemetry source that emitted each entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsSelectMinimumLogLevel">
         <source>Select a minimum log level</source>
-        <target state="translated">Mindestprotokolliergrad auswählen</target>
-        <note />
+        <target state="needs-review-translation">Mindestprotokolliergrad auswählen</target>
+        <note>Accessible name of the structured logs selector used to choose the lowest severity to display, such as Warning.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsTimestampColumnHeader">
         <source>Timestamp</source>
-        <target state="translated">Zeitstempel</target>
-        <note />
+        <target state="needs-review-translation">Zeitstempel</target>
+        <note>Column heading in the Structured logs table and field label in trace log previews for the recorded date and time of a log entry.</note>
       </trans-unit>
       <trans-unit id="StructuredLogsTraceColumnHeader">
         <source>Trace</source>
-        <target state="translated">Ablaufverfolgung</target>
-        <note />
+        <target state="needs-review-translation">Ablaufverfolgung</target>
+        <note>Column heading in the Structured logs table for the linked trace ID, when a log entry is associated with a distributed trace.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterPluralText">
         <source>Showing &lt;strong&gt;{0} structured logs&lt;/strong&gt;</source>
-        <target state="translated">&lt;strong&gt;{0} Strukturierte Protokolle&lt;/strong&gt; werden angezeigt</target>
-        <note>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</note>
+        <target state="needs-review-translation">&lt;strong&gt;{0} Strukturierte Protokolle&lt;/strong&gt; werden angezeigt</target>
+        <note>Footer of the Structured logs grid when zero or multiple entries match and the grid can show them all. {0} is the formatted count, such as 0 or 1,200. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="TotalItemsFooterSingularText">
         <source>Showing &lt;strong&gt;{0} structured log&lt;/strong&gt;</source>
-        <target state="translated">&lt;strong&gt;{0} Strukturiertes Protokoll&lt;/strong&gt; wird angezeigt</target>
-        <note>{0} is a number. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified</note>
+        <target state="needs-review-translation">&lt;strong&gt;{0} Strukturiertes Protokoll&lt;/strong&gt; wird angezeigt</target>
+        <note>Footer of the Structured logs grid when exactly one log entry matches. {0} is the formatted count, such as 1. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
       <trans-unit id="VirtualizedLimitText">
         <source>Showing &lt;strong&gt;{0} of {1} logs&lt;/strong&gt;. Use filters to narrow the results</source>
-        <target state="translated">Zeigt &lt;strong&gt;{0} von {1} Protokollen&lt;/strong&gt; an. Verwenden Sie Filter, um die Ergebnisse einzuschränken.</target>
-        <note>{0} is the displayed count. {1} is the total count. This is raw markup, so &lt;strong&gt; and &lt;/strong&gt; should not be modified.</note>
+        <target state="needs-review-translation">Zeigt &lt;strong&gt;{0} von {1} Protokollen&lt;/strong&gt; an. Verwenden Sie Filter, um die Ergebnisse einzuschränken.</target>
+        <note>Footer of the Structured logs grid when it can show only part of the filtered results. {0} is the formatted count that can be shown, such as 200,000; {1} is the formatted total matching count, such as 235,000. Keep the HTML &lt;strong&gt; and &lt;/strong&gt; tags around the count phrase unchanged.</note>
       </trans-unit>
     </body>
   </file>

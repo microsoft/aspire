@@ -119,23 +119,30 @@
   </resheader>
   <data name="NotAuthorized" xml:space="preserve">
     <value>Not authorized</value>
+    <comment>Access-denied message shown when the current user lacks permission to access the requested dashboard route.</comment>
   </data>
   <data name="NotFoundPageTitle" xml:space="preserve">
     <value>Not found</value>
+    <comment>Browser tab title for the dashboard's page-not-found view.</comment>
   </data>
   <data name="NotFoundDescription" xml:space="preserve">
     <value>Not found</value>
+    <comment>Short visible heading on the dashboard's page-not-found view; describes a missing page, not a missing resource.</comment>
   </data>
   <data name="NotFoundDetails" xml:space="preserve">
     <value>The page you requested could not be found</value>
+    <comment>Explanatory text below the heading on the dashboard's page-not-found view.</comment>
   </data>
   <data name="ErrorHandlerPageRequestId" xml:space="preserve">
     <value>Request ID:</value>
+    <comment>Label before the request identifier on the dashboard error page, used to correlate the failed request with diagnostic logs.</comment>
   </data>
   <data name="ErrorHandlerPageSubtitle" xml:space="preserve">
     <value>An error occurred while processing your request</value>
+    <comment>Explanatory message beneath the heading on the dashboard's generic request-error page.</comment>
   </data>
   <data name="ErrorHandlerPageTitle" xml:space="preserve">
     <value>Error</value>
+    <comment>Browser tab title and main heading on the dashboard's generic request-error page. Names the error state, not an action.</comment>
   </data>
 </root>

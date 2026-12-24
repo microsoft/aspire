@@ -118,91 +118,135 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="PublishModeNotSupportedByRunCommand" xml:space="preserve">
-    <value>The AppHost is in publish mode and cannot be started with 'aspire run'. Use 'aspire publish' instead.</value>
-    <comment>Do not translate the command names 'aspire run' and 'aspire publish'.</comment>
+    <value>The AppHost is in publish mode and cannot be started with '{0}'. Use '{1}' instead.</value>
+    <comment>Error when starting a publish-mode AppHost. {0} is the command the user ran (aspire run); {1} is the command to use instead (aspire publish).</comment>
   </data>
   <data name="ContainerMountAnonymousVolumesReadOnlyExceptionMessage" xml:space="preserve">
     <value>Anonymous volumes cannot be read-only.</value>
+    <comment>Exception when configuring a container mount with both an anonymous volume and read-only access.</comment>
   </data>
   <data name="ContainerMountBindMountsRequireRootedPaths" xml:space="preserve">
     <value>Bind mounts must specify an absolute path.</value>
+    <comment>Container bind mount validation error when the host source path is relative rather than absolute.</comment>
   </data>
   <data name="ContainerMountBindMountsRequireSourceExceptionMessage" xml:space="preserve">
     <value>Bind mounts must specify a source path.</value>
+    <comment>Container bind mount validation error when no path on the host was supplied as the mount source.</comment>
   </data>
   <data name="DcpDependencyCheckFailedMessage" xml:space="preserve">
     <value>Application orchestrator dependency check returned an error: {0}</value>
+    <comment>AppHost startup failure when it cannot complete the orchestrator dependency check. {0} is the underlying error text, such as a failure to start the orchestrator.</comment>
   </data>
   <data name="DcpVersionCheckTooLowMessage" xml:space="preserve">
     <value>Newer version of the Aspire.Hosting.AppHost package is required to run the application. Ensure you are referencing at least version '{0}'.</value>
+    <comment>AppHost startup error for an orchestrator version below the supported minimum. {0} is the minimum required version, such as 13.6.0. Keep the package ID Aspire.Hosting.AppHost unchanged.</comment>
   </data>
   <data name="InstallationInstructions" xml:space="preserve">
     <value>Installation instructions</value>
+    <comment>Link label in a dashboard notification for a missing or invalid required command. Opens instructions for installing that tool.</comment>
   </data>
   <data name="MissingCommandNotificationTitle" xml:space="preserve">
     <value>Missing command</value>
+    <comment>Title of a dashboard notification about a command-line executable that a resource requires.</comment>
   </data>
   <data name="ResourcePropertyContainerArgumentsDisplayName" xml:space="preserve">
     <value>Container arguments</value>
+    <comment>Dashboard property label for arguments passed to the container's startup command.</comment>
   </data>
   <data name="ResourcePropertyContainerCommandDisplayName" xml:space="preserve">
     <value>Container command</value>
+    <comment>Dashboard property label for the command configured to run inside the container.</comment>
   </data>
   <data name="ResourcePropertyContainerIdDisplayName" xml:space="preserve">
     <value>Container ID</value>
+    <comment>Dashboard property label for the unique identifier assigned by the container runtime, not the Aspire resource name.</comment>
   </data>
   <data name="ResourcePropertyContainerImageDisplayName" xml:space="preserve">
     <value>Container image</value>
+    <comment>Dashboard property label for the container image reference, such as a repository name and tag, not a picture.</comment>
   </data>
   <data name="ResourcePropertyContainerLifetimeDisplayName" xml:space="preserve">
     <value>Container lifetime</value>
+    <comment>Dashboard property label for the configured container lifecycle, such as whether it persists across AppHost runs.</comment>
   </data>
   <data name="ResourcePropertyContainerPortsDisplayName" xml:space="preserve">
     <value>Container ports</value>
+    <comment>Dashboard property label for network ports configured for the container.</comment>
   </data>
   <data name="ResourcePropertyExecutableArgumentsDisplayName" xml:space="preserve">
     <value>Executable arguments</value>
+    <comment>Dashboard property label for command-line arguments passed to an executable resource.</comment>
   </data>
   <data name="ResourcePropertyExecutablePathDisplayName" xml:space="preserve">
     <value>Executable path</value>
+    <comment>Dashboard property label for the path to the executable that the resource launches.</comment>
   </data>
   <data name="ResourcePropertyExecutableProcessIdDisplayName" xml:space="preserve">
     <value>Process ID</value>
+    <comment>Dashboard property label for the operating system's numeric process identifier (PID).</comment>
   </data>
   <data name="ResourcePropertyExecutableWorkingDirectoryDisplayName" xml:space="preserve">
     <value>Working directory</value>
+    <comment>Dashboard property label for the current directory assigned to the resource's process at launch.</comment>
+  </data>
+  <data name="ResourcePropertyParameterConfigurationKeyDisplayName" xml:space="preserve">
+    <value>Configuration key</value>
+    <comment>Parameter resource property label in the dashboard. The key is the setting Aspire looks up, such as Parameters:my-value.</comment>
+  </data>
+  <data name="ResourcePropertyParameterSavedToUserSecretsDisplayName" xml:space="preserve">
+    <value>Saved to user secrets</value>
+    <comment>Dashboard parameter property label indicating whether the current value is in the AppHost's .NET user secrets. This describes a state, not an action.</comment>
   </data>
   <data name="ResourcePropertyParameterValueDisplayName" xml:space="preserve">
     <value>Value</value>
+    <comment>Dashboard property label for the parameter's current setting, not its name or source.</comment>
+  </data>
+  <data name="ResourcePropertyParameterValueSourceDisplayName" xml:space="preserve">
+    <value>Value source</value>
+    <comment>Parameter resource property label in the dashboard for the origin of the current value, such as a configuration file or user input.</comment>
+  </data>
+  <data name="ResourcePropertyParameterValueSourcePathDisplayName" xml:space="preserve">
+    <value>Value source path</value>
+    <comment>Parameter resource property label in the dashboard for the path to the configuration file that supplied the current value.</comment>
   </data>
   <data name="ResourcePropertyProjectLaunchProfileDisplayName" xml:space="preserve">
     <value>Launch profile</value>
+    <comment>Dashboard property label for the project launch settings profile used to start the resource.</comment>
   </data>
   <data name="ResourcePropertyProjectPathDisplayName" xml:space="preserve">
     <value>Project path</value>
+    <comment>Dashboard property label for the location of the resource's project file.</comment>
   </data>
   <data name="ResourcePropertyToolPackageDisplayName" xml:space="preserve">
     <value>Tool package</value>
+    <comment>Dashboard property label for the package ID of the .NET tool used by the resource.</comment>
   </data>
   <data name="ResourcePropertyToolVersionDisplayName" xml:space="preserve">
     <value>Tool version</value>
+    <comment>Dashboard property label for the version of the .NET tool package used by the resource.</comment>
   </data>
   <data name="RequiredCommandNotFound" xml:space="preserve">
     <value>Required command '{0}' was not found on PATH or at the specified location.</value>
+    <comment>Required command validation message shown before a resource starts. {0} is the executable name or path, such as docker. Keep the environment variable name PATH unchanged.</comment>
   </data>
   <data name="RequiredCommandNotFoundWithLink" xml:space="preserve">
     <value>Required command '{0}' was not found on PATH or at the specified location. For installation instructions, see: {1}</value>
+    <comment>Required command validation message with an installation link. {0} is the executable name or path, such as docker; {1} is the instructions URL, such as https://docs.docker.com/get-docker/. Keep PATH and the URL unchanged.</comment>
   </data>
   <data name="RequiredCommandValidationFailed" xml:space="preserve">
     <value>Command '{0}' validation failed: {1}</value>
+    <comment>Validation message when a required executable was found but did not meet a requirement. {0} is its name or path, such as docker; {1} is the reason, such as an unsupported version.</comment>
   </data>
   <data name="RequiredCommandValidationFailedWithLink" xml:space="preserve">
     <value>Command '{0}' validation failed: {1}. For installation instructions, see: {2}</value>
+    <comment>Required command validation failure with an installation link. {0} is the executable name or path, such as docker; {1} is the reason, such as an unsupported version; {2} is the instructions URL, such as https://docs.docker.com/get-docker/, which must stay unchanged.</comment>
   </data>
   <data name="PersistentContainerWithoutUserSecrets" xml:space="preserve">
-    <value>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run 'aspire secret set' to initialize user secrets.</value>
+    <value>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run '{1}' to initialize user secrets.</value>
+    <comment>Warning when a persistent container depends on generated parameters. {0} is the resource name (for example, redis); {1} is the command for initializing user secrets (aspire secret set).</comment>
   </data>
   <data name="ResourceMayFailToStart" xml:space="preserve">
     <value>Resource '{0}' may fail to start: {1}</value>
+    <comment>AppHost log warning after a required command check fails. {0} is the affected resource name, such as frontend; {1} is the diagnostic, such as 'Required command npm was not found'.</comment>
   </data>
 </root>

@@ -127,6 +127,14 @@ public class TextVisualizerViewModel
             formattedText = null;
             return false;
         }
+        catch (InvalidOperationException)
+        {
+            // Utf8JsonReader.GetString throws if a string contains an escaped half of a surrogate pair, e.g. "\ud83d".
+            // It's valid JSON that JavaScript can write. Show the original text because Utf8JsonWriter would replace
+            // the half with U+FFFD, which changes values and can give different properties the same name.
+            formattedText = text;
+            return true;
+        }
     }
 
     private static string FormatJson(string jsonString)

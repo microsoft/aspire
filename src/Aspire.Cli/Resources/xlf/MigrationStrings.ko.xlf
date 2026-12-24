@@ -4,53 +4,53 @@
     <body>
       <trans-unit id="AvailableMigrationsHeader">
         <source>The following migrations will be applied:</source>
-        <target state="translated">다음 마이그레이션이 적용됩니다.</target>
-        <note />
+        <target state="needs-review-translation">다음 마이그레이션이 적용됩니다.</target>
+        <note>CLI heading above the list of proposed changes during Aspire update, before the user confirms whether to apply them.</note>
       </trans-unit>
       <trans-unit id="ConfirmApplyPrompt">
         <source>Apply these migrations?</source>
-        <target state="translated">이 마이그레이션을 적용할까요?</target>
-        <note />
+        <target state="needs-review-translation">이 마이그레이션을 적용할까요?</target>
+        <note>Yes/no confirmation in the Aspire update migration flow after listing the proposed changes; confirmation permits edits to project files.</note>
       </trans-unit>
       <trans-unit id="MigratingStatus">
         <source>Migrating to apphost.mts</source>
-        <target state="translated">apphost.mts로 마이그레이션하는 중</target>
-        <note />
+        <target state="needs-review-translation">apphost.mts로 마이그레이션하는 중</target>
+        <note>Progress label while the update migration rewrites the TypeScript AppHost and its configuration. Keep the exact destination file name apphost.mts unchanged.</note>
       </trans-unit>
       <trans-unit id="MigrationCancelled">
         <source>Migration cancelled. No changes were made.</source>
-        <target state="translated">마이그레이션 취소되었습니다. 변경된 내용이 없습니다.</target>
-        <note />
+        <target state="needs-review-translation">마이그레이션 취소되었습니다. 변경된 내용이 없습니다.</target>
+        <note>Informational result after the user declines the Aspire update migration confirmation. It describes an outcome, not a cancel action.</note>
       </trans-unit>
       <trans-unit id="MigrationSucceededFormat">
         <source>Migrated '{0}' to '{1}'.</source>
-        <target state="translated">‘{0}’을(를) {1}‘(으)로 마이그레이션했습니다.</target>
-        <note>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name.</note>
+        <target state="needs-review-translation">‘{0}’을(를) {1}‘(으)로 마이그레이션했습니다.</target>
+        <note>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name. Success message after applying the TypeScript AppHost file migration. Examples for {0} and {1} are apphost.ts and apphost.mts, respectively; keep these file names unchanged.</note>
       </trans-unit>
       <trans-unit id="NoAutomaticMigrationsAppHostSdkObsolete">
         <source>No automatic migrations apply. This AppHost still uses Aspire.AppHost.Sdk (ASPIRE012), which is obsolete. See https://aka.ms/aspire/diagnostics/aspire012 for how to migrate.</source>
-        <target state="translated">자동 마이그레이션이 적용되지 않습니다. 이 AppHost는 더 이상 사용되지 않는 Aspire.AppHost.Sdk(ASPIRE012)를 여전히 사용하고 있습니다. 마이그레이션 방법은 https://aka.ms/aspire/diagnostics/aspire012에서 확인하세요.</target>
-        <note />
+        <target state="needs-review-translation">자동 마이그레이션이 적용되지 않습니다. 이 AppHost는 더 이상 사용되지 않는 Aspire.AppHost.Sdk(ASPIRE012)를 여전히 사용하고 있습니다. 마이그레이션 방법은 https://aka.ms/aspire/diagnostics/aspire012에서 확인하세요.</target>
+        <note>Warning from the Aspire update migration check when an obsolete SDK has no automatic migration. Keep the SDK name Aspire.AppHost.Sdk, diagnostic ID ASPIRE012, and URL https://aka.ms/aspire/diagnostics/aspire012 unchanged.</note>
       </trans-unit>
       <trans-unit id="NothingToMigrate">
         <source>Nothing to migrate. The current project is already using the latest recommended Aspire conventions.</source>
-        <target state="translated">마이그레이션할 항목이 없습니다. 현재 프로젝트는 이미 최신 권장 Aspire 규칙을 사용하고 있습니다.</target>
-        <note />
+        <target state="needs-review-translation">마이그레이션할 항목이 없습니다. 현재 프로젝트는 이미 최신 권장 Aspire 규칙을 사용하고 있습니다.</target>
+        <note>Informational result when aspire update --migrate is requested but there are no applicable migrations and the AppHost does not use the obsolete SDK.</note>
       </trans-unit>
       <trans-unit id="RegenerateFailedWarning">
-        <source>Migration completed, but regenerating the SDK code failed. Run 'aspire restore' to regenerate it.</source>
-        <target state="translated">마이그레이션이 완료되었지만 SDK 코드를 다시 생성하지 못했습니다. 'aspire restore'를 실행하여 다시 생성합니다.</target>
-        <note />
+        <source>Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</source>
+        <target state="new">Migration completed, but regenerating the SDK code failed. Run '{0}' to regenerate it.</target>
+        <note>Warning after a TypeScript migration when SDK regeneration fails. {0} is the SDK regeneration command (aspire restore).</note>
       </trans-unit>
       <trans-unit id="RegeneratingStatus">
         <source>Regenerating SDK code</source>
-        <target state="translated">SDK 코드를 다시 생성하는 중</target>
-        <note />
+        <target state="needs-review-translation">SDK 코드를 다시 생성하는 중</target>
+        <note>Progress label after migrating the TypeScript AppHost while Aspire rebuilds the generated SDK code used by the app.</note>
       </trans-unit>
       <trans-unit id="TypeScriptMigrationTitleFormat">
         <source>Migrate '{0}' to '{1}' (rewrites SDK imports and updates aspire.config.json and tsconfig.apphost.json).</source>
-        <target state="translated">'{0}'을(를) '{1}'(으)로 마이그레이션하세요(SDK 가져오기 구문을 다시 작성하고 aspire.config.json과 tsconfig.apphost.json을 업데이트합니다).</target>
-        <note>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name.</note>
+        <target state="needs-review-translation">'{0}'을(를) '{1}'(으)로 마이그레이션하세요(SDK 가져오기 구문을 다시 작성하고 aspire.config.json과 tsconfig.apphost.json을 업데이트합니다).</target>
+        <note>{0} is the legacy apphost.ts file name, {1} is the modern apphost.mts file name. A list item describing the available TypeScript AppHost migration; shown both when Aspire update reports pending migrations and before it asks to apply them. Keep apphost.ts, apphost.mts, aspire.config.json, and tsconfig.apphost.json unchanged as file names.</note>
       </trans-unit>
     </body>
   </file>
