@@ -345,8 +345,9 @@ public class ResourcesLayoutTests : DashboardTestContext
     public async Task CollapsedPane_ModifierSelectionKeepsPickerOpen(bool appHostEnabled, string modifier)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        var api = ModelTestHelpers.CreateResource("api-instance", displayName: "api");
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: appHostEnabled,
-            initialResources: [ModelTestHelpers.CreateResource("api"), ModelTestHelpers.CreateResource("cache"), ModelTestHelpers.CreateResource("worker")],
+            initialResources: [api, ModelTestHelpers.CreateResource("cache"), ModelTestHelpers.CreateResource("worker")],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>));
         var storage = Assert.IsType<TestLocalStorage>(Services.GetRequiredService<ILocalStorage>());
         storage.OnGetUnprotectedAsync = key => key == BrowserStorageKeys.ResourcePaneCollapsed ? (true, true) : (false, null);
@@ -357,7 +358,7 @@ public class ResourcesLayoutTests : DashboardTestContext
             await AddTelemetryAsync("worker");
         }
         var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl("api") : DashboardUrls.StructuredLogsUrl("api"));
+        navigation.NavigateTo(appHostEnabled ? DashboardUrls.ResourceOverviewUrl(api.Name) : DashboardUrls.StructuredLogsUrl("api"));
         var cut = Render<ResourcesLayout>(p => p.AddCascadingValue(viewport));
         cut.WaitForAssertion(() => Assert.True(cut.Instance.IsLoaded));
         await cut.Find("#resourcePanePickerButton").ClickAsync(new MouseEventArgs());
@@ -3837,7 +3838,7 @@ public class ResourcesLayoutTests : DashboardTestContext
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
         var channel = Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>();
-        var api = ModelTestHelpers.CreateResource("api");
+        var api = ModelTestHelpers.CreateResource("api-instance", displayName: "api");
         ResourceSetupHelpers.SetupResourcesLayout(this, viewport, new TestDashboardClient(isEnabled: true,
             initialResources: [ModelTestHelpers.CreateResource("cache")], resourceChannelProvider: () => channel));
         var navigation = Services.GetRequiredService<NavigationManager>();
@@ -3852,7 +3853,8 @@ public class ResourcesLayoutTests : DashboardTestContext
         await AsyncTestHelpers.AssertIsTrueRetryAsync(
             () => cut.InvokeAsync(() => JSInterop.Invocations["scrollSidebarToSelection"].Count == 1),
             "The sidebar didn't scroll after the selected resource arrived.");
-        Assert.Equal("page", cut.Find("[data-resource-name='api'] .resource-row-link").GetAttribute("aria-current"));
+        Assert.Equal(api.Name, cut.Instance.SelectedResource?.Name);
+        Assert.Equal("page", cut.Find("[data-resource-name='api-instance'] .resource-row-link").GetAttribute("aria-current"));
     }
 
     [Fact]

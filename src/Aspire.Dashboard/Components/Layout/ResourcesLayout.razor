@@ -370,7 +370,7 @@
         {
             var name = telemetryResource.Name;
             var displayName = telemetryResource.DisplayName;
-            var isSelected = IsSelected(name);
+            var isSelected = IsSelected(telemetryResource);
             var unavailableReason = GetTelemetryRowUnavailableReason(telemetryResource.Resource);
             <div class="resource-row resource-row-kind-telemetry @(isSelected ? "selected" : null) @(unavailableReason is not null ? "resource-row-unavailable" : null)" @key="@($"otlp:{name}")">
                 <a class="resource-row-link"
@@ -819,7 +819,7 @@
         public ResourceGridViewModel? Row { get; } = row;
         public IReadOnlyList<bool>? TreeGuides { get; } = treeGuides;
         public string Name { get; } = layout.GetResourceName(resource);
-        public bool IsSelected { get; } = layout.IsSelected(layout.GetResourceName(resource));
+        public bool IsSelected { get; } = layout.IsSelected(resource);
         public ResourceStateViewModel State { get; } = ResourceStateViewModel.GetStateViewModel(resource, layout.ColumnsLoc);
         public int ErrorCount { get; } = layout.GetUnviewedErrorCount(resource);
         public int Depth { get; } = row?.Depth ?? 0;
