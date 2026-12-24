@@ -315,6 +315,8 @@ Opening Health also rereads the latest local report without starting collection.
 If a GitHub test archive disappears or a snapshot has incomplete evidence,
 the local report keeps the larger verified failure count for the same attempt
 and time window as a lower bound rather than adding overlapping counts.
+After a rerun, the local collector can retain that count only if it
+verified the run and attempt labels for every archive contributing to it.
 
 Generated reports are stored under
 `~/.local/share/github-workflows/aspire-team-ci-health-runs/<owner>/<name>/`.

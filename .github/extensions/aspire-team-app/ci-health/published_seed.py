@@ -510,10 +510,15 @@ def _merge_attempts(chosen, remote, cached, remote_rows, cached_rows):
             alternate_row = alternative_rows.get((row["lane_id"], row["identity"]))
             other = alternative_state["evidence"]["attempts"].get(key)
             if (alternate_row is not None and other is not None and other.get("kind") == "test"
-                    and alternate_row.get("latest_attempt", 1) == row.get("latest_attempt", 1)
+                    and (alternate_row.get("latest_attempt", 1) == row.get("latest_attempt", 1)
+                         or (alternative_state is cached and other.get("attempt_label_verified") is True))
                     and health._rolling_evidence_matches_attempt(other, row)):
                 if preferred is None:
                     preferred = other
+                    if alternate_row["latest_attempt"] != row["latest_attempt"]:
+                        preferred = {**other, "failed_test_cases_lower_bound": True,
+                                     "incomplete_reasons": sorted(
+                                         health._rolling_incomplete_evidence_reasons(other) | {"missing_artifact"})}
                     used_remote |= alternative_state is remote
                 else:
                     reasons = health._rolling_incomplete_evidence_reasons(preferred)

@@ -2507,6 +2507,7 @@ def classify_rolling_test_artifact(
     unverifiable = 0
     incomplete = []
     entry_count = 0
+    attempt_label_verified = False
     if seen_failed_cases is None:
         seen_failed_cases = set()
     window = _rolling_attempt_window(run)
@@ -2574,8 +2575,10 @@ def classify_rolling_test_artifact(
                     incomplete.append("unverifiable_provenance")
                 elif (marker["run_id"], marker["attempt"]) != (run["id"], run["initial_attempt"]):
                     rejection = "unverifiable_provenance"
-                elif not _rolling_aggregate_covers(marker, expected_artifacts):
-                    incomplete.append("unverifiable_provenance")
+                else:
+                    attempt_label_verified = True
+                    if not _rolling_aggregate_covers(marker, expected_artifacts):
+                        incomplete.append("unverifiable_provenance")
             elif marker is None:
                 if multiple_attempts:
                     rejection = "unverifiable_provenance"
@@ -2589,6 +2592,8 @@ def classify_rolling_test_artifact(
                 elif ((run_key is not None and run_key != str(run["id"]))
                         or (attempt is not None and attempt != run["initial_attempt"])):
                     rejection = "artifact_outside_attempt"
+                else:
+                    attempt_label_verified = run_key is not None and attempt is not None
             if rejection:
                 return {
                     "kind": "other",
@@ -2680,6 +2685,7 @@ def classify_rolling_test_artifact(
         "incomplete_reasons": sorted(set(incomplete)),
         "failed_test_cases_lower_bound": bool(incomplete),
         "valid_aggregate": parsed_files > 0 and not incomplete,
+        "attempt_label_verified": attempt_label_verified,
     }
 
 
@@ -2821,7 +2827,8 @@ def _rolling_incomplete_evidence_reasons(evidence):
 def _rolling_evidence_matches_attempt(evidence, run):
     return (all(evidence.get(field) == run.get(field) for field in
                 ("identity", "created_at", "initial_attempt", "initial_started_at", "initial_completed_at"))
-            and (evidence.get("latest_attempt") or 1) == run.get("latest_attempt", 1))
+            and (evidence.get("attempt_label_verified") is True
+                 or (evidence.get("latest_attempt") or 1) == run.get("latest_attempt", 1)))
 
 
 def _retain_rolling_test_failures(evidence, previous, run, reasons):
@@ -2831,6 +2838,7 @@ def _retain_rolling_test_failures(evidence, previous, run, reasons):
         # Both inspections may include the same test cases, so never add the counts.
         return {**evidence, "kind": "test", "reason": previous["reason"],
                 "failed_test_cases": previous["failed_test_cases"],
+                "attempt_label_verified": previous.get("attempt_label_verified") is True,
                 "failed_test_cases_lower_bound": True, "incomplete_reasons": sorted(reasons)}
     return evidence
 
@@ -2888,7 +2896,8 @@ def build_rolling_test_evidence(
         key = _rolling_test_evidence_cache_key(run)
         cached = cached_attempts.get(key)
         latest_attempt = run.get("latest_attempt", 1)
-        if cached and latest_attempt > 1 and cached.get("latest_attempt") != latest_attempt:
+        rerun_changed = cached is not None and (cached.get("latest_attempt") or 1) != latest_attempt
+        if rerun_changed and cached.get("attempt_label_verified") is not True:
             # A previously unlabelled archive is no longer sufficient once the
             # run has another attempt inside the timestamp tolerance.
             cached = None
@@ -2896,7 +2905,7 @@ def build_rolling_test_evidence(
         untouched = (not force_full and refresh_dates is not None
                      and _day(run.get("created_at"))
                      not in _rolling_lane_refresh_dates(refresh_dates, run.get("lane_id")))
-        if (cached and (carried or untouched) and all(
+        if (cached and not rerun_changed and (carried or untouched) and all(
                 cached.get(field) == run.get(field) for field in (
                     "identity", "created_at", "lane_id", "initial_started_at", "initial_completed_at"
                 ))):
@@ -2938,6 +2947,7 @@ def build_rolling_test_evidence(
         artifact_identity = _rolling_artifact_identity(eligible_artifacts, run)
         if cached and (
             not force_full
+            and not rerun_changed
             and (cached.get("latest_attempt") is not None or cached.get("selection_tier") != "all-testresults")
             and _rolling_cached_artifact_identity(cached.get("artifact_identity")) == artifact_identity
             and cached.get("initial_started_at") == run.get("initial_started_at")
@@ -2958,6 +2968,8 @@ def build_rolling_test_evidence(
             cache_miss_reason = "attempt_not_cached"
         elif force_full:
             cache_miss_reason = "forced_full"
+        elif rerun_changed:
+            cache_miss_reason = "latest_attempt_changed"
         elif _rolling_cached_artifact_identity(cached.get("artifact_identity")) != artifact_identity:
             cache_miss_reason = "artifact_identity_changed"
         elif (
@@ -2992,6 +3004,7 @@ def build_rolling_test_evidence(
             other_results = []
             evidence = None
             failed_test_cases = 0
+            log_attempt_labels_verified = True
             seen_failed_cases = set()
             archive_entries = 0
             selection_tier = "logs"
@@ -3191,8 +3204,10 @@ def build_rolling_test_evidence(
                     break
                 if result["kind"] == "test":
                     failed_test_cases += result["failed_test_cases"]
+                    log_attempt_labels_verified &= result.get("attempt_label_verified") is True
                     evidence = dict(result)
                     evidence["failed_test_cases"] = failed_test_cases
+                    evidence["attempt_label_verified"] = log_attempt_labels_verified
                     if result.get("incomplete_reasons"):
                         other_results.append(result)
                     continue

@@ -383,6 +383,36 @@ class PublishedSeedTests(unittest.TestCase):
                     archive.getvalue(), record, {"name": name, "created_at": timestamp})
                 self.assertEqual((evidence["reason"], evidence["failed_test_cases"]), (expected, 0))
 
+    def test_rerun_keeps_only_first_attempt_counts_proven_by_archive_labels(self):
+        record = self.state["records"][0]
+        timestamp = record["created_at"]
+
+        def archive(artifact_id, labelled):
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, "w") as package:
+                package.writestr("results.trx", f'<TestRun><UnitTestResult outcome="Failed" '
+                                 f'testId="{artifact_id}" startTime="{timestamp}" /></TestRun>')
+                if labelled:
+                    package.writestr("test-artifact-metadata.json", json.dumps({"runId": "1", "runAttempt": 1}))
+            return stream.getvalue()
+
+        for labels, expected in (((True,), 1), ((False,), 0), ((False, True), 0)):
+            with self.subTest(labels=labels):
+                contents = {index: archive(index, labelled) for index, labelled in enumerate(labels, 10)}
+                listing = [{"id": index, "name": f"logs-test-{index}", "created_at": timestamp,
+                            "size_in_bytes": len(content)} for index, content in contents.items()]
+                _, cache = health.build_rolling_test_evidence(
+                    [record], self.config, self.NOW, None, lambda _: listing,
+                    lambda artifact, *_: contents[artifact["id"]])
+                _, refreshed = health.build_rolling_test_evidence(
+                    [{**record, "latest_attempt": 2}], self.config, self.NOW, cache, lambda _: [],
+                    lambda *_: self.fail("a missing archive cannot be downloaded"), refresh_dates={})
+                evidence = refreshed["attempts"]["github:1:1"]
+                self.assertEqual(evidence["failed_test_cases"], expected)
+                if expected:
+                    self.assertTrue(evidence["failed_test_cases_lower_bound"])
+                    self.assertEqual(evidence["incomplete_reasons"], ["missing_artifact"])
+
     def test_incomplete_aggregate_checks_logs_and_keeps_the_larger_lower_bound(self):
         record = self.state["records"][0]
         timestamp = record["created_at"]
@@ -563,6 +593,24 @@ class PublishedSeedTests(unittest.TestCase):
         published = seed.decode(_encode(self.config, self.NOW, remote), self.config, self.now)
         merged = seed.merge({"now": self.OLDER, "state": self.state}, published, self.config, self.now)
         self.assertEqual(merged["evidence"]["attempts"][key], published[1]["evidence"]["attempts"][key])
+
+    def test_seed_merge_keeps_local_labelled_first_attempt_after_rerun(self):
+        key = "github:1:1"
+        remote = copy.deepcopy(self.state)
+        remote["date_observed_at"] = dict.fromkeys(self.dates, self.NOW)
+        remote["records"][0]["latest_attempt"] = 2
+        remote["evidence"]["attempts"][key].update(
+            kind="other", reason="missing_artifact", failed_test_cases=0)
+        published = seed.decode(_encode(self.config, self.NOW, remote), self.config, self.now)
+        for labelled in (False, True):
+            with self.subTest(labelled=labelled):
+                cached = copy.deepcopy(self.state)
+                cached["evidence"]["attempts"][key]["attempt_label_verified"] = labelled
+                merged = seed.merge({"now": self.OLDER, "state": cached}, published, self.config, self.now)
+                evidence = merged["evidence"]["attempts"][key]
+                self.assertEqual(evidence["failed_test_cases"], 2 if labelled else 0)
+                if labelled:
+                    self.assertTrue(evidence["failed_test_cases_lower_bound"])
 
     def test_duplicate_run_prefers_newer_observation_on_its_date(self):
         remote = copy.deepcopy(self.state)
