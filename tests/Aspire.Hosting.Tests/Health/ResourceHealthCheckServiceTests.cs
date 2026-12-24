@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Aspire.Hosting.Health;
 using Aspire.Hosting.Utils;
@@ -242,26 +243,55 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
         await app.StopAsync(abortTokenSource.Token).TimeoutAfter(TestConstants.LongTimeoutTimeSpan);
     }
 
-    [Fact]
-    public async Task HealthCheckIntervalIncreasesAfterNonHealthyState()
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(3, 1)]
+    [InlineData(6, 2)]
+    [InlineData(12, 4)]
+    [InlineData(15, 5)]
+    [InlineData(600, 5)]
+    public void NonHealthyDelay_IsThirdOfNonHealthyDurationWithinLimits(double nonHealthySeconds, double expectedSeconds)
     {
-        var testSink = new TestSink();
-
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
-        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+        using var app = builder.Build();
+        var rhcs = app.Services.GetRequiredService<ResourceHealthCheckService>();
 
-        builder.Services.AddHealthChecks().AddCheck("resource_check", () =>
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), rhcs.GetNonHealthyDelay(TimeSpan.FromSeconds(nonHealthySeconds)));
+    }
+
+    [Fact]
+    public async Task HealthCheckIntervalIncreasesWithNonHealthyDurationAndResetsWhenHealthy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        // Only the test moves this clock, so the non-healthy duration is known at each step.
+        var timeProvider = new FakeTimeProvider(DateTimeOffset.Now);
+        var delays = Channel.CreateUnbounded<string>();
+        var testSink = new TestSink();
+        testSink.MessageLogged += context =>
         {
-            return HealthCheckResult.Unhealthy();
-        });
+            const string delayMessage = "Resource 'resource' health check monitoring loop starting delay of ";
+            if (context.Message?.StartsWith(delayMessage, StringComparison.Ordinal) is true)
+            {
+                delays.Writer.TryWrite(context.Message[delayMessage.Length..].TrimEnd('.'));
+            }
+        };
+
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+
+        var isHealthy = false;
+        builder.Services.AddHealthChecks().AddCheck("resource_check", () =>
+            Volatile.Read(ref isHealthy) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy());
 
         var resource = builder.AddResource(new ParentResource("resource"))
                               .WithHealthCheck("resource_check");
 
         using var app = builder.Build();
-        var logger = app.Services.GetRequiredService<ILogger<ResourceHealthCheckServiceTests>>();
         var rhcs = app.Services.GetRequiredService<ResourceHealthCheckService>();
-        rhcs.NonHealthyHealthCheckStepInterval = TimeSpan.FromMilliseconds(10);
+        rhcs.HealthyHealthCheckInterval = TimeSpan.FromMilliseconds(5);
+        rhcs.MinNonHealthyHealthCheckInterval = TimeSpan.FromMilliseconds(10);
+        rhcs.MaxNonHealthyHealthCheckInterval = TimeSpan.FromMilliseconds(50);
 
         var abortTokenSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
 
@@ -272,17 +302,129 @@ public class ResourceHealthCheckServiceTests(ITestOutputHelper testOutputHelper)
             State = KnownResourceStates.Running
         }).DefaultTimeout();
 
-        for (var i = 1; i <= 5; i++)
-        {
-            await AsyncTestHelpers.AssertIsTrueRetryAsync(
-                () =>
-                {
-                    return testSink.Writes.Any(w => w.Message?.Contains($"Resource 'resource' health check monitoring loop starting delay of {(rhcs.NonHealthyHealthCheckStepInterval * i)}.") ?? false);
-                },
-                "Wait for nonhealthy delay.", logger);
-        }
+        var minimum = rhcs.MinNonHealthyHealthCheckInterval;
+        Assert.Equal(minimum.ToString(), await ReadDelayAsync());
+
+        timeProvider.Advance(TimeSpan.FromMilliseconds(90));
+        await AssertDelayChangesAsync(from: minimum, to: TimeSpan.FromMilliseconds(30));
+
+        timeProvider.Advance(TimeSpan.FromSeconds(10));
+        await AssertDelayChangesAsync(from: TimeSpan.FromMilliseconds(30), to: rhcs.MaxNonHealthyHealthCheckInterval);
+
+        Volatile.Write(ref isHealthy, true);
+        await AssertDelayChangesAsync(from: rhcs.MaxNonHealthyHealthCheckInterval, to: rhcs.HealthyHealthCheckInterval);
+
+        Volatile.Write(ref isHealthy, false);
+        await AssertDelayChangesAsync(from: rhcs.HealthyHealthCheckInterval, to: minimum);
 
         await app.StopAsync(abortTokenSource.Token).DefaultTimeout();
+
+        Task<string> ReadDelayAsync() => delays.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+
+        async Task AssertDelayChangesAsync(TimeSpan from, TimeSpan to)
+        {
+            string delay;
+            do
+            {
+                // Skip checks that ran before the change.
+                delay = await ReadDelayAsync();
+            }
+            while (delay == from.ToString());
+
+            Assert.Equal(to.ToString(), delay);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NonHealthyReasonIsLoggedOnceIfResourceIsNotHealthyPromptlyAndDashboardIsDisabled(bool dashboardEnabled)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        // Only the test moves this clock, so the resource stays within the quiet period until the test ends it.
+        var timeProvider = new FakeTimeProvider(DateTimeOffset.Now);
+        var delays = Channel.CreateUnbounded<string>();
+        var reasons = new ConcurrentQueue<string>();
+        var testSink = new TestSink();
+        testSink.MessageLogged += context =>
+        {
+            if (context.Message?.Contains("health check monitoring loop starting delay of", StringComparison.Ordinal) is true)
+            {
+                delays.Writer.TryWrite(context.Message);
+            }
+            else if (context.LogLevel >= LogLevel.Warning && context.LoggerName?.Contains("HealthCheck", StringComparison.Ordinal) is true)
+            {
+                reasons.Enqueue(context.Message ?? "");
+            }
+        };
+
+        builder.Services.AddLogging(logging => logging.AddProvider(new TestLoggerProvider(testSink)));
+        builder.Services.AddSingleton<TimeProvider>(timeProvider);
+
+        var result = HealthCheckResult.Unhealthy("First reason");
+        builder.Services.AddHealthChecks().AddCheck("resource_check", () => result);
+
+        var resource = builder.AddResource(new ParentResource("resource"))
+                              .WithHealthCheck("resource_check");
+
+        using var app = builder.Build();
+        app.Services.GetRequiredService<DistributedApplicationOptions>().DisableDashboard = !dashboardEnabled;
+        var rhcs = app.Services.GetRequiredService<ResourceHealthCheckService>();
+        rhcs.HealthyHealthCheckInterval = rhcs.MinNonHealthyHealthCheckInterval = rhcs.MaxNonHealthyHealthCheckInterval = TimeSpan.FromMilliseconds(5);
+
+        var abortTokenSource = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+
+        await app.StartAsync(abortTokenSource.Token).DefaultTimeout();
+
+        await app.ResourceNotifications.PublishUpdateAsync(resource.Resource, s => s with
+        {
+            State = KnownResourceStates.Running
+        }).DefaultTimeout();
+
+        await WaitForChecksAsync();
+        Assert.Empty(reasons);
+
+        timeProvider.Advance(rhcs.NonHealthyLogDelay);
+        await WaitForChecksAsync();
+        AssertLogged("First reason");
+
+        result = HealthCheckResult.Unhealthy("Second reason");
+        await WaitForChecksAsync();
+        AssertLogged("First reason", "Second reason");
+
+        // A resource that has been healthy isn't starting, so the reason is logged without waiting.
+        result = HealthCheckResult.Healthy();
+        await WaitForChecksAsync();
+        result = HealthCheckResult.Unhealthy("Second reason");
+        await WaitForChecksAsync();
+        AssertLogged("First reason", "Second reason", "Second reason");
+
+        await app.StopAsync(abortTokenSource.Token).DefaultTimeout();
+
+        async Task WaitForChecksAsync()
+        {
+            while (delays.Reader.TryRead(out _))
+            {
+            }
+
+            // The first check might have run before the change, so wait for more than one.
+            for (var i = 0; i < 3; i++)
+            {
+                await delays.Reader.ReadAsync(abortTokenSource.Token).DefaultTimeout();
+            }
+        }
+
+        void AssertLogged(params string[] expectedReasons)
+        {
+            if (dashboardEnabled)
+            {
+                Assert.Empty(reasons);
+                return;
+            }
+
+            Assert.Collection(reasons, expectedReasons.Select(expected => (Action<string>)(actual => Assert.Contains(expected, actual))).ToArray());
+        }
     }
 
     [Fact]
