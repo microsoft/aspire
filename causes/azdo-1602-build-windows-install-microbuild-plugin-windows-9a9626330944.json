@@ -1,0 +1,16 @@
+{
+  "id": "azdo-1602-build-windows-install-microbuild-plugin-windows-9a9626330944",
+  "type": "infra-failure",
+  "title": "Windows / Install MicroBuild plugin (Windows) (and 5 more jobs) fails",
+  "error_pattern": "The remote server returned an error: (403) Forbidden.",
+  "description": "The `Install MicroBuild plugin (Windows)` task of the `Windows` job of the internal pipeline `definition 1602` failed. The same error failed 5 more job(s) in the same builds: `Extension`, `osx_arm64`, `osx_x64`, `win_x64`, `win_arm64`. It failed this way in 4 builds on `main`, on 2026-12-24.",
+  "occurrences": [
+    {
+      "run_id": 3170124,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170124",
+      "job": "Build / Windows, Build+Sign native packages / osx_x64, Build VS Code Extension / Extension, Build+Sign native packages / win_x64, Build+Sign native packages / osx_arm64",
+      "observed_at": "2026-12-24T03:45:14Z",
+      "pr_number": 0
+    }
+  ]
+}
