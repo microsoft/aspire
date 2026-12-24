@@ -43,7 +43,9 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         }));
     }
 
-    internal record EndpointMapping(string Scheme, string Protocol, string Host, HelmValue Port, string Name, string? HelmExpression = null, HelmValue? ServicePort = null);
+    // ListenerScheme is the scheme the container actually listens with on Port when it differs from Scheme.
+    // For example, a project's default https endpoint shares the http port because TLS terminates outside the pod.
+    internal record EndpointMapping(string Scheme, string Protocol, string Host, HelmValue Port, string Name, string? HelmExpression = null, HelmValue? ServicePort = null, string? ListenerScheme = null);
     internal Dictionary<string, EndpointMapping> EndpointMappings { get; } = [];
     internal Dictionary<string, HelmValue> EnvironmentVariables { get; } = [];
     internal Dictionary<string, HelmValue> Secrets { get; } = [];
@@ -276,6 +278,12 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
         {
             var endpoint = resolved.Endpoint;
 
+            // The project's synthesized https endpoint never gets a TLS listener in the container
+            // (SetBothPortsEnvVariables and the Kestrel overrides skip it), even when it inherits a
+            // concrete target port from the http endpoint, so probes must use http on that port.
+            var isDefaultHttpsEndpoint = resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults) &&
+                endpoint == launchDefaults.DefaultHttpsEndpoint;
+
             if (resolved.TargetPort.Value is null)
             {
                 // Default endpoint for ProjectResource - deployment tool assigns port.
@@ -286,14 +294,13 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 // This matches the core framework's SetBothPortsEnvVariables() behavior,
                 // which skips DefaultHttpsEndpoint when setting HTTPS_PORTS.
                 // See: https://github.com/microsoft/aspire/issues/14029
-                if (resource.TryGetLastAnnotation<ProjectLaunchDefaultsAnnotation>(out var launchDefaults) &&
-                    endpoint == launchDefaults.DefaultHttpsEndpoint)
+                if (isDefaultHttpsEndpoint)
                 {
                     // Find the existing http endpoint's HelmValue to share it
                     var httpMapping = EndpointMappings.Values.FirstOrDefault(m => m.Scheme == "http");
                     if (httpMapping is not null)
                     {
-                        EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), httpMapping.Port, endpoint.Name);
+                        EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), httpMapping.Port, endpoint.Name, ListenerScheme: httpMapping.Scheme);
                         continue;
                     }
                 }
@@ -313,7 +320,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                 servicePort = HelmValue.Literal(exposedPortValue.ToString(CultureInfo.InvariantCulture));
             }
 
-            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), HelmValue.Literal(portValue), endpoint.Name, ServicePort: servicePort);
+            EndpointMappings[endpoint.Name] = new(endpoint.UriScheme, GetKubernetesProtocolName(endpoint.Protocol), resource.Name.ToServiceName(), HelmValue.Literal(portValue), endpoint.Name, ServicePort: servicePort, ListenerScheme: isDefaultHttpsEndpoint ? "http" : null);
         }
     }
 
@@ -383,7 +390,10 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
                     {
                         Path = endpointProbeAnnotation.Path,
                         Port = GetEndpointValue(endpointMapping, EndpointProperty.TargetPort),
-                        Scheme = endpointMapping.Scheme,
+                        // Probes hit the pod directly, so use the scheme the container listens with on that port.
+                        // Kubernetes only accepts the uppercase "HTTP" and "HTTPS" values for httpGet.scheme.
+                        // See: https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#httpgetaction
+                        Scheme = (endpointMapping.ListenerScheme ?? endpointMapping.Scheme).ToUpperInvariant(),
                     },
                 };
             }
@@ -869,7 +879,7 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
     private static string GetEndpointValue(EndpointMapping mapping, EndpointProperty property, bool embedded = false)
     {
-        var (scheme, _, host, targetPort, _, _, exposedPort) = mapping;
+        var (scheme, _, host, targetPort, _, _, exposedPort, _) = mapping;
 
         // In Kubernetes a Service publishes `port` and forwards traffic to the pod's `targetPort`.
         // Other resources reach this resource through the Service, so the client-facing address must

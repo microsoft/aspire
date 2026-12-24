@@ -204,7 +204,7 @@ public sealed class AksStarterDeploymentTests(ITestOutputHelper output)
             content = DotnetProjectDeploymentHelpers.ReplaceExactlyOnce(content,
                 apiServiceHealthCheckPattern,
                 """
-                    .WithHttpHealthCheck("/health")
+                    .WithHttpProbe(Aspire.Hosting.ApplicationModel.ProbeType.Readiness, "/health")
                     .WithReference(deploymentTest);
                 """);
 
