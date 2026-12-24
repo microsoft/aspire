@@ -35,8 +35,13 @@ internal sealed class ProtoJsonIntegerConverter<T> : JsonConverter<T>
             return value;
         }
 
-        // Decimal represents every 64-bit integer exactly, unlike double. It rounds input with more than 28
-        // significant digits, so an extremely long fraction such as 1.000...0001 can be read as an integer.
+        // Decimal represents every 64-bit integer exactly, unlike double.
+        //
+        // Known issue: decimal rounds before the integer check below, so some invalid values are accepted instead of
+        // rejected. Fractions smaller than its 28 decimal places are read as zero, such as 1e-29, and an extremely long
+        // fraction such as 1.000...0001 is read as 1. This is unlikely because OTLP exporters don't write fractions for
+        // integer fields, and the impact is low because the result is only off by the tiny fraction that was dropped.
+        // It isn't worth the complexity of checking the original digits and exponent.
         const NumberStyles DecimalStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
         var isDecimal = reader.TokenType == JsonTokenType.Number
             ? reader.TryGetDecimal(out var decimalValue)
