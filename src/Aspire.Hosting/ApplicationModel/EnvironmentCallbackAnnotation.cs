@@ -14,8 +14,7 @@ using IEnvCallbackAnnotation = ICallbackResourceAnnotation<EnvironmentCallbackCo
 public class EnvironmentCallbackAnnotation : IResourceAnnotation, IEnvCallbackAnnotation
 {
     private readonly string? _name;
-    private Task<Dictionary<string, object>>? _callbackTask;
-    private readonly object _lock = new();
+    private readonly CallbackResultCache<Dictionary<string, object>> _results = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EnvironmentCallbackAnnotation"/> class with the specified name and callback function.
@@ -83,34 +82,13 @@ public class EnvironmentCallbackAnnotation : IResourceAnnotation, IEnvCallbackAn
 
     internal IEnvCallbackAnnotation AsCallbackAnnotation() => this;
 
-    Task<Dictionary<string, object>> IEnvCallbackAnnotation.EvaluateOnceAsync(EnvironmentCallbackContext context)
-    {
-        lock(_lock)
-        {
-            if (_callbackTask is null)
-            {
-                _callbackTask = ExecuteCallbackAsync(context);
-            }
-            return _callbackTask;
-        }
-    }
+    Task<Dictionary<string, object>> IEnvCallbackAnnotation.EvaluateOnceAsync(EnvironmentCallbackContext context) =>
+        _results.GetOrAdd(context.Resource, () => ExecuteCallbackAsync(context));
 
-    void IEnvCallbackAnnotation.ForgetCachedResult()
-    {
-        lock(_lock)
-        {
-            _callbackTask = null;
-        }
-    }
+    void IEnvCallbackAnnotation.ForgetCachedResult(IResource resource) => _results.Forget(resource);
 
-    bool IEnvCallbackAnnotation.TryGetCachedResult(out Task<Dictionary<string, object>>? result)
-    {
-        lock(_lock)
-        {
-            result = _callbackTask;
-            return result is not null;
-        }
-    }
+    bool IEnvCallbackAnnotation.TryGetCachedResult(IResource resource, out Task<Dictionary<string, object>>? result) =>
+        _results.TryGet(resource, out result);
 
     private async Task<Dictionary<string, object>> ExecuteCallbackAsync(EnvironmentCallbackContext context)
     {

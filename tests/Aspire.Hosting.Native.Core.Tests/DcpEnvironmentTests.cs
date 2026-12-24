@@ -26,15 +26,30 @@ public class DcpEnvironmentTests
     [Theory]
     [InlineData("MSBuildSDKsPath")]
     [InlineData("MSBuildExtensionsPath")]
-    public void ExcludesMsBuildSdkPathsOnlyWhenRequested(string name)
+    [InlineData("MSBUILD_EXE_PATH")]
+    public void ExcludesMsBuildPathVariablesOnlyWhenRequested(string name)
     {
         // The native server runs DCP executables only as processes and always requests this exclusion.
         Assert.True(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: true));
         Assert.False(DcpEnvironmentVariables.IsExcluded(name + "_EXTRA", excludeMsBuildPaths: true));
         Assert.False(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths: false));
 
-        // Outside Windows, a name that differs only in case is a different variable, which the .NET CLI doesn't read.
-        Assert.Equal(OperatingSystem.IsWindows(), DcpEnvironmentVariables.IsExcluded(name.ToUpperInvariant(), excludeMsBuildPaths: true));
+        // Outside Windows, a name that differs only in case is a different variable, which the .NET CLI and MSBuild
+        // don't read.
+        Assert.Equal(OperatingSystem.IsWindows(), DcpEnvironmentVariables.IsExcluded(name.ToLowerInvariant(), excludeMsBuildPaths: true));
+    }
+
+    [Theory]
+    [InlineData("ASPIRE_RESOURCE_WATCH_DISABLE_DEFAULT")]
+    [InlineData("ASPIRE_RESOURCE_WATCH_SUPPRESS")]
+    public void ExcludesPrivateResourceWatchVariables(string name)
+    {
+        foreach (var excludeMsBuildPaths in new[] { false, true })
+        {
+            Assert.True(DcpEnvironmentVariables.IsExcluded(name, excludeMsBuildPaths));
+            Assert.True(DcpEnvironmentVariables.IsExcluded(name.ToLowerInvariant(), excludeMsBuildPaths));
+            Assert.False(DcpEnvironmentVariables.IsExcluded(name + "_EXTRA", excludeMsBuildPaths));
+        }
     }
 
     [Theory]

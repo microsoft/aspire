@@ -32,8 +32,6 @@ internal static partial class DotnetProjectBuildCoordinator
     private static readonly ConditionalWeakTable<IDistributedApplicationBuilder, CoordinatorState> s_states = new();
 
     internal const string BuildResourceName = "__dotnet-project-build";
-    private const string DebugSessionPortConfigurationKey = "DEBUG_SESSION_PORT";
-    private const string DebugSessionInfoConfigurationKey = "DEBUG_SESSION_INFO";
     private const string AspireStorePathConfigurationKey = "Aspire:Store:Path";
     private const string RestoreProjectsIndividuallyConfigurationKey = "Aspire:Dotnet:RestoreProjectsIndividually";
 
@@ -515,42 +513,33 @@ internal static partial class DotnetProjectBuildCoordinator
     private static bool IsSupportedPath(string path) =>
         IsProjectFile(path) || path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Determines whether Aspire's evaluation of coordinated-build output drops the inherited MSBuild SDK paths, as the
-    /// builds that DCP launches for this AppHost do.
-    /// </summary>
-    internal static bool ShouldRemoveInheritedMsBuildPaths(IConfiguration configuration)
-    {
-        DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
-            configuration[DebugSessionInfoConfigurationKey],
-            out var ideCapabilities);
-        return MsBuildPathEnvironmentVariables.ShouldRemoveInherited(
-            hasIdeSession: !string.IsNullOrEmpty(configuration[DebugSessionPortConfigurationKey]),
-            ideCapabilities);
-    }
-
     private static BuildCoordinationMode GetBuildCoordinationMode(IDistributedApplicationBuilder builder, string externalBuildCapability)
     {
-        if (string.IsNullOrEmpty(builder.Configuration[DebugSessionPortConfigurationKey]))
+        var session = AppHostLaunchSession.FromConfiguration(builder.Configuration);
+
+        // Without an IDE, Aspire builds .NET projects and runs them as processes. The .NET SDK's `dotnet watch` session
+        // can launch only projects in the AppHost's ProjectReference graph, which path-based resources are intentionally
+        // not part of, so it rejects them as "not found in the project graph"
+        // (https://github.com/microsoft/aspire/issues/20997). Coordinate the full build there too: the resources then
+        // declare the external-build launch configuration, which that session can't take, so they run as processes, as
+        // they do without an IDE.
+        if (session.Launcher is AppHostLauncherKind.None or AppHostLauncherKind.DotnetWatch)
         {
             return BuildCoordinationMode.BuildAndSuppress;
         }
 
-        // A launcher without a valid capability payload cannot opt into the external-build contract. Visual Studio's
-        // F5 build covers the startup project's MSBuild dependencies, but path-based project resources are
-        // intentionally not ProjectReference items. Build those projects before sending the unchanged legacy
-        // "project" request so Visual Studio has output to launch, while keeping IDE build suppression disabled.
-        // See https://github.com/microsoft/aspire/issues/21865.
-        if (!DebugSessionInfoParser.TryGetSupportedLaunchConfigurations(
-                builder.Configuration[DebugSessionInfoConfigurationKey],
-                out var supportedLaunchConfigurations)
-            || supportedLaunchConfigurations is null)
+        if (session.Capabilities is null)
         {
+            // A launcher without a valid capability payload cannot opt into the external-build contract. Visual
+            // Studio's F5 build covers the startup project's MSBuild dependencies, but path-based project resources
+            // are intentionally not ProjectReference items. Build those projects before sending the unchanged legacy
+            // "project" request so Visual Studio has output to launch, while keeping IDE build suppression disabled.
+            // See https://github.com/microsoft/aspire/issues/21865.
             return BuildCoordinationMode.BuildOnly;
         }
 
         // The IDE honors coordinated-build values and build suppression.
-        if (supportedLaunchConfigurations.Contains(externalBuildCapability))
+        if (session.Supports(externalBuildCapability))
         {
             return BuildCoordinationMode.BuildAndSuppress;
         }
@@ -566,7 +555,7 @@ internal static partial class DotnetProjectBuildCoordinator
         // before launch. Prebuild while preserving the legacy launch payload and leaving IDE build suppression
         // disabled. An IDE without "project" support runs the resource as a process and needs the fully coordinated
         // external-build path, including suppression of the implicit `dotnet run` build.
-        return supportedLaunchConfigurations.Contains(KnownLaunchConfigurationTypes.Project)
+        return session.Supports(KnownLaunchConfigurationTypes.Project)
             ? BuildCoordinationMode.BuildOnly
             : BuildCoordinationMode.BuildAndSuppress;
     }

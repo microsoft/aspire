@@ -172,8 +172,9 @@ public sealed class ProjectLaunchConfiguration() : ExecutableLaunchConfiguration
     /// IDEs that advertise the <c>build-environment-suppress.v1</c> capability suppress these variables in their own
     /// environment before evaluating build properties such as <c>TargetPath</c>, and then apply
     /// <see cref="BuildEnvironment"/>, so they load the same SDK targets as the external build. Aspire runs that build
-    /// without these variables only outside IDE sessions or when the IDE advertises the capability; in other IDE
-    /// sessions the build inherits them, and launchers that don't advertise the capability ignore this list.
+    /// without these variables only outside IDE sessions, under the .NET SDK's <c>dotnet watch</c>, or when the IDE
+    /// advertises the capability; in other IDE sessions the build inherits them, and launchers that don't advertise the
+    /// capability ignore this list.
     /// <see langword="null"/> means nothing is suppressed, and launchers keep the environment they inherited.
     /// </remarks>
     [JsonPropertyName("build_environment_suppress")]

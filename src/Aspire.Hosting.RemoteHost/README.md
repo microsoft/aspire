@@ -68,6 +68,37 @@ var assemblies = new[] { typeof(SomeAspireType).Assembly };
 await Aspire.Hosting.RemoteHost.RemoteHostServer.RunAsync(args, assemblies);
 ```
 
+During normal shutdown, the server stops accepting connections and waits for accepted
+client scopes to finish cleanup. Registered hosts are shut down before any other
+handle-owned objects are disposed, allowing hosted-service shutdown hooks to finish
+while the application's services are still available. A `DistributedApplication` shuts
+down when it is disposed: a running application shuts down through its run, so its hooks
+run once, and it is disposed after the run returns. If it doesn't stop within the host's
+shutdown timeout, for example because its startup code ignores the shutdown or blocks in a
+callback on its canceled token, a warning is logged and the registry moves on; the
+application is disposed once it has stopped. The registry's other objects are then
+disposed while the application still shuts down, including objects that the application
+owns and that a guest holds handles to, such as its service provider. An application
+that was started without being run isn't stopped by its disposal; guests can only run an
+application. Other hosts are stopped, then disposed. Hosts shut down concurrently, so one
+that is slow to stop doesn't delay the others. An object registered under several
+handles is shut down and disposed once. The host's shutdown deadline still bounds the
+stop; unfinished cleanup and cleanup failures are reported in the logs.
+
+When integration hosts are enabled, the guest and the integration hosts share one handle
+registry, which the server owns. Its hosts are shut down as soon as the server starts to
+shut down, before it stops the integration hosts or closes any connection, so that the
+callbacks that integration hosts own can still run while the application shuts down. If
+the server's shutdown timeout, or the application's own shutdown timeout, passes first,
+a warning is logged, and the integration hosts are stopped while the application still
+shuts down. When an integration host failure stops the session, the hosts are instead
+shut down when the server disposes the registry, after it stops the integration hosts
+and closes the connections, so the guest's run fails and reports the failure rather than
+completing as if the session stopped normally. Integration hosts that are still stopping
+once the server's shutdown timeout has passed finish stopping, with a warning, when the
+server is disposed. The registry's other objects are disposed when the server is
+disposed, which also reports the hosts' shutdown failures.
+
 ### CapabilityDispatcher
 
 Discovers and dispatches capability invocations:
