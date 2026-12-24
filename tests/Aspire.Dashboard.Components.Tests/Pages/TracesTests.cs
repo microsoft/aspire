@@ -36,6 +36,16 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 public class TracesTests : DashboardTestContext
 {
     [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.ScrollPageCases), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_UsesLocalizedScrollToBottomLabel(string cultureName, bool legacy, bool scoped) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            SetupTracesServices();
+            DashboardLocalizationTestHelpers.AssertScrollToBottomLabel(this, typeof(Traces), "/traces", legacy, scoped);
+            return Task.CompletedTask;
+        });
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Render_FooterShowsCountAndPauseWarningInCorrectLocation(bool isDesktop)

@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 
 const source = await readFile(new URL("../../../src/Aspire.Dashboard/wwwroot/js/app.js", import.meta.url), "utf8");
 
-function createClipboard(duration = 1500) {
+function createClipboard(duration = 1500, copyFailed = "Copy failed") {
     const requests = [];
     const timers = new Map();
     let nextTimer = 1;
@@ -20,13 +20,12 @@ function createClipboard(duration = 1500) {
         dataset: {},
         nextElementSibling: status,
         querySelector: selector => selector === ".copy-icon" ? copyIcon : checkmarkIcon,
-        getAttribute: name => name === "data-copyfailed" ? "Copy failed" : null,
+        getAttribute: name => name === "data-copyfailed" ? copyFailed : null,
     };
     const document = {
         getElementById: () => button,
         querySelector: () => ({ children: [tooltip] }),
         addEventListener() {},
-        body: {},
     };
     const window = { document };
     runInNewContext(source, {
@@ -139,4 +138,13 @@ test("a late clipboard result cannot overwrite feedback from a newer request", a
     assert.equal(clipboard.timers.size, 1);
     clipboard.reset();
     assert.equal(clipboard.status.textContent, "");
+});
+
+test("clipboard failure without localized text shows no English fallback", async () => {
+    const clipboard = createClipboard(1500, null);
+    clipboard.copy("text");
+    clipboard.requests[0].reject(new Error("denied"));
+    await flush();
+    assert.equal(clipboard.status.textContent, "");
+    assert.equal(clipboard.tooltip.innerText, "");
 });

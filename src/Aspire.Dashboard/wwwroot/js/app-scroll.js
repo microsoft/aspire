@@ -350,9 +350,11 @@ class AspireScrollToBottom extends HTMLElement {
 
     connectedCallback() {
         if (this.isConnected && this.parentElement !== null && this.#entry === null) {
+            // The label is localized by the server. There's no English fallback, so a missing
+            // attribute shows up as a missing label instead of untranslated text.
             this.#entry = initialize(
                 this.parentElement,
-                this.dataset.scrollToBottomLabel || "Scroll to bottom",
+                this.dataset.scrollToBottomLabel ?? "",
                 this.hasAttribute("data-follow-initial-content"));
         }
     }

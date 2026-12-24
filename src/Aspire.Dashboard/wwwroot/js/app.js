@@ -313,10 +313,11 @@ window.copyTextToClipboard = function (id, text, precopy, postcopy) {
                 return;
             }
             if (copyStatus) {
-                copyStatus.textContent = button.getAttribute('data-copyfailed');
+                copyStatus.textContent = button.getAttribute('data-copyfailed') ?? '';
             }
             if (tooltipDiv) {
-                tooltipDiv.innerText = button.getAttribute('data-copyfailed') || 'Could not access clipboard';
+                // FluentUIExtensions.GetClipboardCopyAdditionalAttributes always sets the localized text.
+                tooltipDiv.innerText = button.getAttribute('data-copyfailed') ?? '';
             } else {
                 console.warn("Dashboard clipboard copy failed.", error);
             }

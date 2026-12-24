@@ -41,6 +41,21 @@ public partial class ConsoleLogsTests : DashboardTestContext
         _testOutputHelper = testOutputHelper;
     }
 
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.ScrollPageCases), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_UsesLocalizedScrollToBottomLabel(string cultureName, bool legacy, bool scoped) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            var client = new TestDashboardClient(
+                isEnabled: true,
+                initialResources: [ModelTestHelpers.CreateResource("api", state: KnownResourceState.Running)],
+                resourceChannelProvider: () => Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>(),
+                consoleLogsChannelProvider: _ => Channel.CreateUnbounded<IReadOnlyList<ResourceLogLine>>());
+            SetupConsoleLogsServices(client);
+            DashboardLocalizationTestHelpers.AssertScrollToBottomLabel(this, typeof(Components.Pages.ConsoleLogs), "/consolelogs", legacy, scoped);
+            return Task.CompletedTask;
+        });
+
     [Fact]
     public async Task TelemetryOnlySource_WhenDiscovered_ShowsSelectionMessageInsteadOfEmptyLogViewer()
     {
