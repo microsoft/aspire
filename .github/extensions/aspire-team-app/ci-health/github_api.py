@@ -62,15 +62,20 @@ def _arguments(command, repository):
 
 
 def _next_page(header, expected_path):
+    endpoint = expected_path.split("/", 4)[4]
     for entry in (header or "").split(","):
         match = re.match(r'\s*<([^>]+)>\s*;\s*rel="([^"]+)"', entry)
         if match and "next" in match.group(2).split():
             url = urllib.parse.urlsplit(match.group(1))
             if (url.scheme != "https" or url.hostname != "api.github.com"
                     or url.port not in (None, 443) or url.username or url.password
-                    or url.path != expected_path):
+                    or url.fragment
+                    or (url.path != expected_path
+                        and not re.fullmatch(r"/repositories/[0-9]+/" + re.escape(endpoint), url.path))):
                 raise ValueError("GitHub pagination returned an unsafe URL")
-            return match.group(1)
+            # GitHub can return /repositories/696529789/actions/runs?page=2.
+            # Use its query, not its repository ID, to keep the request scoped.
+            return urllib.parse.urlunsplit(("https", "api.github.com", expected_path, url.query, ""))
     return None
 
 
@@ -124,9 +129,11 @@ class GitHubClient:
                 status, headers = last_error
                 headers = {name.lower(): value for name, value in headers.items()}
                 detail = f"GitHub API HTTP {status}"
+                retry_after = headers.get("retry-after")
                 if headers.get("x-ratelimit-remaining") == "0":
                     detail += ": API rate limit exceeded"
-                retry_after = headers.get("retry-after")
+                elif status == 403 and retry_after:
+                    detail += ": secondary rate limit"
                 if retry_after and re.fullmatch(r"\d+", retry_after):
                     detail += f"; Retry-After: {retry_after}"
                 return subprocess.CompletedProcess(command, 1, "" if text else b"", detail)

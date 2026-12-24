@@ -1395,7 +1395,7 @@ test("deriveFollowUp surfaces PRs whose author responded after the viewer's late
 
   // An inline thread reply is recorded as a COMMENTED review by the author.
   const threadReply = deriveFollowUp({ ...base, reviews: [...reviewed, { author: { login: "Author" }, submittedAt: "2026-12-03T00:00:00Z" }], comments: [] });
-  const pushed = deriveFollowUp({ ...base, reviews: reviewed, comments: [], committedDate: "2026-12-04T00:00:00Z", viewerApproved: true });
+  const updatedWithoutReply = deriveFollowUp({ ...base, reviews: reviewed, comments: [], committedDate: "2026-12-04T00:00:00Z", viewerApproved: true });
   const otherReviewer = deriveFollowUp({ ...base, reviews: reviewed, comments: [{ author: { login: "someone" }, createdAt: "2026-12-05T00:00:00Z" }] });
   const viewerRepliedLast = deriveFollowUp({ ...base, reviews: reviewed, comments: [
     { author: { login: "author" }, createdAt: "2026-12-03T00:00:00Z" },
@@ -1403,8 +1403,8 @@ test("deriveFollowUp surfaces PRs whose author responded after the viewer's late
   ] });
   const neverEngaged = deriveFollowUp({ ...base, reviews: [], comments: [{ author: { login: "author" }, createdAt: "2026-12-05T00:00:00Z" }] });
 
-  assert.deepEqual(threadReply, { kind: "reply", viewerLastAt: "2026-12-02T00:00:00.000Z", respondedAt: "2026-12-03T00:00:00.000Z", afterApproval: false });
-  assert.deepEqual(pushed, { kind: "fixed", viewerLastAt: "2026-12-02T00:00:00.000Z", respondedAt: "2026-12-04T00:00:00.000Z", afterApproval: true });
+  assert.deepEqual(threadReply, { viewerLastAt: "2026-12-02T00:00:00.000Z", respondedAt: "2026-12-03T00:00:00.000Z", afterApproval: false });
+  assert.equal(updatedWithoutReply, null);
   assert.equal(otherReviewer, null);
   assert.equal(viewerRepliedLast, null);
   assert.equal(neverEngaged, null);

@@ -121,6 +121,7 @@ def build_report(data, state, *, rendered_at):
         return result
 
     delivery = {"github-actions": [], "azure-devops": []}
+    delivery_coverage = None
     lower = []
     for lane in data["config"]["lanes"]:
         observation = lane_coverage.get(lane["id"], {}) if lane_coverage is not None else {
@@ -187,6 +188,7 @@ def build_report(data, state, *, rendered_at):
             lower.append(summary)
         else:
             delivery[lane["provider"]].append(summary)
+            delivery_coverage = covered if delivery_coverage is None else delivery_coverage & covered
     lower.sort(key=lambda lane: (not lane["id"].startswith("github-"), lane["id"]))
     pr_config = data["config"].get("pr_ci", {})
     pr_observation = lane_coverage.get(pr_config.get("id"), {}) if lane_coverage is not None else {
@@ -252,7 +254,7 @@ def build_report(data, state, *, rendered_at):
             },
             "release_coverage": data.get("release_discovery", {
                 "status": "unavailable", "github-actions": [], "azure-devops": []}),
-            "covered_dates": sorted(covered), "pr_covered_dates": sorted(pr_covered)}
+            "covered_dates": sorted(delivery_coverage or ()), "pr_covered_dates": sorted(pr_covered)}
 
 
 def _date(value):

@@ -2756,7 +2756,7 @@ function createRendererHarness(overrides = {}) {
   vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  layoutGrids,\n  withRefresh,\n  load,\n  loadSettingsPrefs,\n  rescanAccounts,\n  onCardAction,\n  applyPushedState,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  healthCard,\n  healthView,\n  healthRepositoryGroups,\n  openHealthPage,\n  applyCiReport,\n  refreshCiReports,\n  pipelineEditorHtml,\n  addAzurePipeline,\n  removeAzurePipeline,\n  commitHealthOrder,\n  moveHealthSource,\n  dropHealthSource,\n  setHealthDropMarker,\n  wireHealthOrdering,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  getPrefs() { return prefs; },\n  setHealthOrderSaving(value) { healthOrderSaving = !!value; },\n  setPipelineDrafts(url, branch) { pipelineUrlDraft = url; pipelineBranchDraft = branch; },\n  getPipelineDrafts() { return { url: pipelineUrlDraft, branch: pipelineBranchDraft, error: pipelineError }; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
 
   sandbox.__test.saveSettings = vm.runInNewContext("saveSettings", sandbox);
-  Object.assign(sandbox.__test, vm.runInNewContext("({ signalExplanation, prCard, pill, setLayout, setMode, goView, collapsedLanes })", sandbox));
+  Object.assign(sandbox.__test, vm.runInNewContext("({ signalExplanation, prCard, pill, setLayout, setMode, goView, collapsedLanes, generateCiReport })", sandbox));
   return { app, api: sandbox.__test, events, document, elements };
 }
 
@@ -2978,7 +2978,13 @@ test("Health overview lists broken lanes from the full report and latest status 
     repositories: { "microsoft/aspire": { runsDir: "/runs/microsoft/aspire", report: aspireReport, generation } },
   });
   const { app, api } = createRendererHarness({
-    fetch: async (url) => {
+    fetch: async (url, options) => {
+      if (String(url) === "api/ci-report/generate") {
+        assert.equal(options.method, "POST");
+        return jsonResponse(ciData(null, { running: false, last: {
+          ok: false, code: "github_auth_required", message: "GitHub token is required.",
+        } }));
+      }
       assert.equal(String(url), "api/ci-report");
       return jsonResponse(ciData(report));
     },
@@ -3114,6 +3120,11 @@ test("Health overview lists broken lanes from the full report and latest status 
     "danger | repo:aspire | Default branch (main) | Latest: Failing",
   ]);
   assert.match(app.innerHTML, /Latest: 1 failing \u00b7 1 healthy \u00b7 full report not generated<\/span>/);
+
+  api.openHealthPage("repo:aspire");
+  await api.generateCiReport("microsoft/aspire");
+  assert.match(app.innerHTML, /GitHub token is required\./);
+  assert.match(app.innerHTML, /id="ci-generate-btn" type="button" data-ci-repo="microsoft\/aspire">/);
 
   api.setState({ ...healthDashboard(items.slice(3), { ...emptyHealthCounts(), total: 1 }, true), loading: true });
   api.openHealthPage("");

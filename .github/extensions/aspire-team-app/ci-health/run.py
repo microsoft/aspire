@@ -249,11 +249,10 @@ def _seed(store, config, now):
 
 
 def _gates(public, html):
-    dates = public["covered_dates"]
-    retention = len(public["current_dates"]) + len(public["prior_dates"])
+    required_dates = set(public["current_dates"]) | set(public["prior_dates"])
     checks = {
         "collection_complete": public.get("collection", {}).get("complete", True) is not False,
-        "date_coverage": len(dates) >= retention and public["pr_covered_dates"] == dates,
+        "date_coverage": required_dates <= (set(public["covered_dates"]) & set(public["pr_covered_dates"])),
         "html_report": "<html" in html and 'data-ci-view="overview"' in html,
     }
     return {"passed": all(checks.values()),

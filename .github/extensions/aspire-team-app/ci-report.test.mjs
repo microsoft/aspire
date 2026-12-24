@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -66,6 +66,24 @@ test("findLatestAudit picks the newest audit with passing gates and contained ar
   const audit = await findLatestAudit(auditRoot, "microsoft/aspire");
 
   assert.equal(audit.name, "20261214T100000Z-valid");
+});
+
+test("findLatestAudit accepts a symlinked runs root but skips artifacts outside the audit", async () => {
+  const actualRoot = join(root, "canonical-audits");
+  await mkdir(actualRoot, { recursive: true });
+  const canonical = await realpath(actualRoot);
+  const alias = join(root, "linked-audits");
+  await symlink(canonical, alias, "junction");
+  const valid = await writeAudit(canonical, "20261214T100000Z-valid");
+  const newerName = "20261214T110000Z-escaped";
+  const linkedWork = join(canonical, newerName, "outside");
+  await writeAudit(canonical, newerName, { htmlPath: join(linkedWork, "index.html") });
+  await symlink(join(valid, "work"), linkedWork, "junction");
+
+  const audit = await findLatestAudit(alias, "microsoft/aspire");
+
+  assert.equal(audit?.name, "20261214T100000Z-valid");
+  assert.match(await reportHtml(audit, { lane: "github-ci-main" }), /lane card/);
 });
 
 test("loadCiReport reads each full-collection repository from its own runs folder", async () => {

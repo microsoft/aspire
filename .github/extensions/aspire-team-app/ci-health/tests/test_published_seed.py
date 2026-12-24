@@ -258,6 +258,24 @@ class PublishedSeedTests(unittest.TestCase):
                 else:
                     self.assertEqual((actual["kind"], actual["reason"]), ("other", "missing_artifact"))
 
+    def test_artifact_that_expires_after_listing_does_not_abort_evidence_collection(self):
+        record = self.state["records"][0]
+        artifact = {"id": 10, "name": "logs-linux", "created_at": record["created_at"],
+                    "expired": False, "size_in_bytes": 100}
+
+        def provider(command, **kwargs):
+            return subprocess.CompletedProcess(command, 1, stderr=b"GitHub API HTTP 410")
+
+        def download(artifact, deadline, max_bytes):
+            return health._download_rolling_artifact(artifact, provider, deadline=deadline, max_bytes=max_bytes)
+
+        diagnostics, result = health.build_rolling_test_evidence(
+            [record], self.config, self.NOW, None, lambda _: [artifact], download)
+        evidence = result["attempts"]["github:1:1"]
+        self.assertEqual((evidence["kind"], evidence["reason"]), ("other", "missing_artifact"))
+        self.assertEqual(diagnostics["runs"][0]["failure_evidence"], evidence)
+        self.assertEqual(record["initial_conclusion"], "failure")
+
     def test_artifact_inspection_retries_after_a_quota_wait_exhausts_the_budget(self):
         record = self.state["records"][0]
         timestamp = record["created_at"]

@@ -472,6 +472,23 @@ class LaneCacheTests(unittest.TestCase):
         self.assertEqual(refresh["selection"]["full_history_lanes"], [lane_id])
         self.assertEqual(refresh["lane_dates"]["github-ci-main"], self.full[-3:])
 
+    def test_report_gate_requires_the_comparison_dates_in_every_delivery_lane(self):
+        config = self.config("github-ci-main", "azdo-internal-main")
+        state = self.collected(config)
+        state["records"] = []
+        html = '<html><main data-ci-view="overview"></main></html>'
+
+        def report():
+            return pages.build_report({"now": self.NOW, "config": config}, state, rendered_at=self.NOW)
+
+        self.assertEqual(run._gates(report(), html)["checks"]["date_coverage"], "passed")
+        state["lane_coverage"]["github-ci-main"]["dates"] = self.full[:-1]
+        for lanes in (config["lanes"], list(reversed(config["lanes"]))):
+            config["lanes"] = lanes
+            incomplete = report()
+            self.assertNotIn(self.full[-1], incomplete["covered_dates"])
+            self.assertEqual(run._gates(incomplete, html)["checks"]["date_coverage"], "failed")
+
     def test_pr_fast_success_is_excluded_only_when_configured(self):
         config = self.config("github-ci-main", "github-daily-smoke-main")
         record = {

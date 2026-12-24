@@ -560,12 +560,13 @@ function deriveReview(reviews, requestedReviewers, viewers, repo, rawUnresolved)
 }
 
 // Someone else's PR the viewer engaged with (a review or a top-level comment) where the PR
-// author has responded since the viewer's latest activity, by pushing a commit or replying.
+// author has replied since the viewer's latest activity. A commit timestamp does not
+// identify who pushed the commit or when it arrived on the PR.
 // An inline reply in a review thread is recorded by GitHub as a COMMENTED review from the
 // replier, so `reviews` covers thread replies as well as top-level reviews. Only the PR
 // author's replies count: another reviewer's comment is not a response to the viewer.
 // Limits: reviews(first:60) and comments(last:20) bound what is seen on very long PRs.
-export function deriveFollowUp({ authorLogin, reviews, comments, committedDate, viewers, viewerApproved }) {
+export function deriveFollowUp({ authorLogin, reviews, comments, viewers, viewerApproved }) {
   const isViewer = (login) => viewers.has(String(login).toLowerCase());
   const author = String(authorLogin || "").toLowerCase();
   if (!author || isViewer(author)) return null;
@@ -579,13 +580,10 @@ export function deriveFollowUp({ authorLogin, reviews, comments, committedDate, 
   const replyTimes = events
     .filter((e) => e.login.toLowerCase() === author && Date.parse(e.at) > viewerLastMs)
     .map((e) => Date.parse(e.at));
-  const commitMs = committedDate ? Date.parse(committedDate) : NaN;
-  const pushed = commitMs > viewerLastMs;
-  if (!replyTimes.length && !pushed) return null;
+  if (!replyTimes.length) return null;
   return {
-    kind: pushed ? "fixed" : "reply",
     viewerLastAt: new Date(viewerLastMs).toISOString(),
-    respondedAt: new Date(Math.max(...replyTimes, pushed ? commitMs : 0)).toISOString(),
+    respondedAt: new Date(Math.max(...replyTimes)).toISOString(),
     afterApproval: !!viewerApproved,
   };
 }
@@ -667,7 +665,6 @@ function normalizePr(repo, node, viewers, repoPrivate = false) {
       authorLogin: node.author?.login,
       reviews: node.reviews?.nodes ?? [],
       comments: node.comments?.nodes ?? [],
-      committedDate,
       viewers,
       viewerApproved: review.viewerApproved,
     }),

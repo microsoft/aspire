@@ -2415,6 +2415,10 @@ class _RollingArtifactSizeLimitError(RuntimeError):
     pass
 
 
+class _RollingArtifactGoneError(RuntimeError):
+    pass
+
+
 def _read_rolling_evidence_entry(package, entry, deadline, monotonic):
     if entry.file_size > ROLLING_EVIDENCE_MAX_ENTRY_BYTES:
         raise _RollingEvidenceLimitError("archive_entry_size_limit")
@@ -2959,6 +2963,15 @@ def build_rolling_test_evidence(
                             ROLLING_EVIDENCE_MAX_COMPRESSED_BYTES
                             - downloaded_bytes,
                         )
+                    except _RollingArtifactGoneError:
+                        other_results.append({
+                            "kind": "other",
+                            "reason": "missing_artifact",
+                            "failed_test_cases": 0,
+                            "artifact_id": artifact.get("id"),
+                            "artifact_name": artifact.get("name"),
+                        })
+                        continue
                     except _RollingArtifactSizeLimitError:
                         other_results.append(
                             {
@@ -3796,8 +3809,10 @@ def _run_collector_bytes(
         deadline=deadline, sleep=sleep, monotonic=monotonic, random=random,
         wall_clock=wall_clock, diagnostics=diagnostics)
     if getattr(result, "returncode", 0) != 0:
-        error = RuntimeError(f"read-only artifact download failed: "
-                             f"{_collector_excerpt(_collector_failure_detail(result)) or result.returncode}")
+        detail = _collector_failure_detail(result)
+        # The artifact may expire between enumeration and download.
+        error_type = _RollingArtifactGoneError if re.match(r"GitHub API HTTP 410\b", detail) else RuntimeError
+        error = error_type(f"read-only artifact download failed: {_collector_excerpt(detail) or result.returncode}")
         error.provider_attempts = result.provider_attempts
         raise error
     return result.stdout

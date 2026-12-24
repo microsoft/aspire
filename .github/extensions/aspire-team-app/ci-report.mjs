@@ -17,7 +17,7 @@
 //   <dir>/work/pages-health.json    report data, including `lanes`: one status per lane
 
 import { execFile } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +66,17 @@ function inside(dir, file) {
   return resolve(file).startsWith(root);
 }
 
+async function resolveInside(dir, file) {
+  if (typeof file !== "string" || !file) return null;
+  try {
+    const actual = await realpath(file);
+    return inside(dir, actual) ? actual : null;
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) return null;
+    throw error;
+  }
+}
+
 async function isFile(path) {
   try {
     return (await stat(path)).isFile();
@@ -91,20 +102,25 @@ const LANE_ID = /^[a-z0-9][a-z0-9-]{0,127}$/;
 // the page never shows a report the launcher did not validate.
 export async function readAudit(auditRoot, name, repository) {
   if (!AUDIT_NAME.test(name)) return null;
-  const dir = join(auditRoot, name);
+  const entry = join(auditRoot, name);
+  let dir;
   let summary;
   try {
-    summary = JSON.parse(await readFile(join(dir, "run-summary.json"), "utf8"));
+    if (!(await lstat(entry)).isDirectory()) return null;
+    // Python writes canonical artifact paths even when the configured runs root is a symlink.
+    dir = await realpath(entry);
+    const summaryPath = await resolveInside(dir, join(dir, "run-summary.json"));
+    if (!summaryPath) return null;
+    summary = JSON.parse(await readFile(summaryPath, "utf8"));
   } catch {
     return null;
   }
-  const html = summary?.artifacts?.["index.html"];
-  const lanes = summary?.artifacts?.lanes;
-  const data = summary?.artifacts?.["pages-health.json"];
   if (summary?.gates?.passed !== true || typeof summary.report_sha256 !== "string") return null;
   // A run belongs to the repository it collected, whatever folder it sits in.
   if (repository !== undefined && summary.repository !== repository) return null;
-  if ([html, lanes, data].some((file) => typeof file !== "string" || !inside(dir, file))) return null;
+  const [html, lanes, data] = await Promise.all(["index.html", "lanes", "pages-health.json"]
+    .map((key) => resolveInside(dir, summary.artifacts?.[key])));
+  if (!html || !lanes || !data) return null;
   if (!(await isFile(html)) || !(await isFile(data)) || !(await isDirectory(lanes))) return null;
   return { name, dir, repository: summary.repository ?? null, summary, htmlPath: html, lanesDir: lanes, dataPath: data };
 }
@@ -207,8 +223,8 @@ export async function reportHtml(audit, { lane = null } = {}) {
   let path = audit.htmlPath;
   if (lane !== null) {
     if (!LANE_ID.test(lane)) return null;
-    path = join(audit.lanesDir, lane + ".html");
-    if (!(await isFile(path))) return null;
+    path = await resolveInside(audit.lanesDir, join(audit.lanesDir, lane + ".html"));
+    if (!path || !(await isFile(path))) return null;
   }
   const html = await readFile(path, "utf8");
   const at = html.lastIndexOf("</body>");

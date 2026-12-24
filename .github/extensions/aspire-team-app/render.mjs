@@ -4011,14 +4011,18 @@ function loadCiReport() {
 async function generateCiReport(repository, toolbarRefresh = false) {
   if (!ciReportVisible() || ciGenerateStarting) return;
   ciGenerateStarting = true;
+  let data;
   try {
-    applyCiReport(await postJSON("api/ci-report/generate", { repository, toolbarRefresh }));
+    data = await postJSON("api/ci-report/generate", { repository, toolbarRefresh });
   } catch (e) {
+    ciGenerateStarting = false;
     ciReportError = String((e && e.message) || e);
     if (ciReportVisible()) render();
-  } finally {
-    ciGenerateStarting = false;
+    scheduleCiPoll();
+    return;
   }
+  ciGenerateStarting = false;
+  applyCiReport(data);
   scheduleCiPoll();
 }
 

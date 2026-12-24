@@ -153,10 +153,10 @@ repository access, scopes, and refresh times can still produce different lists.
 ### Follow up
 
 **For you** also surfaces **Follow up** picks: open PRs you reviewed or commented on
-where the author has since responded, by pushing commits or replying. Only the author's
-activity counts; replies from other reviewers do not. Approved PRs still resurface
-but rank lower than PRs you have not approved. Follow up uses each PR's first 60 reviews
-and last 20 comments, so older activity on very busy PRs can be missed.
+where the author has since replied. Replies from other reviewers and commit updates
+do not count. Approved PRs still resurface but rank lower than PRs you have not approved.
+Follow up uses each PR's first 60 reviews and last 20 comments, so older activity on
+very busy PRs can be missed.
 
 ## Health mode
 

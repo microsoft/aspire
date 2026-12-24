@@ -924,9 +924,7 @@ function createPersonalPick(pr) {
   }
   if (!mine && pr.followUp) {
     const f = pr.followUp;
-    const what = f.kind === "fixed"
-      ? `New commits since your ${f.afterApproval ? "approval" : "review"}`
-      : `${pr.author} replied after your last comment`;
+    const what = `${pr.author} replied after your last review or comment`;
     return { pullRequest: pr, action: personalPickActions.followUp, reason: `${what} · ${pickReason(pr)}`, tone: f.afterApproval ? "accent" : "warning", personal: true };
   }
   if (mine && pr.review.state === "changes_requested") {

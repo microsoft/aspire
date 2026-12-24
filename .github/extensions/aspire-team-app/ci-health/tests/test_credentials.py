@@ -32,7 +32,7 @@ class CredentialTests(unittest.TestCase):
                     raise urllib.error.HTTPError(request.full_url, 403, "forbidden", {}, None)
                 if len(calls) == 2:
                     return _Response(b'{"workflow_runs":[1]}', {
-                        "Link": '<https://api.github.com/repos/microsoft/aspire/actions/runs?page=2>; rel="next"'})
+                        "Link": '<https://api.github.com/repositories/696529789/actions/runs?page=2>; rel="next"'})
                 return _Response(b'{"workflow_runs":[2]}')
 
         client = GitHubClient("microsoft/aspire", ["first-token", "second-token"], opener=Opener())
@@ -42,6 +42,7 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), [{"workflow_runs": [1]}, {"workflow_runs": [2]}])
         self.assertEqual([auth for _, auth, _ in calls],
                          ["Bearer first-token", "Bearer second-token", "Bearer first-token", "Bearer second-token"])
+        self.assertEqual(calls[-1][0], "https://api.github.com/repos/microsoft/aspire/actions/runs?page=2")
         self.assertTrue(all("token" not in url for url, _, _ in calls))
 
     def test_github_rejects_cross_repository_and_unsafe_pagination(self):
@@ -181,6 +182,24 @@ class CredentialTests(unittest.TestCase):
                 run._check_provider_access({"lanes": []}, runner, dt.datetime.now(dt.timezone.utc))
             self.assertEqual(error.exception.code, "github_access_denied")
             self.assertIn("Check repository and Actions permissions in Accounts", str(error.exception))
+
+    def test_provider_access_retries_secondary_rate_limit_with_quota_remaining(self):
+        class Opener:
+            attempts = 0
+
+            def open(self, request, timeout):
+                self.attempts += 1
+                if self.attempts == 1:
+                    raise urllib.error.HTTPError(request.full_url, 403, "forbidden",
+                        {"Retry-After": "1", "X-RateLimit-Remaining": "100"}, None)
+                return _Response(b'{"workflow_runs":[]}')
+
+        opener = Opener()
+        with patch.dict(os.environ, {"ASPIRE_TEAM_CI_GITHUB_TOKENS": '["selected-token"]'}, clear=True), \
+                patch("github_api.urllib.request.build_opener", return_value=opener):
+            runner = run._collector_runner("microsoft/aspire")
+            run._check_provider_access({"lanes": []}, runner, dt.datetime.now(dt.timezone.utc))
+        self.assertEqual(opener.attempts, 2)
 
     def test_auth_failure_is_structured_without_a_traceback(self):
         stdout, stderr = io.StringIO(), io.StringIO()
