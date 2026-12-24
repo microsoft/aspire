@@ -16,6 +16,10 @@ namespace Aspire.Hosting.Azure;
 public class AzureLogAnalyticsWorkspaceResource(string name, Action<AzureResourceInfrastructure> configureInfrastructure)
     : AzureProvisioningResource(name, configureInfrastructure), IAzureNspAssociationTarget
 {
+    internal const string WorkspaceIdOutputName = "logAnalyticsWorkspaceId";
+
+    internal override string PrimaryResourceIdOutputName => WorkspaceIdOutputName;
+
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Log Analytics Workspace";
 
@@ -27,12 +31,12 @@ public class AzureLogAnalyticsWorkspaceResource(string name, Action<AzureResourc
     /// <summary>
     /// The identifier associated with the Azure Log Analytics Workspace resource.
     /// </summary>
-    public BicepOutputReference Id => new("logAnalyticsWorkspaceId", this);
+    public BicepOutputReference Id => new(WorkspaceIdOutputName, this);
 
     /// <summary>
     /// Gets the "logAnalyticsWorkspaceId" output reference for the Azure Log Analytics Workspace resource.
     /// </summary>
-    public BicepOutputReference WorkspaceId => new("logAnalyticsWorkspaceId", this);
+    public BicepOutputReference WorkspaceId => Id;
 
     /// <inheritdoc/>
     public override ProvisionableResource AddAsExistingResource(AzureResourceInfrastructure infra)
