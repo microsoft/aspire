@@ -19,14 +19,16 @@ ARG NPM_REGISTRY=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-publ
 # Ensure Yarn APT repository signing key is available (base image includes Yarn repo)
 RUN curl -sS https://dl.yarnpkg.com/debian/pubkey.gpg | gpg --dearmor | sudo tee /etc/apt/keyrings/yarn-archive-keyring.gpg > /dev/null
 
+# apt-install.sh retries when the package mirrors are mid-sync (see the script).
+COPY apt-install.sh /scripts/apt-install.sh
+
 # Install system dependencies and verify the MCR base image provides the requested Node.js runtime.
 RUN case "$NODE_VERSION" in 22|24) ;; *) echo "Unsupported NODE_VERSION: $NODE_VERSION" >&2; exit 1 ;; esac && \
-    apt-get update && apt-get install -y \
+    bash /scripts/apt-install.sh \
     wget \
     docker.io \
     jq \
-    && node --version | grep -E "^v${NODE_VERSION}\\." \
-    && rm -rf /var/lib/apt/lists/*
+    && node --version | grep -E "^v${NODE_VERSION}\\."
 
 # TypeScript validation fixtures intentionally cover npm, pnpm, Yarn 4+, and Bun
 # package-manager markers, so make all selected tools available in the image.
