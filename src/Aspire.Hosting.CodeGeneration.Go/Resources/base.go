@@ -966,6 +966,13 @@ func decodeStructFields[T any](raw any) (T, bool) {
 			continue
 		}
 		if err := decodeInto(fieldValue, rawFieldValue); err != nil {
+			// AtsMarshaller.SerializeDto writes complex CLR navigation properties
+			// such as ResourceUrlAnnotation.Endpoint as plain JSON objects, and
+			// ApplyDtoProperties skips them on writeback. Skip them here too rather
+			// than failing the entire DTO decode.
+			if isPlainObjectForHandleInterface(fieldValue.Type(), rawFieldValue) {
+				continue
+			}
 			return zero, false
 		}
 	}
@@ -975,6 +982,21 @@ func decodeStructFields[T any](raw any) (T, bool) {
 	}
 
 	return structValue.Interface().(T), true
+}
+
+// isPlainObjectForHandleInterface reports whether raw is a JSON object that is
+// not a handle envelope, for a field that expects a handle interface. A
+// malformed handle envelope is not a plain object and must still be rejected.
+func isPlainObjectForHandleInterface(fieldType reflect.Type, raw any) bool {
+	if fieldType.Kind() != reflect.Interface || !fieldType.Implements(reflect.TypeFor[handleReference]()) {
+		return false
+	}
+	m, isObject := raw.(map[string]any)
+	if !isObject {
+		return false
+	}
+	_, isHandle := m["$handle"]
+	return !isHandle
 }
 
 // callbackHandleArg fetches a positional callback argument that is a handle
