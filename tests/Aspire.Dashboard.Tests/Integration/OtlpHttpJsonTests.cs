@@ -145,6 +145,24 @@ public class OtlpHttpJsonTests
                           }
                         },
                         {
+                          "key": "nan.attribute",
+                          "value": {
+                            "doubleValue": "NaN"
+                          }
+                        },
+                        {
+                          "key": "positiveInfinity.attribute",
+                          "value": {
+                            "doubleValue": "Infinity"
+                          }
+                        },
+                        {
+                          "key": "negativeInfinity.attribute",
+                          "value": {
+                            "doubleValue": "-Infinity"
+                          }
+                        },
+                        {
                           "key": "array.attribute",
                           "value": {
                             "arrayValue": {
@@ -621,6 +639,21 @@ public class OtlpHttpJsonTests
             {
                 Assert.Equal("double.attribute", a.Key);
                 Assert.Equal("637.704", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("nan.attribute", a.Key);
+                Assert.Equal("NaN", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("positiveInfinity.attribute", a.Key);
+                Assert.Equal("Infinity", a.Value);
+            },
+            a =>
+            {
+                Assert.Equal("negativeInfinity.attribute", a.Key);
+                Assert.Equal("-Infinity", a.Value);
             },
             a =>
             {

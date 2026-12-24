@@ -31,9 +31,11 @@ internal sealed class OtlpAnyValueJson
     public long? IntValue { get; set; }
 
     /// <summary>
-    /// Double value.
+    /// Double value. <see href="https://protobuf.dev/programming-guides/json/#format">ProtoJSON</see>
+    /// represents non-finite doubles as the strings "NaN", "Infinity", and "-Infinity".
     /// </summary>
     [JsonPropertyName("doubleValue")]
+    [JsonNumberHandling(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
     public double? DoubleValue { get; set; }
 
     /// <summary>
