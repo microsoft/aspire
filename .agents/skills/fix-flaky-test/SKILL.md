@@ -797,10 +797,15 @@ git commit -m "Fix flaky test: <description of fix>"
 git push
 ```
 
-Then trigger the reproduce workflow to verify:
+Then trigger the reproduce workflow to verify. Dispatch inputs are not saved from the reproduction run, so pass the same test project, filter, and OS selection again. Replace these examples with the values used for reproduction; for quarantine-project mode, keep `--filter-trait "quarantined=true"` as the filter. Set the runner and iteration counts to the verification scale chosen in Step 5.3:
 
 ```bash
-gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate
+gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate \
+  -f test_project=<ProjectShortname> \
+  -f test_filter='--filter-method "*.TestMethodName"' \
+  -f target_oses=<same OS selection> \
+  -f runners_per_os=<verification runners per OS> \
+  -f iterations_per_runner=<verification iterations per runner>
 ```
 
 If the workflow dispatch fails due to permissions (HTTP 403), see the guidance in Step 3.3. Continue to Step 6 but document the failure in the PR description.
