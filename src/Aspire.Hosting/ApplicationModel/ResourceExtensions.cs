@@ -1033,6 +1033,11 @@ public static class ResourceExtensions
             !dockerfileBuild.HasEntrypoint;
     }
 
+    internal static bool IsContainerImageOnly(this IResource resource)
+    {
+        return resource.HasAnnotationOfType<ContainerImageOnlyAnnotation>();
+    }
+
     internal static bool HasPrebuiltContainerImage(this IResource resource)
     {
         return resource.TryGetLastAnnotation<ContainerImageAnnotation>(out _) &&
