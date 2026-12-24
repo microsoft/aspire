@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import {
     enemyPoints,
@@ -25,6 +26,8 @@ import {
     textWidth,
 } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game.js";
 import { attachResourceGraphGame, isLaunchKey } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game-launcher.js";
+// A second copy, which hasn't loaded the game yet.
+import { attachResourceGraphGame as attachWithoutLoadedGame } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game-launcher.js?failed-load";
 
 test("formation repeats tiny graphs and grows with waves", () => {
     const one = buildFormation(1, 1);
@@ -175,6 +178,38 @@ test("launching loads the game, unless the graph was rendered again meanwhile", 
             assert.equal(launches, expectedLaunches, `${trigger}, connected: ${connectedAfterLoad}`);
         }
     }
+});
+
+test("launching again after a failed download uses a new URL, then keeps the loaded game", async (t) => {
+    t.mock.method(console, "error", () => { });
+    const requests = [];
+    const hooks = registerHooks({
+        resolve(specifier, context, nextResolve) {
+            requests.push(specifier);
+            if (requests.length === 1) {
+                throw new Error("Download failed.");
+            }
+            return nextResolve(specifier, context);
+        },
+    });
+    t.after(() => hooks.deregister());
+
+    let launches = 0;
+    let click;
+    const container = {
+        addEventListener() { },
+        querySelector: () => ({ addEventListener: (_, listener) => click = listener }),
+        get isConnected() { launches++; return false; },
+    };
+    const svg = { isConnected: true, closest: () => container };
+    attachWithoutLoadedGame({ svg: { node: () => svg } });
+
+    await Promise.all([click({}), click({})]);
+    assert.equal(launches, 0);
+    await click({});
+    await click({});
+    assert.equal(launches, 2);
+    assert.deepEqual(requests, ["./app-resourcegraph-game.js", "./app-resourcegraph-game.js?retry=1"]);
 });
 
 test("the graph doesn't load the game up front", async () => {
