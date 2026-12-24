@@ -1,12 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Net.Sockets;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Garnet.Tests;
 
@@ -124,6 +126,56 @@ public class AddGarnetTests(ITestOutputHelper testOutputHelper)
 
         // sh passes the arguments after the script as $0, $1 and so on.
         Assert.Equal(["-c", "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD \"$@\"", "GarnetServer", "--maxmemory", "100mb"], args);
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "Executes the published /bin/sh command line.")]
+    public async Task PublishModeArgsPassWithArgsValuesToServer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var resource = builder.AddGarnet("myGarnet").WithArgs("--maxmemory", "100mb", "two words", "");
+
+        var executionContext = new DistributedApplicationExecutionContext(
+            new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Publish));
+        var configuration = await ExecutionConfigurationBuilder.Create(resource.Resource)
+            .WithArgumentsConfig()
+            .BuildAsync(executionContext, NullLogger.Instance, CancellationToken.None);
+        Assert.Null(configuration.Exception);
+
+        // The stub server reports the arguments it receives, one per line.
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var stubPath = Path.Combine(directory.FullName, "GarnetServer");
+            File.WriteAllText(stubPath, "#!/bin/sh\nfor arg in \"$@\"; do printf '[%s]\\n' \"$arg\"; done\n");
+            // The analyzer cannot see through [SkipOnPlatform].
+#pragma warning disable CA1416
+            File.SetUnixFileMode(stubPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#pragma warning restore CA1416
+
+            var startInfo = new ProcessStartInfo(resource.Resource.Entrypoint!)
+            {
+                RedirectStandardOutput = true
+            };
+            foreach (var argument in configuration.Arguments)
+            {
+                startInfo.ArgumentList.Add(argument.Value.Replace("/app/GarnetServer", stubPath));
+            }
+            startInfo.Environment["GARNET_PASSWORD"] = "p@ss";
+
+            using var process = Process.Start(startInfo)!;
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal(
+                ["[--protected-mode]", "[no]", "[--auth]", "[Password]", "[--password]", "[p@ss]", "[--maxmemory]", "[100mb]", "[two words]", "[]"],
+                output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
