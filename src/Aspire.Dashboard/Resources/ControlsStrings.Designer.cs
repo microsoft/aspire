@@ -565,6 +565,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to (Custom).
+        /// </summary>
+        public static string LabelCustom {
+            get {
+                return ResourceManager.GetString("LabelCustom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to (Empty).
         /// </summary>
         public static string LabelEmpty {

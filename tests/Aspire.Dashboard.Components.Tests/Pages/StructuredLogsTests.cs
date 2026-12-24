@@ -298,6 +298,64 @@ public partial class StructuredLogsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task LogLevelSelect_PresetSelectedWithCustomLevels_ReplacesOnlyLevelFilters()
+    {
+        SetupStructureLogsServices();
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddLogAsync(repository, "api", SeverityNumber.Info, "keep");
+        await AddLogAsync(repository, "api", SeverityNumber.Warn, "keep");
+        await AddLogAsync(repository, "api", SeverityNumber.Warn, "skip");
+        await AddLogAsync(repository, "api", SeverityNumber.Error, "keep");
+        await AddLogAsync(repository, "api", SeverityNumber.Fatal, "keep");
+
+        var disabled = new FieldTelemetryFilter { Field = KnownStructuredLogFields.LevelField, Condition = FilterCondition.NotEqual, Value = "Critical", Enabled = false };
+        var message = new FieldTelemetryFilter { Field = KnownStructuredLogFields.MessageField, Condition = FilterCondition.Equals, Value = "keep" };
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(DashboardUrls.StructuredLogsUrl("api", filters: TelemetryFilterFormatter.SerializeFiltersToString([disabled, message])));
+        var cut = Render<StructuredLogs>(p => p.Add(p => p.ResourceName, "api").Add(p => p.ViewportInformation, viewport));
+
+        string[] presets = [Resources.ControlsStrings.LabelAll, "Trace", "Debug", "Information", "Warning", "Error", "Critical"];
+        var select = cut.FindComponent<LogLevelSelect>().FindComponent<FluentSelect<SelectViewModel<LogLevel?>, SelectViewModel<LogLevel?>>>();
+        Assert.Equal(Resources.ControlsStrings.LabelAll, select.Instance.Value?.Name);
+        Assert.Equal(presets, select.Instance.Items!.Select(item => item.Name));
+
+        var header = cut.FindComponent<LogLevelColumnHeader>();
+        await header.Find("fluent-button").ClickAsync(new MouseEventArgs());
+        foreach (var level in new[] { LogLevel.Warning, LogLevel.Error })
+        {
+            var checkbox = header.FindComponents<FluentCheckbox>()[(int)level + 1];
+            await cut.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(false));
+        }
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(Resources.ControlsStrings.LabelCustom, select.Instance.Value?.Name);
+            Assert.Equal([Resources.ControlsStrings.LabelCustom, .. presets], select.Instance.Items!.Select(item => item.Name));
+        });
+        Assert.Equal([LogLevel.Information, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+
+        var warning = select.Instance.Items!.Single(item => item.Id == LogLevel.Warning);
+        await cut.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(warning));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("Warning", select.Instance.Value?.Name);
+            Assert.Equal(presets, select.Instance.Items!.Select(item => item.Name));
+            Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], header.Instance.SelectedLogLevels.Order());
+
+            var messageFilterText = TelemetryFilterFormatter.SerializeFiltersToString([message]);
+            Assert.Equal(messageFilterText, TelemetryFilterFormatter.SerializeFiltersToString(cut.Instance.ViewModel.Filters));
+
+            var query = QueryHelpers.ParseQuery(new Uri(navigationManager.Uri).Query);
+            Assert.Equal("warning", query["logLevel"].ToString());
+            Assert.Equal(messageFilterText, query["filters"].ToString());
+        });
+        Assert.Equal([LogLevel.Warning, LogLevel.Error, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
+    }
+
+    [Fact]
     public async Task LogLevelHeader_ReopeningHidesCountsUntilFreshValuesArrive()
     {
         SetupStructureLogsServices();

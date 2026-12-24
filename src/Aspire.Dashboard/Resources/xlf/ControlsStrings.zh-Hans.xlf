@@ -172,6 +172,11 @@
         <target state="new">Could not copy to clipboard.</target>
         <note>Tooltip and status text shown on a copy button when the browser denies or fails the clipboard write.</note>
       </trans-unit>
+      <trans-unit id="LabelCustom">
+        <source>(Custom)</source>
+        <target state="new">(Custom)</target>
+        <note>Special option displayed in the structured logs minimum severity selector when the active filters show a combination of severities, such as only Warning and Critical, that no other option represents. Describes a state, not an action. Parentheses distinguish it from a literal severity name.</note>
+      </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
         <target state="needs-review-translation">资源图表。资源列表以可访问格式显示相同的资源</target>

@@ -297,6 +297,10 @@
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</value>
     <comment>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</comment>
   </data>
+  <data name="LabelCustom" xml:space="preserve">
+    <value>(Custom)</value>
+    <comment>Special option displayed in the structured logs minimum severity selector when the active filters show a combination of severities, such as only Warning and Critical, that no other option represents. Describes a state, not an action. Parentheses distinguish it from a literal severity name.</comment>
+  </data>
   <data name="LabelNone" xml:space="preserve">
     <value>(None)</value>
     <comment>Special option in a dashboard picker when no resource or terminal is selected. Parentheses distinguish the option from an item's actual name.</comment>
