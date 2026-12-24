@@ -320,6 +320,15 @@ public class AnsiParserTests
     }
 
     [Fact]
+    public void ConvertToHtml_EmptyParameterResetsBeforeNextStyle()
+    {
+        var result = AnsiParser.ConvertToHtml("\x1B[31;4mstyled\x1B[;32mgreen");
+
+        Assert.Equal("<span class=\"ansi-fg-red ansi-underline\">styled</span><span class=\"ansi-fg-green\">green</span>", result.ConvertedText);
+        Assert.Equal(new AnsiParser.ParserState() { ForegroundColor = ConsoleColor.Green }, result.ResidualState);
+    }
+
+    [Fact]
     public void ConvertToHtml_StyleEndsWhileBold_ClosesSpanOnce()
     {
         var result = AnsiParser.ConvertToHtml("\x1B[1;4mstyled\x1B[24mplain");
@@ -352,6 +361,9 @@ public class AnsiParserTests
     [InlineData("\x1B[38;4m")] // Unknown color mode
     [InlineData("\x1B[38;3;10;20;30m")]
     [InlineData("\x1B[38;2;10;4m")] // Cut-off color
+    [InlineData("\x1B[38;5;m")] // Missing palette index
+    [InlineData("\x1B[38;2;255;64;m")] // Missing blue component
+    [InlineData("\x1B[-2m")] // Invalid negative parameter
     [InlineData("\x1B[>4;m")] // Keyboard setting, not a style
     public void ConvertToHtml_IncompleteOrUnknownSequence_KeepsStyle(string sequence)
     {

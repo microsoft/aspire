@@ -15,6 +15,8 @@ internal sealed class AnsiParser
     private const char ParametersSeparatorChar = ';';
     private const char DisplayAttributesFinalByte = 'm';
     private const int ResetCode = 0;
+    private const int InvalidParameterCode = -1;
+    private const int OmittedParameterCode = -2;
     private const int IncreasedIntensityCode = 1;
     private const int ItalicCode = 3;
     private const int UnderlineCode = 4;
@@ -209,6 +211,11 @@ internal sealed class AnsiParser
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
+            // An omitted SGR parameter means reset (e.g. \x1B[m), but a missing color argument is invalid.
+            if (parameter == OmittedParameterCode)
+            {
+                parameter = ResetCode;
+            }
 
             // If Xterm color sequence: 38;5;{code} or 38;2;{red};{green};{blue} (48 for background)
             if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode)
@@ -338,13 +345,14 @@ internal sealed class AnsiParser
                 var parameterText = span[currentParamStartPosition..i];
                 if (parameterText.IsEmpty)
                 {
-                    // An omitted parameter is 0, for example \x1B[m is the same as \x1B[0m
-                    ret.Add(0);
+                    ret.Add(OmittedParameterCode);
                 }
                 else
                 {
-                    // An invalid parameter becomes -1, so the ones after it keep their position
-                    ret.Add(int.TryParse(parameterText, System.Globalization.CultureInfo.InvariantCulture, out var parameterValue) ? parameterValue : -1);
+                    // Keep invalid parameters in place, without letting negative values collide with the omission marker.
+                    ret.Add(int.TryParse(parameterText, System.Globalization.CultureInfo.InvariantCulture, out var parameterValue) && parameterValue >= 0
+                        ? parameterValue
+                        : InvalidParameterCode);
                 }
 
                 // Move current parameter start to the next character
