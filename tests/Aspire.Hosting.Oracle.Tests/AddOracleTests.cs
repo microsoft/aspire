@@ -22,6 +22,17 @@ public class AddOracleTests
     }
 
     [Fact]
+    public void AddOracleGeneratesPasswordAcceptedByDatabaseCreationScripts()
+    {
+        using var appBuilder = TestDistributedApplicationBuilder.Create();
+
+        var orcl = appBuilder.AddOracle("orcl");
+        var password = orcl.Resource.PasswordParameter.Default!.GetDefaultValue();
+
+        Assert.Matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])[a-zA-Z0-9]{22}$", password);
+    }
+
+    [Fact]
     public void AddOracleDoesNotAddGeneratedPasswordParameterWithUserSecretsParameterDefaultInPublishMode()
     {
         using var appBuilder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
@@ -256,6 +267,116 @@ public class AddOracleTests
             }
             """;
         Assert.Equal(expectedManifest, serverManifest.ToString());
+    }
+
+    [Fact]
+    public async Task WithInitFilesCopiesFilesToStartupDirectory()
+    {
+        var sourceDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var sourcePath = Path.Combine(sourceDirectory.FullName, "01_init.sql");
+            await File.WriteAllTextAsync(sourcePath, "SELECT 1 FROM DUAL;");
+
+            using var builder = TestDistributedApplicationBuilder.Create();
+            var oracle = builder.AddOracle("oracle")
+                .WithInitFiles(sourceDirectory.FullName);
+
+            var annotation = Assert.Single(oracle.Resource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+            Assert.Equal("/opt/oracle/scripts/startup", annotation.DestinationPath);
+            Assert.Null(annotation.DefaultOwner);
+            Assert.Null(annotation.DefaultGroup);
+            Assert.Null(annotation.Umask);
+
+            var entries = await annotation.Callback(new()
+            {
+                Services = TestServiceProvider.Instance,
+                Model = oracle.Resource
+            }, CancellationToken.None);
+
+            var file = Assert.IsType<ContainerFile>(Assert.Single(entries));
+            Assert.Equal("01_init.sql", file.Name);
+            Assert.Equal(sourcePath, file.SourcePath);
+        }
+        finally
+        {
+            sourceDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("startup")]
+    [InlineData("setup")]
+    public void WithInitFilesPreservesOracleScriptsDirectoryLayout(string scriptsDirectory)
+    {
+        var sourceDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(sourceDirectory.FullName, scriptsDirectory));
+
+            using var builder = TestDistributedApplicationBuilder.Create();
+            var oracle = builder.AddOracle("oracle")
+                .WithInitFiles(sourceDirectory.FullName);
+
+            var annotation = Assert.Single(oracle.Resource.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+            Assert.Equal("/opt/oracle/scripts", annotation.DestinationPath);
+        }
+        finally
+        {
+            sourceDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WithInitFilesMountsOracleScriptsLayoutEntriesSeparatelyInPublishMode()
+    {
+        var sourceDirectory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var commonPath = Path.Combine(sourceDirectory.FullName, "common.sql");
+            File.WriteAllText(commonPath, "SELECT 1 FROM DUAL;");
+            var setupPath = sourceDirectory.CreateSubdirectory("setup").FullName;
+            var startupPath = sourceDirectory.CreateSubdirectory("startup").FullName;
+
+            using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+            var oracle = builder.AddOracle("oracle")
+                .WithInitFiles(sourceDirectory.FullName);
+
+            // Mounting over /opt/oracle/scripts would hide the image's entrypoint in /opt/oracle/scripts/base.
+            Assert.Collection(oracle.Resource.Annotations.OfType<ContainerMountAnnotation>(),
+                mount => AssertReadOnlyBindMount(mount, commonPath, "/opt/oracle/scripts/common.sql"),
+                mount => AssertReadOnlyBindMount(mount, setupPath, "/opt/oracle/scripts/setup"),
+                mount => AssertReadOnlyBindMount(mount, startupPath, "/opt/oracle/scripts/startup"));
+        }
+        finally
+        {
+            sourceDirectory.Delete(recursive: true);
+        }
+
+        static void AssertReadOnlyBindMount(ContainerMountAnnotation mount, string source, string target)
+        {
+            Assert.Equal(source, mount.Source);
+            Assert.Equal(target, mount.Target);
+            Assert.Equal(ContainerMountType.BindMount, mount.Type);
+            Assert.True(mount.IsReadOnly);
+        }
+    }
+
+    [Fact]
+    public void WithDbSetupBindMountAddsSetupDirectoryMount()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+        var oracle = builder.AddOracle("oracle")
+            .WithDbSetupBindMount("setup");
+
+        var mount = Assert.Single(oracle.Resource.Annotations.OfType<ContainerMountAnnotation>());
+        Assert.Equal(Path.Combine(builder.AppHostDirectory, "setup"), mount.Source);
+        Assert.Equal("/opt/oracle/scripts/setup", mount.Target);
+        Assert.Equal(ContainerMountType.BindMount, mount.Type);
+        Assert.False(mount.IsReadOnly);
     }
 
     [Fact]

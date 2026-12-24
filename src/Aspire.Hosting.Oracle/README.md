@@ -35,6 +35,44 @@ const myService = await builder.addNodeApp("myService", "../my-service", "server
                        .withReference(db);
 ```
 
+## Initialization scripts
+
+Use `WithInitFiles` to copy SQL or shell scripts that Oracle should execute each time the database container starts:
+
+**C#**
+
+```csharp
+var oracle = builder.AddOracle("oracle")
+                    .WithInitFiles("./oracle/startup");
+```
+
+**TypeScript**
+
+```typescript
+const oracle = await builder.addOracle("oracle")
+                            .withInitFiles("./oracle/startup");
+```
+
+For compatibility, `WithInitFiles` also accepts a parent directory containing Oracle's `startup` or `setup` subdirectories. Aspire preserves that directory layout under `/opt/oracle/scripts`.
+
+Use `WithDbSetupBindMount` for scripts that should run once while Oracle creates the database. Oracle Database Free images include a pre-built database, so setup scripts run only when the container starts with an empty data directory. Use `WithDataBindMount` with an empty host directory that the container's `oracle` user (UID 54321) can write to. `WithDataVolume` doesn't run setup scripts, because container runtimes initialize a new volume with the image's pre-built database:
+
+**C#**
+
+```csharp
+var oracle = builder.AddOracle("oracle")
+                    .WithDataBindMount("./oracle/data")
+                    .WithDbSetupBindMount("./oracle/setup");
+```
+
+**TypeScript**
+
+```typescript
+const oracle = await builder.addOracle("oracle")
+                            .withDataBindMount("./oracle/data")
+                            .withDbSetupBindMount("./oracle/setup");
+```
+
 ## Connection Properties
 
 When you reference an Oracle database resource using `WithReference`, the following connection properties are made available to the consuming project:
@@ -68,6 +106,7 @@ Aspire exposes each property as an environment variable named `[RESOURCE]_[PROPE
 
 https://aspire.dev/integrations/gallery/
 https://aspire.dev/integrations/databases/efcore/oracle/oracle-host/
+https://container-registry.oracle.com/ords/ocr/ba/database/free
 
 ## Feedback & contributing
 
