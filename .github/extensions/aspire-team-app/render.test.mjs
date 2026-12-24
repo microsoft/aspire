@@ -695,7 +695,7 @@ test("tab clicks request cached destinations without waiting for older loads", a
   const requests = [];
   const { app, api } = createRendererHarness({
     fetch: (url, options) => {
-      if (String(url) === "api/state") return new Promise(() => {});
+      if (["api/state", "api/ci-report"].includes(String(url))) return new Promise(() => {});
       assert.equal(String(url), "api/mode");
       const mode = JSON.parse(options.body).mode;
       return new Promise((resolve) => requests.push({ mode, resolve }));
@@ -743,7 +743,7 @@ test("navigation is available before the first dashboard and a completed tab ren
   const { api } = createRendererHarness({
     app,
     fetch: (url, options) => {
-      if (String(url) === "api/state") return new Promise(() => {});
+      if (["api/state", "api/ci-report"].includes(String(url))) return new Promise(() => {});
       return new Promise((resolve) => requests.push({ mode: JSON.parse(options.body).mode, resolve }));
     },
   });
@@ -2922,6 +2922,32 @@ test("Health toolbar retries a recent credential failure immediately", async () 
   assert.equal(posts, 1);
   await api.refreshCiReports();
   assert.equal(posts, 1);
+});
+
+test("Reopening Health rereads a cached report without starting generation", async () => {
+  const calls = [];
+  const timers = [];
+  const { api } = createRendererHarness({
+    setTimeout: (handler) => { timers.push(handler); return timers.length; },
+    fetch: async (url, options) => {
+      if (String(url) === "api/state") return new Promise(() => {});
+      calls.push([url, options?.method ?? "GET"]);
+      return jsonResponse({ repositories: {} });
+    },
+  });
+  api.setState(healthDashboard([], emptyHealthCounts(), true));
+  api.setView("queue");
+  api.applyCiReport({ repositories: {} });
+  for (const handler of timers.splice(0).filter((handler) => handler.name === "loadCiReport")) {
+    await handler();
+  }
+  calls.length = 0;
+  api.goView("accounts");
+  api.goView("queue");
+  for (const handler of timers.filter((handler) => handler.name === "loadCiReport")) {
+    await handler();
+  }
+  assert.deepEqual(calls.filter(([url]) => url.startsWith("api/ci-report")), [["api/ci-report", "GET"]]);
 });
 
 test("Health overview lists broken lanes from the full report and latest status elsewhere", async () => {

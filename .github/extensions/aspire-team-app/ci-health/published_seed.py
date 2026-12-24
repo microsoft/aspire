@@ -342,7 +342,8 @@ def decode(raw, config, now, *, reuse_compatible=False):
         _validate_evidence(item, row, cutoff)
         local = _local_row(row)
         if local["identity"] in retained_ids:
-            local_attempts[_local_evidence_key(local)] = {**item, "identity": local["identity"]}
+            local_attempts[_local_evidence_key(local)] = {
+                **item, "identity": local["identity"], "latest_attempt": local["latest_attempt"]}
 
     pr_id = config["pr_ci"]["id"]
     if local_pr != current["source"]["pr_ci"]:

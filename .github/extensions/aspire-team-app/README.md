@@ -311,6 +311,7 @@ can seed compatible Azure lanes without mixing build IDs from different
 pipelines. Coverage is tracked per lane. Azure retry details are not shown in
 the report. Release discovery runs locally and searches the retained history
 for builds still available from each provider.
+Opening Health also rereads the latest local report without starting collection.
 
 Generated reports are stored under
 `~/.local/share/github-workflows/aspire-team-ci-health-runs/<owner>/<name>/`.

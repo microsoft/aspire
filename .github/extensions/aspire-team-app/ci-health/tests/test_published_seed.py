@@ -331,6 +331,88 @@ class PublishedSeedTests(unittest.TestCase):
 
         self.assertEqual((result["kind"], result["failed_test_cases"]), ("test", 1))
 
+    def test_rerun_artifact_metadata_cannot_override_first_attempt_provenance(self):
+        record = {**self.state["records"][0], "latest_attempt": 2}
+        timestamp = record["created_at"]
+        for name, marker_name, marker, expected in (
+            ("logs-linux", "test-artifact-metadata.json", {"runId": "1", "runAttempt": 2}, "artifact_outside_attempt"),
+            ("logs-linux", None, None, "unverifiable_provenance"),
+            ("All-TestResults", "ci-health-aggregate.json", {"version": 1, "run_id": 1, "attempt": 2},
+             "unverifiable_provenance"),
+        ):
+            with self.subTest(name=name, marker=marker):
+                archive = io.BytesIO()
+                with zipfile.ZipFile(archive, "w") as package:
+                    package.writestr("results.trx", f'<TestRun><UnitTestResult outcome="Failed" '
+                                     f'startTime="{timestamp}" /></TestRun>')
+                    if marker_name:
+                        package.writestr(marker_name, json.dumps(marker))
+                evidence = health.classify_rolling_test_artifact(
+                    archive.getvalue(), record, {"name": name, "created_at": timestamp})
+                self.assertEqual((evidence["reason"], evidence["failed_test_cases"]), (expected, 0))
+
+    def test_incomplete_aggregate_checks_logs_and_keeps_the_larger_lower_bound(self):
+        record = self.state["records"][0]
+        timestamp = record["created_at"]
+        log_reads = []
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("ci-health-aggregate.json", json.dumps({
+                "version": 1, "run_id": 1, "attempt": 1, "expected_sources_known": False,
+                "expected_sources": [], "sources": [],
+                "downloads": dict.fromkeys(("ubuntu-latest", "windows-latest", "macos-latest"), "success"),
+            }))
+            package.writestr("results.trx", "<TestRun>" + "".join(
+                f'<UnitTestResult outcome="Failed" testId="{number}" startTime="{timestamp}" />'
+                for number in range(2)) + "</TestRun>")
+        aggregate = archive.getvalue()
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("results.trx", f'<TestRun><UnitTestResult outcome="Failed" testId="0" '
+                             f'startTime="{timestamp}" /></TestRun>')
+        log = archive.getvalue()
+        artifacts = [{"name": name, "id": index, "created_at": timestamp, "size_in_bytes": len(content)}
+                     for index, (name, content) in enumerate((("All-TestResults", aggregate),
+                                                              ("logs-test-ubuntu-latest", log)), 10)]
+
+        def download(artifact, *_):
+            if artifact["id"] == 10:
+                return aggregate
+            log_reads.append(artifact["id"])
+            return log
+
+        _, cache = health.build_rolling_test_evidence(
+            [record], self.config, self.NOW, None, lambda _: artifacts, download)
+        evidence = cache["attempts"]["github:1:1"]
+        self.assertEqual(log_reads, [11])
+        self.assertEqual((evidence["kind"], evidence["failed_test_cases"]), ("test", 2))
+        self.assertTrue(evidence["failed_test_cases_lower_bound"])
+
+    def test_aggregate_requires_matching_artifact_ids_and_intact_results(self):
+        record = self.state["records"][0]
+        timestamp = record["created_at"]
+        source = "logs-test-ubuntu-latest"
+        marker = {
+            "version": 1, "run_id": 1, "attempt": 1, "expected_sources_known": True,
+            "expected_sources": [source], "sources": [{"id": 10, "name": source, "covered": True}],
+            "downloads": dict.fromkeys(("ubuntu-latest", "windows-latest", "macos-latest"), "success"),
+        }
+        for artifact_id, malformed, authoritative in ((10, False, True), (11, False, False), (10, True, False)):
+            with self.subTest(artifact_id=artifact_id, malformed=malformed):
+                archive = io.BytesIO()
+                with zipfile.ZipFile(archive, "w") as package:
+                    package.writestr("ci-health-aggregate.json", json.dumps(marker))
+                    package.writestr("results.trx", f'<TestRun><UnitTestResult outcome="Failed" '
+                                     f'startTime="{timestamp}" /></TestRun>')
+                    if malformed:
+                        package.writestr("broken.trx", "<TestRun")
+                evidence = health.classify_rolling_test_artifact(
+                    archive.getvalue(), record, {"name": "All-TestResults", "created_at": timestamp},
+                    expected_artifacts=[(artifact_id, source)])
+                self.assertEqual(evidence["failed_test_cases"], 1)
+                self.assertEqual(evidence["valid_aggregate"], authoritative)
+                self.assertEqual(evidence["failed_test_cases_lower_bound"], not authoritative)
+
     def test_artifact_evidence_reuse_follows_renamed_lane(self):
         record = self.state["records"][0]
         archive = io.BytesIO()
@@ -394,7 +476,7 @@ class PublishedSeedTests(unittest.TestCase):
         refresh = health.select_rolling_refresh(self.config, self.NOW, merged)
         self.assertEqual(refresh["mode"], "incremental")
         self.assertEqual(refresh["lane_dates"][self.github], self.dates[-3:])
-        self.assertEqual(refresh["lane_dates"][self.azure], self.dates[-health.ROLLING_RECHECK_DAYS:])
+        self.assertEqual(refresh["lane_dates"][self.azure], self.dates[-40:])
         self.assertEqual(refresh["pr_dates"], self.dates[-3:])
         result = health.merge_rolling_source_state(merged, [], self.config, self.NOW,
                                                   refresh["lane_dates"], refresh["mode"],

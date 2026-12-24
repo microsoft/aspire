@@ -381,7 +381,7 @@ class LaneCacheTests(unittest.TestCase):
         state["last_full_reconciliation"] = self.full[-1 - health.ROLLING_RECHECK_INTERVAL_DAYS]
         for lane in state["lane_coverage"].values():
             lane["last_full"] = state["last_full_reconciliation"]
-        recheck = self.full[-health.ROLLING_RECHECK_DAYS:]
+        recheck = self.full[-(health.ROLLING_RECHECK_DAYS + health.ROLLING_RECHECK_INTERVAL_DAYS + 1):]
 
         refresh = health.select_rolling_refresh(config, self.NOW, state)
 

@@ -1834,6 +1834,7 @@ function setMode(mode) {
       const needsRender = !state || state.mode !== requestedMode;
       requestedMode = null;
       if (needsRender && view === "queue") render();
+      else updateCiReportVisibility();
     }
   });
 }
@@ -3365,11 +3366,6 @@ function healthView() {
   const errors = state.errors && state.errors.length
     ? '<div class="errbar">' + esc(state.errors.join(" \u00b7 ")) + "</div>"
     : "";
-  // The report summary carries the critical-lane config, so load it with the tab.
-  if (!ciReport && !ciReportLoading && !ciReportError) setTimeout(loadCiReport, 0);
-  // Polling stops while another tab is shown; when Health is shown again during a run,
-  // resume it so the page does not keep showing "Generating" after the run ends.
-  else if (ciGenerationRunning() && !ciPollTimer && !ciReportLoading) ciPollTimer = setTimeout(loadCiReport, 0);
   const cis = groups.map(groupCi);
   const pageIndex = healthPage ? groups.findIndex((group) => group.id === healthPage) : -1;
   if (pageIndex < 0) healthPage = null;
@@ -3415,6 +3411,7 @@ function healthView() {
 let ciReport = null;       // { config, auditRoot, script, repositories: { "<owner>/<name>": { runsDir, report, generation } } }
 let ciReportError = null;
 let ciReportLoading = null;
+let ciReportWasVisible = false;
 let ciPollTimer = null;
 let ciGenerateStarting = false;
 let healthPage = null;     // null = overview; otherwise a health repository group id
@@ -4394,7 +4391,20 @@ function wireLoadErrorBanner() {
   });
 }
 
+function updateCiReportVisibility() {
+  const reportVisible = ciReportVisible();
+  if (reportVisible === ciReportWasVisible) return;
+  ciReportWasVisible = reportVisible;
+  if (!reportVisible && ciPollTimer) {
+    clearTimeout(ciPollTimer);
+    ciPollTimer = null;
+  } else if (reportVisible) {
+    ciPollTimer = setTimeout(loadCiReport, 0);
+  }
+}
+
 function render(forward) {
+  updateCiReportVisibility();
   hideAgentActionTooltip();
   // Drop any split-button menu we portaled to <body> before rebuilding the subtree, so an
   // open menu never survives a re-render as a detached orphan carrying stale click handlers.

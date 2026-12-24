@@ -2440,6 +2440,54 @@ def _read_rolling_evidence_entry(package, entry, deadline, monotonic):
     return b"".join(chunks)
 
 
+_ROLLING_AGGREGATE_PLATFORMS = ("ubuntu-latest", "windows-latest", "macos-latest")
+
+
+def _rolling_test_log(name):
+    return (isinstance(name, str) and name.lower().startswith("logs-")
+            and name.lower() not in {"logs-runsheet", "logs-enumerate-tests-linux",
+                                     "logs-enumerate-tests-windows", "logs-enumerate-tests-macos"})
+
+
+def _rolling_aggregate_covers(marker, expected_artifacts):
+    expected = marker.get("expected_sources")
+    downloads = marker.get("downloads")
+    sources = marker.get("sources")
+    if (marker.get("expected_sources_known") is not True
+            or not isinstance(expected, list) or not all(map(_rolling_test_log, expected))
+            or len(set(expected)) != len(expected)
+            or downloads != dict.fromkeys(_ROLLING_AGGREGATE_PLATFORMS, "success")
+            or not isinstance(sources, list)):
+        return False
+    covered = {}
+    names = set()
+    for source in sources:
+        if not isinstance(source, dict):
+            return False
+        artifact_id, name = source.get("id"), source.get("name")
+        if (type(artifact_id) is not int or artifact_id <= 0 or not _rolling_test_log(name)
+                or not name.endswith(tuple("-" + platform for platform in _ROLLING_AGGREGATE_PLATFORMS))
+                or artifact_id in covered or name in names or source.get("covered") is not True):
+            return False
+        covered[artifact_id] = name
+        names.add(name)
+    return set(expected) <= names and all(covered.get(artifact_id) == name
+                                          for artifact_id, name in expected_artifacts)
+
+
+def _rolling_archive_marker(package, entries, name, deadline, monotonic):
+    matches = [entry for entry in entries if entry.filename == name]
+    if not matches:
+        return None
+    if len(matches) != 1 or matches[0].file_size > 1024 * 1024:
+        return {}
+    try:
+        value = json.loads(_read_rolling_evidence_entry(package, matches[0], deadline, monotonic))
+    except (ValueError, RecursionError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def classify_rolling_test_artifact(
     archive_bytes,
     run,
@@ -2450,6 +2498,7 @@ def classify_rolling_test_artifact(
     max_uncompressed_bytes=ROLLING_EVIDENCE_MAX_UNCOMPRESSED_BYTES,
     seen_failed_cases=None,
     max_entries=ROLLING_EVIDENCE_MAX_ARCHIVE_ENTRIES,
+    expected_artifacts=(),
 ):
     """Return compact failed-test evidence without retaining test identities."""
     uncompressed_bytes = 0
@@ -2510,16 +2559,45 @@ def classify_rolling_test_artifact(
                     "artifact_id": artifact.get("id"),
                     "artifact_name": artifact.get("name"),
                 }
-            # A bundle-level JSON run/attempt label does not bind result records.
-            # No producer-defined record-qualified summary schema is supported.
-            if not artifact_in_window:
+            is_aggregate = _rolling_artifact_priority(artifact) == 0
+            multiple_attempts = run.get("latest_attempt", 1) > 1
+            # Workflow markers such as {"runId":"123","runAttempt":2} distinguish
+            # reruns inside the timestamp tolerance; result timestamps still have to match.
+            marker = _rolling_archive_marker(
+                package, entries, "ci-health-aggregate.json" if is_aggregate else "test-artifact-metadata.json",
+                deadline, monotonic)
+            rejection = None
+            if is_aggregate:
+                if (not marker or type(marker.get("version")) is not int or marker["version"] != 1
+                        or type(marker.get("run_id")) is not int or type(marker.get("attempt")) is not int):
+                    rejection = "unverifiable_provenance" if multiple_attempts or marker is not None else None
+                    incomplete.append("unverifiable_provenance")
+                elif (marker["run_id"], marker["attempt"]) != (run["id"], run["initial_attempt"]):
+                    rejection = "unverifiable_provenance"
+                elif not _rolling_aggregate_covers(marker, expected_artifacts):
+                    incomplete.append("unverifiable_provenance")
+            elif marker is None:
+                if multiple_attempts:
+                    rejection = "unverifiable_provenance"
+            else:
+                run_key, attempt = marker.get("runId"), marker.get("runAttempt")
+                if (("runId" in marker and not isinstance(run_key, str))
+                        or ("runAttempt" in marker and (type(attempt) is not int or attempt <= 0))
+                        or (run_key is None and attempt is None)
+                        or (multiple_attempts and (run_key is None or attempt is None))):
+                    rejection = "unverifiable_provenance"
+                elif ((run_key is not None and run_key != str(run["id"]))
+                        or (attempt is not None and attempt != run["initial_attempt"])):
+                    rejection = "artifact_outside_attempt"
+            if rejection:
                 return {
                     "kind": "other",
-                    "reason": "artifact_outside_attempt",
+                    "reason": rejection,
                     "failed_test_cases": 0,
                     "artifact_id": artifact.get("id"),
                     "artifact_name": artifact.get("name"),
                     "uncompressed_bytes": uncompressed_bytes,
+                    "archive_entries": entry_count,
                 }
             for entry in entries:
                 lower_name = entry.filename.lower()
@@ -2785,6 +2863,11 @@ def build_rolling_test_evidence(
     for run in selected:
         key = _rolling_test_evidence_cache_key(run)
         cached = cached_attempts.get(key)
+        latest_attempt = run.get("latest_attempt", 1)
+        if cached and latest_attempt > 1 and cached.get("latest_attempt") != latest_attempt:
+            # A previously unlabelled archive is no longer sufficient once the
+            # run has another attempt inside the timestamp tolerance.
+            cached = None
         carried = run.get("source_refresh") is not None
         untouched = (not force_full and refresh_dates is not None
                      and _day(run.get("created_at"))
@@ -2825,9 +2908,13 @@ def build_rolling_test_evidence(
         if not isinstance(artifacts, list):
             raise ValueError(f"artifact list for run {run['id']} is invalid")
         eligible_artifacts, reason = _select_rolling_test_artifacts(run, artifacts)
+        available_logs = [(artifact.get("id"), artifact["name"]) for artifact in eligible_artifacts
+                          if _rolling_test_log(artifact.get("name")) and not artifact.get("expired")
+                          and _rolling_timestamp_in_attempt(artifact.get("created_at"), _rolling_attempt_window(run))]
         artifact_identity = _rolling_artifact_identity(eligible_artifacts, run)
         if cached and (
             not force_full
+            and (cached.get("latest_attempt") is not None or cached.get("selection_tier") != "all-testresults")
             and _rolling_cached_artifact_identity(cached.get("artifact_identity")) == artifact_identity
             and cached.get("initial_started_at") == run.get("initial_started_at")
             and cached.get("initial_completed_at") == run.get("initial_completed_at")
@@ -2886,8 +2973,11 @@ def build_rolling_test_evidence(
             selection_tier = "logs"
             fallback_started = False
             rejected_aggregates = []
+            best_aggregate = None
             for artifact_index, artifact in enumerate(eligible_artifacts):
                 is_aggregate = _rolling_artifact_priority(artifact) == 0
+                if not is_aggregate and not _rolling_test_log(artifact.get("name")):
+                    continue
                 if not is_aggregate and not fallback_started:
                     rejected_aggregates = other_results
                     other_results = []
@@ -3034,6 +3124,7 @@ def build_rolling_test_evidence(
                         ),
                         seen_failed_cases=seen_failed_cases,
                         max_entries=ROLLING_EVIDENCE_MAX_ARCHIVE_ENTRIES - archive_entries,
+                        expected_artifacts=available_logs,
                     )
                     artifact_parse_seconds += time.perf_counter() - parse_started
                     uncompressed_bytes += result.get("uncompressed_bytes", 0)
@@ -3056,15 +3147,16 @@ def build_rolling_test_evidence(
                         evidence = result
                         other_results = []
                         break
+                    if result["kind"] == "test" and (best_aggregate is None
+                            or result["failed_test_cases"] > best_aggregate["failed_test_cases"]):
+                        best_aggregate = result
                     # Reject the invalid aggregate as a tier, not as a source to
                     # combine with fallback results. Reset copy deduplication.
                     seen_failed_cases = set()
                     rejected = dict(result)
                     rejected["kind"] = "other"
                     rejected["failed_test_cases"] = 0
-                    rejected["reason"] = (
-                        (result.get("incomplete_reasons") or [result["reason"]])[0]
-                    )
+                    rejected["reason"] = (result.get("incomplete_reasons") or [result["reason"]])[0]
                     other_results.append(rejected)
                     continue
                 if result["reason"] in {
@@ -3096,9 +3188,14 @@ def build_rolling_test_evidence(
                     "no_failed_test": 6,
                 }
                 evidence = min(
-                    other_results,
+                    other_results or rejected_aggregates,
                     key=lambda result: priority.get(result["reason"], 5),
+                    default={"kind": "other", "reason": "missing_artifact", "failed_test_cases": 0},
                 )
+            if selection_tier != "all-testresults":
+                if best_aggregate is not None and best_aggregate["failed_test_cases"] > evidence["failed_test_cases"]:
+                    evidence = dict(best_aggregate)
+                other_results.extend(rejected_aggregates)
             evidence["artifacts_checked"] = checked
             evidence["selection_tier"] = selection_tier
             evidence["rejected_aggregate_reasons"] = sorted({
@@ -3137,6 +3234,7 @@ def build_rolling_test_evidence(
                 "lane_id": run["lane_id"],
                 "created_at": run["created_at"],
                 "initial_attempt": run["initial_attempt"],
+                "latest_attempt": latest_attempt,
                 "initial_started_at": run.get("initial_started_at"),
                 "initial_completed_at": run.get("initial_completed_at"),
                 "observed_at": _parse(now).isoformat(),
@@ -5600,6 +5698,12 @@ def _rolling_reconciliation_age(last_full, newest):
         return None
 
 
+def _rolling_previous_rerun_days(full_dates, last_full):
+    # A rerun can change a completed run after it ages out of the current recheck window.
+    previous_start = dt.date.fromisoformat(last_full) - dt.timedelta(days=ROLLING_RECHECK_DAYS)
+    return {day for day in full_dates[1:-ROLLING_RECHECK_DAYS] if day >= previous_start.isoformat()}
+
+
 def _rolling_partial_days(dates, observations):
     # A list taken during the UTC day cannot account for runs created later that day.
     return {day for day in dates[:-1]
@@ -5701,7 +5805,7 @@ def select_rolling_refresh(config, now, source_state=None, force_full=False):
     recent_dates = incremental_dates | unfinished_dates | retry_dates
     recheck_dates = _rolling_recheck_dates(full_dates)
     if mode == "weekly-recheck":
-        recent_dates |= recheck_dates
+        recent_dates |= recheck_dates | _rolling_previous_rerun_days(full_dates, last_full)
     selected_dates = sorted(recent_dates | missing_dates)
     # A lane that is new, or whose identity changed, has no reusable records: collect its
     # full history while unchanged lanes refresh only the selected dates.
@@ -5723,7 +5827,8 @@ def select_rolling_refresh(config, now, source_state=None, force_full=False):
             if age is not None and 0 <= age < ROLLING_RECHECK_INTERVAL_DAYS:
                 return sorted(recent_dates | lane_missing)
             if age is not None and age >= ROLLING_RECHECK_INTERVAL_DAYS:
-                return sorted(recent_dates | recheck_dates | lane_missing)
+                return sorted(recent_dates | recheck_dates | lane_missing |
+                              _rolling_previous_rerun_days(full, coverage["last_full"]))
         if compatible and (not reusable or (mode == "incremental" and seed_lane_coverage)):
             full_history_lanes.append(lane_id)
         return full
