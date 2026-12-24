@@ -97,6 +97,10 @@ internal static partial class TrayGitCheckoutReader
                     // own, so name it after the directory behind the drive.
                     label = Path.GetFileName(Path.TrimEndingDirectorySeparator(ResolveLinks(root)));
                 }
+                if (string.IsNullOrWhiteSpace(label))
+                {
+                    label = root;
+                }
                 var relative = GetRelativeAppHostPath(root, realRoot ?? ResolveLinks(root), appHostPath);
                 // The real path identifies the repository, however each checkout was reached.
                 common = Path.TrimEndingDirectorySeparator(ResolveLinks(common));

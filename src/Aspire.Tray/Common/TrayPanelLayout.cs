@@ -90,7 +90,6 @@ internal sealed class TrayPanelLayout
         var items = new List<ListItem>();
         var y = ListTopPadding;
         var running = state.AppHosts.Where(host => host.Id.AppHostPid != 0).ToList();
-        var pinned = state.AppHosts.Where(host => host.Id.AppHostPid == 0).ToList();
         if (_input.Settings is not null)
         {
             AddSettingsItems();
@@ -101,9 +100,9 @@ internal sealed class TrayPanelLayout
             {
                 Add(ListItemKind.Empty, EmptyStateHeight, PanelSection.None, null);
             }
-            AddSection(PanelSection.Running, running, expanded: true);
-            AddSection(PanelSection.Pinned, pinned, expanded: true);
-            AddSection(PanelSection.Recent, state.RecentAppHosts, _input.RecentExpanded);
+            AddSection(PanelSection.Running, _input.Sections.Running, expanded: true);
+            AddSection(PanelSection.Pinned, _input.Sections.Pinned, expanded: true);
+            AddSection(PanelSection.Recent, _input.Sections.Recent, _input.RecentExpanded);
         }
         var contentHeight = y + ListBottomPadding;
 
@@ -114,9 +113,9 @@ internal sealed class TrayPanelLayout
             y += height;
         }
 
-        void AddSection(PanelSection section, IReadOnlyList<AppHostMenuItem> hosts, bool expanded)
+        void AddSection(PanelSection section, IReadOnlyList<TrayAppHostGroup> applications, bool expanded)
         {
-            if (hosts.Count == 0)
+            if (applications.Count == 0)
             {
                 return;
             }
@@ -134,7 +133,7 @@ internal sealed class TrayPanelLayout
             {
                 return;
             }
-            foreach (var application in TrayAppHostGroup.Create(hosts))
+            foreach (var application in applications)
             {
                 if (application.IsGroup)
                 {
@@ -580,10 +579,12 @@ internal sealed class TrayPanelLayout
             detail, PanelFontRole.Body, palette.TextSecondary) { TruncatablePath = pathRange });
         TrayPanelGlyphs.AddIcon(commands, expanded ? PanelIcon.ChevronDown : PanelIcon.ChevronRight,
             new(TrailingCenter - 8, top + 18, 16, 16), palette.TextSecondary);
-        // These always identify the application, even while the row has no need to show where it is.
+        // Like a row's, the name carries the status and any location: hosts announce name changes, and
+        // some screen readers skip descriptions. The rest always identifies the application.
         var checkout = application.Hosts[0].Checkout!;
-        AddTarget(targets, key, row, $"{(expanded ? "Hide" : "Show")} {application.Hosts.Count} instances of {application.Name}",
-            true, null, description: $"{statusText}. {checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}",
+        AddTarget(targets, key, row, $"{(expanded ? "Hide" : "Show")} {application.Hosts.Count} instances of {application.Name}, {statusText}"
+                + (application.Location is null ? "" : $" \u00b7 {application.Location}"),
+            true, null, description: $"{checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}",
             tooltip: $"{application.Name}\n{checkout.RepositoryDirectory}\n{checkout.RelativeAppHostPath}");
     }
 
@@ -946,6 +947,7 @@ internal sealed class TrayPanelLayout
     /// <summary>The state needed to lay out a frame, without a reference to the interaction controller.</summary>
     internal readonly record struct Input(
         TrayViewState State,
+        TrayAppHostSections Sections,
         TrayPanelPalette Palette,
         double MaxHeight,
         double ScrollOffset,

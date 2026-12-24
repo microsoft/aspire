@@ -131,8 +131,8 @@ internal sealed partial class MacTrayApplication
             _panel.FocusFirst();
         }
         _panelVisible = true;
-        _controller.SetFlyoutVisible(true);
         LayoutPanel();
+        _controller.SetFlyoutVisible(true);
         AppKit.SendBool(AppKit.Get(_statusItem, "button"), AppKit.Selector("highlight:"), 1);
         AppKit.SendBool(_application, AppKit.Selector("activateIgnoringOtherApps:"), 1);
         AppKit.Set(_panelWindow, "makeKeyAndOrderFront:", 0);

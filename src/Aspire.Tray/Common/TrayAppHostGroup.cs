@@ -6,7 +6,9 @@ namespace Aspire.Tray;
 /// <summary>A section's application row and its individually actionable instances.</summary>
 internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IReadOnlyList<AppHostMenuItem> Hosts)
 {
-    public bool IsGroup => Key is not null && Hosts.Count > 1;
+    // One AppHost running twice from a single checkout has no worktrees to tell apart, so its
+    // instances stay ordinary rows.
+    public bool IsGroup { get; } = Key is not null && SpansCheckouts(Hosts);
 
     /// <summary>
     /// Where the application is, when another entry in the section shows the same name. Clones of
@@ -38,8 +40,12 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
         }
         return LocateSameNames(groups.Select(group => new TrayAppHostGroup(group[0].Checkout?.Application,
             GetApplicationName(group[0]),
-            group.Count > 1 ? LabelInstances(group) : group)).ToArray());
+            SpansCheckouts(group) ? LabelInstances(group) : group)).ToArray());
     }
+
+    private static bool SpansCheckouts(IReadOnlyList<AppHostMenuItem> hosts)
+        => hosts.Any(host => host.Checkout is { } checkout
+            && !TrayAppHostPath.Comparer.Equals(checkout.Directory, hosts[0].Checkout!.Directory));
 
     private static TrayAppHostGroup[] LocateSameNames(TrayAppHostGroup[] applications)
     {
@@ -49,8 +55,8 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
         {
             // A single instance's row already shows its own location.
             var groups = sameName.Where(index => applications[index].IsGroup).ToArray();
-            var checkouts = groups.Select(index => applications[index].Hosts[0].Checkout!).ToArray();
-            var places = checkouts.Select(checkout =>
+            var checkouts = sameName.Select(index => applications[index].Hosts[0].Checkout).OfType<TrayGitCheckout>().ToArray();
+            var places = groups.Select(index => applications[index].Hosts[0].Checkout!).Select(checkout =>
                 // The repository tells clones apart. AppHosts of one repository, such as
                 // src/Shop.AppHost and samples/Shop.AppHost, differ by their place inside it.
                 checkouts.Count(other => TrayAppHostPath.Comparer.Equals(other.RepositoryDirectory, checkout.RepositoryDirectory)) > 1
@@ -71,7 +77,8 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
     /// <summary>
     /// Returns the end of a path, such as "work/Shop". When other paths end the same way, starts
     /// from the directory that differs and elides what they share, such as "client-one/…/Shop":
-    /// a narrow row would cut a whole path in the middle, which is where they differ.
+    /// a narrow row would cut a whole path in the middle, which is where they differ. Nothing is
+    /// elided when another path has the same two ends and differs in between.
     /// </summary>
     private static string GetDistinctLocation(string directory, string[][] all)
     {
@@ -84,6 +91,11 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
             {
                 length = Math.Max(length, shared + 1);
             }
+        }
+        if (length > 2 && all.Any(other => other.Length >= length && !other.SequenceEqual(path, TrayAppHostPath.Comparer)
+            && TrayAppHostPath.Comparer.Equals(other[^length], path[^length]) && TrayAppHostPath.Comparer.Equals(other[^1], path[^1])))
+        {
+            return string.Join(Path.DirectorySeparatorChar, path[^length..]);
         }
         return length > 2 ? string.Join(Path.DirectorySeparatorChar, path[^length], "\u2026", path[^1])
             // A repository right under a root, such as C:\Shop or /Shop, needs that root to say anything.
@@ -133,4 +145,12 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
         }
         return PanelStatusGlyph.Healthy;
     }
+}
+
+/// <summary>The rows of each section of the flyout. Grouped once per state, not once per frame.</summary>
+internal sealed class TrayAppHostSections(TrayViewState state)
+{
+    public IReadOnlyList<TrayAppHostGroup> Running { get; } = TrayAppHostGroup.Create([.. state.AppHosts.Where(host => host.Id.AppHostPid != 0)]);
+    public IReadOnlyList<TrayAppHostGroup> Pinned { get; } = TrayAppHostGroup.Create([.. state.AppHosts.Where(host => host.Id.AppHostPid == 0)]);
+    public IReadOnlyList<TrayAppHostGroup> Recent { get; } = TrayAppHostGroup.Create(state.RecentAppHosts);
 }

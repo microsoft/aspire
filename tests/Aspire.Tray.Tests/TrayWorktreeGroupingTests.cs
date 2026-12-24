@@ -99,19 +99,51 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Fact]
+    public void ApplicationLocationsStayDistinctWhenTheyDifferInTheMiddle()
+    {
+        var root = Path.GetPathRoot(Path.GetFullPath("."))!;
+        string[] clones = ["team-a/svc-1/src/Shop", "team-a/svc-2/src/Shop", "team-b/svc-1/src/Shop", "team-b/svc-2/src/Shop"];
+        clones = [.. clones.Select(clone => Path.Combine(clone.Split('/')))];
+        var applications = TrayAppHostGroup.Create([.. clones.SelectMany((clone, index) => Instances(Path.Combine(root, clone), index * 2 + 1))]);
+        Assert.Equal(clones, applications.Select(application => application.Location));
+    }
+
+    [Fact]
+    public void ApplicationShowsItsPlaceInTheRepositoryBesideASingleInstanceFromIt()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var single = Host(repo.CreateHost(repo.MainCheckout, "main", "samples/Shop.AppHost/apphost.cs"), 3);
+        var applications = TrayAppHostGroup.Create([.. CreateInstances(repo, "src/Shop.AppHost/apphost.cs", 1), single]);
+        Assert.Equal([Path.Combine("src", "Shop.AppHost"), null], applications.Select(application => application.Location));
+    }
+
+    [Fact]
+    public void InstancesFromOneCheckoutStayOrdinaryRows()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var path = repo.CreateHost("main", "main");
+        var panel = new TrayPanel(new(DiscoveryState.Live, [Host(path, 1), Host(path, 2)], ""), TrayPanelPalette.Light);
+        var location = AppHostPresentation.GetLocation(path);
+        Assert.Equal([$"Shop, Running · {location} · PID 1", $"Shop, Running · {location} · PID 2"],
+            panel.Scene.Targets.Where(target => target.Kind is PanelTargetKind.Row or PanelTargetKind.ToggleApplication).Select(target => target.AccessibleName));
+    }
+
+    [Fact]
     public void ApplicationRightUnderARootShowsThatRoot()
     {
         // Only the metadata matters here, so nothing is created at the root of a real drive.
         var root = Path.GetPathRoot(Path.GetFullPath("."))!;
         var applications = TrayAppHostGroup.Create([.. Instances(Path.Combine(root, "Shop"), 1), .. Instances(Path.Combine(root, "home", "work", "Shop"), 3)]);
         Assert.Equal([Path.Combine(root, "Shop"), Path.Combine("work", "Shop")], applications.Select(application => application.Location));
+    }
 
-        static AppHostMenuItem[] Instances(string repository, int pid)
+    private static AppHostMenuItem[] Instances(string repository, int pid)
+    {
+        var path = Path.Combine(repository, "apphost.cs");
+        return [.. Enumerable.Range(pid, 2).Select(id => TrayPanelSamples.Running(path, id) with
         {
-            var path = Path.Combine(repository, "apphost.cs");
-            var checkout = new TrayGitCheckout(new(repository, "apphost.cs"), repository, "main", path, repository, "apphost.cs");
-            return [.. Enumerable.Range(pid, 2).Select(id => TrayPanelSamples.Running(path, id) with { Checkout = checkout })];
-        }
+            Checkout = new(new(repository, "apphost.cs"), Path.Combine(repository, $"{id}"), $"{id}", path, repository, "apphost.cs")
+        })];
     }
 
     [Fact]
@@ -135,8 +167,10 @@ public partial class TrayWorktreeGroupingTests
         Assert.Equal(locations.Select(location => $"2 instances \u00b7 {location.Replace('/', Path.DirectorySeparatorChar)}"),
             panel.Scene.Commands.OfType<TextCommand>().Where(command => command.Text.StartsWith("2 instances", StringComparison.Ordinal)).Select(command => command.Text));
         var applications = panel.Scene.Accessibility.Where(element => element.Target?.Kind == PanelTargetKind.ToggleApplication).ToArray();
-        Assert.Equal(checkouts.Select(checkout => $"Healthy. {checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}"),
+        Assert.Equal(checkouts.Select(checkout => $"{checkout.RelativeAppHostPath} in {checkout.RepositoryDirectory}"),
             applications.Select(element => element.Description));
+        Assert.Equal(locations.Select(location => $"Show 2 instances of Shop, Healthy \u00b7 {location.Replace('/', Path.DirectorySeparatorChar)}"),
+            applications.Select(element => element.Name));
         Assert.Equal(checkouts.Select(checkout => $"Shop\n{checkout.RepositoryDirectory}\n{checkout.RelativeAppHostPath}"),
             applications.Select(element => element.Target!.Tooltip));
     }
@@ -191,6 +225,42 @@ public partial class TrayWorktreeGroupingTests
             await Task.Delay(100);
             Assert.Equal(expected, Volatile.Read(ref reads));
         }
+    }
+
+    [Fact]
+    public async Task AddingAPathReadsOnlyThatPathWhileNotPolling()
+    {
+        using var repo = new TrayWorktreeRepository();
+        string[] paths = [.. new[] { "main", "cart", "fix" }.Select(name => Path.GetFullPath(repo.CreateHost(name, name)))];
+        var noMetadata = Path.Combine(repo.Root, "plain", "apphost.cs");
+        var reads = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        await using var cache = new TrayGitCheckoutCache(new FakeTimeProvider(), path =>
+        {
+            reads.Writer.TryWrite(path);
+            return path == noMetadata ? null : TrayGitCheckoutReader.Read(path);
+        });
+        async Task<string[]> NextAsync(int count)
+        {
+            var next = new List<string>();
+            while (next.Count < count)
+            {
+                next.Add(await reads.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+            }
+            return [.. next.Order(StringComparer.Ordinal)];
+        }
+
+        cache.Start();
+        string[] initial = [noMetadata, paths[0]];
+        cache.SetPaths(initial);
+        Assert.Equal(initial.Order(StringComparer.Ordinal), await NextAsync(2));
+        // Let the first reads finish, so nothing but the cached results keeps them from running again.
+        await Task.Delay(100);
+        cache.SetPaths([.. initial, paths[1]]);
+        Assert.Equal([paths[1]], await NextAsync(1));
+        cache.SetPaths([.. initial, paths[1], paths[2]]);
+        Assert.Equal([paths[2]], await NextAsync(1));
+        await Task.Delay(100);
+        Assert.False(reads.Reader.TryRead(out _));
     }
 
     [Fact]
@@ -734,6 +804,55 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Theory]
+    // A row or button holding keyboard focus.
+    [InlineData((int)PanelTargetKind.Row, false)]
+    [InlineData((int)PanelTargetKind.Stop, false)]
+    // An action list opened with the mouse while another row still holds hidden keyboard focus.
+    [InlineData((int)PanelTargetKind.CopyPath, true)]
+    public void RegroupingKeepsWhatTheUserIsWorkingWithVisible(int kind, bool openActionsWithMouse)
+    {
+        using var repo = new TrayWorktreeRepository();
+        var other = TrayPanelSamples.Many().AppHosts.First(host => host.Id.AppHostPid != 0);
+        var first = Host(repo.CreateHost("main", "main"), 90001);
+        var second = Host(repo.CreateHost("cart", "cart"), 90002);
+        var panel = new TrayPanel(new(DiscoveryState.Live, [other, first], ""), TrayPanelPalette.Light) { MaxHeight = 250 };
+        var target = new PanelTargetKey((PanelTargetKind)kind, PanelSection.Running, first.Id);
+        if (openActionsWithMouse)
+        {
+            panel.FocusFirst();
+            var more = panel.Scene.Targets.Single(item => item.Key == target with { Kind = PanelTargetKind.More });
+            panel.PointerDown(more.HitBounds.CenterX, more.HitBounds.CenterY);
+            panel.PointerUp(more.HitBounds.CenterX, more.HitBounds.CenterY);
+            Assert.Equal(other.Id, panel.FocusedTarget!.Value.Host);
+        }
+        else
+        {
+            panel.Focus(target);
+        }
+        var before = panel.Scene.Targets.Single(item => item.Key == target);
+        Assert.True(panel.Viewport.Contains(before.Bounds));
+
+        panel.Update(new(DiscoveryState.Live, [other, second, first], ""));
+        var after = panel.Scene.Targets.Single(item => item.Key == target);
+        Assert.True(panel.Viewport.Contains(after.Bounds));
+    }
+
+    [Fact]
+    public void ExpandingAnApplicationAtTheBottomShowsItsInstances()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var others = TrayPanelSamples.Many().AppHosts.Where(host => host.Id.AppHostPid != 0).Take(3);
+        var instances = CreateInstances(repo, "Shop.AppHost/apphost.cs", 90001);
+        var panel = new TrayPanel(new(DiscoveryState.Live, [.. others, .. instances], ""), TrayPanelPalette.Light) { MaxHeight = 270 };
+        var toggle = panel.Scene.Targets.Single(target => target.Kind == PanelTargetKind.ToggleApplication).Key;
+        panel.Focus(toggle);
+        panel.Invoke(toggle);
+        Assert.All(panel.Scene.Targets.Where(target => target.Key == toggle
+            || (target.Kind == PanelTargetKind.Row && instances.Any(host => host.Id == target.Key.Host))),
+            target => Assert.True(panel.Viewport.Contains(target.Bounds)));
+    }
+
+    [Theory]
     [InlineData("apphost.cs", "main")]
     [InlineData("AppHost/apphost.cs", "main")]
     [InlineData("Shop.AppHost/apphost.cs", "Shop")]
@@ -998,8 +1117,8 @@ public partial class TrayWorktreeGroupingTests
         var second = Host(repo.CreateHost("cart", "cart"), 2);
         var panel = new TrayPanel(new(live ? DiscoveryState.Live : DiscoveryState.Disconnected, [first, second], ""), TrayPanelPalette.Light);
         var application = Assert.Single(panel.Scene.Accessibility, element => element.Target?.Kind == PanelTargetKind.ToggleApplication);
-        Assert.Equal($"{expected}. {first.Checkout!.RelativeAppHostPath} in {first.Checkout.RepositoryDirectory}", application.Description);
-        Assert.Equal("Show 2 instances of Shop", application.Name);
+        Assert.Equal($"{first.Checkout!.RelativeAppHostPath} in {first.Checkout.RepositoryDirectory}", application.Description);
+        Assert.Equal($"Show 2 instances of Shop, {expected}", application.Name);
     }
 
     [Fact]
