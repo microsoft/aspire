@@ -276,6 +276,31 @@ class PublishedSeedTests(unittest.TestCase):
         self.assertEqual(diagnostics["runs"][0]["failure_evidence"], evidence)
         self.assertEqual(record["initial_conclusion"], "failure")
 
+    def test_unavailable_artifacts_preserve_verified_evidence_for_the_same_attempt(self):
+        record = self.state["records"][0]
+        artifact = {"id": 10, "name": "logs-linux", "created_at": record["created_at"],
+                    "expired": False, "size_in_bytes": 100}
+
+        def expired(*_):
+            raise health._RollingArtifactGoneError("expired")
+
+        for artifacts in ([], [artifact], [{**artifact, "expired": True}]):
+            with self.subTest(artifacts=artifacts):
+                _, cache = health.build_rolling_test_evidence(
+                    [record], self.config, self.NOW, self.state["evidence"],
+                    lambda _: artifacts, expired)
+                evidence = cache["attempts"]["github:1:1"]
+                self.assertEqual((evidence["kind"], evidence["failed_test_cases"]), ("test", 2))
+                self.assertTrue(evidence["failed_test_cases_lower_bound"])
+                self.assertEqual(evidence["incomplete_reasons"],
+                                 ["expired_artifact" if artifacts and artifacts[0]["expired"] else "missing_artifact"])
+
+        changed = {**record, "initial_completed_at": self.NOW}
+        _, cache = health.build_rolling_test_evidence(
+            [changed], self.config, self.NOW, self.state["evidence"], lambda _: [], expired)
+        evidence = cache["attempts"]["github:1:1"]
+        self.assertEqual((evidence["kind"], evidence["failed_test_cases"]), ("other", 0))
+
     def test_artifact_inspection_retries_after_a_quota_wait_exhausts_the_budget(self):
         record = self.state["records"][0]
         timestamp = record["created_at"]

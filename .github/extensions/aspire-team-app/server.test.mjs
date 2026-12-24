@@ -2967,7 +2967,7 @@ test("CI report routes serve only a validated audit's report and aggregate", asy
 
 test("CI report generation receives the active watched account token", async (t) => {
   await resetTestHome({
-    accounts: { "acct:github.com/octo": { repos: ["microsoft/aspire"], active: true } },
+    accounts: { "acct:github.com/octo": { repos: ["Microsoft/Aspire"], active: true } },
   });
   const folder = join(artifactsRoot, "ci-auth-collector");
   await mkdir(folder, { recursive: true });
@@ -3003,7 +3003,7 @@ test("CI report generation receives the active watched account token", async (t)
     globalThis.fetch = originalFetch;
   });
 
-  const response = await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire" });
+  const response = await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire", toolbarRefresh: true });
   assert.equal(response.status, 202);
   let generation;
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -3016,8 +3016,30 @@ test("CI report generation receives the active watched account token", async (t)
   assert.equal(JSON.stringify(generation).includes("canvas-test-token"), false);
 });
 
+test("CI report toolbar refresh skips repositories not watched by an active public GitHub account", async (t) => {
+  await resetTestHome({
+    accounts: {
+      "acct:github.com/octo": { repos: ["microsoft/aspire"], active: false },
+      "acct:github.com/other": { repos: ["microsoft/aspire.dev"], active: true },
+      "acct:github.example.com/octo": { repos: ["microsoft/aspire"], active: true },
+    },
+  });
+  const server = await import(`./server.mjs?test=ci-unwatched-${Date.now()}`);
+  const entry = await server.startInstance("ci-unwatched-test", () => {});
+  t.after(() => server.stopInstance("ci-unwatched-test"));
+
+  const response = await postJson(entry.url, "api/ci-report/generate", {
+    repository: "microsoft/aspire", toolbarRefresh: true,
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.repositories["microsoft/aspire"].generation.running, false);
+});
+
 test("CI report generation records a missing GitHub token even with Azure credentials", async (t) => {
-  await resetTestHome();
+  await resetTestHome({
+    accounts: { "acct:github.com/octo": { repos: ["microsoft/aspire"], active: true } },
+  });
   const previous = {
     pat: process.env.AZURE_DEVOPS_EXT_PAT,
     token: process.env.GH_TOKEN,
@@ -3043,4 +3065,9 @@ test("CI report generation records a missing GitHub token even with Azure creden
   assert.equal(last.code, "github_auth_required");
   assert.match(last.message, /GitHub token is required.*Accounts/);
   assert.equal(snapshot.repositories["microsoft/aspire"].report, null);
+  const retry = await postJson(entry.url, "api/ci-report/generate", {
+    repository: "microsoft/aspire", toolbarRefresh: true,
+  });
+  assert.equal(retry.status, 202);
+  assert.equal((await retry.json()).repositories["microsoft/aspire"].generation.last.code, "github_auth_required");
 });

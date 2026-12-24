@@ -292,6 +292,8 @@ The canvas reads the newest report whose checks passed. **Generate new report**
 and toolbar **Refresh** run the bundled Python `ci-health/run.py` locally. It uses
 the [shared GitHub snapshot](#ci-health-data-branch) when compatible and collects
 additional observations using active GitHub accounts watching the repository.
+Toolbar **Refresh** only starts reports for repositories watched by an active
+`github.com` account.
 Azure collection uses the existing Azure CLI login or `AZURE_DEVOPS_EXT_PAT`.
 It does not publish snapshots. The canvas displays the shared snapshot cutoff when the
 report used one. Repositories without full collection configured show only
@@ -307,7 +309,8 @@ The canvas reads envelope v3/state v6 only; an older published snapshot falls
 back to local collection with a warning. A mixed snapshot supplied locally
 can seed compatible Azure lanes without mixing build IDs from different
 pipelines. Coverage is tracked per lane. Azure retry details are not shown in
-the report, and release discovery still runs locally.
+the report. Release discovery runs locally and searches the retained history
+for builds still available from each provider.
 
 Generated reports are stored under
 `~/.local/share/github-workflows/aspire-team-ci-health-runs/<owner>/<name>/`.

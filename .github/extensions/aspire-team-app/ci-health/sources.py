@@ -226,7 +226,7 @@ def load_config(path):
 def discover(config, now, directory, *, command_runner=subprocess.run, record_provider_attempts=None):
     """Discover releases independently for each workflow/event or pipeline."""
     directory = Path(directory)
-    dates = health._rolling_dates(now, health.ROLLING_DISPLAY_DAYS)
+    dates = health._rolling_dates(now, health._rolling_source_retention_days(compile_config(config)))
     coverage = {"status": "complete", "start": dates[0], "through": now, GITHUB: [], AZURE: []}
     discovered = {}
     for source in config["sources"]:

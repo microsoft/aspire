@@ -4026,8 +4026,8 @@ async function generateCiReport(repository, toolbarRefresh = false) {
   scheduleCiPoll();
 }
 
-// The toolbar refresh on the Health tab also starts a new report for each full-report repository,
-// unless one is running or succeeded within CI_REFRESH_MIN_AGE_MS.
+// Ask the server to refresh full reports that are not already running or recent.
+// The server uses the current account preferences to skip unwatched repositories.
 async function refreshCiReports() {
   if (!ciReport) await loadCiReport();
   let started = false;

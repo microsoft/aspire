@@ -3114,6 +3114,22 @@ def build_rolling_test_evidence(
             })
             evidence["incomplete_reasons"] = incomplete_reasons
             evidence["failed_test_cases_lower_bound"] = bool(incomplete_reasons)
+        incomplete_reasons = evidence.get("incomplete_reasons") or []
+        if evidence["reason"] in {"missing_artifact", "expired_artifact", "artifact_outside_attempt"}:
+            incomplete_reasons = [*incomplete_reasons, evidence["reason"]]
+        if (incomplete_reasons and cached and cached.get("kind") == "test"
+                and cached["failed_test_cases"] > evidence["failed_test_cases"]
+                and all(cached.get(field) == run.get(field) for field in
+                        ("identity", "created_at", "initial_started_at", "initial_completed_at"))):
+            # Reinspection cannot disprove previously verified failures when part of
+            # the same attempt is unavailable. Combining counts could double-count.
+            evidence.update(
+                kind="test",
+                reason=cached["reason"],
+                failed_test_cases=cached["failed_test_cases"],
+                failed_test_cases_lower_bound=True,
+                incomplete_reasons=sorted(set(incomplete_reasons)),
+            )
         evidence.update(
             {
                 "run_id": run["id"],
@@ -4431,7 +4447,7 @@ def _release_template(config, template_id):
 def resolve_rolling_config(base, discovery, now):
     """Pin independently discovered provider/branch lanes to this collection."""
     config = validate_rolling_config(base)
-    dates = _rolling_dates(now, ROLLING_DISPLAY_DAYS)
+    dates = _rolling_dates(now, _rolling_source_retention_days(config))
     if (set(discovery) != {"status", "start", "through", "github-actions", "azure-devops"}
             or discovery["status"] != "complete" or discovery["start"] != dates[0]
             or _parse(discovery["through"]) != _parse(now)):
@@ -4471,8 +4487,9 @@ def _discover_github_runs(template, dates, directory, runner):
     else:
         try:
             github_runs = _collect_github_range(gh, dates, gh_dir, runner, event=gh["event"])
-        except _RangeCollectionCapped:
-            # Discovery needs only the eligible event; PR raw inputs remain independently collected.
+        except _RangeCollectionFallback:
+            # Wide GitHub listings can be capped or return inconsistent page totals.
+            # Accept a result only if the independent daily listings validate.
             github_runs = _collect_github_daily(gh, dates, gh_dir, runner, event=gh["event"])
     return github_runs
 
@@ -4517,7 +4534,7 @@ def discover_rolling_releases(config, now, directory, *, command_runner=subproce
 
     runner.checkpoint = checkpoint
     runner.collection_now = now
-    dates = _rolling_dates(now, ROLLING_DISPLAY_DAYS)
+    dates = _rolling_dates(now, _rolling_source_retention_days(config))
     github_runs, builds = [], []
     gh_template = _release_template(config, "github-ci-main")
     if gh_template is not None:
@@ -5583,6 +5600,13 @@ def _rolling_reconciliation_age(last_full, newest):
         return None
 
 
+def _rolling_partial_days(dates, observations):
+    # A list taken during the UTC day cannot account for runs created later that day.
+    return {day for day in dates[:-1]
+            if (stamp := _parse(observations.get(day))) is not None
+            and stamp.astimezone(dt.timezone.utc).date() <= dt.date.fromisoformat(day)}
+
+
 def select_rolling_refresh(config, now, source_state=None, force_full=False):
     config = validate_rolling_config(config)
     full_dates = _rolling_dates(now, _rolling_source_retention_days(config))
@@ -5615,6 +5639,8 @@ def select_rolling_refresh(config, now, source_state=None, force_full=False):
     missing_dates = set()
     days_since_last_full = None
     seed_lane_coverage = {}
+    saved_coverage = {}
+    global_observations = {}
     if compatible:
         if not force_full:
             _validate_rolling_source_state(source_state, config)
@@ -5625,6 +5651,7 @@ def select_rolling_refresh(config, now, source_state=None, force_full=False):
         )
         seed_lane_coverage = source_state.get("seed_lane_coverage", {})
         saved_coverage = source_state.get("lane_coverage", {})
+        global_observations = source_state.get("date_observed_at") or {}
         last_full = source_state.get("last_full_reconciliation")
         if any(set(value["dates"]) != (pr_complete_dates if lane_id == config["pr_ci"]["id"] else complete_dates)
                or value["last_full"] != last_full for lane_id, value in saved_coverage.items()):
@@ -5685,10 +5712,13 @@ def select_rolling_refresh(config, now, source_state=None, force_full=False):
 
     def dates_for(lane_id, full, reusable):
         if mode in ("incremental", "weekly-recheck") and reusable:
+            observations = (seed_lane_coverage or saved_coverage).get(lane_id, {}).get(
+                "date_observed_at", global_observations)
+            partial = _rolling_partial_days(full, observations)
             if not seed_lane_coverage:
-                return selected_dates
+                return sorted(set(selected_dates) | partial)
             coverage = seed_lane_coverage.get(lane_id, {"dates": [], "last_full": None})
-            lane_missing = set(full) - set(coverage["dates"])
+            lane_missing = (set(full) - set(coverage["dates"])) | partial
             age = _rolling_reconciliation_age(coverage["last_full"], full[-1])
             if age is not None and 0 <= age < ROLLING_RECHECK_INTERVAL_DAYS:
                 return sorted(recent_dates | lane_missing)

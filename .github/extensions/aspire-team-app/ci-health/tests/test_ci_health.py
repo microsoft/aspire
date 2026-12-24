@@ -319,7 +319,7 @@ class RepositoryTests(unittest.TestCase):
     def test_repository_without_release_templates_gets_no_release_lanes(self):
         config = self.other_repository()
         now = "2026-12-14T12:00:00Z"
-        dates = health._rolling_dates(now, health.ROLLING_DISPLAY_DAYS)
+        dates = health._rolling_dates(now, health._rolling_source_retention_days(config))
         discovery = {"status": "complete", "start": dates[0], "through": now,
                      "github-actions": [], "azure-devops": []}
 
@@ -398,6 +398,29 @@ class LaneCacheTests(unittest.TestCase):
         self.assertEqual(
             health.select_rolling_refresh(config, self.NOW, merged)["lane_dates"]["github-ci-main"],
             self.full[-3:])
+
+    def test_incremental_refresh_reopens_partial_days_after_the_overlap(self):
+        github, azure = "github-ci-main", "azdo-internal-main"
+        config = self.config(github, azure)
+        pr = config["pr_ci"]["id"]
+        partial, complete = self.full[-5:-3]
+        for layout in (None, "lane_coverage", "seed_lane_coverage"):
+            with self.subTest(layout=layout):
+                state = self.collected(config)
+                state["date_observed_at"][partial] = partial + "T23:59:59Z"
+                coverage = state.pop("lane_coverage")
+                if layout:
+                    for lane in (github, pr):
+                        coverage[lane]["date_observed_at"][partial] = partial + "T23:59:59Z"
+                    coverage[azure]["date_observed_at"][partial] = complete + "T00:00:00Z"
+                    state[layout] = coverage
+
+                refresh = health.select_rolling_refresh(config, self.NOW, state)
+
+                expected = [partial, *self.full[-3:]]
+                self.assertEqual(refresh["lane_dates"][github], expected)
+                self.assertEqual(refresh["lane_dates"][azure], self.full[-3:] if layout else expected)
+                self.assertEqual(refresh["pr_dates"], expected)
 
     def test_lane_whose_identity_changed_is_recollected(self):
         state = self.collected(self.config("github-ci-main", "github-deployment-tests-main"))

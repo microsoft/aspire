@@ -14,7 +14,7 @@ import { HTML, STYLES, APP_JS } from "./render.mjs";
 import { loadDashboard } from "./github.mjs";
 import { loadHealthDashboard } from "./health.mjs";
 import { resolveAzureDevOpsPipeline } from "./azure-devops.mjs";
-import { resolveAccounts } from "./accounts.mjs";
+import { hostFromAccountId, resolveAccounts } from "./accounts.mjs";
 import { buildAgentActionPrompt, buildAgentActionLog, resolveActionTarget, toActionPrNumber } from "./agent.mjs";
 import {
   buildHealthActionLog,
@@ -983,6 +983,12 @@ async function handle(req, res, log, instanceId) {
       if (!fullRepositories().includes(repository)) {
         return send(res, 400, { error: "Not a full-collection repository: " + repository });
       }
+      const watchesRepository = () => activeIds(prefs).some((id) =>
+        (hostFromAccountId(id) ?? "github.com") === "github.com" &&
+        accountConfig(prefs, id).repos.some((repo) => repo.toLowerCase() === repository.toLowerCase()));
+      if (toolbarRefresh === true && Object.keys(prefs.accounts ?? {}).length && !watchesRepository()) {
+        return send(res, 200, await loadCiReport());
+      }
       let auth;
       try {
         auth = await resolveAuth(prefs);
@@ -990,9 +996,11 @@ async function handle(req, res, log, instanceId) {
         if (!["gh_cli_missing", "gh_cli_lookup_failed", "gh_cli_discovery_failed"].includes(error.code)) {
           return send(res, 503, { error: "GitHub account discovery failed. Check the Accounts tab and GitHub CLI configuration." });
         }
-        // Match Health's Azure-only fallback: no discovered account means no
-        // GitHub credential, but it must still be recorded as a report failure.
+        // A watched repository (or an explicit request) still needs sign-in guidance.
         auth = { accounts: [], tokenById: new Map() };
+      }
+      if (toolbarRefresh === true && !watchesRepository()) {
+        return send(res, 200, await loadCiReport());
       }
       try {
         startGeneration({ repository, githubTokens: ciGitHubTokens(auth, repository) });

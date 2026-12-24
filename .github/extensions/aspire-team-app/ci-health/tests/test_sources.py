@@ -20,7 +20,7 @@ class SourceTests(unittest.TestCase):
         legacy = sources.load_config(Path(__file__).with_name("testdata") / "aspire-resolved-lanes.json")
         github = ["release/13.4", "release/17.0"]
         azure = ["release/17.0"]
-        start = health._rolling_dates(self.NOW, 21)[0]
+        start = health._rolling_dates(self.NOW, health._rolling_source_retention_days(legacy))[0]
         expected = health.resolve_rolling_config(legacy, {"status": "complete", "start": start, "through": self.NOW,
                                                          sources.GITHUB: github, sources.AZURE: azure}, self.NOW)
         resolved = sources.compile_config(self.config, {"github-ci": github, "azdo-internal": azure})
@@ -123,3 +123,35 @@ class SourceTests(unittest.TestCase):
 
         self.assertEqual(receipt["status"], "unavailable")
         self.assertEqual(receipt["source"], "github-ci")
+
+    def test_discovery_keeps_idle_release_branches_within_configured_retention(self):
+        self.config["history_retention_days"] = 45
+        first = health._rolling_dates(self.NOW, 45)[0]
+        idle = health._rolling_dates(self.NOW, 31)[0] + "T09:00:00Z"
+        github_ranges = []
+
+        def runner(command, **kwargs):
+            if command[0] == "az":
+                builds = [{"id": 1, "sourceBranch": "refs/heads/release/17.0", "reason": "individualCI",
+                           "queueTime": idle, "definition": {"id": 1602, "name": "microsoft-aspire"}}] if any(
+                               arg.startswith("minTime=") and arg.removeprefix("minTime=") <= idle for arg in command
+                           ) else []
+                return subprocess.CompletedProcess(command, 0, json.dumps({"count": len(builds), "value": builds}), "")
+            start, end = next(arg.removeprefix("created=").split("..") for arg in command if arg.startswith("created="))
+            github_ranges.append((start[:10], end[:10]))
+            if start[:10] == first and end[:10] != first:
+                pages = [{"total_count": count, "workflow_runs": []} for count in (1221, 1000)]
+                return subprocess.CompletedProcess(command, 0, json.dumps(pages), "")
+            runs = [{"id": 2, "head_branch": "release/17.0", "event": "push", "status": "completed",
+                     "created_at": idle}] if start <= idle <= end else []
+            return subprocess.CompletedProcess(command, 0, json.dumps([{
+                "total_count": len(runs), "workflow_runs": runs,
+            }]), "")
+
+        with TemporaryDirectory(dir=".") as directory:
+            _, coverage = sources.discover(self.config, self.NOW, directory, command_runner=runner)
+
+        self.assertEqual(coverage["start"], first)
+        self.assertIn((idle[:10], idle[:10]), github_ranges)
+        self.assertEqual(coverage[sources.GITHUB], ["release/17.0"])
+        self.assertEqual(coverage[sources.AZURE], ["release/17.0"])

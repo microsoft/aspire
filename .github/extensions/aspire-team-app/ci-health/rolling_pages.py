@@ -1102,7 +1102,7 @@ def _pr_summary_table(pr, report):
 
 def _how_to_read(report):
     coverage = report["release_coverage"]
-    release = (f'Active releases ({health.ROLLING_DISPLAY_DAYS}-date activity discovery): GitHub '
+    release = (f'Releases observed within the retained history: GitHub '
                f'{", ".join(coverage["github-actions"]) or "none observed"}; Azure '
                f'{", ".join(coverage["azure-devops"]) or "none observed"}.'
                if coverage["status"] == "complete" else "Release coverage unavailable.")
