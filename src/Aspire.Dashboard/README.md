@@ -15,9 +15,9 @@ Selecting **Select all** (or **All sources** in a standalone dashboard) always c
 The popup includes search, and a **Reset filters** button while any filter is set. Filter and grouping buttons are
 available only in the sidebar or mobile drawer.
 
-In **All resources > Overview**, select a status count such as **2 Not started** to filter the
-resource list to that status. The selected count stays pressed. If the resource list is collapsed, it stays
-closed; open it from the toolbar to see the matching resources.
+In **All resources > Overview**, select a status count such as **2 Not started**, or its segment in the
+bar above the counts, to filter the resource list to that status. The selected count stays pressed. If
+the resource list is collapsed, it stays closed; open it from the toolbar to see the matching resources.
 The selection is reflected under **Filters > State**. The **Running** count includes running
 resources that do not report **Unhealthy**. Under **State**, degraded resources have their own
 **Running (Degraded)** checkbox, which the **Running** count also selects.

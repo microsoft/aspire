@@ -860,15 +860,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    <span class="resource-row-meta">
-                        @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left
-                           out, which leaves its name the room. *@
-                        @if (!resource.IsParameter)
-                        {
-                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
-                        }
-                        @{ RenderRowStateDot(__builder, item); }
-                    </span>
+                    RenderRowMeta(__builder, item);
                 }
                 else
                 {
@@ -898,8 +890,9 @@
                     RenderRowErrorSpacer(__builder, item);
                 }
             </a>
-            @{ RenderRowErrorLink(__builder, item); }
             @RenderResourceActions(resource, showLabels: false, item.Row, item.PrimaryUrl)
+            @* Focusing the row shows its actions before the error badge, so the badge also comes after them in the tab order. *@
+            @{ RenderRowErrorLink(__builder, item); }
         </div>
     }
 
@@ -928,14 +921,7 @@
                         @{ RenderRowHiddenIcon(__builder, item, compact: true); }
                     </span>
                     RenderRowErrorSpacer(__builder, item);
-                    <span class="resource-row-meta">
-                        @* A parameter's type says nothing its key icon and the Parameters section don't. *@
-                        @if (!resource.IsParameter)
-                        {
-                            <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
-                        }
-                        @{ RenderRowStateDot(__builder, item); }
-                    </span>
+                    RenderRowMeta(__builder, item);
                 }
                 else
                 {
@@ -1124,10 +1110,20 @@
         }
     }
 
-    private void RenderRowStateDot(RenderTreeBuilder __builder, ResourceRowContext item)
+    // The type and state dot at the end of a compact row.
+    private void RenderRowMeta(RenderTreeBuilder __builder, ResourceRowContext item)
     {
-        <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
-            <span class="state-dot @GetStateClass(item.Resource)"></span>
+        var resource = item.Resource;
+        <span class="resource-row-meta">
+            @* A parameter's type says nothing its key icon and the Parameters section don't, so it's left out, which leaves
+               its name the room. *@
+            @if (!resource.IsParameter)
+            {
+                <span class="resource-row-type @(resource.IsPersistentContainer ? "resource-row-type-persistent" : null)" data-tooltip="@GetResourceTypeLabel(resource)">@GetResourceTypeLabel(resource)</span>
+            }
+            <span class="resource-row-meta-state" data-tooltip="@item.State.Text">
+                <span class="state-dot @GetStateClass(resource)"></span>
+            </span>
         </span>
     }
 
@@ -1143,8 +1139,8 @@
         }
     }
 
-    // Reserves the error badge's width in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
-    // overlaid here.
+    // Reserves the error badge's place in the row link. The real badge, a sibling link (see RenderRowErrorLink), is
+    // positioned over it, except while a sidebar row's actions show, when it follows them (see ResourcesLayout.razor.css).
     private static void RenderRowErrorSpacer(RenderTreeBuilder __builder, ResourceRowContext item)
     {
         if (item.ErrorCount > 0)
@@ -1159,10 +1155,10 @@
         if (item.ErrorCount > 0)
         {
             var errorsLabel = string.Format(CultureInfo.CurrentCulture, Loc[nameof(Dashboard.Resources.Layout.ResourcePaneUnviewedErrors)], item.ErrorCount);
-            <a class="error-badge resource-row-error-link"
+            <a class="resource-row-error-link"
                href="@DashboardUrls.StructuredLogsUrl(item.Name, logLevel: "error")"
                aria-label="@errorsLabel"
-               data-tooltip="@errorsLabel">@item.ErrorCount</a>
+               data-tooltip="@errorsLabel"><span class="error-badge">@item.ErrorCount</span></a>
         }
     }
 

@@ -860,6 +860,19 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
             missingParameters.Count, missingParameters.Count(resource => !resource.IsResourceHidden(showHiddenResources: false)));
     }
 
+    /// <summary>
+    /// Gets every bucket in display order, including empty ones, so the health bar and its legend always match.
+    /// </summary>
+    private static HealthBucketCount[] GetHealthBucketCounts(HealthSummary summary) =>
+    [
+        new(HealthBucket.Running, summary.Running, "state-success"),
+        new(HealthBucket.Pending, summary.Pending, "state-pending"),
+        new(HealthBucket.Attention, summary.FilterAttention, "state-error"),
+        new(HealthBucket.Finished, summary.Finished, "state-neutral"),
+        new(HealthBucket.NotStarted, summary.NotStarted, "state-neutral"),
+        new(HealthBucket.Unknown, summary.Unknown, "state-neutral")
+    ];
+
     private string GetHeadline(HealthSummary summary)
     {
         if (summary.Total == 0 && summary.VisibleMissingParameters == 0)
@@ -1056,6 +1069,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         public int ErrorLogs { get; set; }
         public int TotalErrors => ErrorSpans + ErrorLogs;
     }
+
+    private readonly record struct HealthBucketCount(HealthBucket Bucket, int Count, string StateClass);
 
     private sealed record EndpointInsight(string ResourceName, string Label, int Count, TimeSpan P95);
 

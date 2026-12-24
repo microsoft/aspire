@@ -68,16 +68,9 @@
 }
 
 /* In a narrow sidebar the type column goes, so the names keep their room, and the state dot stays at the row's end.
-   The type is still in the row's accessible description and on the resource's page. The column width is zeroed as
-   well as the type hidden, because the error badge's offsets are measured from it. Both selectors are repeated so this
-   wins over the persistent-type widths above. */
+   The type is still in the row's accessible description and on the resource's page. */
 @container resource-pane (max-width: 379px) {
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact,
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact:has(.resource-row-type-persistent) {
-        --resource-row-meta-type-width: 0px;
-    }
-
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row-meta .resource-row-type {
+    .resource-pane-list.density-compact .resource-row-sidebar .resource-row-type {
         display: none;
     }
 }
@@ -525,6 +518,8 @@
     display: flex;
     align-items: center;
     position: relative;
+    /* Every row's error badge uses the same anchor name, so each must find the spacer in its own row. */
+    anchor-scope: --resource-row-error;
     box-sizing: border-box;
     height: var(--resource-row-height);
     min-height: var(--resource-row-height);
@@ -965,32 +960,45 @@
     height: 18px;
     padding: 0 5px;
     border-radius: var(--aspire-radius-medium);
-    background: var(--error);
+    background: var(--colorPaletteRedBackground3);
     color: #fff;
     font-size: var(--aspire-font-size-caption);
     font-weight: var(--aspire-font-weight-semibold);
 }
 
-/* In a flex row the link follows the row link, which fills the row up to the actions, so it lands where an inline
-   badge would. The sidebar and wide grids overlay it on the end of the row link's track instead (see below).
-   The margin matches the row link's end padding. */
+/* The link is as tall as a 28px row action, with the same space beside the badge as the action has beside its 16px icon,
+   so both have the same hover background. The negative margin leaves the badge itself on its spacer. */
 .resource-row-error-link {
-    margin-inline-end: 8px;
+    --resource-row-error-link-padding: 6px;
+    position: absolute;
+    position-anchor: --resource-row-error;
+    left: anchor(left);
+    align-self: anchor-center;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: 28px;
+    margin-inline: calc(-1 * var(--resource-row-error-link-padding));
+    padding-inline: var(--resource-row-error-link-padding);
+    border-radius: var(--aspire-radius-small);
     text-decoration: none;
 }
 
 .resource-row-error-link:hover {
-    background: var(--colorPaletteRedBackground3);
+    background: var(--colorNeutralBackground2);
 }
 
 .resource-row-error-link:focus-visible {
     outline: 2px solid var(--colorStrokeFocus2);
-    outline-offset: 1px;
+    outline-offset: -2px;
 }
 
-/* Only the grid layouts overlay the badge on the row link and need the spacer. */
+/* A copy of the badge in the row link, so the resource name stops before the badge instead of running underneath.
+   It's transparent rather than hidden because the browser also hides an element whose anchor has visibility: hidden.
+   See https://developer.mozilla.org/docs/Web/CSS/position-visibility */
 .error-badge-spacer {
-    display: none;
+    opacity: 0;
+    anchor-name: --resource-row-error;
 }
 
 /* Identity links are selection controls; keep copyable source and popover content selectable. */
@@ -1730,10 +1738,22 @@
     width: 10px;
 }
 
+/* The types line up at their ends, before the state dots, and each takes only the width it needs, so an error badge sits
+   right next to the type and the name gets the rest. */
 .resource-row-meta .resource-row-type {
-    width: var(--resource-row-meta-type-width);
-    text-align: right;
+    max-width: var(--resource-row-meta-type-width);
     white-space: nowrap;
+}
+
+/* The full-page list has room for the type at the size of its other columns. */
+.resource-row-table .resource-row-meta {
+    font-size: var(--resource-row-font-size);
+}
+
+/* A long type can use what a name of about 170px, its icon and the state dot leave of the name column. That fits built-in
+   types up to "Azure Database for PostgreSQL Database" on wide canvases. */
+.resource-row-table .resource-row-meta .resource-row-type {
+    max-width: max(70px, calc(var(--resource-row-identity-width, 0px) - 244px));
 }
 
 /* Disclosure follows the pane itself, including divider resizing and the mobile sheet.
@@ -1879,6 +1899,12 @@
         padding-inline-end: 12px;
     }
 
+    /* A compact row's type and state dot come after the name in the same track, so on wide canvases the name's share
+       doesn't grow. The type would otherwise end up far from a short name. */
+    .density-compact .resource-row.resource-row-table {
+        --resource-row-identity-max: 260px;
+    }
+
     .resource-row-wide-metadata {
         display: contents;
     }
@@ -1910,22 +1936,6 @@
 
     .resource-row.resource-row-table > .resource-row-link {
         grid-column: identity;
-        /* Pinned so the explicitly placed error link below can't push it to an implicit second row. */
-        grid-row: 1;
-    }
-
-    /* The error link shares the identity track with the row link. The row link keeps a hidden copy of the
-       badge so the resource name stops before it instead of running underneath. */
-    .resource-row.resource-row-table > .resource-row-error-link {
-        grid-column: identity;
-        grid-row: 1;
-        justify-self: end;
-        align-self: center;
-    }
-
-    .resource-row.resource-row-table .error-badge-spacer {
-        display: inline-flex;
-        visibility: hidden;
     }
 
     .resource-row-health-detail,
@@ -1997,8 +2007,9 @@
     text-decoration: none;
 }
 
+/* The same hover background as the transparent Fluent buttons beside it (see controls.css). */
 .resource-row-actions > a.resource-row-action:hover {
-    background: var(--colorSubtleBackgroundHover);
+    background: var(--colorNeutralBackground2);
     color: var(--colorNeutralForeground1);
 }
 
@@ -2132,7 +2143,7 @@
 }
 
 /* Sidebar rails reserve only the actions present, including the menu.
-   Keep the width explicit so error badges stay stationary when the rail is hidden on hover-capable devices.
+   Keep the width explicit because the rail is taken out of the grid while it's hidden on hover-capable devices.
    Full-canvas metadata has a separate track layout above, never sidebar breakpoints. */
 .resources-layout:not(.pane-full-canvas) .resource-row {
     --resource-row-action-count: 1;
@@ -2165,25 +2176,6 @@
 .resources-layout:not(.pane-full-canvas) .resource-row:has(> .resource-row-actions > :nth-child(4 of .resource-row-action, .aspire-menu-button)) {
     --resource-row-action-count: 4;
     --resource-row-action-size: 22px;
-}
-
-/* The error link shares the identity track with the row link instead of taking the action rail's slot. The row
-   link keeps a hidden copy of the badge so the resource name stops before it instead of running underneath. */
-.resources-layout:not(.pane-full-canvas) .resource-row:has(> .resource-row-error-link) > .resource-row-link {
-    grid-column: 1;
-    grid-row: 1;
-}
-
-.resources-layout:not(.pane-full-canvas) .resource-row-error-link {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: end;
-    align-self: center;
-}
-
-.resources-layout:not(.pane-full-canvas) .error-badge-spacer {
-    display: inline-flex;
-    visibility: hidden;
 }
 
 .resources-layout:not(.pane-full-canvas) .resource-row-link {
@@ -2342,19 +2334,6 @@
     display: none;
 }
 
-/* The error badge is overlaid on the row link (see .resource-row-error-link). In a compact row it goes over its
-   spacer, just before the type and state columns, instead of over the columns at the end of the link:
-   8px link end padding + type column + 8px gap + 10px state column + 8px gap. */
-.resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row-error-link {
-    margin-inline-end: calc(var(--resource-row-meta-type-width) + 34px);
-}
-
-@container resource-pane (min-width: 420px) {
-    .resource-pane-list.density-compact .resource-row.resource-row-table > .resource-row-error-link {
-        margin-inline-end: calc(var(--resource-row-meta-type-width) + 34px);
-    }
-}
-
 /* Sidebar rows show their actions only while the row is hovered or has keyboard-visible focus, or while one of its
    menus is open. The rest of the time the action rail is hidden, so the content gets its room. Compact rows swap
    their type and state columns for the actions.
@@ -2378,40 +2357,27 @@
         pointer-events: none;
     }
 
-    /* Keep comfortable rows' error badges under the pointer when the rail and 4px gap reappear.
-       The wider link at rest reserves the same room before its 8px end padding. */
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list:not(.density-compact) .resource-row:not(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .resource-row-error-link {
-        margin-inline-end: calc(var(--resource-row-actions-width) + 12px);
-    }
-
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list:not(.density-compact) .resource-row:not(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
-        margin-inline-end: calc(var(--resource-row-actions-width) + 4px);
-    }
-
     .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .resource-row-meta {
         display: none;
     }
 
-    /* Keep compact error badges in one place, clearing either the type/state columns or the rail, its 4px gap and
-       the link's 8px end padding, whichever needs more room. The hidden spacer reserves the same position. */
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row {
-        --resource-row-error-offset: max(calc(var(--resource-row-meta-type-width) + 34px), calc(var(--resource-row-actions-width) + 12px));
+    /* The error badge leaves its spacer and follows the actions in a track of its own. Its end stays where the row link's
+       content ends at rest, so a comfortable row's badge doesn't move when the actions show. Where the actions always show,
+       the badge stays before them, so the actions line up from row to row. */
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:has(> .resource-row-error-link):is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) {
+        grid-template-columns: minmax(0, 1fr) var(--resource-row-actions-width) auto;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row-error-link {
-        margin-inline-end: var(--resource-row-error-offset);
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) > .resource-row-error-link {
+        position: static;
+        grid-column: 3;
+        /* With the 4px column gap, this leaves the actions' 2px gap before the link. The end margin and the link's 6px
+           padding match the row link's 8px end padding. */
+        margin-inline: -2px 2px;
     }
 
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .error-badge-spacer {
-        margin-inline-end: calc(var(--resource-row-error-offset) - var(--resource-row-meta-type-width) - 34px);
-    }
-
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .resource-row-error-link {
-        margin-inline-end: calc(var(--resource-row-error-offset) - var(--resource-row-actions-width) - 4px);
-    }
-
-    .resources-layout:not(.pane-full-canvas) .resource-pane-list.density-compact .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
-        margin-inline-end: calc(var(--resource-row-error-offset) - var(--resource-row-actions-width) - 12px);
+    .resources-layout:not(.pane-full-canvas) .resource-pane-list .resource-row:is(:hover, :has(:focus-visible), :has(.resource-row-actions [aria-haspopup][aria-expanded="true"])) .error-badge-spacer {
+        display: none;
     }
 
     /* At rest the rows' actions are hidden and their state dots form a column at the end of the list, so the group
@@ -2503,7 +2469,7 @@
 
 @container resource-pane (min-width: 1600px) {
     .pane-full-canvas .resource-pane-list.density-compact {
-        --resource-row-meta-type-width: clamp(120px, calc(100cqw - 1480px), 240px);
+        --resource-row-meta-type-width: clamp(120px, calc(100cqw - 1480px), 208px);
     }
 }
 
