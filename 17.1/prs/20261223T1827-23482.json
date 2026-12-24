@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Dependabot bump in repo tooling",
+  "mergedAt": "2026-12-23T18:27:06Z",
+  "number": 23482,
+  "runDate": "2026-12-24T00:10:00Z",
+  "status": "excluded",
+  "title": "Bump axios from 1.20.0 to 1.23.0 in /.agents/skills/create-video/scripts/tts"
+}

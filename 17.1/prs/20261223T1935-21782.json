@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI failure analysis tooling; not user-facing",
+  "mergedAt": "2026-12-23T19:35:56Z",
+  "number": 21782,
+  "runDate": "2026-12-24T00:10:00Z",
+  "status": "excluded",
+  "title": "[automated] fix(ci): Analyze failures when setup skips test execution"
+}

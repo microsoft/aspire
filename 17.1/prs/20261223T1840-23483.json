@@ -1,0 +1,9 @@
+{
+  "author": "app/dependabot",
+  "comment": "Dependabot bump in playground apps",
+  "mergedAt": "2026-12-23T18:40:28Z",
+  "number": 23483,
+  "runDate": "2026-12-24T00:10:00Z",
+  "status": "excluded",
+  "title": "Bump the npm_and_yarn group across 20 directories with 6 updates"
+}

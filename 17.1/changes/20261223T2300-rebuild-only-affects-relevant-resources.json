@@ -1,0 +1,21 @@
+{
+  "area": "AppHost",
+  "areaEmoji": "🏠",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "The rebuild command on .NET project resources now only logs and restarts resources that the rebuild actually affects, leaving stopped or waiting resources alone.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🔨",
+  "firstMergedAt": "2026-12-23T23:00:11Z",
+  "lastMergedAt": "2026-12-23T23:00:11Z",
+  "name": "Rebuild only affects relevant resources",
+  "owner": "JamesNK",
+  "prs": [
+    23403
+  ]
+}

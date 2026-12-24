@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "Rebuild command no longer logs/restarts resources it doesn't affect",
+  "mergedAt": "2026-12-23T23:00:11Z",
+  "number": 23403,
+  "runDate": "2026-12-24T00:10:00Z",
+  "status": "included",
+  "title": "Only report and change what a rebuild actually affects"
+}
