@@ -1166,6 +1166,28 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         new object[] { new Dictionary<string, object> { ["nested"] = double.NegativeInfinity } }
     };
 
+    [Theory]
+    [InlineData("emptydir")]
+    [InlineData("pvc")]
+    public async Task PublishAsync_VolumeMountedAtTwoPaths_IsPublishedOnce(string storageType)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env")
+            .WithProperties(environment => environment.DefaultStorageType = storageType)
+            .WithDashboard(false);
+        builder.AddContainer("app", "image")
+            .WithVolume("data", "/data")
+            .WithVolume("data", "/backup", isReadOnly: true);
+
+        using var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates", "app", "deployment.yaml")), "yaml")
+            .UseParameters(storageType);
+    }
+
     [Fact]
     public async Task PublishAsync_HandlesSpecialResourceName()
     {
