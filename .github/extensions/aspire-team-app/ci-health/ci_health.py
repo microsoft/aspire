@@ -69,7 +69,7 @@ Counting rules:
     headline. Per-day cells are the only place low volume distorts, and the
     chart de-emphasizes them visually.
 """
-import argparse, hashlib, json, datetime as dt, io, math, re, tempfile, time, zipfile
+import argparse, hashlib, json, datetime as dt, io, math, os, re, tempfile, time, zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -3409,8 +3409,25 @@ def _collector_failure_detail(result):
     ).strip()
 
 
-def _collector_redact(value):
+def _redact_credentials(value):
     text = value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value or "")
+    try:
+        tokens = json.loads(os.environ.get("ASPIRE_TEAM_CI_GITHUB_TOKENS", "[]"))
+    except ValueError:
+        tokens = []
+    secrets = tokens if isinstance(tokens, list) else []
+    secrets = [*secrets, os.environ.get("AZURE_DEVOPS_EXT_PAT")]
+    for secret in secrets:
+        if isinstance(secret, str) and secret:
+            text = text.replace(secret, "[REDACTED]")
+            escaped = json.dumps(secret, ensure_ascii=True)[1:-1]
+            if escaped != secret:
+                text = text.replace(escaped, "[REDACTED]")
+    return text
+
+
+def _collector_redact(value):
+    text = _redact_credentials(value)
     text = re.sub(r"\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b",
                   "[REDACTED]", text)
     text = re.sub(r"(?i)(authorization\s*[:=]\s*(?:bearer\s+|basic\s+|token\s+)?)[^\s\"']+",

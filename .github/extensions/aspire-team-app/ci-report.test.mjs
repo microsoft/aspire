@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
+  ciGitHubTokens,
   findLatestAudit,
   freshnessOf,
   generationStatus,
@@ -125,7 +126,10 @@ test("startGeneration shares one run between concurrent requests and reports col
   resetGenerationForTest();
   const script = join(root, "collector", "run.py");
   await mkdir(join(root, "collector"), { recursive: true });
+  await mkdir(join(root, "collector", "repos"), { recursive: true });
   await writeFile(script, "");
+  await writeFile(join(root, "collector", "config.json"), JSON.stringify({ sources: [] }));
+  await writeFile(join(root, "collector", "repos", "dotnet-aspire-samples.json"), JSON.stringify({ sources: [] }));
   const env = { ASPIRE_TEAM_CI_REPORT_SCRIPT: script, ASPIRE_TEAM_CI_REPORT_AUDITS: join(root, "gen-audits") };
   const repositories = {
     "microsoft/aspire": { collection: "full" },
@@ -140,9 +144,9 @@ test("startGeneration shares one run between concurrent requests and reports col
   };
   const now = new Date("2026-12-14T17:00:00Z");
 
-  const first = startGeneration({ repository: "microsoft/aspire", env, run, now, repositories });
-  const second = startGeneration({ repository: "microsoft/aspire", env, run, repositories });
-  const other = startGeneration({ repository: "dotnet/aspire-samples", env, run, now, repositories });
+  const first = startGeneration({ repository: "microsoft/aspire", githubTokens: ["account-token"], env, run, now, repositories });
+  const second = startGeneration({ repository: "microsoft/aspire", githubTokens: ["account-token"], env, run, repositories });
+  const other = startGeneration({ repository: "dotnet/aspire-samples", githubTokens: ["account-token"], env, run, now, repositories });
   const [result, otherResult] = await Promise.all([first.promise, other.promise]);
 
   assert.equal(first, second);
@@ -164,6 +168,7 @@ test("startGeneration explains a missing collector without running anything", as
   let ran = false;
   const result = await startGeneration({
     repository: "microsoft/aspire",
+    githubTokens: ["account-token"],
     env: { ASPIRE_TEAM_CI_REPORT_SCRIPT: join(root, "no-collector", "run.py"), ASPIRE_TEAM_CI_REPORT_AUDITS: join(root, "x") },
     run: async () => { ran = true; return {}; },
   }).promise;
@@ -180,6 +185,7 @@ test("startGeneration does not run the Aspire config for another full repository
   let ran = false;
   const result = await startGeneration({
     repository: "dotnet/aspire-samples",
+    githubTokens: ["account-token"],
     repositories: { "dotnet/aspire-samples": { collection: "full" } },
     env: { ASPIRE_TEAM_CI_REPORT_SCRIPT: script, ASPIRE_TEAM_CI_REPORT_AUDITS: join(root, "x") },
     run: async () => { ran = true; return {}; },
@@ -189,4 +195,63 @@ test("startGeneration does not run the Aspire config for another full repository
   assert.equal(result.ok, false);
   assert.match(result.message, /requires an explicit config file for dotnet\/aspire-samples/);
   assert.equal(generationStatus("dotnet/aspire-samples").running, false);
+});
+
+test("CI collection selects active github.com credentials for the watched repository", () => {
+  const auth = {
+    accounts: [
+      { id: "one", active: true, status: "partial", login: "one", host: "github.com", repos: ["Microsoft/Aspire"] },
+      { id: "two", active: true, status: "ok", login: "two", host: "github.com", repos: ["microsoft/aspire"] },
+      { id: "off", active: false, status: "ok", login: "off", host: "github.com", repos: ["microsoft/aspire"] },
+      { id: "enterprise", active: true, status: "ok", login: "enterprise", host: "example.ghe.com", repos: ["microsoft/aspire"] },
+      { id: "other", active: true, status: "ok", login: "other", host: "github.com", repos: ["microsoft/dcp"] },
+      { id: "failed", active: true, status: "failed", login: "failed", host: "github.com", repos: ["microsoft/aspire"] },
+    ],
+    tokenById: new Map(["one", "two", "off", "enterprise", "other", "failed"].map((id) => [id, id + "-token"])),
+  };
+  assert.deepEqual(ciGitHubTokens(auth, "microsoft/aspire"), ["one-token", "two-token"]);
+  assert.deepEqual(ciGitHubTokens(auth, "dotnet/aspire"), []);
+  assert.throws(() => startGeneration({ repository: "microsoft/aspire", githubTokens: [] }), /No active github.com account/);
+});
+
+test("CI collection passes only selected GitHub tokens and Azure CLI settings without exposing secrets in errors", async () => {
+  resetGenerationForTest();
+  const script = join(root, "credential-test", "run.py");
+  await mkdir(join(root, "credential-test"), { recursive: true });
+  await writeFile(script, "");
+  await writeFile(join(root, "credential-test", "config.json"), JSON.stringify({ sources: [{ provider: "azure-devops" }] }));
+  const env = {
+    ASPIRE_TEAM_CI_REPORT_SCRIPT: script,
+    ASPIRE_TEAM_CI_REPORT_AUDITS: join(root, "credential-audits"),
+    GH_TOKEN: "unselected-github-token",
+    COPILOT_GH_ACCOUNT_github_2E_com_other: "unselected-copilot-token",
+    GH_HOST: "enterprise.example",
+    AZURE_DEVOPS_EXT_PAT: "azure-private-token",
+    COPILOT_AGENT_SESSION_ID: "correlation",
+  };
+  let observed;
+  let azureEnvironment;
+  const generation = startGeneration({
+    repository: "microsoft/aspire", githubTokens: ["selected-token"], env,
+    resolveAzure: async (resolvedEnv) => {
+      azureEnvironment = resolvedEnv;
+      return { path: "/cli/python", prefixArgs: ["-IBm", "azure.cli"] };
+    },
+    run: async (_file, args, options) => {
+      observed = { args, env: options.env };
+      return { stdout: JSON.stringify({ ok: false, error: "selected-token azure-private-token" }), stderr: "" };
+    },
+  });
+  const result = await generation.promise;
+  assert.deepEqual(JSON.parse(observed.env.ASPIRE_TEAM_CI_GITHUB_TOKENS), ["selected-token"]);
+  assert.equal(observed.env.AZURE_DEVOPS_EXT_PAT, "azure-private-token");
+  assert.equal(observed.env.AZURE_EXTENSION_USE_DYNAMIC_INSTALL, "no");
+  assert.equal(observed.env.COPILOT_AGENT_SESSION_ID, undefined);
+  assert.equal(observed.env.GH_TOKEN, undefined);
+  assert.equal(observed.env.GH_HOST, undefined);
+  assert.equal(observed.env.COPILOT_GH_ACCOUNT_github_2E_com_other, undefined);
+  assert.equal(azureEnvironment.ASPIRE_TEAM_CI_GITHUB_TOKENS, undefined);
+  assert.deepEqual(JSON.parse(observed.env.ASPIRE_TEAM_CI_AZURE_COMMAND), ["/cli/python", "-IBm", "azure.cli"]);
+  assert.equal(observed.args.some((arg) => arg.includes("selected-token") || arg.includes("azure-private-token")), false);
+  assert.match(result.message, /\[REDACTED\] \[REDACTED\]/);
 });

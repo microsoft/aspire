@@ -2943,6 +2943,7 @@ test("CI report routes serve only a validated audit's report and aggregate", asy
     const generate = (body) => fetch(new URL("api/ci-report/generate", entry.url), {
       method: "POST", headers: { "Content-Type": "application/json", Origin: new URL(entry.url).origin }, body: JSON.stringify(body),
     });
+
     const rejected = await generate({ repository: "microsoft/dcp" });
 
     assert.equal(state.repositories["microsoft/aspire"].report.audit, "20261214T170000Z-team-canvas");
@@ -2962,4 +2963,55 @@ test("CI report routes serve only a validated audit's report and aggregate", asy
   } finally {
     delete process.env.ASPIRE_TEAM_CI_REPORT_AUDITS;
   }
+});
+
+test("CI report generation receives the active watched account token", async (t) => {
+  await resetTestHome({
+    accounts: { "acct:github.com/octo": { repos: ["microsoft/aspire"], active: true } },
+  });
+  const folder = join(artifactsRoot, "ci-auth-collector");
+  await mkdir(folder, { recursive: true });
+  const script = join(folder, "run.js");
+  await writeFile(join(folder, "config.json"), JSON.stringify({ sources: [] }));
+  await writeFile(script, `
+    const tokens = JSON.parse(process.env.ASPIRE_TEAM_CI_GITHUB_TOKENS);
+    console.log(JSON.stringify({ ok: tokens.length === 1 && tokens[0] === "canvas-test-token",
+      repository: "microsoft/aspire", seconds: 1 }));
+  `);
+  const previous = {
+    script: process.env.ASPIRE_TEAM_CI_REPORT_SCRIPT,
+    python: process.env.ASPIRE_TEAM_CI_REPORT_PYTHON,
+    audits: process.env.ASPIRE_TEAM_CI_REPORT_AUDITS,
+    token: process.env.GH_TOKEN,
+    path: process.env.PATH,
+  };
+  process.env.GH_TOKEN = "canvas-test-token";
+  process.env.PATH = "";
+  process.env.ASPIRE_TEAM_CI_REPORT_SCRIPT = script;
+  process.env.ASPIRE_TEAM_CI_REPORT_PYTHON = process.execPath;
+  process.env.ASPIRE_TEAM_CI_REPORT_AUDITS = join(folder, "audits");
+  globalThis.fetch = makeGitHubMock();
+  const server = await import(`./server.mjs?test=ci-auth-${Date.now()}`);
+  const entry = await server.startInstance("ci-auth-test", () => {});
+  t.after(async () => {
+    await server.stopInstance("ci-auth-test");
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_SCRIPT", previous.script);
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_PYTHON", previous.python);
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_AUDITS", previous.audits);
+    setOrDeleteEnv("GH_TOKEN", previous.token);
+    setOrDeleteEnv("PATH", previous.path);
+    globalThis.fetch = originalFetch;
+  });
+
+  const response = await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire" });
+  assert.equal(response.status, 202);
+  let generation;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const snapshot = await (await fetch(new URL("api/ci-report", entry.url))).json();
+    generation = snapshot.repositories["microsoft/aspire"].generation;
+    if (!generation.running && generation.last) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(generation.last?.ok, true);
+  assert.equal(JSON.stringify(generation).includes("canvas-test-token"), false);
 });

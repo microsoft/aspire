@@ -15,7 +15,7 @@ export function createCliRunner(name, label, {
   getUserShell = () => userInfo().shell,
 } = {}) {
   let executable = name;
-  return async function runCli(command, args, options) {
+  async function runCli(command, args, options) {
     if (command !== name) return run(command, args, options);
     const attemptedExecutable = executable;
     try {
@@ -68,5 +68,7 @@ export function createCliRunner(name, label, {
     }
     executable = path;
     return runCli(command, args, options);
-  };
+  }
+  runCli.resolvedExecutable = () => executable;
+  return runCli;
 }

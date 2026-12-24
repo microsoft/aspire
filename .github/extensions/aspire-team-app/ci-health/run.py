@@ -1,8 +1,8 @@
 """Collect and render a repository's CI health report for the Aspire Team App.
 
 This is the local, preparation-only entry point. It never publishes: it discovers
-release branches, collects GitHub Actions and Azure DevOps runs with the caller's
-`gh` and `az` credentials, renders the HTML report, and writes the lane statuses the
+release branches, collects GitHub Actions with the canvas's active account tokens
+and Azure DevOps runs with the Azure CLI credentials, renders the report, and writes the lane statuses the
 canvas shows. Collection state is cached between runs, so most runs only refresh
 recent dates. The cache is shared by all lanes of a repository: adding, removing or
 changing a lane collects full history for that lane only.
@@ -24,12 +24,14 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 import traceback
 from pathlib import Path
 
 import ci_health as health
+from github_api import GitHubClient
 import published_seed
 import rolling_pages as pages
 import sources
@@ -44,6 +46,57 @@ KEEP_RUNS = 5
 # Seven days lets an inactive repo keep its recent state without storing every
 # cache identity indefinitely. Cleanup never removes this run's active identity.
 STALE_CACHE_SECONDS = 7 * 24 * 60 * 60
+
+
+def _collector_runner(repository):
+    try:
+        tokens = json.loads(os.environ.get("ASPIRE_TEAM_CI_GITHUB_TOKENS", "[]"))
+    except ValueError as error:
+        raise ValueError("Invalid canvas GitHub credentials.") from error
+    if not isinstance(tokens, list):
+        raise ValueError("Invalid canvas GitHub credentials.")
+    github = GitHubClient(repository, tokens)
+    try:
+        azure_command = json.loads(os.environ.get("ASPIRE_TEAM_CI_AZURE_COMMAND", '["az"]'))
+    except ValueError as error:
+        raise ValueError("Invalid Azure CLI command.") from error
+    if not isinstance(azure_command, list) or not azure_command or any(
+            not isinstance(part, str) or not part for part in azure_command):
+        raise ValueError("Invalid Azure CLI command.")
+    azure_env = dict(os.environ)
+    for name in list(azure_env):
+        if (name.upper() in {"ASPIRE_TEAM_CI_GITHUB_TOKENS", "GH_TOKEN", "GITHUB_TOKEN",
+                             "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST",
+                             "COPILOT_AGENT_SESSION_ID", "ASPIRE_TEAM_CI_AZURE_COMMAND"}
+                or name.upper().startswith("COPILOT_GH_ACCOUNT_")):
+            del azure_env[name]
+    azure_env["AZURE_EXTENSION_USE_DYNAMIC_INSTALL"] = "no"
+
+    def invoke(command, **kwargs):
+        if command[:2] == ["gh", "api"]:
+            result = github.run(command, **kwargs)
+        elif command[:3] == ["az", "devops", "invoke"]:
+            try:
+                result = subprocess.run([*azure_command, *command[1:]], env=azure_env, **kwargs)
+            except FileNotFoundError:
+                raise RuntimeError("Azure CLI is not installed or is not available on PATH.") from None
+        else:
+            raise ValueError("Unsupported CI collection command.")
+        # Provider output can echo arbitrary input; do not persist a selected credential
+        # in raw collection checkpoints or retry diagnostics.
+        for field in ("stdout", "stderr"):
+            value = getattr(result, field, None)
+            if isinstance(value, str):
+                setattr(result, field, health._redact_credentials(value))
+        if command[0] == "az" and result.returncode:
+            detail = f"{result.stderr or ''}\n{result.stdout or ''}"
+            if re.search(r"az login|not logged|authentication|TF400813|\b401\b", detail, re.IGNORECASE):
+                result.stderr = "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT."
+            elif re.search(r"access denied|forbidden|TF401019|VS403|\b403\b", detail, re.IGNORECASE):
+                result.stderr = "The current Azure DevOps credential cannot access this pipeline."
+        return result
+
+    return invoke
 
 
 def _now():
@@ -260,15 +313,16 @@ def run(out, config_path=None):
     raw_config = sources.load_config(config_path)
     base = sources.compile_config(raw_config)
     repository = health.configure_repository(base)
+    command_runner = _collector_runner(repository)
     release_dir = work / "release-discovery"
     if sources.is_sources_config(raw_config):
         discovered, discovery = sources.discover(
-            raw_config, now_text, release_dir,
+            raw_config, now_text, release_dir, command_runner=command_runner,
             record_provider_attempts=health._provider_retry_recorder(work),
         )
         config = sources.compile_config(raw_config, discovered)
     else:
-        discovery = health.discover_rolling_releases(base, now_text, release_dir)
+        discovery = health.discover_rolling_releases(base, now_text, release_dir, command_runner=command_runner)
         config = health.resolve_rolling_config(base, discovery, now_text)
         sources.validate_populations(config["lanes"])
 
@@ -293,7 +347,7 @@ def run(out, config_path=None):
         config_path, work, now_text, None,
         "rolling-health.png", "rolling-health-public.json",
         previous_data_path=previous_path, source_state_path=state_path,
-        source_mode="local", source_seed=seed_source, resolved_config=config,
+        source_mode="local", source_seed=seed_source, resolved_config=config, command_runner=command_runner,
     )
     data = json.loads((work / "rolling-health-public.json").read_bytes())
     state = health.load_rolling_source_state(state_path)
@@ -352,13 +406,11 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="new or empty directory for this run")
     parser.add_argument("--config", help="repository source configuration; defaults to config.json (microsoft/aspire)")
     args = parser.parse_args(argv)
-    # Data and links are github.com; an inherited GH_HOST would point `gh api` elsewhere.
-    os.environ["GH_HOST"] = "github.com"
     try:
         result = run(args.out, args.config)
     except Exception as exc:  # The canvas reads the last line; keep failures structured.
-        traceback.print_exc()
-        print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
+        print(health._collector_redact(traceback.format_exc()), file=sys.stderr)
+        print(json.dumps({"ok": False, "error": health._collector_redact(f"{type(exc).__name__}: {exc}")}))
         return 1
     print(json.dumps(result))
     return 0

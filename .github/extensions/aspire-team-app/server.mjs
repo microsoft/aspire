@@ -9,7 +9,7 @@
 
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { auditByName, loadCiReport, reportHtml, startGeneration } from "./ci-report.mjs";
+import { auditByName, ciGitHubTokens, fullRepositories, loadCiReport, reportHtml, startGeneration } from "./ci-report.mjs";
 import { HTML, STYLES, APP_JS } from "./render.mjs";
 import { loadDashboard } from "./github.mjs";
 import { loadHealthDashboard } from "./health.mjs";
@@ -975,12 +975,22 @@ async function handle(req, res, log, instanceId) {
     }
     if (req.method === "POST" && path === "/api/ci-report/generate") {
       const { repository, toolbarRefresh } = await readBody(req);
-      const { healthRefresh } = await loadPrefs();
+      const prefs = await loadPrefs();
+      const { healthRefresh } = prefs;
       if (healthRefresh === "off" || (healthRefresh === "manual" && toolbarRefresh !== true)) {
         return send(res, 409, { error: "Use the Health toolbar Refresh button to generate a report." });
       }
+      if (!fullRepositories().includes(repository)) {
+        return send(res, 400, { error: "Not a full-collection repository: " + repository });
+      }
+      let auth;
       try {
-        startGeneration({ repository });
+        auth = await resolveAuth(prefs);
+      } catch {
+        return send(res, 503, { error: "GitHub account discovery failed. Check the Accounts tab and GitHub CLI configuration." });
+      }
+      try {
+        startGeneration({ repository, githubTokens: ciGitHubTokens(auth, repository) });
       } catch (error) {
         return send(res, 400, { error: error.message });
       }

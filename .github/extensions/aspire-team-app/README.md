@@ -291,8 +291,9 @@ Each repository has a collection level in `constants.mjs` (`ciHealthRepositories
 The canvas reads the newest report whose checks passed. **Generate new report**
 and toolbar **Refresh** run the bundled Python `ci-health/run.py` locally. It uses
 the [shared GitHub snapshot](#ci-health-data-branch) when compatible and collects
-additional observations through the local `gh` and `az` credentials. It does not
-publish snapshots. The canvas displays the shared snapshot cutoff when the
+additional observations using active GitHub accounts watching the repository.
+Azure collection uses the existing Azure CLI login or `AZURE_DEVOPS_EXT_PAT`.
+It does not publish snapshots. The canvas displays the shared snapshot cutoff when the
 report used one. Repositories without full collection configured show only
 their latest source status.
 

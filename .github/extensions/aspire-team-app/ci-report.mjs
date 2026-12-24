@@ -21,6 +21,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { azureCliEnvironment, resolveAzureCollectionCli } from "./azure-devops.mjs";
 import { ciHealthRepositories } from "./constants.mjs";
 
 const AUDIT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -239,6 +240,38 @@ export function parseLauncherResult(stdout) {
 const generations = new Map(); // repository -> { startedAt, audit, promise }
 const lastGenerations = new Map(); // repository -> { audit, finishedAt, ok, message }
 
+export function ciGitHubTokens(auth, repository) {
+  const tokens = (auth.accounts ?? [])
+    .filter((account) => account.active && account.status !== "failed" && account.login &&
+      account.host === "github.com" && account.repos?.some((repo) => repo.toLowerCase() === repository.toLowerCase()))
+    .map((account) => auth.tokenById.get(account.id))
+    .filter((token) => typeof token === "string" && token);
+  return [...new Set(tokens)];
+}
+
+function collectorEnvironment(env, tokens) {
+  const result = azureCliEnvironment(env);
+  for (const name of Object.keys(result)) {
+    if (/^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_HOST|ASPIRE_TEAM_CI_GITHUB_TOKENS|ASPIRE_TEAM_CI_AZURE_COMMAND|COPILOT_GH_ACCOUNT_.*)$/i.test(name)) {
+      delete result[name];
+    }
+  }
+  result.ASPIRE_TEAM_CI_GITHUB_TOKENS = JSON.stringify(tokens);
+  return result;
+}
+
+function redactCredentials(value, secrets) {
+  let text = String(value ?? "");
+  for (const secret of secrets) {
+    if (secret) {
+      text = text.replaceAll(secret, "[REDACTED]");
+      const escaped = JSON.stringify(secret).slice(1, -1);
+      if (escaped !== secret) text = text.replaceAll(escaped, "[REDACTED]");
+    }
+  }
+  return text;
+}
+
 export function generationStatus(repository) {
   const generation = generations.get(repository);
   return {
@@ -258,10 +291,15 @@ function runFile(file, args, options) {
 // Starts one preparation-only collection run for a full-collection repository. Concurrent
 // requests for the same repository join its active run instead of starting a second
 // collection against the same cache; different repositories run independently.
-export function startGeneration({ repository, env = process.env, now = new Date(), run = runFile, onDone,
+export function startGeneration({ repository, githubTokens, env = process.env, now = new Date(), run = runFile, onDone,
+  resolveAzure = resolveAzureCollectionCli,
   repositories = ciHealthRepositories } = {}) {
   if (!fullRepositories(repositories).includes(repository)) {
     throw new Error("Not a full-collection repository: " + repository);
+  }
+  if (!Array.isArray(githubTokens) || !githubTokens.length ||
+      githubTokens.some((token) => typeof token !== "string" || !token)) {
+    throw new Error("No active github.com account can read this repository. Enable an account and add the repository in Accounts.");
   }
   if (generations.has(repository)) return generations.get(repository);
   const { auditRoot, script, python } = ciReportPaths(env);
@@ -276,24 +314,39 @@ export function startGeneration({ repository, env = process.env, now = new Date(
     } else if (!(await isFile(script))) {
       result = { ok: false, message: "CI health collector not found at " + script + "." };
     } else {
-      const { error, stdout, stderr } = await run(python, [script, "--out", auditDir, "--config", config], {
-        timeout: GENERATE_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-        // The collector stores and links its data as github.com; an inherited GH_HOST for an
-        // Enterprise host would make `gh api` read another server's repository instead.
-        env: { ...env, GH_HOST: "github.com" },
-      });
-      const parsed = parseLauncherResult(stdout);
-      if (parsed?.ok === true && parsed.repository !== repository) {
-        result = { ok: false, message: "Report generation failed: the collector reported " + parsed.repository +
-          " for " + repository + ". Check " + config + ". Run directory: " + auditDir };
-      } else if (parsed?.ok === true) {
-        result = { ok: true, message: "Report prepared in " + parsed.seconds + " s; all gates passed." };
-      } else {
-        const detail = parsed?.error
-          ?? (error?.killed ? "timed out after " + GENERATE_TIMEOUT_MS / 60000 + " minutes" : null)
-          ?? String(stderr || error?.message || "no collector result").trim().split(/\r?\n/).slice(-3).join(" ");
-        result = { ok: false, message: "Report generation failed: " + detail + ". Run directory: " + auditDir };
+      const secrets = [...githubTokens, env.AZURE_DEVOPS_EXT_PAT];
+      try {
+        const settings = JSON.parse(await readFile(config, "utf8"));
+        const childEnv = collectorEnvironment(env, githubTokens);
+        const sources = [...(settings.sources ?? []), ...(settings.lanes ?? [])];
+        if (sources.some((source) => source.provider === "azure-devops")) {
+          // Use the same CLI discovery (including the Windows Python entry point)
+          // and Azure environment as the Health provider.
+          const azureEnv = { ...childEnv };
+          delete azureEnv.ASPIRE_TEAM_CI_GITHUB_TOKENS;
+          const azure = await resolveAzure(azureEnv);
+          childEnv.ASPIRE_TEAM_CI_AZURE_COMMAND = JSON.stringify([azure.path, ...azure.prefixArgs]);
+        }
+        const { error, stdout, stderr } = await run(python, [script, "--out", auditDir, "--config", config], {
+          timeout: GENERATE_TIMEOUT_MS,
+          maxBuffer: 16 * 1024 * 1024,
+          env: childEnv,
+        });
+        const parsed = parseLauncherResult(stdout);
+        if (parsed?.ok === true && parsed.repository !== repository) {
+          result = { ok: false, message: "Report generation failed: the collector reported " + redactCredentials(parsed.repository, secrets) +
+            " for " + repository + ". Check " + config + ". Run directory: " + auditDir };
+        } else if (parsed?.ok === true) {
+          result = { ok: true, message: "Report prepared in " + parsed.seconds + " s; all gates passed." };
+        } else {
+          const detail = parsed?.error
+            ?? (error?.killed ? "timed out after " + GENERATE_TIMEOUT_MS / 60000 + " minutes" : null)
+            ?? String(stderr || error?.message || "no collector result").trim().split(/\r?\n/).slice(-3).join(" ");
+          result = { ok: false, message: "Report generation failed: " + redactCredentials(detail, secrets) + ". Run directory: " + auditDir };
+        }
+      } catch (error) {
+        result = { ok: false, message: "Report generation failed: " +
+          redactCredentials(error?.message || "could not prepare collection", secrets) + ". Run directory: " + auditDir };
       }
     }
     const last = { audit, finishedAt: new Date().toISOString(), ...result };

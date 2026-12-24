@@ -691,6 +691,25 @@ export function azureCliEnvironment(environment = process.env) {
   return env;
 }
 
+export async function resolveAzureCollectionCli(environment = process.env) {
+  try {
+    const command = await resolveAzureCliCommand({ pathValue: environment.PATH });
+    await runAzExecutable(command.path, [...command.prefixArgs, "version", "--only-show-errors"], {
+      env: azureCliEnvironment(environment),
+      timeout: COMMAND_TIMEOUT_MS,
+      maxBuffer: COMMAND_MAX_BUFFER,
+      windowsHide: true,
+      encoding: "utf8",
+    });
+    return {
+      path: command.path === "az" ? runAzExecutable.resolvedExecutable() : command.path,
+      prefixArgs: command.prefixArgs,
+    };
+  } catch (error) {
+    throw classifyCommandError(error);
+  }
+}
+
 export async function resolveAzureCliCommand({
   platform = process.platform,
   pathValue = process.env.PATH,
