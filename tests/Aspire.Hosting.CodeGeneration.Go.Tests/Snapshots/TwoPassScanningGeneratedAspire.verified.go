@@ -2697,6 +2697,32 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	// release.
 	SubscribeHttpsEndpointsUpdate(callback func(obj HttpsEndpointUpdateCallbackContext)) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
+	// SuppressLabel suppresses a container label, so that it is never applied to
+	// the container, whether it is set before or after this call.
+	//
+	// Suppression doesn't depend on call order: it is applied after every WithLabel
+	// call and label callback has run, so a suppressed label stays off the
+	// container even when it is set later, by this AppHost or by an integration. It
+	// applies both when the AppHost runs the container and when the container is
+	// published to Docker Compose. Suppressing a label that is never set has no
+	// effect. Only labels set through the application model can be suppressed.
+	// Labels that the orchestrator adds to manage the container (named with the
+	// com.microsoft.developer.usvc-dev. prefix), and labels defined by the
+	// container's image, are not affected. Keep a label that a shared extension
+	// method adds off one container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.SuppressLabel("com.docker.compose.project")
+	//	.WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label to suppress.
+	//
+	// Returns: The resource builder.
+	SuppressLabel(key string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
 	// TestWaitFor waits for another resource (test version)
 	TestWaitFor(dependency Resource) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
@@ -3404,6 +3430,68 @@ type Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource interface {
 	//
 	// Returns: The resource builder.
 	WithImageTag(tag string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithLabel adds a label (a key/value pair of metadata) to the container, or
+	// replaces the value of a label set earlier.
+	//
+	// Labels are visible to the container runtime and its tools (for example docker
+	// inspect, Docker Desktop or Podman Desktop), which use them to identify,
+	// filter and group containers. They are applied to the container when the
+	// AppHost runs it, and written to the service's labels when the container is
+	// published to Docker Compose. Labels are applied in the order they were set,
+	// so setting the same key again (with this method, WithLabels or a callback)
+	// replaces the earlier value: the last one wins. A label suppressed with
+	// SuppressLabel is never applied. The value must not be empty, although docker
+	// run --label key= accepts one: the orchestrator that runs containers for the
+	// AppHost rejects a label with an empty value. To keep a label off a container,
+	// use SuppressLabel. When the AppHost runs a container, the orchestrator adds
+	// labels of its own, named with the com.microsoft.developer.usvc-dev. prefix,
+	// to manage it. They take precedence over a label with the same name set here,
+	// so don't use that prefix. Labels are not part of the configuration that
+	// decides whether a container with a Persistent lifetime is reused. Adding,
+	// changing or suppressing a label doesn't recreate an existing persistent
+	// container, which keeps the labels it was created with; the new labels are
+	// applied the next time it is created, for example after a change to its image,
+	// environment, ports or volumes, or after it is removed. Group the AppHost's
+	// containers in Docker Desktop, which groups containers by their Docker Compose
+	// project label:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabel("com.docker.compose.project", "my-app")
+	//	.WithLabel("com.example.team", "payments");
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label. Reverse DNS notation, such as
+	//     com.example.team, is recommended.
+	//   - value: The value of the label. Must not be empty.
+	//
+	// Returns: The resource builder.
+	WithLabel(key string, value string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
+
+	// WithLabels adds labels (key/value pairs of metadata) to the container,
+	// replacing the values of labels set earlier with the same names.
+	//
+	// This is the same as calling WithLabel for each entry; its remarks apply. Add
+	// several labels to a container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabels(new Dictionary<string, string>
+	//	{
+	//	["com.example.service"] = "cache",
+	//	["com.example.environment"] = "staging",
+	//	["com.example.owner"] = "team-xyz"
+	//	});
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - labels: The labels to add, keyed by label name. The entries are copied
+	//     when this method is called.
+	//
+	// Returns: The resource builder.
+	WithLabels(labels *Dict[string, string]) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource
 
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
@@ -4189,6 +4277,23 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) SubscribeHttps
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/subscribeHttpsEndpointsUpdate", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SuppressLabel suppresses a container label, so that it is never applied to
+// the container, whether it is set before or after this call.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) SuppressLabel(key string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/suppressLabel", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -5758,6 +5863,43 @@ func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithImageTag(t
 	}
 	reqArgs["tag"] = serializeValue(tag)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withImageTag", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabel adds a label (a key/value pair of metadata) to the container, or
+// replaces the value of a label set earlier.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithLabel(key string, value string) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabel", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabels adds labels (key/value pairs of metadata) to the container,
+// replacing the values of labels set earlier with the same names.
+func (s *aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource) WithLabels(labels *Dict[string, string]) Aspire_Hosting_CodeGeneration_Go_TestsTestVaultResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if labels != nil {
+		reqArgs["labels"] = serializeValue(labels)
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabels", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -14777,6 +14919,32 @@ type ContainerResource interface {
 	// release.
 	SubscribeHttpsEndpointsUpdate(callback func(obj HttpsEndpointUpdateCallbackContext)) ContainerResource
 
+	// SuppressLabel suppresses a container label, so that it is never applied to
+	// the container, whether it is set before or after this call.
+	//
+	// Suppression doesn't depend on call order: it is applied after every WithLabel
+	// call and label callback has run, so a suppressed label stays off the
+	// container even when it is set later, by this AppHost or by an integration. It
+	// applies both when the AppHost runs the container and when the container is
+	// published to Docker Compose. Suppressing a label that is never set has no
+	// effect. Only labels set through the application model can be suppressed.
+	// Labels that the orchestrator adds to manage the container (named with the
+	// com.microsoft.developer.usvc-dev. prefix), and labels defined by the
+	// container's image, are not affected. Keep a label that a shared extension
+	// method adds off one container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.SuppressLabel("com.docker.compose.project")
+	//	.WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label to suppress.
+	//
+	// Returns: The resource builder.
+	SuppressLabel(key string) ContainerResource
+
 	// TestWaitFor waits for another resource (test version)
 	TestWaitFor(dependency Resource) ContainerResource
 
@@ -15484,6 +15652,68 @@ type ContainerResource interface {
 	//
 	// Returns: The resource builder.
 	WithImageTag(tag string) ContainerResource
+
+	// WithLabel adds a label (a key/value pair of metadata) to the container, or
+	// replaces the value of a label set earlier.
+	//
+	// Labels are visible to the container runtime and its tools (for example docker
+	// inspect, Docker Desktop or Podman Desktop), which use them to identify,
+	// filter and group containers. They are applied to the container when the
+	// AppHost runs it, and written to the service's labels when the container is
+	// published to Docker Compose. Labels are applied in the order they were set,
+	// so setting the same key again (with this method, WithLabels or a callback)
+	// replaces the earlier value: the last one wins. A label suppressed with
+	// SuppressLabel is never applied. The value must not be empty, although docker
+	// run --label key= accepts one: the orchestrator that runs containers for the
+	// AppHost rejects a label with an empty value. To keep a label off a container,
+	// use SuppressLabel. When the AppHost runs a container, the orchestrator adds
+	// labels of its own, named with the com.microsoft.developer.usvc-dev. prefix,
+	// to manage it. They take precedence over a label with the same name set here,
+	// so don't use that prefix. Labels are not part of the configuration that
+	// decides whether a container with a Persistent lifetime is reused. Adding,
+	// changing or suppressing a label doesn't recreate an existing persistent
+	// container, which keeps the labels it was created with; the new labels are
+	// applied the next time it is created, for example after a change to its image,
+	// environment, ports or volumes, or after it is removed. Group the AppHost's
+	// containers in Docker Desktop, which groups containers by their Docker Compose
+	// project label:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabel("com.docker.compose.project", "my-app")
+	//	.WithLabel("com.example.team", "payments");
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label. Reverse DNS notation, such as
+	//     com.example.team, is recommended.
+	//   - value: The value of the label. Must not be empty.
+	//
+	// Returns: The resource builder.
+	WithLabel(key string, value string) ContainerResource
+
+	// WithLabels adds labels (key/value pairs of metadata) to the container,
+	// replacing the values of labels set earlier with the same names.
+	//
+	// This is the same as calling WithLabel for each entry; its remarks apply. Add
+	// several labels to a container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabels(new Dictionary<string, string>
+	//	{
+	//	["com.example.service"] = "cache",
+	//	["com.example.environment"] = "staging",
+	//	["com.example.owner"] = "team-xyz"
+	//	});
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - labels: The labels to add, keyed by label name. The entries are copied
+	//     when this method is called.
+	//
+	// Returns: The resource builder.
+	WithLabels(labels *Dict[string, string]) ContainerResource
 
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
@@ -16266,6 +16496,23 @@ func (s *containerResource) SubscribeHttpsEndpointsUpdate(callback func(obj Http
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/subscribeHttpsEndpointsUpdate", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SuppressLabel suppresses a container label, so that it is never applied to
+// the container, whether it is set before or after this call.
+func (s *containerResource) SuppressLabel(key string) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/suppressLabel", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -17835,6 +18082,43 @@ func (s *containerResource) WithImageTag(tag string) ContainerResource {
 	}
 	reqArgs["tag"] = serializeValue(tag)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withImageTag", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabel adds a label (a key/value pair of metadata) to the container, or
+// replaces the value of a label set earlier.
+func (s *containerResource) WithLabel(key string, value string) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabel", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabels adds labels (key/value pairs of metadata) to the container,
+// replacing the values of labels set earlier with the same names.
+func (s *containerResource) WithLabels(labels *Dict[string, string]) ContainerResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if labels != nil {
+		reqArgs["labels"] = serializeValue(labels)
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabels", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -45323,6 +45607,32 @@ type TestDatabaseResource interface {
 	// release.
 	SubscribeHttpsEndpointsUpdate(callback func(obj HttpsEndpointUpdateCallbackContext)) TestDatabaseResource
 
+	// SuppressLabel suppresses a container label, so that it is never applied to
+	// the container, whether it is set before or after this call.
+	//
+	// Suppression doesn't depend on call order: it is applied after every WithLabel
+	// call and label callback has run, so a suppressed label stays off the
+	// container even when it is set later, by this AppHost or by an integration. It
+	// applies both when the AppHost runs the container and when the container is
+	// published to Docker Compose. Suppressing a label that is never set has no
+	// effect. Only labels set through the application model can be suppressed.
+	// Labels that the orchestrator adds to manage the container (named with the
+	// com.microsoft.developer.usvc-dev. prefix), and labels defined by the
+	// container's image, are not affected. Keep a label that a shared extension
+	// method adds off one container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.SuppressLabel("com.docker.compose.project")
+	//	.WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label to suppress.
+	//
+	// Returns: The resource builder.
+	SuppressLabel(key string) TestDatabaseResource
+
 	// TestWaitFor waits for another resource (test version)
 	TestWaitFor(dependency Resource) TestDatabaseResource
 
@@ -46030,6 +46340,68 @@ type TestDatabaseResource interface {
 	//
 	// Returns: The resource builder.
 	WithImageTag(tag string) TestDatabaseResource
+
+	// WithLabel adds a label (a key/value pair of metadata) to the container, or
+	// replaces the value of a label set earlier.
+	//
+	// Labels are visible to the container runtime and its tools (for example docker
+	// inspect, Docker Desktop or Podman Desktop), which use them to identify,
+	// filter and group containers. They are applied to the container when the
+	// AppHost runs it, and written to the service's labels when the container is
+	// published to Docker Compose. Labels are applied in the order they were set,
+	// so setting the same key again (with this method, WithLabels or a callback)
+	// replaces the earlier value: the last one wins. A label suppressed with
+	// SuppressLabel is never applied. The value must not be empty, although docker
+	// run --label key= accepts one: the orchestrator that runs containers for the
+	// AppHost rejects a label with an empty value. To keep a label off a container,
+	// use SuppressLabel. When the AppHost runs a container, the orchestrator adds
+	// labels of its own, named with the com.microsoft.developer.usvc-dev. prefix,
+	// to manage it. They take precedence over a label with the same name set here,
+	// so don't use that prefix. Labels are not part of the configuration that
+	// decides whether a container with a Persistent lifetime is reused. Adding,
+	// changing or suppressing a label doesn't recreate an existing persistent
+	// container, which keeps the labels it was created with; the new labels are
+	// applied the next time it is created, for example after a change to its image,
+	// environment, ports or volumes, or after it is removed. Group the AppHost's
+	// containers in Docker Desktop, which groups containers by their Docker Compose
+	// project label:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabel("com.docker.compose.project", "my-app")
+	//	.WithLabel("com.example.team", "payments");
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label. Reverse DNS notation, such as
+	//     com.example.team, is recommended.
+	//   - value: The value of the label. Must not be empty.
+	//
+	// Returns: The resource builder.
+	WithLabel(key string, value string) TestDatabaseResource
+
+	// WithLabels adds labels (key/value pairs of metadata) to the container,
+	// replacing the values of labels set earlier with the same names.
+	//
+	// This is the same as calling WithLabel for each entry; its remarks apply. Add
+	// several labels to a container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabels(new Dictionary<string, string>
+	//	{
+	//	["com.example.service"] = "cache",
+	//	["com.example.environment"] = "staging",
+	//	["com.example.owner"] = "team-xyz"
+	//	});
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - labels: The labels to add, keyed by label name. The entries are copied
+	//     when this method is called.
+	//
+	// Returns: The resource builder.
+	WithLabels(labels *Dict[string, string]) TestDatabaseResource
 
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
@@ -46812,6 +47184,23 @@ func (s *testDatabaseResource) SubscribeHttpsEndpointsUpdate(callback func(obj H
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/subscribeHttpsEndpointsUpdate", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SuppressLabel suppresses a container label, so that it is never applied to
+// the container, whether it is set before or after this call.
+func (s *testDatabaseResource) SuppressLabel(key string) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/suppressLabel", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -48381,6 +48770,43 @@ func (s *testDatabaseResource) WithImageTag(tag string) TestDatabaseResource {
 	}
 	reqArgs["tag"] = serializeValue(tag)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withImageTag", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabel adds a label (a key/value pair of metadata) to the container, or
+// replaces the value of a label set earlier.
+func (s *testDatabaseResource) WithLabel(key string, value string) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabel", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabels adds labels (key/value pairs of metadata) to the container,
+// replacing the values of labels set earlier with the same names.
+func (s *testDatabaseResource) WithLabels(labels *Dict[string, string]) TestDatabaseResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if labels != nil {
+		reqArgs["labels"] = serializeValue(labels)
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabels", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -49957,6 +50383,32 @@ type TestRedisResource interface {
 	// release.
 	SubscribeHttpsEndpointsUpdate(callback func(obj HttpsEndpointUpdateCallbackContext)) TestRedisResource
 
+	// SuppressLabel suppresses a container label, so that it is never applied to
+	// the container, whether it is set before or after this call.
+	//
+	// Suppression doesn't depend on call order: it is applied after every WithLabel
+	// call and label callback has run, so a suppressed label stays off the
+	// container even when it is set later, by this AppHost or by an integration. It
+	// applies both when the AppHost runs the container and when the container is
+	// published to Docker Compose. Suppressing a label that is never set has no
+	// effect. Only labels set through the application model can be suppressed.
+	// Labels that the orchestrator adds to manage the container (named with the
+	// com.microsoft.developer.usvc-dev. prefix), and labels defined by the
+	// container's image, are not affected. Keep a label that a shared extension
+	// method adds off one container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.SuppressLabel("com.docker.compose.project")
+	//	.WithLabel("com.docker.compose.project", "my-app"); // Not applied: the label is suppressed.
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label to suppress.
+	//
+	// Returns: The resource builder.
+	SuppressLabel(key string) TestRedisResource
+
 	// TestWaitFor waits for another resource (test version)
 	TestWaitFor(dependency Resource) TestRedisResource
 
@@ -50706,6 +51158,68 @@ type TestRedisResource interface {
 	//
 	// Returns: The resource builder.
 	WithImageTag(tag string) TestRedisResource
+
+	// WithLabel adds a label (a key/value pair of metadata) to the container, or
+	// replaces the value of a label set earlier.
+	//
+	// Labels are visible to the container runtime and its tools (for example docker
+	// inspect, Docker Desktop or Podman Desktop), which use them to identify,
+	// filter and group containers. They are applied to the container when the
+	// AppHost runs it, and written to the service's labels when the container is
+	// published to Docker Compose. Labels are applied in the order they were set,
+	// so setting the same key again (with this method, WithLabels or a callback)
+	// replaces the earlier value: the last one wins. A label suppressed with
+	// SuppressLabel is never applied. The value must not be empty, although docker
+	// run --label key= accepts one: the orchestrator that runs containers for the
+	// AppHost rejects a label with an empty value. To keep a label off a container,
+	// use SuppressLabel. When the AppHost runs a container, the orchestrator adds
+	// labels of its own, named with the com.microsoft.developer.usvc-dev. prefix,
+	// to manage it. They take precedence over a label with the same name set here,
+	// so don't use that prefix. Labels are not part of the configuration that
+	// decides whether a container with a Persistent lifetime is reused. Adding,
+	// changing or suppressing a label doesn't recreate an existing persistent
+	// container, which keeps the labels it was created with; the new labels are
+	// applied the next time it is created, for example after a change to its image,
+	// environment, ports or volumes, or after it is removed. Group the AppHost's
+	// containers in Docker Desktop, which groups containers by their Docker Compose
+	// project label:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabel("com.docker.compose.project", "my-app")
+	//	.WithLabel("com.example.team", "payments");
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - key: The name of the label. Reverse DNS notation, such as
+	//     com.example.team, is recommended.
+	//   - value: The value of the label. Must not be empty.
+	//
+	// Returns: The resource builder.
+	WithLabel(key string, value string) TestRedisResource
+
+	// WithLabels adds labels (key/value pairs of metadata) to the container,
+	// replacing the values of labels set earlier with the same names.
+	//
+	// This is the same as calling WithLabel for each entry; its remarks apply. Add
+	// several labels to a container:
+	//
+	//	var builder = DistributedApplication.CreateBuilder(args);
+	//	builder.AddContainer("cache", "redis")
+	//	.WithLabels(new Dictionary<string, string>
+	//	{
+	//	["com.example.service"] = "cache",
+	//	["com.example.environment"] = "staging",
+	//	["com.example.owner"] = "team-xyz"
+	//	});
+	//	builder.Build().Run();
+	//
+	// Parameters:
+	//   - labels: The labels to add, keyed by label name. The entries are copied
+	//     when this method is called.
+	//
+	// Returns: The resource builder.
+	WithLabels(labels *Dict[string, string]) TestRedisResource
 
 	// WithLifetime sets the lifetime behavior of the container resource.
 	//
@@ -51697,6 +52211,23 @@ func (s *testRedisResource) SubscribeHttpsEndpointsUpdate(callback func(obj Http
 		reqArgs["callback"] = s.client.registerCallback(shim)
 	}
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/subscribeHttpsEndpointsUpdate", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// SuppressLabel suppresses a container label, so that it is never applied to
+// the container, whether it is set before or after this call.
+func (s *testRedisResource) SuppressLabel(key string) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/suppressLabel", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s
@@ -53426,6 +53957,43 @@ func (s *testRedisResource) WithImageTag(tag string) TestRedisResource {
 	}
 	reqArgs["tag"] = serializeValue(tag)
 	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withImageTag", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabel adds a label (a key/value pair of metadata) to the container, or
+// replaces the value of a label set earlier.
+func (s *testRedisResource) WithLabel(key string, value string) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	reqArgs["key"] = serializeValue(key)
+	reqArgs["value"] = serializeValue(value)
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabel", reqArgs); err != nil {
+		s.setErr(err)
+	}
+	return s
+}
+
+// WithLabels adds labels (key/value pairs of metadata) to the container,
+// replacing the values of labels set earlier with the same names.
+func (s *testRedisResource) WithLabels(labels *Dict[string, string]) TestRedisResource {
+	if s.Err() != nil {
+		return s
+	}
+	ctx := context.Background()
+	reqArgs := map[string]any{
+		"builder": s.handle.ToJSON(),
+	}
+	if labels != nil {
+		reqArgs["labels"] = serializeValue(labels)
+	}
+	if _, err := s.client.invokeCapability(ctx, "Aspire.Hosting/withLabels", reqArgs); err != nil {
 		s.setErr(err)
 	}
 	return s

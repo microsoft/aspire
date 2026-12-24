@@ -9,6 +9,7 @@ using Aspire.Hosting.CodeGeneration.Python;
 using Aspire.Hosting.RemoteHost.Ats;
 using Aspire.TestUtilities;
 using Aspire.TypeSystem;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
@@ -1484,6 +1485,30 @@ public class CapabilityDispatcherTests
         }
 
         Assert.Same(expressionResource.Resource, environmentVariables["SECRET"]);
+    }
+
+    [Fact]
+    public async Task Invoke_WithLabels_BindsJsonObjectAndAppliesLabels()
+    {
+        var appBuilder = DistributedApplication.CreateBuilder();
+        var container = appBuilder.AddContainer("api", "my-api");
+        await using var handles = new HandleRegistry();
+        var dispatcher = new CapabilityDispatcher(handles, CreateTestMarshaller(handles), [typeof(DistributedApplication).Assembly]);
+        var containerHandleId = handles.Register(container, "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource");
+        var args = new JsonObject
+        {
+            ["builder"] = new JsonObject { ["$handle"] = containerHandleId },
+            ["labels"] = JsonNode.Parse("""{"a":"1","b":"$x"}""")
+        };
+
+        await dispatcher.InvokeAsync("Aspire.Hosting/withLabels", args, cancellationToken: TestContext.Current.CancellationToken);
+
+        var labels = await container.Resource.GetContainerLabelsAsync(
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run),
+            NullLogger.Instance,
+            TestContext.Current.CancellationToken);
+        Assert.Equal("1", labels["a"]);
+        Assert.Equal("$x", labels["b"]);
     }
 
     [Fact]

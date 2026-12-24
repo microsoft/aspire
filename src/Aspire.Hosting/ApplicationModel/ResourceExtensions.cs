@@ -724,6 +724,59 @@ public static class ResourceExtensions
     }
 
     /// <summary>
+    /// Gets the container labels of the specified resource, by running its <see cref="ContainerLabelCallbackAnnotation"/> callbacks
+    /// in order and then removing the labels suppressed with
+    /// <see cref="ContainerResourceBuilderExtensions.SuppressLabel{T}(IResourceBuilder{T}, string)"/>.
+    /// </summary>
+    /// <param name="resource">The resource to get the container labels for.</param>
+    /// <param name="executionContext">The execution context for this invocation of the AppHost, passed to the callbacks.</param>
+    /// <param name="logger">The logger passed to the callbacks.</param>
+    /// <param name="cancellationToken">A cancellation token to observe during the asynchronous operation.</param>
+    /// <returns>The labels, keyed by label name. The dictionary is empty when the resource has no labels.</returns>
+    /// <remarks>
+    /// Orchestrators and publishers use this method to apply the labels set with
+    /// <see cref="ContainerResourceBuilderExtensions.WithLabel{T}(IResourceBuilder{T}, string, string)"/> and its overloads.
+    /// It returns only labels set through the application model, not labels that the container runtime, the orchestrator
+    /// or the container image add.
+    /// </remarks>
+    [AspireExportIgnore(Reason = "Container label evaluation helper for orchestrators and publishers — not part of the ATS surface.")]
+    public static async Task<Dictionary<string, string>> GetContainerLabelsAsync(
+        this IResource resource,
+        DistributedApplicationExecutionContext executionContext,
+        ILogger logger,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ArgumentNullException.ThrowIfNull(executionContext);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var context = new ContainerLabelCallbackContext(executionContext, resource, cancellationToken: cancellationToken)
+        {
+            Logger = logger
+        };
+
+        if (resource.TryGetAnnotationsOfType<ContainerLabelCallbackAnnotation>(out var callbacks))
+        {
+            foreach (var callback in callbacks)
+            {
+                await callback.Callback(context).ConfigureAwait(false);
+            }
+        }
+
+        // Suppression is applied only after every callback has run, so a suppressed label stays off the container
+        // whether it was set before or after SuppressLabel was called, and whichever callback set it.
+        if (resource.TryGetAnnotationsOfType<ContainerLabelSuppressionAnnotation>(out var suppressions))
+        {
+            foreach (var suppression in suppressions)
+            {
+                context.Labels.Remove(suppression.Name);
+            }
+        }
+
+        return context.Labels;
+    }
+
+    /// <summary>
     /// Attempts to retrieve the endpoints for the given resource.
     /// </summary>
     /// <param name="resource">The resource to retrieve the endpoints for.</param>
