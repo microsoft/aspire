@@ -516,7 +516,8 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         string? requestedChannel = null,
         string? packageSourceOverride = null,
         string? packageSourceOverridePattern = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool preserveAmbientAspireMappings = false)
     {
         _ = packageSourceOverridePattern;
 

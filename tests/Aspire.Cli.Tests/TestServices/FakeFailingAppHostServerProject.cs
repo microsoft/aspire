@@ -29,7 +29,8 @@ internal sealed class FakeFailingAppHostServerProject(string appDirectoryPath) :
         string? requestedChannel = null,
         string? packageSourceOverride = null,
         string? packageSourceOverridePattern = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool preserveAmbientAspireMappings = false)
     {
         RequestedChannel = requestedChannel;
         return Task.FromResult(new AppHostServerPrepareResult(Success: false, Output: null));
