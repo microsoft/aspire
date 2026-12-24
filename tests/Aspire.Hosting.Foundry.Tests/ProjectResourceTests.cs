@@ -2,9 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Utils;
+using Azure.Provisioning.CognitiveServices;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Foundry.Tests;
@@ -258,6 +260,139 @@ public class ProjectResourceTests
 
         Assert.NotNull(project.Resource.CapabilityHostConfiguration);
         Assert.Same(foundry.Resource, project.Resource.CapabilityHostConfiguration.AzureOpenAI);
+    }
+
+    [Fact]
+    public async Task WithRoleAssignments_GrantsRoleToProjectIdentityOnParentAccount()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var foundryUserRole = (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId;
+
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project")
+            .WithRoleAssignments(foundryUserRole);
+
+        var role = Assert.Single(project.Resource.ParentRoleAssignments);
+        Assert.Equal(FoundryResource.FoundryUserRoleDefinitionId, role.Id);
+        Assert.Equal("Foundry User", role.Name);
+
+        await Verify(project.Resource.GetBicepTemplateString(), "bicep");
+    }
+
+    [Fact]
+    public void WithRoleAssignments_FoundryRoleMapsToFoundryUser()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project")
+            .WithRoleAssignments(FoundryRole.FoundryUser);
+
+        var role = Assert.Single(project.Resource.ParentRoleAssignments);
+        Assert.Equal(FoundryResource.FoundryUserRoleDefinitionId, role.Id);
+        Assert.Equal("Foundry User", role.Name);
+    }
+
+    [Fact]
+    public void WithRoleAssignments_FoundryUserRoleIdsDifferingOnlyByCaseAreDeduplicated()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var lowerCaseRole = (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId.ToLowerInvariant();
+        var upperCaseRole = (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId.ToUpperInvariant();
+
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project")
+            .WithRoleAssignments(lowerCaseRole, upperCaseRole);
+
+        var role = Assert.Single(project.Resource.ParentRoleAssignments);
+        Assert.Equal(FoundryResource.FoundryUserRoleDefinitionId, role.Id);
+        Assert.Equal("Foundry User", role.Name);
+    }
+
+    [Fact]
+    public void WithRoleAssignments_AccountLevelFoundryUserRoleMatchesHostedAgentReferenceRole()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var foundry = builder.AddFoundry("account");
+        var upperCaseRole = (CognitiveServicesBuiltInRole)FoundryResource.FoundryUserRoleDefinitionId.ToUpperInvariant();
+
+        var api = builder.AddContainer("api", "image")
+            .WithRoleAssignments(foundry, upperCaseRole);
+
+        var annotation = Assert.Single(api.Resource.Annotations.OfType<RoleAssignmentAnnotation>());
+        var role = Assert.Single(annotation.Roles);
+
+        // Hosted agent references grant the same role with this exact ID and name. The two must be equal so
+        // the role assignments are merged into one instead of producing duplicate Azure role assignments.
+        var hostedAgentReferenceRole = new RoleDefinition(FoundryResource.FoundryUserRoleDefinitionId, "Foundry User");
+        Assert.Equal(hostedAgentReferenceRole, role);
+        Assert.Single(new HashSet<RoleDefinition>(annotation.Roles) { hostedAgentReferenceRole });
+    }
+
+    [Fact]
+    public void WithRoleAssignments_OpenAIUserAssignedOnceWhenCapabilityHostUsesParentAccount()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var cosmosDb = builder.AddAzureCosmosDB("cosmos");
+        var storage = builder.AddAzureStorage("storage");
+        var search = builder.AddAzureSearch("search");
+        var foundry = builder.AddFoundry("account");
+
+        var project = foundry.AddProject("my-project")
+            .WithRoleAssignments(FoundryRole.CognitiveServicesOpenAIUser);
+
+        project.AddCapabilityHost("cap-host")
+            .WithCosmosDB(cosmosDb)
+            .WithStorage(storage)
+            .WithSearch(search)
+            .WithAzureOpenAI(foundry);
+
+        var bicep = project.Resource.GetBicepTemplateString();
+        var openAiUserRoleId = CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser.ToString().ToLowerInvariant();
+
+        // The parent role assignment loop and the capability host both scope the assignment to the same
+        // account, so only one may be emitted. Two would carry the same name and scope, and ARM rejects a
+        // template that defines the same resource twice.
+        Assert.Equal(1, CountRoleAssignmentsFor(bicep, openAiUserRoleId));
+
+        // The host has to wait for the assignment the parent loop emits. Without the dependency Bicep can
+        // create the capability host before the project has access to the account.
+        var capHostBlock = Regex.Match(
+            bicep,
+            @"resource \w*_caphost 'Microsoft\.CognitiveServices/accounts/capabilityHosts@[^']+' = \{[\s\S]*?\n\}").Value;
+        Assert.NotEmpty(capHostBlock);
+
+        var assignmentSymbol = Regex.Match(
+            bicep,
+            @"resource (\w+) 'Microsoft\.Authorization/roleAssignments@[^']+' = \{[\s\S]*?roleDefinitionId: subscriptionResourceId\('Microsoft\.Authorization/roleDefinitions', '" + Regex.Escape(openAiUserRoleId) + @"'\)[\s\S]*?\n\}").Groups[1].Value;
+        Assert.NotEmpty(assignmentSymbol);
+        Assert.Contains(assignmentSymbol, capHostBlock);
+    }
+
+    [Fact]
+    public void WithRoleAssignments_RoleIdsDifferingOnlyByCaseAreDeduplicatedForOtherRoles()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var role = CognitiveServicesBuiltInRole.CognitiveServicesUser;
+        var lowerCaseRole = (CognitiveServicesBuiltInRole)role.ToString().ToLowerInvariant();
+        var upperCaseRole = (CognitiveServicesBuiltInRole)role.ToString().ToUpperInvariant();
+
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project")
+            .WithRoleAssignments(lowerCaseRole, upperCaseRole);
+
+        var definition = Assert.Single(project.Resource.ParentRoleAssignments);
+        Assert.Equal(role.ToString().ToLowerInvariant(), definition.Id);
+        Assert.Equal(CognitiveServicesBuiltInRole.GetBuiltInRoleName(role), definition.Name);
+
+        var bicep = project.Resource.GetBicepTemplateString();
+        Assert.Equal(1, CountRoleAssignmentsFor(bicep, role.ToString().ToLowerInvariant()));
+    }
+
+    private static int CountRoleAssignmentsFor(string bicep, string roleDefinitionId)
+    {
+        var pattern = $@"roleDefinitionId: subscriptionResourceId\('Microsoft\.Authorization/roleDefinitions', '{Regex.Escape(roleDefinitionId)}'\)";
+        return Regex.Matches(bicep, pattern).Count;
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]

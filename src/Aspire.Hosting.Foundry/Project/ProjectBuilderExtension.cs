@@ -59,6 +59,80 @@ public static class AzureCognitiveServicesProjectExtensions
     }
 
     /// <summary>
+    /// Assigns roles on the parent Microsoft Foundry account to the Microsoft Foundry project's managed identity.
+    /// </summary>
+    /// <param name="builder">The resource builder for the Microsoft Foundry project.</param>
+    /// <param name="roles">The built-in Cognitive Services roles to assign to the project identity.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/> for chaining.</returns>
+    /// <remarks>
+    /// Role assignments are scoped to the parent Microsoft Foundry account and use the project's own managed identity.
+    /// </remarks>
+    /// <example>
+    /// Grant the project identity the Foundry User role required by Foundry Memory:
+    /// <code lang="csharp">
+    /// var foundryUserRole = (CognitiveServicesBuiltInRole)"53ca6127-db72-4b80-b1b0-d745d6d5456d";
+    ///
+    /// var project = builder.AddFoundry("foundry")
+    ///     .AddProject("my-project")
+    ///     .WithRoleAssignments(foundryUserRole);
+    /// </code>
+    /// </example>
+    [AspireExportIgnore(Reason = "CognitiveServicesBuiltInRole is an Azure.Provisioning type not compatible with ATS. Use the FoundryRole-based overload instead.")]
+    public static IResourceBuilder<AzureCognitiveServicesProjectResource> WithRoleAssignments(
+        this IResourceBuilder<AzureCognitiveServicesProjectResource> builder,
+        params CognitiveServicesBuiltInRole[] roles)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (roles is null || roles.Length == 0)
+        {
+            return builder;
+        }
+
+        foreach (var role in roles)
+        {
+            var roleId = FoundryRoleExtensions.Canonicalize(role).ToString();
+
+            // The same role can arrive in different GUID casing. Compare by the canonical ID so the
+            // project keeps one definition per role whichever spelling the caller used.
+            if (builder.Resource.ParentRoleAssignments.Any(existing => string.Equals(existing.Id, roleId, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            builder.Resource.ParentRoleAssignments.Add(
+                new RoleDefinition(roleId, FoundryRoleExtensions.GetRoleName(role)));
+        }
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Assigns Microsoft Foundry roles on the parent account to the project's managed identity.
+    /// </summary>
+    /// <param name="builder">The resource builder for the Microsoft Foundry project.</param>
+    /// <param name="roles">The Microsoft Foundry roles to assign to the project identity.</param>
+    /// <returns>The resource builder.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    [AspireExport("withFoundryProjectRoleAssignments")]
+    internal static IResourceBuilder<AzureCognitiveServicesProjectResource> WithRoleAssignments(
+        this IResourceBuilder<AzureCognitiveServicesProjectResource> builder,
+        params FoundryRole[] roles)
+    {
+        if (roles is null || roles.Length == 0)
+        {
+            return builder.WithRoleAssignments(Array.Empty<CognitiveServicesBuiltInRole>());
+        }
+
+        var builtInRoles = new CognitiveServicesBuiltInRole[roles.Length];
+        for (var i = 0; i < roles.Length; i++)
+        {
+            builtInRoles[i] = roles[i].ToBuiltInRole();
+        }
+
+        return builder.WithRoleAssignments(builtInRoles);
+    }
+
+    /// <summary>
     /// Adds a reference to a Microsoft Foundry project resource to the destination resource.
     /// </summary>
     /// <remarks>This overload is not available in polyglot app hosts. Use the standard <c>WithReference</c> overload instead.</remarks>
@@ -427,6 +501,26 @@ public static class AzureCognitiveServicesProjectExtensions
             Value = projectPrincipalId
         });
 
+        var openAiUserRoleId = FoundryRoleExtensions.Canonicalize(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser).ToString();
+        RoleAssignment? openAiUserParentRoleAssignment = null;
+        foreach (var role in aspireResource.ParentRoleAssignments)
+        {
+            var roleDefinitionId = BicepFunction.GetSubscriptionResourceId("Microsoft.Authorization/roleDefinitions", role.Id);
+            var roleAssignment = new RoleAssignment(Infrastructure.NormalizeBicepIdentifier($"{prefix}_{role.Name}"))
+            {
+                Name = BicepFunction.CreateGuid(account.Id, project.Id, roleDefinitionId),
+                Scope = new IdentifierExpression(account.BicepIdentifier),
+                PrincipalType = RoleManagementPrincipalType.ServicePrincipal,
+                PrincipalId = projectPrincipalId,
+                RoleDefinitionId = roleDefinitionId
+            };
+            infra.Add(roleAssignment);
+            if (string.Equals(role.Id, openAiUserRoleId, StringComparison.OrdinalIgnoreCase))
+            {
+                openAiUserParentRoleAssignment = roleAssignment;
+            }
+        }
+
         /*
          * Container registry for hosted agents
          *
@@ -687,11 +781,28 @@ public static class AzureCognitiveServicesProjectExtensions
                 aoaiConn.DependsOn.Add(keyVaultConn);
             }
             infra.Add(aoaiConn);
-            var aoaiRoleRa = aoaiAccount.CreateRoleAssignment(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
-            aoaiRoleRa.Name = BicepFunction.CreateGuid(aoaiAccount.Id, project.Id, aoaiRoleRa.RoleDefinitionId);
-            infra.Add(aoaiRoleRa);
+            // When the capability host points at the project's parent account and the project already grants
+            // the OpenAI User role there, the parent role assignment loop above emits the same assignment.
+            // Emitting it again defines the same name and scope twice, which ARM rejects.
+            var openAiUserAlreadyAssigned =
+                ReferenceEquals(capHostConfig.AzureOpenAI, aspireResource.Parent) &&
+                aspireResource.ParentRoleAssignments.Any(role => string.Equals(role.Id, openAiUserRoleId, StringComparison.OrdinalIgnoreCase));
+
+            if (!openAiUserAlreadyAssigned)
+            {
+                var aoaiRoleRa = aoaiAccount.CreateRoleAssignment(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
+                aoaiRoleRa.Name = BicepFunction.CreateGuid(aoaiAccount.Id, project.Id, aoaiRoleRa.RoleDefinitionId);
+                infra.Add(aoaiRoleRa);
+                capHostDeps.Add(aoaiRoleRa);
+            }
+            else if (openAiUserParentRoleAssignment is not null)
+            {
+                // The parent loop emits the assignment instead, so the host has to wait for that one: without
+                // the dependency Bicep can create the host before the project has access to the account.
+                capHostDeps.Add(openAiUserParentRoleAssignment);
+            }
+
             capHostDeps.Add(aoaiAccount);
-            capHostDeps.Add(aoaiRoleRa);
             capHostProps.AiServicesConnections = [aoaiConn.Name];
         }
 
