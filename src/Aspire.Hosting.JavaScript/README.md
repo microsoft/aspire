@@ -97,7 +97,7 @@ Next.js hosting and the JavaScript publishing helpers are stable APIs and do not
 | API | Published container |
 |---|---|
 | `AddNextJsApp` | Node.js running Next.js standalone output, including `public/` and `.next/static/`. |
-| `PublishAsStaticWebsite` | YARP serving the built static files, with optional API reverse-proxying. `PublishAsStaticWebsiteOptions.OutputPath` defaults to `dist`. |
+| `PublishAsStaticWebsite` | YARP serving the built static files, with SPA fallback enabled by default and optional API reverse-proxying. `PublishAsStaticWebsiteOptions.OutputPath` defaults to `dist`; set `EnableSpaFallback` to `false` to disable SPA fallback. |
 | `PublishAsNodeServer` | Node.js running the specified built entry point directly. |
 | `PublishAsPackageScript` | The configured package manager running a production script, with its runtime dependencies. |
 
@@ -105,6 +105,32 @@ Next.js hosting and the JavaScript publishing helpers are stable APIs and do not
 for the generated Dockerfile. Use `DisableBuildValidation()` only when the configuration is
 provided dynamically and cannot be statically inspected; it does not change the required build output.
 User-authored Dockerfiles are preserved rather than replaced by generated Dockerfiles.
+
+### Publish a static website
+
+`PublishAsStaticWebsite` serves built files with YARP. By default, unmatched GET and HEAD requests
+for paths without a file extension serve `index.html` for client-side routing. The fallback uses
+YARP's maximum route order, so proxy routes with a lower order take precedence. A competing
+catch-all with the same order can be overridden by the fallback; disable the fallback if that
+route should win. Missing files such as `.js` assets return 404. Disable the fallback for a site
+that should return 404 for unmatched paths:
+
+**C#**
+
+```csharp
+builder.AddViteApp("frontend", "../frontend")
+    .PublishAsStaticWebsite(options => options.EnableSpaFallback = false);
+```
+
+**TypeScript**
+
+```typescript
+await builder.addViteApp("frontend", "../frontend")
+    .publishAsStaticWebsite({ enableSpaFallback: false });
+```
+
+For a YARP image that supports the native `NavigationFallback__Path` setting, disable Aspire's
+fallback when configuring that setting. Otherwise, Aspire's `index.html` fallback takes precedence.
 
 ### Deno runtime and publishing
 
