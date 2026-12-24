@@ -851,7 +851,9 @@ public class OtlpHttpJsonTests
                             { "key": "double.positiveInfinity", "value": { "doubleValue": "Infinity" } },
                             { "key": "double.negativeInfinity", "value": { "doubleValue": "-Infinity" } },
                             { "key": "bytes.urlSafeUnpadded", "value": { "bytesValue": "-_8" } },
-                            { "key": "map.nullValue", "value": { "kvlistValue": { "values": [{ "key": "missing", "value": null }] } } }
+                            { "key": "map.nullValue", "value": { "kvlistValue": { "values": [{ "key": "missing", "value": null }] } } },
+                            { "key": "array.nonFinite", "value": { "arrayValue": { "values": [{ "doubleValue": "NaN" }, { "doubleValue": "Infinity" }, { "doubleValue": "-Infinity" }, { "doubleValue": 1.5 }] } } },
+                            { "key": "map.nonFinite", "value": { "kvlistValue": { "values": [{ "key": "nested", "value": { "doubleValue": "NaN" } }] } } }
                           ]
                         }
                       ]
@@ -888,7 +890,9 @@ public class OtlpHttpJsonTests
                 KeyValuePair.Create("double.positiveInfinity", "Infinity"),
                 KeyValuePair.Create("double.negativeInfinity", "-Infinity"),
                 KeyValuePair.Create("bytes.urlSafeUnpadded", "fbff"),
-                KeyValuePair.Create("map.nullValue", """{"missing":null}""")
+                KeyValuePair.Create("map.nullValue", """{"missing":null}"""),
+                KeyValuePair.Create("array.nonFinite", """["NaN","Infinity","-Infinity",1.5]"""),
+                KeyValuePair.Create("map.nonFinite", """{"nested":"NaN"}""")
             ],
             log.Attributes);
     }
