@@ -1583,6 +1583,53 @@ public class ResourceNotificationTests
         Assert.Contains(logRecords, log => log.Level == LogLevel.Debug && log.Message.Contains("Finished waiting for resource 'myResource'."));
     }
 
+    [Fact]
+    public async Task WaitForResourceHealthyAsyncLogsBothWaitPhasesOnce()
+    {
+        var resource = new CustomResource("resource");
+        var logger = new FakeLogger<ResourceNotificationService>();
+        using var notifications = ResourceNotificationServiceTestHelpers.Create(logger: logger);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wait = notifications.WaitForResourceHealthyAsync(resource.Name, TestContext.Current.CancellationToken);
+
+        await notifications.PublishUpdateAsync(resource, s => s with { State = KnownResourceStates.Running }).DefaultTimeout();
+        await notifications.PublishUpdateAsync(resource, s => s with { ResourceReadyEvent = new(ready.Task) }).DefaultTimeout();
+        ready.SetResult();
+        await wait.DefaultTimeout();
+
+        Assert.Equal(
+            ["Waiting for resource 'resource' to enter the 'Healthy' state.",
+             "Waiting for resource ready to execute for 'resource'.",
+             "Finished waiting for resource 'resource'."],
+            logger.Collector.GetSnapshot().Select(record => record.Message)
+                .Where(message => message.StartsWith("Waiting for resource", StringComparison.Ordinal) ||
+                    message.StartsWith("Finished waiting for resource", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task WaitForResourceHealthyAsyncDoesNotTreatMigrationCompletionAsHealth()
+    {
+        var resource = new CustomResource("migrations");
+        resource.Annotations.Add(new WaitForCompletionByDefaultAnnotation());
+        using var notifications = ResourceNotificationServiceTestHelpers.Create();
+        await notifications.PublishUpdateAsync(resource, s => s with
+        {
+            State = KnownResourceStates.Running,
+            StartupTaskState = KnownResourceStates.Running
+        }).DefaultTimeout();
+        var wait = notifications.WaitForResourceHealthyAsync(resource.Name, WaitBehavior.StopOnResourceUnavailable, TestContext.Current.CancellationToken);
+
+        await notifications.PublishUpdateAsync(resource, s => s with
+        {
+            State = KnownResourceStates.Finished,
+            StartupTaskState = KnownResourceStates.Finished,
+            ExitCode = 0,
+            ResourceReadyEvent = new(Task.CompletedTask)
+        }).DefaultTimeout();
+
+        await Assert.ThrowsAsync<DistributedApplicationException>(() => wait).DefaultTimeout();
+    }
+
     [Theory]
     [InlineData(WaitBehavior.StopOnResourceUnavailable)]
     [InlineData(WaitBehavior.WaitOnResourceUnavailable)]

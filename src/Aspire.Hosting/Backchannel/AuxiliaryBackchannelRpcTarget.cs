@@ -15,7 +15,6 @@ using Aspire.Shared;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
@@ -779,43 +778,57 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
         var resourceEvent = await WaitForResourceEventAsync(
             notificationService,
             target,
-            re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re.Snapshot),
+            re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re) ||
+                (WaitsForCompletion(re) && ResourceNotificationService.HasSuccessfulStartupTask(re.Snapshot)),
             $"Resource '{target.DisplayName}' failed to become healthy before the operation was cancelled.",
             cancellationToken).ConfigureAwait(false);
 
-        if (resourceEvent.Snapshot.HealthStatus != HealthStatus.Healthy)
+        var waitsForCompletion = WaitsForCompletion(resourceEvent);
+        var wasHealthy = ResourceNotificationService.IsHealthyForWait(resourceEvent);
+        if (wasHealthy || (waitsForCompletion && ResourceNotificationService.HasSuccessfulStartupTask(resourceEvent.Snapshot)))
         {
-            // Return the snapshot that stopped the wait instead of only an error. Callers read the snapshots on a
-            // separate stream, so the state and exit code here are the only reliable way for them to tell a
-            // resource that ran to completion (for example, a migration that exited with 0) from one that crashed.
-            return new WaitForResourceResponse
+            var (readyEvent, isReady) = await notificationService.WaitForResourceReadyAsync(
+                resourceEvent, target.DisplayName, WaitBehavior.StopOnResourceUnavailable, loggedHealthWait: false, cancellationToken).ConfigureAwait(false);
+            resourceEvent = readyEvent;
+            if (isReady && wasHealthy)
             {
-                Success = false,
-                State = resourceEvent.Snapshot.State?.Text,
-                HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString(),
-                ExitCode = resourceEvent.Snapshot.ExitCode,
-                // A resource that ran and then exited did start, so name the state and exit code instead.
-                ErrorMessage = resourceEvent.Snapshot.ExitCode is int exitCode
-                    ? $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it stopped in state '{resourceEvent.Snapshot.State?.Text}' with exit code {exitCode}."
-                    : $"Stopped waiting for resource '{target.DisplayName}' to become healthy because it failed to start."
-            };
+                return new WaitForResourceResponse
+                {
+                    Success = true,
+                    State = resourceEvent.Snapshot.State?.Text,
+                    HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
+                };
+            }
         }
 
-        resourceEvent = await WaitForResourceEventAsync(
-            notificationService,
-            new WaitResourceTarget(target.DisplayName, resourceEvent.ResourceId, null),
-            re => re.Snapshot.ResourceReadyEvent is not null,
-            $"Resource '{target.DisplayName}' failed to execute the resource ready event before the operation was cancelled.",
-            cancellationToken).ConfigureAwait(false);
+        // Report one-shot startup completion separately from health. A later command can finish with exit code 0
+        // without leaving the resource ready (for example, dropping a migrated database).
+        var snapshot = resourceEvent.Snapshot;
+        var state = snapshot.State?.Text;
+        var exitCode = snapshot.ExitCode;
+        if (waitsForCompletion && snapshot.StartupTaskState is { } startupState)
+        {
+            state = startupState;
+            exitCode = startupState == KnownResourceStates.Finished ? 0 : null;
+        }
 
-        await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var reason = exitCode is int code
+            ? $"it stopped in state '{state}' with exit code {code}"
+            : wasHealthy || waitsForCompletion
+                ? $"it became unavailable in state '{state}'"
+                : "it failed to start";
 
         return new WaitForResourceResponse
         {
-            Success = true,
-            State = resourceEvent.Snapshot.State?.Text,
-            HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
+            Success = false,
+            State = state,
+            HealthStatus = waitsForCompletion ? null : snapshot.HealthStatus?.ToString(),
+            ExitCode = exitCode,
+            ErrorMessage = $"Stopped waiting for resource '{target.DisplayName}' to become healthy because {reason}."
         };
+
+        static bool WaitsForCompletion(ResourceEvent resourceEvent) =>
+            resourceEvent.Resource.HasAnnotationOfType<WaitForCompletionByDefaultAnnotation>();
     }
 
     private static async Task<WaitForResourceResponse> WaitForRunningAsync(ResourceNotificationService notificationService, WaitResourceTarget target, CancellationToken cancellationToken)
