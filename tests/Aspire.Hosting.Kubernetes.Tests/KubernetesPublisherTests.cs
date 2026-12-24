@@ -1167,6 +1167,23 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     };
 
     [Fact]
+    public async Task PublishAsync_VolumeNamesAreValidLabels()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        builder.AddContainer("app", "image")
+            .WithVolume("My.AppHost-10eacefeaa-app_data", "/data")
+            .WithVolume($"{new string('a', 70)}-logs", "/logs");
+
+        using var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates", "app", "deployment.yaml")), "yaml");
+    }
+
+    [Fact]
     public async Task PublishAsync_HandlesSpecialResourceName()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
