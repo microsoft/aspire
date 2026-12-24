@@ -28,6 +28,32 @@ public class TemplatePackageLockTests
         Assert.Equal("tsc --watch -p tsconfig.apphost.json", scripts.GetProperty("watch").GetString());
     }
 
+    [Fact]
+    public void TypeScriptStarterAppHost_RunsApiThroughTsxStartScript()
+    {
+        // Plain `node` cannot load .ts entrypoints before v23.6, so launching the api's
+        // src/index.ts directly failed with ERR_UNKNOWN_FILE_EXTENSION on Node 20.19/22.13,
+        // which the starter declares in its engines range. The apphost must launch the api
+        // through the package's "start" script (tsx) so every documented Node version works.
+        var filePath = Path.Combine(
+            GetRepoRoot(),
+            "src",
+            "Aspire.Cli",
+            "Templating",
+            "Templates",
+            "ts-starter",
+            "apphost.mts");
+
+        var appHost = File.ReadAllText(filePath);
+
+        Assert.Contains(
+            """
+            .addNodeApp("app", "./api", "src/index.ts")
+                .withRunScript("start")
+            """.ReplaceLineEndings("\n"),
+            appHost.ReplaceLineEndings("\n"));
+    }
+
     [Theory]
     [InlineData("Aspire.Cli", "ts-starter")]
     [InlineData("Aspire.Cli", "py-starter")]
