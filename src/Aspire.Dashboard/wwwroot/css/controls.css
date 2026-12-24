@@ -1420,7 +1420,9 @@ fluent-badge.property-details-accordion-badge {
 }
 
 .metric-instrument-value-unit {
+    overflow: hidden;
     color: var(--colorNeutralForeground3);
+    text-overflow: ellipsis;
     /* A localized rate can put the number after the unit text. Wrap instead of hiding the reading. */
     overflow-wrap: anywhere;
     white-space: normal;
