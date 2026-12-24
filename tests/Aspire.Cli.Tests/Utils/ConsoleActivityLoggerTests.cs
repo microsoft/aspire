@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Text;
 using Aspire.Cli.Backchannel;
 using Aspire.Cli.Resources;
+using Aspire.Cli.Tests.TestServices;
 using Aspire.Cli.Utils;
 using Spectre.Console;
 using Spectre.Console.Rendering;
@@ -557,6 +558,151 @@ public class ConsoleActivityLoggerTests
 
         await Task.WhenAll(writers);
         await logger.StopSpinnerAsync();
+    }
+
+    [Fact]
+    public async Task UpdateTaskStatus_WhenSpinnerRunning_ShowsStatusNextToSpinnerWithoutWritingItToScrollback()
+    {
+        const string Status = "Operation still in progress (00:00:05 elapsed)...";
+        var output = new StringBuilder();
+        var logger = CreateLogger(output, interactive: true, color: true);
+
+        logger.StartTask("step1", "Test Step", "Starting");
+        logger.StartSpinner();
+        logger.UpdateTaskStatus("step1", "task1", Status);
+
+        // The status is drawn on the spinner row immediately, but is longer than the line that replaces it.
+        // That line must not inherit the tail of the status.
+        logger.Success("step1", "Done");
+        await logger.StopSpinnerAsync();
+
+        var result = output.ToString();
+        Assert.Contains(Status, result);
+        Assert.Equal(
+            [
+                "(Test Step) → Starting",
+                "(Test Step) ✓ Done"
+            ],
+            TerminalScreen.GetActivityLogRows(result));
+    }
+
+    [Fact]
+    public async Task ClearTaskStatus_ShowsStatusOfPreviouslyUpdatedTask()
+    {
+        var output = new StringBuilder();
+        var logger = CreateLogger(output, interactive: true, color: true);
+
+        logger.StartSpinner();
+        logger.UpdateTaskStatus("step1", "task-a", "first task status");
+        logger.UpdateTaskStatus("step1", "task-b", "second task status");
+        logger.ClearTaskStatus("task-b");
+        await logger.StopSpinnerAsync();
+
+        var result = output.ToString();
+        Assert.True(
+            result.LastIndexOf("first task status", StringComparison.Ordinal) > result.LastIndexOf("second task status", StringComparison.Ordinal),
+            "Expected the status of the first task to be shown again after the second task was cleared.");
+    }
+
+    [Fact]
+    public async Task UpdateTaskStatus_WhenSpinnerRunning_ShowsPlainTextOfMarkup()
+    {
+        var output = new StringBuilder();
+        var logger = CreateLogger(output, interactive: true, color: true);
+
+        logger.StartSpinner();
+        logger.UpdateTaskStatus("step1", "task1", "Deploying [bold]web[/] [[ready]]");
+        await logger.StopSpinnerAsync();
+
+        Assert.Contains("Deploying web [ready]", output.ToString());
+    }
+
+    [Fact]
+    public async Task UpdateTaskStatus_WhenSpinnerRunning_TruncatesStatusToConsoleWidth()
+    {
+        var output = new StringBuilder();
+        var logger = CreateLogger(output, interactive: true, color: true, width: 30);
+
+        logger.StartSpinner();
+        logger.UpdateTaskStatus("step1", "task1", new string('x', 100));
+        await logger.StopSpinnerAsync();
+
+        // 30 columns, minus the last column, the spinner and its trailing space leaves 27 cells for the status.
+        var result = output.ToString();
+        Assert.Contains(new string('x', 24) + "...", result);
+        Assert.DoesNotContain(new string('x', 25), result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateTaskStatus_WithoutSpinner_AppendsProgressLineForEachUpdate(bool interactive)
+    {
+        var output = new StringBuilder();
+        var logger = CreateLogger(output, interactive, color: false);
+
+        logger.StartTask("step1", "Test Step", "Starting");
+        logger.UpdateTaskStatus("step1", "task1", "first status");
+        logger.UpdateTaskStatus("step1", "task1", "second status");
+
+        Assert.Equal(
+            [
+                "(Test Step) → Starting",
+                "(Test Step) → first status",
+                "(Test Step) → second status"
+            ],
+            TerminalScreen.GetActivityLogRows(output.ToString()));
+    }
+
+    [Fact]
+    public async Task UpdateTaskStatus_DoesNotCrash_WhenRunningConcurrentlyWithWriteLine()
+    {
+        var output = new StringBuilder();
+        var inner = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(new StringWriter(output)),
+            Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
+        });
+        var console = new ThrowingCursorConsole(inner);
+        var logger = new ConsoleActivityLogger(console, TestHelpers.CreateInteractiveHostEnvironment(), forceColor: false);
+
+        logger.StartSpinner();
+
+        var writers = Enumerable.Range(0, 4).Select(threadIndex => Task.Run(() =>
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                logger.UpdateTaskStatus($"step-{threadIndex}", $"task-{threadIndex}", $"working {i}");
+                logger.Progress($"step-{threadIndex}", $"progress {i}");
+            }
+
+            logger.ClearTaskStatus($"task-{threadIndex}");
+        })).ToArray();
+
+        await Task.WhenAll(writers);
+        await logger.StopSpinnerAsync();
+    }
+
+    [Theory]
+    [InlineData("short", 10, "short")]
+    [InlineData("0123456789", 10, "0123456789")]
+    [InlineData("0123456789", 8, "01234...")]
+    [InlineData("0123456789", 3, null)]
+    [InlineData("0123456789", 0, null)]
+    // Each of these characters occupies two cells.
+    [InlineData("日本語日本語", 12, "日本語日本語")]
+    [InlineData("日本語日本語", 8, "日本...")]
+    public void TruncateToCells_LimitsTextToTheNumberOfCells(string text, int maxCells, string? expected)
+    {
+        Assert.Equal(expected, ConsoleActivityLogger.TruncateToCells(text, maxCells));
+    }
+
+    [Fact]
+    public void ToSingleLinePlainText_RemovesMarkupAndLineBreaks()
+    {
+        Assert.Equal("a  b c [d]", ConsoleActivityLogger.ToSingleLinePlainText("a\r\nb\t[bold]c[/] [[d]]"));
     }
 
     // Wraps a real IAnsiConsole but substitutes an IAnsiConsoleCursor whose Move(Left, _)

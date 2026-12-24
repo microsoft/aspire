@@ -1162,6 +1162,13 @@ internal abstract class PipelineCommandBase : BaseCommand
                         stepInfo.CompletionState = activity.Data.CompletionState;
                         stepInfo.CompletionText = ConvertTextWithMarkdownFlag(activity.Data.StatusText, activity.Data);
                         stepInfo.EndTime = DateTime.UtcNow;
+
+                        // A task that never completed must not keep its status on the spinner row after its step finished.
+                        foreach (var taskId in stepInfo.Tasks.Keys)
+                        {
+                            logger.ClearTaskStatus(taskId);
+                        }
+
                         if (IsCompletionStateError(stepInfo.CompletionState))
                         {
                             logger.Failure(stepInfo.Id, stepInfo.CompletionText);
@@ -1240,11 +1247,15 @@ internal abstract class PipelineCommandBase : BaseCommand
                         logger.Progress(stepInfo.Id, statusText);
                     }
 
-                    task.StatusText = ConvertTextWithMarkdownFlag(activity.Data.StatusText, activity.Data);
+                    var updatedStatusText = ConvertTextWithMarkdownFlag(activity.Data.StatusText, activity.Data);
+                    var statusTextChanged = !string.Equals(task.StatusText, updatedStatusText, StringComparison.Ordinal);
+                    task.StatusText = updatedStatusText;
                     task.CompletionState = activity.Data.CompletionState;
 
                     if (IsCompletionStateComplete(activity.Data.CompletionState))
                     {
+                        logger.ClearTaskStatus(task.Id);
+
                         task.CompletionMessage = !string.IsNullOrEmpty(activity.Data.CompletionMessage)
                             ? ConvertTextWithMarkdownFlag(activity.Data.CompletionMessage, activity.Data)
                             : null;
@@ -1274,6 +1285,10 @@ internal abstract class PipelineCommandBase : BaseCommand
                         {
                             stepInfo.FailureReason = task.CompletionMessage ?? task.StatusText;
                         }
+                    }
+                    else if (statusTextChanged)
+                    {
+                        logger.UpdateTaskStatus(stepInfo.Id, task.Id, task.StatusText);
                     }
                 }
             }
