@@ -135,7 +135,10 @@ internal sealed class YarpConfigurationBuilder(
 
         YarpCluster AddCluster()
         {
-            var clusterId = syncRoot is not null && generatedIdPrefix is not null
+            // Keep the original container configuration key for the first use of a resource name.
+            // Further clusters (e.g. another endpoint on that resource) need their own destinations.
+            var firstUseOfName = name is not null && parent.Resource is YarpResource yarp && yarp.ClusterNames.Add(name);
+            var clusterId = generatedIdPrefix is not null && !firstUseOfName
                 ? $"{configurationPrefix}{generatedIdPrefix}{clusters.Count}"
                 : $"{configurationPrefix}cluster_{name}";
             var cluster = new YarpCluster(clusterId, targets, syncRoot);

@@ -18,6 +18,9 @@ public class YarpResource : ContainerResource, IResourceWithServiceDiscovery, IC
 
     internal List<YarpCluster> Clusters { get; } = [];
 
+    // Each WithConfiguration call creates a new builder for the same container.
+    internal HashSet<string> ClusterNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Gets or sets the HTTPS host port for the YARP resource.
     /// </summary>
