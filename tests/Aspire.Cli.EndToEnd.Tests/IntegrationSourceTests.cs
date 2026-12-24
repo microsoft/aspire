@@ -155,11 +155,12 @@ public sealed class IntegrationSourceTests(ITestOutputHelper output)
         if (hasMappings)
         {
             var mapping = Assert.Single(mappings, source => (string?)source.Attribute("key") == sourceKey);
-            Assert.Equal([packageId], mapping.Elements("package").Select(package => (string?)package.Attribute("pattern")));
+            Assert.Equal([packageId, "*"], mapping.Elements("package").Select(package => (string?)package.Attribute("pattern")));
         }
         else
         {
-            Assert.Empty(mappings);
+            // Keep NuGet's existing all-sources behavior when the user has not enabled mappings.
+            Assert.Empty(updatedConfig.Descendants("packageSourceMapping"));
         }
 
         foreach (var originalSource in originalConfig?.Descendants("packageSources").Elements("add") ?? [])
