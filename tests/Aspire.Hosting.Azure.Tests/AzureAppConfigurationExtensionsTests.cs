@@ -67,6 +67,7 @@ public class AzureAppConfigurationExtensionsTests(ITestOutputHelper output)
         var appConfigRolesManifest = await GetManifestWithBicep(appConfigRoles, skipPreparer: true);
         expectedBicep = """
             @description('The location for the resource(s) to be deployed.')
+            #disable-next-line no-unused-params
             param location string = resourceGroup().location
 
             param appconfig_outputs_name string

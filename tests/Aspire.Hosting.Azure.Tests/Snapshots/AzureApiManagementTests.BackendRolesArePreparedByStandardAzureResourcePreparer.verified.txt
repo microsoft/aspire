@@ -2,6 +2,7 @@
   Manifest: {"type":"azure.bicep.v1","path":"apim-identity-roles-openai.module.bicep","params":{"principalId":"{apim-identity.outputs.principalId}"},"scope":{"resourceGroup":"ai-resources"}},
   Bicep:
 @description('The location for the resource(s) to be deployed.')
+#disable-next-line no-unused-params
 param location string = resourceGroup().location
 
 param principalId string
