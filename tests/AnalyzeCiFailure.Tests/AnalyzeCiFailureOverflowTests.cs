@@ -35,12 +35,20 @@ public sealed partial class AnalyzeCiFailureOverflowTests(ITestOutputHelper outp
         Assert.Empty(complete["pending_cause_ids"]!.AsArray());
         var issues = JsonNode.Parse(await File.ReadAllTextAsync(issuesPath))!.AsArray();
         Assert.Equal(11, issues.Count);
+        var paths = new EvidencePaths(Path.Combine(_workspace.Path, "occurrence-evidence"));
+        Directory.CreateDirectory(paths.PriorCausesDirectory);
         foreach (var id in complete["causes"]!.AsArray().Select(id => id!.GetValue<string>()))
         {
             var history = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo/causes", id + ".json")))!;
             Assert.Single(history["occurrences"]!.AsArray());
             Assert.Contains(issues, issue => issue!["html_url"]!.GetValue<string>() == history["issue_url"]!.GetValue<string>() &&
                 issue["body"]!.GetValue<string>().StartsWith($"<!-- ci-failure-cause:{id} -->", StringComparison.Ordinal));
+
+            var cause = new FailureCause(id, id + ".json", CauseType.InfrastructureFailure, [], default) { IsExistingProposal = true };
+            await File.WriteAllTextAsync(paths.PriorCause(cause.FileName), history.ToJsonString());
+            var recent = ReportDetails.ReadCauseOccurrences(paths, [cause], "microsoft/aspire")[id].Recent;
+            Assert.Equal($"https://github.com/microsoft/aspire/actions/runs/123/attempts/{complete["run_attempt"]!.GetValue<int>()}",
+                Assert.Single(recent).RunUrl);
         }
         var before = PublicationMutations.Count;
 

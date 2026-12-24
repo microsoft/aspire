@@ -550,7 +550,10 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
               {"run_id":100,"run_url":"https://github.com/microsoft/aspire/actions/runs/100","job":"Tests / Linux","observed_at":"2026-05-01T10:00:00Z","pr_number":0},
               {"run_id":300,"run_url":"https://github.com/microsoft/aspire/actions/runs/300","job":"Tests | Windows","observed_at":"2026-05-03T10:00:00Z","pr_number":42},
               {"run_id":200,"run_url":"https://evil.example/actions/runs/200","job":"Tests","observed_at":"2026-05-02T10:00:00Z","pr_number":0},
-              {"run_id":201,"run_url":"https://github.com/microsoft/aspire/actions/runs/201","job":"Tests","observed_at":"yesterday","pr_number":0}
+              {"run_id":201,"run_url":"https://github.com/microsoft/aspire/actions/runs/201","job":"Tests","observed_at":"yesterday","pr_number":0},
+              {"run_id":202,"run_attempt":2,"run_url":"https://github.com/microsoft/aspire/actions/runs/202/attempts/3","job":"Tests","observed_at":"2026-05-02T10:00:00Z","pr_number":0},
+              {"run_id":203,"run_url":"https://github.com/microsoft/aspire/actions/runs/203/attempts/2","job":"Tests","observed_at":"2026-05-02T10:00:00Z","pr_number":0},
+              {"run_id":204,"run_attempt":0,"run_url":"https://github.com/microsoft/aspire/actions/runs/204/attempts/0","job":"Tests","observed_at":"2026-05-02T10:00:00Z","pr_number":0}
             ]}
             """);
         File.WriteAllText(paths.PriorCause("new-cause.json"), """{"id":"new-cause","occurrences":[]}""");
@@ -565,7 +568,7 @@ public sealed partial class AnalyzeCiFailurePullRequestTests(ITestOutputHelper o
 
         var (id, value) = Assert.Single(occurrences);
         Assert.Equal("known-flake", id);
-        Assert.Equal(4, value.Total);
+        Assert.Equal(7, value.Total);
         Assert.Equal<CauseOccurrenceRow>(
             [
                 new CauseOccurrenceRow("2026-05-03T10:00:00Z", "300", "https://github.com/microsoft/aspire/actions/runs/300", "Tests | Windows", "#42"),
