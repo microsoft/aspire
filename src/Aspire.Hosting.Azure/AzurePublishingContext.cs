@@ -319,7 +319,7 @@ public sealed class AzurePublishingContext(
             BicepOutputReference b => GetOutputValue(b),
             ParameterResource p => ParameterLookup[p],
             ConnectionStringReference r => Eval(r.ConnectionStringExpression),
-            IResourceWithConnectionString cs => Eval(cs.ConnectionStringExpression),
+            IResourceWithConnectionString cs => Eval(cs.GetConnectionStringExpression()),
             ReferenceExpression { IsConditional: true } re => EvalConditionalExpr(re),
             ReferenceExpression re => EvalExpr(re),
 #pragma warning disable ASPIREAZURE005 // IBicepOutputReferenceProvider is experimental.

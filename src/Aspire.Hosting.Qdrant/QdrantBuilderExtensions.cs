@@ -53,7 +53,7 @@ public static class QdrantBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(qdrant, async (@event, ct) =>
         {
-            var connectionString = await qdrant.ConnectionStringExpression.GetValueAsync(
+            var connectionString = await qdrant.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ExecutionContext, qdrant), ct).ConfigureAwait(false)
             ?? throw new DistributedApplicationException($"ConnectionStringAvailableEvent was published for the '{qdrant.Name}' resource but the connection string was null.");
 

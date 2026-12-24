@@ -10,14 +10,18 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static Aspire.Hosting.Resources.MessageStrings;
 
+#pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
 namespace Aspire.Hosting.ApplicationModel;
 
 /// <summary>
 /// Represents a parameter resource.
 /// </summary>
 [AspireExport]
-public class ParameterResource : Resource, IExpressionValue
+public class ParameterResource : Resource, IExpressionValue, IResourceWithoutProjections
 {
+#pragma warning restore ASPIREPROJECTIONS001
+
     private Lazy<ParameterValueResult> _lazyValue;
     private readonly Func<ParameterDefault?, ParameterValueResult> _valueGetter;
     private readonly object _valueTaskLock = new();

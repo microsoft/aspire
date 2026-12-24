@@ -37,7 +37,7 @@ public class AzureSqlDatabaseResource(string name, string databaseName, AzureSql
     /// Gets the connection string expression for the Azure SQL database.
     /// </summary>
     public ReferenceExpression ConnectionStringExpression =>
-        ReferenceExpression.Create($"{Parent};Database={DatabaseName}");
+        ReferenceExpression.Create($"{new ConnectionStringReference(Parent, optional: true)};Database={DatabaseName}");
 
     /// <summary>
     /// Gets the database name.
@@ -88,7 +88,7 @@ public class AzureSqlDatabaseResource(string name, string databaseName, AzureSql
     /// <inheritdoc />
     /// <remarks>This property is not available in polyglot app hosts.</remarks>
     [AspireExportIgnore]
-    public override ResourceAnnotationCollection Annotations => InnerResource?.Annotations ?? base.Annotations;
+    public override ResourceAnnotationCollection Annotations => base.Annotations;
 
     private static string ThrowIfNullOrEmpty([NotNull] string? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
     {
@@ -98,10 +98,12 @@ public class AzureSqlDatabaseResource(string name, string databaseName, AzureSql
 
     internal void SetInnerResource(SqlServerDatabaseResource innerResource)
     {
-        // Copy the annotations to the inner resource before making it the inner resource
-        foreach (var annotation in Annotations)
+        if (!ReferenceEquals(Annotations, innerResource.Annotations))
         {
-            innerResource.Annotations.Add(annotation);
+            foreach (var annotation in Annotations)
+            {
+                innerResource.Annotations.Add(annotation);
+            }
         }
 
         InnerResource = innerResource;

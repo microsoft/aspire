@@ -131,7 +131,7 @@ public static class ValkeyBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(valkey, async (@event, ct) =>
         {
-            connectionString = await valkey.ConnectionStringExpression.GetValueAsync(
+            connectionString = await valkey.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ExecutionContext, valkey), ct).ConfigureAwait(false);
 
             if (connectionString is null)

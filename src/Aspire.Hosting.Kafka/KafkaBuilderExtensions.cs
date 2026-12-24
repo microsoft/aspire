@@ -45,7 +45,7 @@ public static class KafkaBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(kafka, async (@event, ct) =>
         {
-            connectionString = await kafka.ConnectionStringExpression.GetValueAsync(
+            connectionString = await kafka.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ExecutionContext, kafka), ct).ConfigureAwait(false);
 
             if (connectionString == null)

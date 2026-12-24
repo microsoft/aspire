@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#pragma warning disable ASPIREPROJECTIONS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+
 using Aspire.Hosting.ApplicationModel;
 
 namespace Aspire.Hosting.Azure;
@@ -8,7 +10,7 @@ namespace Aspire.Hosting.Azure;
 /// <summary>
 /// A resource that represents a Kusto emulator running as a container.
 /// </summary>
-public class AzureKustoEmulatorResource : ContainerResource
+public class AzureKustoEmulatorResource : ContainerResource, IResourceWithConnectionString, IContainerProjection<AzureKustoClusterResource, AzureKustoEmulatorResource>
 {
     /// <inheritdoc/>
     public override string ResourceTypeDisplayName => "Azure Data Explorer Emulator";
@@ -30,4 +32,20 @@ public class AzureKustoEmulatorResource : ContainerResource
     /// Gets the wrapped Kusto resource.
     /// </summary>
     internal AzureKustoClusterResource InnerResource { get; }
+
+    ReferenceExpression IResourceWithConnectionString.ConnectionStringExpression => CreateConnectionString(InnerResource);
+
+    internal static ReferenceExpression CreateConnectionString(AzureKustoClusterResource owner) =>
+        ReferenceExpression.Create($"{owner.GetEndpoint("http")}");
+
+    internal static IEnumerable<KeyValuePair<string, ReferenceExpression>> GetConnectionProperties(AzureKustoClusterResource owner)
+    {
+        yield return new("Uri", ReferenceExpression.Create($"{owner.GetEndpoint("http")}"));
+    }
+
+    IEnumerable<KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() =>
+        GetConnectionProperties(InnerResource);
+
+    /// <inheritdoc />
+    public static AzureKustoEmulatorResource CreateProjection(AzureKustoClusterResource owner) => new(owner);
 }

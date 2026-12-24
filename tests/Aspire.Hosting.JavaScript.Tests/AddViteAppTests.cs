@@ -70,7 +70,7 @@ public class AddViteAppTests(ITestOutputHelper outputHelper)
             """.Replace("\r\n", "\n");
         Assert.Equal(expectedDockerfile, dockerfileContents);
 
-        var dockerBuildAnnotation = nodeApp.Resource.Annotations.OfType<DockerfileBuildAnnotation>().Single();
+        var dockerBuildAnnotation = nodeApp.GetDockerfileBuildAnnotation();
         Assert.False(dockerBuildAnnotation.HasEntrypoint);
 
         var containerFilesSource = nodeApp.Resource.Annotations.OfType<ContainerFilesSourceAnnotation>().Single();
@@ -96,7 +96,7 @@ public class AddViteAppTests(ITestOutputHelper outputHelper)
         var dockerfilePath = Path.Combine(workspace.Path, "vite.Dockerfile");
         await Verify(File.ReadAllText(dockerfilePath));
 
-        var dockerBuildAnnotation = nodeApp.Resource.Annotations.OfType<DockerfileBuildAnnotation>().Single();
+        var dockerBuildAnnotation = nodeApp.GetDockerfileBuildAnnotation();
         Assert.True(dockerBuildAnnotation.HasEntrypoint);
 
         var containerFilesSource = nodeApp.Resource.Annotations.OfType<ContainerFilesSourceAnnotation>().Single();
@@ -200,7 +200,7 @@ public class AddViteAppTests(ITestOutputHelper outputHelper)
         var dockerfilePath = Path.Combine(workspace.Path, "angular.Dockerfile");
         await Verify(File.ReadAllText(dockerfilePath));
 
-        var dockerBuildAnnotation = nodeApp.Resource.Annotations.OfType<DockerfileBuildAnnotation>().Single();
+        var dockerBuildAnnotation = nodeApp.GetDockerfileBuildAnnotation();
         Assert.True(dockerBuildAnnotation.HasEntrypoint);
 
         var containerFilesSource = nodeApp.Resource.Annotations.OfType<ContainerFilesSourceAnnotation>().Single();
@@ -1063,6 +1063,28 @@ public class AddViteAppTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task NextJsAppWithExistingDockerfileThrowsWhenRunScriptOverridesDefault()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputPath: workspace.Path).WithResourceCleanUp(true);
+
+        var nextDir = Path.Combine(workspace.Path, "nextjs");
+        Directory.CreateDirectory(nextDir);
+        File.WriteAllText(Path.Combine(nextDir, "package-lock.json"), "empty");
+        File.WriteAllText(Path.Combine(nextDir, "Dockerfile"), "FROM scratch");
+
+        var nextJs = builder.AddNextJsApp("nextjs", nextDir)
+            .WithRunScript("migrate");
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
+            () => ManifestUtils.GetManifest(nextJs.Resource, workspace.Path));
+
+        Assert.Contains("runScriptName", exception.Message);
+        Assert.Contains("WithRunScript", exception.Message);
+        Assert.Contains("Dockerfile", exception.Message);
+    }
+
+    [Fact]
     public void DisableBuildValidationAddsSuppressAnnotation()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
@@ -1097,6 +1119,9 @@ public class AddViteAppTests(ITestOutputHelper outputHelper)
             : "export default {};");
 
         var next = builder.AddNextJsApp("nextjs", nextDir);
+        // The app remains the sole model member while its publish-time container projection is enumerated.
+        Assert.Collection(builder.Resources, resource => Assert.Same(next.Resource.AsContainer(), resource));
+
         if (suppress)
         {
             next.DisableBuildValidation();

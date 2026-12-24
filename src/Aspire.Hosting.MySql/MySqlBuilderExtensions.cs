@@ -48,7 +48,7 @@ public static class MySqlBuilderExtensions
 
         builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(resource, async (@event, ct) =>
         {
-            connectionString = await resource.ConnectionStringExpression.GetValueAsync(
+            connectionString = await resource.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ExecutionContext, resource), ct).ConfigureAwait(false);
 
             if (connectionString == null)
@@ -179,7 +179,7 @@ public static class MySqlBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<ConnectionStringAvailableEvent>(mySqlDatabase, async (@event, ct) =>
         {
-            connectionString = await mySqlDatabase.ConnectionStringExpression.GetValueAsync(
+            connectionString = await mySqlDatabase.GetValueProvider<IResourceWithConnectionString>().GetValueAsync(
                 ValueProviderContext.ForHost(builder.ApplicationBuilder.ExecutionContext, mySqlDatabase), ct).ConfigureAwait(false);
 
             if (connectionString is null)
