@@ -946,20 +946,25 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
     }
 
     [Fact]
-    public void OuterloopOnlyChangeReachesAnalyzerTestsThroughTheCiSkipGate()
+    public void CataloguedProducerOnlyChangesReachAnalyzerTestsThroughTheCiSkipGate()
     {
         var mapPath = Path.Combine(RepoRoot.Path, "eng", "github-ci", "test-trigger-map.yml");
         var map = TriggerMap.Load(mapPath);
         // The top-level gate runs before the selector and has no keep_routed carve-outs.
         var gate = ChangedFileFilter.Create(RepoRoot.Path, new PrefilterConfig { PatternsFile = map.Prefilter!.PatternsFile });
-        const string outerloopWorkflow = ".github/workflows/tests-outerloop.yml";
-
-        Assert.False(gate.IsExcluded(outerloopWorkflow));
-
         var selector = new TestSelector(mapPath, EnumerateMatrixTestProjects(), LoadProjectDirectories(), EnumerateAllTestProjects());
-        var selected = selector.Select([outerloopWorkflow], [], new SelectorOptions());
-        Assert.False(selected.SelectsAll);
-        Assert.Contains("AnalyzeCiFailure.Tests", selected.TestProjects);
+        using var catalogue = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            RepoRoot.Path, "tools/AnalyzeCiFailure/Workflows/scheduled-workflows.json")));
+        var producers = catalogue.RootElement.GetProperty("workflows").EnumerateArray().ToArray();
+        Assert.NotEmpty(producers);
+        Assert.All(producers, producer =>
+        {
+            var path = producer.GetProperty("path").GetString()!;
+            Assert.False(gate.IsExcluded(path), $"{path} skips CI before it can select analyzer tests.");
+            var selected = selector.Select([path], [], new SelectorOptions());
+            Assert.False(selected.SelectsAll);
+            Assert.Contains("AnalyzeCiFailure.Tests", selected.TestProjects);
+        });
     }
 
     // A src/** file that no Layer 2 rule matches and that is not under a project directory normally hits

@@ -9,7 +9,7 @@
 //     "dryRun": true,
 //     "runsByFile": { "generate-api-diffs.yml": { "conclusion": "startup_failure", "html_url": "...", "run_number": 9, "head_sha": "abcd", "updated_at": "..." } },
 //     "issues": [ { "number": 1, "body": "...", "state": "open" } ],
-//     "analysisRecords": [9],          // run IDs with runs/<id>.json on the analyzer history branch
+//     "analysisRecords": {"9": 1},    // run ID to recorded attempt on the analyzer history branch
 //     "analysisRecordError": false     // make every analysis-record lookup fail with HTTP 500
 //   }
 // A workflow file absent from runsByFile yields no completed run (noop). Output:
@@ -22,7 +22,7 @@ const path = require('node:path');
 
 const monitor = require('../../../.github/workflows/monitor-scheduled-workflows.js');
 
-function makeGithub(store, runsByFile, { analysisRecords = [], analysisRecordError = false }) {
+function makeGithub(store, runsByFile, { analysisRecords = {}, analysisRecordError = false }) {
     const calls = [];
     const listRunRequests = [];
     const contentRequests = [];
@@ -82,8 +82,9 @@ function makeGithub(store, runsByFile, { analysisRecords = [], analysisRecordErr
                         throw error;
                     }
                     const match = /^runs\/(\d+)\.json$/.exec(filePath);
-                    if (ref === 'memory/ci-failure-analysis' && match && analysisRecords.includes(Number(match[1]))) {
-                        return { data: { path: filePath } };
+                    if (ref === 'memory/ci-failure-analysis' && match && Object.hasOwn(analysisRecords, match[1])) {
+                        const content = Buffer.from(JSON.stringify({ run_attempt: analysisRecords[match[1]] })).toString('base64');
+                        return { data: { path: filePath, encoding: 'base64', content } };
                     }
                     const error = new Error('Not Found');
                     error.status = 404;
@@ -118,7 +119,7 @@ async function main() {
         next: input.nextNumber ?? 1000,
     };
     const github = makeGithub(store, input.runsByFile ?? {}, {
-        analysisRecords: input.analysisRecords ?? [],
+        analysisRecords: input.analysisRecords ?? {},
         analysisRecordError: input.analysisRecordError === true,
     });
     const logs = [];

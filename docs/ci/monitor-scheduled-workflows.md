@@ -52,12 +52,13 @@ same tag.
 ### Analysis-record check
 
 For every scheduled entry, a failed run that completed between six and nine
-hours ago must have a `runs/<run-id>.json` record on the analyzer's
+hours ago must have a `runs/<run-id>.json` record for the same attempt on the analyzer's
 `memory/ci-failure-analysis` history branch. The six-hour grace covers analyzer
 queueing, Outerloop's automatic rerun attempts and paced batch publication. The
 three-hour slice matches the polling window, so the two-hourly schedule overlaps
-it. A missing record (HTTP 404) is recorded on the workflow's unanalyzed issue.
-Any other lookup error is logged as a warning without filing, because it proves
+it. A missing record (HTTP 404) or a record for another attempt is reported on
+the workflow's unanalyzed issue. Other lookup errors and unreadable records are
+logged as warnings without filing, because they prove
 nothing about the run.
 
 ### Not watched
@@ -103,7 +104,7 @@ open and closed when a workflow alternated between red and green.
 Close an issue manually once the cause is understood. If the same kind recurs
 for that workflow afterwards, the watchdog files a **new** issue whose body ends
 with `Previous issue: #<n>`, linking the newest closed one. A run already
-recorded on the closed issue is skipped rather than filed again.
+recorded on any earlier episode is skipped rather than filed again.
 
 Issue lookup uses `GET /issues?labels=automation-broken&state=all` (strongly
 consistent) plus a local body-marker filter. The Search API is avoided because

@@ -59,15 +59,17 @@ public sealed partial class AnalyzeCiFailureScheduledWorkflowCatalogTests
     [InlineData("Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", "Run deployment test (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", "failure",
         "deployment-test-results-Deployment.EndToEnd-AzureSandboxesDeploymentTests")]
     [InlineData("Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", "Run deployment test (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", "skipped", null)]
+    [InlineData("Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", "Run deployment test (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", null,
+        "deployment-test-results-Deployment.EndToEnd-AzureSandboxesDeploymentTests")]
     [InlineData("Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)", "Azure Login (OIDC)", "failure", null)]
     [InlineData("Provision subscription", "Run deployment test (x)", "failure", null)]
-    public void MatrixJobConventionRequiresResultsOnlyWhenTheTestStepRan(string job, string step, string conclusion, string? artifact)
+    public void MatrixJobConventionRequiresResultsForStartedOrInterruptedTests(string job, string step, string? conclusion, string? artifact)
     {
         var conventions = ScheduledWorkflowCatalog.ForPath(".github/workflows/deployment-tests.yml")!;
         var plans = conventions.DescribeTestArtifacts(new JsonObject
         {
             ["name"] = job,
-            ["steps"] = new JsonArray(new JsonObject { ["name"] = step, ["conclusion"] = conclusion }),
+            ["steps"] = new JsonArray(new JsonObject { ["name"] = step, ["status"] = conclusion is null ? "in_progress" : "completed", ["conclusion"] = conclusion }),
         }, runAttempt: 1);
 
         Assert.Equal(artifact is null ? [] : [artifact], plans.Select(plan => plan.ArtifactName));
@@ -90,15 +92,18 @@ public sealed partial class AnalyzeCiFailureScheduledWorkflowCatalogTests
     }
 
     [Theory]
-    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml"}]}""")]
-    [InlineData("""{"workflows":[{"path":"a.yml","name":"A"}]}""")]
-    [InlineData("""{"workflows":[{"path":".github/workflows/ci.yml","name":"CI"}]}""")]
-    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A"},{"path":".github/workflows/a.yml","name":"B"}]}""")]
-    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","testJobs":{"kind":"unknown"}}]}""")]
-    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","testJobs":{"kind":"reusable-run-tests"}}]}""")]
-    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","testJobs":{"kind":"matrix-job-artifact","jobName":"J"}}]}""")]
-    public void MalformedCatalogueFailsInsteadOfDroppingAWorkflow(string json)
-        => Assert.Throws<InvalidOperationException>(() => ScheduledWorkflowCatalog.Parse(JsonNode.Parse(json)));
+    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml"}]}""", "bracket-free titleTag")]
+    [InlineData("""{"workflows":[{"path":"a.yml","name":"A","titleTag":"A"}]}""", ".github/workflows/ path")]
+    [InlineData("""{"workflows":[{"path":".github/workflows/ci.yml","name":"CI","titleTag":"CI"}]}""", "duplicated or is the CI workflow")]
+    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","titleTag":"A"},{"path":".github/workflows/a.yml","name":"B","titleTag":"B"}]}""", "duplicated or is the CI workflow")]
+    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","titleTag":"A","testJobs":{"kind":"unknown"}}]}""", "unsupported testJobs kind")]
+    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","titleTag":"A","testJobs":{"kind":"reusable-run-tests"}}]}""", "missing a field required by its kind")]
+    [InlineData("""{"workflows":[{"path":".github/workflows/a.yml","name":"A","titleTag":"A","testJobs":{"kind":"matrix-job-artifact","jobName":"J"}}]}""", "missing a field required by its kind")]
+    public void MalformedCatalogueFailsInsteadOfDroppingAWorkflow(string json, string diagnostic)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => ScheduledWorkflowCatalog.Parse(JsonNode.Parse(json)));
+        Assert.Contains(diagnostic, error.Message, StringComparison.Ordinal);
+    }
 
     private static string[] ReadJsonStringArray(string json)
         => JsonNode.Parse(json)!.AsArray().Select(node => node!.GetValue<string>()).ToArray();

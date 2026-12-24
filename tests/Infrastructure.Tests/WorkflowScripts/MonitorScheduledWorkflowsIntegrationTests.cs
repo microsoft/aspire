@@ -44,12 +44,13 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
     public void Dispose() => _workspace.Dispose();
 
     // `id` is the stable run identifier the runner uses as the comment dedup key.
-    private static object FailingRun(int id = 9, int runNumber = 9, string? updatedAt = null) => new
+    private static object FailingRun(int id = 9, int runNumber = 9, string? updatedAt = null, int attempt = 1) => new
     {
         id,
         conclusion = "failure",
         html_url = $"https://github.com/microsoft/aspire/actions/runs/{id}",
         run_number = runNumber,
+        run_attempt = attempt,
         head_sha = "abcdef1234567890",
         updated_at = updatedAt ?? MinutesAgo(30),
     };
@@ -254,6 +255,29 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         Assert.Equal("closed", Assert.Single(result.Issues).State);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [RequiresTools(["node"])]
+    public async Task RunRecordedOnAnOlderEpisodeDoesNotReachTheOpenIssue(bool dryRun)
+    {
+        var result = await InvokeAsync(new
+        {
+            dryRun,
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = StartupFailureRun() },
+            issues = new[]
+            {
+                new { number = 55, body = Marker, state = "closed", comments = new[] { "earlier <!-- run:11 -->" } },
+                new { number = 56, body = Marker, state = "open", comments = new[] { "later <!-- run:12 -->" } },
+            },
+        });
+
+        Assert.False(result.Threw);
+        Assert.Equal(dryRun ? [] : ["createLabel"], result.Calls);
+        Assert.Contains(result.Logs, log => log.Contains("already recorded in #55", StringComparison.Ordinal));
+        Assert.Equal("later <!-- run:12 -->", Assert.Single(Assert.Single(result.Issues, issue => issue.Number == 56).Comments));
+    }
+
     [Fact]
     [RequiresTools(["node"])]
     public async Task ProcessesEveryRunInPollingWindow()
@@ -309,12 +333,34 @@ public sealed class MonitorScheduledWorkflowsIntegrationTests : IDisposable
         var result = await InvokeAsync(new
         {
             runsByFile = new Dictionary<string, object> { [WatchedFile] = FailingRun(id: 41, updatedAt: MinutesAgo(minutesAgo)) },
-            analysisRecords = recorded ? new[] { 41 } : [],
+            analysisRecords = recorded ? new Dictionary<int, int> { [41] = 1 } : [],
             analysisRecordError = lookupFails,
         });
 
         Assert.False(result.Threw);
         Assert.Empty(result.Issues);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [RequiresTools(["node"])]
+    public async Task WatchdogRequiresAnalysisOfTheFailedAttempt(int recordedAttempt, bool shouldReport)
+    {
+        var result = await InvokeAsync(new
+        {
+            runsByFile = new Dictionary<string, object> { [WatchedFile] = FailingRun(id: 41, updatedAt: MinutesAgo(7 * 60), attempt: 2) },
+            analysisRecords = new Dictionary<int, int> { [41] = recordedAttempt },
+            issues = new[] { new { number = 55, body = UnanalyzedMarker, state = "open", comments = new[] { "earlier <!-- run:41 -->" } } },
+        });
+
+        Assert.False(result.Threw);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(shouldReport ? 2 : 1, issue.Comments.Length);
+        if (shouldReport)
+        {
+            Assert.Contains("<!-- run:41/attempts/2 -->", issue.Comments[1], StringComparison.Ordinal);
+        }
     }
 
     [Fact]

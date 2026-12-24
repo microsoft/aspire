@@ -18,9 +18,10 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
     [InlineData(false)]
     [InlineData(true)]
     [RequiresTools(["git"])]
-    public async Task GroupedPublicationReopensAndLinksClosedIssueWhenBodyProjectionIsUnsupported(bool oversized)
+    public async Task PushRecurrenceFilesNewLinkedIssueWithoutEditingClosedIssue(bool oversized)
     {
         await WriteGroupedFixtureAsync();
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "persist-individual-issues"), "");
         var body = ExistingGroupedIssue.Replace(
             "Operator notes: keep this.",
             oversized
@@ -31,18 +32,22 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
 
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.NotNull(FindIssuePatch("state", "open"));
-        Assert.False(File.Exists(Path.Combine(_workspace.Path, "issue-body.md")));
+        var created = Assert.Single(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
+        Assert.Equal("POST", created["method"]!.GetValue<string>());
+        Assert.Equal("/repos/microsoft/aspire/issues", created["path"]!.GetValue<string>());
+        var createdBody = created["body"]!["body"]!.GetValue<string>();
+        Assert.Contains("Previous issue: https://github.com/microsoft/aspire/issues/77", createdBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Operator notes: keep this.", createdBody, StringComparison.Ordinal);
         var remote = await RunProcessAsync(
             "git",
             ["--no-pager", "--git-dir", "remote.git",
             "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
-        Assert.Equal("https://github.com/microsoft/aspire/issues/77", JsonNode.Parse(remote.Output)!["issue_url"]!.GetValue<string>());
-        var commits = await RunProcessAsync(
-            "git",
-            ["--no-pager", "--git-dir", "remote.git",
-            "rev-list", "--count", "refs/heads/memory/ci-failure-analysis"]);
-        Assert.Equal("2", commits.Output.Trim());
+        var episodes = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue.json")))!.AsArray();
+        Assert.Equal(2, episodes.Count);
+        Assert.Equal("closed", episodes[0]!["state"]!.GetValue<string>());
+        Assert.Equal(body, episodes[0]!["body"]!.GetValue<string>());
+        Assert.Equal(episodes[1]!["html_url"]!.GetValue<string>(), JsonNode.Parse(remote.Output)!["issue_url"]!.GetValue<string>());
     }
 
     [Theory]
@@ -57,7 +62,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             new JsonObject
             {
                 ["number"] = 77,
-                ["state"] = "closed",
+                ["state"] = "open",
                 ["body"] = ExistingGroupedIssue.Replace("keep this.", "new operator note.", StringComparison.Ordinal),
                 ["labels"] = new JsonArray(new JsonObject { ["name"] = "ci-failure-cause" }),
             }.ToJsonString());
@@ -73,7 +78,6 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         var patches = PublicationMutations.Where(request => request["method"]!.GetValue<string>() == "PATCH" &&
             request["path"]!.GetValue<string>() == "/repos/microsoft/aspire/issues/77");
         Assert.Contains(patches, request => request["body"]!["body"]?.GetValue<string>().Contains("new operator note.", StringComparison.Ordinal) == true);
-        Assert.NotNull(FindIssuePatch("state", "open"));
     }
 
     [Theory]
@@ -128,7 +132,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
             await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "existing-main-label"), "");
         }
 
-        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
+        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "open");
 
         Assert.True(result.ExitCode == 0, result.Output);
         if (shape == "unsupported")
@@ -162,7 +166,6 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         Assert.Equal(
             ["ci-failure-cause", "main-ci-break"],
             addedLabels["body"]!["labels"]!.AsArray().Select(label => label!.GetValue<string>()));
-        Assert.NotNull(FindIssuePatch("state", "open"));
         var bodyPath = Path.Combine(_workspace.Path, "issue-body.md");
         var updated = shape == "oversized" ? body : await File.ReadAllTextAsync(bodyPath);
         Assert.Contains("Operator notes: keep this.", updated, StringComparison.Ordinal);
@@ -333,7 +336,7 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
 
     [Fact]
     [RequiresTools(["git"])]
-    public async Task ReplayedPublicationNeverTrimsOperatorTextInsideUnsupportedOccurrenceSection()
+    public async Task ClosedIssueWithAnUnsupportedReceiptFailsWithoutEditingOperatorText()
     {
         await WriteGroupedFixtureAsync();
         var body = ExistingGroupedIssue.Replace(
@@ -352,14 +355,11 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
 
         var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
 
-        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("unsupported occurrence section contents", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "issue-body.md")));
-        Assert.NotNull(FindIssuePatch("state", "open"));
-        var remote = await RunProcessAsync(
-            "git",
-            ["--no-pager", "--git-dir", "remote.git",
-            "show", "refs/heads/memory/ci-failure-analysis:causes/debugger-timeout.json"]);
-        Assert.Equal("https://github.com/microsoft/aspire/issues/77", JsonNode.Parse(remote.Output)!["issue_url"]!.GetValue<string>());
+        Assert.DoesNotContain(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
         var original = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue.json")))!;
         Assert.Equal(body, original[0]!["body"]!.GetValue<string>());
     }

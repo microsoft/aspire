@@ -205,12 +205,13 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     }
 
     [Theory]
-    [InlineData("check-completion", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
-    [InlineData("check-completion", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
-    [InlineData("require-publication", "degraded", "failure", "cancelled", 1,
+    [InlineData("check-completion", "pull_request", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
+    [InlineData("check-completion", "pull_request", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
+    [InlineData("check-completion", "push", "degraded", "success", "skipped", 1, "CI failure analysis did not reach an accepted terminal outcome")]
+    [InlineData("require-publication", "", "degraded", "failure", "cancelled", 1,
         "collection status: degraded; collection result: failure; publication result: skipped; pull-request fallback outcome: cancelled")]
     public async Task CompletionCommandBindsWorkflowInputsAndReportsOutcome(
-        string command, string status, string collection, string fallback, int exitCode, string diagnostic)
+        string command, string sourceEvent, string status, string collection, string fallback, int exitCode, string diagnostic)
     {
         var result = await RunCommandProcessAsync(
             ["workflow", command],
@@ -221,7 +222,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
                 ["COLLECTION_STATUS"] = status,
                 ["COLLECTION_RESULT"] = collection,
                 ["FALLBACK_OUTCOME"] = fallback,
-                ["SOURCE_EVENT"] = "",
+                ["SOURCE_EVENT"] = sourceEvent,
             });
 
         Assert.Equal(exitCode, result.ExitCode);

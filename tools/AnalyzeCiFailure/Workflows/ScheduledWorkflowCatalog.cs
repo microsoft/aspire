@@ -167,17 +167,18 @@ internal sealed partial class AspireScheduledWorkflowConventions(ScheduledWorkfl
     {
         // "Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)" uploads
         // "deployment-test-results-Deployment.EndToEnd-AzureSandboxesDeploymentTests" from its test step.
-        // A job whose test step never concluded (skipped setup failure) produced no results to require.
+        // An interrupted test step can have status "in_progress" and no conclusion.
+        // Only an explicitly skipped test step proves no results were expected.
         var name = Text(job["name"]) ?? "";
         var prefix = entry.JobName + " (";
         if (!name.StartsWith(prefix, StringComparison.Ordinal) || !name.EndsWith(')') || name.Length == prefix.Length + 1)
         {
             return [];
         }
-        var ranTests = (job["steps"] as JsonArray ?? []).Any(step =>
-            Text(Field(step, "conclusion")) is "success" or "failure" or "cancelled" or "timed_out" &&
+        var requiresResults = (job["steps"] as JsonArray ?? []).Any(step =>
+            Text(Field(step, "conclusion")) != "skipped" &&
             (Text(Field(step, "name")) ?? "").StartsWith(entry.TestStepPrefix!, StringComparison.Ordinal));
-        return ranTests
+        return requiresResults
             ? [new(name, entry.ArtifactPrefix + name[prefix.Length..^1], TestArtifactFormat.Trx, TestEvidencePolicy.Required)]
             : [];
     }

@@ -175,17 +175,25 @@ function classifyRun(entry, conclusion) {
     return BACKSTOP_CONCLUSIONS.has(normalized) ? 'backstop' : null;
 }
 
-// true when the analyzer recorded the run, false when the record is absent (HTTP 404),
-// null when the lookup failed for another reason and nothing can be concluded.
-async function hasAnalysisRecord(github, owner, repo, runId, core) {
+// The Contents API returns a base64 file, e.g. runs/41.json with {"run_attempt":2}.
+// Missing or stale records are actionable; unreadable records are not proof of absence.
+async function hasAnalysisRecord(github, owner, repo, sourceRun, core) {
+    const { id, run_attempt: attempt } = sourceRun;
     try {
-        await github.rest.repos.getContent({ owner, repo, path: `runs/${runId}.json`, ref: ANALYSIS_HISTORY_BRANCH });
-        return true;
+        const { data } = await github.rest.repos.getContent({ owner, repo, path: `runs/${id}.json`, ref: ANALYSIS_HISTORY_BRANCH });
+        if (data?.encoding !== 'base64' || typeof data.content !== 'string') {
+            throw new Error('Expected a base64 history file');
+        }
+        const record = JSON.parse(Buffer.from(data.content, 'base64').toString('utf8'));
+        if (!Number.isSafeInteger(attempt) || attempt < 1 || !Number.isSafeInteger(record?.run_attempt) || record.run_attempt < 1) {
+            throw new Error('Expected positive attempt numbers in the workflow run and history record');
+        }
+        return record.run_attempt === attempt;
     } catch (error) {
         if (error?.status === 404) {
             return false;
         }
-        core.warning(`Could not read the analysis record for run ${runId}: ${error?.message ?? error}`);
+        core.warning(`Could not read the analysis record for run ${id}: ${error?.message ?? error}`);
         return null;
     }
 }
@@ -250,11 +258,11 @@ async function run({ github, context, core, dryRun = false, now = new Date() }) 
         }
 
         for (const sourceRun of selectRunsDueForAnalysisCheck(completedRuns, { now })) {
-            if (await hasAnalysisRecord(github, owner, repo, sourceRun.id, core) !== false) {
+            if (await hasAnalysisRecord(github, owner, repo, sourceRun, core) !== false) {
                 continue;
             }
 
-            core.info(`${wf.file}: failed run=${sourceRun.id} has no analysis record -> unanalyzed`);
+            core.info(`${wf.file}: failed run=${sourceRun.id} attempt=${sourceRun.run_attempt} has no matching analysis record -> unanalyzed`);
             await record({ wf, kind: 'unanalyzed', sourceRun, marker: buildUnanalyzedMarker(wf.file) });
         }
     }
@@ -264,18 +272,20 @@ async function recordOccurrence({ github, context, core, dryRun, log, issues, la
     const { owner, repo } = context.repo;
     const issueLabels = [...new Set([label, ...(wf.labels ?? [])])];
     const title = buildIssueTitle({ kind, titleTag: wf.titleTag, displayName: wf.name });
+    const runId = kind === 'unanalyzed' && sourceRun.run_attempt > 1
+        ? `${sourceRun.id}/attempts/${sourceRun.run_attempt}` : sourceRun.id;
     const buildBody = previousIssue => buildIssueBody({ kind, marker, displayName: wf.name, workflowFile: wf.file, previousIssue });
     const comment = formatComment({
-        kind, runUrl: sourceRun.html_url, runNumber: sourceRun.run_number, sha: sourceRun.head_sha, conclusion: sourceRun.conclusion,
+        kind, runUrl: runId === sourceRun.id ? sourceRun.html_url : `${sourceRun.html_url}/attempts/${sourceRun.run_attempt}`,
+        runNumber: sourceRun.run_number, sha: sourceRun.head_sha, conclusion: sourceRun.conclusion,
     });
 
     if (dryRun) {
         const open = tracking.findOpenIssueForMarker(issues, marker);
         const latest = open ?? tracking.findLatestIssueForMarker(issues, marker);
-        if (latest !== null &&
-            !latest.dryRunPlaceholder &&
-            await tracking.hasCommentForRun(github, owner, repo, latest.number, tracking.runMarker(sourceRun.id))) {
-            core.info(`Run ${sourceRun.id} already recorded in #${latest.number}; skipping duplicate comment.`);
+        const recorded = await tracking.findRunReceipt(github, owner, repo, issues, marker, runId);
+        if (recorded !== null) {
+            core.info(`Run ${runId} already recorded in #${recorded.number}; skipping duplicate comment.`);
             return;
         }
 
@@ -289,7 +299,7 @@ async function recordOccurrence({ github, context, core, dryRun, log, issues, la
     }
 
     const result = await tracking.recordRun(github, context, core, {
-        label, labels: issueLabels, marker, title, runId: sourceRun.id, buildBody, comment, issues,
+        label, labels: issueLabels, marker, title, runId, buildBody, comment, issues,
     });
     if (result.created) {
         issues.push({ number: result.number, body: buildBody(null), labels: issueLabels, state: 'open' });

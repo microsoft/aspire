@@ -127,6 +127,17 @@ async function hasCommentForRun(github, owner, repo, issueNumber, marker) {
     return comments.some(comment => typeof comment?.body === 'string' && comment.body.includes(marker));
 }
 
+async function findRunReceipt(github, owner, repo, issues, marker, runId) {
+    const receipt = runMarker(runId);
+    for (const issue of issues) {
+        if (!issue?.dryRunPlaceholder && typeof issue?.body === 'string' && issue.body.includes(marker) &&
+            await hasCommentForRun(github, owner, repo, issue.number, receipt)) {
+            return issue;
+        }
+    }
+    return null;
+}
+
 // ---------------------------------------------------------------------------
 // Orchestration: find-or-create the tracking issue, then record this run as a
 // comment unless it is already recorded. This is the one place the dedup contract
@@ -148,7 +159,7 @@ async function hasCommentForRun(github, owner, repo, issueNumber, marker) {
 // understood, so a later failure starts a new issue that links the newest closed one
 // (buildBody receives it). Reopening instead would undo that triage decision, and a
 // subject that alternates between red and green would flap open and closed. A run
-// already recorded on the newest closed issue is still skipped, so a poller that sees
+// already recorded on any episode is still skipped, so a poller that sees
 // the same run again after the issue was closed does not file a new issue for it.
 //
 // Returns { number, created, previousNumber } when a comment was posted, or
@@ -161,9 +172,10 @@ async function recordRun(github, context, core, { label, labels, marker, title, 
     const runComment = runMarker(runId);
     const commentBody = `${comment}\n\n${runComment}`;
 
-    if (latest !== null && await hasCommentForRun(github, owner, repo, latest.number, runComment)) {
-        core.info(`Run ${runId} already recorded in #${latest.number}; skipping duplicate comment.`);
-        return { number: latest.number, skipped: true };
+    const recorded = await findRunReceipt(github, owner, repo, list, marker, runId);
+    if (recorded !== null) {
+        core.info(`Run ${runId} already recorded in #${recorded.number}; skipping duplicate comment.`);
+        return { number: recorded.number, skipped: true };
     }
 
     if (open === null) {
@@ -188,6 +200,6 @@ module.exports = {
     listIssuesByLabel,
     createIssue,
     addComment,
-    hasCommentForRun,
+    findRunReceipt,
     recordRun,
 };

@@ -57,19 +57,20 @@ internal static class GitHubActionsIntegration
         {
             throw new ValidationException("HAS_WORK must be true, false, or empty.");
         }
-        if (hasRelevantFailures == "true" && sourceEvent != "schedule" && collectionStatus == "degraded" && collectionResult == "success")
+        var requiresPublication = sourceEvent is "schedule" or "push";
+        if (hasRelevantFailures == "true" && !requiresPublication && collectionStatus == "degraded" && collectionResult == "success")
         {
             AnalysisCommandContext.Output.WriteLine("::notice::Collection completed with a limited-evidence report; complete diagnosis and publication were not authorized.");
             return;
         }
         // For a pull-request run, a successful fallback (retry dispatched, explanation posted, or a deliberate skip)
         // is the accepted terminal outcome. Failing here would mark a handled run as failed.
-        if (hasRelevantFailures == "true" && publicationResult != "success" && fallbackOutcome == "success")
+        if (hasRelevantFailures == "true" && !requiresPublication && publicationResult != "success" && fallbackOutcome == "success")
         {
             AnalysisCommandContext.Output.WriteLine($"::notice::Analysis was not published (publication result: {Display(DiagnosticTextSanitizer.Sanitize(publicationResult ?? "", limit: 100))}); the pull-request fallback handled the failed run instead.");
             return;
         }
-        if (hasRelevantFailures == "true" && (publicationResult != "success" || (sourceEvent == "schedule" && collectionStatus == "degraded")))
+        if (hasRelevantFailures == "true" && (publicationResult != "success" || (requiresPublication && collectionStatus == "degraded")))
         {
             throw new ValidationException("CI failure analysis did not reach an accepted terminal outcome " +
                 $"(collection status: {Display(DiagnosticTextSanitizer.Sanitize(collectionStatus ?? "", limit: 100))}; " +

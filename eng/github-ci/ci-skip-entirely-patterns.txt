@@ -64,26 +64,21 @@ eng/Version.Details.xml
 
 # GitHub workflow files that do not affect the CI build or test process
 .github/workflows/apply-test-attributes.yml
-.github/workflows/backmerge-release.yml
 .github/workflows/backport.yml
 .github/workflows/dogfood-comment.yml
-.github/workflows/generate-api-diffs.yml
-.github/workflows/generate-ats-diffs.yml
-.github/workflows/labeler-*.yml
+.github/workflows/labeler-predict-issues.yml
+.github/workflows/labeler-predict-pulls.yml
+.github/workflows/labeler-promote.yml
+.github/workflows/labeler-train.yml
 .github/workflows/markdownlint*.yml
 .github/workflows/pr-review-needed.yml
-.github/workflows/refresh-manifests.yml
 .github/workflows/release-github-tasks.yml
 .github/workflows/release-notes-generate.*
 .github/workflows/reproduce-flaky-tests.yml
 .github/workflows/specialized-test-runner.yml
-.github/workflows/tests-quarantine.yml
-# Scheduled updater workflows without regular PR-CI validation. Keep update-actionlint.yml
-# out of this list because its edits must run the workflow and CI-selector contract tests.
-.github/workflows/update-azure-vm-sizes.yml
-.github/workflows/update-ai-foundry-models.yml
+# Scheduled updater workflows without regular PR-CI validation. Catalogued
+# producers must pass this gate to reach analyzer validation.
 .github/workflows/update-nix-cli-flake.yml
-.github/workflows/update-dependencies.yml
 
 # GitHub Agentic Workflows (gh-aw): shared action locks (.github/aw/**), compiled
 # *.lock.yml workflows, and the agentics-maintenance workflows. The .md source files

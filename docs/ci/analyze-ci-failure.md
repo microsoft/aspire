@@ -548,9 +548,9 @@ the same handler. Both interpret upstream job results rather than independently
 verifying remote publication effects:
 
 - Invalid `HAS_WORK` text fails.
-- True plus `degraded` and successful collection passes for existing CI, but
-  fails when `SOURCE_EVENT=schedule`. Scheduled failures have no generic
-  in-workflow reporter, so a limited report cannot silently consume that signal.
+- True plus `degraded` and successful collection can pass for PR analysis,
+  but fails for `SOURCE_EVENT=push` or `schedule`. Neither has an independent
+  failure reporter, so a limited report cannot silently consume that signal.
 - Otherwise true plus successful publication passes regardless of the
   collection result.
 - Otherwise true plus a successful pull-request fallback step
@@ -565,8 +565,8 @@ Its checkout, SDK setup and invocation run only when
 work was collected, avoiding restore overhead and false alarms on no-work runs.
 gh-aw gates publication on detection success. The separate status-only
 completion job still runs when the agent or detection is skipped, including
-degraded scheduled evidence and blocked scheduled diagnosis. Existing CI
-push/PR limited reports still complete successfully.
+degraded scheduled evidence and blocked scheduled diagnosis. Only PR limited
+reports can complete successfully without publication.
 
 ## Publication and durable compatibility
 
@@ -591,9 +591,8 @@ An issue failure can therefore leave durable occurrences for a retry; there is
 no publication journal or rollback. First-writer-per-cause/run behavior remains,
 and current run summaries are still overwritten on publication.
 
-For individual cause issues, a repeat updates the matching open issue. Regular
-main CI reopens a closed issue for the same cause. For scheduled failures, a
-recurrence after closure creates a fresh canonical issue containing a
+For individual cause issues, a repeat updates the matching open issue. A CI push
+or scheduled recurrence after closure creates a fresh issue containing a
 `Previous issue:` link; it does not reopen or copy operator notes from the
 closed issue. Issue discovery checks the managed occurrence receipt as well as
 the current history link, recovering a successful create whose link push failed.
