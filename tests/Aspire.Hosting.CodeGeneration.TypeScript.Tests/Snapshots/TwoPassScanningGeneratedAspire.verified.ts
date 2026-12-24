@@ -2369,7 +2369,7 @@ class BeforeResourceStartedEventImpl implements BeforeResourceStartedEvent {
                 'Aspire.Hosting.ApplicationModel/BeforeResourceStartedEvent.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -2543,7 +2543,7 @@ class CommandLineArgsCallbackContextImpl implements CommandLineArgsCallbackConte
                 'Aspire.Hosting.ApplicationModel/CommandLineArgsCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -2685,7 +2685,7 @@ class ConnectionStringAvailableEventImpl implements ConnectionStringAvailableEve
                 'Aspire.Hosting.ApplicationModel/ConnectionStringAvailableEvent.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -2857,7 +2857,7 @@ class ContainerBuildOptionsCallbackContextImpl implements ContainerBuildOptionsC
                 'Aspire.Hosting.ApplicationModel/ContainerBuildOptionsCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -3096,7 +3096,7 @@ class ContainerFileSystemCallbackContextImpl implements ContainerFileSystemCallb
                 'Aspire.Hosting.ApplicationModel/ContainerFileSystemCallbackContext.model',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -3326,7 +3326,7 @@ class ContainerImagePushOptionsCallbackContextImpl implements ContainerImagePush
                 'Aspire.Hosting.ApplicationModel/ContainerImagePushOptionsCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -3393,7 +3393,7 @@ class ContainerImageReferenceImpl implements ContainerImageReference {
                 'Aspire.Hosting.ApplicationModel/ContainerImageReference.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -3527,7 +3527,7 @@ class ContainerPortReferenceImpl implements ContainerPortReference {
                 'Aspire.Hosting.ApplicationModel/ContainerPortReference.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -3833,7 +3833,7 @@ class DistributedApplicationModelImpl implements DistributedApplicationModel {
             'Aspire.Hosting/findResourceByName',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -4022,7 +4022,7 @@ class DockerfileBuilderCallbackContextImpl implements DockerfileBuilderCallbackC
                 'Aspire.Hosting.ApplicationModel/DockerfileBuilderCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -4100,7 +4100,7 @@ class DockerfileFactoryContextImpl implements DockerfileFactoryContext {
                 'Aspire.Hosting.ApplicationModel/DockerfileFactoryContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -4660,7 +4660,7 @@ class EndpointReferenceImpl implements EndpointReference {
                 'Aspire.Hosting.ApplicationModel/EndpointReference.resource',
                 { context: this._handle }
             );
-            return new ResourceWithEndpointsImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(handle, this._client);
         })();
         return new ResourceWithEndpointsPromiseImpl(promise, this._client, false);
     }
@@ -5249,7 +5249,7 @@ class EnvironmentCallbackContextImpl implements EnvironmentCallbackContext {
                 'Aspire.Hosting.ApplicationModel/EnvironmentCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -5841,7 +5841,7 @@ class HttpsCertificateConfigurationCallbackAnnotationContextImpl implements Http
                 'Aspire.Hosting.ApplicationModel/HttpsCertificateConfigurationCallbackAnnotationContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -5999,7 +5999,7 @@ class HttpsEndpointUpdateCallbackContextImpl implements HttpsEndpointUpdateCallb
                 'Aspire.Hosting.ApplicationModel/HttpsEndpointUpdateCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -6092,7 +6092,7 @@ class InitializeResourceEventImpl implements InitializeResourceEvent {
                 'Aspire.Hosting.ApplicationModel/InitializeResourceEvent.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -7603,7 +7603,7 @@ class PipelineStepFactoryContextImpl implements PipelineStepFactoryContext {
                 'Aspire.Hosting.Pipelines/PipelineStepFactoryContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -8326,7 +8326,7 @@ class ResourceEndpointsAllocatedEventImpl implements ResourceEndpointsAllocatedE
                 'Aspire.Hosting.ApplicationModel/ResourceEndpointsAllocatedEvent.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -8622,7 +8622,7 @@ class ResourceReadyEventImpl implements ResourceReadyEvent {
                 'Aspire.Hosting.ApplicationModel/ResourceReadyEvent.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -8691,7 +8691,7 @@ class ResourceStoppedEventImpl implements ResourceStoppedEvent {
                 'Aspire.Hosting.ApplicationModel/ResourceStoppedEvent.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -8992,7 +8992,7 @@ class ResourceUrlsCallbackContextImpl implements ResourceUrlsCallbackContext {
                 'Aspire.Hosting.ApplicationModel/ResourceUrlsCallbackContext.resource',
                 { context: this._handle }
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client, false);
     }
@@ -10418,6 +10418,24 @@ export interface DistributedApplicationBuilder {
      */
     addHealthCheck(name: string, check: () => Promise<HealthCheckResult>): DistributedApplicationBuilderPromise;
     /**
+     * Gets all resources added to the application so far.
+     *
+     * Mirrors `builder.Resources` in a C# AppHost. Each resource is typed as its own type, or as its nearest
+     * exported base type, so it can be converted to that type.
+     * @returns The resources added to the builder, including those an integration added.
+     */
+    getResources(): Promise<Resource[]>;
+    /**
+     * Creates a resource builder for a resource of the application.
+     *
+     * Mirrors `builder.CreateResourceBuilder(resource)` in a C# AppHost. The builder is created for the resource's
+     * own type and typed as that type, or as its nearest exported base type, so it can be converted to that type and
+     * configured with its methods.
+     * @param resource The resource, such as one returned by `getResources` or `findResourceByName`.
+     * @returns A builder for the resource, typed as the resource's own type.
+     */
+    createResourceBuilder(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
+    /**
      * Adds a test Redis resource from ATS documentation.
      * @param name The ATS resource name.
      * @param options Additional options.
@@ -10646,6 +10664,24 @@ export interface DistributedApplicationBuilderPromise extends PromiseLike<Distri
      * @param check The callback that evaluates the health check.
      */
     addHealthCheck(name: string, check: () => Promise<HealthCheckResult>): DistributedApplicationBuilderPromise;
+    /**
+     * Gets all resources added to the application so far.
+     *
+     * Mirrors `builder.Resources` in a C# AppHost. Each resource is typed as its own type, or as its nearest
+     * exported base type, so it can be converted to that type.
+     * @returns The resources added to the builder, including those an integration added.
+     */
+    getResources(): Promise<Resource[]>;
+    /**
+     * Creates a resource builder for a resource of the application.
+     *
+     * Mirrors `builder.CreateResourceBuilder(resource)` in a C# AppHost. The builder is created for the resource's
+     * own type and typed as that type, or as its nearest exported base type, so it can be converted to that type and
+     * configured with its methods.
+     * @param resource The resource, such as one returned by `getResources` or `findResourceByName`.
+     * @returns A builder for the resource, typed as the resource's own type.
+     */
+    createResourceBuilder(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise;
     /**
      * Adds a test Redis resource from ATS documentation.
      * @param name The ATS resource name.
@@ -11043,7 +11079,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
             'Aspire.Hosting/addConnectionString',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /**
@@ -11295,6 +11331,45 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
         return new DistributedApplicationBuilderPromiseImpl(this._addHealthCheckInternal(name, check), this._client);
     }
 
+    /**
+     * Gets all resources added to the application so far.
+     *
+     * Mirrors `builder.Resources` in a C# AppHost. Each resource is typed as its own type, or as its nearest
+     * exported base type, so it can be converted to that type.
+     * @returns The resources added to the builder, including those an integration added.
+     */
+    async getResources(): Promise<Resource[]> {
+        const rpcArgs: Record<string, unknown> = { builder: this._handle };
+        return await this._client.invokeCapability<Resource[]>(
+            'Aspire.Hosting/getBuilderResources',
+            rpcArgs
+        );
+    }
+
+    /** @internal */
+    async _createResourceBuilderInternal(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): Promise<Resource> {
+        resource = isPromiseLike(resource) ? await resource : resource;
+        const rpcArgs: Record<string, unknown> = { builder: this._handle, resource };
+        const result = await this._client.invokeCapability<IResourceHandle>(
+            'Aspire.Hosting/createResourceBuilder',
+            rpcArgs
+        );
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
+    }
+
+    /**
+     * Creates a resource builder for a resource of the application.
+     *
+     * Mirrors `builder.CreateResourceBuilder(resource)` in a C# AppHost. The builder is created for the resource's
+     * own type and typed as that type, or as its nearest exported base type, so it can be converted to that type and
+     * configured with its methods.
+     * @param resource The resource, such as one returned by `getResources` or `findResourceByName`.
+     * @returns A builder for the resource, typed as the resource's own type.
+     */
+    createResourceBuilder(resource: Awaitable<CSharpAppResource | ComputeEnvironmentResource | ComputeResource | ContainerFilesDestinationResource | ContainerRegistryResource | ContainerResource | DotnetToolResource | ExecutableResource | ExternalServiceResource | ParameterResource | ProjectResource | Resource | ResourceWithArgs | ResourceWithConnectionString | ResourceWithContainerFiles | ResourceWithEndpoints | ResourceWithEnvironment | ResourceWithWaitSupport | TestDatabaseResource | TestMarkerResource | TestMutablePromiseCollisionResource | TestMutablePromiseCollisionResourcePromise | TestPromiseCollisionResource | TestPromiseCollisionResourcePromise | TestRedisResource | TestVaultResource>): ResourcePromise {
+        return new ResourcePromiseImpl(this._createResourceBuilderInternal(resource), this._client);
+    }
+
     /** @internal */
     async _addTestRedisInternal(name: string, port?: number | null): Promise<TestRedisResource> {
         const rpcArgs: Record<string, unknown> = { builder: this._handle, name };
@@ -11324,7 +11399,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestMarker',
             rpcArgs
         );
-        return new TestMarkerResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as TestMarkerResourceImpl : new TestMarkerResourceImpl(result, this._client);
     }
 
     /** Adds a resource exposed only through a bare marker interface. */
@@ -11339,7 +11414,7 @@ class DistributedApplicationBuilderImpl implements DistributedApplicationBuilder
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/addTestVault',
             rpcArgs
         );
-        return new TestVaultResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as TestVaultResourceImpl : new TestVaultResourceImpl(result, this._client);
     }
 
     /**
@@ -11385,6 +11460,8 @@ const DistributedApplicationBuilderPromiseImpl = $aspireCreateFluentPromiseClass
     ["addEventingSubscriber"]: () => DistributedApplicationBuilderPromiseImpl,
     ["tryAddEventingSubscriber"]: () => DistributedApplicationBuilderPromiseImpl,
     ["addHealthCheck"]: () => DistributedApplicationBuilderPromiseImpl,
+    ["getResources"]: null,
+    ["createResourceBuilder"]: () => ResourcePromiseImpl,
     ["addTestRedis"]: () => TestRedisResourcePromiseImpl,
     ["addTestMarker"]: () => TestMarkerResourcePromiseImpl,
     ["addTestVault"]: () => TestVaultResourcePromiseImpl,
@@ -14522,7 +14599,7 @@ class ContainerRegistryResourceImpl extends ResourceBuilderBase<ContainerRegistr
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -18457,7 +18534,7 @@ class ContainerResourceImpl extends ResourceBuilderBase<ContainerResourceHandle>
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -22585,7 +22662,7 @@ class CSharpAppResourceImpl extends ResourceBuilderBase<CSharpAppResourceHandle>
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -26917,7 +26994,7 @@ class DotnetToolResourceImpl extends ResourceBuilderBase<DotnetToolResourceHandl
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -31059,7 +31136,7 @@ class ExecutableResourceImpl extends ResourceBuilderBase<ExecutableResourceHandl
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -34372,7 +34449,7 @@ class ExternalServiceResourceImpl extends ResourceBuilderBase<ExternalServiceRes
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -36885,7 +36962,7 @@ class ParameterResourceImpl extends ResourceBuilderBase<ParameterResourceHandle>
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -40111,7 +40188,7 @@ class ProjectResourceImpl extends ResourceBuilderBase<ProjectResourceHandle> imp
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -45007,7 +45084,7 @@ class TestDatabaseResourceImpl extends ResourceBuilderBase<TestDatabaseResourceH
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -50075,7 +50152,7 @@ class TestRedisResourceImpl extends ResourceBuilderBase<TestRedisResourceHandle>
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -55268,7 +55345,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -57282,7 +57359,7 @@ class TestVaultResourceImpl extends ResourceBuilderBase<TestVaultResourceHandle>
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withVaultDirect',
             rpcArgs
         );
-        return new TestVaultResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as TestVaultResourceImpl : new TestVaultResourceImpl(result, this._client);
     }
 
     /** Configures vault using direct interface target */
@@ -57682,7 +57759,7 @@ class ComputeResourceImpl extends ResourceBuilderBase<IComputeResourceHandle> im
             'Aspire.Hosting/withComputeEnvironment',
             rpcArgs
         );
-        return new ComputeResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ComputeResourceImpl : new ComputeResourceImpl(result, this._client);
     }
 
     /**
@@ -57708,7 +57785,7 @@ class ComputeResourceImpl extends ResourceBuilderBase<IComputeResourceHandle> im
             'Aspire.Hosting/withImagePushOptions',
             rpcArgs
         );
-        return new ComputeResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ComputeResourceImpl : new ComputeResourceImpl(result, this._client);
     }
 
     /**
@@ -57734,7 +57811,7 @@ class ComputeResourceImpl extends ResourceBuilderBase<IComputeResourceHandle> im
             'Aspire.Hosting/withRemoteImageName',
             rpcArgs
         );
-        return new ComputeResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ComputeResourceImpl : new ComputeResourceImpl(result, this._client);
     }
 
     /**
@@ -57756,7 +57833,7 @@ class ComputeResourceImpl extends ResourceBuilderBase<IComputeResourceHandle> im
             'Aspire.Hosting/withRemoteImageTag',
             rpcArgs
         );
-        return new ComputeResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ComputeResourceImpl : new ComputeResourceImpl(result, this._client);
     }
 
     /**
@@ -57821,7 +57898,7 @@ class ContainerFilesDestinationResourceImpl extends ResourceBuilderBase<IContain
             'Aspire.Hosting/publishWithContainerFilesFromResource',
             rpcArgs
         );
-        return new ContainerFilesDestinationResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ContainerFilesDestinationResourceImpl : new ContainerFilesDestinationResourceImpl(result, this._client);
     }
 
     /**
@@ -58654,7 +58731,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withContainerRegistry',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58679,7 +58756,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withDockerfileBaseImage',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58704,7 +58781,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withRequiredCommand',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58736,7 +58813,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withRequiredCommandValidation',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58763,7 +58840,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withSessionLifetime',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58781,7 +58858,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withPersistentLifetime',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58800,7 +58877,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withLifetimeOf',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58822,7 +58899,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withParentProcessLifetime',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58847,7 +58924,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
                 'Aspire.Hosting/withSerializedAnnotation',
                 rpcArgs
             );
-            return new ResourceImpl(handle, this._client);
+            return handle instanceof ResourceBuilderBase ? handle as unknown as ResourceImpl : new ResourceImpl(handle, this._client);
         })();
         return new ResourcePromiseImpl(promise, this._client);
     }
@@ -58890,7 +58967,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withUrls',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58910,7 +58987,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withUrl',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58933,7 +59010,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withUrlForEndpoint',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58953,7 +59030,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/excludeFromManifest',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58971,7 +59048,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withExplicitStart',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -58989,7 +59066,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withHealthCheck',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59036,7 +59113,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withCommand',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59100,7 +59177,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withProcessCommand',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a command to the resource that starts a local process when invoked. */
@@ -59149,7 +59226,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withProcessCommandFactory',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59174,7 +59251,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/subscribeHttpsEndpointsUpdate',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59206,7 +59283,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withBuilderRelationship',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59227,7 +59304,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withBuilderParentRelationship',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59247,7 +59324,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withBuilderChildRelationship',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59266,7 +59343,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withResourceTypeDisplayName',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59290,7 +59367,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withIconName',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59311,7 +59388,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/excludeFromMcp',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59329,7 +59406,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withHidden',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59352,7 +59429,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withHiddenOnCompletion',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59377,7 +59454,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withTrait',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59398,7 +59475,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withTags',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59418,7 +59495,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withDisplayOrder',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59443,7 +59520,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withTerminal',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59469,7 +59546,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withTesting',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59499,7 +59576,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withTestingTimeout',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59533,7 +59610,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withPipelineStepFactory',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59563,7 +59640,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withPipelineConfiguration',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59603,7 +59680,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/onBeforeResourceStarted',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59627,7 +59704,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/onResourceStopped',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59651,7 +59728,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/onInitializeResource',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59675,7 +59752,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/onResourceReady',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59715,7 +59792,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting/withContainerBuildOptions',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59737,7 +59814,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withOptionalString',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59757,7 +59834,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConfig',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures the resource with a DTO */
@@ -59772,7 +59849,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withCreatedAt',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the created timestamp */
@@ -59787,7 +59864,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withModifiedAt',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the modified timestamp */
@@ -59802,7 +59879,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withCorrelationId',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the correlation ID */
@@ -59823,7 +59900,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withOptionalCallback',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -59842,7 +59919,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withStatus',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the resource status */
@@ -59857,7 +59934,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withNestedConfig',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures with nested DTO */
@@ -59877,7 +59954,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withValidator',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds validation callback */
@@ -59893,7 +59970,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWaitFor',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Waits for another resource (test version) */
@@ -59909,7 +59986,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withDependency',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a dependency on another resource */
@@ -59925,7 +60002,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withUnionDependency',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a dependency from a string or another resource */
@@ -59940,7 +60017,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withEndpoints',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Sets the endpoints */
@@ -59959,7 +60036,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withCancellableOperation',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Performs a cancellable operation */
@@ -59974,7 +60051,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLabel',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a label to the resource */
@@ -59989,7 +60066,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLabelCategorized',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Adds a categorized label to the resource */
@@ -60004,7 +60081,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeEndpoint',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a named endpoint */
@@ -60019,7 +60096,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeEndpointScheme',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a named endpoint with scheme */
@@ -60036,7 +60113,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLogging',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -60058,7 +60135,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeLoggingPath',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /**
@@ -60078,7 +60155,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeRoute',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a route */
@@ -60093,7 +60170,7 @@ class ResourceImpl extends ResourceBuilderBase<IResourceHandle> implements Resou
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withMergeRouteMiddleware',
             rpcArgs
         );
-        return new ResourceImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceImpl : new ResourceImpl(result, this._client);
     }
 
     /** Configures a route with middleware */
@@ -60252,7 +60329,7 @@ class ResourceWithArgsImpl extends ResourceBuilderBase<IResourceWithArgsHandle> 
             'Aspire.Hosting/withArgs',
             rpcArgs
         );
-        return new ResourceWithArgsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithArgsImpl : new ResourceWithArgsImpl(result, this._client);
     }
 
     /**
@@ -60271,7 +60348,7 @@ class ResourceWithArgsImpl extends ResourceBuilderBase<IResourceWithArgsHandle> 
             'Aspire.Hosting/withArgsReplace',
             rpcArgs
         );
-        return new ResourceWithArgsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithArgsImpl : new ResourceWithArgsImpl(result, this._client);
     }
 
     /**
@@ -60295,7 +60372,7 @@ class ResourceWithArgsImpl extends ResourceBuilderBase<IResourceWithArgsHandle> 
             'Aspire.Hosting/withArgsCallback',
             rpcArgs
         );
-        return new ResourceWithArgsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithArgsImpl : new ResourceWithArgsImpl(result, this._client);
     }
 
     /**
@@ -60315,7 +60392,7 @@ class ResourceWithArgsImpl extends ResourceBuilderBase<IResourceWithArgsHandle> 
             'Aspire.Hosting/withCertificateTrustEnvironment',
             rpcArgs
         );
-        return new ResourceWithArgsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithArgsImpl : new ResourceWithArgsImpl(result, this._client);
     }
 
     /**
@@ -60420,7 +60497,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
             'Aspire.Hosting/withConnectionProperty',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /**
@@ -60461,7 +60538,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
             'Aspire.Hosting/onConnectionStringAvailable',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /**
@@ -60480,7 +60557,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConnectionString',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /** Sets the connection string using a reference expression */
@@ -60495,7 +60572,7 @@ class ResourceWithConnectionStringImpl extends ResourceBuilderBase<IResourceWith
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withConnectionStringDirect',
             rpcArgs
         );
-        return new ResourceWithConnectionStringImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithConnectionStringImpl : new ResourceWithConnectionStringImpl(result, this._client);
     }
 
     /** Sets connection string using direct interface target */
@@ -60563,7 +60640,7 @@ class ResourceWithContainerFilesImpl extends ResourceBuilderBase<IResourceWithCo
             'Aspire.Hosting/withContainerFilesSource',
             rpcArgs
         );
-        return new ResourceWithContainerFilesImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithContainerFilesImpl : new ResourceWithContainerFilesImpl(result, this._client);
     }
 
     /**
@@ -60582,7 +60659,7 @@ class ResourceWithContainerFilesImpl extends ResourceBuilderBase<IResourceWithCo
             'Aspire.Hosting/clearContainerFilesSources',
             rpcArgs
         );
-        return new ResourceWithContainerFilesImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithContainerFilesImpl : new ResourceWithContainerFilesImpl(result, this._client);
     }
 
     /**
@@ -60834,7 +60911,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withMcpServer',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -60868,7 +60945,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withEndpointCallback',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -60894,7 +60971,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpEndpointCallback',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -60921,7 +60998,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpsEndpointCallback',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -60949,7 +61026,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withEndpoint',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -60976,7 +61053,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withEndpointProxySupport',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61005,7 +61082,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpEndpoint',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61037,7 +61114,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpsEndpoint',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61064,7 +61141,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withExternalHttpEndpoints',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61099,7 +61176,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/asHttp2Service',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61120,7 +61197,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpHealthCheck',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61180,7 +61257,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpCommand',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61205,7 +61282,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/withHttpProbe',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61235,7 +61312,7 @@ class ResourceWithEndpointsImpl extends ResourceBuilderBase<IResourceWithEndpoin
             'Aspire.Hosting/onResourceEndpointsAllocated',
             rpcArgs
         );
-        return new ResourceWithEndpointsImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEndpointsImpl : new ResourceWithEndpointsImpl(result, this._client);
     }
 
     /**
@@ -61524,7 +61601,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withOtlpExporter',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61544,7 +61621,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withEnvironment',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /** Sets an environment variable */
@@ -61564,7 +61641,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withEnvironmentCallback',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61583,7 +61660,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withReferenceEnvironment',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61606,7 +61683,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withReference',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61627,7 +61704,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withDeveloperCertificateTrust',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61662,7 +61739,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withCertificateTrustScope',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61699,7 +61776,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withParameterHttpsDeveloperCertificate',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61725,7 +61802,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withoutHttpsCertificate',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61754,7 +61831,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting/withHttpsCertificateConfiguration',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /**
@@ -61790,7 +61867,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/testWithEnvironmentCallback',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /** Configures environment with callback (test version) */
@@ -61805,7 +61882,7 @@ class ResourceWithEnvironmentImpl extends ResourceBuilderBase<IResourceWithEnvir
             'Aspire.Hosting.CodeGeneration.TypeScript.Tests/withEnvironmentVariables',
             rpcArgs
         );
-        return new ResourceWithEnvironmentImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithEnvironmentImpl : new ResourceWithEnvironmentImpl(result, this._client);
     }
 
     /** Sets environment variables */
@@ -61896,7 +61973,7 @@ class ResourceWithWaitSupportImpl extends ResourceBuilderBase<IResourceWithWaitS
             'Aspire.Hosting/waitFor',
             rpcArgs
         );
-        return new ResourceWithWaitSupportImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithWaitSupportImpl : new ResourceWithWaitSupportImpl(result, this._client);
     }
 
     /**
@@ -61917,7 +61994,7 @@ class ResourceWithWaitSupportImpl extends ResourceBuilderBase<IResourceWithWaitS
             'Aspire.Hosting/waitForStart',
             rpcArgs
         );
-        return new ResourceWithWaitSupportImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithWaitSupportImpl : new ResourceWithWaitSupportImpl(result, this._client);
     }
 
     /**
@@ -61938,7 +62015,7 @@ class ResourceWithWaitSupportImpl extends ResourceBuilderBase<IResourceWithWaitS
             'Aspire.Hosting/waitForResourceCompletion',
             rpcArgs
         );
-        return new ResourceWithWaitSupportImpl(result, this._client);
+        return result instanceof ResourceBuilderBase ? result as unknown as ResourceWithWaitSupportImpl : new ResourceWithWaitSupportImpl(result, this._client);
     }
 
     /**

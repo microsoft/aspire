@@ -650,6 +650,18 @@ public class AtsPythonCodeGeneratorTests
     [Fact]
     [RequiresTools(["python3"])]
     [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedListResults_WrapEachHandleByItsTypeOnUnix()
+        => GeneratedListResults_WrapEachHandleByItsType("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedListResults_WrapEachHandleByItsTypeOnWindows()
+        => GeneratedListResults_WrapEachHandleByItsType("python");
+
+    [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnUnix()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python3");
 
@@ -981,6 +993,47 @@ public class AtsPythonCodeGeneratorTests
 
             for method in (context.get_string, context.get_string_task, context.get_string_value_task):
                 assert typing.get_type_hints(method)["return"] is str
+            """);
+    }
+
+    private Task GeneratedListResults_WrapEachHandleByItsType(string pythonExecutable)
+    {
+        // The host sends a list of resources typed as IResource with each resource's own type, so the
+        // client has to wrap every element: a raw dict has none of the resource methods.
+        var files = _generator.GenerateDistributedApplication(CreateContextFromBothAssemblies());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import aspire_app
+
+            container_type = "Aspire.Hosting/Aspire.Hosting.ApplicationModel.ContainerResource"
+            redis_type = "Aspire.Hosting.CodeGeneration.Python.Tests/Aspire.Hosting.CodeGeneration.TypeScript.Tests.TestTypes.TestRedisResource"
+            client = aspire_app.AspireClient("unused")
+            client._check_connection = lambda: None
+            requests = []
+
+            def send_request(method, capability_id, args):
+                assert method == "invokeCapability"
+                requests.append(capability_id)
+                return [{"$handle": "1", "$type": container_type}, {"$handle": "2", "$type": redis_type}, "value"]
+
+            client._send_request = send_request
+            builder = aspire_app.DistributedApplicationBuilder(client, {})
+            builder._handle = aspire_app.Handle({"$handle": "builder", "$type": "Aspire.Hosting/Aspire.Hosting.IDistributedApplicationBuilder"})
+            model = aspire_app.DistributedApplicationModel(
+                aspire_app.Handle({"$handle": "model", "$type": "Aspire.Hosting/Aspire.Hosting.ApplicationModel.DistributedApplicationModel"}),
+                client)
+
+            for resources in (list(builder.get_resources()), list(model.get_resources())):
+                assert type(resources[0]) is aspire_app.ContainerResource, resources
+                assert type(resources[1]) is aspire_app.TestRedisResource, resources
+                assert isinstance(resources[1], aspire_app.ContainerResource)
+                assert resources[0].handle.handle_id == "1"
+                assert resources[2] == "value"
+            assert requests == ["Aspire.Hosting/getBuilderResources", "Aspire.Hosting/getResources"], requests
+
+            nested = aspire_app._wrap_if_handle([[{"$handle": "3", "$type": container_type}], [1, 2], {"key": "value"}], client)
+            assert type(nested[0][0]) is aspire_app.ContainerResource, nested
+            assert nested[1:] == [[1, 2], {"key": "value"}], nested
             """);
     }
 
