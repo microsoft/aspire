@@ -27,7 +27,6 @@ internal sealed class OtlpExportTracePartialSuccessJson
     /// </summary>
     [JsonPropertyName("rejectedSpans")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public long RejectedSpans { get; set; }
 
     /// <summary>
@@ -59,7 +58,6 @@ internal sealed class OtlpExportLogsPartialSuccessJson
     /// </summary>
     [JsonPropertyName("rejectedLogRecords")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public long RejectedLogRecords { get; set; }
 
     /// <summary>

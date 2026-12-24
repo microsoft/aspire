@@ -86,7 +86,6 @@ internal sealed class OtlpSpanJson
     /// Flags, a bit field (fixed32 per protobuf).
     /// </summary>
     [JsonPropertyName("flags")]
-    [JsonConverter(typeof(ProtoJsonNullableUInt32Converter))]
     public uint? Flags { get; set; }
 
     /// <summary>
@@ -100,21 +99,18 @@ internal sealed class OtlpSpanJson
     /// Serialized as integer per OTLP/JSON spec.
     /// </summary>
     [JsonPropertyName("kind")]
-    [JsonConverter(typeof(ProtoJsonNullableInt32Converter))]
     public int? Kind { get; set; }
 
     /// <summary>
     /// The start time of the span. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("startTimeUnixNano")]
-    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? StartTimeUnixNano { get; set; }
 
     /// <summary>
     /// The end time of the span. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("endTimeUnixNano")]
-    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? EndTimeUnixNano { get; set; }
 
     /// <summary>
@@ -127,9 +123,7 @@ internal sealed class OtlpSpanJson
     /// The number of attributes that were discarded.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// A collection of Event items.
@@ -141,9 +135,7 @@ internal sealed class OtlpSpanJson
     /// The number of dropped events.
     /// </summary>
     [JsonPropertyName("droppedEventsCount")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedEventsCount { get; set; }
+    public uint? DroppedEventsCount { get; set; }
 
     /// <summary>
     /// A collection of Links.
@@ -155,9 +147,7 @@ internal sealed class OtlpSpanJson
     /// The number of dropped links.
     /// </summary>
     [JsonPropertyName("droppedLinksCount")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedLinksCount { get; set; }
+    public uint? DroppedLinksCount { get; set; }
 
     /// <summary>
     /// An optional final status for this span.
@@ -175,7 +165,6 @@ internal sealed class OtlpSpanEventJson
     /// The time the event occurred. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
@@ -194,9 +183,7 @@ internal sealed class OtlpSpanEventJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 }
 
 /// <summary>
@@ -232,15 +219,12 @@ internal sealed class OtlpSpanLinkJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// Flags, a bit field (fixed32 per protobuf).
     /// </summary>
     [JsonPropertyName("flags")]
-    [JsonConverter(typeof(ProtoJsonNullableUInt32Converter))]
     public uint? Flags { get; set; }
 }
 
@@ -259,7 +243,6 @@ internal sealed class OtlpSpanStatusJson
     /// The status code. Serialized as integer per OTLP/JSON spec.
     /// </summary>
     [JsonPropertyName("code")]
-    [JsonConverter(typeof(ProtoJsonNullableInt32Converter))]
     public int? Code { get; set; }
 }
 

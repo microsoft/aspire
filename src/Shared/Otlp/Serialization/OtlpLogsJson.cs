@@ -62,21 +62,18 @@ internal sealed class OtlpLogRecordJson
     /// Time when the event occurred. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// Time when the event was observed. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("observedTimeUnixNano")]
-    [JsonConverter(typeof(ProtoJsonUInt64Converter))]
     public ulong? ObservedTimeUnixNano { get; set; }
 
     /// <summary>
     /// Numerical value of the severity. Serialized as integer per OTLP/JSON spec.
     /// </summary>
     [JsonPropertyName("severityNumber")]
-    [JsonConverter(typeof(ProtoJsonNullableInt32Converter))]
     public int? SeverityNumber { get; set; }
 
     /// <summary>
@@ -101,17 +98,13 @@ internal sealed class OtlpLogRecordJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// Flags, a bit field (fixed32 per protobuf).
     /// </summary>
     [JsonPropertyName("flags")]
-    [JsonConverter(typeof(ProtoJsonUInt32Converter))]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint Flags { get; set; }
+    public uint? Flags { get; set; }
 
     /// <summary>
     /// A unique identifier for a trace. Serialized as lowercase hex per OTLP/JSON spec.

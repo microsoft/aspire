@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Text;
 using Aspire.Otlp.Serialization;
 using Google.Protobuf;
 using OpenTelemetry.Proto.Collector.Logs.V1;
@@ -155,7 +156,7 @@ internal static class OtlpJsonToProtobufConverter
                 span.Attributes.Add(ToProtobuf(attr));
             }
         }
-        span.DroppedAttributesCount = json.DroppedAttributesCount;
+        span.DroppedAttributesCount = json.DroppedAttributesCount ?? 0;
         if (json.Events is not null)
         {
             foreach (var evt in json.Events)
@@ -163,7 +164,7 @@ internal static class OtlpJsonToProtobufConverter
                 span.Events.Add(ToProtobuf(evt));
             }
         }
-        span.DroppedEventsCount = json.DroppedEventsCount;
+        span.DroppedEventsCount = json.DroppedEventsCount ?? 0;
         if (json.Links is not null)
         {
             foreach (var link in json.Links)
@@ -171,7 +172,7 @@ internal static class OtlpJsonToProtobufConverter
                 span.Links.Add(ToProtobuf(link));
             }
         }
-        span.DroppedLinksCount = json.DroppedLinksCount;
+        span.DroppedLinksCount = json.DroppedLinksCount ?? 0;
         if (json.Status is not null)
         {
             span.Status = ToProtobuf(json.Status);
@@ -197,7 +198,7 @@ internal static class OtlpJsonToProtobufConverter
                 evt.Attributes.Add(ToProtobuf(attr));
             }
         }
-        evt.DroppedAttributesCount = json.DroppedAttributesCount;
+        evt.DroppedAttributesCount = json.DroppedAttributesCount ?? 0;
         return evt;
     }
 
@@ -223,7 +224,7 @@ internal static class OtlpJsonToProtobufConverter
                 link.Attributes.Add(ToProtobuf(attr));
             }
         }
-        link.DroppedAttributesCount = json.DroppedAttributesCount;
+        link.DroppedAttributesCount = json.DroppedAttributesCount ?? 0;
         if (json.Flags.HasValue)
         {
             link.Flags = json.Flags.Value;
@@ -317,8 +318,8 @@ internal static class OtlpJsonToProtobufConverter
                 logRecord.Attributes.Add(ToProtobuf(attr));
             }
         }
-        logRecord.DroppedAttributesCount = json.DroppedAttributesCount;
-        logRecord.Flags = json.Flags;
+        logRecord.DroppedAttributesCount = json.DroppedAttributesCount ?? 0;
+        logRecord.Flags = json.Flags ?? 0;
         if (json.TraceId is not null)
         {
             logRecord.TraceId = HexToByteString(json.TraceId);
@@ -448,7 +449,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             sum.AggregationTemporality = (AggregationTemporality)json.AggregationTemporality.Value;
         }
-        sum.IsMonotonic = json.IsMonotonic;
+        sum.IsMonotonic = json.IsMonotonic ?? false;
         return sum;
     }
 
@@ -532,7 +533,7 @@ internal static class OtlpJsonToProtobufConverter
                 dataPoint.Exemplars.Add(ToProtobuf(ex));
             }
         }
-        dataPoint.Flags = json.Flags;
+        dataPoint.Flags = json.Flags ?? 0;
         return dataPoint;
     }
 
@@ -583,7 +584,7 @@ internal static class OtlpJsonToProtobufConverter
                 dataPoint.Exemplars.Add(ToProtobuf(ex));
             }
         }
-        dataPoint.Flags = json.Flags;
+        dataPoint.Flags = json.Flags ?? 0;
         if (json.Min.HasValue)
         {
             dataPoint.Min = json.Min.Value;
@@ -621,7 +622,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             dataPoint.Sum = json.Sum.Value;
         }
-        dataPoint.Scale = json.Scale;
+        dataPoint.Scale = json.Scale ?? 0;
         if (json.ZeroCount.HasValue)
         {
             dataPoint.ZeroCount = json.ZeroCount.Value;
@@ -634,7 +635,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             dataPoint.Negative = ToProtobuf(json.Negative);
         }
-        dataPoint.Flags = json.Flags;
+        dataPoint.Flags = json.Flags ?? 0;
         if (json.Exemplars is not null)
         {
             foreach (var ex in json.Exemplars)
@@ -650,14 +651,14 @@ internal static class OtlpJsonToProtobufConverter
         {
             dataPoint.Max = json.Max.Value;
         }
-        dataPoint.ZeroThreshold = json.ZeroThreshold;
+        dataPoint.ZeroThreshold = json.ZeroThreshold ?? 0;
         return dataPoint;
     }
 
     private static ExponentialHistogramDataPoint.Types.Buckets ToProtobuf(OtlpExponentialHistogramBucketsJson json)
     {
         var buckets = new ExponentialHistogramDataPoint.Types.Buckets();
-        buckets.Offset = json.Offset;
+        buckets.Offset = json.Offset ?? 0;
         if (json.BucketCounts is not null)
         {
             foreach (var bc in json.BucketCounts)
@@ -690,7 +691,7 @@ internal static class OtlpJsonToProtobufConverter
         {
             dataPoint.Count = json.Count.Value;
         }
-        dataPoint.Sum = json.Sum;
+        dataPoint.Sum = json.Sum ?? 0;
         if (json.QuantileValues is not null)
         {
             foreach (var qv in json.QuantileValues)
@@ -698,15 +699,15 @@ internal static class OtlpJsonToProtobufConverter
                 dataPoint.QuantileValues.Add(ToProtobuf(qv));
             }
         }
-        dataPoint.Flags = json.Flags;
+        dataPoint.Flags = json.Flags ?? 0;
         return dataPoint;
     }
 
     private static SummaryDataPoint.Types.ValueAtQuantile ToProtobuf(OtlpValueAtQuantileJson json)
     {
         var valueAtQuantile = new SummaryDataPoint.Types.ValueAtQuantile();
-        valueAtQuantile.Quantile = json.Quantile;
-        valueAtQuantile.Value = json.Value;
+        valueAtQuantile.Quantile = json.Quantile ?? 0;
+        valueAtQuantile.Value = json.Value ?? 0;
         return valueAtQuantile;
     }
 
@@ -753,7 +754,7 @@ internal static class OtlpJsonToProtobufConverter
                 resource.Attributes.Add(ToProtobuf(attr));
             }
         }
-        resource.DroppedAttributesCount = json.DroppedAttributesCount;
+        resource.DroppedAttributesCount = json.DroppedAttributesCount ?? 0;
         return resource;
     }
 
@@ -775,7 +776,7 @@ internal static class OtlpJsonToProtobufConverter
                 scope.Attributes.Add(ToProtobuf(attr));
             }
         }
-        scope.DroppedAttributesCount = json.DroppedAttributesCount;
+        scope.DroppedAttributesCount = json.DroppedAttributesCount ?? 0;
         return scope;
     }
 
@@ -829,19 +830,10 @@ internal static class OtlpJsonToProtobufConverter
 
     private static byte[] DecodeBase64(string value)
     {
-        var standardBase64 = value.Replace('-', '+').Replace('_', '/');
-        var paddingLength = standardBase64.Length % 4;
-        if (paddingLength == 1)
-        {
-            throw new FormatException("Invalid Base64 length.");
-        }
-
-        if (paddingLength > 1)
-        {
-            standardBase64 = standardBase64.PadRight(standardBase64.Length + 4 - paddingLength, '=');
-        }
-
-        return Convert.FromBase64String(standardBase64);
+        // ProtoJSON accepts both the standard and URL-safe alphabets, with or without padding.
+        // For example, "+/8=", "+/8", "-_8=" and "-_8" are the same bytes. Base64Url treats padding as optional,
+        // so only the alphabet needs to be normalized. See https://protobuf.dev/programming-guides/json/.
+        return Base64Url.DecodeFromChars(value.Replace('+', '-').Replace('/', '_'));
     }
 
     private static ArrayValue ToProtobuf(OtlpArrayValueJson json)
