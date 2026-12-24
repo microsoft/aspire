@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Aspire.Dashboard.Resources;
 
 namespace Aspire.Dashboard.Otlp.Model;
 
@@ -54,47 +55,48 @@ public static class OtlpUnits
     // OTLP metrics use the c/s notation as specified at https://ucum.org/ucum.html
     // (See also https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/semantic_conventions/README.md#instrument-units)
     // OpenMetrics specification for units: https://github.com/OpenObservability/OpenMetrics/blob/main/specification/OpenMetrics.md#units-and-base-units
-    // Returns the MetricUnits resource name prefix for a known unit, e.g. "ms" -> "UnitMilliseconds",
-    // or null when the unit should be shown as written. Callers append "One" or "Other".
-    public static string? GetUnitResourceName(ReadOnlySpan<char> unit)
+    // Returns the MetricUnits resource name for a known unit, or null when it should be shown as written.
+    public static string? GetUnitResourceName(ReadOnlySpan<char> unit, bool pluralize)
     {
-        return unit switch
+        (string? One, string? Other) names = unit switch
         {
             // Time
-            "d" => "UnitDays",
-            "h" => "UnitHours",
-            "min" => "UnitMinutes",
-            "s" => "UnitSeconds",
-            "ms" => "UnitMilliseconds",
-            "us" => "UnitMicroseconds",
-            "ns" => "UnitNanoseconds",
+            "d" => (nameof(MetricUnits.UnitDaysOne), nameof(MetricUnits.UnitDaysOther)),
+            "h" => (nameof(MetricUnits.UnitHoursOne), nameof(MetricUnits.UnitHoursOther)),
+            "min" => (nameof(MetricUnits.UnitMinutesOne), nameof(MetricUnits.UnitMinutesOther)),
+            "s" => (nameof(MetricUnits.UnitSecondsOne), nameof(MetricUnits.UnitSecondsOther)),
+            "ms" => (nameof(MetricUnits.UnitMillisecondsOne), nameof(MetricUnits.UnitMillisecondsOther)),
+            "us" => (nameof(MetricUnits.UnitMicrosecondsOne), nameof(MetricUnits.UnitMicrosecondsOther)),
+            "ns" => (nameof(MetricUnits.UnitNanosecondsOne), nameof(MetricUnits.UnitNanosecondsOther)),
 
             // Bytes
-            "By" or "B" => "UnitBytes",
-            "KiBy" => "UnitKibibytes",
-            "MiBy" => "UnitMebibytes",
-            "GiBy" => "UnitGibibytes",
-            "TiBy" => "UnitTebibytes",
-            "KBy" or "KB" => "UnitKilobytes",
-            "MBy" or "MB" => "UnitMegabytes",
-            "GBy" or "GB" => "UnitGigabytes",
-            "TBy" or "TB" => "UnitTerabytes",
+            "By" or "B" => (nameof(MetricUnits.UnitBytesOne), nameof(MetricUnits.UnitBytesOther)),
+            "KiBy" => (nameof(MetricUnits.UnitKibibytesOne), nameof(MetricUnits.UnitKibibytesOther)),
+            "MiBy" => (nameof(MetricUnits.UnitMebibytesOne), nameof(MetricUnits.UnitMebibytesOther)),
+            "GiBy" => (nameof(MetricUnits.UnitGibibytesOne), nameof(MetricUnits.UnitGibibytesOther)),
+            "TiBy" => (nameof(MetricUnits.UnitTebibytesOne), nameof(MetricUnits.UnitTebibytesOther)),
+            "KBy" or "KB" => (nameof(MetricUnits.UnitKilobytesOne), nameof(MetricUnits.UnitKilobytesOther)),
+            "MBy" or "MB" => (nameof(MetricUnits.UnitMegabytesOne), nameof(MetricUnits.UnitMegabytesOther)),
+            "GBy" or "GB" => (nameof(MetricUnits.UnitGigabytesOne), nameof(MetricUnits.UnitGigabytesOther)),
+            "TBy" or "TB" => (nameof(MetricUnits.UnitTerabytesOne), nameof(MetricUnits.UnitTerabytesOther)),
 
             // SI
-            "m" => "UnitMeters",
-            "V" => "UnitVolts",
-            "A" => "UnitAmperes",
-            "J" => "UnitJoules",
-            "W" => "UnitWatts",
-            "g" => "UnitGrams",
+            "m" => (nameof(MetricUnits.UnitMetersOne), nameof(MetricUnits.UnitMetersOther)),
+            "V" => (nameof(MetricUnits.UnitVoltsOne), nameof(MetricUnits.UnitVoltsOther)),
+            "A" => (nameof(MetricUnits.UnitAmperesOne), nameof(MetricUnits.UnitAmperesOther)),
+            "J" => (nameof(MetricUnits.UnitJoulesOne), nameof(MetricUnits.UnitJoulesOther)),
+            "W" => (nameof(MetricUnits.UnitWattsOne), nameof(MetricUnits.UnitWattsOther)),
+            "g" => (nameof(MetricUnits.UnitGramsOne), nameof(MetricUnits.UnitGramsOther)),
 
             // Misc
-            "Cel" => "UnitDegreesCelsius",
-            "Hz" => "UnitHertz",
-            "%" => "UnitPercent",
-            "$" => "UnitDollars",
-            _ => null,
+            "Cel" => (nameof(MetricUnits.UnitDegreesCelsiusOne), nameof(MetricUnits.UnitDegreesCelsiusOther)),
+            "Hz" => (nameof(MetricUnits.UnitHertzOne), nameof(MetricUnits.UnitHertzOther)),
+            "%" => (nameof(MetricUnits.UnitPercentOne), nameof(MetricUnits.UnitPercentOther)),
+            "$" => (nameof(MetricUnits.UnitDollarsOne), nameof(MetricUnits.UnitDollarsOther)),
+            _ => default,
         };
+
+        return pluralize ? names.Other : names.One;
     }
 
     // Returns the MetricUnits resource name for the time unit after "per", e.g. "s" -> "PerUnitSecond",
@@ -103,13 +105,15 @@ public static class OtlpUnits
     {
         return perUnit switch
         {
-            "s" => "PerUnitSecond",
-            "m" => "PerUnitMinute",
-            "h" => "PerUnitHour",
-            "d" => "PerUnitDay",
-            "w" => "PerUnitWeek",
-            "mo" => "PerUnitMonth",
-            "y" => "PerUnitYear",
+            "s" => nameof(MetricUnits.PerUnitSecond),
+            // UCUM "m" is a meter, not a minute. Leave it as written in the denominator.
+            "min" => nameof(MetricUnits.PerUnitMinute),
+            "h" => nameof(MetricUnits.PerUnitHour),
+            "d" => nameof(MetricUnits.PerUnitDay),
+            // Preserve the aliases older dashboards expanded alongside the UCUM time units.
+            "wk" or "w" => nameof(MetricUnits.PerUnitWeek),
+            "mo" => nameof(MetricUnits.PerUnitMonth),
+            "a" or "y" => nameof(MetricUnits.PerUnitYear),
             _ => null,
         };
     }

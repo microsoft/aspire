@@ -40,7 +40,13 @@ public sealed class DefaultInstrumentUnitResolverTests
     [InlineData("s", "instrument_name", false, true, "seconds")]
     [InlineData("TiBy", "instrument_name", true, true, "Tebibytes")]
     [InlineData("Cel", "instrument_name", true, false, "Degree Celsius")]
+    [InlineData("J/m", "instrument_name", true, true, "Joules per m")]
+    [InlineData("J/min", "instrument_name", true, true, "Joules per minute")]
+    [InlineData("/min", "instrument_name", false, false, "per minute")]
     [InlineData("By/w", "instrument_name", false, true, "bytes per week")]
+    [InlineData("By/wk", "instrument_name", false, true, "bytes per week")]
+    [InlineData("By/y", "instrument_name", false, true, "bytes per year")]
+    [InlineData("By/a", "instrument_name", false, true, "bytes per year")]
     [InlineData("", "instrument_name", true, true, "Localized:PlotlyChartValue")]
     [InlineData("", "instrument_name.count", true, true, "Localized:PlotlyChartCount")]
     [InlineData("", "instrument_name.length", true, true, "Localized:PlotlyChartLength")]
@@ -118,6 +124,8 @@ public sealed class DefaultInstrumentUnitResolverTests
     [Theory]
     [InlineData("By/s", 1, "1", "second: 1 byte")]
     [InlineData("By/s", 12300, "12.3K", "second: 12.3K bytes")]
+    [InlineData("By/m", 1, "1", "m: 1 byte")]
+    [InlineData("By/min", 1, "1", "minute: 1 byte")]
     [InlineData("1/s", 5, "5", "second: 5")]
     public void ResolveValueFormat_RatePlacesQuantityWithNumerator(string unit, double value, string formattedNumber, string expected)
     {
@@ -125,6 +133,7 @@ public sealed class DefaultInstrumentUnitResolverTests
         unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOne)] = "byte";
         unitsLoc.Overrides[nameof(MetricUnits.UnitBytesOther)] = "bytes";
         unitsLoc.Overrides[nameof(MetricUnits.PerUnitSecond)] = "second";
+        unitsLoc.Overrides[nameof(MetricUnits.PerUnitMinute)] = "minute";
         unitsLoc.Overrides[nameof(MetricUnits.UnitRateValueFormat)] = "{2}: {0} {1}";
         unitsLoc.Overrides[nameof(MetricUnits.UnitDimensionlessRateValueFormat)] = "{1}: {0}";
         var resolver = new DefaultInstrumentUnitResolver(new TestStringLocalizer<ControlsStrings>(), unitsLoc);

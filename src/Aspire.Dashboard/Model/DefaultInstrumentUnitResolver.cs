@@ -105,9 +105,9 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
             return (string.Format(CultureInfo.CurrentCulture, rateFormat, rate.Numerator, rate.Denominator), !startsWithRawSymbol);
         }
 
-        var name = OtlpUnits.GetUnitResourceName(unit);
+        var name = OtlpUnits.GetUnitResourceName(unit, pluralize);
         return name is not null
-            ? (unitsLoc[name + (pluralize ? "Other" : "One")], true)
+            ? (unitsLoc[name], true)
             : (unit, false);
     }
 
@@ -122,10 +122,10 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
 
         var numerator = unit.AsSpan(0, slashIndex);
         var denominator = unit.AsSpan(slashIndex + 1);
-        var numeratorName = OtlpUnits.GetUnitResourceName(numerator);
+        var numeratorName = OtlpUnits.GetUnitResourceName(numerator, pluralize);
         var denominatorName = OtlpUnits.GetPerUnitResourceName(denominator);
         rate = new Rate(
-            numerator is "1" or "" ? null : numeratorName is null ? numerator.ToString() : unitsLoc[numeratorName + (pluralize ? "Other" : "One")].Value,
+            numerator is "1" or "" ? null : numeratorName is null ? numerator.ToString() : unitsLoc[numeratorName].Value,
             denominatorName is null ? denominator.ToString() : unitsLoc[denominatorName].Value,
             numeratorName is not null,
             denominatorName is not null);
