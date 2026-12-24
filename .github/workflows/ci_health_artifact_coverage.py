@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import xml.etree.ElementTree as ElementTree
+from collections.abc import Iterator
 from pathlib import Path
 
 OS_NAMES = ("ubuntu-latest", "windows-latest", "macos-latest")
@@ -69,30 +70,49 @@ def _report_directory(name: str, os_name: str, sources_by_os: dict[str, list[str
     return root / name if len(sources_by_os[os_name]) > 1 else root
 
 
-def _is_report(path: Path) -> bool:
+def _is_report(path: Path, *, validate_contents: bool = False) -> bool:
     try:
         with path.open("rb") as stream:
-            _, root = next(ElementTree.iterparse(stream, events=("start",)))
+            events = ElementTree.iterparse(stream, events=("start", "end"))
+            _, root = next(events)
+            if root.tag.rsplit("}", 1)[-1] not in {"TestRun", "testsuite", "testsuites"}:
+                return False
+            if validate_contents:
+                # Coverage requires reaching EOF, but completed subtrees needn't stay in memory.
+                ancestors = [root]
+                for event, element in events:
+                    if event == "start":
+                        ancestors.append(element)
+                    else:
+                        ancestors.pop()
+                        if ancestors:
+                            ancestors[-1].remove(element)
     except (ElementTree.ParseError, LookupError, OSError, StopIteration, ValueError):
         return False
-    return root.tag.rsplit("}", 1)[-1] in {"TestRun", "testsuite", "testsuites"}
+    return True
 
 
-def _has_report(directory: Path) -> bool:
-    return any(
-        path.is_file() and not path.is_symlink() and path.suffix.casefold() in {".trx", ".xml"} and _is_report(path)
-        for path in directory.rglob("*")
-    )
+def _report_files(directory: Path) -> Iterator[Path]:
+    for path in directory.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        suffix = path.suffix.casefold()
+        # A .trx is a report even when damaged. Keep it so the collector can flag it.
+        if suffix == ".trx" or (suffix == ".xml" and _is_report(path)):
+            yield path
+
+
+def _has_complete_reports(directory: Path) -> bool:
+    reports = _report_files(directory)
+    first = next(reports, None)
+    return (first is not None and _is_report(first, validate_contents=True) and
+            all(_is_report(path, validate_contents=True) for path in reports))
 
 
 def stage_reports(source_directory: Path, destination: Path) -> None:
     source_directory = source_directory.resolve(strict=True)
     destination.mkdir(parents=True, exist_ok=True)
-    for path in source_directory.rglob("*"):
-        if not path.is_file() or path.is_symlink() or path.suffix.casefold() not in {".trx", ".xml"}:
-            continue
-        if not _is_report(path):
-            continue
+    for path in _report_files(source_directory):
         target = destination / path.relative_to(source_directory)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
@@ -119,7 +139,7 @@ def build_marker(before: dict[str, int], after: dict[str, int], download_outcome
             "id": artifact_id,
             "name": name,
             "covered": stable and download_outcomes[os_name] == "success" and
-                _has_report(_report_directory(name, os_name, sources_by_os, result_directories)),
+                _has_complete_reports(_report_directory(name, os_name, sources_by_os, result_directories)),
         }
         for name, artifact_id in sorted(before.items())
         for os_name in OS_NAMES if name.endswith(f"-{os_name}")

@@ -206,6 +206,35 @@ public class GitHubEvidenceTests
             Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("""{"runId":"1","runAttempt":2}""", "artifact_outside_attempt")]
+    [InlineData("""{"runId":"2","runAttempt":1}""", "artifact_outside_attempt")]
+    [InlineData("""{"runId":"1","runAttempt":"2"}""", "unverifiable_provenance")]
+    public async Task LogMetadataRejectsUnprovenReportsInsideTheAttemptWindow(string metadata, string reason)
+    {
+        const string rerunAt = "2026-12-14T12:04:00Z";
+        var initialLog = Archive(
+            ("test-artifact-metadata.json", """{"runId":"1","runAttempt":1}"""),
+            ("initial.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var rerunLog = Archive(
+            ("test-artifact-metadata.json", metadata),
+            ("rerun.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{rerunAt}"/></TestRun>"""));
+
+        var result = Assert.IsType<JsonObject>(await GitHubEvidence.CollectAsync(Run(), null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-initial"), Artifact(2, "logs-rerun", rerunAt))),
+            async (id, path, _, token) =>
+            {
+                var archive = id == 1 ? initialLog : rerunLog;
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+        Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal(reason,
+            Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
     [Fact]
     public async Task PartialAggregateDoesNotHideMoreFailuresInLogs()
     {

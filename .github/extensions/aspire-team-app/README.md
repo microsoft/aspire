@@ -290,8 +290,11 @@ while their selector still matches and they have retained runs. It splits
 date ranges that hit GitHub's result cap or the client's pagination byte
 limit and checks each half before recording coverage. Missing, expired, or
 incomplete artifacts cannot lower an already verified failure count for the
-same attempt and time window. The collector retries an interrupted artifact
-body once, within the attempt's inspection deadline. A failed command
+same attempt and time window. A source with a malformed test report is not
+marked covered by `All-TestResults`. For log archives that include run and
+attempt metadata, the collector rejects mismatched reports even when their
+timestamps fit the selected attempt's window. The collector retries an
+interrupted artifact body once, within the attempt's inspection deadline. A failed command
 logs a bounded receipt with its stage, elapsed time, and request counts.
 Actions uploads the receipt when one is available.
 

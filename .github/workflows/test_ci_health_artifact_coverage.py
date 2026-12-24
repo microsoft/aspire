@@ -75,6 +75,28 @@ class ArtifactCoverageTests(unittest.TestCase):
                 ),
             )
 
+    def test_malformed_trx_prevents_coverage_and_is_preserved_for_the_collector(self):
+        for contents in ("", "<Test", "<TestRun><Results/>"):
+            with self.subTest(contents=contents), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                directories = {os_name: root / os_name for os_name in
+                               ("ubuntu-latest", "windows-latest", "macos-latest")}
+                source = directories["ubuntu-latest"]
+                source.mkdir()
+                (source / "valid.trx").write_text("<TestRun/>", encoding="utf-8")
+                (source / "broken.TRX").write_text(contents, encoding="utf-8")
+                inventory = {"logs-Hosting-ubuntu-latest": 10}
+                marker = build_marker(inventory, inventory, dict.fromkeys(directories, "success"),
+                                      directories, list(inventory), 1, 1)
+                (source / "ci-health-aggregate.json").write_text(json.dumps(marker), encoding="utf-8")
+
+                destination = root / "staged"
+                stage_reports(source, destination)
+
+                self.assertEqual([{"id": 10, "name": "logs-Hosting-ubuntu-latest", "covered": False}],
+                                 marker["sources"])
+                self.assertEqual(contents, (destination / "broken.TRX").read_text(encoding="utf-8"))
+
     def test_selective_rerun_expects_only_jobs_in_the_current_attempt(self):
         manifest = [
             {"name": "logs-Hosting-ubuntu-latest", "job_name": "Hosting (ubuntu-latest)"},

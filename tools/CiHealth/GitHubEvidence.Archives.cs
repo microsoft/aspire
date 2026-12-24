@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
@@ -313,6 +314,12 @@ internal static partial class GitHubEvidence
             }
             budget.UncompressedRemaining -= uncompressed;
 
+            if (!isAggregate && LogMetadataRejection(entries, budget, runId, attempt, cancellationToken) is { } rejection)
+            {
+                result.Incomplete.Add(rejection);
+                return result;
+            }
+
             var markerEntries = isAggregate
                 ? entries.Where(entry => entry.FullName == "ci-health-aggregate.json").ToArray()
                 : [];
@@ -393,6 +400,56 @@ internal static partial class GitHubEvidence
             result.Incomplete.Add("unverifiable_provenance");
         }
         return result;
+    }
+
+    private static string? LogMetadataRejection(IReadOnlyList<ZipArchiveEntry> entries, ArchiveBudget budget,
+        long runId, long? attempt, CancellationToken cancellationToken)
+    {
+        // The run-wide listing can include a rerun within the timestamp window.
+        // The root metadata (e.g. {"runId":"123","runAttempt":2}) disambiguates it.
+        var metadata = entries.Where(entry => entry.FullName == "test-artifact-metadata.json").Take(2).ToArray();
+        if (metadata.Length == 0)
+        {
+            return null;
+        }
+        if (metadata.Length != 1 || metadata[0].Length > 1024 * 1024 || metadata[0].IsEncrypted)
+        {
+            return "unverifiable_provenance";
+        }
+
+        var entry = metadata[0];
+        try
+        {
+            using var input = entry.Open();
+            using var checkedStream = new CheckedEntryStream(input, entry.Length, entry.Crc32, budget, cancellationToken);
+            using var document = JsonDocument.Parse(checkedStream);
+            checkedStream.Finish();
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return "unverifiable_provenance";
+            }
+
+            var hasRun = root.TryGetProperty("runId", out var run);
+            var hasAttempt = root.TryGetProperty("runAttempt", out var attemptValue);
+            var recordedAttempt = 0L;
+            if ((!hasRun && !hasAttempt) || (hasRun && run.ValueKind != JsonValueKind.String) ||
+                (hasAttempt && (attemptValue.ValueKind != JsonValueKind.Number ||
+                    !attemptValue.TryGetInt64(out recordedAttempt) || recordedAttempt <= 0)))
+            {
+                return "unverifiable_provenance";
+            }
+            if ((hasRun && run.GetString() != runId.ToString(CultureInfo.InvariantCulture)) ||
+                (hasAttempt && attempt is { } expectedAttempt && recordedAttempt != expectedAttempt))
+            {
+                return "artifact_outside_attempt";
+            }
+            return null;
+        }
+        catch (JsonException)
+        {
+            return "unverifiable_provenance";
+        }
     }
 
     private static Dictionary<long, string>? ReadAggregateMarker(ZipArchiveEntry entry, ArchiveBudget budget,
