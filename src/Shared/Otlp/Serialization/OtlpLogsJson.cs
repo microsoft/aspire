@@ -62,14 +62,12 @@ internal sealed class OtlpLogRecordJson
     /// Time when the event occurred. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("timeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public ulong? TimeUnixNano { get; set; }
 
     /// <summary>
     /// Time when the event was observed. Serialized as string per protojson spec for fixed64.
     /// </summary>
     [JsonPropertyName("observedTimeUnixNano")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public ulong? ObservedTimeUnixNano { get; set; }
 
     /// <summary>
@@ -100,15 +98,13 @@ internal sealed class OtlpLogRecordJson
     /// The number of dropped attributes.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 
     /// <summary>
     /// Flags, a bit field (fixed32 per protobuf).
     /// </summary>
     [JsonPropertyName("flags")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint Flags { get; set; }
+    public uint? Flags { get; set; }
 
     /// <summary>
     /// A unique identifier for a trace. Serialized as lowercase hex per OTLP/JSON spec.

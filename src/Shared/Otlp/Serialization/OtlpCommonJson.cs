@@ -27,11 +27,11 @@ internal sealed class OtlpAnyValueJson
     /// Integer value. Serialized as string per protojson spec for int64.
     /// </summary>
     [JsonPropertyName("intValue")]
-    [JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
     public long? IntValue { get; set; }
 
     /// <summary>
-    /// Double value.
+    /// Double value. <see href="https://protobuf.dev/programming-guides/json/#format">ProtoJSON</see>
+    /// represents non-finite doubles as the strings "NaN", "Infinity", and "-Infinity".
     /// </summary>
     [JsonPropertyName("doubleValue")]
     public double? DoubleValue { get; set; }
@@ -149,8 +149,7 @@ internal sealed class OtlpInstrumentationScopeJson
     /// The number of attributes that were discarded.
     /// </summary>
     [JsonPropertyName("droppedAttributesCount")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public uint DroppedAttributesCount { get; set; }
+    public uint? DroppedAttributesCount { get; set; }
 }
 
 /// <summary>

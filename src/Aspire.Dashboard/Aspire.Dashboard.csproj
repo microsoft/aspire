@@ -224,6 +224,7 @@
     <Compile Include="$(SharedDir)Otlp\TelemetryLogSeverity.cs" Link="Otlp\Model\TelemetryLogSeverity.cs" />
     <Compile Include="$(SharedDir)Otlp\IOtlpResource.cs" Link="Otlp\Model\IOtlpResource.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpCommonJson.cs" Link="Otlp\Model\Serialization\OtlpCommonJson.cs" />
+    <Compile Include="$(SharedDir)Otlp\Serialization\ProtoJsonIntegerConverter.cs" Link="Otlp\Model\Serialization\ProtoJsonIntegerConverter.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpResourceJson.cs" Link="Otlp\Model\Serialization\OtlpResourceJson.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpLogsJson.cs" Link="Otlp\Model\Serialization\OtlpLogsJson.cs" />
     <Compile Include="$(SharedDir)Otlp\Serialization\OtlpTraceJson.cs" Link="Otlp\Model\Serialization\OtlpTraceJson.cs" />

@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Aspire.Dashboard.Otlp.Storage;
 using Google.Protobuf;
 using Google.Protobuf.Collections;
@@ -22,7 +23,10 @@ public static partial class OtlpHelpers
     // Reduce size of JSON data by not indenting. Dashboard UI supports formatting JSON values when they're displayed.
     private static readonly JsonSerializerOptions s_jsonSerializerOptions = new JsonSerializerOptions
     {
-        WriteIndented = false
+        WriteIndented = false,
+        // JSON numbers can't represent NaN or infinity. Write them as strings, like ProtoJSON does, because
+        // the serializer throws by default and one such value nested in an attribute would reject the telemetry.
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
     };
 
     // Note: ShortenedIdLength is defined in the shared OtlpHelpers.cs
@@ -192,8 +196,13 @@ public static partial class OtlpHelpers
         };
     }
 
-    private static JsonNode? ConvertAnyValue(AnyValue value)
+    private static JsonNode? ConvertAnyValue(AnyValue? value)
     {
+        if (value is null)
+        {
+            return null;
+        }
+
         // Recursively convert AnyValue types to JsonNode types to produce more idiomatic JSON.
         // Recursing over incoming values is safe because Protobuf serializer imposes a safe limit on recursive messages.
         return value.ValueCase switch
