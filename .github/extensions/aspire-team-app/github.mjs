@@ -145,6 +145,7 @@ query($owner:String!, $name:String!, $after:String, $includeReadiness:Boolean!) 
         assignees(first:10) { nodes { login } }
         reviewRequests(first:20) { nodes { requestedReviewer { __typename ... on User { login } } } }
         reviews(first:60) { nodes { state author { login } submittedAt } }
+        comments(last:20) { nodes { author { login } createdAt } }
         reviewThreads(first:60) { nodes { isResolved } }
         commits(last:1) { totalCount nodes { commit { committedDate statusCheckRollup { state } } } }
         closingIssuesReferences(first:10) {
@@ -558,6 +559,37 @@ function deriveReview(reviews, requestedReviewers, viewers, repo, rawUnresolved)
   };
 }
 
+// Someone else's PR the viewer engaged with (a review or a top-level comment) where the PR
+// author has responded since the viewer's latest activity, by pushing a commit or replying.
+// An inline reply in a review thread is recorded by GitHub as a COMMENTED review from the
+// replier, so `reviews` covers thread replies as well as top-level reviews. Only the PR
+// author's replies count: another reviewer's comment is not a response to the viewer.
+// Limits: reviews(first:60) and comments(last:20) bound what is seen on very long PRs.
+export function deriveFollowUp({ authorLogin, reviews, comments, committedDate, viewers, viewerApproved }) {
+  const isViewer = (login) => viewers.has(String(login).toLowerCase());
+  const author = String(authorLogin || "").toLowerCase();
+  if (!author || isViewer(author)) return null;
+  const events = [
+    ...reviews.map((r) => ({ login: r.author?.login, at: r.submittedAt })),
+    ...comments.map((c) => ({ login: c.author?.login, at: c.createdAt })),
+  ].filter((e) => e.login && e.at && !Number.isNaN(Date.parse(e.at)));
+  const viewerTimes = events.filter((e) => isViewer(e.login)).map((e) => Date.parse(e.at));
+  if (!viewerTimes.length) return null;
+  const viewerLastMs = Math.max(...viewerTimes);
+  const replyTimes = events
+    .filter((e) => e.login.toLowerCase() === author && Date.parse(e.at) > viewerLastMs)
+    .map((e) => Date.parse(e.at));
+  const commitMs = committedDate ? Date.parse(committedDate) : NaN;
+  const pushed = commitMs > viewerLastMs;
+  if (!replyTimes.length && !pushed) return null;
+  return {
+    kind: pushed ? "fixed" : "reply",
+    viewerLastAt: new Date(viewerLastMs).toISOString(),
+    respondedAt: new Date(Math.max(...replyTimes, pushed ? commitMs : 0)).toISOString(),
+    afterApproval: !!viewerApproved,
+  };
+}
+
 function normalizePr(repo, node, viewers, repoPrivate = false) {
   const requestedReviewers = (node.reviewRequests?.nodes ?? [])
     .map((rr) => rr.requestedReviewer?.login ?? rr.requestedReviewer?.name)
@@ -631,6 +663,14 @@ function normalizePr(repo, node, viewers, repoPrivate = false) {
     // REVIEW_REQUIRED | null (null when the repo has no required reviews).
     reviewDecision: node.reviewDecision ?? null,
     review,
+    followUp: deriveFollowUp({
+      authorLogin: node.author?.login,
+      reviews: node.reviews?.nodes ?? [],
+      comments: node.comments?.nodes ?? [],
+      committedDate,
+      viewers,
+      viewerApproved: review.viewerApproved,
+    }),
     // Key off the human identity so a Copilot PR attributed to me ("me/copilot") still
     // counts as mine. actorIdentityKey strips the "/copilot" suffix and punctuation.
     isMine: [...viewers].some((viewer) => actorIdentityKey(viewer) === actorIdentityKey(author)),

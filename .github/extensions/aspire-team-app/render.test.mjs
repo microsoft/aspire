@@ -170,7 +170,8 @@ test("rows preserve the complete grid content, item counts, ordering, limits, an
     const rows = renderLayout("rows");
     const count = dashboard.mode === "review" ? 6 + 10 + 10 + 5 + 4
       : dashboard.mode === "issues" ? 5 : dashboard.mode === "ship" ? 7 : 3;
-    const cardPattern = dashboard.mode === "health" ? /<article class="health-card /g : /<div class="card">/g;
+    // The Health overview lists each watched repository as a block of lane rows.
+    const cardPattern = dashboard.mode === "health" ? /class="health-unit health-source-group ci-watch-group"/g : /<div class="card">/g;
     assert.equal([...grid.matchAll(cardPattern)].length, count, dashboard.mode + " must exercise populated sections");
     assert.equal(rows, grid, dashboard.mode + " must change presentation only, including after reload");
   }
@@ -2053,21 +2054,23 @@ test("Health mode renders provider evidence and remains available without GitHub
   assert.match(app.innerHTML, /data-mode="health"/);
   assert.match(app.innerHTML, /Repository &amp; delivery health/);
   assert.match(app.innerHTML, /microsoft\/aspire-samples/);
-  assert.match(app.innerHTML, /Failure streak<\/span><span class="v">7<\/span>/);
-  assert.match(app.innerHTML, /Failure streak<\/span><span class="v">50\+<\/span>/);
-  assert.match(app.innerHTML, /class="health-reason-banner"/);
-  assert.match(app.innerHTML, /likely regression source &lt;unsafe&gt;/);
-  assert.doesNotMatch(app.innerHTML, /<unsafe>/);
-  assert.match(app.innerHTML, /href="#"[^>]*>The failing head/);
-  assert.match(app.innerHTML, /data-kind="diagnose-health"[^>]*data-source-id="github:github\.com:microsoft\/aspire-samples"/);
-  assert.match(app.innerHTML, /Fix in repo/);
-  assert.match(app.innerHTML, /Work fix here/);
+  // Source cards (evidence and actions) render on each repository page, not the overview.
+  const cards = [github, azure].map((item) => api.healthCard(item, 0, 1)).join("");
+  assert.match(cards, /Failure streak<\/span><span class="v">7<\/span>/);
+  assert.match(cards, /Failure streak<\/span><span class="v">50\+<\/span>/);
+  assert.match(cards, /class="health-reason-banner"/);
+  assert.match(cards, /likely regression source &lt;unsafe&gt;/);
+  assert.doesNotMatch(cards, /<unsafe>/);
+  assert.match(cards, /href="#"[^>]*>The failing head/);
+  assert.match(cards, /data-kind="diagnose-health"[^>]*data-source-id="github:github\.com:microsoft\/aspire-samples"/);
+  assert.match(cards, /Fix in repo/);
+  assert.match(cards, /Work fix here/);
   assert.match(app.innerHTML, /class="health-drag"/);
   assert.match(app.innerHTML, /draggable="true"/);
   assert.match(app.innerHTML, /aria-label="Reorder microsoft\/aspire-samples\. Position 1 of 2\."/);
-  assert.match(app.innerHTML, /<details class="health-details"/);
-  assert.match(app.innerHTML, /class="health-details-chevron" aria-hidden="true"/);
-  assert.match(app.innerHTML, /class="health-metrics"/);
+  assert.match(cards, /<details class="health-details"/);
+  assert.match(cards, /class="health-details-chevron" aria-hidden="true"/);
+  assert.match(cards, /class="health-metrics"/);
   assert.doesNotMatch(app.innerHTML, /No GitHub credentials detected/);
   assert.match(STYLES, /\.health-card:hover \{[\s\S]*?translateY\(-1px\)/);
   assert.match(STYLES, /\.health-unit\.dragging \{[\s\S]*?rotate\(\.35deg\)/);
@@ -2125,13 +2128,14 @@ test("Health mode groups related provider sources under one repository", () => {
 
   api.render();
 
-  assert.match(app.innerHTML, /class="health-unit health-source-group"/);
-  assert.match(app.innerHTML, /microsoft\/aspire/);
-  assert.match(app.innerHTML, /2 delivery sources/);
-  assert.match(app.innerHTML, /Repository name match/);
-  assert.match(app.innerHTML, /Default branch/);
-  assert.match(app.innerHTML, /Azure DevOps \u00b7 dnceng\/internal/);
-  assert.match(app.innerHTML, /Auto\u2011discovered/);
+  const watched = app.innerHTML.slice(app.innerHTML.indexOf("All watched repos"));
+  assert.match(watched, /class="health-unit health-source-group ci-watch-group" data-health-group-id="/);
+  // One row per source in the shared row format: the failing pipeline first, then the default branch.
+  const rows = Array.from(watched.matchAll(/class="ci-broken-lane" title="([^"]+)"/g), (match) => match[1]);
+  assert.deepEqual(rows, ["microsoft-aspire", "Default branch (main)"]);
+  assert.match(watched, /Latest: Failing/);
+  assert.match(api.healthCard(azure, 0, 1), /Azure DevOps \u00b7 dnceng\/internal/);
+  assert.match(api.healthCard(azure, 0, 1), /Auto\u2011discovered/);
   assert.match(
     api.healthCard({ ...azure, discovery: { kind: "official-default" } }, 0, 1),
     /Official default/,
@@ -2609,6 +2613,40 @@ test("settings Enter shortcut leaves interactive controls to their native action
   assert.equal(isSettingsSaveShortcut({ key: "Enter", target: { tagName: "INPUT", id: "release-input" } }), true);
 });
 
+test("turning Health off skips report reads while manual Health shows a local cached report", async () => {
+  const requests = [];
+  const timers = [];
+  const repository = "microsoft/aspire";
+  const { app, api } = createRendererHarness({
+    setTimeout(handler) { timers.push(handler); return timers.length; },
+    fetch: async (path) => {
+      requests.push(path);
+      if (path !== "api/ci-report") return new Promise(() => {});
+      return jsonResponse({
+        config: { repositories: {} },
+        repositories: { [repository]: { report: { repository, cutoff: "2026-12-14T21:01:00Z", lanes: [] } } },
+      });
+    },
+  });
+  api.setState(healthDashboard([], emptyHealthCounts(), true));
+  api.setPrefs({ ...rendererPrefs(), healthRefresh: "automatic" });
+  api.render();
+  api.setPrefs({ ...rendererPrefs(), healthRefresh: "off" });
+  api.render();
+  await Promise.all(timers.splice(0).map((fn) => fn()));
+  assert.match(app.innerHTML, /Health is turned off\. Open Settings/);
+  assert.doesNotMatch(app.innerHTML, /id="refresh-btn"/);
+  assert.deepEqual(requests.filter((path) => path.startsWith("api/ci-report")), []);
+
+  api.setPrefs({ ...rendererPrefs(), healthRefresh: "manual" });
+  api.setState({ mode: "health", authenticated: false, message: "No cached Health results." });
+  api.render();
+  await Promise.all(timers.splice(0).map((fn) => fn()));
+  assert.match(app.innerHTML, /id="refresh-btn"/);
+  assert.match(app.innerHTML, /Cached CI reports<\/h2><h3>microsoft\/aspire/);
+  assert.deepEqual(requests.filter((path) => path.startsWith("api/ci-report")), ["api/ci-report"]);
+});
+
 function reviewDashboard(count) {
   const items = Array.from({ length: count }, (_, index) => ({
     queuePosition: index + 1,
@@ -2715,7 +2753,7 @@ function createRendererHarness(overrides = {}) {
     console,
   };
 
-  vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  layoutGrids,\n  withRefresh,\n  load,\n  loadSettingsPrefs,\n  rescanAccounts,\n  onCardAction,\n  applyPushedState,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  healthCard,\n  healthView,\n  healthRepositoryGroups,\n  pipelineEditorHtml,\n  addAzurePipeline,\n  removeAzurePipeline,\n  commitHealthOrder,\n  moveHealthSource,\n  dropHealthSource,\n  setHealthDropMarker,\n  wireHealthOrdering,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  getPrefs() { return prefs; },\n  setHealthOrderSaving(value) { healthOrderSaving = !!value; },\n  setPipelineDrafts(url, branch) { pipelineUrlDraft = url; pipelineBranchDraft = branch; },\n  getPipelineDrafts() { return { url: pipelineUrlDraft, branch: pipelineBranchDraft, error: pipelineError }; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
+  vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  layoutGrids,\n  withRefresh,\n  load,\n  loadSettingsPrefs,\n  rescanAccounts,\n  onCardAction,\n  applyPushedState,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  healthCard,\n  healthView,\n  healthRepositoryGroups,\n  openHealthPage,\n  applyCiReport,\n  pipelineEditorHtml,\n  addAzurePipeline,\n  removeAzurePipeline,\n  commitHealthOrder,\n  moveHealthSource,\n  dropHealthSource,\n  setHealthDropMarker,\n  wireHealthOrdering,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  getPrefs() { return prefs; },\n  setHealthOrderSaving(value) { healthOrderSaving = !!value; },\n  setPipelineDrafts(url, branch) { pipelineUrlDraft = url; pipelineBranchDraft = branch; },\n  getPipelineDrafts() { return { url: pipelineUrlDraft, branch: pipelineBranchDraft, error: pipelineError }; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
 
   sandbox.__test.saveSettings = vm.runInNewContext("saveSettings", sandbox);
   Object.assign(sandbox.__test, vm.runInNewContext("({ signalExplanation, prCard, pill, setLayout, setMode, goView, collapsedLanes })", sandbox));
@@ -2807,3 +2845,220 @@ function classList() {
 function cssEscape(value) {
   return String(value).replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
 }
+
+test("Rolling CI footer shows shared-cache provenance only when a published seed was used", () => {
+  const { app, api } = createRendererHarness();
+  const repository = "microsoft/aspire";
+  const groupId = "repo:aspire";
+  const item = { id: "github:github.com/" + repository, provider: "github", name: repository,
+    repository, url: "https://github.com/" + repository, branch: "main", state: "healthy",
+    groupId, groupName: repository };
+  const report = { repository, audit: "20261214T210200Z-team-canvas", auditDir: "/runs/latest",
+    cutoff: "2026-12-14T21:01:00Z", renderedAt: "2026-12-14T21:02:00Z", lanes: [] };
+  api.setState(healthDashboard([item], { ...emptyHealthCounts(), total: 1 }, true));
+  const footer = (seed) => {
+    api.applyCiReport({
+      config: { repositories: { [repository]: { collection: "full", critical: [] } } },
+      repositories: { [repository]: { report: { ...report, seed } } },
+    });
+    api.openHealthPage(groupId);
+    return app.innerHTML;
+  };
+  assert.match(footer({ kind: "published_seed", cutoff: "2026-12-14T20:17:00Z" }),
+    /Data as of Dec 14, 4:01 PM ET · GitHub lanes from the shared cache through Dec 14, 3:17 PM ET, newer runs fetched on this machine · rendered Dec 14, 4:02 PM ET/);
+  for (const seed of [undefined, { kind: "none" }, { kind: "local_cache" }]) {
+    assert.match(footer(seed), /Data as of Dec 14, 4:01 PM ET · rendered Dec 14, 4:02 PM ET/);
+  }
+});
+
+test("Health page says at the top how old the CI data is, flags old data, and shows a running refresh", () => {
+  const { app, api } = createRendererHarness();
+  const repository = "microsoft/aspire";
+  const item = { id: "github:github.com/" + repository, provider: "github", name: repository,
+    repository, url: "https://github.com/" + repository, branch: "main", state: "healthy",
+    groupId: "repo:aspire", groupName: repository };
+  api.setState(healthDashboard([item], { ...emptyHealthCounts(), total: 1 }, true));
+  const top = (entry) => {
+    api.applyCiReport({
+      config: { repositories: { [repository]: { collection: "full", critical: [] } } },
+      repositories: { [repository]: entry },
+    });
+    api.render();
+    return app.innerHTML.match(/<p class="ci-fresh"[^>]*>([\s\S]*?)<\/p>/)[1];
+  };
+  const report = (cutoff) => ({ report: { repository, audit: "a", auditDir: "/runs/a", cutoff, renderedAt: cutoff, lanes: [] } });
+
+  const recent = top(report(new Date(Date.now() - 2 * 60 * 1000).toISOString()));
+  assert.match(recent, /<span class="">CI data as of .+ ET \(2m ago\)<\/span>/);
+
+  const old = top(report(new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString()));
+  assert.match(old, /<span class="ci-fresh-old">CI data as of .+ ET \(7h ago\)<\/span>/);
+
+  assert.match(top({ ...report("2026-12-14T21:01:00Z"), generation: { running: true } }), /refreshing CI data/);
+});
+
+test("Health overview lists broken lanes from the full report and latest status elsewhere", async () => {
+  const window = (passed, failed) => ({ passed, failed, evaluated: passed + failed, rate: passed + failed ? passed / (passed + failed) * 100 : null });
+  const daily = [{ date: "2026-12-13", passed: 3, failed: 1, partial: false }, { date: "2026-12-14", passed: 0, failed: 2, partial: true }];
+  const items = [
+    // Saved order puts this repository first; its failing row must not split aspire's rows.
+    { id: "github:github.com/microsoft/aspire.dev", provider: "github", name: "microsoft/aspire.dev", repository: "microsoft/aspire.dev",
+      url: "https://github.com/microsoft/aspire.dev", branch: "main", state: "failing", groupId: "repo:dev", groupName: "microsoft/aspire.dev" },
+    // Report repositories ignore the latest default-branch status for the overview.
+    { id: "github:github.com/microsoft/aspire", provider: "github", name: "microsoft/aspire", repository: "microsoft/aspire",
+      url: "https://github.com/microsoft/aspire", branch: "main", state: "failing", groupId: "repo:aspire", groupName: "microsoft/aspire" },
+    { id: "azdo:dnceng/internal/1693", provider: "azure-devops", name: "microsoft-aspire-source-index", definitionId: 1693,
+      url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1693", branch: "main", state: "healthy",
+      groupId: "repo:aspire", groupName: "microsoft/aspire" },
+    { id: "github:github.com/microsoft/dcp", provider: "github", name: "microsoft/dcp", repository: "microsoft/dcp",
+      url: "https://github.com/microsoft/dcp", branch: "main", state: "healthy", groupId: "repo:dcp", groupName: "microsoft/dcp" },
+  ];
+  const config = {
+    repositories: { "microsoft/aspire": { collection: "full", critical: ["github-ci-main", "github-ci-release-*", "azdo-source-index-*"] } },
+  };
+  const report = {
+    repository: "microsoft/aspire",
+    audit: "20261214T170915Z-team-canvas",
+    auditDir: "/runs/microsoft/aspire/20261214T170915Z-team-canvas",
+    gates: { collection_complete: "passed", html_report: "passed" },
+    cutoff: "2026-12-14T17:09:20Z",
+    renderedAt: "2026-12-14T17:10:39Z",
+    lanes: [
+      { id: "github-ci-main", label: "GitHub CI \u2014 main", group: "Main", anchor: "lane-github-ci-main", tone: "danger",
+        status: "Turned red", idle: null, current: window(24, 26), prior: window(49, 36), last48h: window(8, 8), daily,
+        runs: [
+          { initial: "failure", at: "2026-12-14T07:00:00Z", url: "https://github.com/microsoft/aspire/actions/runs/1" },
+          { initial: "success", at: "2026-12-14T09:00:00Z", url: null },
+        ] },
+      { id: "github-ci-release-c6ed", label: "GitHub CI \u2014 release/17.0", group: "Release", anchor: "lane-github-ci-release-c6ed",
+        tone: "danger", status: "Idle", idle: "idle since Dec 1", current: window(0, 0), prior: window(0, 1), last48h: window(0, 0), daily },
+      { id: "azdo-source-index-main", label: "AzDO source index \u2014 main", group: "Scheduled and outerloop", anchor: "lane-azdo-source-index-main",
+        tone: "success", status: "Healthy", idle: null, current: window(6, 1), prior: window(6, 1), daily },
+      { id: "github-daily-smoke-main", label: "GitHub daily smoke \u2014 main", group: "Scheduled and outerloop", anchor: "lane-github-daily-smoke-main",
+        tone: "danger", status: "Turned red", idle: null, current: window(1, 6), prior: window(7, 0), daily, runs: [] },
+      { id: "github-pr-ci", label: "PR CI \u2014 first try", group: "PR CI", anchor: "lane-pr", tone: "warning", status: "Unhealthy",
+        idle: null, current: window(164, 115), prior: window(209, 213), target: 70, greenFrom: 52.5, orangeFrom: 35, afterReruns: 230,
+        daily: [], runs: [] },
+    ],
+    last48hStart: "2026-12-12T17:09:20Z",
+    freshness: { stale: false },
+  };
+  // Each full-collection repository carries its own runs folder, report and generation.
+  const ciData = (aspireReport, generation = { running: false, last: null }) => ({
+    config, auditRoot: "/runs", script: "/ext/ci-health/run.py",
+    repositories: { "microsoft/aspire": { runsDir: "/runs/microsoft/aspire", report: aspireReport, generation } },
+  });
+  const { app, api } = createRendererHarness({
+    fetch: async (url) => {
+      assert.equal(String(url), "api/ci-report");
+      return jsonResponse(ciData(report));
+    },
+  });
+  api.setState(healthDashboard(items, { ...emptyHealthCounts(), total: 4 }, true));
+  api.render();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const brokenRows = () => {
+    const html = app.innerHTML;
+    const list = html.slice(html.indexOf('<ul class="ci-broken">'), html.indexOf("</ul>"));
+    return [...list.matchAll(/class="ci-broken-row (\w+)" data-health-page="([^"]+)"[^>]*>.*?<span class="ci-broken-lane"[^>]*>([^<]+)<\/span><span class="ci-broken-runs">.*?<\/span><span class="ci-broken-rate"[^>]*>([^<]+)/g)]
+      .map((match) => match.slice(1).join(" | "));
+  };
+  // The PR CI lane is orange but not critical, so it stays off the overview.
+  assert.deepEqual(brokenRows(), [
+    "danger | repo:dev | Default branch (main) | Latest: Failing",
+    "danger | repo:aspire | GitHub CI \u2014 main | 7 days 48% \u2193 from 57.6%",
+    "danger | repo:aspire | GitHub CI \u2014 release/17.0 | Idle since Dec 1 \u00b7 last run failed",
+  ]);
+  // Overview rows show recent days as green/red bars sized by count against the busiest day.
+  assert.ok(app.innerHTML.includes('>GitHub CI \u2014 main</span><span class="ci-broken-runs">' +
+    '<span class="ci-bars" role="img" aria-label="Last 2 days: 3 passed, 3 failed on first try">' +
+    '<span class="ci-bar" title="Dec 13: 3 passed, 1 failed"><span class="fail" style="height:25.0%"></span><span class="pass" style="height:75.0%"></span></span>' +
+    '<span class="ci-bar" title="Dec 14: 0 passed, 2 failed (today so far)"><span class="fail" style="height:50.0%"></span></span></span>'));
+  // A red lane that is not critical stays off the overview.
+  assert.doesNotMatch(app.innerHTML.slice(0, app.innerHTML.indexOf("All watched repos")), /daily smoke/);
+  assert.match(app.innerHTML, /Critical: 2 red \u00b7 1 green<\/span>/);
+  assert.match(app.innerHTML, /Latest source status<\/span><span class="stat"><span class="dot bg-success"><\/span><b>/);
+  assert.match(app.innerHTML, /Latest: 1 failing<\/span>/);
+  assert.match(app.innerHTML, /Latest: 1 healthy<\/span>/);
+  assert.doesNotMatch(app.innerHTML, /ci-frame/);
+
+  api.openHealthPage("repo:aspire");
+  const page = app.innerHTML;
+  assert.deepEqual([...page.matchAll(/<caption>([^<]+)<\/caption>/g)].map((match) => match[1]),
+    ["Main", "Release", "Scheduled and outerloop", "PR CI", "Other workflows"]);
+  // Only the lane that stays off the overview is tagged; PR CI explains why it can be green below target.
+  assert.match(page, /data-ci-lane="github-ci-main"[^>]*aria-expanded="false">GitHub CI \u2014 main<\/button><\/div><\/td>/);
+  assert.match(page, /PR CI \u2014 first try<\/button><span class="ci-critical">not critical<\/span><\/div><small>Target 70%; rated green from 52\.5%, orange from 35% \u00b7 7 days: 230\/279 green after reruns<\/small>/);
+  assert.doesNotMatch(page, /<iframe/);
+  assert.match(page, /<h3>Latest source runs<\/h3>/);
+  // Lane tables lead the page; routine report details and the Generate button come last.
+  const order = ["<h3>Lanes</h3>", "<h3>Latest source runs</h3>", "<h3>Rolling CI report</h3>", 'id="ci-generate-btn"'].map((text) => page.indexOf(text));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.ok(order.every((index) => index >= 0));
+  assert.match(page, /<div class="ci-alerts" id="ci-alerts"><\/div>/);
+  // A tracked lane that is not critical moves below PR CI and never reaches the overview, even when red.
+  assert.match(page, /<caption>Other workflows<\/caption>.*GitHub daily smoke \u2014 main<\/button><\/div>/s);
+  // Generate starts a run for the repository whose page it is on.
+  assert.match(page, /id="ci-generate-btn" type="button" data-ci-repo="microsoft\/aspire">/);
+  assert.doesNotMatch(page, /checks passed|Open full page/);
+  api.applyCiReport(ciData(
+    { ...report, freshness: { stale: true, newestCollectionCutoff: "2026-12-14T10:00:00Z" } },
+    { running: false, last: { ok: false, message: "Report generation failed: timed out", finishedAt: "2026-12-14T18:00:00Z" } },
+  ));
+  const alerted = app.innerHTML;
+  const alertBox = alerted.slice(alerted.indexOf('id="ci-alerts"'), alerted.indexOf("<h3>Lanes</h3>"));
+  assert.match(alertBox, /Report generation failed: timed out \(Dec 14, 1:00 PM ET\)/);
+  assert.match(alertBox, /Later activity may be missing/);
+  // Every window shows its percentage in bold; a window without runs says so, and the 48-hour header names its span in ET.
+  // Columns: last runs (linked when the run has a URL), the 48-hour count, the 7-day rate with its change.
+  assert.match(page, /<th>Lane<\/th><th>Last runs<\/th><th title="Dec 12, 12:09 PM ET to Dec 14, 12:09 PM ET">Last 48 hours<\/th><th>Last 7 days<\/th>/);
+  assert.match(page, /GitHub CI \u2014 main<\/button>.*?<td><span class="ci-runs"><a class="ci-run fail" href="https:\/\/github\.com\/microsoft\/aspire\/actions\/runs\/1" target="_blank" rel="noreferrer" title="Dec 14, 2:00 AM ET \u00b7 first try failed">\u2717<\/a><span class="ci-run pass" title="Dec 14, 4:00 AM ET \u00b7 first try passed">\u2713<\/span><\/span><\/td><td><b class="ci-pct">8\/16<\/b> <span class="ci-none">passed<\/span><\/td><td><b class="ci-pct">48%<\/b> <span class="ci-change">\u2193 from 57\.6%<\/span><\/td>/s);
+  assert.match(page, /release\/17\.0<\/button>.*?<td colspan="2" class="ci-idle">Idle since Dec 1 \u00b7 last run failed<\/td>/s);
+  // Fewer than 5 runs show as a count; a change under one point reads as steady.
+  assert.match(page, /AzDO source index \u2014 main<\/button>.*?<td><span class="ci-none">No runs<\/span><\/td><td><b class="ci-pct">85\.7%<\/b> <span class="ci-change">\u2248 from 85\.7%<\/span><\/td>/s);
+  assert.match(page, /<p class="ci-section-note ci-legend">Last runs are first tries, oldest to newest: .*passed, .*failed\. Colors compare the last 7 days with the 7 before; under 5 runs show as a count\. Select a lane for its chart and builds\.<\/p>/);
+
+  // An overview row that names a lane opens the page with only that lane's card under its row,
+  // so a card left open from an earlier visit can't grow above it and push it out of view.
+  api.openHealthPage("repo:aspire", "github-ci-main");
+  api.openHealthPage("repo:aspire", "github-ci-release-c6ed");
+  const frames = [...app.innerHTML.matchAll(/<tr class="ci-lane-row (\w+)" id="ci-lane-[^"]+">(?:(?!<\/tr>).)*data-ci-lane="([^"]+)"(?:(?!<\/tr>).)*aria-expanded="true"(?:(?!<\/tr>).)*<\/tr><tr class="ci-lane-detail" data-lane-detail="([^"]+)"><td colspan="4"><iframe class="ci-lane-frame" title="([^"]+)" src="([^"]+)"/gs)]
+    .map((match) => match.slice(1).join(" | "));
+  assert.deepEqual(frames, [
+    "danger | github-ci-release-c6ed | github-ci-release-c6ed | GitHub CI \u2014 release/17.0 details | ci-report/microsoft/aspire/20261214T170915Z-team-canvas/lanes/github-ci-release-c6ed.html",
+  ]);
+
+  const flags = { "github-ci-main": false, "github-daily-smoke-main": true };
+  api.applyCiReport(ciData({
+    ...report,
+    lanes: report.lanes.map((lane) => Object.hasOwn(flags, lane.id) ? { ...lane, critical: flags[lane.id] } : lane),
+  }));
+  api.openHealthPage("");
+  assert.deepEqual(brokenRows(), [
+    "danger | repo:dev | Default branch (main) | Latest: Failing",
+    "danger | repo:aspire | GitHub daily smoke \u2014 main | 7 days 14.3% \u2193 from 100%",
+    "danger | repo:aspire | GitHub CI \u2014 release/17.0 | Idle since Dec 1 \u00b7 last run failed",
+  ]);
+  api.openHealthPage("repo:aspire");
+  assert.match(app.innerHTML, /<caption>Other workflows<\/caption>.*GitHub CI \u2014 main<\/button>/s);
+
+  api.openHealthPage("repo:dev");
+  assert.doesNotMatch(app.innerHTML, /ci-lane-frame|Rolling CI report|<caption>/);
+  assert.match(app.innerHTML, /<h3>Latest source runs<\/h3>/);
+
+  // Before the first report, a full repository falls back to the latest status of its sources.
+  api.applyCiReport(ciData(null));
+  api.openHealthPage("");
+  assert.deepEqual(brokenRows(), [
+    "danger | repo:dev | Default branch (main) | Latest: Failing",
+    "danger | repo:aspire | Default branch (main) | Latest: Failing",
+  ]);
+  assert.match(app.innerHTML, /Latest: 1 failing \u00b7 1 healthy \u00b7 full report not generated<\/span>/);
+
+  api.setState({ ...healthDashboard(items.slice(3), { ...emptyHealthCounts(), total: 1 }, true), loading: true });
+  api.openHealthPage("");
+  assert.match(app.innerHTML, /Checking sources\u2026 broken lanes appear/);
+  assert.doesNotMatch(app.innerHTML, /Nothing critical is red/);
+});

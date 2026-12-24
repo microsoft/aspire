@@ -150,6 +150,14 @@ Other lanes, personal watched repositories, eligibility, and refresh preferences
 Shared PRs have the same relative order for the same GitHub snapshot, but different
 repository access, scopes, and refresh times can still produce different lists.
 
+### Follow up
+
+**For you** also surfaces **Follow up** picks: open PRs you reviewed or commented on
+where the author has since responded, by pushing commits or replying. Only the author's
+activity counts; replies from other reviewers do not. Approved PRs still resurface
+but rank lower than PRs you have not approved. Follow up uses each PR's first 60 reviews
+and last 20 comments, so older activity on very busy PRs can be missed.
+
 ## Health mode
 
 Health mode checks the default branch of every watched GitHub repository. When
@@ -216,10 +224,95 @@ mapped github.com repository session; sources without a mapped GitHub repository
 the loopback server resolves provider coordinates from its last complete snapshot.
 Actions never trigger, retry, approve, or otherwise mutate CI/CD systems.
 
+In **Settings → Health**, choose **Automatic** (default) to check Health sources
+when opened or in the background, **Manual refresh only** to show cached data
+until you use the toolbar **Refresh** button, or **Off** to skip Health checks
+and report reads. The toolbar can also start a full CI report collection;
+opening Health alone never starts that collector. This preference is saved on
+this machine across canvas sessions and doesn't affect the Review, Issues, or
+Ship tabs.
+
 Drag a repository group from its grip to prioritize it, or focus the grip and use the
 arrow keys. Every source in the group moves together. The app saves the flattened source
 order in durable preferences and broadcasts changes to other open canvas instances
 without refetching provider data.
+
+## CI health
+
+Health mode opens on an **overview** with a chip per watched repository; each chip's
+dot is that repository's worst lane. Select a chip or **Details ›** to open the
+repository's page.
+
+Each repository has a collection level in `constants.mjs` (`ciHealthRepositories`):
+
+| Level | Repositories | What the canvas shows |
+| --- | --- | --- |
+| `full` | `microsoft/aspire` | 7-day pass rates for every lane from the bundled collector (below), plus the latest status of each Health source. |
+| `recent` | everything else (default) | The latest status of each Health source only. |
+
+- **What's broken** lists, worst first:
+  - for `full` repositories, **critical lanes** that are red or orange over the last
+    7 days, including idle lanes whose last run failed. Each row shows bars of first
+    tries per UTC day over the last 14 days (green passed, red failed, height by count),
+    the 7-day pass rate and its change from the prior 7 days, or how long the lane has
+    been idle.
+    Critical lanes are the
+    `critical` ids in `ciHealthRepositories`; for `microsoft/aspire` they are GitHub CI on
+    main and release branches, outerloop, deployment tests, AzDO internal, and source
+    indexing.
+  - for `recent` repositories, sources whose latest status is failing or degraded.
+- **All watched repos** keeps the status grid with a one-line summary per repository.
+- **Latest source status** counters summarize the latest status of each source, not
+  the rolling lane ratings.
+- A `full` repository page shows a lane table grouped as Main, Release, Scheduled and
+  outerloop, PR CI, and Other workflows (tracked lanes that are not critical), then the **Latest source runs** cards, then the report details
+  (data time, release branches, run folder) with **Generate new report**. Above the
+  lanes, a note appears only when something needs attention: a report being generated,
+  a failed run, or stale data. Each lane row shows:
+  - **Last runs**: up to 10 first tries, oldest to newest, each linking to its run.
+  - **Last 48 hours**: first tries passed out of evaluated, ending at the report time.
+  - **Last 7 days**: the pass rate, with an arrow for its change from the prior 7 days
+    (≈ when it moved less than 1 point).
+
+  Windows with fewer than 5 runs show a count instead of a percentage. Idle lanes show
+  when they went idle and their last result instead of the two windows. Only lanes left
+  off the overview are tagged **not critical**. PR CI states its target and the rates
+  that rate it green or orange, since it can be green while below target, plus its
+  7-day green-after-reruns count. Lane colors and the overview always use the 7-day
+  rule; the 48 hours, run marks and arrows are shown only.
+- Selecting a lane row opens that lane's card from the report directly under it: the
+  chart, the latest builds, and their notes. Several can be open at once. Selecting a
+  lane on the overview opens its repository page with only that lane's card open.
+  A `recent` repository page shows only the latest-status cards.
+- Until the first report exists, a `full` repository is shown like a `recent` one.
+
+### Generating a report
+
+The canvas reads the newest report whose checks passed. **Generate new report**
+and toolbar **Refresh** run the bundled Python `ci-health/run.py` locally. It uses
+the [shared GitHub snapshot](#ci-health-data-branch) when compatible and collects
+additional observations through the local `gh` and `az` credentials. It does not
+publish snapshots. The canvas displays the shared snapshot cutoff when the
+report used one. Repositories without full collection configured show only
+their latest source status.
+
+The canvas reads envelope v3/state v6 only; an older published snapshot falls
+back to local collection with a warning. A mixed snapshot supplied locally
+can seed compatible Azure lanes without mixing build IDs from different
+pipelines. Coverage is tracked per lane. Azure retry details are not shown in
+the report, and release discovery still runs locally.
+
+Generated reports are stored under
+`~/.local/share/github-workflows/aspire-team-ci-health-runs/<owner>/<name>/`.
+Concurrent requests for the same repository share one collection.
+
+Override locations with `ASPIRE_TEAM_CI_REPORT_AUDITS` (runs directory),
+`ASPIRE_TEAM_CI_REPORT_SCRIPT` (path to `run.py`) and `ASPIRE_TEAM_CI_REPORT_PYTHON`
+(default `python3`).
+
+Run the local runtime tests with `python3 -m unittest discover -s tests` from
+`.github/extensions/aspire-team-app/ci-health`. The Copilot extension validation
+workflow runs the JavaScript tests, not the Python suite.
 
 ## How it works
 
@@ -231,9 +324,11 @@ without refetching provider data.
 | `cli.mjs` | Shared CLI execution with login-shell executable discovery for restricted desktop environments. |
 | `github.mjs` | GraphQL queries, lane bucketing, signals, avatars, cross-account merge. |
 | `health.mjs` | GitHub default-branch health and provider-neutral health aggregation. |
+| `ci-report.mjs` | Finds the newest CI health run, serves its report pages, and starts new runs of `ci-health/run.py`. |
+| `ci-health/` | Bundled CI health collector and report renderer for `full` repositories. |
 | `azure-devops.mjs` | Pipeline URL validation, read-only Azure CLI queries, build timelines, Azure health inference. |
 | `model.mjs` | Attention buckets, focus queue, core-team / community classification. |
-| `constants.mjs` | Configuration: core-team members, release milestone, personal picks. |
+| `constants.mjs` | Configuration: core-team members, release milestone, personal picks, critical CI lanes. |
 | `render.mjs` | Iframe HTML / CSS / client JS, styled with Copilot theme tokens. |
 | `agent.mjs` | Card-action prompt/log builders (Test, Review, Resolve conflicts, Address review, Evaluate CI failures, Discuss review, Address feedback) with untrusted-PR hardening. |
 | `health-agent.mjs` | Canonical health-action routing and injection-hardened diagnosis/fix prompts. |
@@ -258,7 +353,7 @@ credentials supplied by the app.
 ### CI health data branch
 
 The **Publish CI health seed** workflow refreshes the GitHub Actions data for
-the upcoming CI Health page every three hours from the default branch. It
+the CI Health page every three hours from the default branch. It
 publishes `ci-health-seed.json.gz` to the `memory/ci-health` branch, replacing
 the branch with a single commit so it holds only the latest snapshot.
 Only the default branch can publish. Collection uses a read-only token and
@@ -325,7 +420,7 @@ validated, but Azure collection stops before credential lookup or network I/O.
 The seed uses envelope v3, state v6, and evidence cache v3. A regular refresh
 does not reuse envelope v2/state v5; use the default-branch workflow's manual
 **rebuild** option for the cutover. The canvas reader must support v3 before
-switching to the rebuilt snapshot.
+switching to the rebuilt snapshot; use a canvas version that reads v3.
 
 | Area | Snapshot contract |
 |---|---|

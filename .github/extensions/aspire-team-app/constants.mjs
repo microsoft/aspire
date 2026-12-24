@@ -60,6 +60,7 @@ export const personalPickActions = {
   reviewThis: "Review this",
   respondHere: "Respond here",
   finishThis: "Finish this",
+  followUp: "Follow up",
 };
 
 // The signal label emitted for a PR that has aged past the focus limit without an approving
@@ -68,3 +69,16 @@ export const personalPickActions = {
 // these cards and the canvas can offer an "Address review" action, without the string drifting
 // between the producer (model) and the consumer (github serialization).
 export const reviewDebtSignalLabel = "review debt";
+
+// How much CI history each repository gets on the Health tab. "full" runs the bundled
+// collector (ci-health/run.py): 7-day pass rates per lane, release branches, PR CI and
+// failure evidence. Repositories not listed get "recent": the latest status only.
+// `config` names the repository's source configuration under ci-health/. Only
+// microsoft/aspire defaults to config.json; others name a file under ci-health/repos/.
+// `critical` patterns are a fallback for saved reports that lack per-lane critical flags.
+export const ciHealthRepositories = {
+  "microsoft/aspire": {
+    collection: "full",
+    critical: ["github-ci-main", "github-ci-release-*", "github-outerloop-*", "github-deployment-tests-*", "azdo-internal-*", "azdo-source-index-*"],
+  },
+};

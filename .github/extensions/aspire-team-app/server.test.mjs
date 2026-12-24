@@ -820,6 +820,79 @@ test("detached session preference migrates safely and persists boolean settings"
   assert.equal((await invalid.json()).prefs.detachedSessions, true);
 });
 
+test("Health Off blocks provider calls, report reads and generation even on toolbar refresh", async (t) => {
+  await resetTestHome({ mode: "health", healthRefresh: "off" });
+  process.env.GH_TOKEN = "test-token";
+  const providerCalls = [];
+  globalThis.fetch = (url, options) => {
+    if (String(url).startsWith("http://127.0.0.1:")) return originalFetch(url, options);
+    providerCalls.push(String(url));
+    return makeGitHubHealthMock()(url, options);
+  };
+  const server = await import(`./server.mjs?test=health-off-${Date.now()}`);
+  const entry = await server.startInstance("health-off", () => {}, sessionContext);
+  t.after(async () => {
+    delete process.env.GH_TOKEN;
+    globalThis.fetch = originalFetch;
+    await server.stopInstance("health-off");
+  });
+
+  const opened = await (await fetch(new URL("api/state", entry.url))).json();
+  assert.equal(opened.dashboard.mode, "health");
+  assert.equal(opened.prefs.healthRefresh, "off");
+  const refreshed = await (await postJson(entry.url, "api/refresh", {})).json();
+  assert.deepEqual(refreshed.dashboard, opened.dashboard);
+  assert.deepEqual((await server.refreshInBackground()).dashboard, opened.dashboard);
+  assert.equal((await fetch(new URL("api/ci-report", entry.url))).status, 409);
+  assert.equal((await postJson(entry.url, "api/ci-report/generate", {
+    repository: "microsoft/aspire", toolbarRefresh: true,
+  })).status, 409);
+  assert.deepEqual(providerCalls, []);
+});
+
+test("manual Health shows a cached snapshot and only the toolbar refresh fetches newer provider data", async (t) => {
+  await resetTestHome({
+    mode: "health",
+    healthRefresh: "manual",
+    accounts: { "acct:octo": { repos: ["microsoft/aspire"], active: true } },
+  });
+  process.env.GH_TOKEN = "test-token";
+  const mock = makeGitHubHealthMock();
+  const providerCalls = [];
+  globalThis.fetch = (url, options) => {
+    if (!String(url).startsWith("http://127.0.0.1:")) providerCalls.push(options?.body ?? String(url));
+    return mock(url, options);
+  };
+  const server = await import(`./server.mjs?test=health-manual-${Date.now()}`);
+  const entry = await server.startInstance("health-manual", () => {});
+  t.after(async () => {
+    delete process.env.GH_TOKEN;
+    globalThis.fetch = originalFetch;
+    await server.stopInstance("health-manual");
+  });
+
+  const opened = await (await fetch(new URL("api/state", entry.url))).json();
+  assert.equal(opened.dashboard.health, undefined);
+  assert.deepEqual((await server.refreshInBackground()).dashboard, opened.dashboard);
+  assert.equal((await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire" })).status, 409);
+  assert.deepEqual(providerCalls, []);
+
+  const refreshed = await (await postJson(entry.url, "api/refresh", {})).json();
+  assert.deepEqual(refreshed.dashboard.health.items.map((item) => item.id), ["github:github.com/microsoft/aspire"]);
+  assert.equal(providerCalls.filter((call) => call.includes("query RepositoryHealth(")).length, 1);
+  const callCount = providerCalls.length;
+  const disabled = await (await postJson(entry.url, "api/prefs", { healthRefresh: "off" })).json();
+  assert.equal(disabled.dashboard.health, undefined);
+  const restored = await (await postJson(entry.url, "api/prefs", { healthRefresh: "manual" })).json();
+  assert.equal(restored.dashboard.fetchedAt, refreshed.dashboard.fetchedAt);
+  assert.deepEqual(restored.dashboard.health, refreshed.dashboard.health);
+  assert.deepEqual((await server.forceRefresh()).dashboard, restored.dashboard);
+  assert.deepEqual((await server.refreshInBackground()).dashboard, restored.dashboard);
+  assert.equal(providerCalls.length, callCount);
+  assert.equal(JSON.parse(await readFile(preferencesPath, "utf8")).healthRefresh, "manual");
+  assert.equal((await postJson(entry.url, "api/prefs", { healthRefresh: true })).status, 400);
+});
+
 test("Health source order persists and reorders the cached dashboard", async (t) => {
   const first = {
     id: "azdo:dnceng:internal:1602",
@@ -2831,3 +2904,62 @@ function setOrDeleteEnv(name, value) {
     process.env[name] = value;
   }
 }
+
+test("CI report routes serve only a validated audit's report and aggregate", async () => {
+  const auditRoot = join(artifactsRoot, "ci-report-audits");
+  const runs = join(auditRoot, "microsoft", "aspire");
+  const work = join(runs, "20261214T170000Z-team-canvas", "work");
+  await mkdir(work, { recursive: true });
+  await writeFile(join(work, "index.html"), "<html><body>report</body></html>");
+  await mkdir(join(work, "lanes"), { recursive: true });
+  await writeFile(join(work, "lanes", "github-ci-main.html"), "<html><body>lane card</body></html>");
+  await writeFile(join(work, "pages-health.json"), "{\"cutoff\":\"2026-12-14T17:00:00Z\"}");
+  await writeFile(join(runs, "20261214T170000Z-team-canvas", "run-summary.json"), JSON.stringify({
+    repository: "microsoft/aspire",
+    gates: { passed: true, checks: { classification: "passed" } },
+    report_sha256: "abc",
+    artifacts: {
+      "index.html": join(work, "index.html"),
+      lanes: join(work, "lanes"),
+      "pages-health.json": join(work, "pages-health.json"),
+    },
+  }));
+  process.env.ASPIRE_TEAM_CI_REPORT_AUDITS = auditRoot;
+  try {
+    const server = await import("./server.mjs");
+    const entry = await server.startInstance("ci-report-routes-test", () => {}, sessionContext);
+    const base = new URL("ci-report/microsoft/aspire/20261214T170000Z-team-canvas/", entry.url);
+
+    const state = await (await fetch(new URL("api/ci-report", entry.url))).json();
+    const page = await fetch(new URL("index.html", base));
+    const lane = await fetch(new URL("lanes/github-ci-main.html", base));
+    const missingLane = await fetch(new URL("lanes/github-pr-ci.html", base));
+    const escapedLane = await fetch(new URL("lanes/..%2Frun-summary.html", base));
+    const data = await fetch(new URL("pages-health.json", base));
+    const summary = await fetch(new URL("run-summary.json", base));
+    const unknown = await fetch(new URL("ci-report/microsoft/aspire/20261214T999999Z-missing/lanes/github-ci-main.html", entry.url));
+    // A repository without full collection has no runs to serve, even if a folder exists.
+    const notFull = await fetch(new URL("ci-report/microsoft/dcp/20261214T170000Z-team-canvas/lanes/github-ci-main.html", entry.url));
+    const generate = (body) => fetch(new URL("api/ci-report/generate", entry.url), {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: new URL(entry.url).origin }, body: JSON.stringify(body),
+    });
+    const rejected = await generate({ repository: "microsoft/dcp" });
+
+    assert.equal(state.repositories["microsoft/aspire"].report.audit, "20261214T170000Z-team-canvas");
+    assert.equal(state.repositories["microsoft/aspire"].runsDir, runs);
+    assert.equal(notFull.status, 404);
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).error, /Not a full-collection repository: microsoft\/dcp/);
+    // The canvas draws its own overview, so the full report page is not served.
+    assert.equal(page.status, 404);
+    assert.match(await lane.text(), /lane card<script>/);
+    assert.equal(missingLane.status, 404);
+    assert.equal(escapedLane.status, 404);
+    assert.deepEqual(await data.json(), { cutoff: "2026-12-14T17:00:00Z" });
+    assert.equal(summary.status, 404);
+    assert.equal(unknown.status, 404);
+    await server.stopInstance("ci-report-routes-test");
+  } finally {
+    delete process.env.ASPIRE_TEAM_CI_REPORT_AUDITS;
+  }
+});
