@@ -59,7 +59,7 @@ internal static class NuGetConfigurationBuilder
             // broad routing from a shared SDK/integration feed.
             throw new ProjectUpdaterException(string.Format(
                 CultureInfo.CurrentCulture, UpdateCommandStrings.ChannelFeedAlreadyConfiguredFormat,
-                string.Join(", ", settings.ConfigPaths), source.Name));
+                string.Join(", ", settings.ConfigPaths), source.Name), ProjectUpdaterFailureReason.NuGetConfiguration);
         }
         var retiredSourceKeys = channelSources.Values
             .Where(source => !source.IsIntegrationSource && !mappings.Any(mapping =>

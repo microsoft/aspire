@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.RegularExpressions;
+
 namespace Aspire.Cli.Utils;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace Aspire.Cli.Utils;
 /// <remarks>
 /// Redaction is best effort to reduce sensitive data in output, not a security guarantee.
 /// </remarks>
-internal static class PackageSourceRedactor
+internal static partial class PackageSourceRedactor
 {
     private const string UnparseableHttpSentinel = "<unparseable http source>";
 
@@ -96,6 +98,38 @@ internal static class PackageSourceRedactor
 
         return value;
     }
+
+    /// <summary>
+    /// Redacts known sensitive sources and HTTP URLs in failed project evaluation diagnostics.
+    /// </summary>
+    public static string RedactDiagnosticOutput(string value, IReadOnlyList<string> sensitiveSources)
+    {
+        value = RedactOccurrences(value, sensitiveSources);
+
+        return DiagnosticUrlRegex().Replace(value, static match =>
+        {
+            var quotedSource = match.Groups["quoted"];
+            if (quotedSource.Success)
+            {
+                return $"{match.Value[0]}{RedactForDisplay(quotedSource.Value)}{match.Value[^1]}";
+            }
+
+            // Preserve ordinary diagnostic punctuation after a URL, such as (https://host/feed).
+            var source = match.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', '}', '\'');
+            return RedactForDisplay(source) + match.Value[source.Length..];
+        });
+    }
+
+    // Inside quotes, punctuation followed by a path still belongs to the URL, as in "https://host/feed?key=value;/path".
+    // Use the last apostrophe in a single-quoted token unless a comma or semicolon introduces
+    // another quoted feed, as in 'https://host/feed';'https://other/feed'.
+    // Outside quotes, preserve separators before the next source, as in https://host/feed;'https://other/feed'.
+    [GeneratedRegex("""
+        "(?<quoted>https?://[^\s"<>]+)"
+        | '(?<quoted>https?://(?:[^\s"'<>]|'(?![;,]'(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+)'(?=$|[\s"'<>.,;:!?)\]}])
+        | https?://(?:[^\s"<>;,]|[;,](?!['"]?(?:https?://|file://|[a-z]:[/\\]|(?:\.\.?)?[/\\])))+
+        """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
+    private static partial Regex DiagnosticUrlRegex();
 
     private static IEnumerable<(string Spelling, string Replacement)> GetDiagnosticReplacements(string source)
     {

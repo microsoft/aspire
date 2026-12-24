@@ -31,7 +31,8 @@ internal static class DotNetRestoreConfiguration
     {
         return await TryReadAsync(runner, projectFile, cancellationToken, environmentVariables) ??
             throw new ProjectUpdaterException(
-                string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedFetchItemsAndPropertiesFormat, projectFile.FullName));
+                string.Format(CultureInfo.InvariantCulture, UpdateCommandStrings.FailedFetchItemsAndPropertiesFormat, projectFile.FullName),
+                ProjectUpdaterFailureReason.ProjectEvaluation);
     }
 
     internal static async Task<DotNetRestoreSettings?> TryReadAsync(
