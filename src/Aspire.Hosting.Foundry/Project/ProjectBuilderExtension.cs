@@ -501,6 +501,8 @@ public static class AzureCognitiveServicesProjectExtensions
             Value = projectPrincipalId
         });
 
+        var openAiUserRoleId = FoundryRoleExtensions.Canonicalize(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser).ToString();
+        RoleAssignment? openAiUserParentRoleAssignment = null;
         foreach (var role in aspireResource.ParentRoleAssignments)
         {
             var roleDefinitionId = BicepFunction.GetSubscriptionResourceId("Microsoft.Authorization/roleDefinitions", role.Id);
@@ -513,6 +515,10 @@ public static class AzureCognitiveServicesProjectExtensions
                 RoleDefinitionId = roleDefinitionId
             };
             infra.Add(roleAssignment);
+            if (string.Equals(role.Id, openAiUserRoleId, StringComparison.OrdinalIgnoreCase))
+            {
+                openAiUserParentRoleAssignment = roleAssignment;
+            }
         }
 
         /*
@@ -778,7 +784,6 @@ public static class AzureCognitiveServicesProjectExtensions
             // When the capability host points at the project's parent account and the project already grants
             // the OpenAI User role there, the parent role assignment loop above emits the same assignment.
             // Emitting it again defines the same name and scope twice, which ARM rejects.
-            var openAiUserRoleId = FoundryRoleExtensions.Canonicalize(CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser).ToString();
             var openAiUserAlreadyAssigned =
                 ReferenceEquals(capHostConfig.AzureOpenAI, aspireResource.Parent) &&
                 aspireResource.ParentRoleAssignments.Any(role => string.Equals(role.Id, openAiUserRoleId, StringComparison.OrdinalIgnoreCase));
@@ -789,6 +794,12 @@ public static class AzureCognitiveServicesProjectExtensions
                 aoaiRoleRa.Name = BicepFunction.CreateGuid(aoaiAccount.Id, project.Id, aoaiRoleRa.RoleDefinitionId);
                 infra.Add(aoaiRoleRa);
                 capHostDeps.Add(aoaiRoleRa);
+            }
+            else if (openAiUserParentRoleAssignment is not null)
+            {
+                // The parent loop emits the assignment instead, so the host has to wait for that one: without
+                // the dependency Bicep can create the host before the project has access to the account.
+                capHostDeps.Add(openAiUserParentRoleAssignment);
             }
 
             capHostDeps.Add(aoaiAccount);

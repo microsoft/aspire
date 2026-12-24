@@ -354,6 +354,19 @@ public class ProjectResourceTests
         // account, so only one may be emitted. Two would carry the same name and scope, and ARM rejects a
         // template that defines the same resource twice.
         Assert.Equal(1, CountRoleAssignmentsFor(bicep, openAiUserRoleId));
+
+        // The host has to wait for the assignment the parent loop emits. Without the dependency Bicep can
+        // create the capability host before the project has access to the account.
+        var capHostBlock = Regex.Match(
+            bicep,
+            @"resource \w*_caphost 'Microsoft\.CognitiveServices/accounts/capabilityHosts@[^']+' = \{[\s\S]*?\n\}").Value;
+        Assert.NotEmpty(capHostBlock);
+
+        var assignmentSymbol = Regex.Match(
+            bicep,
+            @"resource (\w+) 'Microsoft\.Authorization/roleAssignments@[^']+' = \{[\s\S]*?roleDefinitionId: subscriptionResourceId\('Microsoft\.Authorization/roleDefinitions', '" + Regex.Escape(openAiUserRoleId) + @"'\)[\s\S]*?\n\}").Groups[1].Value;
+        Assert.NotEmpty(assignmentSymbol);
+        Assert.Contains(assignmentSymbol, capHostBlock);
     }
 
     [Fact]

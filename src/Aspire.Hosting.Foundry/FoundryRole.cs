@@ -74,7 +74,7 @@ internal static class FoundryRoleExtensions
 
         // Resolve the name from the known constant rather than the caller's spelling, so the same role
         // passed in different GUID casing gets the same name.
-        foreach (var known in KnownRoles)
+        foreach (var known in s_knownRoles)
         {
             if (string.Equals(known.ToString(), role.ToString(), StringComparison.OrdinalIgnoreCase))
             {
@@ -91,7 +91,7 @@ internal static class FoundryRoleExtensions
             : name;
     }
 
-    private static readonly CognitiveServicesBuiltInRole[] KnownRoles =
+    private static readonly CognitiveServicesBuiltInRole[] s_knownRoles =
     [
         CognitiveServicesBuiltInRole.CognitiveServicesOpenAIContributor,
         CognitiveServicesBuiltInRole.CognitiveServicesOpenAIUser,
