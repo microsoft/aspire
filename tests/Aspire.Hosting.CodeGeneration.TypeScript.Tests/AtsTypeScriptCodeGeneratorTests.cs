@@ -55,11 +55,23 @@ public class AtsTypeScriptCodeGeneratorTests
     }
 
     [Fact]
-    public void BaseModule_DeclaresAllInputTypes()
+    public void InputType_MatchesHostInBaseModuleAndApiDeclarations()
     {
-        var baseModule = EmbeddedResources.Read("base.mts");
+        var context = new AtsContext { Capabilities = [], HandleTypes = [], DtoTypes = [], EnumTypes = [] };
+        var runtimeDeclaration = Assert.Single(
+            ProjectApi(context, ApiExportPackageName).Declarations,
+            declaration => declaration.Id == "aspire:runtime:base");
+        var expected = Enum.GetNames<InputType>().Select(name => $"{name} = '{name}'");
 
-        Assert.All(Enum.GetNames<InputType>(), name => Assert.Contains($"    {name} = '{name}'", baseModule));
+        Assert.Equal(expected, GetInputTypeMembers(EmbeddedResources.Read("base.mts")));
+        Assert.Equal(expected, GetInputTypeMembers(runtimeDeclaration.Content));
+
+        static string[] GetInputTypeMembers(string source)
+        {
+            // export enum InputType { Text = 'Text', SecretText = 'SecretText' }, on one line or several.
+            var body = Regex.Match(source, @"export enum InputType \{([^}]*)\}").Groups[1].Value;
+            return body.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        }
     }
 
     [Fact]
