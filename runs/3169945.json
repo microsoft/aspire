@@ -1,0 +1,31 @@
+{
+  "run_id": 3169945,
+  "run_attempt": 1,
+  "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3169945",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-24T00:18:45Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": null,
+  "main_context": {
+    "last_successful_main_sha": null,
+    "failed_sha": "f40030a94450dcc560b09af2b10861eec4d05235",
+    "candidate_merge_history_state": "unavailable",
+    "candidate_merges": null
+  },
+  "failed_jobs": [
+    {
+      "name": "Build+Sign native packages / win_arm64",
+      "id": 3289151281057408,
+      "conclusion": "cancelled",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3169945&view=logs&j=35b84e80-af77-514b-b177-ed8399a97427",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "azdo-1602-build-sign-native-packages-win-arm-n-fac10a8e0e55"
+  ]
+}
