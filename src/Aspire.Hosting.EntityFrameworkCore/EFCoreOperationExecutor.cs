@@ -5,12 +5,17 @@
 #pragma warning disable CS0618 // EF operations intentionally retain the legacy tool resource.
 #pragma warning disable ASPIREPROJECTS001, ASPIREEXTENSION001
 
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.EntityFrameworkCore;
+using Aspire.Hosting.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -37,6 +42,7 @@ internal sealed class EFCoreOperationExecutor : IDisposable
     private string? _startupProjectPath;
     private string? _resolvedTargetProjectPath;
     private string? _configuration;
+    private (string? Framework, bool PassToTool)? _projectFramework;
     private bool _initialized;
     private bool _buildCustomizationWarningLogged;
     internal const string ToolStartCommandName = "ef-tool-start";
@@ -85,40 +91,16 @@ internal sealed class EFCoreOperationExecutor : IDisposable
     {
         if (_initialized)
         {
-            return _startupProjectPath != null
-                ? new EFOperationResult { Success = true }
-                : new EFOperationResult { Success = false, ErrorMessage = "Could not determine project path." };
+            return new EFOperationResult { Success = true };
         }
 
-        _initialized = true;
-
-        // Get build settings from the entry assembly (AppHost)
+        // The AppHost propagates its build configuration to project resources, but its
+        // target framework is independent of the projects that dotnet-ef evaluates.
         var entryAssembly = Assembly.GetEntryAssembly();
         if (entryAssembly?.Location is { } appHostAssemblyPath && !string.IsNullOrEmpty(appHostAssemblyPath))
         {
-            // Get configuration from assembly attribute
-            var configAttribute = entryAssembly.GetCustomAttribute<AssemblyConfigurationAttribute>();
-            if (configAttribute?.Configuration is { } configuration)
-            {
-                _configuration = configuration;
-            }
-
-            // Get target framework from assembly attribute
-            var frameworkAttribute = entryAssembly.GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>();
-            if (frameworkAttribute?.FrameworkName is { } frameworkName)
-            {
-                // FrameworkName is in format ".NETCoreApp,Version=v8.0" - extract the version part
-                const string versionPrefix = ".NETCoreApp,Version=v";
-                var versionIndex = frameworkName.IndexOf(versionPrefix, StringComparison.OrdinalIgnoreCase);
-                if (versionIndex >= 0)
-                {
-                    var version = frameworkName.Substring(versionIndex + versionPrefix.Length);
-                    ResolvedFramework = $"net{version}";
-                }
-            }
-
-            // Parse configuration, framework from the assembly path (if not found from attributes)
-            ParseBuildSettingsFromPath(appHostAssemblyPath);
+            _configuration = entryAssembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
+                ?? GetConfigurationFromPath(appHostAssemblyPath);
         }
 
         _startupProjectPath = GetProjectPath(_startupProjectResource);
@@ -141,7 +123,7 @@ internal sealed class EFCoreOperationExecutor : IDisposable
         if (!string.IsNullOrEmpty(workingDir))
         {
             var execAnnotation = _toolResource.Annotations.OfType<ExecutableAnnotation>().FirstOrDefault();
-            if (execAnnotation != null && execAnnotation.WorkingDirectory != workingDir)
+            if (execAnnotation is not null && execAnnotation.WorkingDirectory != workingDir)
             {
                 _toolResource.Annotations.Remove(execAnnotation);
                 _toolResource.Annotations.Add(new ExecutableAnnotation
@@ -152,40 +134,115 @@ internal sealed class EFCoreOperationExecutor : IDisposable
             }
         }
 
+        _initialized = true;
         return new EFOperationResult { Success = true };
     }
 
-    private void ParseBuildSettingsFromPath(string assemblyPath)
+    private static string? GetConfigurationFromPath(string assemblyPath)
     {
         var segments = assemblyPath.Split(Path.DirectorySeparatorChar, '/');
         var binIndex = Array.FindLastIndex(segments, s => s.Equals("bin", StringComparison.OrdinalIgnoreCase));
 
         if (binIndex < 0 || binIndex + 2 >= segments.Length)
         {
-            return;
+            return null;
         }
 
         // Typical layout: bin/Debug/net10.0/ or bin/Debug/net10.0/win-x64/
-        var configIndex = binIndex + 1;
-        var frameworkIndex = binIndex + 2;
+        var configuration = segments[binIndex + 1];
+        return configuration.Equals("Debug", StringComparison.OrdinalIgnoreCase) ||
+            configuration.Equals("Release", StringComparison.OrdinalIgnoreCase) ? configuration : null;
+    }
 
-        if (_configuration == null && configIndex < segments.Length)
+    private static string? GetConfiguredFramework(IList<object> arguments)
+    {
+        // WithArgs runs before the operation callback. dotnet-ef accepts "--framework net11.0",
+        // "--framework=net11.0" and "--framework:net11.0", but rejects a second selection.
+        const string option = "--framework";
+        for (var i = 0; i < arguments.Count; i++)
         {
-            var configCandidate = segments[configIndex];
-            if (configCandidate.Equals("Debug", StringComparison.OrdinalIgnoreCase) ||
-                configCandidate.Equals("Release", StringComparison.OrdinalIgnoreCase))
+            if (arguments[i] is not string argument)
             {
-                _configuration = configCandidate;
+                continue;
+            }
+
+            if (argument == option && i + 1 < arguments.Count)
+            {
+                return arguments[i + 1] as string;
+            }
+
+            if (argument.StartsWith(option + "=", StringComparison.Ordinal) ||
+                argument.StartsWith(option + ":", StringComparison.Ordinal))
+            {
+                return argument[(option.Length + 1)..];
             }
         }
 
-        if (ResolvedFramework == null && frameworkIndex < segments.Length)
+        return null;
+    }
+
+    private async Task<(string? Framework, bool PassToTool)> ResolveProjectFrameworkAsync(string startupPath, string targetPath)
+    {
+        var workingDirectory = Path.GetDirectoryName(startupPath)!;
+        var startup = await GetProjectFrameworksAsync(startupPath, workingDirectory).ConfigureAwait(false);
+        var target = startupPath == targetPath
+            ? startup
+            : await GetProjectFrameworksAsync(targetPath, workingDirectory).ConfigureAwait(false);
+
+        // EF applies --framework to both projects. Let single-target projects use their own
+        // frameworks, even when they differ. For multi-targeting, use the first common
+        // framework in startup project order. EF builds the bundle for the startup framework.
+        // https://github.com/dotnet/efcore/blob/v10.0.15/src/dotnet-ef/RootCommand.cs
+        if (!startup.IsMultiTargeting && !target.IsMultiTargeting)
         {
-            var frameworkCandidate = segments[frameworkIndex];
-            if (frameworkCandidate.StartsWith("net", StringComparison.OrdinalIgnoreCase))
+            return (startup.Frameworks.FirstOrDefault(), false);
+        }
+
+        var commonFramework = startup.Frameworks.Intersect(target.Frameworks, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        return (commonFramework, commonFramework is not null);
+    }
+
+    private async Task<(string[] Frameworks, bool IsMultiTargeting)> GetProjectFrameworksAsync(string projectPath, string workingDirectory)
+    {
+        // Evaluate imports and conditional properties with the same SDK and configuration as dotnet-ef.
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            ArgumentList = { "msbuild", projectPath, "-nologo", "-getProperty:TargetFramework,TargetFrameworks" }
+        };
+        if (!string.IsNullOrEmpty(_configuration))
+        {
+            startInfo.ArgumentList.Add($"-property:Configuration={_configuration}");
+        }
+
+        var factory = _serviceProvider.GetRequiredService<IChildProcessFactory>();
+        try
+        {
+            var result = await factory.RunAndCaptureTextAsync(
+                startInfo, standardInput: null, _cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
             {
-                ResolvedFramework = frameworkCandidate;
+                _logger.LogDebug("MSBuild exited with {ExitCode} evaluating target frameworks for {ProjectPath}. Letting dotnet-ef resolve the project.", result.ExitCode, projectPath);
+                return ([], false);
             }
+
+            // MSBuild returns e.g. {"Properties":{"TargetFramework":"","TargetFrameworks":"net10.0;net11.0"}}.
+            // Even a single entry in TargetFrameworks uses an outer build that needs --framework.
+            using var document = JsonDocument.Parse(result.StandardOutput);
+            var properties = document.RootElement.GetProperty("Properties");
+            if (properties.GetProperty("TargetFramework").GetString() is { Length: > 0 } framework)
+            {
+                return ([framework], false);
+            }
+
+            var frameworks = properties.GetProperty("TargetFrameworks").GetString();
+            return (frameworks?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [], true);
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            _logger.LogDebug(ex, "Could not read MSBuild target frameworks for {ProjectPath}. Letting dotnet-ef resolve the project.", projectPath);
+            return ([], false);
         }
     }
 
@@ -254,13 +311,6 @@ internal sealed class EFCoreOperationExecutor : IDisposable
             efArgs.Add(_configuration);
         }
 
-        // Add framework if available
-        if (!string.IsNullOrEmpty(ResolvedFramework))
-        {
-            efArgs.Add("--framework");
-            efArgs.Add(ResolvedFramework);
-        }
-
         // Add context if specified
         if (!string.IsNullOrEmpty(_contextTypeName))
         {
@@ -281,17 +331,51 @@ internal sealed class EFCoreOperationExecutor : IDisposable
             }
         }
 
-        _logger.LogDebug("Executing dotnet tool exec dotnet-ef --yes -- {Args}", string.Join(" ", efArgs));
-
-        // Acquire the global dotnet-ef lock outside the try/catch that maps exceptions to a failed
-        // EFOperationResult: an OperationCanceledException from WaitAsync must propagate so the
-        // caller observes cancellation rather than a generic failure result. Released in `finally`
-        // only when we actually acquired it (lockAcquired is set true after WaitAsync returns).
+        // Cancellation while waiting for the lock or preparing arguments propagates to the caller.
+        // Preparation releases the lock unless it hands ownership to the execution try/finally.
         var lockAcquired = false;
         await s_globalDotnetEfLock.WaitAsync(_cancellationToken).ConfigureAwait(false);
-        lockAcquired = true;
+
+        var operationArgs = efArgs;
+        ExceptionDispatchInfo? preparationError = null;
         try
         {
+            var configuredArgs = await EFResourceBuilderExtensions.GatherToolArgumentsAsync(
+                _toolResource,
+                _serviceProvider.GetRequiredService<DistributedApplicationExecutionContext>(),
+                _logger,
+                _cancellationToken).ConfigureAwait(false);
+            ResolvedFramework = GetConfiguredFramework(configuredArgs);
+            if (ResolvedFramework is null)
+            {
+                // Reuse the evaluation across the drop/update pair in a database reset.
+                var selection = _projectFramework ??= await ResolveProjectFrameworkAsync(
+                    _startupProjectPath!, _resolvedTargetProjectPath!).ConfigureAwait(false);
+                ResolvedFramework = selection.Framework;
+                if (selection.PassToTool && selection.Framework is { } framework)
+                {
+                    operationArgs = [.. efArgs, "--framework", framework];
+                }
+            }
+            lockAcquired = true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            preparationError = ExceptionDispatchInfo.Capture(ex);
+            lockAcquired = true;
+        }
+        finally
+        {
+            if (!lockAcquired)
+            {
+                s_globalDotnetEfLock.Release();
+            }
+        }
+
+        try
+        {
+            preparationError?.Throw();
+
             // Get required services
             var resourceCommandService = _serviceProvider.GetRequiredService<ResourceCommandService>();
             var notificationService = _serviceProvider.GetRequiredService<ResourceNotificationService>();
@@ -299,7 +383,8 @@ internal sealed class EFCoreOperationExecutor : IDisposable
 
             var argsAnnotation = new CommandLineArgsCallbackAnnotation(args =>
             {
-                foreach (var arg in efArgs)
+                _logger.LogDebug("Executing dotnet tool exec dotnet-ef --yes -- {Args}", string.Join(" ", operationArgs));
+                foreach (var arg in operationArgs)
                 {
                     args.Add(arg);
                 }
