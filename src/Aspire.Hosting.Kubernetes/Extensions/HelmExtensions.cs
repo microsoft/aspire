@@ -81,15 +81,15 @@ internal static partial class HelmExtensions
     /// </summary>
     public static string ToVolumeName(this string volumeName)
     {
-        var label = InvalidLabelCharacterPattern().Replace(volumeName.ToLowerInvariant(), "-");
+        var label = InvalidLabelCharacterPattern().Replace(volumeName.ToLowerInvariant(), "-").Trim('-');
 
         // Generated names start with the application name and differ at the end, so keep the end.
         if (label.Length > 63)
         {
-            label = label[^63..];
+            label = label[^63..].TrimStart('-');
         }
 
-        return label.Trim('-');
+        return label;
     }
 
     [GeneratedRegex("[^a-z0-9-]")]
