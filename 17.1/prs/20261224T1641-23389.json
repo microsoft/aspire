@@ -1,0 +1,9 @@
+{
+  "author": "DamianEdwards",
+  "comment": "Azure portal deployment links now include tenant",
+  "mergedAt": "2026-12-24T16:41:00Z",
+  "number": 23389,
+  "runDate": "2026-12-24T18:06:00Z",
+  "status": "included",
+  "title": "Include the tenant in Azure deployment portal links"
+}

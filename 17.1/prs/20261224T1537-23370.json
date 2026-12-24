@@ -1,0 +1,9 @@
+{
+  "author": "radical",
+  "comment": "CI/E2E test infrastructure retry change, no user-facing impact",
+  "mergedAt": "2026-12-24T15:37:33Z",
+  "number": 23370,
+  "runDate": "2026-12-24T18:06:00Z",
+  "status": "excluded",
+  "title": "[automated] Back off ChromeDriver download retries after HTTP 429 in VS Code E2E"
+}
