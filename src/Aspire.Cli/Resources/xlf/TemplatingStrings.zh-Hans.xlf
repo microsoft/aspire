@@ -92,6 +92,11 @@
         <target state="needs-review-translation">正在获取模板...</target>
         <note>Progress message in aspire new while installing the selected .NET template package, before generating project files.</note>
       </trans-unit>
+      <trans-unit id="GoToolNotFound">
+        <source>Creating a Go AppHost requires '{0}', which was not found on PATH. Install Go {1} or later from {2}, or add the Go tools directory to PATH, then try again.</source>
+        <target state="new">Creating a Go AppHost requires '{0}', which was not found on PATH. Install Go {1} or later from {2}, or add the Go tools directory to PATH, then try again.</target>
+        <note>Error shown by 'aspire new' and 'aspire init' before any project files are created when a Go tool is missing. {0} is the missing command name, for example 'gofmt'. {1} is the minimum Go version, for example '1.26'. {2} is the Go download URL, for example 'https://go.dev/dl/'. Do not translate PATH.</note>
+      </trans-unit>
       <trans-unit id="IntegrationTestsTemplate_Description">
         <source>Integration tests</source>
         <target state="needs-review-translation">集成测试</target>
