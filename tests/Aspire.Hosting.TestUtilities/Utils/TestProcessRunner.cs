@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.Dcp.Process;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Tests.Utils;
 
@@ -37,6 +38,11 @@ internal sealed class TestProcessRunner : IProcessRunner
     public TaskCompletionSource<ProcessSpec> RunStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Action<ProcessSpec>? RunCallback { get; set; }
+
+    public void Register(IServiceCollection services)
+    {
+        services.AddSingleton<IProcessRunner>(this);
+    }
 
     public void EnqueueResult(
         int exitCode = 0,

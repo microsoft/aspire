@@ -18,6 +18,7 @@ using Aspire.Hosting.Testing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Tests.Helpers;
 using Aspire.Hosting.Tests.Publishing;
+using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -407,6 +408,48 @@ public class DockerComposeTests(ITestOutputHelper outputHelper)
         // Verify it depends on docker-compose-up-env
         var stepDependencyLines = logs.Where(l => l.Contains("print-env-dashboard-summary")).ToList();
         Assert.Contains(stepDependencyLines, msg => msg.Contains("docker-compose-up-env"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(125)]
+    public async Task DeployWithDocker_ReportsLiveBindingsOnlyAfterComposeUpSucceeds(int composeUpExitCode)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var reporter = new TestPipelineActivityReporter(outputHelper);
+        var runner = new TestProcessRunner();
+        runner.EnqueueResult();
+        runner.EnqueueResult(exitCode: composeUpExitCode, error: composeUpExitCode == 125 ? ["unknown shorthand flag: 'f' in -f"] : []);
+        runner.EnqueueResult();
+        runner.EnqueueResult(output: ["d41d8cd98f00"]);
+        runner.EnqueueResult(output: ["""{"Service":"api","OneOff":"False","Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"51324"}]}}"""]);
+
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: WellKnownPipelineSteps.Deploy);
+        builder.Configuration["ASPIRE_CONTAINER_RUNTIME"] = "docker";
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        runner.Register(builder.Services);
+        builder.Services.AddSingleton<IPipelineActivityReporter>(reporter);
+        builder.Services.AddSingleton<IDeploymentStateManager, InMemoryDeploymentStateManager>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+        builder.AddContainer("api", "nginx:alpine").WithHttpEndpoint(targetPort: 80).WithExternalHttpEndpoints();
+
+        using var app = builder.Build();
+        await app.RunAsync();
+
+        if (composeUpExitCode == 0)
+        {
+            Assert.NotNull(reporter.PipelineSummary);
+            var endpoint = Assert.Single(reporter.PipelineSummary);
+            Assert.Equal("api", endpoint.Key);
+            Assert.Equal("http://localhost:51324", endpoint.Value);
+        }
+        else
+        {
+            Assert.Contains("'docker compose up' failed with exit code 125", reporter.CompletionMessage);
+            Assert.Equal(CompletionState.CompletedWithError, reporter.ResultCompletionState);
+            Assert.Empty(reporter.PipelineSummary ?? []);
+            Assert.Equal(2, runner.Disposables.Count);
+        }
     }
 
     [Theory]
