@@ -609,12 +609,11 @@ public static class AzureCognitiveServicesProjectExtensions
             cosmosDbConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(cosmosDbConn);
-        var cosmosDbRoleRa = cosmosDb.CreateRoleAssignment(
-            // Data Contributor
-            new CosmosDBBuiltInRole("00000000-0000-0000-0000-000000000002"),
-            RoleManagementPrincipalType.ServicePrincipal,
-            projectPrincipalId
-        );
+        // The Agent Service creates the thread storage database with the project identity, so the identity needs
+        // control-plane access to the account before the capability host is created. Data-plane access is granted
+        // separately, after the capability host. See:
+        // https://learn.microsoft.com/azure/ai-foundry/agents/concepts/standard-agent-setup
+        var cosmosDbRoleRa = cosmosDb.CreateRoleAssignment(CosmosDBBuiltInRole.CosmosDBOperator, RoleManagementPrincipalType.ServicePrincipal, projectPrincipalId);
         cosmosDbRoleRa.Name = BicepFunction.CreateGuid(cosmosDb.Id, project.Id, cosmosDbRoleRa.RoleDefinitionId);
         infra.Add(cosmosDbRoleRa);
         capHostDeps.Add(cosmosDb);
@@ -699,7 +698,7 @@ public static class AzureCognitiveServicesProjectExtensions
         var capHost = new CognitiveServicesProjectCapabilityHost(Infrastructure.NormalizeBicepIdentifier($"{prefix}-caphost"), "2025-10-01-preview")
         {
             Parent = project,
-            Name = $"{project.Name}-ch",
+            Name = BicepFunction.Interpolate($"{project.Name}-ch"),
             Properties = capHostProps,
         };
         if (keyVaultConn is not null)
@@ -711,6 +710,26 @@ public static class AzureCognitiveServicesProjectExtensions
             capHost.DependsOn.Add(dep);
         }
         infra.Add(capHost);
+
+        // Reading and writing threads needs Cosmos DB's own data-plane role. It isn't an Azure RBAC role, so it can't
+        // be granted with a Microsoft.Authorization/roleAssignments resource. The scope is the "enterprise_memory"
+        // database, which only exists once the Agent Service has created it for the capability host. See:
+        // https://github.com/microsoft-foundry/foundry-samples/blob/main/infrastructure/infrastructure-setup-bicep/41-standard-agent-setup/modules-standard/cosmos-container-role-assignments.bicep
+        var cosmosDbDataContributorId = BicepFunction.Interpolate($"{cosmosDb.Id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002");
+        var cosmosDbDataRa = new CosmosDBSqlRoleAssignment($"{cosmosDb.BicepIdentifier}_DataContributor")
+        {
+            Parent = cosmosDb,
+            Scope = BicepFunction.Interpolate($"{cosmosDb.Id}/dbs/enterprise_memory"),
+            RoleDefinitionId = cosmosDbDataContributorId.Compile(),
+            PrincipalId = projectPrincipalId.Compile()
+        };
+        // Name is read-only on CosmosDBSqlRoleAssignment, so set the underlying property instead.
+        // This can be removed once https://github.com/Azure/azure-sdk-for-net/issues/47979 is fixed.
+        var cosmosDbDataRaName = BicepFunction.CreateGuid(cosmosDb.Id, project.Id, cosmosDbDataContributorId);
+        ((IBicepValue)cosmosDbDataRaName).Self = new BicepValueReference(cosmosDbDataRa, nameof(cosmosDbDataRa.Name), ["name"]);
+        cosmosDbDataRa.ProvisionableProperties["name"] = cosmosDbDataRaName;
+        cosmosDbDataRa.DependsOn.Add(capHost);
+        infra.Add(cosmosDbDataRa);
     }
 
     private static AzureContainerRegistryResource CreateDefaultRegistry(IDistributedApplicationBuilder builder, string name)

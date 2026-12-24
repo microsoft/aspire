@@ -260,6 +260,26 @@ public class ProjectResourceTests
         Assert.Same(foundry.Resource, project.Resource.CapabilityHostConfiguration.AzureOpenAI);
     }
 
+    [Fact]
+    public async Task AddCapabilityHost_GeneratesBicep()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var cosmosDb = builder.AddAzureCosmosDB("cosmos");
+        var storage = builder.AddAzureStorage("storage");
+        var search = builder.AddAzureSearch("search");
+        var foundry = builder.AddFoundry("account");
+
+        var project = foundry.AddProject("my-project");
+
+        project.AddCapabilityHost("cap-host")
+            .WithCosmosDB(cosmosDb)
+            .WithStorage(storage)
+            .WithSearch(search)
+            .WithAzureOpenAI(foundry);
+
+        await Verify(project.Resource.GetBicepTemplateString(), "bicep");
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 }
