@@ -2,19 +2,21 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Threading.Channels;
-using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Pages;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Model.ResourceGraph;
 using Aspire.Dashboard.Tests.Shared;
 using Aspire.Tests.Shared.DashboardModel;
 using Bunit;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components.Tests.Pages;
 
@@ -32,8 +34,7 @@ public class ResourceOverviewTypeDisplayNameTests : DashboardTestContext
         var values = status.QuerySelectorAll(".overview-status-grid td.nameColumn").ToDictionary(cell => cell.TextContent.Trim(), cell => cell.NextElementSibling!);
         Assert.Equal("PostgreSQL Server", values["Type"].TextContent.Trim());
 
-        var graph = cut.FindComponent<ResourceRelationshipGraph>().Instance;
-        Assert.Equal(new RelationshipGraphNode("postgres", "PostgreSQL Server", Url: null, IsReplica: false), graph.Resource);
+        Assert.Equal("postgres (PostgreSQL Server)", cut.Find(".relationship-graph-node.center").GetAttribute("aria-label"));
 
         Assert.Contains(KnownResourceTypes.Container, cut.Find(".overview-property-grid").TextContent, StringComparison.Ordinal);
     }
@@ -54,6 +55,27 @@ public class ResourceOverviewTypeDisplayNameTests : DashboardTestContext
         Assert.Empty(cut.FindAll(".overview-property-grid"));
     }
 
+    [Fact]
+    public void Overview_RelationshipGraphShowsCustomAndDefaultResourceIcons()
+    {
+        var cut = RenderOverview("postgres");
+
+        cut.WaitForAssertion(() =>
+        {
+            var centerIcon = cut.Find(".relationship-graph-node.center svg");
+            Assert.Equal("0 0 20 20", centerIcon.GetAttribute("viewBox"));
+            Assert.Equal("true", centerIcon.GetAttribute("aria-hidden"));
+            Assert.Equal(ResourceGraphMapper.GetIconPathData(new Icons.Regular.Size20.BrainCircuit()),
+                string.Join(' ', centerIcon.QuerySelectorAll("path").Select(path => path.GetAttribute("d"))));
+
+            var relatedIcon = cut.Find(".relationship-graph-node[href='/resources/web-api'] svg");
+            var defaultIcon = Services.GetRequiredService<IconResolver>().ResolveIconName("CodeCircle", IconSize.Size16, IconVariant.Filled);
+            Assert.NotNull(defaultIcon);
+            Assert.Equal(ResourceGraphMapper.GetIconPathData(defaultIcon),
+                string.Join(' ', relatedIcon.QuerySelectorAll("path").Select(path => path.GetAttribute("d"))));
+        });
+    }
+
     private IRenderedComponent<ResourcesLayout> RenderOverview(string resourceName)
     {
         var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
@@ -62,6 +84,7 @@ public class ResourceOverviewTypeDisplayNameTests : DashboardTestContext
             initialResources:
             [
                 ModelTestHelpers.CreateResource("postgres", resourceType: KnownResourceTypes.Container, state: KnownResourceState.Running,
+                    iconName: "BrainCircuit", iconVariant: IconVariant.Regular,
                     resourceTypeDisplayName: "PostgreSQL Server", properties: CreateTypeProperty(KnownResourceTypes.Container)),
                 ModelTestHelpers.CreateResource("api", displayName: "web-api", resourceType: KnownResourceTypes.Project, state: KnownResourceState.Running,
                     relationships: [new RelationshipViewModel("postgres", "Reference")], properties: CreateTypeProperty(KnownResourceTypes.Project))

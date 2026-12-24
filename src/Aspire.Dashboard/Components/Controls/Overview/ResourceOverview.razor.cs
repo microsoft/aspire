@@ -9,6 +9,7 @@ using Aspire.Dashboard.Utils;
 using Aspire.Shared.ConsoleLogs;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
+using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Aspire.Dashboard.Components.Controls.Overview;
 
@@ -87,6 +88,9 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
 
     [Inject]
     public required TerminalDockState TerminalDockState { get; init; }
+
+    [Inject]
+    public required IconResolver IconResolver { get; init; }
 
     [Inject]
     public required Microsoft.FluentUI.AspNetCore.Components.INotificationService ToastService { get; init; }
@@ -455,6 +459,7 @@ public sealed partial class ResourceOverview : ComponentBase, IAsyncDisposable
     {
         var name = GetResourceName(resource);
         return new RelationshipGraphNode(name, type, isCenter ? null : DashboardUrls.ResourceOverviewUrl(name),
+            ResourceIconHelpers.GetIconForResource(IconResolver, resource, IconSize.Size16),
             IsReplica: ResourcesLayout?.IsReplica(resource) == true);
     }
 
