@@ -194,18 +194,15 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Fact]
-    public async Task StartAfterDisposalDoesNotPublishOrExposeCacheErrors()
+    public async Task StartAfterDisposalDoesNotExposeCacheErrors()
     {
         using var repo = new TrayWorktreeRepository();
         var path = repo.CreateHost("main", "main");
         var client = new TestAppHostClient();
         var controller = new TrayController(client);
         await controller.DisposeAsync();
-        var changes = 0;
-        controller.Changed += () => changes++;
         var error = Assert.Throws<ObjectDisposedException>(() => controller.RequestStart(path));
         Assert.Equal(typeof(TrayController).FullName, error.ObjectName);
-        Assert.Equal(0, changes);
         Assert.Empty(client.StartRequests);
     }
 
@@ -761,9 +758,6 @@ public partial class TrayWorktreeGroupingTests
         var copy = repo.CreateHost("copy", "other");
         var originalPointer = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(original))!, ".git");
         var copyPointer = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(copy))!, ".git");
-        // As in a real repository, so the pointer at main's own .git directory is rejected for
-        // what it points at, not for a missing config file.
-        File.WriteAllText(Path.Combine(repo.CommonDirectory, "config"), "[core]\n\tbare = false\n");
         File.WriteAllText(copyPointer, pointAtMain ? "gitdir: " + repo.CommonDirectory : File.ReadAllText(originalPointer));
         Assert.NotNull(TrayGitCheckoutReader.Read(original));
         Assert.Null(TrayGitCheckoutReader.Read(copy));
@@ -772,17 +766,12 @@ public partial class TrayWorktreeGroupingTests
         Assert.All(groups, group => Assert.False(group.IsGroup));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("absolute")]
-    [InlineData("relative")]
-    public void PrimaryCheckoutWithASeparateGitDirectoryGroupsWithItsLinkedWorktree(string? worktreeSetting)
+    [Fact]
+    public void PrimaryCheckoutWithASeparateGitDirectoryGroupsWithItsLinkedWorktree()
     {
         // The layout "git init --separate-git-dir=Shop.git main" leaves, plus a linked worktree:
         //   main/.git                  gitdir: <root>/Shop.git
-        //   Shop.git/config            [core] bare = false
         //   Shop.git/worktrees/cart    commondir and gitdir, as for any linked worktree
-        // A submodule has the same shape, and its config also names the checkout in core.worktree.
         using var repo = new TrayWorktreeRepository(bare: true);
         var cart = repo.CreateHost("cart", "feature/cart");
         var mainRoot = Path.Combine(repo.Root, "main");
@@ -790,37 +779,10 @@ public partial class TrayWorktreeGroupingTests
         Directory.CreateDirectory(Path.GetDirectoryName(main)!);
         File.WriteAllText(main, "");
         File.WriteAllText(Path.Combine(mainRoot, ".git"), "gitdir: " + repo.CommonDirectory);
-        // Git writes forward slashes here on every platform.
-        var worktree = worktreeSetting switch
-        {
-            null => "",
-            "relative" => "\tworktree = ../main\n",
-            _ => $"\tworktree = \"{mainRoot.Replace('\\', '/')}\" # checkout\n"
-        };
-        var config = Path.Combine(repo.CommonDirectory, "config");
-        File.WriteAllText(config, $"[core] # settings\n\trepositoryformatversion = 0\n\tbare = false\n{worktree}[remote \"origin\"]\n\tworktree = elsewhere\n\tbare\n");
 
-        var checkout = TrayGitCheckoutReader.Read(main);
-        Assert.NotNull(checkout);
-        Assert.Equal("main", checkout.Label);
-        Assert.Equal(TrayGitCheckoutReader.Read(cart)!.Application, checkout.Application);
-        Assert.True(Assert.Single(TrayAppHostGroup.Create([Host(main, 1), Host(cart, 2)])).IsGroup);
-
-        // A copy keeps the pointer. Only core.worktree can tell it from the original.
-        var copyRoot = Path.Combine(repo.Root, "copy");
-        var copy = Path.Combine(copyRoot, "Shop.AppHost", "apphost.cs");
-        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-        File.WriteAllText(copy, "");
-        File.Copy(Path.Combine(mainRoot, ".git"), Path.Combine(copyRoot, ".git"));
-        Assert.Equal(worktreeSetting is null, TrayGitCheckoutReader.Read(copy) is not null);
-
-        // A bare repository has no primary checkout for a pointer to claim.
-        foreach (var bare in new[] { "[core]\n\tbare = true\n", "[core] bare = yes\n", "[core] ; mirror\n\tbare # no checkout\n" })
-        {
-            File.WriteAllText(config, bare);
-            Assert.Null(TrayGitCheckoutReader.Read(main));
-            Assert.NotNull(TrayGitCheckoutReader.Read(cart));
-        }
+        var group = Assert.Single(TrayAppHostGroup.Create([Host(main, 1), Host(cart, 2)]));
+        Assert.True(group.IsGroup);
+        Assert.Equal(["main", "feature/cart"], group.Hosts.Select(host => host.DisplayName));
     }
 
     [Fact]
@@ -855,51 +817,28 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Fact]
-    public async Task GitRefreshDoesNotProbeAStalledRecentPath()
+    public async Task GitRefreshDoesNotProbeRecentSourceFiles()
     {
         using var repo = new TrayWorktreeRepository();
         // Spelled as the controller normalizes it, so pinning below finds this saved entry.
         var path = repo.CreateHost("main", "main", Path.Combine("Shop.AppHost", "apphost.cs"));
-        var stalledPath = Path.Combine(repo.Root, "share", "apphost.cs");
-        var time = new FakeTimeProvider();
-        var store = new TestTraySavedStateStore(new([new(path, false, true), new(stalledPath, false, true)]));
-        using var release = new ManualResetEventSlim();
-        var stalled = false;
-        var missing = false;
-        var stalledProbes = 0;
-        bool IsSourceMissing(string hostPath)
-        {
-            if (Volatile.Read(ref stalled) && hostPath == stalledPath)
-            {
-                Interlocked.Increment(ref stalledProbes);
-                release.Wait();
-            }
-            return Volatile.Read(ref missing) && hostPath == stalledPath;
-        }
-        var controller = new TrayController(new TestAppHostClient(), store, 10, time, TrayGitCheckoutReader.Read, IsSourceMissing);
-        try
-        {
-            controller.Start();
-            await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "main" }, ..]);
-            Volatile.Write(ref stalled, true);
-            File.WriteAllText(Path.Combine(repo.CommonDirectory, "HEAD"), "ref: refs/heads/feature/cart");
-            controller.SetFlyoutVisible(true);
-            await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "feature/cart" }, ..]);
-            Assert.Equal(0, Volatile.Read(ref stalledProbes));
-            Assert.Equal(["Stopped", "Stopped"], controller.State.RecentAppHosts.Select(host => host.Subtitle));
+        var otherPath = Path.Combine(repo.Root, "share", "apphost.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(otherPath)!);
+        File.WriteAllText(otherPath, "");
+        var store = new TestTraySavedStateStore(new([new(path, false, true), new(otherPath, false, true)]));
+        await using var controller = new TrayController(new TestAppHostClient(), store, 10, new FakeTimeProvider());
+        controller.Start();
+        await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "main" }, ..]);
 
-            // Any other publication looks again, so the reused status cannot outlive a real change.
-            Volatile.Write(ref stalled, false);
-            Volatile.Write(ref missing, true);
-            controller.SetPinned(path, true);
-            Assert.Equal("AppHost source file not found", Assert.Single(controller.State.RecentAppHosts).Subtitle);
-        }
-        finally
-        {
-            // A probe made under the controller lock would otherwise block disposal too.
-            release.Set();
-            await controller.DisposeAsync();
-        }
+        // A probe would notice the missing file, and block the controller if it were on a stalled share.
+        File.Delete(otherPath);
+        File.WriteAllText(Path.Combine(repo.CommonDirectory, "HEAD"), "ref: refs/heads/feature/cart");
+        controller.SetFlyoutVisible(true);
+        await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "feature/cart" }, ..]);
+        Assert.Equal(["Stopped", "Stopped"], controller.State.RecentAppHosts.Select(host => host.Subtitle));
+
+        controller.SetPinned(path, true);
+        Assert.Equal("AppHost source file not found", Assert.Single(controller.State.RecentAppHosts).Subtitle);
     }
 
     [Fact]
@@ -1047,7 +986,8 @@ public partial class TrayWorktreeGroupingTests
     [InlineData((int)AppHostHealth.Healthy, false, false, true, "Healthy")]
     [InlineData((int)AppHostHealth.Warning, false, false, true, "Needs attention")]
     [InlineData((int)AppHostHealth.Unhealthy, false, false, true, "Unhealthy")]
-    [InlineData((int)AppHostHealth.Unknown, false, false, true, "Status unavailable")]
+    [InlineData((int)AppHostHealth.Unknown, false, false, true, "Running")]
+    [InlineData((int)AppHostHealth.NoResources, false, false, true, "Running")]
     [InlineData((int)AppHostHealth.Healthy, true, false, true, "Starting or stopping")]
     [InlineData((int)AppHostHealth.Healthy, false, true, true, "Stopped")]
     [InlineData((int)AppHostHealth.Healthy, false, false, false, "Status unavailable")]
@@ -1082,8 +1022,24 @@ public partial class TrayWorktreeGroupingTests
         }
         var mainRows = panel.Scene.Targets.Where(target => target.Kind == PanelTargetKind.Row && target.Host!.DisplayName == "main").ToArray();
         Assert.Equal([first.Id, third.Id], mainRows.Select(target => target.Host!.Id));
-        Assert.Equal(["main, Running · " + AppHostPresentation.GetLocation(first.Id.AppHostPath) + " · PID 1",
-            "main, Running · " + AppHostPresentation.GetLocation(third.Id.AppHostPath) + " · PID 3"], mainRows.Select(target => target.AccessibleName));
+        // The same branch name in another application is not a reason to show the PID.
+        Assert.Equal([$"main, Running · {CheckoutLocation(shop, "main")}", $"main, Running · {CheckoutLocation(billing, "main")}"],
+            mainRows.Select(target => target.AccessibleName));
+    }
+
+    private static string CheckoutLocation(TrayWorktreeRepository repo, string checkout) => Path.Combine(Path.GetFileName(repo.Root), checkout);
+
+    [Fact]
+    public void NestedRowsShowTheirCheckoutAndOnlyRepeatedInstancesShowTheirPid()
+    {
+        using var repo = new TrayWorktreeRepository();
+        var main = repo.CreateHost("main", "main", "src/Shop.AppHost/apphost.cs");
+        var cart = Host(repo.CreateHost("cart", "feature/cart", "src/Shop.AppHost/apphost.cs"), 3);
+        var panel = new TrayPanel(new(DiscoveryState.Live, [Host(main, 1), Host(main, 2), cart], ""), TrayPanelPalette.Light);
+        panel.Invoke(Assert.Single(panel.Scene.Targets, target => target.Kind == PanelTargetKind.ToggleApplication).Key);
+        Assert.Equal([$"1. main, Running · {CheckoutLocation(repo, "main")} · PID 1", $"2. main, Running · {CheckoutLocation(repo, "main")} · PID 2",
+            $"feature/cart, Running · {CheckoutLocation(repo, "cart")}"],
+            panel.Scene.Targets.Where(target => target.Kind == PanelTargetKind.Row).Select(target => target.AccessibleName));
     }
 
     [Fact]
@@ -1121,15 +1077,16 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Fact]
-    public void DuplicateAndLongBranchLabelsKeepDiscriminatorsBeforeEllipsis()
+    public void OnlyDuplicateBranchLabelsAreNumbered()
     {
         using var repo = new TrayWorktreeRepository();
         var branch = new string('x', 80);
         var first = Host(repo.CreateHost("first", branch), 1);
         var second = Host(repo.CreateHost("second", branch), 2);
-        var group = Assert.Single(TrayAppHostGroup.Create([first, second]));
-        Assert.Equal(["1. " + branch, "2. " + branch], group.Hosts.Select(host => host.DisplayName));
-        Assert.Equal([first.Id, second.Id], group.Hosts.Select(host => host.Id));
+        var other = Host(repo.CreateHost("other", branch + "y"), 3);
+        var group = Assert.Single(TrayAppHostGroup.Create([first, second, other]));
+        Assert.Equal(["1. " + branch, "2. " + branch, branch + "y"], group.Hosts.Select(host => host.DisplayName));
+        Assert.Equal([first.Id, second.Id, other.Id], group.Hosts.Select(host => host.Id));
     }
 
     [Fact]

@@ -61,8 +61,8 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
         var paths = appHostPaths.Select(TrayAppHostPath.Normalize).ToHashSet(TrayAppHostPath.Comparer);
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_paths.SetEquals(paths))
+            // The controller can still publish the outcome of an action that races with quitting.
+            if (_disposed || _paths.SetEquals(paths))
             {
                 return;
             }

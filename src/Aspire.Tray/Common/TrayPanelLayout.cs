@@ -231,11 +231,11 @@ internal sealed class TrayPanelLayout
             commands.Add(new FillPathCommand(PanelPath.Rectangle(new(0, _viewport.Y, Width, 1)), palette.Separator));
         }
 
-        var visibleRunning = items.Where(item => item.Kind == ListItemKind.Row && item.Section == PanelSection.Running)
-            .Select(item => item.Host!).ToArray();
-        var duplicateNames = visibleRunning.GroupBy(host => host.DisplayName, StringComparer.OrdinalIgnoreCase)
+        // Labels are unique inside a group, except that one AppHost can run twice from one checkout.
+        var duplicateNames = items.Where(item => item is { Kind: ListItemKind.Row, Section: PanelSection.Running, Nested: false })
+            .GroupBy(item => item.Host!.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var duplicatePaths = visibleRunning.GroupBy(host => host.Id.AppHostPath, TrayAppHostPath.Comparer)
+        var duplicatePaths = running.GroupBy(host => host.Id.AppHostPath, TrayAppHostPath.Comparer)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(TrayAppHostPath.Comparer);
         commands.Add(new PushClipCommand(_viewport));
         var hidden = new List<PanelCommand>();
@@ -262,8 +262,8 @@ internal sealed class TrayPanelLayout
                     break;
                 case ListItemKind.Row:
                     AddRow(sink, targets, item.Host!, item.Section, top, live,
-                        item.Section == PanelSection.Running && (duplicateNames.Contains(item.Host!.DisplayName)
-                            || duplicatePaths.Contains(item.Host!.Id.AppHostPath)),
+                        item.Section == PanelSection.Running && (item.Nested
+                            ? duplicatePaths.Contains(item.Host!.Id.AppHostPath) : duplicateNames.Contains(item.Host!.DisplayName)),
                         palette, item.Nested);
                     break;
                 case ListItemKind.Application:
@@ -562,7 +562,8 @@ internal sealed class TrayPanelLayout
             PanelStatusGlyph.Unhealthy => "Unhealthy",
             PanelStatusGlyph.Busy => "Starting or stopping",
             PanelStatusGlyph.Stopped => "Stopped",
-            _ => "Status unavailable"
+            // Unknown while live only means that no health was reported; the rows say "Running" then.
+            _ => live ? "Running" : "Status unavailable"
         };
         TrayPanelGlyphs.AddStatus(commands, status, new(EdgeMargin, top + 16, 20, 20), palette);
         commands.Add(new TextCommand(new(TextLeft, top + 8, TrailingCenter - TextLeft - 20, 18), application.Name,
@@ -612,7 +613,7 @@ internal sealed class TrayPanelLayout
         var textRight = active
             ? RowContentRight - buttons.Length * ButtonSize - (buttons.Length - 1) * ButtonGap - 8
             : Width - EdgeMargin;
-        var (detail, pathRange) = TrayPanelPresentation.GetRowDetail(host, live, showPid);
+        var (detail, pathRange) = TrayPanelPresentation.GetRowDetail(host, live, showPid, nested);
         var textLeft = nested ? NestedTextLeft : TextLeft;
         commands.Add(new TextCommand(new(textLeft, top + 8, textRight - textLeft, 18), host.DisplayName, PanelFontRole.Name, palette.TextPrimary));
         commands.Add(new TextCommand(new(textLeft, top + 27, textRight - textLeft, 16), detail, PanelFontRole.Body,

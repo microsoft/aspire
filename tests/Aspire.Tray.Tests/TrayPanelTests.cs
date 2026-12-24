@@ -134,7 +134,7 @@ public class TrayPanelTests
         foreach (var host in new[] { state.AppHosts[0], state.AppHosts[3] })
         {
             var row = Target(panel, PanelTargetKind.Row, host);
-            var (detail, _) = TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false);
+            var (detail, _) = TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false, nested: false);
 
             var nameText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == host.DisplayName);
             var detailText = Assert.Single(panel.Scene.Commands.OfType<TextCommand>(), text => text.Text == detail);
@@ -1025,12 +1025,12 @@ public class TrayPanelTests
         // The location uses the platform's separator: "src/eShop.AppHost", or "src\eShop.AppHost" on Windows.
         var location = Path.Combine("src", "eShop.AppHost");
 
-        Assert.Equal($"Needs attention · {location}", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false).Text);
-        Assert.Equal($"Needs attention · {location} · PID 48213", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: true).Text);
-        Assert.Equal($"Status unavailable · {location}", TrayPanelPresentation.GetRowDetail(host, live: false, showPid: false).Text);
-        Assert.Equal<(string, Range?)>(("Boom.", null), TrayPanelPresentation.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false));
+        Assert.Equal($"Needs attention · {location}", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: false, nested: false).Text);
+        Assert.Equal($"Needs attention · {location} · PID 48213", TrayPanelPresentation.GetRowDetail(host, live: true, showPid: true, nested: false).Text);
+        Assert.Equal($"Status unavailable · {location}", TrayPanelPresentation.GetRowDetail(host, live: false, showPid: false, nested: false).Text);
+        Assert.Equal<(string, Range?)>(("Boom.", null), TrayPanelPresentation.GetRowDetail(host with { Error = "Boom." }, live: true, showPid: false, nested: false));
         Assert.Equal($"No resources · {location}",
-            TrayPanelPresentation.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false).Text);
+            TrayPanelPresentation.GetRowDetail(host with { Health = AppHostHealth.NoResources }, live: true, showPid: false, nested: false).Text);
 
         var scene = new TrayPanel(TrayPanelSamples.Errors(), TrayPanelPalette.Light).Scene;
         Assert.Contains(scene.Commands.OfType<TextCommand>(), text => text.Text.StartsWith("Unhealthy · ", StringComparison.Ordinal)
