@@ -3,6 +3,22 @@
 
 const attachedGraphs = new WeakSet();
 
+let gameModule;
+let gameUrl = './app-resourcegraph-game.js';
+let failedLoads = 0;
+
+// Some browsers remember a failed import for as long as the page is open, so trying again needs a new URL.
+// Every graph shares one loaded module, because it tracks the running game.
+function loadGame() {
+    gameModule ??= import(gameUrl)
+        .catch((error) => {
+            console.error('Failed to load Aspire Outage.', error);
+            gameUrl = `./app-resourcegraph-game.js?retry=${++failedLoads}`;
+            gameModule = undefined;
+        });
+    return gameModule;
+}
+
 /**
  * Whether a key press on the focused graph starts the game. Keys typed in a control inside the graph, such as the zoom
  * buttons, stay with that control.
@@ -23,8 +39,7 @@ export function attachResourceGraphGame(graph, strings) {
     attachedGraphs.add(svg);
 
     const launch = async (opener) => {
-        const game = await import('./app-resourcegraph-game.js')
-            .catch((error) => console.error('Failed to load Aspire Outage.', error));
+        const game = await loadGame();
         // The graph can be rendered again while the game loads.
         if (svg.isConnected) {
             game?.launchGame(graph, svg, opener, strings);
