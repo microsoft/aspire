@@ -3113,6 +3113,65 @@ public class ParameterProcessorTests(ITestOutputHelper outputHelper)
         }
     }
 
+    [Fact]
+    public async Task InitializeParametersAsync_InPublishMode_SkipsMissingValuesWithoutWarning()
+    {
+        var logger = new FakeLogger<ParameterProcessor>();
+        var stateManager = new CapturingMockDeploymentStateManager();
+        var processor = CreateParameterProcessor(
+            logger: logger,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            deploymentStateManager: stateManager);
+        var missingParameter = CreateParameterWithMissingValue("invite-code", secret: true);
+        var resolvedParameter = CreateParameterResource("admin-email", "admin@example.com");
+        var model = new DistributedApplicationModel([missingParameter, resolvedParameter]);
+
+        await processor.InitializeParametersAsync(model).DefaultTimeout();
+
+        var savedParameter = Assert.Single(stateManager.State);
+        Assert.Equal(resolvedParameter.ConfigurationKey, savedParameter.Key);
+        Assert.Equal("admin@example.com", savedParameter.Value?.GetValue<string>());
+        Assert.Equal([], logger.Collector.GetSnapshot()
+            .Where(record => record.Level >= LogLevel.Warning)
+            .Select(record => record.Message));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InitializeParametersAsync_InPublishMode_WarnsForResolutionAndStateWriteFailures(bool writeThrowsMissingParameterValue)
+    {
+        var logger = new FakeLogger<ParameterProcessor>();
+        Exception writeFailure = writeThrowsMissingParameterValue
+            ? new MissingParameterValueException("The state store could not write the parameter.")
+            : new IOException("Failed to write deployment state.");
+        var stateManager = new CapturingMockDeploymentStateManager
+        {
+            BeforeSaveAsync = _ => Task.FromException(writeFailure)
+        };
+        var processor = CreateParameterProcessor(
+            logger: logger,
+            executionContext: new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            deploymentStateManager: stateManager);
+        var failedParameter = CreateParameterWithGenericError("failed");
+        var resolvedParameter = CreateParameterResource("resolved", "value");
+        var model = new DistributedApplicationModel([failedParameter, resolvedParameter]);
+
+        await processor.InitializeParametersAsync(model).DefaultTimeout();
+
+        Assert.Collection(logger.Collector.GetSnapshot().Where(record => record.Level == LogLevel.Warning),
+            warning =>
+            {
+                Assert.Equal("Failed to save parameter failed to deployment state.", warning.Message);
+                Assert.IsType<InvalidOperationException>(warning.Exception);
+            },
+            warning =>
+            {
+                Assert.Equal("Failed to save parameter resolved to deployment state.", warning.Message);
+                Assert.Same(writeFailure, warning.Exception);
+            });
+    }
+
     [Theory]
     [InlineData(false, "Parameters:testParam")]
     [InlineData(false, "ConnectionStrings:testParam")]
