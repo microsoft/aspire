@@ -332,7 +332,7 @@ public partial class StructuredLogsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(Resources.ControlsStrings.LabelCustom, select.Instance.Value?.Name);
-            Assert.Equal([.. presets, Resources.ControlsStrings.LabelCustom], select.Instance.Items!.Select(item => item.Name));
+            Assert.Equal([Resources.ControlsStrings.LabelCustom, .. presets], select.Instance.Items!.Select(item => item.Name));
         });
         Assert.Equal([LogLevel.Information, LogLevel.Critical], await GetGridSeveritiesAsync(cut));
 

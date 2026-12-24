@@ -256,7 +256,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         // Options are compared by ID, so this needs an ID that no preset uses. A null ID would make it equal to (All).
         // It's only displayed and never applied as a minimum log level.
         _customLogLevel = new() { Id = LogLevel.None, Name = ControlsStringsLoc[nameof(ControlsStrings.LabelCustom)] };
-        _logLevelsWithCustom = [.. _logLevels, _customLogLevel];
+        _logLevelsWithCustom = [_customLogLevel, .. _logLevels];
 
         PageViewModel = new StructuredLogsPageViewModel
         {
