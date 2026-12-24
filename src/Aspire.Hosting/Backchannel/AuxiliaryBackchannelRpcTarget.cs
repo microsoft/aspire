@@ -1452,7 +1452,7 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
     /// starting the resource (<see cref="ResourceDependencyDiscoveryOptions.PeekCachedCallbackResultsOnly"/>) and
     /// never invokes a callback itself. This matters because <c>aspire describe</c> observes live resource
     /// snapshots concurrently with DCP's own cache lifecycle: DCP forgets and re-evaluates a resource's callbacks
-    /// on restart (see <c>DcpExecutor.ForgetCachedCallbackResults</c>). Invoking a callback from here would run it
+    /// on restart (see <c>DcpResourceLifecycle.ResetForRestart</c>). Invoking a callback from here would run it
     /// with the client's cancellation token and could cache a canceled or faulted task that DCP would then reuse on
     /// the resource's execution path. A running resource can only appear in a snapshot after DCP has resolved and
     /// cached its values, so peeking still observes every secret that a snapshot could expose.
