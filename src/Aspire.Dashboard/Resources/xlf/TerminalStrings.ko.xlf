@@ -122,6 +122,11 @@
         <target state="needs-review-translation">위쪽 또는 아래쪽 화살표 키로 크기를 조정하세요. 더 큰 단위로 조정하려면 Shift 키를 사용하세요. 최소 높이로 설정하려면 Home 키를, 최대 높이로 설정하려면 End 키를 사용하세요.</target>
         <note>Accessible instructions for the terminal panel's resize handle. Up, Down, Shift, Home, and End are keyboard key names; retain those key identities if localizing their names.</note>
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="needs-review-translation">패널로 돌아가기</target>

@@ -122,6 +122,11 @@
         <target state="needs-review-translation">Użyj strzałek w górę lub w dół, aby zmienić rozmiar. Użyj klawisza Shift, aby zwiększać go bardziej, klawisza Home, aby ustawić minimalną wysokość, lub klawisza End, aby ustawić maksymalną wysokość.</target>
         <note>Accessible instructions for the terminal panel's resize handle. Up, Down, Shift, Home, and End are keyboard key names; retain those key identities if localizing their names.</note>
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="needs-review-translation">Wróć do panelu</target>

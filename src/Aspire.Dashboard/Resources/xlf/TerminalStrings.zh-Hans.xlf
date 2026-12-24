@@ -122,6 +122,11 @@
         <target state="needs-review-translation">使用向上或向下键来重设大小、使用 Shift 可大步调整、使用 Home 可设置最小高度，使用 End 可设置最大高度。</target>
         <note>Accessible instructions for the terminal panel's resize handle. Up, Down, Shift, Home, and End are keyboard key names; retain those key identities if localizing their names.</note>
       </trans-unit>
+      <trans-unit id="TerminalDockResourcePreview">
+        <source>Preview</source>
+        <target state="new">Preview</target>
+        <note>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</note>
+      </trans-unit>
       <trans-unit id="TerminalDockReturnToDock">
         <source>Return to panel</source>
         <target state="needs-review-translation">返回到面板</target>

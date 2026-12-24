@@ -373,6 +373,10 @@
     <value>Return to panel</value>
     <comment>Button in a detached terminal's pane that returns the terminal from a separate browser window to the docked panel.</comment>
   </data>
+  <data name="TerminalDockResourcePreview" xml:space="preserve">
+    <value>Preview</value>
+    <comment>Badge beside the resource shell name in the terminal dock, indicating that resource shells are a preview feature.</comment>
+  </data>
   <data name="TerminalWindowEnded" xml:space="preserve">
     <value>This terminal has ended.</value>
     <comment>Status in the separate terminal window when its terminal session is no longer available.</comment>
