@@ -91,3 +91,13 @@
 @position-try --url-overflow-scroll-below {
     max-height: min(var(--content-list-popover-max-height), 100%);
 }
+
+
+.expanded-urls {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.expanded-url {
+    display: block;
+}

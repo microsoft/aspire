@@ -966,7 +966,7 @@ function registerResourceContextMenu(layoutElement, dotNetRef) {
     // A popover opened from a row, such as the URLs column's list of URLs, renders inside the row. Clicking its
     // text mustn't select the row either. FluentPopover's host element (fluent-popover-b) is the ancestor a click in
     // its content finds: the element with the popover attribute is in its shadow root.
-    const interactiveSelector = 'a, button, fluent-button, fluent-menu-item, input, select, textarea, .resource-relationship-summary, [role="button"], [role="checkbox"], [contenteditable], [popover], fluent-popover-b';
+    const interactiveSelector = 'a, button, fluent-button, fluent-menu-item, input, select, textarea, .resource-relationship-summary, [role="button"], [role="checkbox"], [contenteditable], [popover], fluent-popover-b, [data-resource-row-control]';
     const open = (event, keyboard) => {
         const row = event.target.closest('.resource-pane-list .resource-row[data-resource-name]');
         const link = row?.querySelector('.resource-row-link');

@@ -180,6 +180,91 @@ public class DashboardViewPreferencesTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task SetShowAllResourceUrls_SavesChoiceAndRestoresItInNewCircuit()
+    {
+        var storage = new TestLocalStorage();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        await preferences.EnsureLoadedAsync();
+        Assert.False(preferences.ShowAllResourceUrls);
+        var changes = 0;
+        preferences.Changed += () => changes++;
+
+        await preferences.SetShowAllResourceUrlsAsync(true);
+        await preferences.SetShowAllResourceUrlsAsync(true);
+
+        Assert.True(preferences.ShowAllResourceUrls);
+        Assert.Equal(1, changes);
+        await using var reopened = new DashboardViewPreferencesTests();
+        FluentUISetupHelpers.AddCommonDashboardServices(reopened, localStorage: storage);
+        var reopenedPreferences = reopened.Services.GetRequiredService<DashboardViewPreferences>();
+        await reopenedPreferences.EnsureLoadedAsync();
+        Assert.True(reopenedPreferences.ShowAllResourceUrls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(BrowserStorageKeys.ResourceListDensity)]
+    [InlineData(BrowserStorageKeys.GroupOverview)]
+    [InlineData(BrowserStorageKeys.HideEmptyPanels)]
+    [InlineData(BrowserStorageKeys.ShowAllResourceUrls)]
+    public async Task Load_ReadFailure_RetriesOnNextRequest(string? failedKey)
+    {
+        var readFailed = true;
+        var storage = new TestLocalStorage
+        {
+            IsUnprotectedReadFailed = key => readFailed && (failedKey is null || key == failedKey),
+            OnGetUnprotectedAsync = key => key switch
+            {
+                BrowserStorageKeys.ResourceListDensity => (true, nameof(ResourceListDensity.Compact)),
+                BrowserStorageKeys.GroupOverview => (true, nameof(GroupOverview.Graph)),
+                BrowserStorageKeys.HideEmptyPanels => (true, false),
+                BrowserStorageKeys.ShowAllResourceUrls => (true, true),
+                _ => (false, null)
+            },
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading these preferences should not write to storage.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+        var changes = 0;
+        preferences.Changed += () => changes++;
+
+        await preferences.EnsureLoadedAsync();
+
+        Assert.False(preferences.ShowAllResourceUrls);
+        Assert.Equal(0, changes);
+        Assert.Equal(1, storage.SnapshotReadCount);
+
+        readFailed = false;
+        await preferences.EnsureLoadedAsync();
+        await preferences.EnsureLoadedAsync();
+
+        Assert.Equal(ResourceListDensity.Compact, preferences.Density);
+        Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
+        Assert.False(preferences.HideEmptyPanels);
+        Assert.True(preferences.ShowAllResourceUrls);
+        Assert.Equal(1, changes);
+        Assert.Equal(2, storage.SnapshotReadCount);
+    }
+
+    [Fact]
+    public async Task Load_NoSavedResourceUrlPreference_KeepsFitWithoutRetrying()
+    {
+        var storage = new TestLocalStorage
+        {
+            OnSetUnprotectedAsync = (_, _) => Assert.Fail("Loading a missing preference should not write to storage.")
+        };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, localStorage: storage);
+        var preferences = Services.GetRequiredService<DashboardViewPreferences>();
+
+        await preferences.EnsureLoadedAsync();
+        await preferences.EnsureLoadedAsync();
+
+        Assert.False(preferences.ShowAllResourceUrls);
+        Assert.Equal(1, storage.SnapshotReadCount);
+    }
+
+    [Fact]
     public async Task Load_ReadsDensityAndGroupOverviewInSingleSnapshot()
     {
         var storage = new TestLocalStorage

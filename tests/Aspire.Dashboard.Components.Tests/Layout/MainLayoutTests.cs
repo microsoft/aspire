@@ -236,6 +236,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
                 case BrowserStorageKeys.HideEmptyPanels:
+                case BrowserStorageKeys.ShowAllResourceUrls:
                     return (false, null);
                 default:
                     throw new InvalidOperationException("Unexpected key.");
@@ -290,6 +291,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
                 case BrowserStorageKeys.HideEmptyPanels:
+                case BrowserStorageKeys.ShowAllResourceUrls:
                     return (false, null);
                 default:
                     throw new InvalidOperationException("Unexpected key.");
@@ -329,6 +331,7 @@ public partial class MainLayoutTests : DashboardTestContext
                 case BrowserStorageKeys.ResourceListDensity:
                 case BrowserStorageKeys.GroupOverview:
                 case BrowserStorageKeys.HideEmptyPanels:
+                case BrowserStorageKeys.ShowAllResourceUrls:
                     return (false, null);
                 default:
                     throw new InvalidOperationException("Unexpected key.");
@@ -368,7 +371,7 @@ public partial class MainLayoutTests : DashboardTestContext
             OnGetUnprotectedAsync = key =>
             {
                 // The view preferences are read with the layout too, and aren't what this test is about.
-                if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview or BrowserStorageKeys.HideEmptyPanels)
+                if (key is BrowserStorageKeys.ResourceListDensity or BrowserStorageKeys.GroupOverview or BrowserStorageKeys.HideEmptyPanels or BrowserStorageKeys.ShowAllResourceUrls)
                 {
                     return (false, null);
                 }

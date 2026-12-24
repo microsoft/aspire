@@ -5,9 +5,19 @@
 {
     <span class="empty-data"></span>
 }
+else if (ShowAllUrls)
+{
+    <div class="url-container expanded-urls" data-resource-row-control @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
+        @* URL objects are rebuilt during age refreshes, and multiple entries can share an address. *@
+        @foreach (var displayedUrl in DisplayedUrls)
+        {
+            <div class="expanded-url" @key="(displayedUrl.Index, displayedUrl.OriginalUrlString)">@WriteUrl(displayedUrl)</div>
+        }
+    </div>
+}
 else if (DisplayedUrls.Count == 1)
 {
-    <div class="url-container single-url" @onclick:stopPropagation="true">
+    <div class="url-container single-url" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
         @WriteUrl(DisplayedUrls[0])
     </div>
 }
@@ -69,7 +79,7 @@ else
         {
             // An address that can't be opened, such as tcp://, takes keyboard focus like a link would, so its full
             // value can be read in the tooltip when the column cuts it short.
-            return @<span tabindex="0" data-tooltip="@tooltip" aria-label="@(text == tooltip ? tooltip : $"{text}: {tooltip}")">@text</span>;
+            return @<span tabindex="0" data-resource-row-control data-tooltip="@tooltip" aria-label="@(text == tooltip ? tooltip : $"{text}: {tooltip}")">@text</span>;
         }
     }
 }

@@ -48,7 +48,7 @@ public enum GroupOverview
 /// </summary>
 public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOptionsMonitor<DashboardOptions> options)
 {
-    private Task? _loadTask;
+    private Task<bool>? _loadTask;
     private GroupOverview _groupOverview = GroupOverview.Summary;
 
     private const ResourceListDensity DefaultDensity = ResourceListDensity.Comfortable;
@@ -77,6 +77,11 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     public bool HideEmptyPanels { get; private set; } = true;
 
     /// <summary>
+    /// Gets whether all resource URLs are displayed directly in the resource list.
+    /// </summary>
+    public bool ShowAllResourceUrls { get; private set; }
+
+    /// <summary>
     /// Gets a value indicating whether the overview can show the resource graph, which Dashboard:UI:DisableResourceGraph turns off.
     /// </summary>
     public bool IsGraphEnabled => options.CurrentValue.UI.DisableResourceGraph != true;
@@ -87,9 +92,18 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
     public event Action? Changed;
 
     /// <summary>
-    /// Loads the stored preferences, once per circuit.
+    /// Loads the stored preferences, once per circuit unless browser storage could not be read.
     /// </summary>
-    public Task EnsureLoadedAsync() => _loadTask ??= LoadAsync();
+    public Task EnsureLoadedAsync()
+    {
+        var loadTask = _loadTask;
+        if (loadTask is null || (loadTask.IsCompletedSuccessfully && !loadTask.Result))
+        {
+            _loadTask = loadTask = LoadAsync();
+        }
+
+        return loadTask;
+    }
 
     public async Task SetDensityAsync(ResourceListDensity density)
     {
@@ -128,42 +142,66 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         await localStorage.SetUnprotectedAsync(BrowserStorageKeys.HideEmptyPanels, hideEmptyPanels).ConfigureAwait(false);
     }
 
-    private async Task LoadAsync()
+    public async Task SetShowAllResourceUrlsAsync(bool showAllResourceUrls)
+    {
+        if (ShowAllResourceUrls == showAllResourceUrls)
+        {
+            return;
+        }
+
+        ShowAllResourceUrls = showAllResourceUrls;
+        Changed?.Invoke();
+        await localStorage.SetUnprotectedAsync(BrowserStorageKeys.ShowAllResourceUrls, showAllResourceUrls).ConfigureAwait(false);
+    }
+
+    private async Task<bool> LoadAsync()
     {
         try
         {
             var snapshot = await localStorage.ReadSnapshotAsync([
                 BrowserStorageKeys.ResourceListDensity,
                 BrowserStorageKeys.GroupOverview,
-                BrowserStorageKeys.HideEmptyPanels
+                BrowserStorageKeys.HideEmptyPanels,
+                BrowserStorageKeys.ShowAllResourceUrls
             ]).ConfigureAwait(false);
 
-            var densityTask = ReadDensityAsync(snapshot);
-            var groupOverviewTask = ReadGroupOverviewAsync(snapshot);
+            var densityResult = snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourceListDensity);
+            var groupOverviewResult = snapshot.GetUnprotected<string>(BrowserStorageKeys.GroupOverview);
+            var hideEmptyPanelsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.HideEmptyPanels);
+            var showAllUrlsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.ShowAllResourceUrls);
+            if (densityResult.ReadFailed || groupOverviewResult.ReadFailed || hideEmptyPanelsResult.ReadFailed || showAllUrlsResult.ReadFailed)
+            {
+                return false;
+            }
+
+            var densityTask = ReadDensityAsync(densityResult);
+            var groupOverviewTask = ReadGroupOverviewAsync(groupOverviewResult);
             await Task.WhenAll(densityTask, groupOverviewTask).ConfigureAwait(false);
 
             var density = await densityTask.ConfigureAwait(false);
             var groupOverview = await groupOverviewTask.ConfigureAwait(false);
-            var hideEmptyPanelsResult = snapshot.GetUnprotected<bool>(BrowserStorageKeys.HideEmptyPanels);
             var hideEmptyPanels = !hideEmptyPanelsResult.Success || hideEmptyPanelsResult.Value;
-            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels)
+            var showAllUrls = showAllUrlsResult.Success && showAllUrlsResult.Value;
+            if (density != Density || groupOverview != GroupOverview || hideEmptyPanels != HideEmptyPanels || showAllUrls != ShowAllResourceUrls)
             {
                 Density = density;
                 GroupOverview = groupOverview;
                 HideEmptyPanels = hideEmptyPanels;
+                ShowAllResourceUrls = showAllUrls;
                 Changed?.Invoke();
             }
+
+            return true;
         }
         catch (JSDisconnectedException)
         {
-            // The circuit is gone. Load again if another component asks.
-            _loadTask = null;
+            // A migration write can also be interrupted. Load again if another component asks.
+            return false;
         }
     }
 
-    private async Task<ResourceListDensity> ReadDensityAsync(ILocalStorageSnapshot snapshot)
+    private async Task<ResourceListDensity> ReadDensityAsync(StorageResult<string> result)
     {
-        var result = snapshot.GetUnprotected<string>(BrowserStorageKeys.ResourceListDensity);
         // Rewrite the removed "Spacious" choice once so later loads don't need to migrate it again.
         if (result.Success && result.Value is "Spacious")
         {
@@ -174,9 +212,8 @@ public sealed class DashboardViewPreferences(ILocalStorage localStorage, IOption
         return result.Success && Enum.TryParse<ResourceListDensity>(result.Value, out var value) && Enum.IsDefined(value) ? value : DefaultDensity;
     }
 
-    private async Task<GroupOverview> ReadGroupOverviewAsync(ILocalStorageSnapshot snapshot)
+    private async Task<GroupOverview> ReadGroupOverviewAsync(StorageResult<string> result)
     {
-        var result = snapshot.GetUnprotected<string>(BrowserStorageKeys.GroupOverview);
         // Earlier layouts were stored as "Cards" or "Resources". Replace those removed choices once,
         // so another opening cannot attempt to restore a layout that no longer exists.
         if (result.Success && result.Value is "Cards" or "Resources")

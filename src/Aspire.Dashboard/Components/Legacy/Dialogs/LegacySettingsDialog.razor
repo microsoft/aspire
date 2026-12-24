@@ -49,6 +49,17 @@
         </div>
 
         <div class="input-container">
+            <FluentRadioGroup TValue="bool"
+                              Label="@Loc[nameof(Dialogs.SettingsDialogResourceUrls)]"
+                              Value="@ViewPreferences.ShowAllResourceUrls"
+                              ValueChanged="@ViewPreferences.SetShowAllResourceUrlsAsync"
+                              Orientation="Orientation.Vertical">
+                <FluentRadio Value="false" Label="@Loc[nameof(Dialogs.SettingsDialogResourceUrlsFit)]" />
+                <FluentRadio Value="true" Label="@Loc[nameof(Dialogs.SettingsDialogResourceUrlsAll)]" />
+            </FluentRadioGroup>
+        </div>
+
+        <div class="input-container">
             <FluentRadioGroup TValue="TimeFormat"
                               Label="@Loc[nameof(Dialogs.SettingsDialogTimeFormat)]"
                               @bind-Value="@_timeFormat"

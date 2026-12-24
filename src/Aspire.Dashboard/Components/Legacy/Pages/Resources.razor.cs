@@ -47,6 +47,9 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
     private Dictionary<ResourceKey, int>? _resourceUnviewedErrorCounts;
 
     [Inject]
+    public required DashboardViewPreferences ViewPreferences { get; init; }
+
+    [Inject]
     public required IDashboardClient DashboardClient { get; init; }
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
@@ -215,6 +218,10 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         };
 
         _resourceUnviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
+
+        // Blazor can render while browser storage is pending, so initialize the render state first.
+        ViewPreferences.Changed += OnViewPreferencesChanged;
+        await ViewPreferences.EnsureLoadedAsync();
 
         var showResourceTypeColumn = await SessionStorage.GetAsync<bool>(BrowserStorageKeys.ResourcesShowResourceTypes);
         if (showResourceTypeColumn.Success)
@@ -1055,8 +1062,11 @@ public partial class Resources : ComponentBase, IComponentWithTelemetry, IAsyncD
         };
     }
 
+    private void OnViewPreferencesChanged() => _ = InvokeAsync(StateHasChanged);
+
     public async ValueTask DisposeAsync()
     {
+        ViewPreferences.Changed -= OnViewPreferencesChanged;
         _isDisposing = true;
 
         _resourcesInteropReference?.Dispose();

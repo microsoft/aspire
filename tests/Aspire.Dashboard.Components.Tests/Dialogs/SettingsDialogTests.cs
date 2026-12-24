@@ -107,19 +107,22 @@ public sealed class SettingsDialogTests : DashboardTestContext
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".icon-toggle-current")));
         Assert.Equal(GetExpectedIconLabels(), cut.FindAll(".icon-toggle").Select(e => e.GetAttribute("aria-label")));
-        Assert.Equal(["System", "Compact", "Summary", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
+        Assert.Equal(["System", "Compact", "Fit to width", "Summary", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
         Assert.Equal(GetExpectedIconLabels(), cut.FindAll(".icon-toggle-option-text").Select(e => e.TextContent));
 
         await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Dark']").Click());
         await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Comfortable']").Click());
         await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Graph']").Click());
+        await cut.InvokeAsync(() => cut.Find(".icon-toggle[aria-label='Show all']").Click());
 
         Assert.Equal(ResourceListDensity.Comfortable, preferences.Density);
         Assert.Equal(GroupOverview.Graph, preferences.GroupOverview);
+        Assert.True(preferences.ShowAllResourceUrls);
+        Assert.Equal(true, stored[BrowserStorageKeys.ShowAllResourceUrls]);
         Assert.Equal(ThemeManager.ThemeSettingDark, themeManager.SelectedTheme);
         Assert.Equal("Comfortable", stored[BrowserStorageKeys.ResourceListDensity]);
         Assert.Equal("Graph", stored[BrowserStorageKeys.GroupOverview]);
-        Assert.Equal(["Dark", "Comfortable", "Graph", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
+        Assert.Equal(["Dark", "Comfortable", "Show all", "Graph", "System", "New dashboard"], cut.FindAll(".icon-toggle[aria-pressed='true']").Select(e => e.GetAttribute("aria-label")));
     }
 
     [Theory]
@@ -148,7 +151,8 @@ public sealed class SettingsDialogTests : DashboardTestContext
         var labels = new List<string>
         {
             "System", "Light", "Dark",
-            "Comfortable", "Compact"
+            "Comfortable", "Compact",
+            "Fit to width", "Show all"
         };
         if (includeGroupOverview)
         {

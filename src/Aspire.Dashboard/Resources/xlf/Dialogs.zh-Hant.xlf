@@ -1058,6 +1058,21 @@ For more information about using AI agents with the dashboard, including setting
         <target state="needs-review-translation">精簡</target>
         <note>Resource list density option in dashboard Settings for a tighter list that fits more resources on screen.</note>
       </trans-unit>
+      <trans-unit id="SettingsDialogResourceUrls">
+        <source>Resource URLs</source>
+        <target state="new">Resource URLs</target>
+        <note>Label for the setting controlling how resource URL links are displayed in the resource list.</note>
+      </trans-unit>
+      <trans-unit id="SettingsDialogResourceUrlsAll">
+        <source>Show all</source>
+        <target state="new">Show all</target>
+        <note>Resource URL display option. All links are shown directly in the resource list.</note>
+      </trans-unit>
+      <trans-unit id="SettingsDialogResourceUrlsFit">
+        <source>Fit to width</source>
+        <target state="new">Fit to width</target>
+        <note>Resource URL display option. Links that do not fit in the column are available in an overflow menu.</note>
+      </trans-unit>
       <trans-unit id="SettingsDialogSystemTheme">
         <source>System</source>
         <target state="needs-review-translation">系統</target>

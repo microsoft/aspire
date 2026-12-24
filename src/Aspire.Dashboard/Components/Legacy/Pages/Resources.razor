@@ -199,7 +199,8 @@
                                             <AspireTemplateColumn ColumnId="@UrlsColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesUrlsColumnHeader)]">
                                                 <UrlsColumnDisplay Resource="context.Resource"
                                                                    HasMultipleReplicas="HasMultipleReplicas(context.Resource)"
-                                                                   DisplayedUrls="GetDisplayedUrls(context.Resource)" />
+                                                                   DisplayedUrls="GetDisplayedUrls(context.Resource)"
+                                                                   ShowAllUrls="@ViewPreferences.ShowAllResourceUrls" />
                                             </AspireTemplateColumn>
                                             <AspireTemplateColumn ColumnId="@ActionsColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Resources.ResourcesActionsColumnHeader)]" Class="no-ellipsis">
                                                 <div class="grid-action-container" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">

@@ -1816,6 +1816,33 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Resource URLs.
+        /// </summary>
+        public static string SettingsDialogResourceUrls {
+            get {
+                return ResourceManager.GetString("SettingsDialogResourceUrls", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Fit to width.
+        /// </summary>
+        public static string SettingsDialogResourceUrlsFit {
+            get {
+                return ResourceManager.GetString("SettingsDialogResourceUrlsFit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Show all.
+        /// </summary>
+        public static string SettingsDialogResourceUrlsAll {
+            get {
+                return ResourceManager.GetString("SettingsDialogResourceUrlsAll", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Resource list density.
         /// </summary>
         public static string SettingsDialogResourceListDensity {

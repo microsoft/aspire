@@ -52,6 +52,9 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
     internal const string NavigationButtonId = "dashboard-navigation-button";
 
     [Inject]
+    public required DashboardViewPreferences ViewPreferences { get; init; }
+
+    [Inject]
     public required ThemeManager ThemeManager { get; init; }
 
     [Inject]
@@ -478,8 +481,9 @@ public partial class LegacyMainLayout : IGlobalKeydownListener, IAsyncDisposable
             return;
         }
 
-        // Ensure the currently set theme is immediately available to display in settings dialog.
+        // Load the current preferences before opening the settings dialog.
         await ThemeManager.EnsureInitializedAsync();
+        await ViewPreferences.EnsureLoadedAsync();
 
         _openPageDialog = await DialogService.ShowPanelAsync<LegacySettingsDialog>(parameters).ConfigureAwait(true);
     }
