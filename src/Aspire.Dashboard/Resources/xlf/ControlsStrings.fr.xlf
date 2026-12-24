@@ -167,6 +167,11 @@
         <target state="translated">Exporter le fichier .env</target>
         <note>Resource menu action that exports environment variables to a file in dotenv format. Keep the literal filename .env unchanged.</note>
       </trans-unit>
+      <trans-unit id="GridValueCopyFailed">
+        <source>Could not copy to clipboard.</source>
+        <target state="new">Could not copy to clipboard.</target>
+        <note>Tooltip and status text shown on a copy button when the browser denies or fails the clipboard write.</note>
+      </trans-unit>
       <trans-unit id="OverviewGraphAccessibleLabel">
         <source>Resource graph. The resource list shows the same resources in an accessible format</source>
         <target state="translated">Graphique de ressources. La liste des ressources présente les mêmes ressources dans un format accessible</target>
@@ -186,6 +191,11 @@
         <source>{0} capture paused</source>
         <target state="translated">{0} capture suspendue</target>
         <note>Banner title and tooltip text while data capture is paused. {0} is the localized type of captured data (for example, Console logs or Metrics).</note>
+      </trans-unit>
+      <trans-unit id="PlotlyChartTooltipFieldFormat">
+        <source>{0}: {1}</source>
+        <target state="new">{0}: {1}</target>
+        <note>Label and value on a line of a Metrics chart tooltip. {0} is the field label or the series name (for example, "Time" or "Value"). {1} is the formatted timestamp or measurement (for example, "14:30:25" or "5 bytes per second"). Use punctuation and spacing appropriate for your language.</note>
       </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
@@ -460,7 +470,7 @@
       <trans-unit id="PlotlyChartTime">
         <source>Time</source>
         <target state="translated">Heure</target>
-        <note>Label for the time axis of the Metrics plot.</note>
+        <note>Label for the time of a measurement in a Metrics chart tooltip. The punctuation and timestamp come from PlotlyChartTooltipFieldFormat.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartTrace">
         <source>Trace</source>
