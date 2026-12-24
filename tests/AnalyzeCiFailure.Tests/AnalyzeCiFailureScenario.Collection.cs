@@ -25,6 +25,7 @@ public abstract partial class AnalyzeCiFailureScenario
         string runId = "123",
         string? runAttempt = "2",
         bool useWorkflowAdapter = false,
+        bool useAnalyzeUrl = false,
         JsonObject? testJob = null)
     {
         var responses = Directory.CreateDirectory(Path.Combine(_workspace.Path, "responses")).FullName;
@@ -47,6 +48,7 @@ public abstract partial class AnalyzeCiFailureScenario
                 ? "https://github.com/microsoft/aspire/actions/runs/123\ninjected=true"
                 : "https://github.com/microsoft/aspire/actions/runs/123",
             ["conclusion"] = "failure",
+            ["status"] = scenario is "queued" or "in_progress" ? scenario : "completed",
             ["pull_requests"] = new JsonArray(),
             ["head_repository"] = new JsonObject { ["owner"] = new JsonObject { ["login"] = "fork-owner" } },
             ["run_started_at"] = "2026-09-04T12:00:00Z",
@@ -242,7 +244,15 @@ public abstract partial class AnalyzeCiFailureScenario
             (await RunProcessAsync(
                 "git",
                 ["--no-pager", "remote", "add", "origin",
-            Path.Combine(_workspace.Path, scenario == "history-transport" ? "missing.git" : "remote.git")])).ExitCode);
+            Path.Combine(_workspace.Path, scenario == "history-transport" || useAnalyzeUrl ? "missing.git" : "remote.git")])).ExitCode);
+        if (useAnalyzeUrl)
+        {
+            // URL analysis reads history from the canonical repository URL rather than the checkout's origin,
+            // so point that URL at the local fixture remote; the broken origin proves it is not consulted.
+            Assert.Equal(0, (await RunProcessAsync("git",
+                ["--no-pager", "config", "--local", $"url.{Path.Combine(_workspace.Path, "remote.git")}.insteadOf",
+                    "https://github.com/microsoft/aspire.git"])).ExitCode);
+        }
         if (scenario.StartsWith("stored-history", StringComparison.Ordinal))
         {
             Assert.Equal(0, (await RunProcessAsync("git", ["--no-pager", "clone", "remote.git", "history-seed"])).ExitCode);
@@ -310,6 +320,12 @@ public abstract partial class AnalyzeCiFailureScenario
             {
                 command.AddRange(["--run-attempt", variables["WORKFLOW_RUN_ATTEMPT"]]);
             }
+            return await RunCommandAsync(command, variables, () => CreateGitHubClient(fixture));
+        }
+        if (useAnalyzeUrl)
+        {
+            var url = $"https://github.com/microsoft/aspire/actions/runs/{runId}";
+            command.AddRange(["analyze", runAttempt is null ? url : $"{url}/attempts/{runAttempt}"]);
             return await RunCommandAsync(command, variables, () => CreateGitHubClient(fixture));
         }
         command.AddRange(["collect", "--repo", "microsoft/aspire", "--run-id", runId,

@@ -23,7 +23,13 @@ public static class Program
     {
         AnalysisCommandContext.Current = context;
         // Preserve literal option values and reject @file arguments without reading response files.
-        var result = AnalysisCommands.CreateRootCommand(createGitHubClient).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
+        var result = AnalysisCommands.CreateRootCommand(
+                createGitHubClient,
+                AzureBuildEvidenceClient.CreateLocalClient,
+                static () => AzureBuildEvidenceClient.ResolveToken(
+                    AnalysisCommandContext.GetEnvironmentVariable(AzureBuildEvidenceClient.TokenVariable),
+                    AzureBuildEvidenceClient.ReadAzureCliToken))
+            .Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null });
         var exitCode = await result.InvokeAsync(new InvocationConfiguration
         {
             EnableDefaultExceptionHandler = false,
