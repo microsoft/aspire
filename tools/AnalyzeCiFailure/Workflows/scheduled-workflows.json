@@ -1,0 +1,107 @@
+{
+  "$comment": "Scheduled workflows whose failed main-branch runs Analyze CI Failure collects and publishes as cause issues. Each `name` must equal the workflow's `name:` and appear in both workflow lists in .github/workflows/analyze-ci-failure.md; AnalyzeCiFailureScheduledWorkflowCatalogTests enforces this. `titleTag` is the bracketed issue-title prefix, for example `[Outerloop]`. Omit `testJobs` for workflows diagnosed from job logs only. See docs/ci/analyze-ci-failure.md.",
+  "workflows": [
+    {
+      "path": ".github/workflows/tests-outerloop.yml",
+      "name": "Outerloop Tests",
+      "titleTag": "Outerloop",
+      "testJobs": {
+        "kind": "reusable-run-tests",
+        "jobPrefix": "outerloop_tests"
+      }
+    },
+    {
+      "$comment": "Quarantined test outcomes are non-gating, so a red run is infrastructure even when its archives contain known failing tests.",
+      "path": ".github/workflows/tests-quarantine.yml",
+      "name": "Quarantined Tests",
+      "titleTag": "Quarantine"
+    },
+    {
+      "path": ".github/workflows/tests-daily-smoke.yml",
+      "name": "Daily CLI Smoke Tests",
+      "titleTag": "Daily Smoke",
+      "testJobs": {
+        "kind": "matrix-job-artifact",
+        "jobName": "CLI Smoke Test",
+        "testStepPrefix": "Run smoke tests against daily build",
+        "artifactPrefix": "smoke-test-results-"
+      }
+    },
+    {
+      "path": ".github/workflows/deployment-tests.yml",
+      "name": "Deployment E2E Tests",
+      "titleTag": "Deployment E2E",
+      "$comment": "Provision subscription is continue-on-error best-effort preparation; its failure never fails the run.",
+      "nonGatingJobs": [
+        "Provision subscription"
+      ],
+      "testJobs": {
+        "kind": "matrix-job-artifact",
+        "jobName": "Deploy",
+        "testStepPrefix": "Run deployment test (",
+        "artifactPrefix": "deployment-test-results-"
+      }
+    },
+    {
+      "$comment": "No structured test results; diagnosed from job logs.",
+      "path": ".github/workflows/update-actionlint.yml",
+      "name": "Update actionlint",
+      "titleTag": "actionlint"
+    },
+    {
+      "path": ".github/workflows/generate-api-diffs.yml",
+      "name": "Generate API Diffs",
+      "titleTag": "API Diffs"
+    },
+    {
+      "path": ".github/workflows/generate-ats-diffs.yml",
+      "name": "Generate ATS Diffs",
+      "titleTag": "ATS Diffs"
+    },
+    {
+      "path": ".github/workflows/refresh-manifests.yml",
+      "name": "Refresh Manifests",
+      "titleTag": "Refresh Manifests"
+    },
+    {
+      "path": ".github/workflows/update-dependencies.yml",
+      "name": "Update Dependencies",
+      "titleTag": "Update Dependencies"
+    },
+    {
+      "path": ".github/workflows/update-ai-foundry-models.yml",
+      "name": "Update Microsoft Foundry Models",
+      "titleTag": "Foundry Models"
+    },
+    {
+      "path": ".github/workflows/update-azure-vm-sizes.yml",
+      "name": "Update Azure VM Sizes",
+      "titleTag": "Azure VM Sizes"
+    },
+    {
+      "path": ".github/workflows/deployment-cleanup.yml",
+      "name": "Deployment Environment Cleanup",
+      "titleTag": "Deployment Cleanup"
+    },
+    {
+      "path": ".github/workflows/labeler-cache-retention.yml",
+      "name": "Labeler: Cache Retention",
+      "titleTag": "Labeler Cache"
+    },
+    {
+      "path": ".github/workflows/warm-cli-e2e-image-cache.yml",
+      "name": "Warm CLI E2E Image Cache",
+      "titleTag": "E2E Image Cache"
+    },
+    {
+      "path": ".github/workflows/locker.yml",
+      "name": "Locker - Lock stale issues and PRs",
+      "titleTag": "Lock Threads"
+    },
+    {
+      "path": ".github/workflows/backmerge-release.yml",
+      "name": "Backmerge Release to Main",
+      "titleTag": "Backmerge"
+    }
+  ]
+}

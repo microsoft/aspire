@@ -24,7 +24,7 @@ function makeGithub(store) {
             issues: {
                 listForRepo: async ({ labels, state }) => {
                     // Production narrows by the lookup label before the marker filter
-                    // (tracking-issue.js listOpenIssuesByLabel). Fail loudly if that
+                    // (tracking-issue.js listIssuesByLabel). Fail loudly if that
                     // narrowing is ever dropped so the regression is caught here
                     // rather than masked by the fake returning every open issue.
                     if (!labels) {
@@ -75,11 +75,7 @@ async function dispatch(operation, payload) {
                 marker: payload.marker,
                 lead: payload.lead ?? 'lead',
                 note: payload.note ?? ['note'],
-                autoClose: payload.autoClose,
             });
-
-        case 'readAutoClose':
-            return { value: engine.readAutoClose(payload.body) };
 
         case 'recordRun': {
             const store = {
@@ -96,7 +92,7 @@ async function dispatch(operation, payload) {
                 marker: payload.marker,
                 title: payload.title ?? 'Tracking issue',
                 runId: payload.runId,
-                buildBody: () => payload.body ?? `${payload.marker}\n\nbody`,
+                buildBody: previous => (payload.body ?? `${payload.marker}\n\nbody`) + (previous ? `\nPrevious issue: #${previous.number}` : ''),
                 comment: payload.comment ?? 'failure',
             });
 

@@ -17,29 +17,30 @@ async function dispatch(operation, payload) {
         case 'buildMarker':
             return helper.buildMarker(payload.workflowFile);
 
-        case 'buildIssueTitle':
-            return helper.buildIssueTitle(payload.displayName);
+        case 'buildUnanalyzedMarker':
+            return helper.buildUnanalyzedMarker(payload.workflowFile);
 
-        case 'decideAction':
-            return helper.decideAction({
-                conclusion: payload.conclusion ?? null,
-                issue: payload.issue ?? null,
-                failureConclusions: payload.selfReports ? helper.BACKSTOP_CONCLUSIONS : undefined,
-            });
+        case 'buildIssueTitle':
+            return helper.buildIssueTitle({ kind: payload.kind, titleTag: payload.titleTag, displayName: payload.displayName });
+
+        case 'classifyRun':
+            return { kind: helper.classifyRun(payload.entry ?? {}, payload.conclusion ?? null) };
 
         case 'selectEnabled':
             return helper.selectEnabled(payload.config);
 
         case 'buildIssueBody':
             return helper.buildIssueBody({
+                kind: payload.kind,
                 marker: payload.marker,
                 displayName: payload.displayName,
                 workflowFile: payload.workflowFile,
-                selfReports: payload.selfReports === true,
+                previousIssue: payload.previousIssue ?? null,
             });
 
         case 'formatComment':
             return helper.formatComment({
+                kind: payload.kind,
                 runUrl: payload.runUrl ?? null,
                 runNumber: payload.runNumber ?? null,
                 sha: payload.sha ?? null,

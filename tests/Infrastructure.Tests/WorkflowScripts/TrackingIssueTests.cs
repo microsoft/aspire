@@ -144,9 +144,11 @@ public sealed class TrackingIssueTests : IDisposable
         Assert.Single(issue.Comments);
     }
 
+    // A closed issue records a human's triage decision, so a later failure files a new issue
+    // linked to the newest closed one instead of reopening it.
     [Fact]
     [RequiresTools(["node"])]
-    public async Task RecordRunReopensClosedIssueForNewRun()
+    public async Task RecordRunFilesNewLinkedIssueInsteadOfReopeningClosedIssue()
     {
         var result = await InvokeHarnessAsync<RecordRunResult>(
             "recordRun",
@@ -158,17 +160,43 @@ public sealed class TrackingIssueTests : IDisposable
                 issues = new object[]
                 {
                     new { number = 5, body = "lead <!-- m -->", state = "closed", comments = new[] { "first <!-- run:6 -->" } },
+                    new { number = 9, body = "lead <!-- m -->", state = "closed", comments = new[] { "second <!-- run:8 -->" } },
                 }
             });
 
-        Assert.False(result.Result.Created);
-        Assert.False(result.Result.Skipped);
-        Assert.Equal(["update", "createComment"], result.Calls);
+        Assert.True(result.Result.Created);
+        Assert.Equal(9, result.Result.PreviousNumber);
+        Assert.Equal(["create", "createComment"], result.Calls);
+        Assert.All(result.Issues.Where(issue => issue.Number is 5 or 9), issue => Assert.Equal("closed", issue.State));
 
-        var issue = Assert.Single(result.Issues);
-        Assert.Equal("open", issue.State);
-        Assert.Equal(2, issue.Comments.Length);
-        Assert.Contains(issue.Comments, c => c.Contains("<!-- run:7 -->"));
+        var created = Assert.Single(result.Issues, issue => issue.Number == 1000);
+        Assert.Equal("open", created.State);
+        Assert.EndsWith("Previous issue: #9", created.Body);
+        Assert.Contains("<!-- run:7 -->", Assert.Single(created.Comments));
+    }
+
+    // A poller can see the same run again after its issue was closed; that run is already
+    // recorded, so it must neither reopen the issue nor start a new one.
+    [Fact]
+    [RequiresTools(["node"])]
+    public async Task RecordRunSkipsRunAlreadyRecordedOnClosedIssue()
+    {
+        var result = await InvokeHarnessAsync<RecordRunResult>(
+            "recordRun",
+            new
+            {
+                marker = "<!-- m -->",
+                runId = 6,
+                comment = "dup",
+                issues = new object[]
+                {
+                    new { number = 5, body = "lead <!-- m -->", state = "closed", comments = new[] { "first <!-- run:6 -->" } },
+                }
+            });
+
+        Assert.True(result.Result.Skipped);
+        Assert.Empty(result.Calls);
+        Assert.Equal("closed", Assert.Single(result.Issues).State);
     }
 
     [Fact]
@@ -205,80 +233,13 @@ public sealed class TrackingIssueTests : IDisposable
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task BuildBodyEmbedsAutoCloseStampWhenTrue()
+    public async Task BuildBodyPlacesMarkerFirstThenLeadAndNote()
     {
         var body = await InvokeHarnessAsync<string>(
             "buildBody",
-            new { marker = "<!-- m -->", autoClose = true });
+            new { marker = "<!-- m -->", lead = "lead", note = new[] { "note 1", "note 2" } });
 
-        Assert.Contains("<!-- m -->", body);
-        Assert.Contains("<!-- autoclose:true -->", body);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task BuildBodyEmbedsAutoCloseStampWhenFalse()
-    {
-        var body = await InvokeHarnessAsync<string>(
-            "buildBody",
-            new { marker = "<!-- m -->", autoClose = false });
-
-        Assert.Contains("<!-- autoclose:false -->", body);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task BuildBodyOmitsAutoCloseStampWhenUnset()
-    {
-        var body = await InvokeHarnessAsync<string>(
-            "buildBody",
-            new { marker = "<!-- m -->" });
-
-        Assert.DoesNotContain("autoclose", body);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task ReadAutoCloseReturnsTrueForTrueStamp()
-    {
-        var result = await InvokeHarnessAsync<ReadAutoCloseResult>(
-            "readAutoClose",
-            new { body = "lead\n<!-- autoclose:true -->\nmore" });
-
-        Assert.True(result.Value);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task ReadAutoCloseReturnsFalseForFalseStamp()
-    {
-        var result = await InvokeHarnessAsync<ReadAutoCloseResult>(
-            "readAutoClose",
-            new { body = "<!--autoclose:false-->" });
-
-        Assert.False(result.Value);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task ReadAutoCloseReturnsNullWhenStampMissing()
-    {
-        var result = await InvokeHarnessAsync<ReadAutoCloseResult>(
-            "readAutoClose",
-            new { body = "a body with no stamp" });
-
-        Assert.Null(result.Value);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task ReadAutoCloseReturnsNullWhenStampUnparseable()
-    {
-        var result = await InvokeHarnessAsync<ReadAutoCloseResult>(
-            "readAutoClose",
-            new { body = "<!-- autoclose:maybe -->" });
-
-        Assert.Null(result.Value);
+        Assert.Equal("<!-- m -->\n\nlead\n\nnote 1\nnote 2\n", body);
     }
 
     private async Task<T> InvokeHarnessAsync<T>(string operation, object payload)
@@ -301,11 +262,9 @@ public sealed class TrackingIssueTests : IDisposable
 
     private sealed record FindIssueResult(int? Number);
 
-    private sealed record ReadAutoCloseResult(bool? Value);
-
     private sealed record RecordRunResult(RecordResult Result, string[] Calls, IssueState[] Issues);
 
-    private sealed record RecordResult(int Number, bool Created, bool Skipped);
+    private sealed record RecordResult(int Number, bool Created, bool Skipped, int? PreviousNumber);
 
     private sealed record IssueState(int Number, string State, string Body, string[] Labels, string[] Comments);
 }

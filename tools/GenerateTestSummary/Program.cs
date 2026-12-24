@@ -15,9 +15,7 @@ var outputOption = new Option<string>("--output", "-o") { Description = "Output 
 var combinedSummaryOption = new Option<bool>("--combined", "-c") { Description = "Generate combined summary report" };
 var urlOption = new Option<string>("--url", "-u") { Description = "URL for test links" };
 // Emits a machine-readable list of failed test names instead of the markdown
-// report. Consumed by the outerloop failure-issue reporter
-// (.github/workflows/report-specialized-test-failures.js) to decide whether a
-// failed run was a test failure (non-empty) or an infrastructure break (empty).
+// report: non-empty for a test failure, empty for an infrastructure break.
 var failedTestsJsonOption = new Option<string>("--failed-tests-json") { Description = "Write distinct failed test names as JSON to this path and exit" };
 
 var rootCommand = new RootCommand

@@ -6,6 +6,8 @@ The file `eng/github-ci/ci-skip-entirely-patterns.txt` lists glob patterns for f
 
 When a pull request is opened or updated, the CI workflow (`ci.yml`) checks whether **all** changed files match at least one pattern in the file. If they do, the workflow is skipped (no build or test jobs run). This keeps CI fast for changes that only affect documentation, pipeline configuration, or unrelated workflow files.
 
+Keep the scheduled producers in [`scheduled-workflows.json`](../../tools/AnalyzeCiFailure/Workflows/scheduled-workflows.json) out of this list. A producer-only PR needs to reach the analyzer tests; the selector's `keep_routed` exceptions apply only after the top-level gate.
+
 > **Note:** This mechanism applies only to **pull requests**. Pushes to `main` or `release/*` branches always run the full CI pipeline. The `check-changed-files` action explicitly rejects non-`pull_request` events.
 
 ## Why a Separate File?

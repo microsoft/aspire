@@ -1,18 +1,19 @@
 // Integration harness for the scheduled-workflow watchdog's run() orchestrator
 // (.github/workflows/monitor-scheduled-workflows.js). Drives run() against an
 // in-memory octokit fake so the dry-run no-mutation contract, comment-based
-// dedup, and close-on-green — all outside the reach of the pure-helper tests —
-// are exercised directly.
+// dedup, never-reopen recurrence and the analysis-record check (all outside the
+// reach of the pure-helper tests) are exercised directly.
 //
 // Input payload (JSON, first argv):
 //   {
 //     "dryRun": true,
-//     "runsByFile": { "generate-api-diffs.yml": { "conclusion": "failure", "html_url": "...", "run_number": 9, "head_sha": "abcd", "updated_at": "..." } },
+//     "runsByFile": { "generate-api-diffs.yml": { "conclusion": "startup_failure", "html_url": "...", "run_number": 9, "head_sha": "abcd", "updated_at": "..." } },
 //     "issues": [ { "number": 1, "body": "...", "state": "open" } ],
-//     "failUpdate": false
+//     "analysisRecords": {"9": 1},    // run ID to recorded attempt on the analyzer history branch
+//     "analysisRecordError": false     // make every analysis-record lookup fail with HTTP 500
 //   }
 // A workflow file absent from runsByFile yields no completed run (noop). Output:
-//   { threw, calls, issues: [ { number, state, body, labels, comments } ] }
+//   { threw, calls, issues: [ { number, title, state, body, labels, comments } ] }
 
 'use strict';
 
@@ -21,19 +22,21 @@ const path = require('node:path');
 
 const monitor = require('../../../.github/workflows/monitor-scheduled-workflows.js');
 
-function makeGithub(store, runsByFile, { failUpdate }) {
+function makeGithub(store, runsByFile, { analysisRecords = {}, analysisRecordError = false }) {
     const calls = [];
     const listRunRequests = [];
+    const contentRequests = [];
     return {
         calls,
         listRunRequests,
+        contentRequests,
         paginate: async (fn, params) => (await fn(params)).data,
         rest: {
             issues: {
                 createLabel: async () => { calls.push('createLabel'); },
                 listForRepo: async ({ labels, state }) => {
                     // Production narrows by the lookup label before the marker filter
-                    // (tracking-issue.js listOpenIssuesByLabel). Fail loudly if that
+                    // (tracking-issue.js listIssuesByLabel). Fail loudly if that
                     // narrowing is ever dropped so the regression is caught here
                     // rather than masked by the fake returning every open issue.
                     if (!labels) {
@@ -50,14 +53,9 @@ function makeGithub(store, runsByFile, { failUpdate }) {
                     store.issues.push(issue);
                     return { data: issue };
                 },
-                update: async ({ issue_number, body, state }) => {
+                update: async () => {
+                    // The watchdog never edits, closes or reopens an issue.
                     calls.push('update');
-                    if (failUpdate) {
-                        throw new Error('transient update failure');
-                    }
-                    const issue = store.issues.find(i => i.number === issue_number);
-                    if (body !== undefined) { issue.body = body; }
-                    if (state) { issue.state = state; }
                 },
                 listComments: async ({ issue_number }) => {
                     const issue = store.issues.find(i => i.number === issue_number);
@@ -75,15 +73,34 @@ function makeGithub(store, runsByFile, { failUpdate }) {
                     (issue.comments ??= []).push(body);
                 },
             },
+            repos: {
+                getContent: async ({ path: filePath, ref }) => {
+                    contentRequests.push({ path: filePath, ref });
+                    if (analysisRecordError) {
+                        const error = new Error('Server Error');
+                        error.status = 500;
+                        throw error;
+                    }
+                    const match = /^runs\/(\d+)\.json$/.exec(filePath);
+                    if (ref === 'memory/ci-failure-analysis' && match && Object.hasOwn(analysisRecords, match[1])) {
+                        const content = Buffer.from(JSON.stringify({ run_attempt: analysisRecords[match[1]] })).toString('base64');
+                        return { data: { path: filePath, encoding: 'base64', content } };
+                    }
+                    const error = new Error('Not Found');
+                    error.status = 404;
+                    throw error;
+                },
+            },
             actions: {
                 listWorkflowRuns: async ({ workflow_id, branch, event, status, per_page }) => {
-                    listRunRequests.push({ workflowId: workflow_id, perPage: per_page });
+                    listRunRequests.push({ workflowId: workflow_id, perPage: per_page, event });
                     // The watchdog must scan only completed scheduled runs on main.
                     // A manual or push run leaking in would let a non-scheduled
                     // success auto-close a real scheduled-failure issue (or a
                     // non-scheduled failure file a false one). Fail loudly if any of
                     // those filters is ever dropped so the regression is caught here.
-                    if (branch !== 'main' || event !== 'schedule' || status !== 'completed') {
+                    const expectedEvent = workflow_id === 'analyze-ci-failure.lock.yml' ? 'workflow_run' : 'schedule';
+                    if (branch !== 'main' || event !== expectedEvent || status !== 'completed') {
                         throw new Error(`listWorkflowRuns called without the scheduled-run filters (branch=${branch}, event=${event}, status=${status})`);
                     }
                     const runs = runsByFile[workflow_id];
@@ -101,7 +118,10 @@ async function main() {
         issues: (input.issues ?? []).map(issue => ({ comments: [], state: 'open', ...issue })),
         next: input.nextNumber ?? 1000,
     };
-    const github = makeGithub(store, input.runsByFile ?? {}, { failUpdate: input.failUpdate === true });
+    const github = makeGithub(store, input.runsByFile ?? {}, {
+        analysisRecords: input.analysisRecords ?? {},
+        analysisRecordError: input.analysisRecordError === true,
+    });
     const logs = [];
     const warnings = [];
     const core = {
@@ -130,8 +150,10 @@ async function main() {
             logs,
             warnings,
             listRunRequests: github.listRunRequests,
+            contentRequests: github.contentRequests,
             issues: store.issues.map(issue => ({
                 number: issue.number,
+                title: issue.title ?? null,
                 state: issue.state,
                 body: issue.body,
                 labels: issue.labels ?? [],

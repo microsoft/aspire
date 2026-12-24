@@ -12,6 +12,56 @@ namespace Infrastructure.Tests;
 /// <summary>Checks Actions output protocol, completion policy and limited-evidence finalization.</summary>
 public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
+    [Theory]
+    [InlineData("complete", 0, 1, 0)]
+    [InlineData("continue", 0, 2, 1)]
+    [InlineData("pending", 1, 12, 11)]
+    [InlineData("fail", 2, 1, 0)]
+    [InlineData("fail-after-pending", 2, 2, 1)]
+    [RequiresTools(["bash"])]
+    public async Task PublicationBatchRunnerPacesPendingWorkAndFailsAtItsBudget(string scenario, int exitCode, int publications, int sleeps)
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(_workspace.Path, "batch-bin")).FullName;
+        var publishLog = Path.Combine(_workspace.Path, "publish.log");
+        var sleepLog = Path.Combine(_workspace.Path, "sleep.log");
+        await File.WriteAllTextAsync(publishLog, "");
+        await File.WriteAllTextAsync(sleepLog, "");
+        foreach (var command in new[] { "dotnet", "sleep" })
+        {
+            var path = Path.Combine(bin, command);
+            await File.WriteAllTextAsync(path, command == "sleep" ? """
+                #!/usr/bin/env bash
+                printf '%s\n' "$1" >> "$SLEEP_LOG"
+                """ : """
+                #!/usr/bin/env bash
+                printf 'publish\n' >> "$PUBLISH_LOG"
+                if [ "$SCENARIO" = complete ] || { [ "$SCENARIO" = continue ] && [ -s "$SLEEP_LOG" ]; }; then exit 0; fi
+                if [ "$SCENARIO" = fail ] || { [ "$SCENARIO" = fail-after-pending ] && [ -s "$SLEEP_LOG" ]; }; then exit 2; fi
+                exit 3
+                """);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        var result = await RunProcessAsync(
+            "bash", [Path.Combine(RepoRoot.Path, ".github/workflows/analyze-ci-failure-publish.sh"), "--repo", "microsoft/aspire"],
+            new Dictionary<string, string>
+            {
+                ["PATH"] = $"{bin}{Path.PathSeparator}{Environment.GetEnvironmentVariable("PATH")}",
+                ["SCENARIO"] = scenario, ["PUBLISH_LOG"] = publishLog, ["SLEEP_LOG"] = sleepLog,
+            });
+
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(publications, (await File.ReadAllLinesAsync(publishLog)).Length);
+        Assert.Equal(Enumerable.Repeat("300", sleeps), await File.ReadAllLinesAsync(sleepLog));
+        if (scenario == "pending")
+        {
+            Assert.Contains("pending state is durable", result.Output, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task UnavailableSourceResultsProduceLimitedReportInsteadOfRequestingAgentDiagnosis()
@@ -145,22 +195,23 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
     {
         if (accepted)
         {
-            GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback);
+            GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback, sourceEvent: null);
             return;
         }
 
         var exception = Assert.Throws<ValidationException>(() =>
-            GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback));
+            GitHubActionsIntegration.EnsureExpectedCompletion(hasWork, publication, status, collection, fallback, sourceEvent: null));
         Assert.StartsWith(hasWork == "invalid" ? "HAS_WORK must be" : "CI failure analysis did not reach an accepted terminal outcome", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("check-completion", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
-    [InlineData("check-completion", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
-    [InlineData("require-publication", "degraded", "failure", "cancelled", 1,
+    [InlineData("check-completion", "pull_request", "ready", "success", "success", 0, "the pull-request fallback handled the failed run instead.")]
+    [InlineData("check-completion", "pull_request", "degraded", "success", "skipped", 0, "Collection completed with a limited-evidence report")]
+    [InlineData("check-completion", "push", "degraded", "success", "skipped", 1, "CI failure analysis did not reach an accepted terminal outcome")]
+    [InlineData("require-publication", "", "degraded", "failure", "cancelled", 1,
         "collection status: degraded; collection result: failure; publication result: skipped; pull-request fallback outcome: cancelled")]
     public async Task CompletionCommandBindsWorkflowInputsAndReportsOutcome(
-        string command, string status, string collection, string fallback, int exitCode, string diagnostic)
+        string command, string sourceEvent, string status, string collection, string fallback, int exitCode, string diagnostic)
     {
         var result = await RunCommandProcessAsync(
             ["workflow", command],
@@ -171,10 +222,34 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests(ITestOutputHel
                 ["COLLECTION_STATUS"] = status,
                 ["COLLECTION_RESULT"] = collection,
                 ["FALLBACK_OUTCOME"] = fallback,
+                ["SOURCE_EVENT"] = sourceEvent,
             });
 
         Assert.Equal(exitCode, result.ExitCode);
         Assert.Contains(diagnostic, result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [RequiresTools(["git"])]
+    public async Task ManualDispatchForScheduledRunFailsCompletionWhenEvidenceIsUnavailable()
+    {
+        var collected = await RunCollectionAsync("outerloop-manual-missing-artifact", useWorkflowAdapter: true);
+        Assert.True(collected.ExitCode == 0, collected.Output);
+        var outputs = (await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")))
+            .Select(line => line.Split('=', 2)).ToDictionary(parts => parts[0], parts => parts[1], StringComparer.Ordinal);
+
+        var result = await RunCommandAsync(["workflow", "check-completion"], new Dictionary<string, string>
+        {
+            ["HAS_WORK"] = outputs["has_work"],
+            ["COLLECTION_STATUS"] = outputs["collection_status"],
+            ["SOURCE_EVENT"] = outputs["source_event"],
+            ["COLLECTION_RESULT"] = "success",
+            ["PUBLICATION_RESULT"] = "skipped",
+            ["FALLBACK_OUTCOME"] = "skipped",
+        });
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("CI failure analysis did not reach an accepted terminal outcome", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

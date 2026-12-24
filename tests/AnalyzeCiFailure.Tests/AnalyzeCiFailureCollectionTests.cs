@@ -12,6 +12,107 @@ namespace Infrastructure.Tests;
 public sealed partial class AnalyzeCiFailureCollectionTests(ITestOutputHelper output) : AnalyzeCiFailureScenario(output)
 {
     [Theory]
+    [InlineData("scheduled-smoke", "tests-daily-smoke.yml", "complete", 2)]
+    [InlineData("scheduled-deployment", "deployment-tests.yml", "complete", 1)]
+    [InlineData("scheduled-deployment-setup", "deployment-tests.yml", "not-applicable", 0)]
+    [InlineData("scheduled-quarantine", "tests-quarantine.yml", "not-applicable", 0)]
+    [InlineData("scheduled-actionlint", "update-actionlint.yml", "not-applicable", 0)]
+    [InlineData("scheduled-smoke-missing-artifact", "tests-daily-smoke.yml", "unavailable", 0)]
+    [RequiresTools(["git"])]
+    public async Task ScheduledWorkflowsCollectTheirOwnEvidenceWithoutInventingTestResults(
+        string scenario, string workflow, string state, int failures)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var bundle = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(
+            await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")));
+        Assert.Equal(".github/workflows/" + workflow, bundle.Run.WorkflowPath);
+        Assert.Equal(AnalyzeCiFailure.RunScope.Main, bundle.Run.Scope);
+        Assert.Equal(state, AnalyzeCiFailure.CiFailureJson.EnumText(bundle.TestEvidence.State));
+        Assert.Equal(failures, bundle.TestEvidence.Failures.Length);
+        Assert.Equal(failures, bundle.TestEvidence.Failures.Select(test => test.Ref).Distinct().Count());
+        Assert.Single(bundle.Jobs);
+    }
+
+    [Theory]
+    [InlineData("outerloop", "complete", true)]
+    [InlineData("outerloop-missing-artifact", "unavailable", false)]
+    [InlineData("outerloop-nonblocking", "unavailable", false)]
+    [InlineData("outerloop-manual-missing-artifact", "unavailable", false)]
+    [RequiresTools(["git"])]
+    public async Task ScheduledOuterloopCollectsExactAttemptAndHonorsEvidenceSafeguards(string scenario, string state, bool ready)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var evidence = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json")))!;
+        Assert.Equal("main", evidence["run"]!["scope"]!.GetValue<string>());
+        Assert.Equal("schedule", evidence["run"]!["event"]!.GetValue<string>());
+        Assert.Equal(".github/workflows/tests-outerloop.yml", evidence["run"]!["workflow_path"]!.GetValue<string>());
+        Assert.Equal(2, evidence["run"]!["attempt"]!.GetValue<int>());
+        Assert.Equal(state, evidence["test_evidence"]!["state"]!.GetValue<string>());
+        Assert.Equal(ready ? 1 : 0, evidence["test_evidence"]!["failures"]!.AsArray().Count);
+        Assert.Single(evidence["jobs"]!.AsArray());
+        if (ready)
+        {
+            var bundle = AnalyzeCiFailure.TransientJson.Read<AnalyzeCiFailure.EvidenceBundle>(evidence.ToJsonString());
+            var test = Assert.Single(bundle.TestEvidence.Failures);
+            var proposal = AnalyzeCiFailureFixtures.CreateInfrastructureProposal(bundle) with
+            {
+                Tests = [new AnalyzeCiFailure.ProposedTestDecision
+                {
+                    Ref = test.Ref, Classification = AnalyzeCiFailure.TestClassification.TransientInfrastructure, Reason = "Runner failure",
+                }],
+            };
+            Assert.Equal(AnalyzeCiFailure.AnalysisVerdict.TransientInfrastructure,
+                AnalyzeCiFailure.AnalysisValidator.Validate(bundle, proposal, "microsoft/aspire").Report.Verdict);
+        }
+        var outputs = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output"));
+        Assert.Contains($"analysis_ready={ready.ToString().ToLowerInvariant()}", outputs);
+        Assert.Contains("source_event=schedule", outputs);
+        Assert.Contains(CollectionRequests, request => request.Contains(
+            scenario == "outerloop-manual-missing-artifact" ? "/actions/runs/123" : "/actions/runs/123/attempts/2", StringComparison.Ordinal));
+        Assert.Contains(CollectionRequests, request => request.Contains("/actions/workflows/7/runs", StringComparison.Ordinal) && request.Contains("event=schedule", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("outerloop-push")]
+    [InlineData("outerloop-pr")]
+    [InlineData("outerloop-dispatch")]
+    [InlineData("outerloop-branch")]
+    [InlineData("outerloop-success")]
+    [InlineData("ci-schedule")]
+    [RequiresTools(["git"])]
+    public async Task OuterloopRejectsOtherEventsAndBranches(string scenario)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains("has_work=false", await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output")));
+        Assert.Single(CollectionRequests);
+    }
+
+    // CI pushes to servicing branches are published as cause issues like main; other branch pushes are not analyzed.
+    [Theory]
+    [InlineData("main", true)]
+    [InlineData("release-push", true)]
+    [InlineData("feature-push", false)]
+    [RequiresTools(["git"])]
+    public async Task CiPushIsAnalyzedOnlyOnMainAndReleaseBranches(string scenario, bool admitted)
+    {
+        var result = await RunCollectionAsync(scenario, useWorkflowAdapter: true);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var outputs = await File.ReadAllLinesAsync(Path.Combine(_workspace.Path, "workflow-output"));
+        Assert.Contains(admitted ? "has_work=true" : "has_work=false", outputs);
+        if (admitted)
+        {
+            Assert.Contains("run_scope=main", outputs);
+        }
+    }
+
+    [Theory]
     [InlineData("Build test project", "failure", "empty", "success")]
     [InlineData("Set up .NET Core", "failure", "missing", "success")]
     [InlineData("Build test project", "failure", "stale", "success")]

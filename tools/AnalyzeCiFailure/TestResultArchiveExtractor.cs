@@ -102,6 +102,12 @@ internal static class TestResultArchiveExtractor
                 {
                     throw new ValidationException("archive contains an unsupported file type");
                 }
+                // These results are explicitly non-gating; attributing a failed job
+                // to them could publish an unrelated test as the cause.
+                if (format == "trx" && parts[^1] == "ignore-test-failures.marker")
+                {
+                    throw new ValidationException("test results are marked as non-blocking");
+                }
                 // Encryption is rejected for every central-directory entry by CheckDirectory.
                 if (!(format == "trx" ? name.EndsWith(".trx", StringComparison.Ordinal) : parts[^1] == "mocha.json"))
                 {

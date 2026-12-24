@@ -107,11 +107,12 @@ public sealed partial class AnalyzeCiFailureManagedMarkerTests(ITestOutputHelper
                 "Operator notes: keep this.\n<!-- ci-failure-tests:start -->\nold tests\n<!-- ci-failure-tests:end -->\n<!-- ci-failure-tests:end -->",
                 StringComparison.Ordinal);
 
-        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "closed");
+        var result = await RunSuccessfulGroupedPublicationAsync(body: body, state: "open");
 
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.False(File.Exists(Path.Combine(_workspace.Path, "issue-body.md")));
-        Assert.NotNull(FindIssuePatch("state", "open"));
+        Assert.DoesNotContain(PublicationMutations, request =>
+            request["path"]!.GetValue<string>().StartsWith("/repos/microsoft/aspire/issues", StringComparison.Ordinal));
         var original = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "issue.json")))!;
         Assert.Equal(body, original[0]!["body"]!.GetValue<string>());
     }

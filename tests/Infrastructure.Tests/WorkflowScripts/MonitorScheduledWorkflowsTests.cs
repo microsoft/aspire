@@ -64,180 +64,138 @@ public sealed class MonitorScheduledWorkflowsTests : IDisposable
         Assert.DoesNotContain(enabled, e => e.File == "b.yml");
     }
 
-    [Fact]
+    [Theory]
+    [InlineData("backstop", "[API Diffs] Scheduled workflow did not complete: Generate API Diffs")]
+    [InlineData("unanalyzed", "[API Diffs] Failed scheduled runs were not analyzed: Generate API Diffs")]
+    [InlineData("reporting", "[API Diffs] Reporting workflow failing")]
     [RequiresTools(["node"])]
-    public async Task BuildIssueTitleIncludesDisplayName()
+    public async Task BuildIssueTitleLeadsWithWorkflowTag(string kind, string expected)
     {
-        var title = await InvokeHarnessAsync<string>("buildIssueTitle", new { displayName = "Generate API Diffs" });
+        var title = await InvokeHarnessAsync<string>(
+            "buildIssueTitle",
+            new { kind, titleTag = "API Diffs", displayName = "Generate API Diffs" });
 
-        Assert.Equal("Scheduled workflow failing: Generate API Diffs", title);
+        Assert.Equal(expected, title);
     }
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task DecideActionRecordsWhenFailingWithoutIssue()
+    public async Task BuildUnanalyzedMarkerIsDistinctFromBackstopMarker()
     {
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion = "failure", issue = (object?)null });
+        var marker = await InvokeHarnessAsync<string>("buildUnanalyzedMarker", new { workflowFile = "generate-api-diffs.yml" });
 
-        Assert.Equal("record", result.Action);
+        Assert.Equal("<!-- automation-broken:generate-api-diffs.yml:unanalyzed -->", marker);
+    }
+
+    // Plain `failure` of a scheduled workflow is reported by Analyze CI Failure, so the watchdog
+    // records only the conclusions the analyzer's trigger cannot see. The analyzer's own entry
+    // records every unsuccessful conclusion.
+    [Theory]
+    [InlineData("schedule", "startup_failure", "backstop")]
+    [InlineData("schedule", "timed_out", "backstop")]
+    [InlineData("schedule", "failure", null)]
+    [InlineData("schedule", "success", null)]
+    [InlineData("schedule", "cancelled", null)]
+    [InlineData("workflow_run", "failure", "reporting")]
+    [InlineData("workflow_run", "timed_out", "reporting")]
+    [InlineData("workflow_run", "startup_failure", "reporting")]
+    [InlineData("workflow_run", "success", null)]
+    [RequiresTools(["node"])]
+    public async Task ClassifyRunRecordsOnlyWhatAnalysisCannotReport(string @event, string conclusion, string? expected)
+    {
+        var result = await InvokeHarnessAsync<ClassifyResult>(
+            "classifyRun",
+            new { entry = new { file = "x.yml", @event }, conclusion });
+
+        Assert.Equal(expected, result.Kind);
     }
 
     [Theory]
-    [InlineData("failure")]
-    [InlineData("timed_out")]
-    [InlineData("startup_failure")]
+    [InlineData("backstop", "A scheduled run failed to start or timed out")]
+    [InlineData("unanalyzed", "A failed scheduled run has no Analyze CI Failure record")]
+    [InlineData("reporting", "The reporting workflow failed.")]
     [RequiresTools(["node"])]
-    public async Task DecideActionRecordsWhenFailingWithExistingIssue(string conclusion)
+    public async Task BuildIssueBodyNamesWorkflowBranchAndManualClosure(string kind, string expectedLead)
     {
-        // Dedup of an already-recorded run is handled downstream (recordRun scans
-        // comments), so a still-failing run always resolves to 'record' here.
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion, issue = new { number = 7 } });
-
-        Assert.Equal("record", result.Action);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task DecideActionClosesWhenSucceedingWithExistingIssue()
-    {
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion = "success", issue = new { number = 7 } });
-
-        Assert.Equal("close", result.Action);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task DecideActionNoopsWhenSucceedingWithoutIssue()
-    {
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion = "success", issue = (object?)null });
-
-        Assert.Equal("noop", result.Action);
-    }
-
-    [Theory]
-    [InlineData("cancelled")]
-    [InlineData("skipped")]
-    [InlineData(null)]
-    [RequiresTools(["node"])]
-    public async Task DecideActionNoopsForNonActionableConclusions(string? conclusion)
-    {
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion, issue = new { number = 7 } });
-
-        Assert.Equal("noop", result.Action);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task BuildIssueBodyIsStaticDescriptionWithMarker()
-    {
-        // Each failed run is recorded as a comment, so the body is a fixed
-        // description: the marker (for lookup) plus prose, with no per-run table.
         var body = await InvokeHarnessAsync<string>(
             "buildIssueBody",
             new
             {
-                marker = "<!-- automation-broken:locker.yml -->",
-                displayName = "Lock Threads",
-                workflowFile = "locker.yml",
+                kind,
+                marker = "<!-- automation-broken:generate-api-diffs.yml -->",
+                displayName = "Generate API Diffs",
+                workflowFile = "generate-api-diffs.yml",
             });
 
-        Assert.StartsWith("<!-- automation-broken:locker.yml -->", body);
-        Assert.Contains("is failing", body);
-        Assert.Contains("closed", body);
-        Assert.DoesNotContain("automation-broken-failures:begin", body);
-        Assert.DoesNotContain("[run #", body);
+        var lines = body.Split('\n');
+        Assert.Equal("<!-- automation-broken:generate-api-diffs.yml -->", lines[0]);
+        Assert.Equal("Workflow: **Generate API Diffs** ([`generate-api-diffs.yml`](../../actions/workflows/generate-api-diffs.yml))", lines[2]);
+        Assert.Equal(kind == "reporting" ? "Source branch: `main`" : "Branch: `main`", lines[3]);
+        Assert.StartsWith(expectedLead, lines[5]);
+        Assert.Contains("Close this issue manually", body);
+        Assert.Contains("a later\nfailure starts a new issue that links this one.", body);
+        Assert.DoesNotContain("Previous issue:", body);
     }
 
     [Fact]
     [RequiresTools(["node"])]
-    public async Task FormatCommentDescribesRunAndConclusion()
+    public async Task BuildIssueBodyLinksPreviousIssue()
+    {
+        var body = await InvokeHarnessAsync<string>(
+            "buildIssueBody",
+            new
+            {
+                kind = "backstop",
+                marker = "<!-- automation-broken:generate-api-diffs.yml -->",
+                displayName = "Generate API Diffs",
+                workflowFile = "generate-api-diffs.yml",
+                previousIssue = new { number = 77 },
+            });
+
+        Assert.EndsWith("\n\nPrevious issue: #77\n", body);
+    }
+
+    [Theory]
+    [InlineData("backstop", "The scheduled run concluded `timed_out` in [run #42](https://github.com/microsoft/aspire/actions/runs/123) (commit `abcdef12`).")]
+    [InlineData("reporting", "The reporting run concluded `timed_out` in [run #42](https://github.com/microsoft/aspire/actions/runs/123) (commit `abcdef12`).")]
+    [InlineData("unanalyzed", "The scheduled [run #42](https://github.com/microsoft/aspire/actions/runs/123) (commit `abcdef12`) failed, but Analyze CI Failure has no record of it.")]
+    [RequiresTools(["node"])]
+    public async Task FormatCommentDescribesRun(string kind, string expected)
     {
         var comment = await InvokeHarnessAsync<string>(
             "formatComment",
             new
             {
+                kind,
                 runUrl = "https://github.com/microsoft/aspire/actions/runs/123",
                 runNumber = 42,
                 sha = "abcdef1234567890",
-                conclusion = "failure",
+                conclusion = "timed_out",
             });
 
-        Assert.Contains("[run #42](https://github.com/microsoft/aspire/actions/runs/123)", comment);
-        Assert.Contains("`abcdef12`", comment);
-        Assert.Contains("`failure`", comment);
+        Assert.Equal(expected, comment);
     }
 
-    [Theory]
-    [InlineData("startup_failure", "record")]
-    [InlineData("timed_out", "record")]
-    [InlineData("failure", "noop")]
-    [RequiresTools(["node"])]
-    public async Task DecideActionForSelfReportsBackstopsStartupAndTimeoutButNotFailure(string conclusion, string expected)
-    {
-        // selfReports entries own their plain failures in-pipeline, so the watchdog
-        // records only startup_failure/timed_out (which the in-pipeline if:failure()
-        // reporter cannot catch) and no-ops on a plain failure to avoid double-filing.
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion, issue = new { number = 7 }, selfReports = true });
-
-        Assert.Equal(expected, result.Action);
-    }
-
+    // The config `name` is shown in issue titles and bodies, so it must be the workflow's real
+    // display name, and every entry needs the bracketed tag its issues are titled with.
     [Fact]
-    [RequiresTools(["node"])]
-    public async Task DecideActionForSelfReportsClosesOnGreen()
+    public void ConfigNamesMatchWorkflowDisplayNamesAndEveryEntryHasATitleTag()
     {
-        var result = await InvokeHarnessAsync<DecideActionResult>(
-            "decideAction",
-            new { conclusion = "success", issue = new { number = 7 }, selfReports = true });
-
-        Assert.Equal("close", result.Action);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task BuildIssueBodyStampsAutoCloseTrue()
-    {
-        var body = await InvokeHarnessAsync<string>(
-            "buildIssueBody",
-            new
-            {
-                marker = "<!-- automation-broken:locker.yml -->",
-                displayName = "Lock Threads",
-                workflowFile = "locker.yml",
-            });
-
-        // Watchdog issues close on green, so they carry the auto-close stamp.
-        Assert.Contains("<!-- autoclose:true -->", body);
-    }
-
-    [Fact]
-    [RequiresTools(["node"])]
-    public async Task BuildIssueBodyForSelfReportsExplainsBackstopScope()
-    {
-        var body = await InvokeHarnessAsync<string>(
-            "buildIssueBody",
-            new
-            {
-                marker = "<!-- automation-broken:tests-outerloop.yml -->",
-                displayName = "Outerloop Tests",
-                workflowFile = "tests-outerloop.yml",
-                selfReports = true,
-            });
-
-        Assert.Contains("failed to start or timed out", body);
-        Assert.Contains("reported separately", body);
+        var workflows = Path.Combine(_repoRoot, ".github", "workflows");
+        using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(workflows, "monitor-scheduled-workflows.config.json")));
+        var entries = config.RootElement.GetProperty("watched").EnumerateArray().ToArray();
+        Assert.NotEmpty(entries);
+        foreach (var entry in entries)
+        {
+            var file = entry.GetProperty("file").GetString()!;
+            var workflowText = File.ReadAllText(Path.Combine(workflows, file));
+            // Top-level workflow name, e.g. `name: Generate API Diffs` or `name: "Labeler: Cache Retention"`.
+            var match = System.Text.RegularExpressions.Regex.Match(workflowText, "^name:\\s*(?:\"(?<q>[^\"]*)\"|(?<p>.+?))\\s*$", System.Text.RegularExpressions.RegexOptions.Multiline);
+            Assert.True(match.Success, $"{file} has no top-level name.");
+            var displayName = match.Groups["q"].Success ? match.Groups["q"].Value : match.Groups["p"].Value;
+            Assert.Equal(displayName, entry.GetProperty("name").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(entry.GetProperty("titleTag").GetString()), $"{file} has no titleTag.");
+        }
     }
 
     private async Task<T> InvokeHarnessAsync<T>(string operation, object payload)
@@ -258,7 +216,7 @@ public sealed class MonitorScheduledWorkflowsTests : IDisposable
 
     private sealed record HarnessResponse<T>(T Result);
 
-    private sealed record DecideActionResult(string Action, string Reason);
+    private sealed record ClassifyResult(string? Kind);
 
     private sealed record WatchEntry(string File, string? Name, bool? Enabled);
 }

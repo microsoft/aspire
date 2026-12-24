@@ -1,9 +1,9 @@
 name: Monitor Scheduled Workflows
 
-# Watches the currently-silent scheduled/automation workflows and files, updates,
-# or closes a single deduplicated `automation-broken` GitHub issue per workflow.
-# A scheduled workflow that fails (generate/refresh/update/cleanup) otherwise has
-# no visibility — GitHub only emails the last person to touch the workflow file.
+# Reports scheduled-workflow runs that Analyze CI Failure cannot: runs that failed
+# to start or timed out, failed runs with no analysis record, and failed analyzer
+# executions. Each kind has one `automation-broken` issue per workflow; issues are
+# never closed or reopened automatically.
 #
 # Logic lives in ./.github/workflows/monitor-scheduled-workflows.js (pure, tested
 # by tests/Infrastructure.Tests/WorkflowScripts/MonitorScheduledWorkflowsTests.cs).
@@ -21,9 +21,9 @@ on:
         type: boolean
 
 permissions:
-  contents: read   # checkout to require the local .js module
+  contents: read   # checkout the local .js modules; read analysis records on memory/ci-failure-analysis
   actions: read    # list workflow runs / conclusions
-  issues: write    # file / comment / close automation-broken issues
+  issues: write    # file / comment on automation-broken issues
 
 # One watchdog run at a time; a backlog would only re-evaluate the same state.
 concurrency:
