@@ -1,0 +1,16 @@
+﻿services:
+  service:
+    image: "nginx:latest"
+    volumes:
+      - type: "volume"
+        target: "/data"
+        source: "custom-volume"
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"
+volumes:
+  custom-volume:
+    external: true
+    name: "shared-volume"

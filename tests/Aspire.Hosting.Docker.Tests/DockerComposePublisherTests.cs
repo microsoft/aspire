@@ -507,6 +507,59 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task DockerComposePublishesVolumeName()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        builder.AddDockerComposeEnvironment("docker-compose")
+            .WithDashboard(false)
+            .ConfigureComposeFile(file => file.Volumes["data"].VolumeName = "fixed-data-volume");
+
+        builder.AddContainer("service", "nginx")
+            .WithVolume("data", "/data");
+
+        using var app = builder.Build();
+        app.Run();
+
+        var composePath = Path.Combine(workspace.Path, "docker-compose.yaml");
+        await Verify(File.ReadAllText(composePath), "yaml");
+    }
+
+    [Fact]
+    public async Task DockerComposePublishesExternalVolumeName()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        builder.AddDockerComposeEnvironment("docker-compose")
+            .WithDashboard(false)
+            .ConfigureComposeFile(file => file.AddVolume(new Resources.ServiceNodes.Volume
+            {
+                Name = "custom-volume",
+                External = true,
+                VolumeName = "shared-volume"
+            }));
+
+        builder.AddContainer("service", "nginx")
+            .PublishAsDockerComposeService((_, service) => service.AddVolume(new Resources.ServiceNodes.Volume
+            {
+                Name = "custom-volume",
+                Type = "volume",
+                Source = "custom-volume",
+                Target = "/data"
+            }));
+
+        using var app = builder.Build();
+        app.Run();
+
+        var composePath = Path.Combine(workspace.Path, "docker-compose.yaml");
+        await Verify(File.ReadAllText(composePath), "yaml");
+    }
+
+    [Fact]
     public async Task DockerComposeDoesNotOverwriteEnvFileOnPublish()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
