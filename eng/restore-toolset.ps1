@@ -158,16 +158,16 @@ if ($restoreMaui) {
     Write-Host "Skipping MAUI workload installation on Linux (not supported)."
   }
 
-  # Generate AspireWithMaui.slnx from the base Aspire.slnx
-  Write-Host "Generating AspireWithMaui.slnx..."
+  # Generate a separate solution so restore never overwrites the checked-in one.
   $sourceSlnx = Join-Path $RepoRoot "Aspire.slnx"
   $outputPath = Join-Path $RepoRoot "playground/AspireWithMaui"
-  $outputSlnx = Join-Path $outputPath "AspireWithMaui.slnx"
+  $outputSlnx = Join-Path $outputPath "AspireWithMaui.generated.slnx"
 
   if (-not (Test-Path $sourceSlnx)) {
     Write-Warning "Source solution file not found: $sourceSlnx"
   }
   else {
+    Write-Host "Generating $outputSlnx..."
     if (-not (Test-Path $outputPath)) {
       New-Item -ItemType Directory -Force -Path $outputPath | Out-Null
     }
@@ -198,6 +198,6 @@ if ($restoreMaui) {
       $writer.Dispose()
     }
 
-    Write-Host "Generated AspireWithMaui.slnx at: $outputSlnx"
+    Write-Host "Generated $outputSlnx"
   }
 }

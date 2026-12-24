@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Xml.Linq;
 using Aspire.TestUtilities;
 using Xunit;
@@ -9,6 +10,14 @@ namespace Infrastructure.Tests;
 
 public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
 {
+    private const string ExistingSolution = """
+        <Solution>
+          <Configurations>
+            <Platform Name="x86" />
+          </Configurations>
+        </Solution>
+        """;
+
     [Theory]
     [InlineData(null, false, true, false, false)]
     [InlineData(null, true, true, false, false)]
@@ -65,7 +74,62 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         Assert.True(result.ExitCode == 1, result.Output);
     }
 
-    private async Task VerifyWrapperAsync(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle, bool splat, int workloadExitCode, bool nativeCommandErrors = false)
+    [Fact]
+    public Task WindowsPlaygroundRestorePreservesTheExistingSolution()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The batch launcher requires Windows.");
+
+        return VerifyWrapperAsync(null, restoreMaui: true, restore: true, build: false, bundle: false, splat: false, workloadExitCode: 0, playgroundLauncher: true);
+    }
+
+    [Fact]
+    [RequiresTools(["bash", "python3"])]
+    public async Task BashPlaygroundRestorePreservesTheExistingSolution()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The Bash launcher requires a Unix host.");
+            return;
+        }
+
+        using var workspace = TemporaryWorkspace.Create(output);
+        var root = workspace.CreateDirectory("repository with spaces").FullName;
+        var common = Directory.CreateDirectory(Path.Combine(root, "eng", "common")).FullName;
+        var playground = await CreatePlaygroundAsync(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), "<Solution>\r\n</Solution>\r\n");
+        foreach (var path in new[] { "playground/AspireWithMaui/restore.sh", "restore.sh", "eng/build.sh", "eng/common/build.sh", "eng/restore-toolset.sh" })
+        {
+            File.Copy(Path.Combine(RepoRoot.Path, path), Path.Combine(root, path));
+        }
+
+        // Keep Arcade's restore hook and argument binding; replace toolset acquisition and MSBuild.
+        await File.WriteAllTextAsync(Path.Combine(common, "tools.sh"), """
+            eng_root="$(cd "$scriptroot/.." && pwd)"
+            repo_root="$(cd "$eng_root/.." && pwd)"
+            function InitializeNativeTools { :; }
+            function InitializeToolset { _InitializeToolset=Toolset.proj; }
+            function MSBuild {
+              for arg in "$@"; do
+                if [[ "$arg" == /p:Restore=true ]]; then
+                  touch "$repo_root/restore-executed"
+                fi
+              done
+            }
+            function ExitWithExitCode { exit "$1"; }
+            """);
+        var dotnet = Path.Combine(root, "dotnet.sh");
+        await File.WriteAllTextAsync(dotnet, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(dotnet, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var result = await TestProcessRunner.RunAsync(output, "bash", [Path.Combine(playground, "restore.sh")], root,
+            new Dictionary<string, string> { ["TreatWarningsAsErrors"] = "false", ["restore_maui"] = "false" });
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.True(File.Exists(Path.Combine(root, "restore-executed")), result.Output);
+        await VerifySolutionAsync(playground, restoreMaui: true);
+    }
+
+    private async Task VerifyWrapperAsync(string? buildArguments, bool restoreMaui, bool restore, bool build, bool bundle, bool splat, int workloadExitCode, bool nativeCommandErrors = false, bool playgroundLauncher = false)
     {
         using var workspace = TemporaryWorkspace.Create(output);
         var root = workspace.CreateDirectory("repository with spaces").FullName;
@@ -74,6 +138,12 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         foreach (var path in new[] { "restore.cmd", "build.cmd", "dotnet.cmd", "eng/build.ps1", "eng/common/build.ps1", "eng/restore-toolset.ps1" })
         {
             File.Copy(Path.Combine(RepoRoot.Path, path), Path.Combine(root, path));
+        }
+
+        var playground = await CreatePlaygroundAsync(root);
+        if (playgroundLauncher)
+        {
+            File.Copy(Path.Combine(RepoRoot.Path, "playground", "AspireWithMaui", "restore.cmd"), Path.Combine(playground, "restore.cmd"));
         }
 
         await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), "<Solution />");
@@ -149,7 +219,12 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             ["ASPIRE_TEST_WORKLOAD_EXIT_CODE"] = workloadExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         ProcessResult result;
-        if (splat || nativeCommandErrors)
+        if (playgroundLauncher)
+        {
+            environment["TreatWarningsAsErrors"] = "false";
+            result = await TestProcessRunner.RunAsync(output, "cmd.exe", ["/d", "/s", "/c", @"playground\AspireWithMaui\restore.cmd"], root, environment);
+        }
+        else if (splat || nativeCommandErrors)
         {
             environment["ASPIRE_TEST_FORWARDED_ACTIONS"] = action;
             var script = $$"""
@@ -185,7 +260,20 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             Assert.False(File.Exists(invocations));
         }
 
-        var solution = Path.Combine(root, "playground", "AspireWithMaui", "AspireWithMaui.slnx");
+        await VerifySolutionAsync(playground, restoreMaui);
+    }
+
+    private static async Task<string> CreatePlaygroundAsync(string root)
+    {
+        var playground = Directory.CreateDirectory(Path.Combine(root, "playground", "AspireWithMaui")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(playground, "AspireWithMaui.slnx"), ExistingSolution);
+        return playground;
+    }
+
+    private static async Task VerifySolutionAsync(string playground, bool restoreMaui)
+    {
+        Assert.Equal(Encoding.UTF8.GetBytes(ExistingSolution), await File.ReadAllBytesAsync(Path.Combine(playground, "AspireWithMaui.slnx")));
+        var solution = Path.Combine(playground, "AspireWithMaui.generated.slnx");
         Assert.Equal(restoreMaui, File.Exists(solution));
         if (restoreMaui)
         {

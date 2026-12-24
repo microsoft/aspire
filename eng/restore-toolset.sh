@@ -27,24 +27,22 @@ if [[ "${restore_maui:-false}" == true ]]; then
   fi
 
   if ! command -v python3 >/dev/null 2>&1; then
-    echo "python3 is required to generate AspireWithMaui.slnx"
+    echo "python3 is required to generate AspireWithMaui.generated.slnx"
     exit 1
   fi
 
-  # Generate AspireWithMaui.slnx from the base Aspire.slnx
-  echo ""
-  echo "Generating AspireWithMaui.slnx..."
-
+  # Generate a separate solution so restore never overwrites the checked-in one.
   source_slnx="$repo_root/Aspire.slnx"
   output_path="$repo_root/playground/AspireWithMaui"
-  output_slnx="$output_path/AspireWithMaui.slnx"
+  output_slnx="$output_path/AspireWithMaui.generated.slnx"
 
   if [ ! -f "$source_slnx" ]; then
     echo "WARNING: Source solution file not found: $source_slnx"
   else
+    echo "Generating $output_slnx..."
     mkdir -p "$output_path"
 
-    python3 <<'PY' "$source_slnx" "$output_slnx"
+    python3 - "$source_slnx" "$output_slnx" <<'PY'
 import codecs
 import os
 import re
@@ -117,6 +115,6 @@ with open(target, 'wb') as handle:
     handle.write(text.encode('utf-8'))
 PY
 
-    echo "Generated AspireWithMaui.slnx at: $output_slnx"
+    echo "Generated $output_slnx"
   fi
 fi
