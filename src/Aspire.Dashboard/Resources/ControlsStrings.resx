@@ -711,7 +711,39 @@
   </data>
   <data name="ChartContainerUnitPerInterval" xml:space="preserve">
     <value>{0} per interval</value>
-    <comment>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
+    <comment>Unit label for the Metrics counter table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
+  </data>
+  <data name="ChartContainerUnitPerSecond" xml:space="preserve">
+    <value>{0} per second</value>
+    <comment>Unit in the Metrics counter graph legend and tooltips when showing the rate. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
+  </data>
+  <data name="ChartContainerCounterGraphMode" xml:space="preserve">
+    <value>Counter graph mode</value>
+    <comment>Accessible name of the button group that switches the metric graph between a counter's rate and total.</comment>
+  </data>
+  <data name="ChartContainerCounterRate" xml:space="preserve">
+    <value>Rate</value>
+    <comment>Counter graph mode button. A noun describing the change per second.</comment>
+  </data>
+  <data name="ChartContainerCounterRateValue" xml:space="preserve">
+    <value>{0} / sec</value>
+    <comment>Latest change per second above a counter graph. {0} is the formatted rate, including the unit when available (for example, 0 requests or 124.5).</comment>
+  </data>
+  <data name="ChartContainerCounterTotal" xml:space="preserve">
+    <value>Total</value>
+    <comment>Counter graph mode button and fallback label for the running total when the unit is not shown. A noun.</comment>
+  </data>
+  <data name="ChartContainerCounterTotalWithUnit" xml:space="preserve">
+    <value>Total {0}</value>
+    <comment>Label under the running total above a counter graph. {0} is the displayed unit, pluralized where appropriate (for example, requests).</comment>
+  </data>
+  <data name="ChartContainerCounterWindowTotal" xml:space="preserve">
+    <value>Total in view</value>
+    <comment>Label above a delta counter graph: the number sums observations in the displayed time range, not the lifetime of the app.</comment>
+  </data>
+  <data name="ChartContainerCounterWindowTotalWithUnit" xml:space="preserve">
+    <value>Total {0} in view</value>
+    <comment>Label under the total above a delta counter graph. The total is for the displayed time range only. {0} is the displayed unit, pluralized where appropriate (for example, requests).</comment>
   </data>
   <data name="ResourcesContainerTableTab" xml:space="preserve">
     <value>Resources</value>

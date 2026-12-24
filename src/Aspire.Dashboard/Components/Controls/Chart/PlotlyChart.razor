@@ -1,5 +1,24 @@
 ﻿@namespace Aspire.Dashboard.Components
 
+@using Aspire.Dashboard.Resources
 @inherits Aspire.Dashboard.Components.Controls.Chart.ChartBase;
 
+@if (CounterInstrument is { } instrument)
+{
+    <div class="counter-chart-summary">
+        <div>
+            <div class="counter-chart-total">@FormatCounterNumber(CounterSummary.Total)</div>
+            <div class="counter-chart-total-label">@GetCounterTotalLabel(instrument)</div>
+        </div>
+        <div class="counter-chart-actions">
+            <div class="counter-chart-rate">@FormatCounterRate(instrument, CounterSummary.Rate)</div>
+            <div class="counter-chart-mode" role="group" aria-label="@Loc[nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
+                <button type="button" aria-pressed="@(!InstrumentViewModel.ShowRunningTotal ? "true" : "false")"
+                        @onclick="() => CounterTotalChanged.InvokeAsync(false)">@Loc[nameof(ControlsStrings.ChartContainerCounterRate)]</button>
+                <button type="button" aria-pressed="@(InstrumentViewModel.ShowRunningTotal ? "true" : "false")"
+                        @onclick="() => CounterTotalChanged.InvokeAsync(true)">@Loc[nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
+            </div>
+        </div>
+    </div>
+}
 <div id="@ChartDivId" class="plotly-chart-container"></div>

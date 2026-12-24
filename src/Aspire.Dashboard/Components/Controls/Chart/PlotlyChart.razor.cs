@@ -38,8 +38,49 @@ public partial class PlotlyChart : ChartBase
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
+    [Parameter]
+    public bool EnableCounterSummary { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> CounterTotalChanged { get; set; }
+
+    protected override bool ShowCounterSummary => CounterInstrument is not null;
+
+    private OtlpInstrumentSummary? CounterInstrument =>
+        EnableCounterSummary && InstrumentViewModel.Instrument is { } instrument && ChartDataCalculator.IsMonotonicCounter(instrument)
+            ? instrument
+            : null;
+
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
+
+    private string GetCounterTotalLabel(OtlpInstrumentSummary instrument)
+    {
+        var unit = string.IsNullOrWhiteSpace(instrument.Unit)
+            ? string.Empty
+            : InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: true);
+        var isWindowTotal = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
+        if (string.IsNullOrWhiteSpace(unit))
+        {
+            return Loc[isWindowTotal ? nameof(ControlsStrings.ChartContainerCounterWindowTotal) : nameof(ControlsStrings.ChartContainerCounterTotal)];
+        }
+
+        return Loc[isWindowTotal ? nameof(ControlsStrings.ChartContainerCounterWindowTotalWithUnit) : nameof(ControlsStrings.ChartContainerCounterTotalWithUnit), unit];
+    }
+
+    private string FormatCounterRate(OtlpInstrumentSummary instrument, double? rate)
+    {
+        var number = FormatCounterNumber(rate);
+        // Use the plural unit for a missing rate, but keep the dash as the displayed value.
+        var formattedRate = string.IsNullOrWhiteSpace(instrument.Unit)
+            ? number
+            : InstrumentUnitResolver.ResolveValueFormat(instrument, rate ?? 0).FormatText(number);
+        return Loc[nameof(ControlsStrings.ChartContainerCounterRateValue), formattedRate];
+    }
+
+    private static string FormatCounterNumber(double? value) => value is { } number
+        ? FormatHelpers.FormatNumberWithOptionalDecimalPlaces(number, maxDecimalPlaces: 3, CultureInfo.CurrentCulture)
+        : "\u2014";
 
     private string FormatTooltip(string title, double yValue, DateTimeOffset xValue)
     {

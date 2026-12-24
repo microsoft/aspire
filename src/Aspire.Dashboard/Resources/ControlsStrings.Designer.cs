@@ -115,6 +115,69 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Counter graph mode.
+        /// </summary>
+        public static string ChartContainerCounterGraphMode {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterGraphMode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Rate.
+        /// </summary>
+        public static string ChartContainerCounterRate {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterRate", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} / sec.
+        /// </summary>
+        public static string ChartContainerCounterRateValue {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterRateValue", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total.
+        /// </summary>
+        public static string ChartContainerCounterTotal {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterTotal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total {0}.
+        /// </summary>
+        public static string ChartContainerCounterTotalWithUnit {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterTotalWithUnit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total in view.
+        /// </summary>
+        public static string ChartContainerCounterWindowTotal {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterWindowTotal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total {0} in view.
+        /// </summary>
+        public static string ChartContainerCounterWindowTotalWithUnit {
+            get {
+                return ResourceManager.GetString("ChartContainerCounterWindowTotalWithUnit", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Filtered tags.
         /// </summary>
         public static string ChartContainerFilteredTags {
@@ -237,6 +300,15 @@ namespace Aspire.Dashboard.Resources {
         public static string ChartContainerUnitPerInterval {
             get {
                 return ResourceManager.GetString("ChartContainerUnitPerInterval", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} per second.
+        /// </summary>
+        public static string ChartContainerUnitPerSecond {
+            get {
+                return ResourceManager.GetString("ChartContainerUnitPerSecond", resourceCulture);
             }
         }
         

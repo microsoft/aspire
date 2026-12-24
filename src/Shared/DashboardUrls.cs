@@ -290,7 +290,7 @@ internal static class DashboardUrls
         }
         if (total)
         {
-            // A counter shows its change per interval by default; this keeps the running total in links.
+            // A counter shows its rate in the graph or its change per interval in the table by default.
             url = AddQueryString(url, "total", "true");
         }
 

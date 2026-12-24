@@ -68,20 +68,20 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required IReadOnlyList<string> PinResourceNames { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter shows its running total instead of its change per interval.
+    /// Gets or sets whether a counter shows its total instead of its rate in the graph or change per interval in the table.
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowRunningTotal { get; set; }
 
     /// <summary>
-    /// Raised when the user switches between a counter's change per interval and its running total,
+    /// Raised when the user switches between a counter's change and its total,
     /// so the page can keep the choice in the URL.
     /// </summary>
     [Parameter, EditorRequired]
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter offers the choice between its change per interval and its running total.
+    /// Gets or sets whether a counter offers a summary and rate toggle in the graph and a change-per-interval toggle in the table.
     /// The previous dashboard experience doesn't offer it and always shows the running total, as it did before.
     /// </summary>
     [Parameter, EditorRequired]
@@ -243,9 +243,10 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
     }
 
-    private async Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval)
+    private Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval) => ChangeCounterTotalAsync(!showChangePerInterval);
+
+    private async Task ChangeCounterTotalAsync(bool showRunningTotal)
     {
-        var showRunningTotal = !showChangePerInterval;
         if (_instrumentViewModel.ShowRunningTotal == showRunningTotal)
         {
             return;

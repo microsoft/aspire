@@ -2690,7 +2690,8 @@ public partial class MetricsTests : DashboardTestContext
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.MetricsUrl(
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.MetricsUrl(
             resource: "TestApp",
             meter: "test-meter",
             instrument: "test-instrument",
@@ -2725,7 +2726,17 @@ public partial class MetricsTests : DashboardTestContext
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(total, cut.Instance.PageViewModel.ShowRunningTotal);
-            Assert.Equal(total, cut.FindComponent<ChartContainer>().Instance.ShowRunningTotal);
+            Assert.Equal(total ? "Total" : "Rate", cut.Find(".counter-chart-mode [aria-pressed=true]").TextContent.Trim());
+            Assert.Empty(cut.FindAll(".counter-change-per-interval-switch"));
+        });
+
+        cut.Find(".counter-chart-mode [aria-pressed=false]").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(!total, cut.Instance.PageViewModel.ShowRunningTotal);
+            Assert.Equal(!total ? "Total" : "Rate", cut.Find(".counter-chart-mode [aria-pressed=true]").TextContent.Trim());
+            Assert.Equal(total ? "/metrics/resource/TestApp?meter=test-meter&instrument=test-instrument&duration=5&view=Graph"
+                : "/metrics/resource/TestApp?meter=test-meter&instrument=test-instrument&duration=5&view=Graph&total=true", new Uri(navigation.Uri).PathAndQuery);
         });
     }
 

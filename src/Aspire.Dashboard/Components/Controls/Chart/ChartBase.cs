@@ -38,6 +38,8 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     // Full updates always run. This interval only throttles recurring tick updates.
     protected virtual TimeSpan UpdateInterval => TimeSpan.FromSeconds(0.2);
+    protected virtual bool ShowCounterSummary => false;
+    protected (double? Total, double? Rate) CounterSummary { get; private set; }
 
     [Inject]
     public required IStringLocalizer<ControlsStrings> Loc { get; init; }
@@ -140,7 +142,12 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         {
             // Throttle how often the chart is updated.
             _lastUpdateTime = TimeProvider.GetUtcNow();
+            var previousSummary = CounterSummary;
             await UpdateChartAsync(tickUpdate: true, inProgressDataTime).ConfigureAwait(false);
+            if (previousSummary != CounterSummary)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
         }
     }
 
@@ -202,15 +209,18 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             ? InstrumentUnitResolver.ResolveSeriesName(InstrumentViewModel.Instrument, Loc)
             : Loc[nameof(ControlsStrings.PlotlyChartCount)];
 
-        var showChangePerInterval = ChartDataCalculator.IsMonotonicCounter(InstrumentViewModel.Instrument) && !InstrumentViewModel.ShowRunningTotal;
-        if (showChangePerInterval)
+        var showCounterSummary = ShowCounterSummary;
+        var showChange = ChartDataCalculator.IsMonotonicCounter(InstrumentViewModel.Instrument) && !InstrumentViewModel.ShowRunningTotal;
+        if (showChange)
         {
-            // e.g. "Requests per interval", so the legend and table header say these aren't totals.
-            unit = string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.ChartContainerUnitPerInterval)], unit);
+            unit = string.Format(CultureInfo.CurrentCulture, Loc[showCounterSummary
+                ? nameof(ControlsStrings.ChartContainerUnitPerSecond)
+                : nameof(ControlsStrings.ChartContainerUnitPerInterval)], unit);
         }
 
         var calculator = new ChartDataCalculator(GraphPointCount, Duration);
         ChartData data;
+        CounterSummary = default;
 
         if (InstrumentViewModel.Instrument?.Type != OtlpInstrumentType.Histogram || InstrumentViewModel.ShowCount)
         {
@@ -219,16 +229,27 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             // TODO: Exemplars on non-histogram charts doesn't work well. Don't display for now.
             data.Exemplars.Clear();
 
-            if (showChangePerInterval)
+            if (showCounterSummary)
+            {
+                var trace = data.Traces.Single();
+                var (totals, rates) = calculator.CalculateCounterGraphSeries(
+                    InstrumentViewModel.MatchedDimensions, _currentDataStartTime, InstrumentViewModel.Instrument!.AggregationTemporality, trace.Values);
+                // The final point extends the line to the edge of the graph but represents an unfinished bucket.
+                // The first rate ends at the left edge, so its data is from before the selected range.
+                CounterSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null),
+                    rates.Skip(1).Take(rates.Count - 2).LastOrDefault(value => value is not null));
+                if (showChange || !ReferenceEquals(totals, trace.Values))
+                {
+                    ReplaceTraceValues(trace, showChange ? rates : totals);
+                }
+            }
+            else if (showChange)
             {
                 // A counter reports a running total. Convert it to the increase in each interval, using the same
                 // calculation as the counter's card. The table reads these traces too, so both views agree.
                 var trace = data.Traces.Single();
                 var increases = calculator.CalculateCounterIncreaseValues(InstrumentViewModel.MatchedDimensions, _currentDataStartTime, InstrumentViewModel.Instrument!.AggregationTemporality);
-                trace.Values.Clear();
-                trace.Values.AddRange(increases);
-                trace.DiffValues.Clear();
-                trace.DiffValues.AddRange(increases);
+                ReplaceTraceValues(trace, increases);
             }
         }
         else
@@ -289,6 +310,14 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         _newCache = new Dictionary<SpanKey, OtlpSpan>();
 
         await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, tickUpdate, inProgressDataTime, CancellationToken);
+    }
+
+    private static void ReplaceTraceValues(ChartTrace trace, List<double?> values)
+    {
+        trace.Values.Clear();
+        trace.Values.AddRange(values);
+        trace.DiffValues.Clear();
+        trace.DiffValues.AddRange(values);
     }
 
     private void ResolveExemplarSpans(List<ChartExemplar> exemplars)

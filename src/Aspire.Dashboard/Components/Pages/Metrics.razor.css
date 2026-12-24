@@ -65,6 +65,11 @@
     transform: translate(0px,10px);
 }
 
+::deep .metrics-chart {
+    --metrics-chart-horizontal-offset: 20px;
+    padding-left: var(--metrics-chart-horizontal-offset);
+}
+
 ::deep .metrics-chart-header {
     overflow-x: hidden;
 }
@@ -91,6 +96,7 @@
 }
 
 ::deep .metrics-chart-container:has(> .plotly-chart-container) {
+    --metrics-graph-max-width: 1000px;
     display: block;
 }
 
@@ -278,9 +284,10 @@
 }
 
 ::deep .plotly-chart-container {
-    width: 100%;
-    max-width: 1000px;
+    width: calc(100% + var(--metrics-chart-horizontal-offset));
+    max-width: var(--metrics-graph-max-width);
     height: 500px;
+    margin-left: calc(-1 * var(--metrics-chart-horizontal-offset));
 }
 
 ::deep .metric-info-icon {

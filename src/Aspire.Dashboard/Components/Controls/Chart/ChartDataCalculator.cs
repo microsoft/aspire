@@ -157,6 +157,38 @@ internal sealed class ChartDataCalculator
     /// Calculates a counter's increase in each interval of <see cref="CalculateChartValues"/>.
     /// </summary>
     public List<double?> CalculateCounterIncreaseValues(List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality)
+        => CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval: null);
+
+    public (List<double?> Totals, List<double?> Rates) CalculateCounterGraphSeries(
+        List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, List<double?> cumulativeTotals)
+    {
+        var secondsPerInterval = (_duration / _pointCount).TotalSeconds;
+        if (temporality != OtlpAggregationTemporality.Delta)
+        {
+            return (cumulativeTotals, CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval));
+        }
+
+        var increases = CalculateDeltaIncreases(dimensions, startTime);
+        var totals = new List<double?>(increases.Count) { null };
+        var runningTotal = new FiniteSum();
+        var hasTotal = false;
+        // Delta exports have no lifetime total. Accumulate only from the start of the displayed window,
+        // excluding the leading point whose interval ends at that boundary.
+        for (var i = 1; i < increases.Count; i++)
+        {
+            if (increases[i] is { } increase)
+            {
+                runningTotal.Add(increase);
+                hasTotal = true;
+            }
+            totals.Add(hasTotal ? runningTotal.Value : null);
+        }
+
+        return (totals, [.. increases.Select(increase => increase is { } value ? ToFinite(value / secondsPerInterval) : (double?)null)]);
+    }
+
+    private List<double?> CalculateCounterIncreaseValues(
+        List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, double? secondsPerInterval)
     {
         if (temporality == OtlpAggregationTemporality.Delta)
         {
@@ -172,7 +204,7 @@ internal sealed class ChartDataCalculator
         foreach (var dimension in dimensions)
         {
             var values = CalculateChartValues([dimension], startTime, static t => t, string.Empty).Traces[0].Values;
-            var increases = CalculateCounterIncreases(values, temporality);
+            var increases = CalculateCounterIncreases(values, temporality, secondsPerInterval);
             for (var i = 0; i < increases.Count; i++)
             {
                 if (increases[i] is { } increase)
@@ -264,7 +296,7 @@ internal sealed class ChartDataCalculator
     /// </summary>
     internal static double ToFinite(double value) => Math.Clamp(value, double.MinValue, double.MaxValue);
 
-    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality)
+    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality, double? secondsPerInterval = null)
     {
         // Delta counters already report the change per export, so their values are the increases.
         if (temporality == OtlpAggregationTemporality.Delta)
@@ -279,17 +311,28 @@ internal sealed class ChartDataCalculator
         // After a reset the total starts again from zero, so the new value itself is the increase.
         var increases = new List<double?>(values.Count);
         double? previous = null;
-        foreach (var value in values)
+        var previousIndex = 0;
+        for (var i = 0; i < values.Count; i++)
         {
-            if (value is not { } current)
+            if (values[i] is not { } current)
             {
                 increases.Add(null);
                 continue;
             }
 
             // The first point has nothing to compare against.
-            increases.Add(previous is { } last ? (current >= last ? ToFinite(current - last) : current) : null);
+            if (previous is { } last)
+            {
+                var increase = current >= last ? ToFinite(current - last) : current;
+                // A rate spans the elapsed time between observations, not just the bucket it lands in.
+                increases.Add(secondsPerInterval is { } seconds ? ToFinite(increase / ((i - previousIndex) * seconds)) : increase);
+            }
+            else
+            {
+                increases.Add(null);
+            }
             previous = current;
+            previousIndex = i;
         }
 
         return increases;

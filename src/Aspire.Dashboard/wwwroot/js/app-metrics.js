@@ -1,5 +1,6 @@
 import './plotly-basic-4.0.0-rc.0.min.js'
 
+const chartLabelFontSize = 12;
 const chartResizeObservers = new Map();
 
 export async function initializeChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime, serverLocale, chartInterop) {
@@ -97,7 +98,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
             showline: false,
             ticks: '',
             ticklen: 0,
-            tickfont: { color: themeColors.mutedTextColor, size: 11 }
+            tickfont: { color: themeColors.mutedTextColor, size: chartLabelFontSize }
         },
         hovermode: "closest",
         hoverlabel: {
@@ -120,7 +121,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
             bgcolor: 'rgba(0,0,0,0)',
             font: {
                 color: themeColors.textColor,
-                size: 12
+                size: chartLabelFontSize
             },
             itemsizing: 'constant',
             itemwidth: 30,
@@ -267,7 +268,7 @@ function getXAxisLayout(themeColors, rangeStartTime, rangeEndTime) {
         ticks: 'outside',
         ticklen: 4,
         tickcolor: themeColors.strokeColor,
-        tickfont: { color: themeColors.mutedTextColor, size: 11 },
+        tickfont: { color: themeColors.mutedTextColor, size: chartLabelFontSize },
         // Vertical crosshair at the hovered point makes it easy to read the time against the axis.
         showspikes: true,
         spikemode: 'across',

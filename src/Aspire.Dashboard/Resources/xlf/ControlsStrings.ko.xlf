@@ -32,6 +32,41 @@
         <target state="needs-review-translation">모든 태그</target>
         <note>Accessible label for the metric dimension filter button when all tag values for that dimension are selected. Describes the current state.</note>
       </trans-unit>
+      <trans-unit id="ChartContainerCounterGraphMode">
+        <source>Counter graph mode</source>
+        <target state="new">Counter graph mode</target>
+        <note>Accessible name of the button group that switches the metric graph between a counter's rate and total.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCounterRate">
+        <source>Rate</source>
+        <target state="new">Rate</target>
+        <note>Counter graph mode button. A noun describing the change per second.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCounterRateValue">
+        <source>{0} / sec</source>
+        <target state="new">{0} / sec</target>
+        <note>Latest change per second above a counter graph. {0} is the formatted rate, including the unit when available (for example, 0 requests or 124.5).</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCounterTotal">
+        <source>Total</source>
+        <target state="new">Total</target>
+        <note>Counter graph mode button and fallback label for the running total when the unit is not shown. A noun.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCounterTotalWithUnit">
+        <source>Total {0}</source>
+        <target state="new">Total {0}</target>
+        <note>Label under the running total above a counter graph. {0} is the displayed unit, pluralized where appropriate (for example, requests).</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCounterWindowTotal">
+        <source>Total in view</source>
+        <target state="new">Total in view</target>
+        <note>Label above a delta counter graph: the number sums observations in the displayed time range, not the lifetime of the app.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCounterWindowTotalWithUnit">
+        <source>Total {0} in view</source>
+        <target state="new">Total {0} in view</target>
+        <note>Label under the total above a delta counter graph. The total is for the displayed time range only. {0} is the displayed unit, pluralized where appropriate (for example, requests).</note>
+      </trans-unit>
       <trans-unit id="ChartContainerFilteredTags">
         <source>Filtered tags</source>
         <target state="needs-review-translation">필터링된 태그</target>
@@ -100,7 +135,12 @@
       <trans-unit id="ChartContainerUnitPerInterval">
         <source>{0} per interval</source>
         <target state="needs-review-translation">간격당 {0}</target>
-        <note>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
+        <note>Unit label for the Metrics counter table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerUnitPerSecond">
+        <source>{0} per second</source>
+        <target state="new">{0} per second</target>
+        <note>Unit in the Metrics counter graph legend and tooltips when showing the rate. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ChartContainerViewLabel">
         <source>Metric view</source>
