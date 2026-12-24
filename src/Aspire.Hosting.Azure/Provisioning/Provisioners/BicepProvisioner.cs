@@ -147,6 +147,16 @@ internal sealed class BicepProvisioner(
             };
         }).ConfigureAwait(false);
 
+        var resourceLogger = loggerService.GetLogger(resource);
+        if (deploymentResourceId is not null)
+        {
+            resourceLogger.LogInformation("Using cached Azure deployment {DeploymentName} for {ResourceName}.", deploymentResourceId.Name, resource.Name);
+        }
+        else
+        {
+            resourceLogger.LogInformation("Using cached Azure deployment state for {ResourceName}.", resource.Name);
+        }
+
         return true;
     }
 
