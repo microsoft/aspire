@@ -3062,7 +3062,7 @@ internal sealed partial class AtsGoCodeGenerator : ICodeGenerator
             WriteLine("\t\tfor k, v := range merged.ToMap() { resolved[k] = v }");
             WriteLine("\t}");
         }
-        WriteLine("\tif _, ok := resolved[\"args\"]; !ok { resolved[\"args\"] = os.Args[1:] }");
+        WriteLine("\tif _, ok := resolved[\"args\"]; !ok { resolved[\"args\"] = appHostArgs() }");
         // ASPIRE_PROJECT_DIRECTORY is set by the CLI so the host reports the correct project
         // directory (not the cwd) when matching --apphost <directory> requests.
         WriteLine("\tif projectDirectory, ok := resolved[\"projectDirectory\"].(string); !ok || projectDirectory == \"\" {");

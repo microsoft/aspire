@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Aspire.Cli.Agents.AspireSkills;
 using Aspire.Cli.Configuration;
 using Aspire.Cli.Tests.Utils;
@@ -846,6 +847,48 @@ public class AspireConfigFileTests(ITestOutputHelper outputHelper)
         Assert.True(config.PortAllocation?.PersistInIsolatedMode);
         var saved = AspireConfigFile.Load(root);
         Assert.True(saved?.PortAllocation?.PersistInIsolatedMode);
+    }
+
+    [Fact]
+    public void LoadOrCreate_MigratesLegacy_KeepsProfileCommandNameAndArguments()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        var root = workspace.WorkspaceRoot.FullName;
+
+        File.WriteAllText(Path.Combine(root, ".aspire", "settings.json"), """
+            {
+                "appHostPath": "../apphost.go",
+                "language": "go"
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "apphost.run.json"), """
+            {
+                "profiles": {
+                    "IIS Express": { "commandName": "IISExpress", "launchBrowser": true },
+                    "app": {
+                        "commandName": "Project",
+                        "commandLineArgs": "--environment Staging",
+                        "applicationUrl": "http://localhost:16000",
+                        "environmentVariables": { "SELECTED_PROFILE": "app" }
+                    }
+                }
+            }
+            """);
+
+        AspireConfigFile.LoadOrCreate(root);
+
+        var saved = JsonNode.Parse(File.ReadAllText(Path.Combine(root, AspireConfigFile.FileName)))!;
+        Assert.Equal("IISExpress", saved["profiles"]!["IIS Express"]!["commandName"]!.GetValue<string>());
+        // Settings that do not change how the AppHost runs are not part of the aspire.config.json schema.
+        Assert.Null(saved["profiles"]!["IIS Express"]!["launchBrowser"]);
+        Assert.Equal("Project", saved["profiles"]!["app"]!["commandName"]!.GetValue<string>());
+        Assert.Equal("--environment Staging", saved["profiles"]!["app"]!["commandLineArgs"]!.GetValue<string>());
+        Assert.Equal("http://localhost:16000", saved["profiles"]!["app"]!["applicationUrl"]!.GetValue<string>());
+        Assert.Equal("app", saved["profiles"]!["app"]!["environmentVariables"]!["SELECTED_PROFILE"]!.GetValue<string>());
+
+        var loaded = AspireConfigFile.Load(root);
+        Assert.Equal("Project", loaded?.Profiles?["app"].CommandName);
+        Assert.Equal("--environment Staging", loaded?.Profiles?["app"].CommandLineArgs);
     }
 
     [Fact]

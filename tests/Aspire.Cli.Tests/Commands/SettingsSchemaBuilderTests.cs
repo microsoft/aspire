@@ -62,6 +62,22 @@ public class SettingsSchemaBuilderTests
         Assert.False(optOut.Required);
     }
 
+    [Fact]
+    public void BuildConfigFileSchema_DescribesLaunchProfileSettings()
+    {
+        var schema = SettingsSchemaBuilder.BuildConfigFileSchema(excludeLocalOnly: false);
+
+        var profiles = Assert.Single(schema.Properties, property => property.Name == "profiles");
+        Assert.Equal("object", profiles.AdditionalPropertiesType);
+        Assert.NotNull(profiles.SubProperties);
+        Assert.Equal(
+            ["applicationUrl", "environmentVariables", "commandName", "commandLineArgs"],
+            profiles.SubProperties.Select(property => property.Name));
+        Assert.All(
+            profiles.SubProperties.Where(property => property.Name is "commandName" or "commandLineArgs"),
+            property => Assert.Equal("string", property.Type));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

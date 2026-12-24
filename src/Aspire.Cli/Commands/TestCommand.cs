@@ -234,7 +234,7 @@ internal sealed class TestCommand : BaseCommand
             return CommandResult.Failure(CliExitCodes.FailedToFindProject, TestCommandStrings.UnrecognizedAppHost);
         }
         var launchProfile = parseResult.GetValue(AppHostLauncher.s_launchProfileOption);
-        if (AppHostLauncher.GetLaunchProfileValidationError(project, launchProfile) is { } profileError)
+        if (AppHostLauncher.GetLaunchProfileValidationError(project, appHostFile, launchProfile) is { } profileError)
         {
             return CommandResult.Failure(CliExitCodes.InvalidCommand, profileError);
         }
