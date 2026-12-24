@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "repository": "microsoft/aspire",
+  "primary_lane": { "source": "github-ci", "branch": "main" },
+  "diagnostics_lane": { "source": "github-ci", "branch": "main" },
+  "pr_ci": { "workflow": "ci.yml" },
+  "sources": [
+    {
+      "id": "github-ci",
+      "provider": "github-actions",
+      "workflow": "ci.yml",
+      "event": "push",
+      "branches": ["main", "release/*"]
+    },
+    {
+      "id": "github-outerloop",
+      "provider": "github-actions",
+      "workflow": "tests-outerloop.yml",
+      "event": "schedule",
+      "branches": ["main"],
+      "diagnostics_branches": ["main"]
+    },
+    {
+      "id": "github-deployment-tests",
+      "provider": "github-actions",
+      "workflow": "deployment-tests.yml",
+      "event": "schedule",
+      "branches": ["main"]
+    },
+    {
+      "id": "github-daily-smoke",
+      "provider": "github-actions",
+      "workflow": "tests-daily-smoke.yml",
+      "event": "schedule",
+      "branches": ["main"]
+    }
+  ]
+}

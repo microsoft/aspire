@@ -521,27 +521,30 @@ export async function loadAzureDevOpsPipelineHealth(rawConfig, { now = new Date(
   const builds = Array.isArray(recent) ? recent.slice().sort(compareBuilds) : [];
   const latest = builds[0] ?? null;
 
-  let lastSuccess = builds.find((build) => normalizedResult(build) === "succeeded") ?? null;
+  let lastSuccess = builds.find(azureBuildSucceeded) ?? null;
   if (!lastSuccess) {
-    const successes = await invokeAz(runAz, [
+    // Azure CLI accepts one result per query, so compare the newest of each
+    // successful outcome when there is no success in the recent build list.
+    const successes = await Promise.all(["succeeded", "partiallySucceeded"].map((result) => invokeAz(runAz, [
       "pipelines", "build", "list",
       "--definition-ids", String(config.definitionId),
       "--organization", config.organization,
       "--project", config.project,
       "--branch", config.branch,
-      "--result", "succeeded",
+      "--result", result,
       "--top", "1",
-    ]);
-    lastSuccess = Array.isArray(successes) ? successes.sort(compareBuilds)[0] ?? null : null;
+    ])));
+    lastSuccess = successes.flatMap((batch) => Array.isArray(batch) ? batch.filter(azureBuildSucceeded) : [])
+      .sort(compareBuilds)[0] ?? null;
   }
 
   const state = azureBuildState(latest);
   const failureStreak = consecutiveUnhealthyBuilds(builds);
   const failureStreakLowerBound = builds.length >= RECENT_BUILD_LIMIT
-    && !builds.some((build) => normalizedResult(build) === "succeeded");
+    && !builds.some(azureBuildSucceeded);
   let timelineRecords = [];
   let timelineError = null;
-  if (latest?.id && (state === "failing" || state === "degraded")) {
+  if (latest?.id && state === "failing") {
     try {
       const timeline = await invokeAz(runAz, [
         "devops", "invoke",
@@ -686,6 +689,25 @@ export function azureCliEnvironment(environment = process.env) {
   // https://learn.microsoft.com/cli/azure/azure-cli-extensions-overview#install-extensions-automatically
   env.AZURE_EXTENSION_USE_DYNAMIC_INSTALL = "no";
   return env;
+}
+
+export async function resolveAzureCollectionCli(environment = process.env) {
+  try {
+    const command = await resolveAzureCliCommand({ pathValue: environment.PATH });
+    await runAzExecutable(command.path, [...command.prefixArgs, "version", "--only-show-errors"], {
+      env: azureCliEnvironment(environment),
+      timeout: COMMAND_TIMEOUT_MS,
+      maxBuffer: COMMAND_MAX_BUFFER,
+      windowsHide: true,
+      encoding: "utf8",
+    });
+    return {
+      path: command.path === "az" ? runAzExecutable.resolvedExecutable() : command.path,
+      prefixArgs: command.prefixArgs,
+    };
+  } catch (error) {
+    throw classifyCommandError(error);
+  }
 }
 
 export async function resolveAzureCliCommand({
@@ -865,12 +887,6 @@ function azureReasons({
       tone: "danger",
       summary: `Latest build ${latest?.buildNumber ?? latest?.id ?? ""} failed.`.trim(),
     });
-  } else if (state === "degraded") {
-    reasons.push({
-      code: "latest_build_degraded",
-      tone: "warning",
-      summary: `Latest build ${latest?.buildNumber ?? latest?.id ?? ""} partially succeeded.`.trim(),
-    });
   } else if (state === "running") {
     reasons.push({ code: "build_running", tone: "warning", summary: "The latest build is still running." });
   } else if (state === "unknown") {
@@ -911,9 +927,8 @@ function azureBuildState(build) {
   if (!build) return "unknown";
   const status = String(build.status ?? "").toLowerCase();
   if (status && status !== "completed") return "running";
+  if (azureBuildSucceeded(build)) return "healthy";
   switch (normalizedResult(build)) {
-    case "succeeded": return "healthy";
-    case "partiallysucceeded": return "degraded";
     case "failed": return "failing";
     case "canceled":
     case "cancelled":
@@ -927,7 +942,7 @@ function consecutiveUnhealthyBuilds(builds) {
   let count = 0;
   for (const build of builds) {
     if (String(build?.status ?? "").toLowerCase() !== "completed") continue;
-    if (normalizedResult(build) === "succeeded") break;
+    if (azureBuildSucceeded(build)) break;
     count++;
   }
   return count;
@@ -935,6 +950,11 @@ function consecutiveUnhealthyBuilds(builds) {
 
 function normalizedResult(build) {
   return String(build?.result ?? "none").replaceAll("_", "").toLowerCase();
+}
+
+function azureBuildSucceeded(build) {
+  const result = normalizedResult(build);
+  return result === "succeeded" || result === "partiallysucceeded";
 }
 
 function compareBuilds(a, b) {

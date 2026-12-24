@@ -150,6 +150,14 @@ Other lanes, personal watched repositories, eligibility, and refresh preferences
 Shared PRs have the same relative order for the same GitHub snapshot, but different
 repository access, scopes, and refresh times can still produce different lists.
 
+### Follow up
+
+**For you** also surfaces **Follow up** picks: open PRs you reviewed or commented on
+where the author has since replied. Replies from other reviewers and commit updates
+do not count. Approved PRs still resurface but rank lower than PRs you have not approved.
+Follow up uses each PR's first 60 reviews and last 20 comments, so older activity on
+very busy PRs can be missed.
+
 ## Health mode
 
 Health mode checks the default branch of every watched GitHub repository. When
@@ -216,10 +224,111 @@ mapped github.com repository session; sources without a mapped GitHub repository
 the loopback server resolves provider coordinates from its last complete snapshot.
 Actions never trigger, retry, approve, or otherwise mutate CI/CD systems.
 
+In **Settings → Health**, choose **Automatic** (default) to check Health sources
+when opened or in the background, **Manual refresh only** to show cached data
+until you use the toolbar **Refresh** button, or **Off** to skip Health checks
+and report reads. The toolbar can also start a full CI report collection;
+opening Health alone never starts that collector. This preference is saved on
+this machine across canvas sessions and doesn't affect the Review, Issues, or
+Ship tabs.
+
 Drag a repository group from its grip to prioritize it, or focus the grip and use the
 arrow keys. Every source in the group moves together. The app saves the flattened source
 order in durable preferences and broadcasts changes to other open canvas instances
 without refetching provider data.
+
+## CI health
+
+Health mode opens on an **overview** with a chip per watched repository; each chip's
+dot is that repository's worst lane. Select a chip or **Details ›** to open the
+repository's page.
+
+Each repository has a collection level in `constants.mjs` (`ciHealthRepositories`):
+
+| Level | Repositories | What the canvas shows |
+| --- | --- | --- |
+| `full` | `microsoft/aspire` | 7-day pass rates for every lane from the bundled collector (below), plus the latest status of each Health source. |
+| `recent` | everything else (default) | The latest status of each Health source only. |
+
+- **What's broken** lists, worst first:
+  - for `full` repositories, **critical lanes** that are red or orange over the last
+    7 days, including idle lanes whose last run failed. Each row shows bars of first
+    tries per UTC day over the last 14 days (green passed, red failed, height by count),
+    the 7-day pass rate and its change from the prior 7 days, or how long the lane has
+    been idle.
+    Critical lanes are the
+    `critical` ids in `ciHealthRepositories`; for `microsoft/aspire` they are GitHub CI on
+    main and release branches, outerloop, deployment tests, AzDO internal, and source
+    indexing.
+  - for `recent` repositories, sources whose latest status is failing or degraded.
+- **All watched repos** keeps the status grid with a one-line summary per repository.
+- **Latest source status** counters summarize the latest status of each source, not
+  the rolling lane ratings.
+- A `full` repository page shows a lane table grouped as Main, Release, Scheduled and
+  outerloop, PR CI, and Other workflows (tracked lanes that are not critical), then the **Latest source runs** cards, then the report details
+  (data time, release branches, run folder) with **Generate new report**. Above the
+  lanes, a note appears only when something needs attention: a report being generated,
+  a failed run, or stale data. Each lane row shows:
+  - **Last runs**: up to 10 first tries, oldest to newest, each linking to its run.
+  - **Last 48 hours**: first tries passed out of evaluated, ending at the report time.
+  - **Last 7 days**: the pass rate, with an arrow for its change from the prior 7 days
+    (≈ when it moved less than 1 point).
+
+  Windows with fewer than 5 runs show a count instead of a percentage. Idle lanes show
+  when they went idle and their last result instead of the two windows. Only lanes left
+  off the overview are tagged **not critical**. PR CI states its target and the rates
+  that rate it green or orange, since it can be green while below target, plus its
+  7-day green-after-reruns count. Lane colors and the overview always use the 7-day
+  rule; the 48 hours, run marks and arrows are shown only.
+- Selecting a lane row opens that lane's card from the report directly under it: the
+  chart, the latest builds, and their notes. Several can be open at once. Selecting a
+  lane on the overview opens its repository page with only that lane's card open.
+  A `recent` repository page shows only the latest-status cards.
+- Until the first report exists, a `full` repository is shown like a `recent` one.
+
+### Generating a report
+
+The canvas reads the newest report whose checks passed. **Generate new report**
+and toolbar **Refresh** run the bundled Python `ci-health/run.py` locally. It uses
+the [shared GitHub snapshot](#ci-health-data-branch) when compatible and collects
+additional observations using active GitHub accounts watching the repository.
+Toolbar **Refresh** only starts reports for repositories watched by an active
+`github.com` account.
+Azure collection uses the existing Azure CLI login or `AZURE_DEVOPS_EXT_PAT`.
+It does not publish snapshots. The canvas displays the shared snapshot cutoff when the
+report used one. Repositories without full collection configured show only
+their latest source status.
+
+Each generation checks access to its GitHub repository and configured Azure pipelines,
+even when cached data is available. If a credential is missing, Health shows the
+provider's sign-in guidance on the overview and affected lanes, and keeps any previous
+report visibly marked as potentially out of date. It does not publish an incomplete
+report as a successful refresh; retry is available immediately after signing in.
+
+The canvas reads envelope v3/state v6 only; an older published snapshot falls
+back to local collection with a warning. A mixed snapshot supplied locally
+can seed compatible Azure lanes without mixing build IDs from different
+pipelines. Coverage is tracked per lane. Azure retry details are not shown in
+the report. Release discovery runs locally and searches the retained history
+for builds still available from each provider.
+Opening Health also rereads the latest local report without starting collection.
+If a GitHub test archive disappears or a snapshot has incomplete evidence,
+the local report keeps the larger verified failure count for the same attempt
+and time window as a lower bound rather than adding overlapping counts.
+After a rerun, the local collector can retain that count only if it
+verified the run and attempt labels for every archive contributing to it.
+
+Generated reports are stored under
+`~/.local/share/github-workflows/aspire-team-ci-health-runs/<owner>/<name>/`.
+Concurrent requests for the same repository share one collection.
+
+Override locations with `ASPIRE_TEAM_CI_REPORT_AUDITS` (runs directory),
+`ASPIRE_TEAM_CI_REPORT_SCRIPT` (path to `run.py`) and `ASPIRE_TEAM_CI_REPORT_PYTHON`
+(default `python3`).
+
+Run the local runtime tests with `python3 -m unittest discover -s tests` from
+`.github/extensions/aspire-team-app/ci-health`. The Copilot extension validation
+workflow runs the JavaScript tests, not the Python suite.
 
 ## How it works
 
@@ -231,9 +340,11 @@ without refetching provider data.
 | `cli.mjs` | Shared CLI execution with login-shell executable discovery for restricted desktop environments. |
 | `github.mjs` | GraphQL queries, lane bucketing, signals, avatars, cross-account merge. |
 | `health.mjs` | GitHub default-branch health and provider-neutral health aggregation. |
+| `ci-report.mjs` | Finds the newest CI health run, serves its report pages, and starts new runs of `ci-health/run.py`. |
+| `ci-health/` | Bundled CI health collector and report renderer for `full` repositories. |
 | `azure-devops.mjs` | Pipeline URL validation, read-only Azure CLI queries, build timelines, Azure health inference. |
 | `model.mjs` | Attention buckets, focus queue, core-team / community classification. |
-| `constants.mjs` | Configuration: core-team members, release milestone, personal picks. |
+| `constants.mjs` | Configuration: core-team members, release milestone, personal picks, critical CI lanes. |
 | `render.mjs` | Iframe HTML / CSS / client JS, styled with Copilot theme tokens. |
 | `agent.mjs` | Card-action prompt/log builders (Test, Review, Resolve conflicts, Address review, Evaluate CI failures, Discuss review, Address feedback) with untrusted-PR hardening. |
 | `health-agent.mjs` | Canonical health-action routing and injection-hardened diagnosis/fix prompts. |
@@ -254,6 +365,98 @@ paths are discovered; the shell's environment is not imported. If discovery fail
 the canvas reports a CLI or shell configuration error rather than asking an
 already-authenticated user to log in again. Copilot-only accounts still require
 credentials supplied by the app.
+
+### CI health data branch
+
+The **Publish CI health seed** workflow refreshes the GitHub Actions data for
+the CI Health page every three hours from the default branch. It
+publishes `ci-health-seed.json.gz` to the `memory/ci-health` branch, replacing
+the branch with a single commit so it holds only the latest snapshot.
+Only the default branch can publish. Collection uses a read-only token and
+reads the exact snapshot commit it finds at the start. A separate write job
+revalidates the gzip and replaces the data branch only if its head still
+matches; competing writes leave the latest snapshot in place. A failed
+download gets one retry. A missing file is not enough to start over: Git
+must confirm the branch itself doesn't exist.
+The snapshot contains public GitHub Actions data, not Azure DevOps data.
+
+Changes to retention or workflow lanes keep compatible dates and results.
+The collector fills gaps and backfills changed lanes without starting over
+on the others. A weekly recheck keeps the oldest covered day when the
+recheck window would otherwise span the entire retention period.
+An unreadable or unsupported snapshot stops the refresh;
+the scheduled job will not rebuild all history on an existing branch.
+To rebuild deliberately, enable **rebuild** when running the workflow manually.
+Before rebuilding an older snapshot, archive the previous commit and gzip if
+you need that history. Refetching cannot recover deleted runs or expired test
+artifacts.
+Regular runs have a 150-minute collection budget and may wait up to two
+minutes total for GitHub REST quota resets, within each command's remaining
+time. This includes secondary throttling when GitHub sends `Retry-After`.
+Only an explicit rebuild has a longer collection and quota-wait budget.
+
+The C# producer lives in `tools/CiHealth`. It discovers release branches for
+the workflows in `tools/CiHealth/config.json` and keeps quiet release lanes
+while their selector still matches and they have retained runs. It splits
+date ranges that hit GitHub's result cap or the client's pagination byte
+limit and checks each half before recording coverage. Missing, expired, or
+incomplete artifacts cannot lower an already verified failure count for the
+same attempt and time window. `All-TestResults` stages only sources whose run
+and attempt metadata match, and does not mark malformed reports as covered.
+This includes XML cut off in a recognizable test-report opening tag;
+unrelated XML stays out of the aggregate.
+The collector rejects mismatched log metadata even within the attempt's
+timestamp window. After a rerun, unlabeled logs cannot prove failures for an
+individual attempt. A verified aggregate lets the collector ignore artifacts
+created after the selected attempt's window. The collector retries an
+interrupted artifact body once, within the attempt's inspection deadline.
+A failed command logs a bounded receipt with its stage, elapsed time, and request counts.
+Actions uploads the receipt when one is available.
+
+With `gh` authenticated to GitHub.com, run this from the repository root to
+collect a snapshot without pushing anything:
+
+```bash
+dotnet run --project tools/CiHealth --configuration Release -- \
+  collect --config tools/CiHealth/config.json --out-dir artifacts/ci-health-seed
+```
+
+The optional `url` on a configured source and the collect-only `--source-url`
+both accept `https://github.com/microsoft/aspire`. The CLI option checks the
+source location; it does not replace configured lanes or change the snapshot
+Git `--remote`. An Azure source can be specified by a project URL, a build
+results URL (`/_build/results?buildId=123`), or a pipeline definition URL
+(`/_build?definitionId=123`) under `https://dev.azure.com/{org}/{project}`.
+Alternatively, a `provider: azure-devops` source can save `organization` and
+`project` alongside a numeric `build_id` or `definition_id`. These inputs are
+validated, but Azure collection stops before credential lookup or network I/O.
+
+#### Snapshot format and Azure Pipelines
+
+The seed uses envelope v3, state v6, and evidence cache v3. A regular refresh
+does not reuse envelope v2/state v5; use the default-branch workflow's manual
+**rebuild** option for the cutover. The canvas reader must support v3 before
+switching to the rebuilt snapshot; use a canvas version that reads v3.
+
+| Area | Snapshot contract |
+|---|---|
+| Identity | Each lane has a provider and source ID: `github:<repo>` or `azure:<org>/<project>/<definition-id>`. A record uses that source ID plus its numeric run or build ID and a canonical provider URL. |
+| Outcome | Records preserve the raw result and trigger reason alongside the normalized outcome. For eligible completed Azure builds, `succeeded` and `partiallySucceeded` are green, `failed` is red, and `canceled` is not counted. Azure builds use the UTC queue date and the branch without `refs/heads/`. |
+| Attempts and evidence | GitHub uses run attempts and artifact digests. Azure stage and job retries use timeline and record IDs within one logical build, including builds that recovered. Azure test evidence uses a result-set digest rather than a ZIP digest. |
+| Coverage | Each lane, including PR CI, tracks its own observed dates and reconciliation date. Successful empty reads count; incomplete queries do not. Wildcard release discovery has separate coverage so a known lane cannot hide an undiscovered branch. |
+
+`ICiHealthProvider` isolates discovery, complete per-lane reads, and evidence
+policy from refresh orchestration. Mixed-provider fixtures exercise the new
+format, but the public publisher rejects Azure lanes. Before enabling an Azure
+writer, confirm the destination is authorized for the pipeline's data.
+Authenticated read access does not make pipeline metadata public.
+
+Normal PR CI runs the C# tests. To run the same suite locally:
+
+```bash
+dotnet test --project tests/CiHealth.Tests/CiHealth.Tests.csproj --no-launch-profile -- \
+  --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"
+```
 
 ## Agent actions
 

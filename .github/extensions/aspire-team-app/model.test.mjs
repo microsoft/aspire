@@ -625,3 +625,17 @@ test("issue repository labels retain their kind for tooltip explanations", () =>
     { label: "custom", tone: "accent", kind: "repo-label" },
   ]);
 });
+
+test("createForMeItems ranks follow-ups below review requests and approved follow-ups lowest", () => {
+  const requested = makePr({ number: 60, author: "a1", review: { state: "waiting", reviewRequestedFromViewer: true } });
+  const replied = makePr({ number: 61, author: "a2", review: { state: "reviewed" }, followUp: { afterApproval: false } });
+  const repliedAfterApproval = makePr({ number: 62, author: "a3", review: { state: "approved", approvalCount: 1 }, followUp: { afterApproval: true } });
+
+  const picks = createForMeItems([repliedAfterApproval, replied, requested], ["octo"]);
+
+  assert.deepEqual(picks.map((p) => [p.pullRequest.number, p.action, p.reason.split(" · ")[0]]), [
+    [60, personalPickActions.reviewThis, "Review requested from you"],
+    [61, personalPickActions.followUp, "a2 replied after your last review or comment"],
+    [62, personalPickActions.followUp, "a3 replied after your last review or comment"],
+  ]);
+});

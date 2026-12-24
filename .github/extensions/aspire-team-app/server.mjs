@@ -8,11 +8,13 @@
 // repositories and the dashboard interleaves results from all of them.
 
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { auditByName, ciGitHubTokens, fullRepositories, loadCiReport, reportHtml, startGeneration } from "./ci-report.mjs";
 import { HTML, STYLES, APP_JS } from "./render.mjs";
 import { loadDashboard } from "./github.mjs";
 import { loadHealthDashboard } from "./health.mjs";
 import { resolveAzureDevOpsPipeline } from "./azure-devops.mjs";
-import { resolveAccounts } from "./accounts.mjs";
+import { hostFromAccountId, resolveAccounts } from "./accounts.mjs";
 import { buildAgentActionPrompt, buildAgentActionLog, resolveActionTarget, toActionPrNumber } from "./agent.mjs";
 import {
   buildHealthActionLog,
@@ -21,6 +23,7 @@ import {
 } from "./health-agent.mjs";
 import {
   addAzurePipeline,
+  HEALTH_REFRESH_MODES,
   loadPrefs,
   removeAzurePipeline,
   updatePrefs as persistPrefs,
@@ -261,6 +264,7 @@ export function dashboardChanged(previous, next) {
 function dashboardInputKey(prefs) {
   return JSON.stringify({
     mode: prefs.mode,
+    healthRefresh: prefs.mode === "health" ? prefs.healthRefresh : undefined,
     release: prefs.release,
     showDrafts: prefs.showDrafts,
     notifications: prefs.notifications,
@@ -268,6 +272,35 @@ function dashboardInputKey(prefs) {
     azurePipelines: prefs.azurePipelines,
     accounts: prefs.accounts,
   });
+}
+
+function usesCachedHealth(prefs) {
+  return prefs?.mode === "health" && prefs.healthRefresh !== "automatic";
+}
+
+function showCachedHealth(prefs) {
+  const inputKey = dashboardInputKey(prefs);
+  if (cache?.inputKey === inputKey && cache.authEpoch === authEpoch) {
+    cache = { ...cache, prefs };
+    return cache;
+  }
+  const saved = modeCaches.get("health");
+  // Keep the last provider snapshot when turning Health off, but never show results
+  // for a different account or pipeline configuration in manual mode.
+  const previousHealth = prefs.healthRefresh === "manual" && saved?.authEpoch === authEpoch &&
+    accountsKey(saved.prefs) === accountsKey(prefs) &&
+    JSON.stringify(saved.prefs.azurePipelines) === JSON.stringify(prefs.azurePipelines) ? saved.dashboard : null;
+  const dashboard = previousHealth
+    ? { ...previousHealth, health: { ...previousHealth.health } }
+    : { mode: "health", authenticated: false, errors: [], accounts: authCache?.accounts ?? [], message: prefs.healthRefresh === "off"
+        ? "Health is turned off in Settings."
+        : "No cached Health results. Use the toolbar Refresh button to check sources." };
+  dashboard.seq = ++stateSeq;
+  applyHealthOrder(dashboard, prefs.healthOrder);
+  cache = { dashboard, prefs, inputKey, authEpoch };
+  resolveSnapshot = dashboard;
+  broadcastState(dashboard, prefs);
+  return cache;
 }
 
 function cachedMode(prefs) {
@@ -285,6 +318,7 @@ function saveModeCache(snapshot) {
 }
 
 function activateCachedMode(prefs) {
+  if (usesCachedHealth(prefs)) return showCachedHealth(prefs);
   const saved = cachedMode(prefs);
   if (!saved) return null;
   const alreadyActive = cache?.dashboard === saved.dashboard;
@@ -305,12 +339,15 @@ function activateCachedMode(prefs) {
 
 // Existing boards are replaced atomically. A cold board can stream partial snapshots while
 // slow sources finish; background updates still honor the user's auto-apply preference.
-async function computeDashboard({ progress = true, background = false } = {}, task) {
+async function computeDashboard({ progress = true, background = false, toolbarRefresh = false } = {}, task) {
   const stream = sseClients.size > 0;
   const startingPrefsRevision = prefsRevision;
   const prefsReadDuringWrite = prefsWrites > 0;
   const prefs = await loadPrefs();
   if (startingPrefsRevision === prefsRevision && prefsWrites === 0) currentPrefs = prefs;
+  if (usesCachedHealth(prefs) && (!toolbarRefresh || prefs.healthRefresh === "off")) {
+    return showCachedHealth(prefs);
+  }
   task.authEpoch = authEpoch;
   const inputKey = dashboardInputKey(prefs);
   if (task.inputKey && task.inputKey !== inputKey) {
@@ -344,7 +381,9 @@ async function computeDashboard({ progress = true, background = false } = {}, ta
     auth = { accounts: [], tokenById: new Map(), epoch: authEpoch };
   }
   const loadAuthEpoch = auth.epoch;
-  if (loadAuthEpoch !== authEpoch) return computeDashboard({ progress, background }, task);
+  if (loadAuthEpoch !== authEpoch || (healthMode && currentPrefs?.healthRefresh !== prefs.healthRefresh)) {
+    return computeDashboard({ progress, background, toolbarRefresh }, task);
+  }
   task.authEpoch = loadAuthEpoch;
   const generation = ++loadGeneration;
   const active = auth.accounts.filter((a) => a.active && a.status !== "failed");
@@ -434,7 +473,7 @@ async function computeDashboard({ progress = true, background = false } = {}, ta
         task.waitingFor = null;
       }
     }
-    return computeDashboard({ progress, background }, task);
+    return computeDashboard({ progress, background, toolbarRefresh }, task);
   }
   if (relatedDashboard) {
     const relatedPrefs = { ...latestPrefs, mode: relatedDashboard.mode };
@@ -472,14 +511,14 @@ async function computeDashboard({ progress = true, background = false } = {}, ta
         task.waitingFor = null;
       }
     }
-    return computeDashboard({ progress, background }, task);
+    return computeDashboard({ progress, background, toolbarRefresh }, task);
   }
 
   const newer = cachedMode(latestPrefs);
   if (newer && newer.generation > generation) return activateCachedMode(latestPrefs);
   decorateDashboard(dashboard, auth, active, latestPrefs);
   const previous = cache?.dashboard ?? null;
-  const changed = dashboardChanged(previous, dashboard);
+  const changed = dashboardChanged(previous, dashboard) || cache?.prefs.healthRefresh !== latestPrefs.healthRefresh;
   dashboard.seq = !previous || changed ? ++stateSeq : previous.seq;
   cache = {
     dashboard, prefs: latestPrefs, at: Date.now(), inputKey: dashboardInputKey(latestPrefs),
@@ -565,7 +604,10 @@ function backgroundRefresh() {
     });
 }
 
-async function getDashboard(force = false) {
+async function getDashboard(force = false, { toolbarRefresh = false } = {}) {
+  if (usesCachedHealth(currentPrefs) && (!toolbarRefresh || currentPrefs.healthRefresh === "off")) {
+    return showCachedHealth(currentPrefs);
+  }
   if (!force && cache?.authEpoch === authEpoch) {
     // Stale-while-revalidate: hand back the cached dashboard immediately so (re)opening the
     // canvas is instant, and kick a silent background refresh once it's aged past the TTL.
@@ -574,7 +616,7 @@ async function getDashboard(force = false) {
     if (Date.now() - (cache.at || 0) > STATE_TTL) backgroundRefresh();
     return cache;
   }
-  return startCompute(undefined, force);
+  return startCompute({ toolbarRefresh }, force);
 }
 
 // Background monitor: while iframes are connected, silently revalidate on an interval so
@@ -777,6 +819,33 @@ function send(res, status, body, type = "application/json") {
   res.end(typeof body === "string" ? body : JSON.stringify(body));
 }
 
+// Serves each lane's card of a validated run as
+// /ci-report/<owner>/<name>/<run>/lanes/<lane id>.html, and the run's data as
+// /ci-report/<owner>/<name>/<run>/pages-health.json. The canvas draws its own overview,
+// so the full report page is not served. Nothing else in the run directory is readable.
+async function serveCiReportFile(res, path) {
+  const [, , owner, repo, name, ...rest] = path.split("/");
+  const audit = owner && repo && name ? await auditByName(owner + "/" + repo, name) : null;
+  if (!audit) return send(res, 404, { error: "CI report not found" });
+  const file = rest.join("/");
+  const lane = /^lanes\/([^/]+)\.html$/.exec(file);
+  try {
+    if (lane) {
+      const html = await reportHtml(audit, { lane: lane[1] });
+      return html === null ? send(res, 404, { error: "lane not found" }) : send(res, 200, html, "text/html");
+    }
+    if (file === "pages-health.json") {
+      return send(res, 200, await readFile(audit.dataPath, "utf8"));
+    }
+  } catch (error) {
+    // Old runs are pruned when a new report finishes, so a file can vanish between the
+    // checks above and the read.
+    if (error?.code === "ENOENT") return send(res, 404, { error: "CI report file was removed" });
+    throw error;
+  }
+  return send(res, 404, { error: "not found" });
+}
+
 async function readBody(req) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -896,11 +965,58 @@ async function handle(req, res, log, instanceId) {
       recordDisplayedSnapshot(instanceId, next.dashboard);
       return send(res, 200, next);
     }
+    if (path.startsWith("/api/ci-report") || path.startsWith("/ci-report/") || path.startsWith("/api/health/")) {
+      if ((await loadPrefs()).healthRefresh === "off") {
+        return send(res, 409, { error: "Health is turned off in Settings.", code: "health_off" });
+      }
+    }
+    if (req.method === "GET" && path === "/api/ci-report") {
+      return send(res, 200, await loadCiReport());
+    }
+    if (req.method === "POST" && path === "/api/ci-report/generate") {
+      const { repository, toolbarRefresh } = await readBody(req);
+      const prefs = await loadPrefs();
+      const { healthRefresh } = prefs;
+      if (healthRefresh === "off" || (healthRefresh === "manual" && toolbarRefresh !== true)) {
+        return send(res, 409, { error: "Use the Health toolbar Refresh button to generate a report." });
+      }
+      if (!fullRepositories().includes(repository)) {
+        return send(res, 400, { error: "Not a full-collection repository: " + repository });
+      }
+      const watchesRepository = () => activeIds(prefs).some((id) =>
+        (hostFromAccountId(id) ?? "github.com") === "github.com" &&
+        accountConfig(prefs, id).repos.some((repo) => repo.toLowerCase() === repository.toLowerCase()));
+      if (toolbarRefresh === true && Object.keys(prefs.accounts ?? {}).length && !watchesRepository()) {
+        return send(res, 200, await loadCiReport());
+      }
+      let auth;
+      try {
+        auth = await resolveAuth(prefs);
+      } catch (error) {
+        if (!["gh_cli_missing", "gh_cli_lookup_failed", "gh_cli_discovery_failed"].includes(error.code)) {
+          return send(res, 503, { error: "GitHub account discovery failed. Check the Accounts tab and GitHub CLI configuration." });
+        }
+        // A watched repository (or an explicit request) still needs sign-in guidance.
+        auth = { accounts: [], tokenById: new Map() };
+      }
+      if (toolbarRefresh === true && !watchesRepository()) {
+        return send(res, 200, await loadCiReport());
+      }
+      try {
+        startGeneration({ repository, githubTokens: ciGitHubTokens(auth, repository) });
+      } catch (error) {
+        return send(res, 400, { error: error.message });
+      }
+      return send(res, 202, await loadCiReport());
+    }
+    if (req.method === "GET" && path.startsWith("/ci-report/")) {
+      return await serveCiReportFile(res, path);
+    }
     if (req.method === "GET" && path === "/api/prefs") {
       return send(res, 200, { prefs: await loadPrefs() });
     }
     if (req.method === "POST" && path === "/api/refresh") {
-      const next = await getDashboard(true);
+      const next = await getDashboard(true, { toolbarRefresh: true });
       recordDisplayedSnapshot(instanceId, next.dashboard);
       return send(res, 200, next);
     }
@@ -940,10 +1056,14 @@ async function handle(req, res, log, instanceId) {
       // Release milestone + notification preferences + draft visibility. Watched
       // repos are configured per account via /api/account/repos.
       const body = await readBody(req);
+      if (body.healthRefresh !== undefined && !HEALTH_REFRESH_MODES.includes(body.healthRefresh)) {
+        return send(res, 400, { error: "healthRefresh must be automatic, manual, or off" });
+      }
       await updatePrefs((prefs) => {
         if (typeof body.release === "string" && body.release.trim()) prefs.release = body.release.trim();
         if (typeof body.showDrafts === "boolean") prefs.showDrafts = body.showDrafts;
         if (typeof body.detachedSessions === "boolean") prefs.detachedSessions = body.detachedSessions;
+        if (body.healthRefresh !== undefined) prefs.healthRefresh = body.healthRefresh;
         if (body.notifications) prefs.notifications = { ...prefs.notifications, ...body.notifications };
       });
       const next = await getDashboard(true);
@@ -1220,6 +1340,7 @@ export async function forceRefresh() {
 }
 
 export async function refreshInBackground() {
+  if (usesCachedHealth(currentPrefs)) return showCachedHealth(currentPrefs);
   return startCompute({ progress: false, background: true });
 }
 
@@ -1245,6 +1366,11 @@ export async function setReposFor(id, repos) {
 }
 
 export async function addAzurePipelineSource(url, branch) {
+  if ((await loadPrefs()).healthRefresh === "off") {
+    const error = new Error("Health is turned off in Settings.");
+    error.code = "health_off";
+    throw error;
+  }
   const pipeline = await resolveAzureDevOpsPipeline(url, { branch });
   await updatePrefs((prefs) => { addAzurePipeline(prefs, pipeline); });
   return getDashboard(true);
@@ -1327,7 +1453,7 @@ export async function setHealthSourceOrder(order, instanceId) {
   for (const dashboard of dashboards) applyHealthOrder(dashboard, prefs.healthOrder);
   if (cache?.dashboard) {
     cache.dashboard.seq = ++stateSeq;
-    cache = { dashboard: cache.dashboard, prefs, at: Date.now(), inputKey: dashboardInputKey(prefs) };
+    cache = { ...cache, prefs, at: Date.now(), inputKey: dashboardInputKey(prefs) };
     modeCaches.set(cache.dashboard.mode, cache);
     broadcastState(cache.dashboard, prefs);
     return cache;

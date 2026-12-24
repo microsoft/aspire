@@ -820,6 +820,79 @@ test("detached session preference migrates safely and persists boolean settings"
   assert.equal((await invalid.json()).prefs.detachedSessions, true);
 });
 
+test("Health Off blocks provider calls, report reads and generation even on toolbar refresh", async (t) => {
+  await resetTestHome({ mode: "health", healthRefresh: "off" });
+  process.env.GH_TOKEN = "test-token";
+  const providerCalls = [];
+  globalThis.fetch = (url, options) => {
+    if (String(url).startsWith("http://127.0.0.1:")) return originalFetch(url, options);
+    providerCalls.push(String(url));
+    return makeGitHubHealthMock()(url, options);
+  };
+  const server = await import(`./server.mjs?test=health-off-${Date.now()}`);
+  const entry = await server.startInstance("health-off", () => {}, sessionContext);
+  t.after(async () => {
+    delete process.env.GH_TOKEN;
+    globalThis.fetch = originalFetch;
+    await server.stopInstance("health-off");
+  });
+
+  const opened = await (await fetch(new URL("api/state", entry.url))).json();
+  assert.equal(opened.dashboard.mode, "health");
+  assert.equal(opened.prefs.healthRefresh, "off");
+  const refreshed = await (await postJson(entry.url, "api/refresh", {})).json();
+  assert.deepEqual(refreshed.dashboard, opened.dashboard);
+  assert.deepEqual((await server.refreshInBackground()).dashboard, opened.dashboard);
+  assert.equal((await fetch(new URL("api/ci-report", entry.url))).status, 409);
+  assert.equal((await postJson(entry.url, "api/ci-report/generate", {
+    repository: "microsoft/aspire", toolbarRefresh: true,
+  })).status, 409);
+  assert.deepEqual(providerCalls, []);
+});
+
+test("manual Health shows a cached snapshot and only the toolbar refresh fetches newer provider data", async (t) => {
+  await resetTestHome({
+    mode: "health",
+    healthRefresh: "manual",
+    accounts: { "acct:octo": { repos: ["microsoft/aspire"], active: true } },
+  });
+  process.env.GH_TOKEN = "test-token";
+  const mock = makeGitHubHealthMock();
+  const providerCalls = [];
+  globalThis.fetch = (url, options) => {
+    if (!String(url).startsWith("http://127.0.0.1:")) providerCalls.push(options?.body ?? String(url));
+    return mock(url, options);
+  };
+  const server = await import(`./server.mjs?test=health-manual-${Date.now()}`);
+  const entry = await server.startInstance("health-manual", () => {});
+  t.after(async () => {
+    delete process.env.GH_TOKEN;
+    globalThis.fetch = originalFetch;
+    await server.stopInstance("health-manual");
+  });
+
+  const opened = await (await fetch(new URL("api/state", entry.url))).json();
+  assert.equal(opened.dashboard.health, undefined);
+  assert.deepEqual((await server.refreshInBackground()).dashboard, opened.dashboard);
+  assert.equal((await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire" })).status, 409);
+  assert.deepEqual(providerCalls, []);
+
+  const refreshed = await (await postJson(entry.url, "api/refresh", {})).json();
+  assert.deepEqual(refreshed.dashboard.health.items.map((item) => item.id), ["github:github.com/microsoft/aspire"]);
+  assert.equal(providerCalls.filter((call) => call.includes("query RepositoryHealth(")).length, 1);
+  const callCount = providerCalls.length;
+  const disabled = await (await postJson(entry.url, "api/prefs", { healthRefresh: "off" })).json();
+  assert.equal(disabled.dashboard.health, undefined);
+  const restored = await (await postJson(entry.url, "api/prefs", { healthRefresh: "manual" })).json();
+  assert.equal(restored.dashboard.fetchedAt, refreshed.dashboard.fetchedAt);
+  assert.deepEqual(restored.dashboard.health, refreshed.dashboard.health);
+  assert.deepEqual((await server.forceRefresh()).dashboard, restored.dashboard);
+  assert.deepEqual((await server.refreshInBackground()).dashboard, restored.dashboard);
+  assert.equal(providerCalls.length, callCount);
+  assert.equal(JSON.parse(await readFile(preferencesPath, "utf8")).healthRefresh, "manual");
+  assert.equal((await postJson(entry.url, "api/prefs", { healthRefresh: true })).status, 400);
+});
+
 test("Health source order persists and reorders the cached dashboard", async (t) => {
   const first = {
     id: "azdo:dnceng:internal:1602",
@@ -2831,3 +2904,170 @@ function setOrDeleteEnv(name, value) {
     process.env[name] = value;
   }
 }
+
+test("CI report routes serve only a validated audit's report and aggregate", async () => {
+  const auditRoot = join(artifactsRoot, "ci-report-audits");
+  const runs = join(auditRoot, "microsoft", "aspire");
+  const work = join(runs, "20261214T170000Z-team-canvas", "work");
+  await mkdir(work, { recursive: true });
+  await writeFile(join(work, "index.html"), "<html><body>report</body></html>");
+  await mkdir(join(work, "lanes"), { recursive: true });
+  await writeFile(join(work, "lanes", "github-ci-main.html"), "<html><body>lane card</body></html>");
+  await writeFile(join(work, "pages-health.json"), "{\"cutoff\":\"2026-12-14T17:00:00Z\"}");
+  await writeFile(join(runs, "20261214T170000Z-team-canvas", "run-summary.json"), JSON.stringify({
+    repository: "microsoft/aspire",
+    gates: { passed: true, checks: { classification: "passed" } },
+    report_sha256: "abc",
+    artifacts: {
+      "index.html": join(work, "index.html"),
+      lanes: join(work, "lanes"),
+      "pages-health.json": join(work, "pages-health.json"),
+    },
+  }));
+  process.env.ASPIRE_TEAM_CI_REPORT_AUDITS = auditRoot;
+  try {
+    const server = await import("./server.mjs");
+    const entry = await server.startInstance("ci-report-routes-test", () => {}, sessionContext);
+    const base = new URL("ci-report/microsoft/aspire/20261214T170000Z-team-canvas/", entry.url);
+
+    const state = await (await fetch(new URL("api/ci-report", entry.url))).json();
+    const page = await fetch(new URL("index.html", base));
+    const lane = await fetch(new URL("lanes/github-ci-main.html", base));
+    const missingLane = await fetch(new URL("lanes/github-pr-ci.html", base));
+    const escapedLane = await fetch(new URL("lanes/..%2Frun-summary.html", base));
+    const data = await fetch(new URL("pages-health.json", base));
+    const summary = await fetch(new URL("run-summary.json", base));
+    const unknown = await fetch(new URL("ci-report/microsoft/aspire/20261214T999999Z-missing/lanes/github-ci-main.html", entry.url));
+    // A repository without full collection has no runs to serve, even if a folder exists.
+    const notFull = await fetch(new URL("ci-report/microsoft/dcp/20261214T170000Z-team-canvas/lanes/github-ci-main.html", entry.url));
+    const generate = (body) => fetch(new URL("api/ci-report/generate", entry.url), {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: new URL(entry.url).origin }, body: JSON.stringify(body),
+    });
+
+    const rejected = await generate({ repository: "microsoft/dcp" });
+
+    assert.equal(state.repositories["microsoft/aspire"].report.audit, "20261214T170000Z-team-canvas");
+    assert.equal(state.repositories["microsoft/aspire"].runsDir, runs);
+    assert.equal(notFull.status, 404);
+    assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).error, /Not a full-collection repository: microsoft\/dcp/);
+    // The canvas draws its own overview, so the full report page is not served.
+    assert.equal(page.status, 404);
+    assert.match(await lane.text(), /lane card<script>/);
+    assert.equal(missingLane.status, 404);
+    assert.equal(escapedLane.status, 404);
+    assert.deepEqual(await data.json(), { cutoff: "2026-12-14T17:00:00Z" });
+    assert.equal(summary.status, 404);
+    assert.equal(unknown.status, 404);
+    await server.stopInstance("ci-report-routes-test");
+  } finally {
+    delete process.env.ASPIRE_TEAM_CI_REPORT_AUDITS;
+  }
+});
+
+test("CI report generation receives the active watched account token", async (t) => {
+  await resetTestHome({
+    accounts: { "acct:github.com/octo": { repos: ["Microsoft/Aspire"], active: true } },
+  });
+  const folder = join(artifactsRoot, "ci-auth-collector");
+  await mkdir(folder, { recursive: true });
+  const script = join(folder, "run.js");
+  await writeFile(join(folder, "config.json"), JSON.stringify({ sources: [] }));
+  await writeFile(script, `
+    const tokens = JSON.parse(process.env.ASPIRE_TEAM_CI_GITHUB_TOKENS);
+    console.log(JSON.stringify({ ok: tokens.length === 1 && tokens[0] === "canvas-test-token",
+      repository: "microsoft/aspire", seconds: 1 }));
+  `);
+  const previous = {
+    script: process.env.ASPIRE_TEAM_CI_REPORT_SCRIPT,
+    python: process.env.ASPIRE_TEAM_CI_REPORT_PYTHON,
+    audits: process.env.ASPIRE_TEAM_CI_REPORT_AUDITS,
+    token: process.env.GH_TOKEN,
+    path: process.env.PATH,
+  };
+  process.env.GH_TOKEN = "canvas-test-token";
+  process.env.PATH = "";
+  process.env.ASPIRE_TEAM_CI_REPORT_SCRIPT = script;
+  process.env.ASPIRE_TEAM_CI_REPORT_PYTHON = process.execPath;
+  process.env.ASPIRE_TEAM_CI_REPORT_AUDITS = join(folder, "audits");
+  globalThis.fetch = makeGitHubMock();
+  const server = await import(`./server.mjs?test=ci-auth-${Date.now()}`);
+  const entry = await server.startInstance("ci-auth-test", () => {});
+  t.after(async () => {
+    await server.stopInstance("ci-auth-test");
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_SCRIPT", previous.script);
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_PYTHON", previous.python);
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_AUDITS", previous.audits);
+    setOrDeleteEnv("GH_TOKEN", previous.token);
+    setOrDeleteEnv("PATH", previous.path);
+    globalThis.fetch = originalFetch;
+  });
+
+  const response = await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire", toolbarRefresh: true });
+  assert.equal(response.status, 202);
+  let generation;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const snapshot = await (await fetch(new URL("api/ci-report", entry.url))).json();
+    generation = snapshot.repositories["microsoft/aspire"].generation;
+    if (!generation.running && generation.last) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(generation.last?.ok, true);
+  assert.equal(JSON.stringify(generation).includes("canvas-test-token"), false);
+});
+
+test("CI report toolbar refresh skips repositories not watched by an active public GitHub account", async (t) => {
+  await resetTestHome({
+    accounts: {
+      "acct:github.com/octo": { repos: ["microsoft/aspire"], active: false },
+      "acct:github.com/other": { repos: ["microsoft/aspire.dev"], active: true },
+      "acct:github.example.com/octo": { repos: ["microsoft/aspire"], active: true },
+    },
+  });
+  const server = await import(`./server.mjs?test=ci-unwatched-${Date.now()}`);
+  const entry = await server.startInstance("ci-unwatched-test", () => {});
+  t.after(() => server.stopInstance("ci-unwatched-test"));
+
+  const response = await postJson(entry.url, "api/ci-report/generate", {
+    repository: "microsoft/aspire", toolbarRefresh: true,
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.repositories["microsoft/aspire"].generation.running, false);
+});
+
+test("CI report generation records a missing GitHub token even with Azure credentials", async (t) => {
+  await resetTestHome({
+    accounts: { "acct:github.com/octo": { repos: ["microsoft/aspire"], active: true } },
+  });
+  const previous = {
+    pat: process.env.AZURE_DEVOPS_EXT_PAT,
+    token: process.env.GH_TOKEN,
+    audits: process.env.ASPIRE_TEAM_CI_REPORT_AUDITS,
+  };
+  delete process.env.GH_TOKEN;
+  process.env.AZURE_DEVOPS_EXT_PAT = "azure-test-pat";
+  process.env.ASPIRE_TEAM_CI_REPORT_AUDITS = join(artifactsRoot, "missing-github-audits");
+  const server = await import(`./server.mjs?test=ci-auth-missing-${Date.now()}`);
+  const entry = await server.startInstance("ci-auth-missing-test", () => {});
+  t.after(async () => {
+    await server.stopInstance("ci-auth-missing-test");
+    setOrDeleteEnv("AZURE_DEVOPS_EXT_PAT", previous.pat);
+    setOrDeleteEnv("GH_TOKEN", previous.token);
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_AUDITS", previous.audits);
+  });
+
+  const response = await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire" });
+  assert.equal(response.status, 202);
+  const snapshot = await (await fetch(new URL("api/ci-report", entry.url))).json();
+  const last = snapshot.repositories["microsoft/aspire"].generation.last;
+  assert.equal(last.ok, false);
+  assert.equal(last.code, "github_auth_required");
+  assert.match(last.message, /GitHub token is required.*Accounts/);
+  assert.equal(snapshot.repositories["microsoft/aspire"].report, null);
+  const retry = await postJson(entry.url, "api/ci-report/generate", {
+    repository: "microsoft/aspire", toolbarRefresh: true,
+  });
+  assert.equal(retry.status, 202);
+  assert.equal((await retry.json()).repositories["microsoft/aspire"].generation.last.code, "github_auth_required");
+});
