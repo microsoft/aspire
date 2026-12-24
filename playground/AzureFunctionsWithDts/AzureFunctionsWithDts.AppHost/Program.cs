@@ -10,6 +10,7 @@ var taskHub = scheduler.AddTaskHub("taskhub");
 
 builder.AddDotnetAzureFunction("funcapp", "../AzureFunctionsWithDts.Functions/AzureFunctionsWithDts.Functions.csproj")
     .WithHostStorage(storage)
-    .WithReference(taskHub);
+    .WithReference(taskHub)
+    .WaitFor(taskHub);
 
 builder.Build().Run();
