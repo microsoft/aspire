@@ -25,6 +25,13 @@
       "job": "Build / Windows, Build+Sign native packages / osx_x64, Build VS Code Extension / Extension, Build+Sign native packages / win_x64, Build+Sign native packages / osx_arm64, Build+Sign native packages / win_arm64",
       "observed_at": "2026-12-24T05:34:41Z",
       "pr_number": 0
+    },
+    {
+      "run_id": 3170192,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170192",
+      "job": "Build / Windows, Build+Sign native packages / osx_x64, Build VS Code Extension / Extension, Build+Sign native packages / win_x64, Build+Sign native packages / osx_arm64, Build+Sign native packages / win_arm64",
+      "observed_at": "2026-12-24T06:10:11Z",
+      "pr_number": 0
     }
   ],
   "issue_url": "https://github.com/microsoft/aspire/issues/23578"
