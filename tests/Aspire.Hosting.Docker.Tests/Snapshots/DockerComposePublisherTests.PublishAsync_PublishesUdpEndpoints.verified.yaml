@@ -1,0 +1,14 @@
+services:
+  dns:
+    image: "image:latest"
+    ports:
+      - "5353:53/udp"
+      - "5353:53"
+      - "54/udp"
+    expose:
+      - "55/udp"
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"

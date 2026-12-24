@@ -5,6 +5,7 @@
 #pragma warning disable ASPIREPROJECTS001
 
 using System.Globalization;
+using System.Net.Sockets;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
@@ -83,7 +84,8 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         string InternalPort,
         int? ExposedPort,
         bool IsExternal,
-        string EndpointName);
+        string EndpointName,
+        ProtocolType Protocol);
 
     /// <summary>
     /// Gets the resource that is the target of this Docker Compose service.
@@ -286,6 +288,12 @@ public class DockerComposeServiceResource : Resource, IResourceWithParent<Docker
         {
             // Resolve the internal port for the endpoint mapping
             var internalPort = mapping.InternalPort;
+
+            // Compose uses TCP unless the port says otherwise
+            if (mapping.Protocol == ProtocolType.Udp)
+            {
+                internalPort += "/udp";
+            }
 
             if (mapping.IsExternal)
             {
