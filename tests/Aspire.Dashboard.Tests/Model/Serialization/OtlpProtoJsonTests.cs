@@ -37,8 +37,17 @@ public class OtlpProtoJsonTests
     [InlineData("1.5")]
     [InlineData("\"1.5\"")]
     [InlineData("1e-1")]
+    [InlineData("\"1e-1\"")]
     [InlineData("9223372036854775808")]
+    [InlineData("\"9223372036854775808\"")]
+    [InlineData("-9223372036854775809")]
+    [InlineData("\"-9223372036854775809\"")]
     [InlineData("1e99999")]
+    [InlineData("\"1e99999\"")]
+    [InlineData("1e")]
+    [InlineData("\"1e\"")]
+    [InlineData("\"1e+\"")]
+    [InlineData("\"e2\"")]
     [InlineData("\"\"")]
     [InlineData("\" 1\"")]
     [InlineData("\"NaN\"")]
@@ -47,6 +56,28 @@ public class OtlpProtoJsonTests
     {
         Assert.Throws<JsonException>(() =>
             JsonSerializer.Deserialize($$"""{"intValue":{{value}}}""", OtlpJsonSerializerContext.Default.OtlpAnyValueJson));
+    }
+
+    [Theory]
+    [InlineData("-2147483648", int.MinValue)]
+    [InlineData("\"2147483647\"", int.MaxValue)]
+    [InlineData("2.147483647e9", int.MaxValue)]
+    public void Deserialize_Int32_ReadsBoundaryValues(string value, int expected)
+    {
+        var result = JsonSerializer.Deserialize($$"""{"severityNumber":{{value}}}""", OtlpJsonSerializerContext.Default.OtlpLogRecordJson);
+
+        Assert.Equal(expected, result!.SeverityNumber);
+    }
+
+    [Theory]
+    [InlineData("2147483648")]
+    [InlineData("\"2147483648\"")]
+    [InlineData("-2147483649")]
+    [InlineData("\"-2147483649\"")]
+    public void Deserialize_Int32_OutOfRange_Throws(string value)
+    {
+        Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize($$"""{"severityNumber":{{value}}}""", OtlpJsonSerializerContext.Default.OtlpLogRecordJson));
     }
 
     [Theory]
@@ -62,7 +93,9 @@ public class OtlpProtoJsonTests
 
     [Theory]
     [InlineData("-1")]
+    [InlineData("\"-1\"")]
     [InlineData("4294967296")]
+    [InlineData("\"4294967296\"")]
     public void Deserialize_UInt32_OutOfRange_Throws(string value)
     {
         Assert.Throws<JsonException>(() =>
@@ -77,6 +110,17 @@ public class OtlpProtoJsonTests
             OtlpJsonSerializerContext.Default.OtlpHistogramDataPointJson);
 
         Assert.Equal([1UL, 2UL, 3UL, 40UL, ulong.MaxValue], result!.BucketCounts!);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("\"-1\"")]
+    [InlineData("18446744073709551616")]
+    [InlineData("\"18446744073709551616\"")]
+    public void Deserialize_UInt64_OutOfRange_Throws(string value)
+    {
+        Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize($$"""{"count":{{value}}}""", OtlpJsonSerializerContext.Default.OtlpHistogramDataPointJson));
     }
 
     [Fact]
