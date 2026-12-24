@@ -57,7 +57,7 @@ public partial class ResourceNameButtonValue
         // The previous experience keeps main's query-based resource URL, which its resources page supports.
         NavigationManager.NavigateTo(DashboardExperienceComponents.IsLegacyLocation(NavigationManager)
             ? DashboardUrls.ResourcesUrl(resource: _resource.Name)
-            : DashboardUrls.ResourceOverviewUrl(_resource.Name));
+            : DashboardUrls.ResourceOverviewUrl(ResourceViewModel.GetResourceName(_resource, DataSource.ResourceRepository.GetResources())));
         return Task.CompletedTask;
     }
 }
