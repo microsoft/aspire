@@ -316,22 +316,6 @@ public static class AzureWebPubSubExtensions
                 CollectOutputReferences(handler.url, handlerOutputs);
             }
 
-            // A handler URL can be an explicit ingress output, for example
-            // frontDoor.Resource.GetEndpointUrl("api"). The ingress is provisioned against the app's
-            // predicted address, so it does not wait for the app. Wait for the apps the ingress
-            // references so callbacks are not registered against a backend that does not exist yet.
-            foreach (var output in handlerOutputs)
-            {
-                foreach (var relationship in output.Resource.Annotations.OfType<ResourceRelationshipAnnotation>())
-                {
-                    if (relationship.Type == KnownRelationshipTypes.Reference &&
-                        relationship.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget is { } deploymentTarget)
-                    {
-                        provisionSteps.DependsOn(context.GetSteps(deploymentTarget, WellKnownPipelineTags.ProvisionInfrastructure));
-                    }
-                }
-            }
-
             foreach (var endpoint in handlerEndpoints)
             {
                 if (endpoint.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget is { } deploymentTarget)
@@ -344,6 +328,26 @@ public static class AzureWebPubSubExtensions
                     if (annotation.Url is { } url && string.Equals(annotation.EndpointName, endpoint.EndpointName, StringComparison.OrdinalIgnoreCase))
                     {
                         provisionSteps.DependsOn(context.GetSteps(url.Resource, WellKnownPipelineTags.ProvisionInfrastructure));
+
+                        // The supplied URL can route to a different app than the endpoint's own, for example
+                        // frontDoor.Resource.GetEndpointUrl("other"), so treat it like an explicit ingress output.
+                        handlerOutputs.Add(url);
+                    }
+                }
+            }
+
+            // A handler URL can be an explicit ingress output, for example
+            // frontDoor.Resource.GetEndpointUrl("api"). The ingress is provisioned against the app's
+            // predicted address, so it does not wait for the app. Wait for the apps the ingress
+            // references so callbacks are not registered against a backend that does not exist yet.
+            foreach (var output in handlerOutputs)
+            {
+                foreach (var relationship in output.Resource.Annotations.OfType<ResourceRelationshipAnnotation>())
+                {
+                    if (relationship.Type == KnownRelationshipTypes.Reference &&
+                        relationship.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget is { } deploymentTarget)
+                    {
+                        provisionSteps.DependsOn(context.GetSteps(deploymentTarget, WellKnownPipelineTags.ProvisionInfrastructure));
                     }
                 }
             }

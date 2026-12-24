@@ -200,21 +200,26 @@ public static class AzureFrontDoorExtensions
                     // Different Front Door profiles can prepare in parallel for the same app.
                     lock (origin.Resource.Annotations)
                     {
-                        // Several annotations can request fronted endpoints; each receives the Front Door URL.
-                        // Two ingress resources fronting one endpoint are ambiguous, and the profiles prepare
-                        // in parallel, so the first-prepared one must not silently win.
                         var annotations = origin.Resource.Annotations.OfType<AzureDeployedEndpointUrlAnnotation>()
                             .Where(a => frontedEndpointNames.Contains(a.EndpointName))
                             .ToList();
                         foreach (var annotation in annotations)
                         {
-                            if (annotation.Url is { } existing && existing.Resource != resource)
+                            // A caller can select any output, including another origin on this profile.
+                            // Only two profiles inferring a URL for the same endpoint are ambiguous.
+                            var existing = annotation.Url;
+                            if (existing is null)
+                            {
+                                var url = resource.GetEndpointUrl(origin.Resource.Name);
+                                annotation.Url = url;
+                                origin.Resource.Annotations.Add(new InferredFrontDoorUrlAnnotation(annotation, url));
+                            }
+                            else if (existing.Resource != resource &&
+                                origin.Resource.Annotations.OfType<InferredFrontDoorUrlAnnotation>().Any(a => a.Matches(annotation)))
                             {
                                 throw new InvalidOperationException(
                                     $"Endpoint '{annotation.EndpointName}' on resource '{origin.Resource.Name}' already has a deployed URL supplied by '{existing.Resource.Name}'. Configure the callback with an explicit URL instead of assigning multiple ingress resources to the same endpoint.");
                             }
-
-                            annotation.Url = resource.GetEndpointUrl(origin.Resource.Name);
                         }
                     }
                 }
@@ -318,6 +323,13 @@ public static class AzureFrontDoorExtensions
         }
 
         return ("/", HealthProbeProtocol.Https);
+    }
+
+    private sealed class InferredFrontDoorUrlAnnotation(AzureDeployedEndpointUrlAnnotation endpoint, BicepOutputReference url) : IResourceAnnotation
+    {
+        // A later explicit assignment can reference the same output, so compare the instance we assigned.
+        public bool Matches(AzureDeployedEndpointUrlAnnotation annotation) =>
+            ReferenceEquals(endpoint, annotation) && ReferenceEquals(url, annotation.Url);
     }
 
     // Converts the origins of one Front Door template that run in a compute environment connected with
