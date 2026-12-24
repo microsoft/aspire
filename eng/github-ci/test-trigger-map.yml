@@ -184,6 +184,7 @@ path_rules:
       - eng/WarningPolicy.proj
       - eng/build.ps1
       - eng/build.sh
+      - eng/restore-toolset.ps1 # Arcade dot-sources this hook on every Windows restore.
     targets: [ALL]
     reason: shared MSBuild/build infrastructure is imported across the build and test graph
 
@@ -629,7 +630,6 @@ path_rules:
       - build.cmd
       - dotnet.cmd
       - restore.cmd
-      - eng/restore-toolset.ps1
       - eng/scripts/ci-resource-monitor.ps1
       - eng/scripts/cli-starter-validation.ps1
       - eng/scripts/download-native-archives.ps1
