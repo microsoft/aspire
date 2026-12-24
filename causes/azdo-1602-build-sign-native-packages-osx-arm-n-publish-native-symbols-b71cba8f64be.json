@@ -1,0 +1,15 @@
+{
+  "id": "azdo-1602-build-sign-native-packages-osx-arm-n-publish-native-symbols-b71cba8f64be",
+  "type": "infra-failure",
+  "title": "osx_arm<n> / Publish native symbols (osx-arm<n>) (and 1 more job) fails",
+  "error_pattern": "Publishing build artifacts failed with an error: Not found PathtoPublish: artifacts/native-symbols-staging/osx-arm64",
+  "occurrences": [
+    {
+      "run_id": 3169878,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3169878",
+      "job": "Build+Sign native packages / osx_x64, Build+Sign native packages / osx_arm64",
+      "observed_at": "2026-12-23T21:31:13Z",
+      "pr_number": 0
+    }
+  ]
+}
