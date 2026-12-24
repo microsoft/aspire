@@ -1175,7 +1175,8 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         builder.AddKubernetesEnvironment("env").WithDashboard(false);
         builder.AddContainer("app", "image")
             .WithVolume("My.AppHost-10eacefeaa-app_data", "/data")
-            .WithVolume($"{new string('a', 70)}-logs", "/logs");
+            .WithVolume($"{new string('a', 70)}-logs", "/logs")
+            .WithVolume($"cache{new string('-', 63)}", "/cache");
 
         using var app = builder.Build();
         app.Run();

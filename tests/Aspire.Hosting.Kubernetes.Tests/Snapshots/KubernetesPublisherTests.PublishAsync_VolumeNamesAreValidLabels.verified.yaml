@@ -23,11 +23,15 @@ spec:
               mountPath: "/data"
             - name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-logs"
               mountPath: "/logs"
+            - name: "cache"
+              mountPath: "/cache"
           imagePullPolicy: "IfNotPresent"
       volumes:
         - name: "my-apphost-10eacefeaa-app-data"
           emptyDir: {}
         - name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-logs"
+          emptyDir: {}
+        - name: "cache"
           emptyDir: {}
   selector:
     matchLabels:
