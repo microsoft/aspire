@@ -6,12 +6,17 @@
 #pragma warning disable ASPIREPROJECTS001
 #pragma warning disable ASPIRECOMPUTE003
 
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Tests.Publishing;
@@ -104,43 +109,147 @@ public class WslcContainerRuntimeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(ContainerTargetPlatform.LinuxAmd64)]
-    [InlineData(ContainerTargetPlatform.LinuxArm64)]
-    [InlineData(ContainerTargetPlatform.AllLinux)]
-    [InlineData(ContainerTargetPlatform.WindowsAmd64)]
-    public async Task BuildImageAsync_RejectsSelectedPlatformBeforeStartingProcess(ContainerTargetPlatform platform)
+    [InlineData(ContainerTargetPlatform.LinuxAmd64, Architecture.Arm64)]
+    [InlineData(ContainerTargetPlatform.LinuxArm64, Architecture.X64)]
+    [InlineData(ContainerTargetPlatform.LinuxArm64, Architecture.Arm64)]
+    [InlineData(ContainerTargetPlatform.AllLinux, Architecture.X64)]
+    [InlineData(ContainerTargetPlatform.WindowsAmd64, Architecture.X64)]
+    public async Task BuildImageAsync_RejectsPlatformOtherThanHostAmd64BeforeStartingProcess(ContainerTargetPlatform platform, Architecture hostArchitecture)
     {
         var runner = new TestProcessRunner();
-        var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner);
+        var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner) { HostArchitecture = hostArchitecture };
 
         var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => runtime.BuildImageAsync(
             "context", "Dockerfile",
             new ContainerImageBuildOptions { ImageName = "myapp", TargetPlatform = platform },
             [], [], null, TestContext.Current.CancellationToken));
 
-        Assert.Contains("WSLc does not support selecting a platform", exception.Message);
+        Assert.StartsWith(
+            $"WSLc cannot build Dockerfile images for '{platform.ToRuntimePlatformString()}' on this {hostArchitecture.ToString().ToLowerInvariant()} host.",
+            exception.Message,
+            StringComparison.Ordinal);
         Assert.Empty(runner.ProcessSpecs);
     }
 
+    [Fact]
+    public async Task BuildImageAsync_LinuxAmd64OnX64Host_BuildsWithoutPlatformSwitch()
+    {
+        var runner = new TestProcessRunner();
+        var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner) { HostArchitecture = Architecture.X64 };
+
+        await runtime.BuildImageAsync(
+            "context", "Dockerfile",
+            new ContainerImageBuildOptions { ImageName = "myapp", TargetPlatform = ContainerTargetPlatform.LinuxAmd64 },
+            [], [], null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ["build", "--file", "Dockerfile", "--tag", "myapp", Path.GetFullPath("context")],
+            Assert.Single(runner.ProcessSpecs).ArgumentList);
+    }
+
     [Theory]
-    [InlineData(null, "out", null)]
-    [InlineData(ContainerImageFormat.Docker, "out", null)]
-    [InlineData(ContainerImageFormat.Oci, "out", null)]
     [InlineData(ContainerImageFormat.Oci, null, null)]
+    [InlineData(ContainerImageFormat.Oci, "", null)]
     [InlineData(null, null, ContainerImageDestination.Archive)]
-    public async Task BuildImageAsync_RejectsArchiveAndOciOutputBeforeStartingProcess(
+    public async Task BuildImageAsync_OciOrArchiveWithoutOutputPath_ThrowsBeforeStartingProcess(
         ContainerImageFormat? format, string? outputPath, ContainerImageDestination? destination)
     {
         var runner = new TestProcessRunner();
         var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner);
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => runtime.BuildImageAsync(
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => runtime.BuildImageAsync(
             "context", "Dockerfile",
             new ContainerImageBuildOptions { ImageName = "myapp", ImageFormat = format, OutputPath = outputPath, Destination = destination },
             [], [], null, TestContext.Current.CancellationToken));
 
-        Assert.Contains("WSLc does not support Dockerfile image archive output or OCI image format selection.", exception.Message);
+        Assert.Equal("options", exception.ParamName);
         Assert.Empty(runner.ProcessSpecs);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(ContainerImageFormat.Docker, null)]
+    [InlineData(ContainerImageFormat.Oci, null)]
+    [InlineData(ContainerImageFormat.Oci, ContainerImageDestination.Archive)]
+    public async Task BuildImageAsync_WithOutputPath_BuildsUnderPrivateTagAndSavesRequestedTag(
+        ContainerImageFormat? format, ContainerImageDestination? destination)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var outputPath = workspace.WorkspaceRoot.FullName;
+        var runner = CreateSaveProcessRunner(includeOciLayout: true);
+        var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner);
+
+        await runtime.BuildImageAsync(
+            "context", "Dockerfile",
+            new ContainerImageBuildOptions { ImageName = "myapp", Tag = "v1", ImageFormat = format, OutputPath = outputPath, Destination = destination },
+            [], [], null, TestContext.Current.CancellationToken);
+
+        // `wslc build` stores the image locally, so the requested myapp:v1 must never be tagged there.
+        // The build and save use a private tag, which is removed afterwards.
+        var archivePath = ResourceExtensions.GetContainerImageArchivePath(outputPath, "myapp:v1");
+        string? privateImage = null;
+        Assert.Collection(
+            runner.ProcessSpecs,
+            build =>
+            {
+                Assert.Equal("build", build.ArgumentList![0]);
+                privateImage = build.ArgumentList[build.ArgumentList.ToList().IndexOf("--tag") + 1];
+                Assert.Matches("^myapp:aspire-archive-[0-9a-f]{32}$", privateImage);
+            },
+            save =>
+            {
+                // The private image is saved to a staging file beside the archive, never to the archive path.
+                Assert.Equal("wslc", save.ExecutablePath);
+                var arguments = save.ArgumentList!;
+                Assert.Equal(["save", "--output"], arguments.Take(2));
+                Assert.Equal(privateImage, arguments[3]);
+                Assert.Equal(Path.GetDirectoryName(archivePath), Path.GetDirectoryName(arguments[2]));
+                Assert.Matches($"^\\.{Regex.Escape(Path.GetFileName(archivePath))}\\.[0-9a-f]{{32}}\\.save\\.tmp$", Path.GetFileName(arguments[2]));
+            },
+            remove => Assert.Equal($"rmi \"{privateImage}\"", remove.Arguments));
+
+        Assert.Equal(["myapp:v1"], TestContainerImageArchive.ReadDockerImageReferences(archivePath));
+        Assert.Equal([Path.GetFileName(archivePath)], Directory.EnumerateFiles(outputPath).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task BuildImageAsync_OciArchiveWithoutOciLayout_ThrowsAndRemovesPrivateImage()
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var runner = CreateSaveProcessRunner(includeOciLayout: false);
+        var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner);
+
+        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(() => runtime.BuildImageAsync(
+            "context", "Dockerfile",
+            new ContainerImageBuildOptions { ImageName = "myapp", Tag = "v1", ImageFormat = ContainerImageFormat.Oci, OutputPath = workspace.WorkspaceRoot.FullName },
+            [], [], null, TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("WSLc did not write an OCI image layout when saving 'myapp:aspire-archive-", exception.Message, StringComparison.Ordinal);
+        Assert.Collection(
+            runner.ProcessSpecs,
+            build => Assert.Equal("build", build.ArgumentList![0]),
+            save => Assert.Equal("save", save.ArgumentList![0]),
+            remove => Assert.StartsWith("rmi \"myapp:aspire-archive-", remove.Arguments, StringComparison.Ordinal));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(workspace.WorkspaceRoot.FullName));
+    }
+
+    [Fact]
+    public async Task BuildImageAsync_WhenArchiveBuildFails_RemovesPrivateImageWithoutSaving()
+    {
+        var runner = new TestProcessRunner();
+        runner.EnqueueResult(exitCode: 17, error: ["build failed"]);
+        var runtime = new WslcContainerRuntime(NullLogger<WslcContainerRuntime>.Instance, runner);
+
+        var exception = await Assert.ThrowsAsync<ProcessFailedException>(() => runtime.BuildImageAsync(
+            "context", "Dockerfile",
+            new ContainerImageBuildOptions { ImageName = "myapp", OutputPath = "out" },
+            [], [], null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(17, exception.ExitCode);
+        Assert.Collection(
+            runner.ProcessSpecs,
+            build => Assert.Equal("build", build.ArgumentList![0]),
+            remove => Assert.StartsWith("rmi \"myapp:aspire-archive-", remove.Arguments, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -179,15 +288,19 @@ public class WslcContainerRuntimeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DockerfilePublishing_RequiresOptingOutOfDefaultPlatform(bool hostPlatform)
+    [InlineData(Architecture.X64, false)]
+    [InlineData(Architecture.Arm64, false)]
+    [InlineData(Architecture.Arm64, true)]
+    public async Task DockerfilePublishing_DefaultPlatformBuildsOnlyOnX64Host(Architecture hostArchitecture, bool hostPlatform)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = TemporaryWorkspace.Create(output);
         var runner = new TestProcessRunner();
         builder.Services.AddSingleton<IProcessRunner>(runner);
         builder.Services.Configure<DcpOptions>(options => options.ContainerRuntime = "wslc");
+        builder.Services.AddKeyedSingleton<IContainerRuntime>(KnownContainerRuntimes.Wslc, (services, _) =>
+            new WslcContainerRuntime(services.GetRequiredService<ILogger<WslcContainerRuntime>>(), runner) { HostArchitecture = hostArchitecture });
+        // Publish mode defaults Dockerfile builds to linux/amd64.
         var resource = builder.AddDockerfile("program", workspace.WorkspaceRoot.FullName);
         if (hostPlatform)
         {
@@ -196,7 +309,7 @@ public class WslcContainerRuntimeTests(ITestOutputHelper output)
         using var app = builder.Build();
         var manager = app.Services.GetRequiredService<IResourceContainerImageManager>();
 
-        if (hostPlatform)
+        if (hostArchitecture == Architecture.X64 || hostPlatform)
         {
             await manager.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken);
             Assert.Equal(2, runner.ProcessSpecs.Count);
@@ -206,39 +319,48 @@ public class WslcContainerRuntimeTests(ITestOutputHelper output)
         {
             var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
                 () => manager.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken));
-            Assert.Contains("WSLc does not support selecting a platform", exception.Message);
+            Assert.StartsWith("WSLc cannot build Dockerfile images for 'linux/amd64' on this arm64 host.", exception.Message, StringComparison.Ordinal);
             Assert.Single(runner.ProcessSpecs);
         }
         Assert.Equal("container ls -n 1", runner.ProcessSpecs[0].Arguments);
     }
 
     [Fact]
-    public async Task DockerfilePublishing_RejectsArchiveDestination()
+    public async Task DockerfilePublishing_WritesArchiveDestination()
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
         using var workspace = TemporaryWorkspace.Create(output);
-        var runner = new TestProcessRunner();
+        var runner = CreateSaveProcessRunner(includeOciLayout: true);
         builder.Services.AddSingleton<IProcessRunner>(runner);
         builder.Services.Configure<DcpOptions>(options => options.ContainerRuntime = "wslc");
 
-        // A configured OutputPath gets past the runtime-independent "Archive requires OutputPath"
-        // validation, so this exercises WSLc's own rejection of Dockerfile archive output.
-        var outputPath = Path.Combine(workspace.WorkspaceRoot.FullName, "archives");
+        var archivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "archives", "program.tar");
         var resource = builder.AddDockerfile("program", workspace.WorkspaceRoot.FullName)
             .WithContainerBuildOptions(options =>
             {
                 options.TargetPlatform = null;
                 options.Destination = ContainerImageDestination.Archive;
-                options.OutputPath = outputPath;
+                options.ImageFormat = ContainerImageFormat.Oci;
+                options.OutputPath = archivePath;
+                options.LocalImageName = "archived-program";
+                options.LocalImageTag = "v1";
             });
         using var app = builder.Build();
         var manager = app.Services.GetRequiredService<IResourceContainerImageManager>();
 
-        var exception = await Assert.ThrowsAsync<DistributedApplicationException>(
-            () => manager.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken));
+        await manager.BuildImageAsync(resource.Resource, TestContext.Current.CancellationToken);
 
-        Assert.Contains("WSLc does not support Dockerfile image archive output", exception.Message);
-        Assert.Equal("container ls -n 1", Assert.Single(runner.ProcessSpecs).Arguments);
+        Assert.Collection(
+            runner.ProcessSpecs,
+            check => Assert.Equal("container ls -n 1", check.Arguments),
+            build => Assert.Equal("build", build.ArgumentList![0]),
+            save => Assert.Equal("save", save.ArgumentList![0]),
+            remove => Assert.StartsWith("rmi \"archived-program:aspire-archive-", remove.Arguments, StringComparison.Ordinal));
+        Assert.Equal(["archived-program:v1"], TestContainerImageArchive.ReadDockerImageReferences(archivePath));
+        using var index = JsonDocument.Parse(TestContainerImageArchive.ReadEntryText(archivePath, "index.json"));
+        var annotations = Assert.Single(index.RootElement.GetProperty("manifests").EnumerateArray()).GetProperty("annotations");
+        Assert.Equal("docker.io/library/archived-program:v1", annotations.GetProperty("io.containerd.image.name").GetString());
+        Assert.Equal("v1", annotations.GetProperty("org.opencontainers.image.ref.name").GetString());
     }
 
     [Fact]
@@ -354,4 +476,43 @@ public class WslcContainerRuntimeTests(ITestOutputHelper output)
         Assert.Empty(runner.ProcessSpecs);
     }
 
+    private static TestProcessRunner CreateSaveProcessRunner(bool includeOciLayout)
+    {
+        // `wslc save --output <path> <image>` writes the same hybrid archive as Docker Engine 25+: a familiar
+        // RepoTags name in manifest.json, plus an OCI index whose root descriptor carries a tag-only ref.name
+        // and the canonical containerd image name:
+        //   manifest.json  [{"RepoTags":["myapp:aspire-archive-<guid>"], ...}]
+        //   index.json     {"manifests":[{"annotations":{"io.containerd.image.name":"docker.io/library/myapp:aspire-archive-<guid>",
+        //                                                "org.opencontainers.image.ref.name":"aspire-archive-<guid>"}, ...}]}
+        return new TestProcessRunner
+        {
+            RunCallback = spec =>
+            {
+                if (spec.ArgumentList is ["save", "--output", var archivePath, var imageReference])
+                {
+                    var separator = imageReference.LastIndexOf(':');
+                    var (repository, tag) = (imageReference[..separator], imageReference[(separator + 1)..]);
+                    (string Name, string Contents)[] dockerEntries =
+                    [
+                        ("manifest.json", $$"""[{"Config":"config.json","RepoTags":["{{imageReference}}"],"Layers":["layer.tar"]}]"""),
+                        ("repositories", $$$"""{"{{{repository}}}":{"{{{tag}}}":"layer"}}""")
+                    ];
+                    (string Name, string Contents)[] ociEntries =
+                    [
+                        ("oci-layout", """{"imageLayoutVersion":"1.0.0"}"""),
+                        ("index.json", $$$"""
+                            {"schemaVersion":2,"manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json",
+                            "digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","size":1,
+                            "annotations":{"io.containerd.image.name":"docker.io/library/{{{imageReference}}}",
+                            "org.opencontainers.image.ref.name":"{{{tag}}}"}}]}
+                            """)
+                    ];
+                    TestContainerImageArchive.WriteArchive(
+                        archivePath,
+                        "layer",
+                        includeOciLayout ? [.. dockerEntries, .. ociEntries] : dockerEntries);
+                }
+            }
+        };
+    }
 }

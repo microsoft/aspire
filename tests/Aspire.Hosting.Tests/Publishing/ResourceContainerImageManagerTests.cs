@@ -362,7 +362,6 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
-        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         // Validate that BuildImageAsync succeeded by checking the log output
@@ -407,7 +406,7 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
-        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
+        await SkipIfRuntimeCannotSelectPlatformAsync(app, ContainerTargetPlatform.LinuxAmd64, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         // Validate that BuildImageAsync succeeded by checking the log output
@@ -452,7 +451,6 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
 
         using var cts = new CancellationTokenSource(TestConstants.LongTimeoutTimeSpan);
         var imageBuilder = app.Services.GetRequiredService<IResourceContainerImageManager>();
-        await SkipIfRuntimeCannotWriteArchivesAsync(app, cts.Token);
         await imageBuilder.BuildImageAsync(container.Resource, cts.Token);
 
         IValueProvider imageReference = new ContainerImageReference(container.Resource);
@@ -2706,19 +2704,19 @@ public class ResourceContainerImageBuilderTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Skips a test that writes a Dockerfile image archive when the selected runtime cannot write one.
+    /// Skips a test that selects a Dockerfile build platform when the selected runtime cannot honor it.
     /// </summary>
     /// <remarks>
     /// The <see cref="TestFeature.ContainerRuntime"/> and <see cref="TestFeature.ContainerImageBuild"/> features
     /// only check that Docker or Podman is on PATH. A developer machine can still select WSLc (through
-    /// ASPIRE_CONTAINER_RUNTIME or auto-detection), and WSLc rejects Dockerfile archive output by design.
+    /// ASPIRE_CONTAINER_RUNTIME or auto-detection), and WSLc builds Dockerfiles only for its host platform.
     /// </remarks>
-    private static async Task SkipIfRuntimeCannotWriteArchivesAsync(DistributedApplication app, CancellationToken cancellationToken)
+    private static async Task SkipIfRuntimeCannotSelectPlatformAsync(DistributedApplication app, ContainerTargetPlatform platform, CancellationToken cancellationToken)
     {
         var containerRuntime = await app.Services.GetRequiredService<IContainerRuntimeResolver>().ResolveAsync(cancellationToken);
         Assert.SkipWhen(
-            containerRuntime is WslcContainerRuntime,
-            "The selected WSLc container runtime does not support Dockerfile image archive output. Use Docker or Podman.");
+            containerRuntime is WslcContainerRuntime wslcRuntime && !wslcRuntime.CanBuildForPlatform(platform),
+            $"The selected WSLc container runtime cannot build Dockerfile images for {platform} on this host. Use Docker or Podman.");
     }
 
     /// <summary>
