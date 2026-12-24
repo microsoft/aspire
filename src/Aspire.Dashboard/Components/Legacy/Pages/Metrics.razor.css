@@ -51,18 +51,6 @@
     gap: var(--spacingHorizontalL);
 }
 
-::deep .metrics-chart > .fluent-tabs {
-    width: calc(100% + var(--metrics-chart-horizontal-offset));
-    margin-left: calc(-1 * var(--metrics-chart-horizontal-offset));
-    padding: 0 0 0 var(--metrics-chart-horizontal-offset);
-}
-
-::deep .metrics-chart > .fluent-tabs > .fluent-tab-panel {
-    width: 100%;
-    margin-top: 10px;
-    padding: 0 6px;
-}
-
 @media (min-width: 768px) {
     ::deep .metrics-chart {
         --metrics-chart-horizontal-offset: 40px;
@@ -73,9 +61,12 @@
 
 ::deep .metrics-chart-header {
     grid-area: header;
-    max-width: 800px;
     margin-right: 8px;
     overflow-x: hidden;
+}
+
+::deep .metrics-chart-header > :not(.metrics-chart-title) {
+    max-width: 800px;
 }
 
 ::deep .metrics-chart-footer {

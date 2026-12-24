@@ -133,7 +133,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Graph. For an accessible view please navigate to the Table tab.
+        ///   Looks up a localized string similar to Graph. For an accessible view, select Table.
         /// </summary>
         public static string ChartContainerGraphAccessibleLabel {
             get {
@@ -240,6 +240,15 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Metric view.
+        /// </summary>
+        public static string ChartContainerViewLabel {
+            get {
+                return ResourceManager.GetString("ChartContainerViewLabel", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Remove all telemetry.
         /// </summary>

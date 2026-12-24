@@ -43,14 +43,14 @@
         <note>Heading above metric dimension filters, also used as the label for opening the filters in the compact page toolbar.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphAccessibleLabel">
-        <source>Graph. For an accessible view please navigate to the Table tab</source>
+        <source>Graph. For an accessible view, select Table</source>
         <target state="needs-review-translation">Graph. Navigieren Sie zur Registerkarte "Tabelle", um eine barrierefreie Ansicht anzuzeigen.</target>
-        <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</note>
+        <note>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view). "Table" names the option that shows the data as rows.</note>
       </trans-unit>
       <trans-unit id="ChartContainerGraphTab">
         <source>Graph</source>
         <target state="needs-review-translation">Graph</target>
-        <note>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
+        <note>Option in the metric view switch that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
@@ -90,7 +90,7 @@
       <trans-unit id="ChartContainerTableTab">
         <source>Table</source>
         <target state="needs-review-translation">Tabelle</target>
-        <note>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</note>
+        <note>Option in the metric view switch that displays the measurements as rows rather than a graph. "Table" is a noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnableToDisplay">
         <source>Unable to display chart</source>
@@ -101,6 +101,11 @@
         <source>{0} per interval</source>
         <target state="needs-review-translation">{0} pro Intervall</target>
         <note>Unit label for a Metrics counter chart legend and table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerViewLabel">
+        <source>Metric view</source>
+        <target state="new">Metric view</target>
+        <note>Accessible group label for the Graph and Table options beside the pin button on a metric detail page. "View" is a noun.</note>
       </trans-unit>
       <trans-unit id="ClearAllResources">
         <source>Remove all telemetry</source>

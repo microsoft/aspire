@@ -11,7 +11,7 @@
             <h5>@Loc[nameof(ControlsStrings.ChartContainerFiltersHeader)]</h5>
             <FluentDataGrid Class="aspire-spaced-grid" ItemsProvider="@EnumerableGridItemsProvider.Create(() => DimensionFilters)"
                             ItemKey="@(filter => filter.Name)"
-                            GridTemplateColumns="200px 1fr auto"
+                            GridTemplateColumns="min(35%, 200px) minmax(0, 1fr) auto"
                             GenerateHeader="DataGridGeneratedHeaderType.None"
                             RowSize="DataGridRowSize.Medium">
                 <ChildContent>

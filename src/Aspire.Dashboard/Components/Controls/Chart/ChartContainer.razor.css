@@ -1,3 +1,55 @@
-::deep .metric-tab {
-    margin-top: 10px;
+.metrics-chart-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacingHorizontalS);
+    margin-bottom: var(--spacingVerticalM);
+}
+
+.metrics-chart-identity {
+    display: flex;
+    flex: 1 1 8rem;
+    align-items: center;
+    gap: var(--spacingHorizontalS);
+    min-width: 0;
+}
+
+.metrics-chart-identity h3 {
+    min-width: 0;
+    margin: 0;
+    transform: translateY(1px);
+}
+
+.metrics-chart-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacingHorizontalS);
+    max-width: 100%;
+    margin-inline-start: auto;
+}
+
+.metrics-chart-actions ::deep .metric-pin-button {
+    --aspire-control-height: 32px;
+    flex: none;
+    width: var(--aspire-control-height);
+    padding-inline: 0;
+}
+
+.metrics-chart-actions ::deep .metric-pin-button::part(control) {
+    padding-inline: 0;
+}
+
+.metrics-chart-container {
+    padding-inline-end: 6px;
+}
+
+/* The old Plotly SVG must not affect layout while its viewport is resizing. */
+.metrics-chart-container ::deep .plotly-chart-container {
+    position: relative;
+    overflow: clip;
+}
+
+.metrics-chart-container ::deep .plotly-chart-container > div {
+    position: absolute;
+    inset: 0;
 }

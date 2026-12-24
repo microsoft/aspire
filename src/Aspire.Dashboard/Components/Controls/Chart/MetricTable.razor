@@ -21,7 +21,7 @@
         ItemsProvider="@EnumerableGridItemsProvider.Create(() => _metricsView)"
         ItemSize="46"
         Virtualize="true"
-        GridTemplateColumns="@string.Join(" ", Enumerable.Repeat("1fr", columnCount))"
+        GridTemplateColumns="@($"repeat({columnCount}, minmax(0, 1fr))")"
         ItemKey="@(item => item.DateTime)">
         <ChildContent>
             <AspireTemplateColumn Title="@Loc[nameof(ControlsStrings.MetricTableStartColumnHeader)]">
@@ -87,11 +87,11 @@
                 <AspireTemplateColumn Title="@Loc[nameof(ControlsStrings.MetricTableExemplarsColumnHeader)]">
                     @if (context.Exemplars.Count > 0)
                     {
-                        @* min-width ensures a consistent button width up to 999 metrics *@
+                        @* Keep a consistent button width up to 999 exemplars when the column has room. *@
                         <FluentButton Appearance="ButtonAppearance.Primary"
                                       aria-label="@Loc[nameof(ControlsStrings.MetricTableViewExemplarsLabel)]"
                                       @onclick="() => OpenExemplarsDialogAsync(context)"
-                                      Style="min-width: 45px">@context.Exemplars.Count</FluentButton>
+                                      Style="min-width: min(45px, 100%)">@context.Exemplars.Count</FluentButton>
                     }
                     else
                     {

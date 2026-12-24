@@ -9,24 +9,6 @@
     line-height: 22px;
 }
 
-/* The title takes the row so the pin button sits at the top-right, like other header icon buttons. The row is exactly
-   as tall as its title and buttons, so they share one center line; the space below it is the row's margin rather than
-   the heading's, which would make the row taller than the title and push the centered buttons below it. */
-::deep .metrics-chart-title {
-    display: flex;
-    align-items: center;
-    gap: var(--spacingHorizontalS);
-    min-width: 0;
-    margin-bottom: var(--spacingVerticalM);
-}
-
-::deep .metrics-chart-title h3 {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    transform: translateY(1px);
-}
-
 ::deep .meter-name-title {
     margin: 0 0 var(--spacingVerticalM) 0;
 }
@@ -83,58 +65,33 @@
     transform: translate(0px,10px);
 }
 
-::deep .metrics-chart {
-    /* The plot reserves its own left margin for the y-axis labels, so the chart no longer needs an outer
-       offset. An offset indented the instrument's title past the content's left margin. */
-    --metrics-chart-horizontal-offset: 0px;
-
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-        "header"
-        "chart"
-        "footer";
-    height: 100%;
-    min-height: 0;
-    width: 100%;
-    gap: var(--spacingHorizontalL);
-}
-
-::deep .metrics-chart > .fluent-tabs {
-    width: calc(100% + var(--metrics-chart-horizontal-offset));
-    margin-left: calc(-1 * var(--metrics-chart-horizontal-offset));
-    padding: 0 0 0 var(--metrics-chart-horizontal-offset);
-}
-
-::deep .metrics-chart > .fluent-tabs > .fluent-tab-panel {
-    width: 100%;
-    margin-top: 10px;
-    padding: 0 6px;
-}
-
-/* The header spans the content's width so its title row ends at the right edge, where the pin button
-   lines up with the toolbar's action buttons. Long text below the title keeps a readable width. */
 ::deep .metrics-chart-header {
-    grid-area: header;
     overflow-x: hidden;
+}
+
+::deep .metrics-chart-header .metrics-chart-title,
+::deep .metrics-chart-header > p {
+    margin-bottom: 0;
+}
+
+::deep .metrics-chart-header > p {
+    margin-top: 0;
 }
 
 ::deep .metrics-chart-header > :not(.metrics-chart-title) {
     max-width: 800px;
 }
 
-::deep .metrics-chart-footer {
-    grid-area: footer;
-    margin-bottom: var(--spacingVerticalL);
-}
-
 ::deep .metrics-chart-container {
-    grid-area: chart;
     display: flex;
-    flex-direction: row;
     flex-wrap: wrap;
+    align-items: flex-start;
     row-gap: var(--spacingVerticalL);
     column-gap: var(--spacingHorizontalL);
+}
+
+::deep .metrics-chart-container:has(> .plotly-chart-container) {
+    display: block;
 }
 
 ::deep .metrics-filters-container {
@@ -146,15 +103,11 @@
 }
 
 ::deep .metrics-filters-section h5 {
+    margin-block-start: 0;
     font-family: var(--aspire-font-display);
     font-size: var(--aspire-font-size-heading);
     font-weight: var(--aspire-font-weight-semibold);
     line-height: 22px;
-}
-
-/* Keep the chart actions at the dashboard's compact control size so they match the filter controls beside the list. */
-::deep .metrics-chart-title {
-    --aspire-control-height: 28px;
 }
 
 /* The list starts at the same top edge as the instrument's content beside it, so their first rows line up. Only the
@@ -277,10 +230,10 @@
 }
 
 /* Keep common meter names such as "System.Net.Http" readable: the group list is the only place that
-   tells meters apart. The splitter's own Min only applies while dragging, not to the initial 20% size.
+   tells meters apart. The splitter's own Min only applies while dragging, not to the initial size.
    The horizontal padding keeps the filter box and the selected group off the pane's edges. */
 ::deep .fluent-multi-splitter-pane:has(> .metric-groups) {
-    min-width: 220px;
+    min-width: 250px;
     /* 12px on the left lines the filter up with the section selector above it. */
     padding: 0 var(--spacingHorizontalS) 0 12px;
 }
@@ -325,13 +278,9 @@
 }
 
 ::deep .plotly-chart-container {
-    /* Let the graph grow to fill the available row alongside the filters panel instead of
-       being capped at a fixed width that leaves large unused gaps on wide viewports. */
-    flex: 1 1 500px;
     width: 100%;
-    max-width: 1100px;
-    aspect-ratio: 13 / 9;
-    margin-left: calc(-1 * var(--metrics-chart-horizontal-offset));
+    max-width: 1000px;
+    height: 500px;
 }
 
 ::deep .metric-info-icon {

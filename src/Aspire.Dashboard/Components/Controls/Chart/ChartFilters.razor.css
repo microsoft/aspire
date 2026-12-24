@@ -1,5 +1,10 @@
 /* Tag-related styles are in ChartFilterTags.razor.css */
 
+.metrics-filters-container {
+	max-width: 100%;
+	min-width: 0;
+}
+
 .chart-filter-button-container {
 	display: inline-flex;
 	width: 32px;

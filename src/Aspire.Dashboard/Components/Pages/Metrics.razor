@@ -119,6 +119,7 @@
                                             OnShowRunningTotalChangedAsync="@OnShowRunningTotalChangedAsync"
                                             ShowChangePerIntervalOption="true"
                                             Resources="@_resources"
+                                            ShowResourceLabel="@IsAggregate"
                                             PinResourceNames="@GetPinResourceNames()" />
                                     }
                                     else if (PageViewModel.ShowPinned && (PageViewModel.SelectedResource.Id is not null || IsAggregate))

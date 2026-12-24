@@ -62,46 +62,10 @@
     margin-bottom: 4px;
 }
 
-.meter-card-resource,
-.meter-card-meter {
-    box-sizing: border-box;
-    flex: 0 1 auto;
-    min-width: 0;
-    padding: 0 6px;
-    border: 1px solid var(--colorNeutralStroke2);
-    border-radius: var(--aspire-radius-small);
-    background: transparent;
-    font-size: var(--aspire-font-size-caption);
-    line-height: 16px;
-}
-
-.meter-card-resource {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--aspire-space-1);
-    border-color: var(--meter-card-resource-color, var(--colorNeutralStroke2));
-}
-
 .meter-card-meter {
     overflow: hidden;
     color: var(--colorNeutralForeground3);
     font-family: var(--aspire-font-mono);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.meter-card-resource-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--meter-card-resource-color, var(--colorNeutralStroke2));
-}
-
-.meter-card-resource-name {
-    overflow: hidden;
-    padding-block: 2px;
-    font-size: var(--aspire-font-size-secondary);
     text-overflow: ellipsis;
     white-space: nowrap;
 }

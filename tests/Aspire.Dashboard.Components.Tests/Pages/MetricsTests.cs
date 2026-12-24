@@ -556,16 +556,17 @@ public partial class MetricsTests : DashboardTestContext
         var page = cut.FindComponent<Metrics>();
         page.WaitForAssertion(() => Assert.Equal(expectedCardCount, page.FindAll(".meter-card-link").Count));
         var cardUrl = page.FindAll(".meter-card-link")
-            .Single(card => card.QuerySelector(".meter-card-resource")?.GetAttribute("data-tooltip") == "api")
+            .Single(card => card.QuerySelector(".metric-resource-pill")?.TextContent.Trim() == "api")
             .GetAttribute("href")!;
         AssertChartUrl(cardUrl, view: null);
         navigationManager.NavigateTo(cardUrl);
 
         var chart = page.WaitForComponent<ChartContainer>();
         Assert.Equal("api", chart.Instance.ResourceKey.Name);
+        chart.WaitForAssertion(() => Assert.Equal("api", chart.Find(".metrics-chart-title h3 + .metric-resource-pill").TextContent.Trim()));
         Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
         Assert.Equal(!multiSelection, cut.Find(".resource-row-all").ClassList.Contains("selected"));
-        await cut.InvokeAsync(() => chart.Instance.OnViewChangedAsync(MetricViewKind.Table));
+        await chart.Find(".metrics-chart-actions button[aria-label='Table']").ClickAsync(new MouseEventArgs());
 
         var tableUrl = navigationManager.Uri;
         AssertChartUrl(tableUrl, MetricViewKind.Table.ToString());
@@ -579,7 +580,13 @@ public partial class MetricsTests : DashboardTestContext
         navigationManager.NavigateTo(tableUrl);
         page.WaitForComponent<ChartContainer>();
         await SelectResourceAsync("worker", "/metrics/resource/worker?meter=test-meter&instrument=test-instrument&duration=5&view=Table");
-        Assert.Equal("worker", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
+        page.WaitForAssertion(() =>
+        {
+            var workerChart = page.FindComponent<ChartContainer>();
+            Assert.Equal("worker", workerChart.Instance.ResourceKey.Name);
+            Assert.Equal("test-instrument", workerChart.Find(".metrics-chart-title h3").TextContent);
+            Assert.Empty(workerChart.FindAll(".metric-resource-pill"));
+        });
 
         await SelectResourceAsync("api", "/metrics/resource/api?meter=test-meter&instrument=test-instrument&duration=5&view=Table");
         Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
@@ -672,7 +679,7 @@ public partial class MetricsTests : DashboardTestContext
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".meter-card-link").Count));
         Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
         var chartUrl = page.FindAll(".meter-card-link")
-            .Single(link => link.QuerySelector(".meter-card-resource")?.GetAttribute("data-tooltip") == "api")
+            .Single(link => link.QuerySelector(".metric-resource-pill")?.TextContent.Trim() == "api")
             .GetAttribute("href")!;
         navigationManager.NavigateTo(chartUrl);
         Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
@@ -2857,7 +2864,7 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker()
+    public async Task InstrumentChart_ShowsPinAndViewSwitchInTitleAndCanReturnViaGroupPicker()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
         // Freeze the chart's background tick. With the real clock, a tick 200ms after the chart is
@@ -2886,8 +2893,30 @@ public partial class MetricsTests : DashboardTestContext
         chart.WaitForAssertion(() =>
         {
             Assert.Equal("queue.length", chart.Find(".metrics-chart-title h3").TextContent);
-            var button = Assert.Single(chart.FindAll(".metrics-chart-title fluent-button"));
-            Assert.Equal("Unpin metric", button.GetAttribute("aria-label"));
+            var actions = chart.Find(".metrics-chart-title .metrics-chart-actions");
+            Assert.Collection(actions.Children,
+                pin => Assert.Equal("Unpin metric", pin.GetAttribute("aria-label")),
+                viewSwitch => Assert.Collection(viewSwitch.QuerySelectorAll("button"),
+                    graph =>
+                    {
+                        Assert.Equal("Graph", graph.GetAttribute("aria-label"));
+                        Assert.Empty(graph.TextContent.Trim());
+                        Assert.Equal("true", graph.GetAttribute("aria-pressed"));
+                    },
+                    table =>
+                    {
+                        Assert.Equal("Table", table.GetAttribute("aria-label"));
+                        Assert.Empty(table.TextContent.Trim());
+                        Assert.Equal("false", table.GetAttribute("aria-pressed"));
+                    }));
+        });
+
+        await chart.Find(".metrics-chart-actions button[aria-label='Table']").ClickAsync(new MouseEventArgs());
+        chart.WaitForAssertion(() =>
+        {
+            Assert.Equal("true", chart.Find(".metrics-chart-actions button[aria-label='Table']").GetAttribute("aria-pressed"));
+            Assert.Single(chart.FindComponents<MetricTable>());
+            Assert.Empty(chart.FindComponents<PlotlyChart>());
         });
 
         cut.Find(".metric-group.pinned").Click();

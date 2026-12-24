@@ -25,16 +25,11 @@
                 <div class="meter-card-tags">
                     @if (GetResourceLabel is { } getResourceLabel)
                     {
-                        var resourceLabel = getResourceLabel(instrument);
-                        var resourceColor = ColorGenerator.Instance.GetColorVariableByKey(resourceLabel);
-                        <span class="meter-card-resource" data-tooltip="@resourceLabel" style="--meter-card-resource-color: @resourceColor">
-                            <span class="meter-card-resource-dot" aria-hidden="true"></span>
-                            <span class="meter-card-resource-name">@resourceLabel</span>
-                        </span>
+                        <MetricResourcePill ResourceName="@getResourceLabel(instrument)" />
                     }
                     @if (ShowMeterName)
                     {
-                        <span class="meter-card-meter" title="@instrument.Parent.Name"><FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Parent.Name" /></span>
+                        <span class="metric-source-pill meter-card-meter" title="@instrument.Parent.Name"><FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Parent.Name" /></span>
                     }
                 </div>
             }

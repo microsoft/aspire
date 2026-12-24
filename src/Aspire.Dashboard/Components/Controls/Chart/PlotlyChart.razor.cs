@@ -213,7 +213,21 @@ public partial class PlotlyChart : ChartBase
         if (disposing)
         {
             _chartInteropReference?.Dispose();
-            await JSInteropHelpers.SafeDisposeAsync(_jsModule);
+            if (_jsModule is { } module)
+            {
+                try
+                {
+                    await module.InvokeVoidAsync("disposeChart", ChartDivId);
+                }
+                catch (JSDisconnectedException)
+                {
+                    // The circuit and its chart are already gone.
+                }
+                finally
+                {
+                    await JSInteropHelpers.SafeDisposeAsync(module);
+                }
+            }
         }
     }
 

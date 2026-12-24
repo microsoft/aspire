@@ -4,12 +4,14 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
 using Microsoft.AspNetCore.Components;
-using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.Extensions.Localization;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components;
 
@@ -56,6 +58,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     [Parameter, EditorRequired]
     public required List<OtlpResource> Resources { get; set; }
 
+    [Parameter]
+    public bool ShowResourceLabel { get; set; }
+
     /// <summary>
     /// Gets or sets the names of the resources that pinning the instrument applies to: those of the current selection.
     /// </summary>
@@ -85,6 +90,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
 
+    [Inject]
+    public required IStringLocalizer<ControlsStrings> Loc { get; init; }
+
     public ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
 
     [Inject]
@@ -103,6 +111,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required TimeProvider TimeProvider { get; init; }
 
     public ImmutableList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
+
+    private IReadOnlyList<IconToggleOption<Pages.Metrics.MetricViewKind>> ViewOptions =>
+    [
+        new(Pages.Metrics.MetricViewKind.Graph, new Icons.Regular.Size24.DataArea(), Loc[nameof(ControlsStrings.ChartContainerGraphTab)]),
+        new(Pages.Metrics.MetricViewKind.Table, new Icons.Regular.Size24.Table(), Loc[nameof(ControlsStrings.ChartContainerTableTab)])
+    ];
 
     protected override async Task OnInitializedAsync()
     {
@@ -611,19 +625,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         return true;
     }
 
-    private Task OnTabChangeAsync(FluentTab? newTab)
+    private Task ChangeViewAsync(Pages.Metrics.MetricViewKind viewKind)
     {
-        if (_isDisposing)
-        {
-            return Task.CompletedTask;
-        }
-
-        var id = newTab?.Id?.Substring("tab-".Length);
-
-        if (id is null
-            || !Enum.TryParse(typeof(Pages.Metrics.MetricViewKind), id, out var o)
-            || o is not Pages.Metrics.MetricViewKind viewKind
-            || _activeView == viewKind)
+        if (_isDisposing || _activeView == viewKind)
         {
             return Task.CompletedTask;
         }

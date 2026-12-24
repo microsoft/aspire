@@ -1,6 +1,8 @@
 import './plotly-basic-4.0.0-rc.0.min.js'
 
-export function initializeChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime, serverLocale, chartInterop) {
+const chartResizeObservers = new Map();
+
+export async function initializeChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime, serverLocale, chartInterop) {
     registerLocale(serverLocale);
 
     var chartContainerDiv = document.getElementById(id);
@@ -11,6 +13,7 @@ export function initializeChart(id, traces, exemplarTrace, rangeStartTime, range
 
     // Reusing a div can create issues with chart lines appearing beyond the end range.
     // Workaround this issue by replacing the chart div. Ensures we start from a new state.
+    disposeChart(id);
     var chartDiv = document.createElement("div");
     chartContainerDiv.replaceChildren(chartDiv);
 
@@ -70,7 +73,6 @@ export function initializeChart(id, traces, exemplarTrace, rangeStartTime, range
     };
     data.push(points);
 
-    // Width and height are set using ResizeObserver + ploty resize call.
     var layout = {
         paper_bgcolor: themeColors.backgroundColor,
         plot_bgcolor: themeColors.backgroundColor,
@@ -142,13 +144,16 @@ export function initializeChart(id, traces, exemplarTrace, rangeStartTime, range
         plotlyServerURL: ''
     };
 
-    var plot = Plotly.newPlot(chartDiv, data, layout, options);
+    await Plotly.newPlot(chartDiv, data, layout, options);
+    if (!chartDiv.isConnected) {
+        return;
+    }
 
     fixTraceLineRendering(chartDiv);
 
     // We only want a pointer cursor when the mouse is hovering over an exemplar point.
     // Set the drag layer cursor back to the default and then use plotly_hover/ploty_unhover events to set to pointer.
-    var dragLayer = document.getElementsByClassName('nsewdrag')[0];
+    var dragLayer = chartDiv.querySelector('.nsewdrag');
     dragLayer.style.cursor = 'default';
 
     // Use mousedown instead of plotly_click event because plotly_click has issues with updating charts.
@@ -183,19 +188,23 @@ export function initializeChart(id, traces, exemplarTrace, rangeStartTime, range
         }
     });
 
-    const resizeObserver = new ResizeObserver(entries => {
-        for (let entry of entries) {
-            // Don't resize if not visible.
-            var display = window.getComputedStyle(entry.target).display;
-            var isHidden = !display || display === "none";
-            if (!isHidden) {
-                Plotly.Plots.resize(entry.target);
-            }
+    // Observe the viewport rather than the Plotly element, whose size changes as a result of resizing the plot.
+    const resizeObserver = new ResizeObserver(([entry]) => {
+        if (chartDiv.isConnected && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+            Plotly.Plots.resize(chartDiv).catch(error => {
+                if (chartDiv.isConnected && chartContainerDiv.clientWidth > 0 && chartContainerDiv.clientHeight > 0) {
+                    console.error(`Failed to resize metric chart '${id}'.`, error);
+                }
+            });
         }
     });
-    plot.then(plotyDiv => {
-        resizeObserver.observe(plotyDiv);
-    });
+    chartResizeObservers.set(id, resizeObserver);
+    resizeObserver.observe(chartContainerDiv);
+}
+
+export function disposeChart(id) {
+    chartResizeObservers.get(id)?.disconnect();
+    chartResizeObservers.delete(id);
 }
 
 export function updateChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime) {

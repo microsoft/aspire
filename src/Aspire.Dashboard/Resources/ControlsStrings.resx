@@ -127,15 +127,19 @@
   </data>
   <data name="ChartContainerGraphTab" xml:space="preserve">
     <value>Graph</value>
-    <comment>Metrics chart tab that displays a plotted time series instead of the data table. "Graph" is a noun.</comment>
+    <comment>Option in the metric view switch that displays a plotted time series instead of the data table. "Graph" is a noun.</comment>
   </data>
   <data name="ChartContainerTableTab" xml:space="preserve">
     <value>Table</value>
-    <comment>Metrics chart tab that displays the measurements as rows rather than a graph. "Table" is a noun.</comment>
+    <comment>Option in the metric view switch that displays the measurements as rows rather than a graph. "Table" is a noun.</comment>
   </data>
   <data name="ChartContainerGraphAccessibleLabel" xml:space="preserve">
-    <value>Graph. For an accessible view please navigate to the Table tab</value>
-    <comment>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view), directing users to its accessible tabular view.</comment>
+    <value>Graph. For an accessible view, select Table</value>
+    <comment>Screen-reader label for a graph region (a Metrics chart or the resource graph in the legacy Resources view). "Table" names the option that shows the data as rows.</comment>
+  </data>
+  <data name="ChartContainerViewLabel" xml:space="preserve">
+    <value>Metric view</value>
+    <comment>Accessible group label for the Graph and Table options beside the pin button on a metric detail page. "View" is a noun.</comment>
   </data>
   <data name="OverviewGraphAccessibleLabel" xml:space="preserve">
     <value>Resource graph. The resource list shows the same resources in an accessible format</value>

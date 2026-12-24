@@ -32,8 +32,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     private bool _isDisposed;
     private DotNetObjectReference<Metrics>? _selfRef;
     private string? _registeredMetricsSplitterElementId;
-    private string _metricGroupsPaneSize = "20%";
-    private string _metricsContentPaneSize = "80%";
+    private string _metricGroupsPaneSize = "calc(20% + 30px)";
+    private string _metricsContentPaneSize = "calc(80% - 30px)";
     private readonly string _selectDurationId = $"select-duration-{Guid.NewGuid():N}";
 
     private List<OtlpResource> _resources = default!;
