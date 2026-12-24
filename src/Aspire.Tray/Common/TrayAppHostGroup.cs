@@ -105,9 +105,8 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
         return hosts.Select((host, index) =>
         {
             var label = labels[index];
-            // Put disambiguators first so native text ellipsis cannot hide them. Long branch
-            // names can otherwise differ only beyond the narrow row's visible text.
-            if (label.Length > 24 || labels.Count(other => other == label) > 1)
+            // Put disambiguators first so native text ellipsis cannot hide them.
+            if (labels.Count(other => other == label) > 1)
             {
                 label = $"{index + 1}. {label}";
             }

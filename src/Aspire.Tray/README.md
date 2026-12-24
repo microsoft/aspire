@@ -280,7 +280,8 @@ Drag the scrollbar thumb or click its track to move through the list.
 Within each section, the same AppHost in related Git worktrees appears under one collapsed
 application row with an instance count and aggregate status. Click it, or activate it with
 Enter, Space or a screen reader, to reveal the branch/worktree labels and each instance's
-existing actions. Single instances remain directly accessible. Application identity uses
+existing actions. Each instance row also shows its checkout directory, and the PID when one
+AppHost runs twice from the same checkout. Single instances remain directly accessible. Application identity uses
 the common Git directory and repository-relative AppHost path, keeping unrelated clones
 and different AppHosts separate; when two entries share a name, the application row also
 shows a location that tells them apart. Missing Git metadata leaves entries visible individually.

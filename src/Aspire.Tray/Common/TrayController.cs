@@ -12,10 +12,6 @@ internal sealed class TrayController : IAsyncDisposable
     private readonly int _recentAppHostLimit;
     private readonly TimeProvider _timeProvider;
     private readonly TrayGitCheckoutCache _checkoutCache;
-    private readonly Func<string, bool> _isSourceMissing;
-    // The source status last shown for each unpinned saved AppHost, so a publication that only
-    // carries new Git metadata does not probe the filesystem again. Guarded by _gate.
-    private Dictionary<string, string> _sourceStatuses = new(TrayAppHostPath.Comparer);
     internal static TimeSpan StartReconciliationTimeout => TimeSpan.FromSeconds(60);
     private readonly object _gate = new();
     private readonly CancellationTokenSource _shutdown = new();
@@ -54,12 +50,6 @@ internal sealed class TrayController : IAsyncDisposable
 
     internal TrayController(IAppHostClient client, ITraySavedStateStore savedStateStore, int recentAppHostLimit,
         TimeProvider timeProvider, Func<string, TrayGitCheckout?> readCheckout)
-        : this(client, savedStateStore, recentAppHostLimit, timeProvider, readCheckout, TrayAppHostPath.IsMissing)
-    {
-    }
-
-    internal TrayController(IAppHostClient client, ITraySavedStateStore savedStateStore, int recentAppHostLimit,
-        TimeProvider timeProvider, Func<string, TrayGitCheckout?> readCheckout, Func<string, bool> isSourceMissing)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(recentAppHostLimit);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(recentAppHostLimit, TraySavedState.MaximumRecentAppHosts);
@@ -69,7 +59,6 @@ internal sealed class TrayController : IAsyncDisposable
         _timeProvider = timeProvider;
         // The controller owns the cache's entire lifecycle; tests replace only the IO.
         _checkoutCache = new TrayGitCheckoutCache(timeProvider, readCheckout);
-        _isSourceMissing = isSourceMissing;
         try
         {
             _savedState = savedStateStore.Load();
@@ -224,13 +213,10 @@ internal sealed class TrayController : IAsyncDisposable
     public void RequestStart(string appHostPath)
     {
         var path = TrayAppHostPath.Normalize(appHostPath);
-        var publish = false;
         try
         {
             lock (_gate)
             {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                publish = true;
                 try
                 {
                     RequireStartablePathLocked(path);
@@ -257,10 +243,7 @@ internal sealed class TrayController : IAsyncDisposable
         }
         finally
         {
-            if (publish)
-            {
-                Changed?.Invoke();
-            }
+            Changed?.Invoke();
         }
     }
 
@@ -598,19 +581,8 @@ internal sealed class TrayController : IAsyncDisposable
         => ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException
             or NotSupportedException or System.Security.SecurityException;
 
-    private void PublishLocked() => PublishLocked(probeSources: true);
-
-    /// <param name="probeSources">
-    /// Whether to look again for the source file of each unpinned saved AppHost. A publication
-    /// that only delivers Git metadata passes false and repeats the statuses already shown.
-    /// </param>
-    private void PublishLocked(bool probeSources)
+    private void PublishLocked()
     {
-        if (probeSources)
-        {
-            // Start over, which also forgets AppHosts that are no longer listed.
-            _sourceStatuses = new(TrayAppHostPath.Comparer);
-        }
         _checkoutCache.SetPaths(_snapshot.AppHosts.Select(host => host.AppHostPath)
             .Concat(_savedState.AppHosts.Select(host => host.AppHostPath)));
         var live = _snapshot.Discovery == DiscoveryState.Live;
@@ -642,13 +614,13 @@ internal sealed class TrayController : IAsyncDisposable
             .ToHashSet(TrayAppHostPath.Comparer);
         foreach (var saved in _savedState.AppHosts.Where(host => host.IsPinned && !listedPaths.Contains(host.AppHostPath)))
         {
-            rows.Add(CreateSavedMenuItem(saved, live, probeSources));
+            rows.Add(CreateSavedMenuItem(saved, live));
             listedPaths.Add(saved.AppHostPath);
         }
         var recent = _savedState.AppHosts.Where(host => host.IsRecent && !listedPaths.Contains(host.AppHostPath)
                 && (!_starts.TryGetValue(host.AppHostPath, out var operation)
                     || operation.Result?.Outcome != StartOutcome.Started || operation.Discovered || operation.ReconciliationExpired))
-            .Select(host => CreateSavedMenuItem(host, live, probeSources)).ToArray();
+            .Select(host => CreateSavedMenuItem(host, live)).ToArray();
         var pending = rows.Count(row => row.IsStopping);
         var starting = _starts.Values.Count(operation => operation.IsPending);
         var failures = rows.Concat(recent).Count(row => row.Error is not null);
@@ -681,14 +653,14 @@ internal sealed class TrayController : IAsyncDisposable
         });
     }
 
-    private AppHostMenuItem CreateSavedMenuItem(SavedAppHost saved, bool live, bool probeSource)
+    private AppHostMenuItem CreateSavedMenuItem(SavedAppHost saved, bool live)
     {
         var host = new AppHostInfo(saved.AppHostPath, 0, null);
         _starts.TryGetValue(saved.AppHostPath, out var start);
         var starting = start?.IsPending == true;
         var error = GetStartError(start);
         var subtitle = error ?? (starting ? "Starting AppHost; waiting for discovery..."
-            : saved.IsPinned ? "Stopped" : GetUnpinnedSourceStatus(saved.AppHostPath, probeSource));
+            : saved.IsPinned ? "Stopped" : GetUnpinnedSourceStatus(saved.AppHostPath));
         return new(host.Id, AppHostPresentation.GetTitle(host), subtitle, AppHostPresentation.GetDisplayName(host),
             false, false, false, error)
         {
@@ -701,27 +673,18 @@ internal sealed class TrayController : IAsyncDisposable
         };
     }
 
-    private string GetUnpinnedSourceStatus(string path, bool probe)
+    private static string GetUnpinnedSourceStatus(string path)
     {
-        // Every other publication probes, so a status is only absent here for an AppHost that
-        // has not been shown as an unpinned saved entry before.
-        if (!probe && _sourceStatuses.TryGetValue(path, out var known))
-        {
-            return known;
-        }
-        string status;
         // File.Exists reports false for access and I/O failures too; only claim the source
         // was deleted when the probe positively observes it missing.
         try
         {
-            status = _isSourceMissing(path) ? "AppHost source file not found" : "Stopped";
+            return TrayAppHostPath.IsMissing(path) ? "AppHost source file not found" : "Stopped";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            status = "AppHost source path unavailable";
+            return "AppHost source path unavailable";
         }
-        _sourceStatuses[path] = status;
-        return status;
     }
 
     private static string? GetStartError(StartOperation? operation) => operation?.Discovered == true
@@ -756,14 +719,19 @@ internal sealed class TrayController : IAsyncDisposable
             {
                 return;
             }
-            // This runs for every branch switch in any listed checkout, and holds the lock that
-            // dashboard, Stop and disposal wait for. Probing each Recent AppHost's source here
-            // would let one on a stalled network share block all of them over an unrelated
-            // checkout's new label, so repeat the statuses from the last full publication.
-            PublishLocked(probeSources: false);
+            // Only the labels changed. A full publication would also probe every Recent source file
+            // under the lock that dashboard, Stop and disposal wait for.
+            Volatile.Write(ref _state, _state with
+            {
+                AppHosts = AddCheckouts(_state.AppHosts),
+                RecentAppHosts = AddCheckouts(_state.RecentAppHosts)
+            });
         }
         Changed?.Invoke();
     }
+
+    private AppHostMenuItem[] AddCheckouts(IReadOnlyList<AppHostMenuItem> hosts)
+        => [.. hosts.Select(host => host with { Checkout = _checkoutCache.Get(host.Id.AppHostPath) })];
 
     public ValueTask DisposeAsync()
     {

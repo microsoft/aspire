@@ -50,32 +50,14 @@ internal static partial class TrayGitCheckoutReader
                             return null;
                         }
                     }
-                    else
+                    else if (Path.GetFileName(git).Equals(".git", StringComparison.OrdinalIgnoreCase))
                     {
-                        // A primary checkout whose repository lives elsewhere, as created by
-                        // "git init --separate-git-dir" or for a submodule. It has no commondir or
-                        // gitdir file, and nothing in the repository need point back at it: a
-                        // submodule's config names its checkout in core.worktree (relative to the
-                        // Git directory when not absolute), but --separate-git-dir writes no such
-                        // setting and Git takes the pointer's own directory as the checkout.
-                        // https://git-scm.com/docs/git-config#Documentation/git-config.txt-coreworktree
-                        var configFile = Path.Combine(git, "config");
-                        if (!File.Exists(configFile))
-                        {
-                            return null;
-                        }
-                        var (worktree, bare) = ReadCoreSettings(configFile);
-                        // Without core.worktree only the repository's shape can tell a real
-                        // pointer from a copied or forged one: a bare repository has no primary
-                        // checkout, and a directory named .git is the repository of the checkout
-                        // that contains it, never of this one.
-                        if (worktree is null
-                            ? bare || Path.GetFileName(git).Equals(".git", StringComparison.OrdinalIgnoreCase)
-                            : !TrayAppHostPath.Comparer.Equals(ResolveLinks(Path.GetFullPath(worktree, git)), realRoot))
-                        {
-                            return null;
-                        }
+                        // A directory named .git is the repository of the checkout that contains it.
+                        return null;
                     }
+                    // Otherwise a primary checkout whose repository lives elsewhere, such as a
+                    // submodule or "git init --separate-git-dir". The latter records no path back to
+                    // its checkout, so Git, and the tray, take the pointer's word for it.
                 }
                 else if (!System.IO.Directory.Exists(git))
                 {
@@ -205,98 +187,6 @@ internal static partial class TrayGitCheckoutReader
         return Path.IsPathRooted(relative) || relative == ".."
             || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             ? Path.GetRelativePath(root, appHostPath) : relative;
-    }
-
-    /// <summary>
-    /// Returns the Git directory's <c>core.worktree</c> setting, or null when it is not set, and
-    /// whether <c>core.bare</c> marks the repository as having no checkout of its own.
-    /// </summary>
-    private static (string? Worktree, bool Bare) ReadCoreSettings(string configFile)
-    {
-        // The config file is line-based, with a section header before its variables:
-        //   [core]
-        //       bare = false
-        //       worktree = "C:/src/shop repo"   # quotes and a trailing comment are optional
-        //   [remote "origin"]
-        // Section and variable names are case-insensitive. A value may quote parts of itself and
-        // escapes \\ and \" (Git for Windows writes forward slashes, but accepts either). A
-        // boolean is true as "true", "yes", "on" or "1", or when the name stands alone.
-        // https://git-scm.com/docs/git-config#_syntax
-        using var stream = OpenMetadata(configFile);
-        using var reader = new StreamReader(stream);
-        string? worktree = null;
-        var bare = false;
-        var inCore = false;
-        // A config file is usually a few hundred bytes. The limit only bounds the work spent on
-        // a file that is not one.
-        for (var read = 0; reader.ReadLine() is { } line; read += line.Length + 1)
-        {
-            if (read > 1024 * 1024)
-            {
-                throw new IOException("Git configuration exceeds 1 MiB.");
-            }
-            line = line.Trim();
-            if (line.StartsWith('['))
-            {
-                // A header can be followed by a comment or by the section's first variable:
-                //   [core] # settings
-                //   [core] bare = true
-                var close = line.IndexOf(']');
-                inCore = close > 0 && line[1..close].Trim().Equals("core", StringComparison.OrdinalIgnoreCase);
-                line = close < 0 ? "" : line[(close + 1)..].TrimStart();
-            }
-            if (!inCore || line.Length == 0 || line[0] is '#' or ';')
-            {
-                continue;
-            }
-            // The name ends at whitespace, "=" or a comment; "bare # note" is a name standing alone.
-            var end = line.IndexOfAny([' ', '\t', '=', '#', ';']);
-            var name = end < 0 ? line : line[..end];
-            var rest = end < 0 ? "" : line[end..].TrimStart();
-            var value = new System.Text.StringBuilder();
-            // Whitespace around a value is not part of it unless quoted, so remember how much of
-            // the value is known to belong: "/src/shop " keeps its trailing space.
-            var length = 0;
-            var quoted = false;
-            for (var i = 1; i < rest.Length && rest[0] == '='; i++)
-            {
-                var character = rest[i];
-                if (character == '\\' && i + 1 < rest.Length)
-                {
-                    value.Append(rest[++i]);
-                    length = value.Length;
-                }
-                else if (character == '"')
-                {
-                    quoted = !quoted;
-                    length = value.Length;
-                }
-                else if (!quoted && character is '#' or ';')
-                {
-                    break;
-                }
-                else if (quoted || !char.IsWhiteSpace(character))
-                {
-                    value.Append(character);
-                    length = value.Length;
-                }
-                else if (value.Length > 0)
-                {
-                    value.Append(character);
-                }
-            }
-            // The last assignment wins, as it does for Git.
-            var setting = rest.StartsWith('=') ? value.ToString(0, length) : "true";
-            if (name.Equals("worktree", StringComparison.OrdinalIgnoreCase))
-            {
-                worktree = setting;
-            }
-            else if (name.Equals("bare", StringComparison.OrdinalIgnoreCase))
-            {
-                bare = setting.ToLowerInvariant() is "true" or "yes" or "on" or "1";
-            }
-        }
-        return (string.IsNullOrEmpty(worktree) ? null : worktree, bare);
     }
 
     /// <summary>
