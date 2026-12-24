@@ -152,6 +152,11 @@
         <target state="needs-review-translation">터미널 컨트롤에 포커스</target>
         <note>Keyboard hint in the terminal footer, displayed after the separate F6 key label. Focus means moving keyboard input from the terminal to its controls.</note>
       </trans-unit>
+      <trans-unit id="TerminalGraphicsUnavailable">
+        <source>This browser cannot use WebGPU or WebGL2 to display the terminal. Enable graphics acceleration in your browser settings and restart the browser, or use another supported browser.</source>
+        <target state="new">This browser cannot use WebGPU or WebGL2 to display the terminal. Enable graphics acceleration in your browser settings and restart the browser, or use another supported browser.</target>
+        <note>Shown when the browser cannot render an interactive terminal. Keep the graphics API names WebGPU and WebGL2 unchanged. Restart refers to the browser, not the application.</note>
+      </trans-unit>
       <trans-unit id="TerminalInputFailed">
         <source>The terminal could not complete the input or clipboard action. Check browser clipboard permissions and try again.</source>
         <target state="needs-review-translation">터미널에서 입력 또는 클립보드 작업을 완료할 수 없습니다. 브라우저 클립보드 권한을 확인하고 다시 시도하세요.</target>

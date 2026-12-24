@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Dashboard.Components.Legacy.Layout;
 using Aspire.Dashboard.Terminal;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
@@ -128,6 +129,9 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
 
     [Inject]
     public required IStringLocalizer<Resources.ControlsStrings> ControlsLoc { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<Resources.Resources> ResourcesLoc { get; init; }
 
     [Inject]
     public required TerminalViewSessionRegistry ViewSessions { get; init; }
@@ -448,12 +452,18 @@ public sealed partial class TerminalView : ComponentBase, IAsyncDisposable
         return $"{scheme}://{endpoint.Authority}{boundPathAndQuery}";
     }
 
+    private string GetConsoleLogsHref(string resourceName)
+    {
+        var url = DashboardUrls.ConsoleLogsUrl(resourceName);
+        return (DashboardExperienceComponents.IsLegacyLocation(NavigationManager) ? LegacyNavUrls.ToLegacyUrl(url) : url).TrimStart('/');
+    }
+
     // A failed mount may follow a transport close before any frame was received.
     // Show its connection/renderer error, not a claim that output was preserved.
     private string? ConnectionError => _state.ConnectionError ??
-        (_terminalError is "mount-failed" or "renderer-failed" or "disconnected" ? _terminalError : null);
+        (_terminalError is "mount-failed" or "graphics-unavailable" or "renderer-failed" or "disconnected" ? _terminalError : null);
 
-    private bool ShowDisconnectedRecovery => _state.Disconnected && ConnectionError is not "mount-failed";
+    private bool ShowDisconnectedRecovery => _state.Disconnected && ConnectionError is not ("mount-failed" or "graphics-unavailable");
 
     private string GetErrorMessage(string? error) => Loc[error switch
     {

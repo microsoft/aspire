@@ -331,6 +331,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to This browser cannot use WebGPU or WebGL2 to display the terminal. Enable graphics acceleration in your browser settings and restart the browser, or use another supported browser..
+        /// </summary>
+        public static string TerminalGraphicsUnavailable {
+            get {
+                return ResourceManager.GetString("TerminalGraphicsUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The terminal could not complete the input or clipboard action. Check browser clipboard permissions and try again..
         /// </summary>
         public static string TerminalInputFailed {
