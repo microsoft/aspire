@@ -1,26 +1,67 @@
 # Reproduces flaky tests by running them repeatedly across multiple OS runners.
 #
-# HOW TO USE:
-# 1. Edit the CONFIGURATION section below with the test you want to reproduce
-# 2. Push to your branch
-# 3. Trigger: gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <your-branch>
-# 4. Check the results across OSes and runners
+# HOW TO USE (either route works; non-empty dispatch inputs win over the env defaults):
 #
-# The configuration is designed to be edited by agents (Copilot, etc.)
-# who modify the env vars below and push to trigger a run.
+# A. Dispatch with inputs, from any branch that contains this workflow:
+#      gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <branch> \
+#        -f test_project=Cli.EndToEnd -f test_filter='--filter-method "*.Foo"' \
+#        -f target_oses=macos-latest -f runners_per_os=20
+#
+# B. Edit the CONFIGURATION section below on an investigation branch, push, then:
+#      gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <your-branch>
+#
+# Check the results across OSes and runners in the "Reproduce Results" job summary.
 
 name: Reproduce Flaky Tests
 
+# Automation that dispatches this workflow finds its run by the bracketed request id.
+run-name: ${{ inputs.request_id && format('Reproduce flaky tests [{0}]', inputs.request_id) || 'Reproduce flaky tests' }}
+
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      test_project:
+        description: 'Test project shortname, e.g. Hosting or Cli.EndToEnd (empty = env default)'
+        required: false
+        type: string
+        default: ''
+      test_filter:
+        description: 'Filter args after --, e.g. --filter-method "*.TestName" (empty = env default)'
+        required: false
+        type: string
+        default: ''
+      target_oses:
+        description: 'Comma-separated: ubuntu-latest, windows-latest, macos-latest (empty = env default)'
+        required: false
+        type: string
+        default: ''
+      runners_per_os:
+        description: 'Parallel runners per OS (empty = env default)'
+        required: false
+        type: string
+        default: ''
+      iterations_per_runner:
+        description: 'Test iterations per runner (empty = env default)'
+        required: false
+        type: string
+        default: ''
+      request_id:
+        description: 'Optional id shown in the run name as [id] so automation can find the run'
+        required: false
+        type: string
+        default: ''
 
 # ============================================================
-# CONFIGURATION — Edit these values to customize the test run
+# CONFIGURATION — Edit the fallback values (the quoted string after ||)
+# to customize the test run from a branch. A non-empty workflow_dispatch
+# input of the same name overrides each value. Every job and step reads
+# these resolved env values, and run: scripts read them only as shell
+# variables so input text is never spliced into script source.
 # ============================================================
 env:
   # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
   # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Hosting"
+  TEST_PROJECT: ${{ inputs.test_project || 'Hosting' }}
 
   # Test filter arguments passed to dotnet test (after the -- separator).
   # Use quotes around wildcard patterns to prevent shell glob expansion.
@@ -28,18 +69,20 @@ env:
   #   --filter-method "*.TestMethodName"
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
+  TEST_FILTER: ${{ inputs.test_filter || '--filter-method "*.YourTestMethodName"' }}
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
+  TARGET_OSES: ${{ inputs.target_oses || 'ubuntu-latest,windows-latest' }}
 
   # Number of parallel runners per OS
-  # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "3"
+  # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 250)
+  RUNNERS_PER_OS: ${{ inputs.runners_per_os || '3' }}
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: ${{ inputs.iterations_per_runner || '3' }}
+
+  REQUEST_ID: ${{ inputs.request_id }}
 
 jobs:
 
@@ -51,40 +94,61 @@ jobs:
       matrix: ${{ steps.generate.outputs.matrix }}
       is_cli_e2e: ${{ steps.detect_cli_e2e.outputs.is_cli_e2e }}
     steps:
+      # Values may come from workflow_dispatch inputs, so every script below reads them as
+      # shell variables ("$RUNNERS_PER_OS") rather than ${{ env.* }} expressions, which would
+      # splice the raw text into the script before bash parses it.
       - name: Validate configuration
         shell: bash
         run: |
           ERRORS=0
 
+          # Validate TEST_PROJECT is a plain shortname (it is joined into a file path later)
+          if ! [[ "$TEST_PROJECT" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::TEST_PROJECT must be a project shortname such as 'Hosting' or 'Cli.EndToEnd', got '$TEST_PROJECT'"
+            ERRORS=1
+          fi
+
           # Validate RUNNERS_PER_OS is a positive integer
-          if ! [[ "${{ env.RUNNERS_PER_OS }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::RUNNERS_PER_OS must be a positive integer, got '${{ env.RUNNERS_PER_OS }}'"
+          if ! [[ "$RUNNERS_PER_OS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::RUNNERS_PER_OS must be a positive integer, got '$RUNNERS_PER_OS'"
             ERRORS=1
           fi
 
           # Validate ITERATIONS_PER_RUNNER is a positive integer
-          if ! [[ "${{ env.ITERATIONS_PER_RUNNER }}" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer, got '${{ env.ITERATIONS_PER_RUNNER }}'"
+          if ! [[ "$ITERATIONS_PER_RUNNER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::ITERATIONS_PER_RUNNER must be a positive integer, got '$ITERATIONS_PER_RUNNER'"
             ERRORS=1
           fi
 
           # Validate TARGET_OSES is not empty and contains only known runners
-          if [[ -z "${{ env.TARGET_OSES }}" ]]; then
+          OS_COUNT=0
+          if [[ -z "$TARGET_OSES" ]]; then
             echo "::error::TARGET_OSES must not be empty"
             ERRORS=1
           else
-            IFS=',' read -ra CHECK_OSES <<< "${{ env.TARGET_OSES }}"
+            IFS=',' read -ra CHECK_OSES <<< "$TARGET_OSES"
             for os in "${CHECK_OSES[@]}"; do
               os=$(echo "$os" | xargs)
               if [[ "$os" != "ubuntu-latest" && "$os" != "windows-latest" && "$os" != "macos-latest" ]]; then
                 echo "::error::Unknown OS in TARGET_OSES: '$os'. Allowed: ubuntu-latest, windows-latest, macos-latest"
                 ERRORS=1
               fi
+              OS_COUNT=$((OS_COUNT + 1))
             done
           fi
 
+          # Cap the matrix below GitHub's 256-jobs-per-matrix limit so a typo in a dispatch
+          # input fails here with a clear message instead of at matrix expansion.
+          # The length check keeps the multiplication from overflowing on huge inputs.
+          if [[ "$RUNNERS_PER_OS" =~ ^[1-9][0-9]*$ && $OS_COUNT -gt 0 ]]; then
+            if [[ ${#RUNNERS_PER_OS} -gt 3 ]] || (( RUNNERS_PER_OS * OS_COUNT > 250 )); then
+              echo "::error::RUNNERS_PER_OS ($RUNNERS_PER_OS) × number of OSes ($OS_COUNT) must be ≤ 250"
+              ERRORS=1
+            fi
+          fi
+
           # Validate TEST_FILTER is not the placeholder
-          if [[ "${{ env.TEST_FILTER }}" == *"YourTestMethodName"* ]]; then
+          if [[ "$TEST_FILTER" == *"YourTestMethodName"* ]]; then
             echo "::error::TEST_FILTER still contains the placeholder 'YourTestMethodName'. Configure it with the actual test to reproduce."
             ERRORS=1
           fi
@@ -95,7 +159,7 @@ jobs:
         id: detect_cli_e2e
         shell: bash
         run: |
-          if [ "${{ env.TEST_PROJECT }}" = "Cli.EndToEnd" ]; then
+          if [ "$TEST_PROJECT" = "Cli.EndToEnd" ]; then
             echo "is_cli_e2e=true" >> "$GITHUB_OUTPUT"
           else
             echo "is_cli_e2e=false" >> "$GITHUB_OUTPUT"
@@ -105,8 +169,8 @@ jobs:
         id: generate
         shell: bash
         run: |
-          IFS=',' read -ra OSES <<< "${{ env.TARGET_OSES }}"
-          RUNNERS=${{ env.RUNNERS_PER_OS }}
+          IFS=',' read -ra OSES <<< "$TARGET_OSES"
+          RUNNERS="$RUNNERS_PER_OS"
 
           ENTRIES=""
           for os in "${OSES[@]}"; do
@@ -120,10 +184,10 @@ jobs:
           MATRIX="{\"include\":[${ENTRIES}]}"
           echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
 
-          TOTAL=$(echo "$ENTRIES" | tr ',' '\n' | wc -l)
+          TOTAL=$(( ${#OSES[@]} * RUNNERS ))
           echo "Generated matrix: $TOTAL runners across ${#OSES[@]} OS(es)"
-          echo "Each runner will execute ${{ env.ITERATIONS_PER_RUNNER }} iterations"
-          echo "Total test executions: $(( TOTAL * ${{ env.ITERATIONS_PER_RUNNER }} ))"
+          echo "Each runner will execute $ITERATIONS_PER_RUNNER iterations"
+          echo "Total test executions: $(( TOTAL * ITERATIONS_PER_RUNNER ))"
 
   build_cli_e2e_image:
     name: Build CLI E2E Docker image
@@ -440,9 +504,12 @@ jobs:
           echo "|---------|-------|" >> $GITHUB_STEP_SUMMARY
           echo "| Test Project | \`$TEST_PROJECT\` |" >> $GITHUB_STEP_SUMMARY
           echo "| Filter | \`$TEST_FILTER\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| OSes | ${{ env.TARGET_OSES }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Runners per OS | ${{ env.RUNNERS_PER_OS }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Iterations per runner | ${{ env.ITERATIONS_PER_RUNNER }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| OSes | $TARGET_OSES |" >> $GITHUB_STEP_SUMMARY
+          echo "| Runners per OS | $RUNNERS_PER_OS |" >> $GITHUB_STEP_SUMMARY
+          echo "| Iterations per runner | $ITERATIONS_PER_RUNNER |" >> $GITHUB_STEP_SUMMARY
+          if [ -n "$REQUEST_ID" ]; then
+            echo "| Request id | \`$REQUEST_ID\` |" >> $GITHUB_STEP_SUMMARY
+          fi
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "${{ needs.reproduce.result }}" = "success" ]; then

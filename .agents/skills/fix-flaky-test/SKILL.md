@@ -405,16 +405,41 @@ This prevents CI from running on every push to the investigation branch. You wil
 
 ### 3.1: Configure the Reproduce Workflow
 
-Edit `.github/workflows/reproduce-flaky-tests.yml` — change only the `env:` section at the top:
+The workflow reads five settings. Pass them as `workflow_dispatch` inputs (preferred), or edit their defaults in the workflow's `env:` block. A non-empty input overrides the matching `env:` default.
+
+| Input | `env:` name | Meaning |
+|-------|-------------|---------|
+| `test_project` | `TEST_PROJECT` | Project shortname |
+| `test_filter` | `TEST_FILTER` | MTP filter arguments passed after `--` |
+| `target_oses` | `TARGET_OSES` | Comma-separated `ubuntu-latest`, `windows-latest`, `macos-latest` |
+| `runners_per_os` | `RUNNERS_PER_OS` | Parallel runners per OS |
+| `iterations_per_runner` | `ITERATIONS_PER_RUNNER` | Test iterations per runner |
+
+An optional `request_id` input adds `[<request_id>]` to the run name so you can find the run you dispatched.
+
+**Option A: dispatch with inputs** (no workflow edit needed; see Step 3.3):
+
+```bash
+gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate \
+  -f test_project=Hosting.Azure \
+  -f test_filter='--filter-method "*.DeployAsync_WithMultipleComputeEnvironments_Works"' \
+  -f target_oses=windows-latest \
+  -f runners_per_os=5 \
+  -f iterations_per_runner=5
+```
+
+**Option B: edit the defaults.** In `.github/workflows/reproduce-flaky-tests.yml`, change only the fallback value after `||` in the `env:` section at the top, then dispatch without inputs:
 
 ```yaml
 env:
-  TEST_PROJECT: "Hosting.Azure"  # Project shortname
-  TEST_FILTER: '--filter-method "*.DeployAsync_WithMultipleComputeEnvironments_Works"'
-  TARGET_OSES: "windows-latest"  # Focus on highest-failure-rate OS
-  RUNNERS_PER_OS: "5"
-  ITERATIONS_PER_RUNNER: "5"
+  TEST_PROJECT: ${{ inputs.test_project || 'Hosting.Azure' }}  # Project shortname
+  TEST_FILTER: ${{ inputs.test_filter || '--filter-method "*.DeployAsync_WithMultipleComputeEnvironments_Works"' }}
+  TARGET_OSES: ${{ inputs.target_oses || 'windows-latest' }}  # Focus on highest-failure-rate OS
+  RUNNERS_PER_OS: ${{ inputs.runners_per_os || '5' }}
+  ITERATIONS_PER_RUNNER: ${{ inputs.iterations_per_runner || '5' }}
 ```
+
+The setup job validates the resolved values: positive integers for the counts, known OS names, a plain project shortname, no placeholder filter, and at most 250 runners in total (`RUNNERS_PER_OS` × number of OSes).
 
 **OS targeting strategy:**
 - **High failure rate (>20%) on one OS**: Target that OS only first — fastest feedback
@@ -482,11 +507,18 @@ This branch will be deleted after the fix is verified and a clean PR is created.
 
 ### 3.3: Trigger the Reproduce Workflow
 
+Pass the settings as inputs (Option A in Step 3.1), or omit the `-f` flags to use the branch's `env:` defaults (Option B):
+
 ```bash
-gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate
+gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate \
+  -f test_project=<ProjectShortname> \
+  -f test_filter='--filter-method "*.TestMethodName"' \
+  -f target_oses=windows-latest \
+  -f runners_per_os=5 \
+  -f iterations_per_runner=5
 ```
 
-This dispatches the workflow from `main` but runs the version from your branch, so your env var edits will be used.
+This dispatches the workflow from `main` but runs the version from your branch, with your inputs or env var edits.
 
 **If the workflow dispatch fails** (e.g. HTTP 403 "Resource not accessible by integration"): your GitHub token lacks `actions:write` permission on the repository. This is a non-fatal blocker — continue with the investigation, but you **must** document this in every PR you open (both investigation and fix PRs). Include the exact error, and provide the manual trigger command so a reviewer or maintainer can run it. See the PR template in Step 6.2 for the required format.
 
@@ -567,7 +599,7 @@ Scale up progressively, focusing on the OS most likely to fail first (based on p
 | 1 | Highest-failure-rate OS only | From heuristic table | From heuristic table | Start narrow — one OS, sized by failure rate |
 | 2 | Same single OS | Same | 2× previous | Double `ITERATIONS_PER_RUNNER` only |
 
-**Upper bounds**: Do not exceed `RUNNERS_PER_OS=10` or `ITERATIONS_PER_RUNNER=50` (total matrix entries must stay ≤ 256 per GitHub Actions limits).
+**Upper bounds**: Do not exceed `RUNNERS_PER_OS=10` or `ITERATIONS_PER_RUNNER=50`. The workflow rejects more than 250 runners in total (`RUNNERS_PER_OS` × number of OSes), which stays under the GitHub Actions limit of 256 matrix jobs.
 
 **If 2 attempts produce zero test failures → escalate to quarantine-project mode (Step 3.6).**
 
@@ -575,15 +607,26 @@ Scale up progressively, focusing on the OS most likely to fail first (based on p
 
 When single-test reproduction fails, the test likely only fails under contention with other tests. Escalate by running **all quarantined tests in the assembly**, which matches what `tests-quarantine.yml` does:
 
-Edit `.github/workflows/reproduce-flaky-tests.yml` — change the `TEST_FILTER` to target all quarantined tests:
+Change the test filter to target all quarantined tests in the assembly, either as dispatch inputs:
+
+```bash
+gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate \
+  -f test_project=<same project> \
+  -f test_filter='--filter-trait "quarantined=true"' \
+  -f target_oses=<same as before> \
+  -f runners_per_os=3 \
+  -f iterations_per_runner=3
+```
+
+or by editing the `env:` defaults in `.github/workflows/reproduce-flaky-tests.yml`:
 
 ```yaml
 env:
-  TEST_PROJECT: "<same project>"
-  TEST_FILTER: '--filter-trait "quarantined=true"'  # Run all quarantined tests in this assembly
-  TARGET_OSES: "<same as before>"
-  RUNNERS_PER_OS: "3"
-  ITERATIONS_PER_RUNNER: "3"
+  TEST_PROJECT: ${{ inputs.test_project || '<same project>' }}
+  TEST_FILTER: ${{ inputs.test_filter || '--filter-trait "quarantined=true"' }}  # Run all quarantined tests in this assembly
+  TARGET_OSES: ${{ inputs.target_oses || '<same as before>' }}
+  RUNNERS_PER_OS: ${{ inputs.runners_per_os || '3' }}
+  ITERATIONS_PER_RUNNER: ${{ inputs.iterations_per_runner || '3' }}
 ```
 
 This recreates the contention environment from the quarantine workflow. Push, trigger, and monitor as before.
@@ -754,10 +797,15 @@ git commit -m "Fix flaky test: <description of fix>"
 git push
 ```
 
-Then trigger the reproduce workflow to verify:
+Then trigger the reproduce workflow to verify. Dispatch inputs are not saved from the reproduction run, so pass the same test project, filter, and OS selection again. Replace these examples with the values used for reproduction; for quarantine-project mode, keep `--filter-trait "quarantined=true"` as the filter. Set the runner and iteration counts to the verification scale chosen in Step 5.3:
 
 ```bash
-gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate
+gh workflow run reproduce-flaky-tests.yml --repo microsoft/aspire --ref <fix-branch>-investigate \
+  -f test_project=<ProjectShortname> \
+  -f test_filter='--filter-method "*.TestMethodName"' \
+  -f target_oses=<same OS selection> \
+  -f runners_per_os=<verification runners per OS> \
+  -f iterations_per_runner=<verification iterations per runner>
 ```
 
 If the workflow dispatch fails due to permissions (HTTP 403), see the guidance in Step 3.3. Continue to Step 6 but document the failure in the PR description.
@@ -978,7 +1026,7 @@ Failed iterations upload their test output as artifacts named `failures-<os>-<in
 
 `workflow_dispatch` requires the workflow file to exist on the **default branch** (`main`). Key implications:
 
-- You can dispatch it against any branch with `gh workflow run reproduce-flaky-tests.yml --ref <branch>`. GitHub discovers the workflow from `main` but runs the version from the specified `--ref`. This means your investigation branch's env var edits will be used.
+- You can dispatch it against any branch with `gh workflow run reproduce-flaky-tests.yml --ref <branch>`. GitHub discovers the workflow from `main` but runs the version from the specified `--ref`. It uses the `-f` inputs you pass, falling back to your investigation branch's `env:` defaults for any input you omit.
 - The investigation branch has `ci.yml` disabled, so pushes don't trigger full CI — only `workflow_dispatch` of the reproduce workflow is used.
 - **Creating a new workflow file on a feature branch won't help** — GitHub won't discover it via `workflow_dispatch` until it's merged to `main`.
 
