@@ -33,6 +33,37 @@ internal static class AndroidEmulatorEnumerator
         return ParseAvdList(result.StandardOutput);
     }
 
+    /// <summary>
+    /// Gets the serial of the only USB device attached, as adb resolves <c>-d</c>. Devices connected over
+    /// Wi-Fi and emulators do not count, so this matches what <c>AdbTarget=-d</c> deploys to.
+    /// </summary>
+    internal static async Task<string> GetOnlyUsbDeviceSerialAsync(ILogger logger, CancellationToken cancellationToken)
+    {
+        const string FailureMessage =
+            "Unable to resolve the Android device that 'adb -d' targets. " +
+            "Connect a single USB device, or pass the adb serial from 'adb devices' to AddAndroidDevice(...).";
+
+        var adbPath = FindAndroidToolPath("adb", Path.Combine("platform-tools", "adb"));
+        var result = await RunToolAsync(
+            adbPath,
+            ["-d", "get-serialno"],
+            s_adbTimeout,
+            "adb -d get-serialno",
+            FailureMessage,
+            logger,
+            cancellationToken).ConfigureAwait(false);
+
+        return ParseSerialNumber(result.StandardOutput)
+            ?? throw new DistributedApplicationException(FailureMessage);
+    }
+
+    internal static string? ParseSerialNumber(string output)
+    {
+        // Older adb versions print "unknown" and exit with 0 when no device is attached.
+        var serial = output.Trim();
+        return serial.Length == 0 || string.Equals(serial, "unknown", StringComparison.OrdinalIgnoreCase) ? null : serial;
+    }
+
     internal static IReadOnlyList<EmulatorOption> ParseAvdList(string output)
     {
         var results = new List<EmulatorOption>();

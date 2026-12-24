@@ -200,6 +200,8 @@ public static class MauiAndroidExtensions
             "PhoneLaptop",
             additionalArgs.ToArray());
 
+        AddAndroidDeviceSelection(resourceBuilder, msBuildProperties[KnownMauiMSBuildProperties.AdbTarget]);
+
         resourceBuilder.WithMauiIdeLaunchConfiguration(
             projectPath,
             targetFramework,
@@ -417,6 +419,9 @@ public static class MauiAndroidExtensions
             "PhoneLaptop",
             additionalArgs.ToArray());
 
+        // Without a serial there is no static AdbTarget: the emulator is chosen when the resource starts.
+        AddAndroidDeviceSelection(resourceBuilder, msBuildProperties.GetValueOrDefault(KnownMauiMSBuildProperties.AdbTarget));
+
         resourceBuilder.WithMauiIdeLaunchConfiguration(
             projectPath,
             targetFramework,
@@ -426,5 +431,21 @@ public static class MauiAndroidExtensions
             msBuildProperties: msBuildProperties.Count > 0 ? msBuildProperties : null);
 
         return resourceBuilder;
+    }
+
+    // 'dotnet run' asks which device to use when the Android SDK lists more than one, and fails without a
+    // terminal. The build queue resolves the device before each launch and this passes it as Device.
+    // Added after the platform arguments so the leading 'run' argument stays first.
+    private static void AddAndroidDeviceSelection<T>(IResourceBuilder<T> resourceBuilder, string? adbTarget) where T : ProjectResource
+    {
+        var deviceSelection = new MauiAndroidDeviceSelectionAnnotation(adbTarget);
+        resourceBuilder.WithAnnotation(deviceSelection);
+        resourceBuilder.WithArgs(context =>
+        {
+            if (deviceSelection.SelectedDevice is { } device)
+            {
+                context.Args.Add($"-p:{KnownMauiMSBuildProperties.Device}={MauiEnvironmentHelper.EscapeMSBuildLiteral(device)}");
+            }
+        });
     }
 }
