@@ -2811,6 +2811,30 @@ def _rolling_test_evidence_cache(attempts):
     }
 
 
+def _rolling_incomplete_evidence_reasons(evidence):
+    reasons = set(evidence.get("incomplete_reasons") or ())
+    if evidence["reason"] in {"missing_artifact", "expired_artifact", "artifact_outside_attempt"}:
+        reasons.add(evidence["reason"])
+    return reasons
+
+
+def _rolling_evidence_matches_attempt(evidence, run):
+    return (all(evidence.get(field) == run.get(field) for field in
+                ("identity", "created_at", "initial_attempt", "initial_started_at", "initial_completed_at"))
+            and (evidence.get("latest_attempt") or 1) == run.get("latest_attempt", 1))
+
+
+def _retain_rolling_test_failures(evidence, previous, run, reasons):
+    if (previous and previous.get("kind") == "test"
+            and previous["failed_test_cases"] > evidence["failed_test_cases"]
+            and _rolling_evidence_matches_attempt(previous, run)):
+        # Both inspections may include the same test cases, so never add the counts.
+        return {**evidence, "kind": "test", "reason": previous["reason"],
+                "failed_test_cases": previous["failed_test_cases"],
+                "failed_test_cases_lower_bound": True, "incomplete_reasons": sorted(reasons)}
+    return evidence
+
+
 def build_rolling_test_evidence(
     runs,
     config,
@@ -3211,22 +3235,20 @@ def build_rolling_test_evidence(
             })
             evidence["incomplete_reasons"] = incomplete_reasons
             evidence["failed_test_cases_lower_bound"] = bool(incomplete_reasons)
-        incomplete_reasons = evidence.get("incomplete_reasons") or []
-        if evidence["reason"] in {"missing_artifact", "expired_artifact", "artifact_outside_attempt"}:
-            incomplete_reasons = [*incomplete_reasons, evidence["reason"]]
-        if (incomplete_reasons and cached and cached.get("kind") == "test"
-                and cached["failed_test_cases"] > evidence["failed_test_cases"]
-                and all(cached.get(field) == run.get(field) for field in
-                        ("identity", "created_at", "initial_started_at", "initial_completed_at"))):
-            # Reinspection cannot disprove previously verified failures when part of
-            # the same attempt is unavailable. Combining counts could double-count.
-            evidence.update(
-                kind="test",
-                reason=cached["reason"],
-                failed_test_cases=cached["failed_test_cases"],
-                failed_test_cases_lower_bound=True,
-                incomplete_reasons=sorted(set(incomplete_reasons)),
-            )
+        incomplete_reasons = _rolling_incomplete_evidence_reasons(evidence)
+        if (cached and cached.get("kind") == "test"
+                and _rolling_evidence_matches_attempt(cached, run)):
+            listed_ids = {artifact.get("id") for artifact in eligible_artifacts}
+            missing_reasons = _rolling_incomplete_evidence_reasons(cached) & {"missing_artifact", "expired_artifact"}
+            if set(cached.get("artifacts_checked", ())) - listed_ids - {None}:
+                missing_reasons.add("missing_artifact")
+            # The cached checks now describe only the surviving archives.
+            if missing_reasons and (evidence.get("selection_tier") != "all-testresults"
+                                    or evidence["failed_test_cases"] < cached["failed_test_cases"]):
+                incomplete_reasons.update(missing_reasons)
+                evidence.update(failed_test_cases_lower_bound=True, incomplete_reasons=sorted(incomplete_reasons))
+        if incomplete_reasons:
+            evidence = _retain_rolling_test_failures(evidence, cached, run, incomplete_reasons)
         evidence.update(
             {
                 "run_id": run["id"],

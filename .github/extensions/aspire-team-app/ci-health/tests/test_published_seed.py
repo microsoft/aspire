@@ -301,6 +301,38 @@ class PublishedSeedTests(unittest.TestCase):
         evidence = cache["attempts"]["github:1:1"]
         self.assertEqual((evidence["kind"], evidence["failed_test_cases"]), ("other", 0))
 
+    def test_disappearing_log_preserves_verified_count_across_forced_refreshes(self):
+        record = self.state["records"][0]
+        timestamp = record["created_at"]
+
+        def log(test_id):
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr("results.trx", f'<TestRun><UnitTestResult outcome="Failed" '
+                                 f'testId="{test_id}" startTime="{timestamp}" /></TestRun>')
+            return archive.getvalue()
+
+        archives = {10: log(10), 11: log(11)}
+        artifacts = [{"id": artifact_id, "name": f"logs-test-{artifact_id}", "created_at": timestamp,
+                      "size_in_bytes": len(content)} for artifact_id, content in archives.items()]
+
+        def inspect(listing, previous=None, run=record):
+            return health.build_rolling_test_evidence(
+                [run], self.config, self.NOW, previous, lambda _: listing,
+                lambda artifact, *_: archives[artifact["id"]], force_full=True)[1]
+
+        initial = inspect(artifacts)
+        self.assertEqual(initial["attempts"]["github:1:1"]["failed_test_cases"], 2)
+        first = inspect(artifacts[1:], initial)
+        second = inspect(artifacts[1:], first)
+        for cache in (first, second):
+            evidence = cache["attempts"]["github:1:1"]
+            self.assertEqual(evidence["failed_test_cases"], 2)
+            self.assertTrue(evidence["failed_test_cases_lower_bound"])
+            self.assertEqual(evidence["incomplete_reasons"], ["missing_artifact"])
+        changed = inspect(artifacts[1:], initial, {**record, "initial_completed_at": self.NOW})
+        self.assertEqual(changed["attempts"]["github:1:1"]["failed_test_cases"], 1)
+
     def test_artifact_inspection_retries_after_a_quota_wait_exhausts_the_budget(self):
         record = self.state["records"][0]
         timestamp = record["created_at"]
@@ -497,6 +529,40 @@ class PublishedSeedTests(unittest.TestCase):
             self.assertEqual(record["source_refresh"]["first_missing_at"], self.NOW)
         self.assertEqual(merged["evidence"]["attempts"]["github:1:1"],
                          self.state["evidence"]["attempts"]["github:1:1"])
+
+    def test_seed_merge_keeps_larger_matching_evidence_regardless_of_run_freshness(self):
+        key = "github:1:1"
+        for newer_is_remote in (True, False):
+            with self.subTest(newer_is_remote=newer_is_remote):
+                stronger = copy.deepcopy(self.state)
+                weaker = copy.deepcopy(self.state)
+                weaker["date_observed_at"] = dict.fromkeys(self.dates, self.NOW)
+                weaker["evidence"]["attempts"][key].update(
+                    kind="other", reason="missing_artifact", failed_test_cases=0, observed_at=self.NOW)
+                remote, cached = (weaker, stronger) if newer_is_remote else (stronger, weaker)
+                published = seed.decode(_encode(self.config, self.NOW if newer_is_remote else self.OLDER, remote),
+                                        self.config, self.now)
+                merged = seed.merge({"now": self.OLDER if newer_is_remote else self.NOW, "state": cached},
+                                    published, self.config, self.now)
+                self.assertIsNotNone(merged)
+                evidence = merged["evidence"]["attempts"][key]
+                self.assertEqual((evidence["kind"], evidence["failed_test_cases"], evidence["observed_at"]),
+                                 ("test", 2, self.NOW))
+                self.assertTrue(evidence["failed_test_cases_lower_bound"])
+                self.assertEqual(evidence["incomplete_reasons"], ["missing_artifact"])
+
+    def test_seed_merge_does_not_keep_evidence_from_a_different_attempt_window(self):
+        key = "github:1:1"
+        remote = copy.deepcopy(self.state)
+        remote["date_observed_at"] = dict.fromkeys(self.dates, self.NOW)
+        new_end = remote["records"][0]["initial_completed_at"].replace("12:00:00", "12:01:00")
+        self.assertNotEqual(new_end, remote["records"][0]["initial_completed_at"])
+        remote["records"][0]["initial_completed_at"] = new_end
+        remote["evidence"]["attempts"][key].update(
+            kind="other", reason="missing_artifact", failed_test_cases=0, initial_completed_at=new_end)
+        published = seed.decode(_encode(self.config, self.NOW, remote), self.config, self.now)
+        merged = seed.merge({"now": self.OLDER, "state": self.state}, published, self.config, self.now)
+        self.assertEqual(merged["evidence"]["attempts"][key], published[1]["evidence"]["attempts"][key])
 
     def test_duplicate_run_prefers_newer_observation_on_its_date(self):
         remote = copy.deepcopy(self.state)

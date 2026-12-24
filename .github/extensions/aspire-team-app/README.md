@@ -312,6 +312,9 @@ pipelines. Coverage is tracked per lane. Azure retry details are not shown in
 the report. Release discovery runs locally and searches the retained history
 for builds still available from each provider.
 Opening Health also rereads the latest local report without starting collection.
+If a GitHub test archive disappears or a snapshot has incomplete evidence,
+the local report keeps the larger verified failure count for the same attempt
+and time window as a lower bound rather than adding overlapping counts.
 
 Generated reports are stored under
 `~/.local/share/github-workflows/aspire-team-ci-health-runs/<owner>/<name>/`.

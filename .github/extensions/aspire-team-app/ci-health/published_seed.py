@@ -499,6 +499,34 @@ def _merge_lane(remote, cached, published_at, local_at, retained):
     return list(chosen.values()), coverage, used
 
 
+def _merge_attempts(chosen, remote, cached, remote_rows, cached_rows):
+    attempts = {}
+    used_remote = False
+    for row, state in chosen:
+        key = _local_evidence_key(row)
+        preferred = state["evidence"]["attempts"].get(key)
+        alternative_state, alternative_rows = (cached, cached_rows) if state is remote else (remote, remote_rows)
+        if row["source"] == "github" and alternative_state is not None:
+            alternate_row = alternative_rows.get((row["lane_id"], row["identity"]))
+            other = alternative_state["evidence"]["attempts"].get(key)
+            if (alternate_row is not None and other is not None and other.get("kind") == "test"
+                    and alternate_row.get("latest_attempt", 1) == row.get("latest_attempt", 1)
+                    and health._rolling_evidence_matches_attempt(other, row)):
+                if preferred is None:
+                    preferred = other
+                    used_remote |= alternative_state is remote
+                else:
+                    reasons = health._rolling_incomplete_evidence_reasons(preferred)
+                    if reasons or preferred.get("failed_test_cases_lower_bound"):
+                        retained = health._retain_rolling_test_failures(
+                            preferred, other, row, reasons | health._rolling_incomplete_evidence_reasons(other))
+                        used_remote |= retained is not preferred and alternative_state is remote
+                        preferred = retained
+        if preferred is not None:
+            attempts[key] = preferred
+    return attempts, used_remote
+
+
 def merge(local, published, config, now):
     """Merge matching populations; a missing Azure lane cannot replace a local one."""
     published_at, remote = published
@@ -531,10 +559,18 @@ def merge(local, published, config, now):
             if use_cached else (cached, (), empty),
             published_at, local_at, retained)
         used |= used_remote
-    if not used:
-        return None
     pr_records = records.pop(pr_id)
     delivery = [item for rows in records.values() for item in rows]
+
+    def compatible_rows(by_lane, lane_ids):
+        return {(lane_id, row["identity"]): row for lane_id in lane_ids | {pr_id}
+                for row in by_lane.get(lane_id, ())}
+
+    attempts, used_remote_evidence = _merge_attempts(
+        (*delivery, *pr_records), remote, cached,
+        compatible_rows(remote_rows, remote_ids), compatible_rows(cached_rows, cached_ids))
+    if not used and not used_remote_evidence:
+        return None
     record_days = {health._day(row["created_at"]) for row, _ in delivery}
     delivery_dates = set().union(*(coverage[lane_id]["dates"] for lane_id in records))
     dates = set.intersection(*(set(value["date_observed_at"]) for value in coverage.values()))
@@ -553,9 +589,7 @@ def merge(local, published, config, now):
         "last_full_reconciliation": min(reconciliations) if all(reconciliations) else None,
         "records": [row for row, _ in delivery],
         "pr_ci_records": [row for row, _ in pr_records],
-        "evidence": health._rolling_test_evidence_cache({
-            key: value for row, state in (*delivery, *pr_records)
-            for key, value in _attempts(state, [row]).items()}),
+        "evidence": health._rolling_test_evidence_cache(attempts),
     }
     health._validate_rolling_source_state(merged, config, now=now.isoformat())
     return merged
