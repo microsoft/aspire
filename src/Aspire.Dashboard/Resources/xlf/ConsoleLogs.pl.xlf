@@ -127,6 +127,16 @@
         <target state="needs-review-translation">Pobierz dzienniki</target>
         <note>Action in the Console logs settings menu that saves console output to a local file.</note>
       </trans-unit>
+      <trans-unit id="DownloadLogsAsCsv">
+        <source>Download as CSV</source>
+        <target state="new">Download as CSV</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DownloadLogsAsText">
+        <source>Download as text</source>
+        <target state="new">Download as text</target>
+        <note />
+      </trans-unit>
       <trans-unit id="LogStatusLabel">
         <source>Service log status</source>
         <target state="needs-review-translation">Stan dziennika usługi</target>
