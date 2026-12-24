@@ -521,6 +521,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   # Split requires-nugets tests by OS so each group depends only on
   # the CLI archive build for its platform, avoiding cross-OS blocking.
@@ -541,6 +542,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   tests_requires_nugets_windows:
     name: Package tests - Windows
@@ -559,6 +561,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   tests_requires_nugets_macos:
     name: Package tests - macOS
@@ -577,6 +580,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   tests_requires_cli_archive:
     name: CLI archive tests
@@ -595,6 +599,7 @@ jobs:
       versionOverrideArg: ${{ inputs.versionOverrideArg }}
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
+      includeArtifactMetadata: true
 
   polyglot_validation:
     name: Polyglot SDK Validation

@@ -20,21 +20,21 @@ internal static partial class GitHubEvidence
     private static readonly TimeSpan s_inspectionTime = TimeSpan.FromSeconds(180);
     private static readonly uint[] s_crcTable = CreateCrcTable();
 
-    private static async Task<JsonObject> InspectArtifactsAsync(
-        JsonObject[] artifacts, AttemptWindow? window, long runId, long? attempt,
+    private static async Task<(JsonObject Evidence, bool VerifiedAggregate)> InspectArtifactsAsync(
+        JsonObject[] artifacts, AttemptWindow? window, long runId, long? attempt, bool requireLogIdentity,
         Func<long, string, long, CancellationToken, Task<long>> downloadArtifact, TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         if (window is null || artifacts.Length == 0)
         {
             var reason = window is null ? "missing_attempt_window" : "missing_artifact";
-            return WithCompleteness(Evidence(reason, 0), [reason]);
+            return (WithCompleteness(Evidence(reason, 0), [reason]), false);
         }
         // Keep these in the artifact digest for cache compatibility, but never
         // inspect runsheet metadata as if it were a test-report archive.
         if (artifacts.All(artifact => IsInfrastructureArtifact(Text(artifact["name"]))))
         {
-            return WithCompleteness(Evidence("missing_artifact", 0), ["missing_artifact"]);
+            return (WithCompleteness(Evidence("missing_artifact", 0), ["missing_artifact"]), false);
         }
 
         var availableSourceNames = artifacts.Where(artifact =>
@@ -63,6 +63,12 @@ internal static partial class GitHubEvidence
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (IsInfrastructureArtifact(Text(artifact["name"])))
+                {
+                    continue;
+                }
+                // The listing is run-wide. Once the selected aggregate establishes
+                // coverage, a later rerun cannot create gaps in that attempt.
+                if (coveredArtifacts is not null && window.Value.EndsBefore(Text(artifact["created_at"])))
                 {
                     continue;
                 }
@@ -139,7 +145,8 @@ internal static partial class GitHubEvidence
                         break;
                     }
                     budget.CompressedRemaining -= file.Length;
-                    result = ReadArchive(file, window.Value, budget, seenFailures, isAggregate, runId, attempt, cancellationToken);
+                    result = ReadArchive(file, window.Value, budget, seenFailures, isAggregate, runId, attempt,
+                        requireLogIdentity, cancellationToken);
                 }
                 catch (GitHubApiException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                 {
@@ -236,7 +243,8 @@ internal static partial class GitHubEvidence
                 findings.Add("missing_artifact");
             }
             failed = Math.Max(failed, aggregateFailed);
-            return WithCompleteness(Evidence(failed > 0 ? "structured_failed_test" : findings.Best!, failed), findings.Incomplete);
+            return (WithCompleteness(Evidence(failed > 0 ? "structured_failed_test" : findings.Best!, failed),
+                findings.Incomplete), coveredArtifacts is not null);
         }
         finally
         {
@@ -279,7 +287,8 @@ internal static partial class GitHubEvidence
     }
 
     private static ArchiveResult ReadArchive(Stream file, AttemptWindow window, ArchiveBudget budget,
-        HashSet<CaseDigest> seenFailures, bool isAggregate, long runId, long? attempt, CancellationToken cancellationToken)
+        HashSet<CaseDigest> seenFailures, bool isAggregate, long runId, long? attempt, bool requireLogIdentity,
+        CancellationToken cancellationToken)
     {
         var result = new ArchiveResult();
         try
@@ -314,7 +323,8 @@ internal static partial class GitHubEvidence
             }
             budget.UncompressedRemaining -= uncompressed;
 
-            if (!isAggregate && LogMetadataRejection(entries, budget, runId, attempt, cancellationToken) is { } rejection)
+            if (!isAggregate && LogMetadataRejection(entries, budget, runId, attempt, requireLogIdentity,
+                cancellationToken) is { } rejection)
             {
                 result.Incomplete.Add(rejection);
                 return result;
@@ -403,14 +413,17 @@ internal static partial class GitHubEvidence
     }
 
     private static string? LogMetadataRejection(IReadOnlyList<ZipArchiveEntry> entries, ArchiveBudget budget,
-        long runId, long? attempt, CancellationToken cancellationToken)
+        long runId, long? attempt, bool requireIdentity, CancellationToken cancellationToken)
     {
         // The run-wide listing can include a rerun within the timestamp window.
         // The root metadata (e.g. {"runId":"123","runAttempt":2}) disambiguates it.
         var metadata = entries.Where(entry => entry.FullName == "test-artifact-metadata.json").Take(2).ToArray();
         if (metadata.Length == 0)
         {
-            return null;
+            return requireIdentity && entries.Any(entry =>
+                entry.FullName.EndsWith(".trx", StringComparison.OrdinalIgnoreCase) ||
+                entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                ? "unverifiable_provenance" : null;
         }
         if (metadata.Length != 1 || metadata[0].Length > 1024 * 1024 || metadata[0].IsEncrypted)
         {
@@ -433,7 +446,8 @@ internal static partial class GitHubEvidence
             var hasRun = root.TryGetProperty("runId", out var run);
             var hasAttempt = root.TryGetProperty("runAttempt", out var attemptValue);
             var recordedAttempt = 0L;
-            if ((!hasRun && !hasAttempt) || (hasRun && run.ValueKind != JsonValueKind.String) ||
+            if ((!hasRun && !hasAttempt) || (requireIdentity && (!hasRun || !hasAttempt || attempt is null)) ||
+                (hasRun && run.ValueKind != JsonValueKind.String) ||
                 (hasAttempt && (attemptValue.ValueKind != JsonValueKind.Number ||
                     !attemptValue.TryGetInt64(out recordedAttempt) || recordedAttempt <= 0)))
             {

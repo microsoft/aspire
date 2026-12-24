@@ -97,20 +97,28 @@ internal static partial class GitHubEvidence
             return reused;
         }
 
-        var evidence = await InspectArtifactsAsync(artifacts, window, runId, Integer(run["initial_attempt"]), downloadArtifact,
+        var (evidence, verifiedAggregate) = await InspectArtifactsAsync(artifacts, window, runId,
+            Integer(run["initial_attempt"]), Integer(run["latest_attempt"]) > 1, downloadArtifact,
             timeProvider ?? TimeProvider.System, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var currentReasons = evidence["incomplete_reasons"]?.AsArray();
+        // If the current aggregate verifies the selected attempt, a digest
+        // change consisting only of later additions does not imply lost evidence.
+        var possibleArtifactLoss = !sameArtifacts &&
+            !(verifiedAggregate && window is { } verifiedWindow && cached is not null &&
+                Integer(cached["failed_test_cases"]) <= Integer(evidence["failed_test_cases"]) &&
+                Text(cached["artifact_identity"]) == ArtifactIdentity(artifacts.Where(artifact =>
+                    !verifiedWindow.EndsBefore(Text(artifact["created_at"]))).ToArray(), verifiedWindow));
         // A changed listing can omit an artifact entirely. A clean read of
         // the surviving archives cannot disprove failures they don't contain.
         if (ReuseVerifiedFailure() is { } retained &&
-            (currentReasons is { Count: > 0 } || !sameArtifacts || HasReason(retained, "missing_artifact")))
+            (currentReasons is { Count: > 0 } || possibleArtifactLoss || HasReason(retained, "missing_artifact")))
         {
             var reasons = new SortedSet<string>(currentReasons is { Count: > 0 }
                 ? currentReasons.Select(node => node!.GetValue<string>()) : [], StringComparer.Ordinal);
             // The digest doesn't identify which artifacts changed. Preserve
             // possible loss even if the surviving archives count more failures.
-            if (!sameArtifacts || HasReason(retained, "missing_artifact"))
+            if (possibleArtifactLoss || HasReason(retained, "missing_artifact"))
             {
                 reasons.Add("missing_artifact");
             }
@@ -273,5 +281,6 @@ internal static partial class GitHubEvidence
     private readonly record struct AttemptWindow(DateTimeOffset Start, DateTimeOffset End)
     {
         public bool Contains(string? timestamp) => Timestamp(timestamp) is { } parsed && parsed >= Start && parsed <= End;
+        public bool EndsBefore(string? timestamp) => Timestamp(timestamp) is { } parsed && parsed > End;
     }
 }

@@ -12,6 +12,38 @@ from ci_health_artifact_coverage import (
 
 
 class ArtifactCoverageTests(unittest.TestCase):
+    @staticmethod
+    def write_metadata(directory, name, attempt=1):
+        (directory / "test-artifact-metadata.json").write_text(json.dumps(
+            {"runId": "1", "runAttempt": attempt, "artifactName": name}), encoding="utf-8")
+
+    def test_rerun_only_stages_reports_proven_to_belong_to_it(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            directories = {os_name: root / os_name for os_name in
+                           ("ubuntu-latest", "windows-latest", "macos-latest")}
+            current = "logs-Current-ubuntu-latest"
+            old = "logs-Old-ubuntu-latest"
+            unknown = "logs-Unknown-ubuntu-latest"
+            inventory = {current: 10, old: 11, unknown: 12}
+            for name, attempt in ((current, 2), (old, 1), (unknown, None)):
+                source = directories["ubuntu-latest"] / name
+                source.mkdir(parents=True)
+                (source / "report.trx").write_text("<TestRun/>", encoding="utf-8")
+                if attempt is not None:
+                    self.write_metadata(source, name, attempt)
+
+            marker = build_marker(inventory, inventory, dict.fromkeys(directories, "success"),
+                                  directories, list(inventory), 1, 2)
+            (root / "ci-health-aggregate.json").write_text(json.dumps(marker), encoding="utf-8")
+            destination = root / "staged"
+            stage_reports(root, destination)
+
+            self.assertEqual({current: True, old: False, unknown: False},
+                             {source["name"]: source["covered"] for source in marker["sources"]})
+            self.assertEqual([f"ubuntu-latest/{current}/report.trx"],
+                             [path.relative_to(destination).as_posix() for path in destination.rglob("*.trx")])
+
     def test_successful_zero_match_download_still_records_selected_source(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -29,6 +61,7 @@ class ArtifactCoverageTests(unittest.TestCase):
             ], 1)
             linux_results = root / "ubuntu-latest"
             linux_results.mkdir()
+            self.write_metadata(linux_results, "logs-Hosting-ubuntu-latest")
             (linux_results / "report.trx").write_text("<TestRun/>", encoding="utf-8")
             outcomes = {os_name: "success" for os_name in
                         ("ubuntu-latest", "windows-latest", "macos-latest")}
@@ -83,19 +116,20 @@ class ArtifactCoverageTests(unittest.TestCase):
                                ("ubuntu-latest", "windows-latest", "macos-latest")}
                 source = directories["ubuntu-latest"]
                 source.mkdir()
+                self.write_metadata(source, "logs-Hosting-ubuntu-latest")
                 (source / "valid.trx").write_text("<TestRun/>", encoding="utf-8")
                 (source / "broken.TRX").write_text(contents, encoding="utf-8")
                 inventory = {"logs-Hosting-ubuntu-latest": 10}
                 marker = build_marker(inventory, inventory, dict.fromkeys(directories, "success"),
                                       directories, list(inventory), 1, 1)
-                (source / "ci-health-aggregate.json").write_text(json.dumps(marker), encoding="utf-8")
+                (root / "ci-health-aggregate.json").write_text(json.dumps(marker), encoding="utf-8")
 
                 destination = root / "staged"
-                stage_reports(source, destination)
+                stage_reports(root, destination)
 
                 self.assertEqual([{"id": 10, "name": "logs-Hosting-ubuntu-latest", "covered": False}],
                                  marker["sources"])
-                self.assertEqual(contents, (destination / "broken.TRX").read_text(encoding="utf-8"))
+                self.assertEqual(contents, (destination / "ubuntu-latest" / "broken.TRX").read_text(encoding="utf-8"))
 
     def test_selective_rerun_expects_only_jobs_in_the_current_attempt(self):
         manifest = [
@@ -151,17 +185,22 @@ class ArtifactCoverageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             source = root / "testresults"
-            first = source / "job-a" / "testresults" / "results.trx"
-            second = source / "job-b" / "testresults" / "results.trx"
-            junit = source / "job-c" / "testresults" / "junit.xml"
-            unrelated = source / "job-c" / "testresults" / "settings.xml"
+            os_root = source / "ubuntu-latest"
+            first = os_root / "logs-a-ubuntu-latest" / "testresults" / "results.trx"
+            second = os_root / "logs-b-ubuntu-latest" / "testresults" / "results.trx"
+            junit = os_root / "logs-c-ubuntu-latest" / "testresults" / "junit.xml"
+            unrelated = junit.with_name("settings.xml")
             for path in (first, second, junit, unrelated):
                 path.parent.mkdir(parents=True, exist_ok=True)
+                self.write_metadata(path.parent.parent, path.parent.parent.name)
             first.write_text("<TestRun/>", encoding="utf-8")
             second.write_text("<TestRun id=\"second\"/>", encoding="utf-8")
             junit.write_text("<testsuites><testsuite/></testsuites>", encoding="utf-8")
             unrelated.write_text("<settings/>", encoding="utf-8")
-            (source / "ci-health-aggregate.json").write_text("{}", encoding="utf-8")
+            # Inventory failure leaves no sources in the marker but staging can still
+            # include reports that carry matching metadata.
+            (source / "ci-health-aggregate.json").write_text(
+                '{"run_id":1,"attempt":1,"sources":[]}', encoding="utf-8")
             destination = root / "staged"
 
             stage_reports(source, destination)
@@ -169,14 +208,14 @@ class ArtifactCoverageTests(unittest.TestCase):
             self.assertEqual(
                 [
                     "ci-health-aggregate.json",
-                    "job-a/testresults/results.trx",
-                    "job-b/testresults/results.trx",
-                    "job-c/testresults/junit.xml",
+                    "ubuntu-latest/logs-a-ubuntu-latest/testresults/results.trx",
+                    "ubuntu-latest/logs-b-ubuntu-latest/testresults/results.trx",
+                    "ubuntu-latest/logs-c-ubuntu-latest/testresults/junit.xml",
                 ],
                 sorted(path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()),
             )
             self.assertEqual("<TestRun id=\"second\"/>",
-                             (destination / "job-b/testresults/results.trx").read_text(encoding="utf-8"))
+                             (destination / second.relative_to(source)).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

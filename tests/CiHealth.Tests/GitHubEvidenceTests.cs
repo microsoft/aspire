@@ -150,6 +150,45 @@ public class GitHubEvidenceTests
     }
 
     [Fact]
+    public async Task CompleteMarkedAggregateIgnoresArtifactsFromLaterRerun()
+    {
+        const string rerunAt = "2026-12-14T12:22:00Z";
+        var zip = Archive(
+            ("results.trx", $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""),
+            ("ci-health-aggregate.json", Marker((1, "logs-initial-ubuntu-latest", true))));
+        var run = Run();
+        var rerun = false;
+        var downloaded = new List<long>();
+
+        Task<JsonObject?> Collect(JsonObject? cached) => GitHubEvidence.CollectAsync(run, cached, Now,
+            (_, _) => Task.FromResult(rerun
+                ? new JsonArray(Artifact(1, "logs-initial-ubuntu-latest"), Artifact(2, "all-testresults"),
+                    Artifact(3, "all-testresults", rerunAt), Artifact(4, "logs-rerun", rerunAt))
+                : new JsonArray(Artifact(1, "logs-initial-ubuntu-latest"), Artifact(2, "all-testresults"))),
+            async (id, path, _, token) =>
+            {
+                downloaded.Add(id);
+                await File.WriteAllBytesAsync(path, zip, token);
+                return zip.LongLength;
+            }, TestContext.Current.CancellationToken);
+
+        var first = Assert.IsType<JsonObject>(await Collect(null));
+        Assert.False(first["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        run["latest_attempt"] = 2;
+        rerun = true;
+
+        var cold = Assert.IsType<JsonObject>(await Collect(null));
+        var refreshed = Assert.IsType<JsonObject>(await Collect(first));
+        Assert.Equal([2L, 2L, 2L], downloaded);
+        foreach (var result in new[] { cold, refreshed })
+        {
+            Assert.Equal(1, result["failed_test_cases"]!.GetValue<int>());
+            Assert.False(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
+            Assert.Empty(result["incomplete_reasons"]!.AsArray());
+        }
+    }
+
+    [Fact]
     public async Task AggregateWithMissingSelectedArtifactIsOnlyALowerBound()
     {
         var aggregate = Archive(
@@ -233,6 +272,33 @@ public class GitHubEvidenceTests
         Assert.True(result["failed_test_cases_lower_bound"]!.GetValue<bool>());
         Assert.Equal(reason,
             Assert.Single(result["incomplete_reasons"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task UnlabeledLogCountsOnlyWhenTheRunHasOneAttempt()
+    {
+        var archive = Archive(("report.trx",
+            $"""<TestRun><UnitTestResult outcome="Failed" startTime="{At}"/></TestRun>"""));
+        var run = Run();
+        Task<JsonObject?> Collect() => GitHubEvidence.CollectAsync(run, null, Now,
+            (_, _) => Task.FromResult(new JsonArray(Artifact(1, "logs-tests"))),
+            async (_, path, _, token) =>
+            {
+                await File.WriteAllBytesAsync(path, archive, token);
+                return archive.LongLength;
+            }, TestContext.Current.CancellationToken);
+
+        run["latest_attempt"] = 1;
+        var first = Assert.IsType<JsonObject>(await Collect());
+        Assert.Equal(1, first["failed_test_cases"]!.GetValue<int>());
+        Assert.False(first["failed_test_cases_lower_bound"]!.GetValue<bool>());
+
+        run["latest_attempt"] = 2;
+        var rerun = Assert.IsType<JsonObject>(await Collect());
+        Assert.Equal(0, rerun["failed_test_cases"]!.GetValue<int>());
+        Assert.True(rerun["failed_test_cases_lower_bound"]!.GetValue<bool>());
+        Assert.Equal("unverifiable_provenance",
+            Assert.Single(rerun["incomplete_reasons"]!.AsArray())!.GetValue<string>());
     }
 
     [Fact]

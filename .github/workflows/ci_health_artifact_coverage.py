@@ -62,12 +62,40 @@ def inventory(path: Path) -> dict[str, int]:
     return latest
 
 
-def _report_directory(name: str, os_name: str, sources_by_os: dict[str, list[str]],
-                      result_directories: dict[str, Path]) -> Path:
-    root = result_directories[os_name]
-    # download-artifact omits the artifact subdirectory for a single match.
-    # https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/src/download-artifact.ts#L189-L194
-    return root / name if len(sources_by_os[os_name]) > 1 else root
+def _verified_sources(result_directories: dict[str, Path], run_id: int, attempt: int) -> dict[str, Path]:
+    sources = {}
+    for os_name, root in result_directories.items():
+        if root.is_symlink() or not root.is_dir():
+            continue
+        # A single download is extracted directly into the OS directory;
+        # multiple downloads each have their own artifact-named directory.
+        # https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/src/download-artifact.ts#L189-L194
+        nested = [directory for directory in root.glob(f"logs-*-{os_name}") if directory.is_dir()]
+        if nested and (root / "test-artifact-metadata.json").exists():
+            continue  # A mixed layout cannot reliably attribute every report.
+        for directory in nested or [root]:
+            metadata_path = directory / "test-artifact-metadata.json"
+            if directory.is_symlink() or metadata_path.is_symlink() or not metadata_path.is_file():
+                continue
+            try:
+                with metadata_path.open("rb") as stream:
+                    raw = stream.read(1024 * 1024 + 1)
+                if len(raw) > 1024 * 1024:
+                    continue
+                metadata = json.loads(raw)
+            except (ValueError, OSError, RecursionError):
+                continue
+            if not isinstance(metadata, dict):
+                continue
+            name = metadata.get("artifactName")
+            # The writer emits {"runId":"123","runAttempt":2,"artifactName":"logs-Hosting-ubuntu-latest",...}.
+            if (metadata.get("runId") != str(run_id) or type(metadata.get("runAttempt")) is not int
+                    or metadata["runAttempt"] != attempt or not isinstance(name, str)
+                    or not name.startswith("logs-") or not name.endswith(f"-{os_name}")
+                    or (directory != root and directory.name != name)):
+                continue
+            sources[name] = directory
+    return sources
 
 
 def _is_report(path: Path, *, validate_contents: bool = False) -> bool:
@@ -111,15 +139,19 @@ def _has_complete_reports(directory: Path) -> bool:
 
 def stage_reports(source_directory: Path, destination: Path) -> None:
     source_directory = source_directory.resolve(strict=True)
-    destination.mkdir(parents=True, exist_ok=True)
-    for path in _report_files(source_directory):
-        target = destination / path.relative_to(source_directory)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, target)
-
     marker = source_directory / "ci-health-aggregate.json"
     if marker.is_symlink() or not marker.is_file():
         raise FileNotFoundError(f"Missing CI health aggregate marker: {marker}")
+    identity = json.loads(marker.read_text(encoding="utf-8"))
+    directories = {os_name: source_directory / os_name for os_name in OS_NAMES}
+    destination.mkdir(parents=True, exist_ok=True)
+    # Use the identity even when inventory failed: the fallback marker still
+    # lets proven reports through without claiming their sources are covered.
+    for directory in _verified_sources(directories, identity["run_id"], identity["attempt"]).values():
+        for path in _report_files(directory):
+            target = destination / path.relative_to(source_directory)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
     shutil.copyfile(marker, destination / marker.name)
 
 
@@ -130,16 +162,13 @@ def build_marker(before: dict[str, int], after: dict[str, int], download_outcome
         raise ValueError("Invalid artifact download outcomes.")
 
     stable = before == after
-    sources_by_os = {
-        os_name: [name for name in before if name.endswith(f"-{os_name}")]
-        for os_name in OS_NAMES
-    }
+    verified = _verified_sources(result_directories, run_id, attempt)
     sources = [
         {
             "id": artifact_id,
             "name": name,
             "covered": stable and download_outcomes[os_name] == "success" and
-                _has_complete_reports(_report_directory(name, os_name, sources_by_os, result_directories)),
+                name in verified and _has_complete_reports(verified[name]),
         }
         for name, artifact_id in sorted(before.items())
         for os_name in OS_NAMES if name.endswith(f"-{os_name}")
