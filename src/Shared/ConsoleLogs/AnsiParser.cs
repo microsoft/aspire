@@ -15,15 +15,20 @@ internal sealed class AnsiParser
     private const char ParametersSeparatorChar = ';';
     private const char DisplayAttributesFinalByte = 'm';
     private const int ResetCode = 0;
+    private const int InvalidParameterCode = -1;
+    private const int OmittedParameterCode = -2;
     private const int IncreasedIntensityCode = 1;
     private const int ItalicCode = 3;
     private const int UnderlineCode = 4;
     private const int StrikeThroughCode = 9;
     private const int NormalIntensityCode = 22;
-    private const int DefaultForegroundCode = 39;
-    private const int DefaultBackgroundCode = 49;
+    private const int NotItalicCode = 23;
+    private const int NotUnderlineCode = 24;
+    private const int NotStrikeThroughCode = 29;
     private const int XtermForegroundSequenceCode = 38;
     private const int XtermBackgroundSequenceCode = 48;
+    private const int XtermRgbMode = 2;
+    private const int XtermPaletteMode = 5;
 
     public static string StripControlSequences(string text)
     {
@@ -206,43 +211,49 @@ internal sealed class AnsiParser
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
-
-            // If Xterm color sequence
-            if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode && i + 2 < parameters.Length)
+            // An omitted SGR parameter means reset (e.g. \x1B[m), but a missing color argument is invalid.
+            if (parameter == OmittedParameterCode)
             {
-                var colorCode = parameters[i + 2];
-                if (colorCode is >= 0 and < 256)
+                parameter = ResetCode;
+            }
+
+            // If Xterm color sequence: 38;5;{code} or 38;2;{red};{green};{blue} (48 for background)
+            if (parameter is XtermForegroundSequenceCode or XtermBackgroundSequenceCode)
+            {
+                var arguments = parameters.AsSpan(i + 1);
+                if (GetXtermHexColor(arguments) is { } hexColor)
                 {
                     if (parameter == XtermBackgroundSequenceCode)
                     {
-                        newState.XtermBackgroundColorCode = colorCode;
+                        newState.XtermBackgroundColor = hexColor;
+                        newState.BackgroundColor = null;
                     }
-                    else if (parameter == XtermForegroundSequenceCode)
+                    else
                     {
-                        newState.XtermForegroundColorCode = colorCode;
+                        newState.XtermForegroundColor = hexColor;
+                        newState.ForegroundColor = null;
                     }
                 }
 
-                // Skip ahead 2 more parameters that are part of the Xterm color sequence
-                i += 2;
+                // The length of an unknown or cut-off color is unknown, so ignore the rest instead of reading it as styles.
+                i += arguments switch
+                {
+                    [XtermPaletteMode, _, ..] => 2,
+                    [XtermRgbMode, _, _, _, ..] => 4,
+                    _ => arguments.Length
+                };
             }
             else if (TryGetForegroundColor(parameter, out var color))
             {
                 newState.ForegroundColor = color;
+                newState.XtermForegroundColor = null;
             }
             else if (TryGetBackgroundColor(parameter, out color))
             {
                 // Don't set the background color if it matches the default background color.
                 // Skipping setting it improves appearance when row mouseover slightly changes color.
                 newState.BackgroundColor = (color != defaultBackgroundColor) ? color : null;
-            }
-            else if (parameter == DefaultBackgroundCode)
-            {
-                newState.BackgroundColor = null;
-            }
-            else if (parameter == DefaultForegroundCode)
-            {
-                newState.ForegroundColor = null;
+                newState.XtermBackgroundColor = null;
             }
             else if (parameter == NormalIntensityCode)
             {
@@ -268,6 +279,18 @@ internal sealed class AnsiParser
             {
                 newState.StrikeThrough = true;
             }
+            else if (parameter == NotItalicCode)
+            {
+                newState.Italic = false;
+            }
+            else if (parameter == NotUnderlineCode)
+            {
+                newState.Underline = false;
+            }
+            else if (parameter == NotStrikeThroughCode)
+            {
+                newState.StrikeThrough = false;
+            }
         }
     }
 
@@ -281,8 +304,15 @@ internal sealed class AnsiParser
             return false;
         }
 
+        // A private sequence such as \x1B[>4;m sets keyboard options, not styles.
+        // LogParser HTML-encodes the text first, so < and > can also be &lt; and &gt;.
+        var sequence = span[2..];
+        var isEncodedPrivate = sequence.StartsWith("&lt;") || sequence.StartsWith("&gt;");
+        var isPrivate = isEncodedPrivate || sequence[0] is >= '<' and <= '?';
+        var paramsStartPosition = isEncodedPrivate ? 6 : 2;
+
         // Find the index of the final byte. Char in range of: @A–Z[\]^_`a–z{|}~
-        var paramsEndPosition = span.Slice(2).IndexOfAnyInRange('@', '~');
+        var paramsEndPosition = span[paramsStartPosition..].IndexOfAnyInRange('@', '~');
         if (paramsEndPosition < 0)
         {
             // No end of escape with final byte, cannot parse params.
@@ -290,7 +320,7 @@ internal sealed class AnsiParser
             finalByte = default;
             return false;
         }
-        paramsEndPosition += 2;
+        paramsEndPosition += paramsStartPosition;
 
         // Find the index of the next escape character
         var nextEscapePosition = SubIndexOfSpan(span, EscapeChar, 1);
@@ -303,7 +333,7 @@ internal sealed class AnsiParser
         }
 
         // Save where current parameter start location
-        var currentParamStartPosition = 2;
+        var currentParamStartPosition = paramsStartPosition;
 
         // List to store all parameters
         List<int> ret = new(2);
@@ -312,14 +342,17 @@ internal sealed class AnsiParser
         {
             if (span[i] == ParametersSeparatorChar || i == paramsEndPosition)
             {
-                // Try to parse the parameter
-                if (int.TryParse(
-                    span[currentParamStartPosition..i],
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var parameterValue))
+                var parameterText = span[currentParamStartPosition..i];
+                if (parameterText.IsEmpty)
                 {
-                    // Add the parameter to the list
-                    ret.Add(parameterValue);
+                    ret.Add(OmittedParameterCode);
+                }
+                else
+                {
+                    // Keep invalid parameters in place, without letting negative values collide with the omission marker.
+                    ret.Add(int.TryParse(parameterText, System.Globalization.CultureInfo.InvariantCulture, out var parameterValue) && parameterValue >= 0
+                        ? parameterValue
+                        : InvalidParameterCode);
                 }
 
                 // Move current parameter start to the next character
@@ -329,7 +362,7 @@ internal sealed class AnsiParser
 
         // Advance the position in the span to the end of the control sequence
         position += paramsEndPosition;
-        parameters = [.. ret];
+        parameters = isPrivate ? [] : [.. ret];
         finalByte = span[paramsEndPosition];
 
         return true;
@@ -449,7 +482,8 @@ internal sealed class AnsiParser
     private static string ProcessStateChange(ParserState currentState, ParserState newState)
     {
         var closeSpanIfNeeded = "";
-        if (currentState != default)
+        // Bright alone doesn't open a span, it only changes the shade of a color.
+        if (currentState with { Bright = false } != default)
         {
             closeSpanIfNeeded += "</span>";
         }
@@ -480,22 +514,14 @@ internal sealed class AnsiParser
             classes.Add("ansi-strikethrough");
         }
 
-        if (newState.XtermForegroundColorCode.HasValue)
+        if (newState.XtermForegroundColor is { } foregroundColor)
         {
-            var colorValue = newState.XtermForegroundColorCode.Value;
-            if (TryGetXtermRgbHexColor(colorValue, out var rgbForegroundHex))
-            {
-                styles.Add($"color: {rgbForegroundHex}");
-            }
+            styles.Add($"color: {foregroundColor}");
         }
 
-        if (newState.XtermBackgroundColorCode.HasValue)
+        if (newState.XtermBackgroundColor is { } backgroundColor)
         {
-            var colorValue = newState.XtermBackgroundColorCode.Value;
-            if (TryGetXtermRgbHexColor(colorValue, out var rgbBackgroundHex))
-            {
-                styles.Add($"background-color: {rgbBackgroundHex}");
-            }
+            styles.Add($"background-color: {backgroundColor}");
         }
 
         if (classes.Count == 0 && styles.Count == 0)
@@ -583,6 +609,14 @@ internal sealed class AnsiParser
         };
         return color != null || number == 49;
     }
+
+    // The arguments follow 38 or 48: 5;{code} or 2;{red};{green};{blue}.
+    private static string? GetXtermHexColor(ReadOnlySpan<int> arguments) => arguments switch
+    {
+        [XtermPaletteMode, var code, ..] when TryGetXtermRgbHexColor(code, out var hexColor) => hexColor,
+        [XtermRgbMode, >= 0 and <= 255 and var red, >= 0 and <= 255 and var green, >= 0 and <= 255 and var blue, ..] => $"#{red:x2}{green:x2}{blue:x2}",
+        _ => null
+    };
 
     private static bool TryGetXtermRgbHexColor(int number, out string? rgbHex)
     {
@@ -866,8 +900,8 @@ internal sealed class AnsiParser
     {
         public ConsoleColor? ForegroundColor { get; set; }
         public ConsoleColor? BackgroundColor { get; set; }
-        public int? XtermForegroundColorCode { get; set; }
-        public int? XtermBackgroundColorCode { get; set; }
+        public string? XtermForegroundColor { get; set; }
+        public string? XtermBackgroundColor { get; set; }
         public bool Bright { get; set; }
         public bool Underline { get; set; }
         public bool Italic { get; set; }
