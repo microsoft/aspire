@@ -77,8 +77,8 @@ internal sealed unsafe partial class TrayApplication
         _panelShownAt = Environment.TickCount64;
         _panelPaletteDirty = true;
         _panelVisible = true;
-        controller.SetFlyoutVisible(true);
         LayoutPanel(show: true);
+        controller.SetFlyoutVisible(true);
         // Foreground activation is a request. Without it the panel never gets the
         // WM_ACTIVATE(WA_INACTIVE) that closes it when the user clicks elsewhere, so a refused
         // request would leave a topmost popup behind; close it, as a menu that cannot take the

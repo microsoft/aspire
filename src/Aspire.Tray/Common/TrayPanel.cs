@@ -18,9 +18,10 @@ internal sealed class TrayPanel
 
     private TrayViewState _state;
     private TrayViewState? _pendingState;
-    // The control of an open card that was visible before a state update, and where it was.
-    // The card is only scrolled back into view when the update moved that control.
-    private (PanelTargetKey Key, double Y)? _interactionAnchor;
+    private TrayAppHostSections _sections;
+    // What the user is working with, and where it was in the viewport before a state update. The
+    // next layout scrolls it back there, so rows that appear or leave above it do not move it.
+    private (PanelTargetKey Key, double Y)? _anchor;
     private TrayPanelPalette _palette;
     private TrayPanelScene? _scene;
     private double _maxHeight = DefaultMaxHeight;
@@ -50,6 +51,7 @@ internal sealed class TrayPanel
     public TrayPanel(TrayViewState state, TrayPanelPalette palette)
     {
         _state = state;
+        _sections = new(state);
         _palette = palette;
     }
 
@@ -227,10 +229,17 @@ internal sealed class TrayPanel
             _pendingState = state;
             return false;
         }
-        _interactionAnchor = GetInteractionAnchor();
-        _state = state;
-        _scene = null;
+        Apply(state);
         return true;
+    }
+
+    private void Apply(TrayViewState state)
+    {
+        _anchor = GetAnchor();
+        _state = state;
+        _sections = new(state);
+        _pendingState = null;
+        _scene = null;
     }
 
     /// <summary>Clears transient interaction state when the panel is shown again.</summary>
@@ -238,8 +247,7 @@ internal sealed class TrayPanel
     {
         if (_pendingState is not null)
         {
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _pointer = null;
         _hover = null;
@@ -253,7 +261,7 @@ internal sealed class TrayPanel
         _actions = null;
         _openInExpanded = false;
         _settings = null;
-        _interactionAnchor = null;
+        _anchor = null;
         _scene = null;
     }
 
@@ -272,9 +280,7 @@ internal sealed class TrayPanel
         var action = Activate(target);
         if (_pendingState is not null)
         {
-            _interactionAnchor = GetInteractionAnchor();
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _scene = null;
         return new(true, action);
@@ -371,9 +377,7 @@ internal sealed class TrayPanel
         _pressed = null;
         if (_pendingState is not null)
         {
-            _interactionAnchor = GetInteractionAnchor();
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _scene = null;
         // Hit test again: a deferred state update or a toggled section may have moved rows.
@@ -413,9 +417,7 @@ internal sealed class TrayPanel
         _pressed = null;
         if (_pendingState is not null)
         {
-            _interactionAnchor = GetInteractionAnchor();
-            _state = _pendingState;
-            _pendingState = null;
+            Apply(_pendingState);
         }
         _scene = null;
         _hover = HitTest(x, y)?.Key;
@@ -557,12 +559,18 @@ internal sealed class TrayPanel
         {
             var bottom = items.Max(target => target.Bounds.Bottom) + ActionListPadding;
             var top = Scene.Targets.FirstOrDefault(target => target.Key == row with { Kind = PanelTargetKind.Row, Item = 0 })?.Bounds.Y ?? bottom;
-            if (bottom > _viewport.Bottom)
-            {
-                _scroll += Math.Min(bottom - _viewport.Bottom, Math.Max(0, top - _viewport.Y));
-            }
-            _scene = null;
+            RevealBelow(top, bottom);
         }
+    }
+
+    /// <summary>Scrolls down to show what opened under an item, without scrolling the item itself out of view.</summary>
+    private void RevealBelow(double top, double bottom)
+    {
+        if (bottom > _viewport.Bottom)
+        {
+            _scroll += Math.Min(bottom - _viewport.Bottom, Math.Max(0, top - _viewport.Y));
+        }
+        _scene = null;
     }
 
     private void CloseActions(bool returnFocus)
@@ -718,11 +726,16 @@ internal sealed class TrayPanel
         {
             case PanelTargetKind.ToggleApplication when target.Key.Application is { } application:
                 var applicationKey = (target.Key.Section, application);
+                _scene = null;
                 if (!_expandedApplications.Add(applicationKey))
                 {
                     _expandedApplications.Remove(applicationKey);
+                    return null;
                 }
-                _scene = null;
+                // Expanding a group at the bottom of the list would otherwise seem to do nothing.
+                var header = Scene.Targets.First(item => item.Key == target.Key);
+                var instances = GetSection(target.Key.Section).First(group => group.Key == application).Hosts;
+                RevealBelow(header.Bounds.Y, header.Bounds.Y + (instances.Count + 1) * RowHeight);
                 return null;
             // Clicking the row opens the dashboard, the same as its "Open dashboard" button, because
             // that is what people reach for most. A row without a dashboard (stopped, starting or
@@ -801,19 +814,39 @@ internal sealed class TrayPanel
         }
     }
 
-    private (PanelTargetKey Key, double Y)? GetInteractionAnchor()
+    private IReadOnlyList<TrayAppHostGroup> GetSection(PanelSection section) => section switch
     {
-        if (_actions is null && _confirm is null)
+        PanelSection.Running => _sections.Running,
+        PanelSection.Pinned => _sections.Pinned,
+        _ => _sections.Recent
+    };
+
+    /// <summary>
+    /// Picks the visible target that a state update must not move: the one with the focus ring,
+    /// else the open card, else the one the keyboard would continue from. Targets the user scrolled
+    /// out of view are never picked, so updates do not undo that scroll.
+    /// </summary>
+    private (PanelTargetKey Key, double Y)? GetAnchor()
+    {
+        if (_settings is not null)
         {
             return null;
         }
-        // Preserve visible interactions, but do not undo an intentional scroll away from
-        // the card every time a discovery heartbeat updates health.
-        var controls = Scene.Targets.Where(IsActiveInteractionTarget).ToArray();
-        var anchor = _focus is null
-            ? controls.FirstOrDefault(target => _viewport.Contains(target.Bounds))
-            : controls.FirstOrDefault(target => target.Key == _focus && _viewport.Contains(target.Bounds));
-        return anchor is null ? null : (anchor.Key, anchor.Bounds.Y);
+        var visible = Scene.Targets.Where(target => !IsChrome(target.Kind) && _viewport.Contains(target.Bounds)).ToArray();
+        var focused = visible.FirstOrDefault(target => target.Key == _focus);
+        var anchor = (_focusVisible ? focused : null) ?? visible.FirstOrDefault(IsActiveInteractionTarget) ?? focused;
+        return anchor is null ? null : (anchor.Key, anchor.Bounds.Y - _viewport.Y);
+    }
+
+    private void RestoreAnchor(IReadOnlyList<PanelHitTarget> targets, (PanelTargetKey Key, double Y) anchor)
+    {
+        if (targets.FirstOrDefault(target => target.Key == anchor.Key) is not { } target)
+        {
+            return;
+        }
+        // The viewport can also shrink, when a notice appears.
+        var y = Math.Min(anchor.Y, Math.Max(0, _viewport.Height - target.Bounds.Height));
+        _scroll = Math.Clamp(_scroll + target.Bounds.Y - _viewport.Y - y, 0, Math.Max(0, _contentHeight - _viewport.Height));
     }
 
     private bool IsActiveInteractionTarget(PanelHitTarget target)
@@ -831,7 +864,7 @@ internal sealed class TrayPanel
             RevalidateExpandedApplications();
         }
 
-        var layout = TrayPanelLayout.Build(new(_state, _palette, _maxHeight, _scroll, _hover, _pressed,
+        var layout = TrayPanelLayout.Build(new(_state, _sections, _palette, _maxHeight, _scroll, _hover, _pressed,
             _focusVisible ? _focus : null, IsRecentExpanded, _expandedApplications, _confirm, _settings, _actions, _openInExpanded,
             _openInApplications, _fileManagerName, _quitVerb));
         _viewport = layout.Viewport;
@@ -839,37 +872,15 @@ internal sealed class TrayPanel
         _contentHeight = layout.ContentHeight;
         _scrollbar = layout.Scrollbar;
         var targets = layout.Scene.Targets;
-        if (_interactionAnchor is { } anchor)
+        if (_anchor is { } anchor)
         {
-            _interactionAnchor = null;
-            var controls = targets.Where(IsActiveInteractionTarget).ToArray();
-            // A card the user scrolled partly out of view stays where they left it while it
-            // does not move: health and Git refreshes arrive every few seconds, and revealing
-            // the whole card on each would undo the scroll. Only an update that displaced the
-            // card, such as a group header inserted above it, is corrected.
-            var displaced = controls.FirstOrDefault(target => target.Key == anchor.Key) is not { } current
-                || Math.Abs(current.Bounds.Y - anchor.Y) > 0.5;
-            if (controls.Length > 0 && displaced)
+            _anchor = null;
+            var scroll = _scroll;
+            RestoreAnchor(targets, anchor);
+            if (Math.Abs(_scroll - scroll) > 0.5)
             {
-                // Inserting a group header can move a focused card below the fold. Prefer
-                // the whole card's controls, or the focused control if the card cannot fit.
-                var top = controls.Min(target => target.Bounds.Y) - 4;
-                var bottom = controls.Max(target => target.Bounds.Bottom) + 4;
-                if (bottom - top > _viewport.Height)
-                {
-                    var control = controls.FirstOrDefault(target => target.Key == _focus) ?? controls[0];
-                    top = control.Bounds.Y - 4;
-                    bottom = control.Bounds.Bottom + 4;
-                }
-                var scroll = _scroll + (bottom > _viewport.Bottom ? bottom - _viewport.Bottom
-                    : top < _viewport.Y ? top - _viewport.Y : 0);
-                scroll = Math.Clamp(scroll, 0, Math.Max(0, _contentHeight - _viewport.Height));
-                if (scroll != _scroll)
-                {
-                    // Lay out again at the new offset; the anchor is already cleared, so this runs once.
-                    _scroll = scroll;
-                    return Build();
-                }
+                // Lay out again at the new offset; the anchor is already cleared, so this runs once.
+                return Build();
             }
         }
 
@@ -894,11 +905,11 @@ internal sealed class TrayPanel
     {
         var groups = new HashSet<(PanelSection Section, TrayApplicationKey Application)>();
         var applications = new HashSet<(PanelSection Section, TrayApplicationKey Application)>();
-        AddGroups(PanelSection.Running, _state.AppHosts.Where(host => host.Id.AppHostPid != 0).ToList());
-        AddGroups(PanelSection.Pinned, _state.AppHosts.Where(host => host.Id.AppHostPid == 0).ToList());
+        AddGroups(PanelSection.Running);
+        AddGroups(PanelSection.Pinned);
         // Recent groups are kept while the section is collapsed, so expanding the section again
         // restores the groups the user had open.
-        AddGroups(PanelSection.Recent, _state.RecentAppHosts);
+        AddGroups(PanelSection.Recent);
 
         // Forget applications that left the section (their AppHosts stopped or were removed).
         // Otherwise the set only grows over a long tray session, and an application that
@@ -908,9 +919,9 @@ internal sealed class TrayPanel
         _expandedApplications.IntersectWith(applications);
         _applicationGroups = groups;
 
-        void AddGroups(PanelSection section, IReadOnlyList<AppHostMenuItem> hosts)
+        void AddGroups(PanelSection section)
         {
-            foreach (var application in TrayAppHostGroup.Create(hosts))
+            foreach (var application in GetSection(section))
             {
                 if (application.Key is not { } applicationKey)
                 {

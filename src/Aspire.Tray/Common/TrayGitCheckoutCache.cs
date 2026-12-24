@@ -16,6 +16,7 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
 
     private readonly object _gate = new();
     private readonly Func<string, TrayGitCheckout?> _read;
+    // Holds null for a path that was read and has no metadata, so only a missing key means unread.
     private readonly Dictionary<string, TrayGitCheckout?> _entries = new(TrayAppHostPath.Comparer);
     // In-flight reads by path. The value is true once the path was removed while its read was
     // running: that read began against a checkout the tray no longer tracks, so its result must
@@ -30,6 +31,8 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
     private readonly CancellationTokenSource _shutdown = new();
     // Requests a refresh on each tick. Idle, rather than ignored, while nothing polls.
     private readonly ITimer _timer;
+    // Whether the next refresh reads every path, rather than only those never read.
+    private bool _refreshAll;
     private Task? _worker;
     private Task? _disposeTask;
     private bool _disposed;
@@ -41,7 +44,7 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
     internal TrayGitCheckoutCache(TimeProvider timeProvider, Func<string, TrayGitCheckout?> read)
     {
         _read = read;
-        _timer = timeProvider.CreateTimer(_ => _refresh.Writer.TryWrite(0), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer = timeProvider.CreateTimer(_ => RequestRefreshAll(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     // Invoked outside the cache lock: consumers may publish state and read the cache again.
@@ -111,11 +114,20 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
             if (enabled)
             {
                 // Catch up on changes made while nothing polled, without waiting for a tick.
-                _refresh.Writer.TryWrite(0);
+                RequestRefreshAll();
             }
             var interval = enabled ? RefreshInterval : Timeout.InfiniteTimeSpan;
             _timer.Change(interval, interval);
         }
+    }
+
+    private void RequestRefreshAll()
+    {
+        lock (_gate)
+        {
+            _refreshAll = true;
+        }
+        _refresh.Writer.TryWrite(0);
     }
 
     private async Task RefreshAsync()
@@ -135,9 +147,13 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
                     {
                         return;
                     }
+                    var all = _refreshAll;
+                    _refreshAll = false;
+                    // An AppHost that starts or stops while the flyout is closed must not touch the
+                    // other checkouts, which may be on a sleeping disk or a network share.
                     // One in-flight read per path, even across removal and re-addition.
                     // Refresh ticks cannot accumulate duplicate IO against a stalled share.
-                    paths = _paths.Where(path => _reads.TryAdd(path, false)).ToArray();
+                    paths = _paths.Where(path => (all || !_entries.ContainsKey(path)) && _reads.TryAdd(path, false)).ToArray();
                 }
                 foreach (var path in paths)
                 {
@@ -179,11 +195,12 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
                 _refresh.Writer.TryWrite(0);
                 return;
             }
-            if (_entries.GetValueOrDefault(path) == checkout)
+            var previous = _entries.GetValueOrDefault(path);
+            _entries[path] = checkout;
+            if (previous == checkout)
             {
                 return;
             }
-            _entries[path] = checkout;
         }
         Changed?.Invoke();
     }
