@@ -214,7 +214,7 @@ public class ReferenceExpressionRefTests
     [InlineData("{{{0}}}", "{{api.url}}", "{https://api}")]
     public async Task ToReferenceExpression_WithValueProviderAndLiteralBraces_KeepsBraces(string format, string expectedExpression, string expectedValue)
     {
-        // Polyglot app hosts send escaped braces ({{hub}}) or, from template literals, single ones ({hub}).
+        // TypeScript app hosts send escaped braces ({{hub}}). Other languages send the text as written, so also single ones ({hub}).
         // Both are literal text next to the {0} placeholder.
         var handles = new HandleRegistry();
         var endpoint = new TestValueProvider("https://api", "{api.url}");
