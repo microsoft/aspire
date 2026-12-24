@@ -5,7 +5,10 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aspire.Dashboard.Model;
+using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Diagnostics;
+using Aspire.Hosting.Tests.Dcp;
 using Aspire.Hosting.Utils;
 using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
@@ -166,6 +169,40 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task GetResourceSnapshotsAsync_IncludesResolvedConnectCommandLine()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        var resource = builder.AddResource(new CustomResource("tool"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"), append: "<command>", note: "Install tool-cli.");
+#pragma warning restore ASPIRECONNECT001
+        builder.AddResource(new CustomResource("other"));
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        var connect = Assert.Single(result, r => r.Name == "tool").Connect;
+        Assert.NotNull(connect);
+        Assert.Equal("tool-cli --local", connect.Command);
+        Assert.Equal("host", connect.Runs);
+        Assert.Equal("tool-cli", connect.Tool);
+        Assert.Equal("<command>", connect.Append);
+        Assert.Equal("Install tool-cli.", connect.Note);
+        Assert.Null(Assert.Single(result, r => r.Name == "other").Connect);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
     public async Task GetResourceSnapshotsAsync_ReportsExplicitStartAfterResourcesInitialize()
     {
         using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
@@ -192,6 +229,279 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
         Assert.True(Assert.Single(result, r => r.Name == "manual").IsExplicitStart);
         Assert.True(Assert.Single(result, r => r.Name == "manual-child").IsExplicitStart);
         Assert.True(Assert.Single(result, r => r.Name == "manual-grandchild").IsExplicitStart);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    // Each form passes s3cr3t-value to the client: a backslash-newline is a line continuation, removed even inside
+    // double quotes, adjacent quoted strings join into one word, and bash decodes $'...' escapes such as \x2d.
+    [Theory]
+    [InlineData("s3cr3t-value")]
+    [InlineData("s3cr3t\\\n-value")]
+    [InlineData("\"s3cr3t\\\n-value\"")]
+    [InlineData("'s3cr3t''-value'")]
+    [InlineData("$'s3cr3t\\x2dvalue'")]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretParameterValue(string quotedSecret)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        builder.AddParameter("toolpassword", "s3cr3t-value", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        builder.AddResource(new CustomResource("in-command"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --password {quotedSecret}"));
+        builder.AddResource(new CustomResource("in-note"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"), note: "Sign in with s3cr3t-value.");
+        builder.AddResource(new CustomResource("public"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --local"));
+#pragma warning restore ASPIRECONNECT001
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Null(Assert.Single(result, r => r.Name == "in-command").Connect);
+        Assert.Null(Assert.Single(result, r => r.Name == "in-note").Connect);
+        Assert.Equal("tool-cli --local", Assert.Single(result, r => r.Name == "public").Connect?.Command);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    // Each form passes s3'cret-value to the client. The container wrapper quotes the script once more, so a form that
+    // already escapes the quote is escaped twice in the published command.
+    [Theory]
+    [InlineData(@"s3'cret-value")]
+    [InlineData(@"'s3'\''cret-value'")]
+    [InlineData(@"s3\'cret-value")]
+    [InlineData(@"""s3'cret-value""")]
+    [InlineData(@"'s3'""'""'cret-value'")]
+    [InlineData(@"'s3'\''cret'-value")]
+    [InlineData("s3\\'cret\\\n-value")]
+    [InlineData("\"s3'cret\\\n-value\"")]
+    [InlineData("\"$(printf x)\" 's3'\\''cret-value'")]
+    public async Task GetResourceSnapshotsAsync_OmitsContainerConnectCommandLineContainingShellEscapedSecretParameterValue(string quotedSecret)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        // Container commands use the runtime DCP reported; the fake reports docker.
+        builder.Services.AddSingleton<IDcpDependencyCheckService>(new TestDcpDependencyCheckService());
+
+        builder.AddParameter("dbpassword", "s3'cret-value", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        var secretContainer = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --password {quotedSecret}"));
+        var publicContainer = builder.AddContainer("public", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Container, ReferenceExpression.Create($"exec client --local"));
+#pragma warning restore ASPIRECONNECT001
+
+        // The app is not started because starting would run the containers. Published state is enough to build snapshots.
+        using var app = builder.Build();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(secretContainer.Resource, s => s with { State = new ResourceStateSnapshot("Running", null), Properties = [new(KnownProperties.Container.Id, "1111aaaa")] }).DefaultTimeout();
+        await notificationService.PublishUpdateAsync(publicContainer.Resource, s => s with { State = new ResourceStateSnapshot("Running", null), Properties = [new(KnownProperties.Container.Id, "2222bbbb")] }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
+        Assert.Equal("docker exec -i 2222bbbb sh -c 'exec client --local \"$@\"' sh", Assert.Single(result, r => r.Name == "public").Connect?.Command);
+    }
+
+    [Theory]
+    [InlineData(false, "# client's local tool\nexec printf %s s3\\'cret-value")]
+    [InlineData(true, "# client's local tool\nexec printf %s s3\\'cret-value")]
+    [InlineData(false, "exec true \\\n# client's local tool\nexec printf %s s3\\'cret-value")]
+    [InlineData(true, "exec true \\\n# client's local tool\nexec printf %s s3\\'cret-value")]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineWithEscapedSecretAfterApostropheInComment(bool runsInContainer, string script)
+    {
+        // The apostrophe is in a comment, so it opens no quote: the shell passes s3'cret-value to printf. Quote removal
+        // must follow the same rule, or the escaped secret after it is never recognized. A line continuation before the
+        // comment is removed by the shell, so the "#" still starts a word.
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        // Container commands use the runtime DCP reported; the fake reports docker.
+        builder.Services.AddSingleton<IDcpDependencyCheckService>(new TestDcpDependencyCheckService());
+
+        builder.AddParameter("dbpassword", "s3'cret-value", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        var container = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("printf", runsInContainer ? ConnectCommandLineLocation.Container : ConnectCommandLineLocation.Host, ReferenceExpression.Create($"{script}"));
+#pragma warning restore ASPIRECONNECT001
+
+        // The app is not started because starting would run the container. Published state is enough to build snapshots.
+        using var app = builder.Build();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(container.Resource, s => s with { State = new ResourceStateSnapshot("Running", null), Properties = [new(KnownProperties.Container.Id, "1111aaaa")] }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
+    }
+
+    // The host shell parses a host command once, so a backtick or "$(" inside single quotes is literal text that the
+    // secret check can inspect. A known secret elsewhere in the model must not hide the command.
+    [Theory]
+    [InlineData("mysql -h 127.0.0.1 -e 'SELECT `id` FROM `orders`'")]
+    [InlineData("tool-cli --template '$(name)'")]
+    public async Task GetResourceSnapshotsAsync_KeepsHostConnectCommandLineWithSingleQuotedShellSyntaxWhenASecretIsKnown(string command)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        builder.AddParameter("toolpassword", "s3cr3t-value", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        builder.AddResource(new CustomResource("tool"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"{command}"));
+#pragma warning restore ASPIRECONNECT001
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Equal(command, Assert.Single(result, r => r.Name == "tool").Connect?.Command);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task GetResourceSnapshotsAsync_KeepsConnectCommandLineWithUnmodeledShellSyntaxWhenNoSecretIsKnown()
+    {
+        // The secret check hides a command that uses syntax its quote removal does not model, such as "$(...)", only
+        // when a secret value is known. Without one, there is nothing the command could leak.
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        builder.AddResource(new CustomResource("tool"))
+            .WithConnectCommandLine("tool-cli", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"tool-cli --label \"$(printf label)\""));
+#pragma warning restore ASPIRECONNECT001
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.Equal("tool-cli --label \"$(printf label)\"", Assert.Single(result, r => r.Name == "tool").Connect?.Command);
+
+        await app.StopAsync().DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task GetResourceSnapshotsAsync_OmitsConnectCommandLineContainingSecretResolvedLaterInTheSameBatch()
+    {
+        // Each snapshot's connect entry is checked against the secret values known when that snapshot is built. A later
+        // snapshot in the same list can await MCP discovery, during which a secret can resolve; the earlier entry must
+        // still be rechecked before the list is returned.
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var secret = builder.AddParameter("dbpassword", secret: true);
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        var db = builder.AddContainer("db", "image")
+            .WithConnectCommandLine("client", ConnectCommandLineLocation.Host, ReferenceExpression.Create($"client --password late-s3cret"));
+#pragma warning restore ASPIRECONNECT001
+
+        // Registered after "db", so its snapshot, and the MCP discovery that resolves the secret, comes later.
+        var mcpResource = builder.AddResource(new CustomResourceWithEndpoints("mcp"))
+            .WithAnnotation(new McpServerEndpointAnnotation((resource, cancellationToken) =>
+            {
+                secret.Resource.WaitForValueTcs!.TrySetResult("late-s3cret");
+                return Task.FromResult<Uri?>(null);
+            }));
+
+        // The app is not started because starting would run the container. Published state is enough to build snapshots.
+        using var app = builder.Build();
+
+        // The secret is unresolved while the "db" snapshot is built.
+        secret.Resource.WaitForValueTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(db.Resource, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
+        await notificationService.PublishUpdateAsync(mcpResource.Resource, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        var result = await target.GetResourceSnapshotsAsync().DefaultTimeout();
+
+        Assert.True(secret.Resource.WaitForValueTcs.Task.IsCompletedSuccessfully);
+        Assert.Null(Assert.Single(result, r => r.Name == "db").Connect);
+    }
+
+    [Fact]
+    public async Task WatchResourceSnapshotsAsync_RefreshesConnectCommandLineWhenOwnEndpointIsReallocated()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var resource = builder.AddResource(new CustomResourceWithEndpoints("tool"))
+            .WithEndpoint(targetPort: 4222, name: "tcp");
+#pragma warning disable ASPIRECONNECT001 // Connect command APIs are experimental.
+        resource.WithConnectCommandLine(
+            "tool-cli",
+            ConnectCommandLineLocation.Host,
+            ReferenceExpression.Create($"tool-cli --port {resource.GetEndpoint("tcp").Property(EndpointProperty.Port)}"));
+#pragma warning restore ASPIRECONNECT001
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        using var cts = new CancellationTokenSource();
+        var enumerator = target.WatchResourceSnapshotsAsync(cts.Token).GetAsyncEnumerator(cts.Token);
+        try
+        {
+            // The orchestrator allocates the endpoint asynchronously after StartAsync returns, so wait for it
+            // rather than reading AllocatedEndpoint directly; the command uses that port.
+            var endpoint = resource.Resource.Annotations.OfType<EndpointAnnotation>().Single();
+            var allocatedPort = (await endpoint.AllAllocatedEndpoints.GetAllocatedEndpointAsync(KnownNetworkIdentifiers.LocalhostNetwork).DefaultTimeout()).Port;
+            await notificationService.PublishUpdateAsync(resource.Resource, s => s with { State = new ResourceStateSnapshot("Running", null) }).DefaultTimeout();
+            var allocated = await ReadSnapshotAsync(enumerator, s => s.Name == "tool" && s.State == "Running").DefaultTimeout();
+            Assert.Equal($"tool-cli --port {allocatedPort}", allocated.Connect?.Command);
+
+            endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork, new AllocatedEndpoint(endpoint, "localhost", allocatedPort + 1));
+            await notificationService.PublishUpdateAsync(resource.Resource, s => s with { State = new ResourceStateSnapshot("Restarted", null) }).DefaultTimeout();
+            var reallocated = await ReadSnapshotAsync(enumerator, s => s.Name == "tool" && s.State == "Restarted").DefaultTimeout();
+            Assert.Equal($"tool-cli --port {allocatedPort + 1}", reallocated.Connect?.Command);
+        }
+        finally
+        {
+            cts.Cancel();
+            await enumerator.DisposeAsync();
+        }
 
         await app.StopAsync().DefaultTimeout();
     }

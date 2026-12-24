@@ -1443,6 +1443,8 @@ public sealed class DcpHostNotificationTests
             }
         };
 
+        public DcpInfo? CachedDcpInfo => DcpInfoResult;
+
         public Task<DcpInfo?> GetDcpInfoAsync(bool force = false, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(DcpInfoResult);
