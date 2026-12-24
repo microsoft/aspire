@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { getSupportedCapabilities } from '../capabilities';
 import { AspireDebugSession } from '../debugger/AspireDebugSession';
 import { denoAppHostInspectorAttachTimeoutMs, findInspectorWaitingProcessIds, getDenoAppHostLaunchFailureMessage, hasCommandLineArgument, inspectorWaitingProcessSettleTimeoutMs, nodeDebuggerExtension, stopInspectorWaitingProcesses } from '../debugger/languages/node';
-import { LaunchedChildProcess, LaunchedChildProcessClock, LaunchedChildProcessQuery } from '../debugger/launchedChildProcessDiscovery';
+import { LaunchedChildProcess, LaunchedChildProcessClock, LaunchedChildProcessQuery, ProcessDiscoveryError } from '../debugger/launchedChildProcessDiscovery';
 import { launchMethodDirect, launchMethodPackageManager } from '../debugger/languages/javascriptRuntime';
 import { AspireResourceExtendedDebugConfiguration, NodeLaunchConfiguration } from '../dcp/types';
 
@@ -535,8 +535,33 @@ suite('Node Debugger Tests', () => {
             isSpawnSettled: () => true,
         });
 
-        assert.deepStrictEqual(result, { stopped: [], running: [21], unidentified: [] });
+        assert.deepStrictEqual(result, {
+            stopped: [],
+            running: [21],
+            unidentified: [],
+            listingFailure: { cause: new Error('Get-CimInstance failed') },
+        });
         assert.deepStrictEqual(killed, []);
+    });
+
+    test('preserves the final listing error when the runtime was already signalled', async () => {
+        const argument = '--inspect-wait=127.0.0.1:1234';
+        const listing = createListing([[21]], argument);
+        const listingError = new ProcessDiscoveryError('command-timeout');
+        const killed: number[] = [];
+        const result = await stopInspectorWaitingProcesses(argument, {
+            ...listing,
+            listProcesses: async () => {
+                if (killed.length > 0) {
+                    throw listingError;
+                }
+
+                return listing.listProcesses();
+            },
+        }, createFakeClock(), { launcherPid: 10, settleTimeoutMs: 200, kill: pid => killed.push(pid) });
+
+        assert.deepStrictEqual(result, { stopped: [], running: [21], unidentified: [], listingFailure: { cause: listingError } });
+        assert.deepStrictEqual(killed, [21]);
     });
 
     // A POSIX listing of the extension host (pid 10) and its children, which only carries pids and parent pids,

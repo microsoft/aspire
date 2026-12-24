@@ -212,10 +212,12 @@ export async function findInspectorWaitingProcessIds(
 export interface InspectorWaitingProcessStopResult {
     /** Processes that were signalled and then confirmed gone from the process listing. */
     readonly stopped: readonly number[];
-    /** Processes still listed when the settle window ended. */
+    /** Processes still listed when the settle window ended, or known processes whose exit could not be confirmed. */
     readonly running: readonly number[];
     /** Processes still listed when the settle window ended whose identity could not be read, so they may be the runtime. */
     readonly unidentified: readonly number[];
+    /** Failure of the final listing, if any. Retained PIDs must be rechecked before they are signalled again. */
+    readonly listingFailure?: { readonly cause: unknown };
 }
 
 /**
@@ -225,7 +227,7 @@ export interface InspectorWaitingProcessStopResult {
  * found and a stop is only reported once it is observed. Each listing also checks the processes already
  * signalled and their descendants, so a deno.exe left behind by a stopped deno.cmd shim is still found.
  * Once `isSpawnSettled` reports that the runtime can no longer be spawned, an empty listing ends the search.
- * A failed listing is never treated as empty: known processes are reported as still running, and if none
+ * A failed listing is never treated as empty: known processes are reported as unconfirmed, and if none
  * are known when the settle window ends, the listing error is thrown. Likewise a listed process whose identity
  * cannot be read keeps the search going and is never signalled; it is only confirmed gone once a later listing
  * no longer shows it, and is otherwise reported as unidentified. An empty listing also fails if no process
@@ -251,8 +253,7 @@ export async function stopInspectorWaitingProcesses(
     const signalled = new Set<number>();
     let running: number[] = [];
     let unidentified: readonly number[] = [];
-    let listed = false;
-    let listingError: unknown;
+    let listingFailure: InspectorWaitingProcessStopResult['listingFailure'];
     let cleanupConfirmed = false;
     let retryDelayMs = inspectorWaitingProcessInitialRetryDelayMs;
 
@@ -281,25 +282,24 @@ export async function stopInspectorWaitingProcesses(
                 () => deadline - clock.now());
             running = [...found.matches];
             unidentified = found.unidentified;
-            listed = true;
+            listingFailure = undefined;
         }
         catch (error) {
             // Without a listing nothing can be confirmed: processes known from an earlier attempt or already
             // signalled stay unconfirmed, and a failed listing never counts as proof that nothing is running.
             // Processes the previous listing could not identify stay unidentified.
-            listed = false;
-            listingError = error;
+            listingFailure = { cause: error };
             running = [...new Set([...knownProcessIds, ...signalled])];
         }
 
-        if (listed && running.length === 0 && unidentified.length === 0 && (signalled.size > 0 || spawnSettled)) {
+        if (!listingFailure && running.length === 0 && unidentified.length === 0 && (signalled.size > 0 || spawnSettled)) {
             cleanupConfirmed = true;
             break;
         }
 
         // Only signal processes a successful listing matched: a PID from a failed lookup or an earlier attempt
         // may have exited and been reused by an unrelated process.
-        for (const pid of listed ? running : []) {
+        for (const pid of listingFailure ? [] : running) {
             if (!signalled.has(pid)) {
                 signalled.add(pid);
                 try {
@@ -321,17 +321,22 @@ export async function stopInspectorWaitingProcesses(
     }
 
     unidentified = unidentified.filter(pid => !running.includes(pid));
-    if (!listed && running.length === 0 && unidentified.length === 0) {
+    if (listingFailure && running.length === 0 && unidentified.length === 0) {
         // Nothing was identified and the last listing failed, so it is unknown whether a runtime is running.
-        throw listingError;
+        throw listingFailure.cause;
     }
 
-    if (listed && !cleanupConfirmed && running.length === 0 && unidentified.length === 0) {
+    if (!listingFailure && !cleanupConfirmed && running.length === 0 && unidentified.length === 0) {
         // The runtime could appear after the last listing while the launch is still in progress.
         throw new Error(denoAppHostCleanupTimedOut);
     }
 
-    return { stopped: [...signalled].filter(pid => !running.includes(pid) && !unidentified.includes(pid)), running, unidentified };
+    return {
+        stopped: [...signalled].filter(pid => !running.includes(pid) && !unidentified.includes(pid)),
+        running,
+        unidentified,
+        ...(listingFailure && { listingFailure }),
+    };
 }
 
 /**
@@ -410,11 +415,15 @@ export function registerDenoAppHostInspectorCleanup(
             const cleanup = stopInspectorWaitingProcesses(inspectorArgument, query, clock, {
                 knownProcessIds: unconfirmedProcessIds,
                 isSpawnSettled: () => launchFinished,
-            }).then(({ stopped, running, unidentified }) => {
+            }).then(({ stopped, running, unidentified, listingFailure }) => {
                 // A retry matches these again before signalling any of them, so a reused PID is never stopped.
                 unconfirmedProcessIds = [...running, ...unidentified];
                 if (stopped.length > 0) {
                     extensionLogOutputChannel.info(`Stopped Deno AppHost process ${stopped.join(', ')} that never attached to the debugger.`);
+                }
+
+                if (listingFailure) {
+                    throw new Error(denoAppHostCleanupTimedOut, listingFailure);
                 }
 
                 if (running.length > 0) {
