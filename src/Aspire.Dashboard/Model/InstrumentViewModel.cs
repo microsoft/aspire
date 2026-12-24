@@ -22,7 +22,7 @@ public class InstrumentViewModel
     public bool ShowCount { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter shows its running total instead of its change per interval.
+    /// Gets or sets whether a counter or histogram graph shows its total. Also controls the counter table's total.
     /// The change per interval is the default: it shows when activity happened, and matches the counter's card.
     /// </summary>
     public bool ShowRunningTotal { get; set; }

@@ -39,7 +39,9 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
     // Full updates always run. This interval only throttles recurring tick updates.
     protected virtual TimeSpan UpdateInterval => TimeSpan.FromSeconds(0.2);
     protected virtual bool ShowCounterSummary => false;
-    protected (double? Total, double? Rate) CounterSummary { get; private set; }
+    protected virtual bool ShowHistogramSummary => false;
+    protected virtual bool ShowCurrentValueSummary => false;
+    protected (double? PrimaryValue, double? SecondaryValue) MetricSummary { get; private set; }
 
     [Inject]
     public required IStringLocalizer<ControlsStrings> Loc { get; init; }
@@ -142,9 +144,9 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         {
             // Throttle how often the chart is updated.
             _lastUpdateTime = TimeProvider.GetUtcNow();
-            var previousSummary = CounterSummary;
+            var previousSummary = MetricSummary;
             await UpdateChartAsync(tickUpdate: true, inProgressDataTime).ConfigureAwait(false);
-            if (previousSummary != CounterSummary)
+            if (previousSummary != MetricSummary)
             {
                 await InvokeAsync(StateHasChanged);
             }
@@ -205,9 +207,10 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         Debug.Assert(InstrumentViewModel.MatchedDimensions != null);
         Debug.Assert(InstrumentViewModel.Instrument != null);
 
-        var unit = !InstrumentViewModel.ShowCount
-            ? InstrumentUnitResolver.ResolveSeriesName(InstrumentViewModel.Instrument, Loc)
-            : Loc[nameof(ControlsStrings.PlotlyChartCount)];
+        var showHistogramSummary = ShowHistogramSummary;
+        var unit = InstrumentViewModel.ShowCount && !showHistogramSummary
+            ? Loc[nameof(ControlsStrings.PlotlyChartCount)]
+            : InstrumentUnitResolver.ResolveSeriesName(InstrumentViewModel.Instrument, Loc);
 
         var showCounterSummary = ShowCounterSummary;
         var showChange = ChartDataCalculator.IsMonotonicCounter(InstrumentViewModel.Instrument) && !InstrumentViewModel.ShowRunningTotal;
@@ -220,9 +223,13 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
         var calculator = new ChartDataCalculator(GraphPointCount, Duration);
         ChartData data;
-        CounterSummary = default;
+        MetricSummary = default;
 
-        if (InstrumentViewModel.Instrument?.Type != OtlpInstrumentType.Histogram || InstrumentViewModel.ShowCount)
+        if (showHistogramSummary)
+        {
+            data = CalculateHistogramSummaryData(calculator, unit);
+        }
+        else if (InstrumentViewModel.Instrument?.Type != OtlpInstrumentType.Histogram || InstrumentViewModel.ShowCount)
         {
             data = calculator.CalculateChartValues(InstrumentViewModel.MatchedDimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset, unit);
 
@@ -235,9 +242,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                 var (totals, rates) = calculator.CalculateCounterGraphSeries(
                     InstrumentViewModel.MatchedDimensions, _currentDataStartTime, InstrumentViewModel.Instrument!.AggregationTemporality, trace.Values);
                 // The final point extends the line to the edge of the graph but represents an unfinished bucket.
-                // The first rate ends at the left edge, so its data is from before the selected range.
-                CounterSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null),
-                    rates.Skip(1).Take(rates.Count - 2).LastOrDefault(value => value is not null));
+                MetricSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), GetLatestCompletedValue(data, rates));
                 if (showChange || !ReferenceEquals(totals, trace.Values))
                 {
                     ReplaceTraceValues(trace, showChange ? rates : totals);
@@ -250,6 +255,10 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                 var trace = data.Traces.Single();
                 var increases = calculator.CalculateCounterIncreaseValues(InstrumentViewModel.MatchedDimensions, _currentDataStartTime, InstrumentViewModel.Instrument!.AggregationTemporality);
                 ReplaceTraceValues(trace, increases);
+            }
+            else if (ShowCurrentValueSummary)
+            {
+                MetricSummary = (GetLatestCompletedValue(data, data.GetSummaryTrace().Values), null);
             }
         }
         else
@@ -310,6 +319,38 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         _newCache = new Dictionary<SpanKey, OtlpSpan>();
 
         await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, tickUpdate, inProgressDataTime, CancellationToken);
+    }
+
+    private ChartData CalculateHistogramSummaryData(ChartDataCalculator calculator, string unit)
+    {
+        Debug.Assert(InstrumentViewModel.Instrument is not null && InstrumentViewModel.MatchedDimensions is not null);
+        var dimensions = InstrumentViewModel.MatchedDimensions;
+        var percentiles = InstrumentViewModel.ShowRunningTotal
+            ? null
+            : calculator.CalculateHistogramValues(dimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset, unit);
+        var counts = calculator.CalculateChartValues(dimensions, _currentDataStartTime, TimeProvider.ToLocalDateTimeOffset,
+            Loc[nameof(ControlsStrings.PlotlyChartCount)], checkHistogramBounds: percentiles is null);
+        var trace = counts.Traces.Single();
+        var totals = InstrumentViewModel.Instrument.AggregationTemporality == OtlpAggregationTemporality.Delta
+            ? ChartDataCalculator.AccumulateWindowTotals(trace.Values)
+            : trace.Values;
+
+        var p50 = percentiles is not null
+            ? GetLatestCompletedValue(percentiles, percentiles.GetSummaryTrace().Values)
+            : calculator.FindLatestHistogramP50(dimensions, _currentDataStartTime);
+        MetricSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), p50);
+        if (percentiles is null && !ReferenceEquals(totals, trace.Values))
+        {
+            ReplaceTraceValues(trace, totals);
+        }
+
+        return percentiles ?? counts;
+    }
+
+    private double? GetLatestCompletedValue(ChartData data, List<double?> values)
+    {
+        // The first point's bucket ends at the left edge, so its values are from before the selected range.
+        return data.GetValuesThrough(values, _currentDataStartTime).Skip(1).LastOrDefault(value => value is not null);
     }
 
     private static void ReplaceTraceValues(ChartTrace trace, List<double?> values)

@@ -1251,6 +1251,10 @@ table.aspire-scroll-border-grid:not(:has(tr[row-state="empty-content"], tr[row-s
     --aspire-data-grid-cell-border-color: var(--datagrid-border-color);
 }
 
+.property-grid .fluent-data-grid > tbody > tr[hover]:hover > td {
+    cursor: default;
+}
+
 [data-theme="dark"] .property-grid {
     --datagrid-hover-color: var(--property-grid-row-hover-color);
 }

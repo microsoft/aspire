@@ -16,6 +16,9 @@ public partial class ChartFilters
     [Parameter, EditorRequired]
     public required OtlpInstrumentType InstrumentType { get; set; }
 
+    [Parameter]
+    public bool HideHistogramCountOption { get; set; }
+
     [Parameter, EditorRequired]
     public required bool ShowCount { get; set; }
 

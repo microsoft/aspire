@@ -1,6 +1,7 @@
 ﻿@namespace Aspire.Dashboard.Components
 
 @using Aspire.Dashboard.Components.Controls.Chart
+@using Aspire.Dashboard.Otlp.Model
 @using Aspire.Dashboard.Resources
 @using Metrics = Aspire.Dashboard.Components.Pages.Metrics
 
@@ -11,6 +12,7 @@
 else
 {
     var showGraph = _activeView == Metrics.MetricViewKind.Graph;
+    var showHistogramSummary = showGraph && UseModernMetricOptions && _instrument.Summary.Type == OtlpInstrumentType.Histogram;
     <div class="metrics-chart">
         <div class="metrics-chart-header">
             <div class="metrics-chart-title">
@@ -41,7 +43,9 @@ else
                     </div>
 
                     <div class="block-warning-message">
-                        @Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)]
+                        @(showHistogramSummary
+                            ? Loc[nameof(ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds), Loc[nameof(ControlsStrings.ChartContainerCounterTotal)]]
+                            : Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)])
                     </div>
                 </div>
             }
@@ -67,13 +71,15 @@ else
             @if (showGraph)
             {
                 <PlotlyChart InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
-                             EnableCounterSummary="ShowChangePerIntervalOption" CounterTotalChanged="ChangeCounterTotalAsync" />
+                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync" />
             }
             else
             {
                 <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged" />
             }
-            <ChartFilters @key="(MeterName, InstrumentName)" InstrumentType="_instrument.Summary.Type" ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync" IsCounter="@(!showGraph && ShowChangePerIntervalOption && ChartDataCalculator.IsMonotonicCounter(_instrument.Summary))" ShowChangePerInterval="@(!_instrumentViewModel.ShowRunningTotal)" ShowChangePerIntervalChanged="ShowChangePerIntervalChangedAsync" DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" />
+            <ChartFilters @key="(MeterName, InstrumentName)" InstrumentType="_instrument.Summary.Type" HideHistogramCountOption="showHistogramSummary"
+                          ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync" IsCounter="@(!showGraph && UseModernMetricOptions && ChartDataCalculator.IsMonotonicCounter(_instrument.Summary))"
+                          ShowChangePerInterval="@(!_instrumentViewModel.ShowRunningTotal)" ShowChangePerIntervalChanged="ShowChangePerIntervalChangedAsync" DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" />
         </div>
     </div>
 }

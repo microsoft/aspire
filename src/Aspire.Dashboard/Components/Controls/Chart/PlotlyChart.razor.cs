@@ -39,26 +39,42 @@ public partial class PlotlyChart : ChartBase
     public required ViewportInformation ViewportInformation { get; set; }
 
     [Parameter]
-    public bool EnableCounterSummary { get; set; }
+    public bool EnableSummary { get; set; }
 
     [Parameter]
-    public EventCallback<bool> CounterTotalChanged { get; set; }
+    public EventCallback<bool> TotalChanged { get; set; }
 
-    protected override bool ShowCounterSummary => CounterInstrument is not null;
+    protected override bool ShowCounterSummary => SummaryInstrument is { } instrument && ChartDataCalculator.IsMonotonicCounter(instrument);
 
-    private OtlpInstrumentSummary? CounterInstrument =>
-        EnableCounterSummary && InstrumentViewModel.Instrument is { } instrument && ChartDataCalculator.IsMonotonicCounter(instrument)
+    protected override bool ShowHistogramSummary => SummaryInstrument is { Type: OtlpInstrumentType.Histogram };
+
+    protected override bool ShowCurrentValueSummary =>
+        SummaryInstrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum } && !ShowCounterSummary;
+
+    private OtlpInstrumentSummary? SummaryInstrument =>
+        EnableSummary && InstrumentViewModel.Instrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum or OtlpInstrumentType.Histogram } instrument
             ? instrument
             : null;
 
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
 
-    private string GetCounterTotalLabel(OtlpInstrumentSummary instrument)
+    private string GetCurrentValueLabel(OtlpInstrumentSummary instrument)
     {
-        var unit = string.IsNullOrWhiteSpace(instrument.Unit)
-            ? string.Empty
-            : InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: true);
+        var unit = InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false,
+            pluralize: InstrumentUnitResolverExtensions.UsePluralUnit(MetricSummary.PrimaryValue));
+        return string.IsNullOrWhiteSpace(unit)
+            ? Loc[nameof(ControlsStrings.ChartContainerCurrentValue)]
+            : Loc[nameof(ControlsStrings.ChartContainerCurrentValueWithUnit), unit];
+    }
+
+    private string GetTotalLabel(OtlpInstrumentSummary instrument)
+    {
+        var unit = instrument.Type == OtlpInstrumentType.Histogram
+            ? GetHistogramObservationUnit(instrument.Name)
+            : string.IsNullOrWhiteSpace(instrument.Unit)
+                ? string.Empty
+                : InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: true);
         var isWindowTotal = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
         if (string.IsNullOrWhiteSpace(unit))
         {
@@ -68,24 +84,38 @@ public partial class PlotlyChart : ChartBase
         return Loc[isWindowTotal ? nameof(ControlsStrings.ChartContainerCounterWindowTotalWithUnit) : nameof(ControlsStrings.ChartContainerCounterTotalWithUnit), unit];
     }
 
-    private string FormatCounterRate(OtlpInstrumentSummary instrument, double? rate)
+    // The sample unit (e.g. "s") does not identify what was counted. Recognize only exact OTel metric names.
+    // https://opentelemetry.io/docs/specs/semconv/http/http-metrics/
+    // https://opentelemetry.io/docs/specs/semconv/rpc/rpc-metrics/
+    // https://opentelemetry.io/docs/specs/semconv/db/database-metrics/
+    private string GetHistogramObservationUnit(string name) => Loc[name switch
     {
-        var number = FormatCounterNumber(rate);
-        // Use the plural unit for a missing rate, but keep the dash as the displayed value.
-        var formattedRate = string.IsNullOrWhiteSpace(instrument.Unit)
-            ? number
-            : InstrumentUnitResolver.ResolveValueFormat(instrument, rate ?? 0).FormatText(number);
-        return Loc[nameof(ControlsStrings.ChartContainerCounterRateValue), formattedRate];
+        "http.server.request.duration" or "http.client.request.duration" => nameof(ControlsStrings.ChartContainerHistogramRequests),
+        "rpc.server.call.duration" or "rpc.client.call.duration" => nameof(ControlsStrings.ChartContainerHistogramCalls),
+        "db.client.operation.duration" => nameof(ControlsStrings.ChartContainerHistogramOperations),
+        _ => nameof(ControlsStrings.ChartContainerHistogramObservations)
+    }];
+
+    private MarkupString FormatSecondarySummary(OtlpInstrumentSummary instrument, double? value, bool isHistogram)
+    {
+        var number = HttpUtility.HtmlEncode(FormatSummaryNumber(value));
+        var numberMarkup = new MarkupString(value is null ? number : $"<strong>{number}</strong>");
+        // Use the plural unit for a missing value, but keep the dash as the displayed value.
+        var formattedValue = string.IsNullOrWhiteSpace(instrument.Unit)
+            ? numberMarkup
+            : InstrumentUnitResolver.ResolveValueFormat(instrument, value ?? 0).FormatWithNumberMarkup(numberMarkup);
+        var format = Loc[isHistogram ? nameof(ControlsStrings.ChartContainerHistogramP50Value) : nameof(ControlsStrings.ChartContainerCounterRateValue)];
+        return new MarkupString(string.Format(CultureInfo.CurrentCulture, HttpUtility.HtmlEncode(format.Value), formattedValue.Value));
     }
 
-    private static string FormatCounterNumber(double? value) => value is { } number
+    private static string FormatSummaryNumber(double? value) => value is { } number
         ? FormatHelpers.FormatNumberWithOptionalDecimalPlaces(number, maxDecimalPlaces: 3, CultureInfo.CurrentCulture)
         : "\u2014";
 
     private string FormatTooltip(string title, double yValue, DateTimeOffset xValue)
     {
         var formattedValue = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
-        if (InstrumentViewModel?.Instrument is { } instrument)
+        if (InstrumentViewModel?.Instrument is { } instrument && !(ShowHistogramSummary && InstrumentViewModel.ShowRunningTotal))
         {
             formattedValue = InstrumentUnitResolver.ResolveValueFormat(instrument, yValue).FormatText(formattedValue);
         }

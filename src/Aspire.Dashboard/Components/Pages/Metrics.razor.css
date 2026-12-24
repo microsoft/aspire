@@ -287,6 +287,7 @@
     width: calc(100% + var(--metrics-chart-horizontal-offset));
     max-width: var(--metrics-graph-max-width);
     height: 500px;
+    margin-block-end: var(--aspire-space-2);
     margin-left: calc(-1 * var(--metrics-chart-horizontal-offset));
 }
 

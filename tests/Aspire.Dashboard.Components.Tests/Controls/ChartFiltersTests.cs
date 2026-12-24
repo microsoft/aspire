@@ -185,7 +185,7 @@ public class ChartFiltersTests : DashboardTestContext
                 Assert.Equal(buttonId, button.Id);
                 Assert.Equal(highlighted ? "primary" : "transparent", button.GetAttribute("appearance"));
                 Assert.Equal(highlighted ? "Filtered tags" : "All tags", button.GetAttribute("aria-label"));
-                var icon = cut.FindComponent<FluentIcon<Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size20.Filter>>().Instance;
+                var icon = cut.FindComponent<FluentIcon<Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size16.Filter>>().Instance;
                 Assert.Equal(Color.Custom, icon.Color);
                 Assert.Equal(highlighted ? "currentColor" : "var(--colorBrandForeground1)", icon.CustomColor);
             });

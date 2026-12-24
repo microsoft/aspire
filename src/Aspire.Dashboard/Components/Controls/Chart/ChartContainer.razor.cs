@@ -68,24 +68,23 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required IReadOnlyList<string> PinResourceNames { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter shows its total instead of its rate in the graph or change per interval in the table.
+    /// Gets or sets whether a counter or histogram graph shows its total. Also controls the counter table's total.
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowRunningTotal { get; set; }
 
     /// <summary>
-    /// Raised when the user switches between a counter's change and its total,
-    /// so the page can keep the choice in the URL.
+    /// Raised when the user switches the graph's total mode or the counter table's total, so the page can keep the choice in the URL.
     /// </summary>
     [Parameter, EditorRequired]
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter offers a summary and rate toggle in the graph and a change-per-interval toggle in the table.
-    /// The previous dashboard experience doesn't offer it and always shows the running total, as it did before.
+    /// Gets or sets whether the chart offers modern graph summaries and mode controls for counters and histograms,
+    /// and whether the counter table offers a change-per-interval toggle.
     /// </summary>
     [Parameter, EditorRequired]
-    public required bool ShowChangePerIntervalOption { get; set; }
+    public required bool UseModernMetricOptions { get; set; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
@@ -243,9 +242,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
     }
 
-    private Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval) => ChangeCounterTotalAsync(!showChangePerInterval);
+    private Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval) => ChangeTotalAsync(!showChangePerInterval);
 
-    private async Task ChangeCounterTotalAsync(bool showRunningTotal)
+    private async Task ChangeTotalAsync(bool showRunningTotal)
     {
         if (_instrumentViewModel.ShowRunningTotal == showRunningTotal)
         {

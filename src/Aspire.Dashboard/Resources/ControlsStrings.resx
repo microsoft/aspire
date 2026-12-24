@@ -297,6 +297,38 @@
     <value>Show count</value>
     <comment>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</comment>
   </data>
+  <data name="ChartContainerHistogramCalls" xml:space="preserve">
+    <value>calls</value>
+    <comment>Plural noun for remote procedure calls counted by a histogram. Inserted into the total label above the graph (for example, Total calls).</comment>
+  </data>
+  <data name="ChartContainerHistogramGraphIncompatibleBounds" xml:space="preserve">
+    <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</value>
+    <comment>Warning above a histogram graph when incompatible buckets prevent percentile calculations. {0} is the graph mode button label (for example, Total).</comment>
+  </data>
+  <data name="ChartContainerHistogramGraphMode" xml:space="preserve">
+    <value>Histogram graph mode</value>
+    <comment>Accessible name of the button group that switches the histogram graph between percentiles and the total observation count.</comment>
+  </data>
+  <data name="ChartContainerHistogramObservations" xml:space="preserve">
+    <value>observations</value>
+    <comment>Plural noun for recorded measurements when the histogram does not identify a more specific entity. Inserted into the total label above the graph.</comment>
+  </data>
+  <data name="ChartContainerHistogramOperations" xml:space="preserve">
+    <value>operations</value>
+    <comment>Plural noun for database operations counted by a histogram. Inserted into the total label above the graph (for example, Total operations).</comment>
+  </data>
+  <data name="ChartContainerHistogramP50Value" xml:space="preserve">
+    <value>P50: {0}</value>
+    <comment>Latest median (50th percentile) above a histogram graph. {0} is the formatted sample value with its unit when available (for example, 25 milliseconds or a dash if missing). P50 denotes the 50th percentile.</comment>
+  </data>
+  <data name="ChartContainerHistogramPercentiles" xml:space="preserve">
+    <value>Percentiles</value>
+    <comment>Histogram graph mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</comment>
+  </data>
+  <data name="ChartContainerHistogramRequests" xml:space="preserve">
+    <value>requests</value>
+    <comment>Plural noun for HTTP requests counted by a histogram. Inserted into the total label above the graph (for example, Total requests).</comment>
+  </data>
   <data name="ChartContainerIncompatibleHistogramBounds" xml:space="preserve">
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</value>
     <comment>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</comment>
@@ -731,11 +763,11 @@
   </data>
   <data name="ChartContainerCounterTotal" xml:space="preserve">
     <value>Total</value>
-    <comment>Counter graph mode button and fallback label for the running total when the unit is not shown. A noun.</comment>
+    <comment>Counter or histogram graph mode button and fallback label for the running total when the unit is not shown. A noun.</comment>
   </data>
   <data name="ChartContainerCounterTotalWithUnit" xml:space="preserve">
     <value>Total {0}</value>
-    <comment>Label under the running total above a counter graph. {0} is the displayed unit, pluralized where appropriate (for example, requests).</comment>
+    <comment>Label under the running total above a counter or histogram graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</comment>
   </data>
   <data name="ChartContainerCounterWindowTotal" xml:space="preserve">
     <value>Total in view</value>
@@ -743,7 +775,15 @@
   </data>
   <data name="ChartContainerCounterWindowTotalWithUnit" xml:space="preserve">
     <value>Total {0} in view</value>
-    <comment>Label under the total above a delta counter graph. The total is for the displayed time range only. {0} is the displayed unit, pluralized where appropriate (for example, requests).</comment>
+    <comment>Label under the total above a delta counter or histogram graph. The total is for the displayed time range only. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</comment>
+  </data>
+  <data name="ChartContainerCurrentValue" xml:space="preserve">
+    <value>Current value</value>
+    <comment>Label under the latest value above a gauge or up/down counter graph when the value has no displayed unit. Describes the value, not an action.</comment>
+  </data>
+  <data name="ChartContainerCurrentValueWithUnit" xml:space="preserve">
+    <value>Current {0}</value>
+    <comment>Label under the latest value above a gauge or up/down counter graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</comment>
   </data>
   <data name="ResourcesContainerTableTab" xml:space="preserve">
     <value>Resources</value>

@@ -110,7 +110,7 @@
                                             OnViewChangedAsync="@OnChartViewChangedAsync"
                                             ShowRunningTotal="true"
                                             OnShowRunningTotalChangedAsync="@(_ => Task.CompletedTask)"
-                                            ShowChangePerIntervalOption="false"
+                                            UseModernMetricOptions="false"
                                             Resources="@_resources"
                                             PinResourceNames="@([PageViewModel.SelectedResource.Id.GetResourceKey().Name])" />
                                     }

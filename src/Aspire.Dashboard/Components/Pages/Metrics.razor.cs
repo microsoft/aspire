@@ -792,7 +792,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         public bool ShowFilterResults { get; set; }
 
         /// <summary>
-        /// Gets or sets whether a counter's chart shows its running total instead of its change per interval.
+        /// Gets or sets whether a counter or histogram graph shows its total. Also controls the counter table's total.
         /// </summary>
         public bool ShowRunningTotal { get; set; }
         public OtlpInstrumentSummary? SelectedInstrument { get; set; }

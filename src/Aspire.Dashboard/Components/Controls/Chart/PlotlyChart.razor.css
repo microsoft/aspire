@@ -1,4 +1,4 @@
-.counter-chart-summary {
+.metric-chart-summary {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -10,33 +10,42 @@
     overflow-wrap: anywhere;
 }
 
-.counter-chart-total {
+.metric-chart-summary-value {
     font-family: var(--aspire-font-display);
     font-size: var(--fontSizeBase600);
     font-weight: var(--aspire-font-weight-semibold);
     line-height: 1.2;
 }
 
-.counter-chart-total-label {
+.metric-chart-summary-label {
     margin-block-start: var(--spacingVerticalXS);
     color: var(--colorNeutralForeground3);
 }
 
-.counter-chart-actions {
+.metric-chart-summary-actions {
     display: grid;
     justify-items: end;
     gap: var(--spacingVerticalS);
     margin-inline-start: auto;
 }
 
-.counter-chart-mode {
+.metric-chart-current {
+    color: var(--colorNeutralForeground3);
+}
+
+.metric-chart-current ::deep strong {
+    color: var(--colorNeutralForeground1);
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.metric-chart-mode {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--spacingHorizontalXXS);
 }
 
-.counter-chart-mode button {
+.metric-chart-mode button {
     min-height: 32px;
     padding: 0 12px;
     border: 0;
@@ -47,12 +56,12 @@
     font: inherit;
 }
 
-.counter-chart-mode button:hover,
-.counter-chart-mode button[aria-pressed="true"] {
+.metric-chart-mode button:hover,
+.metric-chart-mode button[aria-pressed="true"] {
     background: var(--colorNeutralBackground3);
     color: var(--colorNeutralForeground1);
 }
 
-.counter-chart-mode button[aria-pressed="true"] {
+.metric-chart-mode button[aria-pressed="true"] {
     font-weight: var(--aspire-font-weight-semibold);
 }

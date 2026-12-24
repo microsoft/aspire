@@ -178,6 +178,24 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Current value.
+        /// </summary>
+        public static string ChartContainerCurrentValue {
+            get {
+                return ResourceManager.GetString("ChartContainerCurrentValue", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Current {0}.
+        /// </summary>
+        public static string ChartContainerCurrentValueWithUnit {
+            get {
+                return ResourceManager.GetString("ChartContainerCurrentValueWithUnit", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Filtered tags.
         /// </summary>
         public static string ChartContainerFilteredTags {
@@ -213,6 +231,78 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to calls.
+        /// </summary>
+        public static string ChartContainerHistogramCalls {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramCalls", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts..
+        /// </summary>
+        public static string ChartContainerHistogramGraphIncompatibleBounds {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramGraphIncompatibleBounds", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Histogram graph mode.
+        /// </summary>
+        public static string ChartContainerHistogramGraphMode {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramGraphMode", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to observations.
+        /// </summary>
+        public static string ChartContainerHistogramObservations {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramObservations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to operations.
+        /// </summary>
+        public static string ChartContainerHistogramOperations {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramOperations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to P50: {0}.
+        /// </summary>
+        public static string ChartContainerHistogramP50Value {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramP50Value", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Percentiles.
+        /// </summary>
+        public static string ChartContainerHistogramPercentiles {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramPercentiles", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to requests.
+        /// </summary>
+        public static string ChartContainerHistogramRequests {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramRequests", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts..
         /// </summary>

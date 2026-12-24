@@ -343,19 +343,10 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         var chartData = instrument.Type == OtlpInstrumentType.Histogram
             ? calculator.CalculateHistogramValues(data.Dimensions, endTimeOffset, static t => t, unit)
             : calculator.CalculateChartValues(data.Dimensions, endTimeOffset, static t => t, unit);
-        var trace = chartData.Traces.Single(t => t.Percentile is null or 50);
-
         // The calculator pads points past the end time so the full chart's line reaches the right
         // edge. Those buckets are still filling up (or empty), which shows as a misleading drop at
         // the end of a sparkline, so only keep points that end by the end time.
-        var values = new List<double?>(trace.Values.Count);
-        for (var i = 0; i < trace.Values.Count; i++)
-        {
-            if (chartData.XValues[i] <= endTimeOffset)
-            {
-                values.Add(trace.Values[i]);
-            }
-        }
+        var values = chartData.GetValuesThrough(chartData.GetSummaryTrace().Values, endTimeOffset).ToList();
         var latestValue = values.LastOrDefault(v => v is not null);
         if (latestValue is null)
         {
@@ -371,9 +362,8 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         if (ChartDataCalculator.IsMonotonicCounter(instrument))
         {
             // The increases share the chart's intervals, so the same trailing points are dropped.
-            var increases = calculator.CalculateCounterIncreaseValues(data.Dimensions, endTimeOffset, instrument.AggregationTemporality)
-                .Where((_, i) => chartData.XValues[i] <= endTimeOffset)
-                .ToList();
+            var increases = chartData.GetValuesThrough(
+                calculator.CalculateCounterIncreaseValues(data.Dimensions, endTimeOffset, instrument.AggregationTemporality), endTimeOffset).ToList();
 
             // A delta counter has no running total to show. Its latest change is what the last bar shows, while the
             // chart value is only the largest export in that interval.

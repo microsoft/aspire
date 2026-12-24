@@ -50,12 +50,12 @@
       <trans-unit id="ChartContainerCounterTotal">
         <source>Total</source>
         <target state="new">Total</target>
-        <note>Counter graph mode button and fallback label for the running total when the unit is not shown. A noun.</note>
+        <note>Counter or histogram graph mode button and fallback label for the running total when the unit is not shown. A noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterTotalWithUnit">
         <source>Total {0}</source>
         <target state="new">Total {0}</target>
-        <note>Label under the running total above a counter graph. {0} is the displayed unit, pluralized where appropriate (for example, requests).</note>
+        <note>Label under the running total above a counter or histogram graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerCounterWindowTotal">
         <source>Total in view</source>
@@ -65,7 +65,17 @@
       <trans-unit id="ChartContainerCounterWindowTotalWithUnit">
         <source>Total {0} in view</source>
         <target state="new">Total {0} in view</target>
-        <note>Label under the total above a delta counter graph. The total is for the displayed time range only. {0} is the displayed unit, pluralized where appropriate (for example, requests).</note>
+        <note>Label under the total above a delta counter or histogram graph. The total is for the displayed time range only. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCurrentValue">
+        <source>Current value</source>
+        <target state="new">Current value</target>
+        <note>Label under the latest value above a gauge or up/down counter graph when the value has no displayed unit. Describes the value, not an action.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerCurrentValueWithUnit">
+        <source>Current {0}</source>
+        <target state="new">Current {0}</target>
+        <note>Label under the latest value above a gauge or up/down counter graph. {0} is the displayed unit or counted entity, pluralized where appropriate (for example, requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerFilteredTags">
         <source>Filtered tags</source>
@@ -86,6 +96,46 @@
         <source>Graph</source>
         <target state="needs-review-translation">Граф</target>
         <note>Option in the metric view switch that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramCalls">
+        <source>calls</source>
+        <target state="new">calls</target>
+        <note>Plural noun for remote procedure calls counted by a histogram. Inserted into the total label above the graph (for example, Total calls).</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramGraphIncompatibleBounds">
+        <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</source>
+        <target state="new">Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</target>
+        <note>Warning above a histogram graph when incompatible buckets prevent percentile calculations. {0} is the graph mode button label (for example, Total).</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramGraphMode">
+        <source>Histogram graph mode</source>
+        <target state="new">Histogram graph mode</target>
+        <note>Accessible name of the button group that switches the histogram graph between percentiles and the total observation count.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramObservations">
+        <source>observations</source>
+        <target state="new">observations</target>
+        <note>Plural noun for recorded measurements when the histogram does not identify a more specific entity. Inserted into the total label above the graph.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramOperations">
+        <source>operations</source>
+        <target state="new">operations</target>
+        <note>Plural noun for database operations counted by a histogram. Inserted into the total label above the graph (for example, Total operations).</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramP50Value">
+        <source>P50: {0}</source>
+        <target state="new">P50: {0}</target>
+        <note>Latest median (50th percentile) above a histogram graph. {0} is the formatted sample value with its unit when available (for example, 25 milliseconds or a dash if missing). P50 denotes the 50th percentile.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramPercentiles">
+        <source>Percentiles</source>
+        <target state="new">Percentiles</target>
+        <note>Histogram graph mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerHistogramRequests">
+        <source>requests</source>
+        <target state="new">requests</target>
+        <note>Plural noun for HTTP requests counted by a histogram. Inserted into the total label above the graph (for example, Total requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
