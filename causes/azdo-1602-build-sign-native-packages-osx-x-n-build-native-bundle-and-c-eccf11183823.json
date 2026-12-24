@@ -1,0 +1,16 @@
+{
+  "id": "azdo-1602-build-sign-native-packages-osx-x-n-build-native-bundle-and-c-eccf11183823",
+  "type": "infra-failure",
+  "title": "osx_x64 / Build native bundle and CLI packages fails",
+  "error_pattern": "eng/pipelines/SignTray.proj(39,5): error MSB4018: The \"SignFiles\" task failed unexpectedly. [eng/Bundle.proj]",
+  "description": "The `Build native bundle and CLI packages` task of the `osx_x64` job of the internal pipeline `definition 1602` failed. It failed this way in 1 build on `main`, on 2026-12-24.",
+  "occurrences": [
+    {
+      "run_id": 3170047,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170047",
+      "job": "Build+Sign native packages / osx_x64",
+      "observed_at": "2026-12-24T03:06:13Z",
+      "pr_number": 0
+    }
+  ]
+}
