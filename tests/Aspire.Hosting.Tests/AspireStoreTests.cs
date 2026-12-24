@@ -133,6 +133,55 @@ public class AspireStoreTests(ITestOutputHelper outputHelper)
         Assert.Equal("updated", content2);
     }
 
+    [Fact]
+    public async Task GetFileNameWithContent_ReturnsCompleteFile_WhenStoresCreateTheSameFileConcurrently()
+    {
+        const int StoreCount = 4;
+        const int Iterations = 50;
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var directoryService = new FileSystemService(new ConfigurationBuilder().Build(), new Aspire.Shared.TemporaryStorage());
+        using var barrier = new Barrier(StoreCount);
+
+        // Separate store instances over one directory stand in for AppHosts that share an obj folder.
+        // Dedicated threads keep the barrier from depending on thread pool growth.
+        var tasks = Enumerable.Range(0, StoreCount).Select(_ => Task.Factory.StartNew(() =>
+        {
+            var store = new AspireStore(workspace.Path, directoryService);
+            var failures = new List<string>();
+
+            for (var i = 0; i < Iterations; i++)
+            {
+                // Different content each time gives every iteration a new final path to race for.
+                var expected = new string((char)('a' + i % 26), 64 * 1024) + i;
+                using var content = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(expected));
+                barrier.SignalAndWait();
+
+                try
+                {
+                    if (File.ReadAllText(store.GetFileNameWithContent("settings.txt", content)) != expected)
+                    {
+                        failures.Add($"Iteration {i}: incomplete content.");
+                    }
+                }
+                catch (IOException ex)
+                {
+                    // Collect instead of throwing so that the other threads aren't left waiting at the barrier.
+                    failures.Add($"Iteration {i}: {ex.Message}");
+                }
+            }
+
+            return failures;
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+
+        var results = await Task.WhenAll(tasks);
+
+        Assert.Empty(results.SelectMany(failures => failures));
+
+        // One file per distinct content also shows that no partial files are left behind.
+        Assert.Equal(Iterations, Directory.GetFiles(workspace.Path).Length);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
