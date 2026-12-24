@@ -26,6 +26,25 @@
     <StabilizePackageVersion Condition="'$(StabilizePackageVersion)' == ''">false</StabilizePackageVersion>
     <DotNetFinalVersionKind Condition="'$(StabilizePackageVersion)' == 'true'">release</DotNetFinalVersionKind>
   </PropertyGroup>
+  <!-- .NET watch tools. Aspire.Hosting.Dotnet.WatchHost runs with the .NET runtime of the SDK that runs the .NET
+       watcher (rolling forward to newer majors), so it targets the oldest SDK major whose watcher it hosts (.NET 10)
+       instead of following $(DefaultTargetFramework); the Aspire.Hosting.Dotnet build fails if it is newer than the
+       lowest pinned watcher major.
+       Aspire.Hosting.Dotnet repacks one .NET watcher (the Microsoft.DotNet.HotReload.Watch.Aspire tool package from
+       dotnet-public) per supported SDK major, because a watcher only works with SDKs of its own major. The versions are
+       pinned by hand, and adding or removing a major also changes the watcher items in
+       src/Aspire.Hosting.Dotnet/Aspire.Hosting.Dotnet.csproj and the watcher pin metadata in
+       tests/Aspire.Hosting.Dotnet.EndToEnd.Tests/Aspire.Hosting.Dotnet.EndToEnd.Tests.csproj:
+       - A new SDK major's watcher is added on main from that major's first release candidate, updated with each release
+         candidate, and switched to the GA version when that .NET version ships.
+       - Builds that produce stable package versions (StabilizePackageVersion=true) fail while any watcher is pinned to a
+         prerelease version, so a release branch switches to the GA watcher, or drops that major, before it stabilizes.
+       - A major's watcher is removed in the first Aspire release after that .NET major's end of support. -->
+  <PropertyGroup>
+    <AspireDotnetWatchToolTargetFramework>net10.0</AspireDotnetWatchToolTargetFramework>
+    <MicrosoftDotNetHotReloadWatchAspireSdk10Version>10.0.405</MicrosoftDotNetHotReloadWatchAspireSdk10Version>
+    <MicrosoftDotNetHotReloadWatchAspireSdk11Version>11.0.101</MicrosoftDotNetHotReloadWatchAspireSdk11Version>
+  </PropertyGroup>
   <PropertyGroup>
     <!-- DCP -->
     <MicrosoftDeveloperControlPlanedarwinamd64Version>0.28.0</MicrosoftDeveloperControlPlanedarwinamd64Version>

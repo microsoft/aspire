@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Process-driven end-to-end scenarios of the .NET integration against the packages that the repository packs. See
+       README.md. -->
+  <PropertyGroup>
+    <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+
+    <!-- The scenarios restore the packed packages (BUILT_NUGETS_PATH on CI) with the pinned .NET SDK 10 and 11 that
+         tests/workloads.proj provisions into artifacts/bin, before the tests start. -->
+    <RequiresNugets>true</RequiresNugets>
+    <RequiresTestSdk>true</RequiresTestSdk>
+
+    <!-- GitHub Actions only: Linux and Windows on every run, and macOS outside pull requests. -->
+    <RunOnGithubActionsMacOS Condition=" '$(IsGitHubActionsRunner)' == 'true' and '$(IsGithubPullRequest)' != 'true' ">true</RunOnGithubActionsMacOS>
+    <RunOnAzdoCIWindows>false</RunOnAzdoCIWindows>
+    <RunOnAzdoCILinux>false</RunOnAzdoCILinux>
+    <RunOnAzdoHelixWindows>false</RunOnAzdoHelixWindows>
+    <RunOnAzdoHelixLinux>false</RunOnAzdoHelixLinux>
+
+    <!-- One CI job per operating system. Partition the scenarios (see README.md) before a job gets close to the session
+         timeout. -->
+    <SplitTestsOnCI>false</SplitTestsOnCI>
+    <TestSessionTimeout>30m</TestSessionTimeout>
+    <TestHangTimeout>15m</TestHangTimeout>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchHostProtocol.cs" Link="Shared\DotnetWatchHostProtocol.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchPayload.cs" Link="Shared\DotnetWatchPayload.cs" />
+    <Compile Include="$(SharedDir)DotnetWatch\DotnetWatchProjectEvaluationProtocol.cs" Link="Shared\DotnetWatchProjectEvaluationProtocol.cs" />
+    <Compile Include="$(TestsSharedDir)TemporaryWorkspace.cs" Link="Shared\TemporaryWorkspace.cs" />
+    <Compile Include="$(TestsSharedDir)TestSdkLocator.cs" Link="Shared\TestSdkLocator.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DotnetWatchPayload.cs compares runtime versions with it. -->
+    <PackageReference Include="Semver" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The NuGet configuration of the scenario workspaces: Aspire packages from the packed packages, everything else from
+         the repository's public feeds. -->
+    <None Include="$(TestsSharedDir)nuget-with-package-source-mapping.config" Link="testassets\nuget-with-package-source-mapping.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The .NET watcher pinned for each SDK major. Aspire.Hosting.Dotnet must ship exactly these watchers, so a change to
+       the supported majors in eng/Versions.props also changes these lines. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="AspireDotnetWatchPinnedVersion.10" Value="$(MicrosoftDotNetHotReloadWatchAspireSdk10Version)" />
+    <AssemblyMetadata Include="AspireDotnetWatchPinnedVersion.11" Value="$(MicrosoftDotNetHotReloadWatchAspireSdk11Version)" />
+  </ItemGroup>
+
+  <!-- The runtimeconfig of each pinned watcher as upstream ships it (tools/<tfm>/any/ has one target framework), copied into
+       the test output so that the scenario can check that packing left the packed copy unchanged. -->
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.DotNet.HotReload.Watch.Aspire"
+                     Version="[$(MicrosoftDotNetHotReloadWatchAspireSdk10Version)];[$(MicrosoftDotNetHotReloadWatchAspireSdk11Version)]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(NuGetPackageRoot)' != ''">
+    <None Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.dotnet.hotreload.watch.aspire/$(MicrosoftDotNetHotReloadWatchAspireSdk10Version.ToLowerInvariant())/tools/*/any/Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json"
+          Link="upstream-watchers\$(MicrosoftDotNetHotReloadWatchAspireSdk10Version)\Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+    <None Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))microsoft.dotnet.hotreload.watch.aspire/$(MicrosoftDotNetHotReloadWatchAspireSdk11Version.ToLowerInvariant())/tools/*/any/Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json"
+          Link="upstream-watchers\$(MicrosoftDotNetHotReloadWatchAspireSdk11Version)\Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
+</Project>

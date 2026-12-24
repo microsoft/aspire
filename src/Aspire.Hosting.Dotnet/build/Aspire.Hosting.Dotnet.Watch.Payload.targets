@@ -1,0 +1,340 @@
+<Project>
+
+  <!--
+    Builds the .NET watch payloads of Aspire.Hosting.Dotnet. Imported by Aspire.Hosting.Dotnet.csproj only; never packed.
+
+    A .NET watcher (the Microsoft.DotNet.HotReload.Watch.Aspire tool package) loads MSBuild from the SDK it watches with,
+    so it works only with SDKs of its own major version. The project restores one pinned watcher per supported SDK major
+    with PackageDownload (@(_AspireDotnetWatchPayload)), and the targets below:
+    - fail the build when a restored payload is incomplete, when a stable build pins a prerelease watcher, or when the
+      watch host targets a newer runtime than the lowest pinned watcher major;
+    - leave out the payloads' satellite resource assemblies: the .NET host treats resource assets that deps.json lists
+      but the disk lacks as informational
+      (https://github.com/dotnet/runtime/blob/4c3c15ce09e962942f29778d5b36f55beb3b9f98/src/native/corehost/hostpolicy/deps_resolver.cpp#L366-L382),
+      so the payloads stay valid without them, and the watchers' Roslyn and command-line messages are English;
+    - write Microsoft.DotNet.HotReload.Watch.Aspire.versions.runtimeconfig.json next to each GA watcher (see
+      AspireWriteDotnetWatchVersionsRuntimeConfig);
+    - stamp the pinned versions, and whether this build packs the payloads, on Aspire.Hosting.Dotnet.dll, which the
+      resolver reads at run time;
+    - lay the payloads and the watch host (with the project evaluation adapter that ships next to it) out after each
+      build, in the layout of the package's tools/ folder, under
+      $(AspireDotnetWatchToolsDir) and $(AspireDotnetWatchHostDir) for in-repo AppHosts and tests (one layout per build
+      configuration, see Directory.Build.props);
+    - pack them, together with buildTransitive/Aspire.Hosting.Dotnet.targets, only when IncludeDotnetWatchPayloads is
+      true. That property is off by default and CI package builds turn it on, so official packages contain none of it.
+  -->
+
+  <PropertyGroup>
+    <IncludeDotnetWatchPayloads Condition="'$(IncludeDotnetWatchPayloads)' == ''">false</IncludeDotnetWatchPayloads>
+    <!-- The project whose output ships under tools/dotnet-watch-host/; a property so tests can substitute a fake one. -->
+    <_AspireDotnetWatchHostProject Condition="'$(_AspireDotnetWatchHostProject)' == ''">$(MSBuildThisFileDirectory)..\..\Aspire.Hosting.Dotnet.WatchHost\Aspire.Hosting.Dotnet.WatchHost.csproj</_AspireDotnetWatchHostProject>
+    <!-- The project of the evaluation adapter, which ships with the watch host; a property so tests can substitute it too. -->
+    <_AspireDotnetWatchEvaluationProject Condition="'$(_AspireDotnetWatchEvaluationProject)' == ''">$(MSBuildThisFileDirectory)..\..\Aspire.Hosting.Dotnet.WatchEvaluation\Aspire.Hosting.Dotnet.WatchEvaluation.csproj</_AspireDotnetWatchEvaluationProject>
+    <_AspireDotnetWatchToolName>Microsoft.DotNet.HotReload.Watch.Aspire</_AspireDotnetWatchToolName>
+    <_AspireDotnetWatchVersionsRuntimeConfigFileName>$(_AspireDotnetWatchToolName).versions.runtimeconfig.json</_AspireDotnetWatchVersionsRuntimeConfigFileName>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IncludeDotnetWatchPayloads)' == 'true'">
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AspireAddDotnetWatchToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IncludeDotnetWatchPayloads)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)Aspire.Hosting.Dotnet.targets" Pack="true" PackagePath="buildTransitive/Aspire.Hosting.Dotnet.targets" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Files without which a watcher cannot run Aspire's watch sessions: the tool, its host files, and the hot reload
+         agents that it injects into the services it starts. Paths are relative to the payload's tools/<tfm>/any/ folder. -->
+    <_AspireDotnetWatchRequiredPayloadPath Include="$(_AspireDotnetWatchToolName).dll" />
+    <_AspireDotnetWatchRequiredPayloadPath Include="$(_AspireDotnetWatchToolName).deps.json" />
+    <_AspireDotnetWatchRequiredPayloadPath Include="$(_AspireDotnetWatchToolName).runtimeconfig.json" />
+    <_AspireDotnetWatchRequiredPayloadPath Include="hotreload/net6.0/Microsoft.AspNetCore.Watch.BrowserRefresh.dll" />
+    <_AspireDotnetWatchRequiredPayloadPath Include="hotreload/net6.0/Microsoft.Extensions.DotNetDeltaApplier.dll" />
+    <_AspireDotnetWatchRequiredPayloadPath Include="hotreload/net10.0/Microsoft.Extensions.DotNetDeltaApplier.dll" />
+  </ItemGroup>
+
+  <!--
+    Upstream builds each watcher to require the exact runtime patch of its release (dotnet/sdk pins its projects to the
+    runtime it ships with:
+    https://github.com/dotnet/dotnet/blob/13555f31c663b9fca05fc48a172e8be68c334d5c/src/sdk/Directory.Build.targets#L56-L80),
+    so every pin bump would stop watching on machines that do not have the newest patch yet. Aspire starts each GA
+    watcher with this copy of its runtimeconfig instead, which requires <major>.0.0 of both shared frameworks; the
+    upstream file stays unchanged. Upstream's file, for example 10.0.405's:
+      {
+        "runtimeOptions": {
+          "tfm": "net10.0",
+          "frameworks": [
+            {
+              "name": "Microsoft.NETCore.App",
+              "version": "10.0.16"
+            },
+            {
+              "name": "Microsoft.AspNetCore.App",
+              "version": "10.0.16"
+            }
+          ],
+          "configProperties": { ... }
+        }
+      }
+    Only the two version strings change, so everything else (configProperties included) stays byte for byte. The text is
+    rewritten with regular expressions because the inline task can only use base-library APIs (System.Text.Json is not
+    available to inline tasks on every SDK). Any other shape (a third framework, a framework of another major, a
+    singular "framework" property, extra properties in a framework reference) fails the build, so that a person reviews
+    the upstream change. The file is written only when its content changes, which keeps incremental builds incremental.
+  -->
+  <UsingTask TaskName="AspireWriteDotnetWatchVersionsRuntimeConfig"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <Major ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs">
+<![CDATA[
+var source = File.ReadAllText(Source);
+var frameworksArrays = Regex.Matches(source, @"""frameworks""\s*:\s*\[(?<items>[^\[\]]*)\]");
+var reference = new Regex(@"\{\s*""name""\s*:\s*""(?<name>[^""\\]*)""\s*,\s*""version""\s*:\s*""(?<version>[^""\\]*)""\s*\}");
+var expectedNames = new List<string> { "Microsoft.NETCore.App", "Microsoft.AspNetCore.App" };
+string problem = null;
+
+if (!Regex.IsMatch(Major, @"^[0-9]+$"))
+{
+    problem = "the SDK major '" + Major + "' is not a number";
+}
+else if (frameworksArrays.Count != 1 || Regex.IsMatch(source, @"""(framework|includedFrameworks)""\s*:"))
+{
+    problem = "it does not reference its shared frameworks through exactly one \"frameworks\" array";
+}
+else
+{
+    var items = frameworksArrays[0].Groups["items"].Value;
+    var references = reference.Matches(items);
+    if (!Regex.IsMatch(reference.Replace(items, string.Empty), @"^[\s,]*$"))
+    {
+        problem = "a framework reference has properties other than \"name\" and \"version\"";
+    }
+    else if (references.Count != expectedNames.Count)
+    {
+        problem = "it references " + references.Count + " frameworks instead of Microsoft.NETCore.App and Microsoft.AspNetCore.App";
+    }
+    else
+    {
+        foreach (Match match in references)
+        {
+            var name = match.Groups["name"].Value;
+            var version = match.Groups["version"].Value;
+            if (!expectedNames.Remove(name))
+            {
+                problem = "it references the framework '" + name + "' instead of Microsoft.NETCore.App and Microsoft.AspNetCore.App";
+                break;
+            }
+
+            if (!Regex.IsMatch(version, "^" + Major + @"\.[0-9]+\.[0-9]+$"))
+            {
+                problem = "it requires " + name + " " + version + ", which is not a release of .NET " + Major;
+                break;
+            }
+        }
+    }
+}
+
+if (problem is not null)
+{
+    Log.LogError(
+        "The .NET watcher runtime configuration '{0}' has a shape that the Aspire build does not rewrite: {1}. Review the upstream change and update Aspire.Hosting.Dotnet.Watch.Payload.targets.",
+        Source,
+        problem);
+    return false;
+}
+
+var itemsGroup = frameworksArrays[0].Groups["items"];
+var rewrittenItems = reference.Replace(itemsGroup.Value, match =>
+{
+    var version = match.Groups["version"];
+    var versionStart = version.Index - match.Index;
+    return match.Value.Substring(0, versionStart) + Major + ".0.0" + match.Value.Substring(versionStart + version.Length);
+});
+var result = source.Substring(0, itemsGroup.Index) + rewrittenItems + source.Substring(itemsGroup.Index + itemsGroup.Length);
+
+Directory.CreateDirectory(Path.GetDirectoryName(Destination));
+if (!File.Exists(Destination) || File.ReadAllText(Destination) != result)
+{
+    File.WriteAllText(Destination, result);
+}
+]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="_AspireResolveDotnetWatchPayloads">
+    <PropertyGroup>
+      <_AspireDotnetWatchIntermediateDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'dotnet-watch'))</_AspireDotnetWatchIntermediateDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AspireDotnetWatchPayload>
+        <IsPrerelease>$([System.String]::Copy('%(Version)').Contains('-'))</IsPrerelease>
+        <!-- The restored package's tools/<tfm>/any/ folder. NuGet's global packages folder uses lowercase package and
+             version folder names, and $(NuGetPackageRoot) may or may not end with a separator. -->
+        <SourceDirectory>$([MSBuild]::NormalizeDirectory('$(NuGetPackageRoot)', '$(_AspireDotnetWatchToolName.ToLowerInvariant())', '$([System.String]::Copy('%(Version)').ToLowerInvariant())', 'tools', '%(ToolTargetFramework)', 'any'))</SourceDirectory>
+      </_AspireDotnetWatchPayload>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AspireCheckDotnetWatchPayloadPins" DependsOnTargets="_AspireResolveDotnetWatchPayloads" BeforeTargets="Build">
+    <!-- Stable packages carry GA watchers only. The check does not depend on IncludeDotnetWatchPayloads, so a release
+         branch that pins a release candidate fails as soon as it stabilizes, whether or not that build packs payloads. -->
+    <Error Condition="'$(StabilizePackageVersion)' == 'true' and '%(_AspireDotnetWatchPayload.IsPrerelease)' == 'true'"
+           Text="This build produces stable package versions (StabilizePackageVersion=true), but the .NET watcher for SDK %(_AspireDotnetWatchPayload.SdkMajor) is pinned to the prerelease version %(_AspireDotnetWatchPayload.Version). Pin that SDK major's GA watcher in eng/Versions.props, or remove that major, before stabilizing." />
+
+    <!-- The watch host runs on the runtime of the SDK that runs the watcher, which for the lowest pinned SDK major can be
+         the only runtime installed. -->
+    <PropertyGroup Condition="'$(AspireDotnetWatchToolTargetFramework)' != ''">
+      <_AspireDotnetWatchToolTargetFrameworkMajor>$([MSBuild]::GetTargetFrameworkVersion('$(AspireDotnetWatchToolTargetFramework)', 1))</_AspireDotnetWatchToolTargetFrameworkMajor>
+    </PropertyGroup>
+    <Error Condition="'$(_AspireDotnetWatchToolTargetFrameworkMajor)' != '' and $(_AspireDotnetWatchToolTargetFrameworkMajor) &gt; %(_AspireDotnetWatchPayload.SdkMajor)"
+           Text="AspireDotnetWatchToolTargetFramework ($(AspireDotnetWatchToolTargetFramework)) is newer than .NET %(_AspireDotnetWatchPayload.SdkMajor), the SDK major of the pinned watcher %(_AspireDotnetWatchPayload.Version). The watch host runs on the runtime of the SDK that runs the watcher, so it must target the lowest pinned SDK major or an older one." />
+  </Target>
+
+  <Target Name="_AspireCollectDotnetWatchPayloadFiles" DependsOnTargets="_AspireCheckDotnetWatchPayloadPins">
+    <ItemGroup>
+      <_AspireDotnetWatchRequiredPayloadFile Remove="@(_AspireDotnetWatchRequiredPayloadFile)" />
+      <!-- Every required file of every payload: batching over the required paths includes all payloads in each batch. -->
+      <_AspireDotnetWatchRequiredPayloadFile Include="@(_AspireDotnetWatchPayload->'%(SourceDirectory)')" RelativePath="%(_AspireDotnetWatchRequiredPayloadPath.Identity)" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_AspireDotnetWatchPayload.SourceDirectory)')"
+           Text="$(_AspireDotnetWatchToolName) %(_AspireDotnetWatchPayload.Version), the .NET watcher for SDK %(_AspireDotnetWatchPayload.SdkMajor), was not found at '%(_AspireDotnetWatchPayload.SourceDirectory)'. Restore Aspire.Hosting.Dotnet." />
+    <Error Condition="!Exists('%(_AspireDotnetWatchRequiredPayloadFile.Identity)%(_AspireDotnetWatchRequiredPayloadFile.RelativePath)')"
+           Text="$(_AspireDotnetWatchToolName) %(_AspireDotnetWatchRequiredPayloadFile.Version), the .NET watcher for SDK %(_AspireDotnetWatchRequiredPayloadFile.SdkMajor), is incomplete: '%(_AspireDotnetWatchRequiredPayloadFile.Identity)%(_AspireDotnetWatchRequiredPayloadFile.RelativePath)' does not exist. Delete that package folder and restore Aspire.Hosting.Dotnet again." />
+
+    <ItemGroup>
+      <_AspireDotnetWatchPayloadFile Remove="@(_AspireDotnetWatchPayloadFile)" />
+      <_AspireDotnetWatchPayloadFile Include="%(_AspireDotnetWatchPayload.SourceDirectory)**/*"
+                                     Exclude="%(_AspireDotnetWatchPayload.SourceDirectory)**/*.resources.dll"
+                                     SdkMajor="%(_AspireDotnetWatchPayload.SdkMajor)"
+                                     Version="%(_AspireDotnetWatchPayload.Version)" />
+      <_AspireDotnetWatchPayloadFile>
+        <PayloadRelativePath>$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))</PayloadRelativePath>
+      </_AspireDotnetWatchPayloadFile>
+
+      <_AspireDotnetWatchVersionsRuntimeConfig Remove="@(_AspireDotnetWatchVersionsRuntimeConfig)" />
+      <!-- Prerelease watchers keep only their own runtimeconfig: they need their own prerelease runtime or a newer one,
+           so a <major>.0.0 floor does not apply to them. -->
+      <_AspireDotnetWatchVersionsRuntimeConfig Include="@(_AspireDotnetWatchPayload->'$(_AspireDotnetWatchIntermediateDir)%(SdkMajor)/$(_AspireDotnetWatchVersionsRuntimeConfigFileName)')"
+                                               Condition="'%(_AspireDotnetWatchPayload.IsPrerelease)' != 'true'" />
+    </ItemGroup>
+
+    <AspireWriteDotnetWatchVersionsRuntimeConfig Source="%(_AspireDotnetWatchVersionsRuntimeConfig.SourceDirectory)$(_AspireDotnetWatchToolName).runtimeconfig.json"
+                                                 Destination="%(_AspireDotnetWatchVersionsRuntimeConfig.Identity)"
+                                                 Major="%(_AspireDotnetWatchVersionsRuntimeConfig.SdkMajor)" />
+
+    <ItemGroup>
+      <_AspireDotnetWatchPayloadFile Include="@(_AspireDotnetWatchVersionsRuntimeConfig)" PayloadRelativePath="$(_AspireDotnetWatchVersionsRuntimeConfigFileName)" />
+      <FileWrites Include="@(_AspireDotnetWatchVersionsRuntimeConfig)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AspireCollectDotnetWatchHostFiles">
+    <MSBuild Projects="$(_AspireDotnetWatchHostProject)"
+             Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_AspireDotnetWatchHostTargetPath" />
+    </MSBuild>
+    <PropertyGroup>
+      <_AspireDotnetWatchHostOutputDir>@(_AspireDotnetWatchHostTargetPath->'%(RootDir)%(Directory)')</_AspireDotnetWatchHostOutputDir>
+    </PropertyGroup>
+    <Error Condition="!Exists('@(_AspireDotnetWatchHostTargetPath)')"
+           Text="The .NET watch host '@(_AspireDotnetWatchHostTargetPath)' does not exist. Build $(_AspireDotnetWatchHostProject)." />
+    <ItemGroup>
+      <_AspireDotnetWatchHostFile Remove="@(_AspireDotnetWatchHostFile)" />
+      <!-- The host's assemblies, deps.json, and runtimeconfig.json; not its documentation file, and not the
+           runtimeconfig.dev.json that points the host at the build machine's NuGet cache. -->
+      <_AspireDotnetWatchHostFile Include="$(_AspireDotnetWatchHostOutputDir)*.dll;$(_AspireDotnetWatchHostOutputDir)*.deps.json;$(_AspireDotnetWatchHostOutputDir)*.runtimeconfig.json" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The evaluation adapter ships next to the watch host. It always runs on the runtime and MSBuild of the SDK whose
+       projects it evaluates (with that SDK's MSBuild.runtimeconfig.json and MSBuild.deps.json), so its assembly and the
+       SDK query project are all of it that ships. -->
+  <Target Name="_AspireCollectDotnetWatchEvaluationFiles" AfterTargets="_AspireCollectDotnetWatchHostFiles">
+    <MSBuild Projects="$(_AspireDotnetWatchEvaluationProject)"
+             Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_AspireDotnetWatchEvaluationTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_AspireDotnetWatchEvaluationFile Remove="@(_AspireDotnetWatchEvaluationFile)" />
+      <_AspireDotnetWatchEvaluationFile Include="@(_AspireDotnetWatchEvaluationTargetPath);@(_AspireDotnetWatchEvaluationTargetPath->'%(RootDir)%(Directory)%(Filename).proj')" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_AspireDotnetWatchEvaluationFile.Identity)')"
+           Text="The .NET watch evaluation adapter file '%(_AspireDotnetWatchEvaluationFile.Identity)' does not exist. Build $(_AspireDotnetWatchEvaluationProject)." />
+    <ItemGroup>
+      <_AspireDotnetWatchHostFile Include="@(_AspireDotnetWatchEvaluationFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The resolver reads these at run time: the pins decide which SDKs are supported (whether or not payloads are packed),
+       and the packed flag tells a package built without payloads apart from a damaged one. -->
+  <Target Name="_AspireAddDotnetWatchPayloadAssemblyMetadata" BeforeTargets="GetAssemblyAttributes">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>AspireDotnetWatchPayloadVersions</_Parameter1>
+        <_Parameter2>@(_AspireDotnetWatchPayload->'%(SdkMajor)=%(Version)')</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>AspireDotnetWatchPayloadsPacked</_Parameter1>
+        <_Parameter2>$(IncludeDotnetWatchPayloads.ToLowerInvariant())</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The in-repo layout mirrors the package's tools/ folder. Copy keeps unchanged files, so files that an earlier pin or an
+    earlier version of these targets laid out would stay behind; a stamp named after the current pins replaces the whole
+    watcher layout whenever a pin changes, and watch host files that the host no longer produces are deleted. The stamp
+    sits inside the watcher layout it describes, so each layout (one per build configuration in this repository) is
+    checked on its own.
+  -->
+  <Target Name="_AspireLayoutDotnetWatch"
+          AfterTargets="Build"
+          DependsOnTargets="_AspireCollectDotnetWatchPayloadFiles;_AspireCollectDotnetWatchHostFiles"
+          Condition="'$(AspireDotnetWatchToolsDir)' != '' and '$(AspireDotnetWatchHostDir)' != ''">
+    <PropertyGroup>
+      <_AspireDotnetWatchToolsLayoutDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AspireDotnetWatchToolsDir)'))</_AspireDotnetWatchToolsLayoutDir>
+      <_AspireDotnetWatchHostLayoutDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AspireDotnetWatchHostDir)'))</_AspireDotnetWatchHostLayoutDir>
+      <_AspireDotnetWatchLayoutStamp>$(_AspireDotnetWatchToolsLayoutDir).@(_AspireDotnetWatchPayload->'%(SdkMajor)-%(Version)', '_').stamp</_AspireDotnetWatchLayoutStamp>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(_AspireDotnetWatchToolsLayoutDir)" Condition="!Exists('$(_AspireDotnetWatchLayoutStamp)')" />
+    <Copy SourceFiles="@(_AspireDotnetWatchPayloadFile)"
+          DestinationFiles="@(_AspireDotnetWatchPayloadFile->'$(_AspireDotnetWatchToolsLayoutDir)%(SdkMajor)/%(PayloadRelativePath)')"
+          SkipUnchangedFiles="true" />
+    <Touch Files="$(_AspireDotnetWatchLayoutStamp)" AlwaysCreate="true" Condition="!Exists('$(_AspireDotnetWatchLayoutStamp)')" />
+
+    <ItemGroup>
+      <_AspireDotnetWatchHostLayoutFile Remove="@(_AspireDotnetWatchHostLayoutFile)" />
+      <_AspireDotnetWatchHostLayoutFile Include="@(_AspireDotnetWatchHostFile->'$(_AspireDotnetWatchHostLayoutDir)%(Filename)%(Extension)')" />
+      <_AspireDotnetWatchObsoleteHostLayoutFile Remove="@(_AspireDotnetWatchObsoleteHostLayoutFile)" />
+      <_AspireDotnetWatchObsoleteHostLayoutFile Include="$(_AspireDotnetWatchHostLayoutDir)**/*" Exclude="@(_AspireDotnetWatchHostLayoutFile)" />
+    </ItemGroup>
+    <Delete Files="@(_AspireDotnetWatchObsoleteHostLayoutFile)" />
+    <Copy SourceFiles="@(_AspireDotnetWatchHostFile)"
+          DestinationFiles="@(_AspireDotnetWatchHostLayoutFile)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- Full-file package paths: NuGet appends RecursiveDir to directory package paths, which would nest subfolders twice
+       (hotreload/net6.0/hotreload/net6.0/). -->
+  <Target Name="_AspireAddDotnetWatchToPackage" DependsOnTargets="_AspireCollectDotnetWatchPayloadFiles;_AspireCollectDotnetWatchHostFiles">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_AspireDotnetWatchPayloadFile)" PackagePath="tools/dotnet-watch/%(SdkMajor)/%(PayloadRelativePath)" />
+      <TfmSpecificPackageFile Include="@(_AspireDotnetWatchHostFile)" PackagePath="tools/dotnet-watch-host/%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

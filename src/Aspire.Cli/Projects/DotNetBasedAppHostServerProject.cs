@@ -174,6 +174,10 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         projectFile.AddProperty("AspireHostingSDKVersion", "42.42.42");
         projectFile.AddProperty("DcpDir", $"$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)')){dcpPackageName}/{dcpVersion}/tools/");
         projectFile.AddProperty("AspireDashboardDir", $"{_repoRoot}artifacts/bin/Aspire.Dashboard/Debug/net11.0/");
+        // The .NET watch layout that Aspire.Hosting.Dotnet's build creates in the repository, per build configuration
+        // (see Directory.Build.props); Debug, like the Dashboard path above.
+        projectFile.AddProperty("AspireDotnetWatchToolsDir", $"{_repoRoot}artifacts/obj/Aspire.Hosting.Dotnet/Debug/dotnet-watch/");
+        projectFile.AddProperty("AspireDotnetWatchHostDir", $"{_repoRoot}artifacts/obj/Aspire.Hosting.Dotnet/Debug/dotnet-watch-host/");
         projectFile.PackageReferences.Add(new CSharpPackageReference("StreamJsonRpc"));
         projectFile.PackageReferences.Add(new CSharpPackageReference("Google.Protobuf"));
 
@@ -206,6 +210,13 @@ internal sealed class DotNetBasedAppHostServerProject : IAppHostServerProject
         if (File.Exists(sdkInTargets))
         {
             projectFile.Imports.Add(new CSharpProjectImport(sdkInTargets));
+        }
+
+        // The Aspire.Hosting.Dotnet package's buildTransitive targets record the .NET watch layout set above on the server.
+        var dotnetTargets = Path.Combine(_repoRoot, "src", "Aspire.Hosting.Dotnet", "build", "Aspire.Hosting.Dotnet.targets");
+        if (File.Exists(dotnetTargets))
+        {
+            projectFile.Imports.Add(new CSharpProjectImport(dotnetTargets));
         }
 
         // The Dashboard is a standalone net11 process and isn't loaded by the net10 AppHost scanner.

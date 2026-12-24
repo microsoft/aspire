@@ -56,6 +56,14 @@
                is specified to support dashboard path metadata generation on the inner loop. -->
     <AspireDashboardDir>$(MSBuildThisFileDirectory)/artifacts/bin/Aspire.Dashboard/$(Configuration)/net11.0/</AspireDashboardDir>
     <AspireTerminalHostDir>$(MSBuildThisFileDirectory)/artifacts/bin/Aspire.TerminalHost/$(Configuration)/net11.0/</AspireTerminalHostDir>
+    <!-- The .NET watchers (<SDK major>/Microsoft.DotNet.HotReload.Watch.Aspire.dll) and the watch host that
+         Aspire.Hosting.Dotnet lays out after each build, in the layout of its package's tools/ folder. In-repo AppHosts
+         record these folders as their 'aspiredotnetwatchtoolsdir' and 'aspiredotnetwatchhostdir' metadata
+         (src/Aspire.Hosting.Dotnet/build/). Like the Dashboard folder above, there is one layout per build
+         configuration, so a Release build cannot replace the watch host that Debug AppHosts and tests run, or collide
+         with a Debug build laying out the same files. -->
+    <AspireDotnetWatchToolsDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'Aspire.Hosting.Dotnet', '$(Configuration)', 'dotnet-watch'))</AspireDotnetWatchToolsDir>
+    <AspireDotnetWatchHostDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'Aspire.Hosting.Dotnet', '$(Configuration)', 'dotnet-watch-host'))</AspireDotnetWatchHostDir>
   </PropertyGroup>
 
 </Project>

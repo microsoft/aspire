@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Reflection;
 using System.Security;
 using System.Text.Json;
@@ -2118,6 +2119,304 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
         AssertUsesDotNetRun(properties, project, "--custom foo");
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task DotnetWatchFoldersAreStampedOnAspireHostsOnly(bool packedLayout, bool isAspireHost)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var projectDirectory = Path.Combine(workspace.Path, "AppHost");
+        Directory.CreateDirectory(projectDirectory);
+        var targets = Path.Combine(GetRepoRoot(), "src", "Aspire.Hosting.Dotnet", "build", "Aspire.Hosting.Dotnet.targets");
+        var presetFolders = string.Empty;
+        string expectedToolsDirectory;
+        string expectedWatchHostDirectory;
+        if (packedLayout)
+        {
+            var package = Path.Combine(workspace.Path, "package");
+            var packedTargets = Path.Combine(package, "buildTransitive", "Aspire.Hosting.Dotnet.targets");
+            Directory.CreateDirectory(Path.GetDirectoryName(packedTargets)!);
+            File.Copy(targets, packedTargets);
+            targets = packedTargets;
+            expectedToolsDirectory = Path.Combine(package, "tools", "dotnet-watch") + Path.DirectorySeparatorChar;
+            expectedWatchHostDirectory = Path.Combine(package, "tools", "dotnet-watch-host") + Path.DirectorySeparatorChar;
+        }
+        else
+        {
+            // In-repo AppHosts import the source file with both folders preset; relative values without a trailing
+            // separator are normalized.
+            presetFolders = """
+                <AspireDotnetWatchToolsDir>layout/dotnet-watch</AspireDotnetWatchToolsDir>
+                <AspireDotnetWatchHostDir>layout/dotnet-watch-host</AspireDotnetWatchHostDir>
+                """;
+            expectedToolsDirectory = Path.Combine(projectDirectory, "layout", "dotnet-watch") + Path.DirectorySeparatorChar;
+            expectedWatchHostDirectory = Path.Combine(projectDirectory, "layout", "dotnet-watch-host") + Path.DirectorySeparatorChar;
+        }
+
+        var projectFile = Path.Combine(projectDirectory, "AppHost.proj");
+        await File.WriteAllTextAsync(projectFile,
+            $$"""
+            <Project>
+              <PropertyGroup>
+                <IsAspireHost>{{isAspireHost.ToString().ToLowerInvariant()}}</IsAspireHost>
+                {{presetFolders}}
+              </PropertyGroup>
+              <Import Project="{{SecurityElement.Escape(targets)}}" />
+              <!-- Stands in for the SDK target that turns AssemblyAttribute items into the generated assembly info. -->
+              <Target Name="GetAssemblyAttributes" />
+            </Project>
+            """);
+
+        var result = await RunDotNetWithArgumentsAsync(projectDirectory,
+            ["msbuild", projectFile, "-nologo", "-t:GetAssemblyAttributes", "-getItem:AssemblyAttribute", "-getProperty:AspireDotnetWatchToolsDir,AspireDotnetWatchHostDir"]);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var properties = document.RootElement.GetProperty("Properties");
+        Assert.Equal(expectedToolsDirectory, properties.GetProperty("AspireDotnetWatchToolsDir").GetString());
+        Assert.Equal(expectedWatchHostDirectory, properties.GetProperty("AspireDotnetWatchHostDir").GetString());
+        (string?, string?)[] stamped = document.RootElement.TryGetProperty("Items", out var items) && items.TryGetProperty("AssemblyAttribute", out var attributes)
+            ? [.. attributes.EnumerateArray().Select(static a => (a.GetProperty("_Parameter1").GetString(), a.GetProperty("_Parameter2").GetString()))]
+            : [];
+        Assert.Equal(
+            isAspireHost ? [("aspiredotnetwatchtoolsdir", expectedToolsDirectory), ("aspiredotnetwatchhostdir", expectedWatchHostDirectory)] : [],
+            stamped);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DotnetWatchPayloadsArePackedOnlyWithTheGate(bool includeDotnetWatchPayloads)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        fixture.AddPackage("10.0.405", "10.0.16");
+        fixture.AddPackage("11.0.100-rc.2.25502.107", "11.0.0-rc.2.25502.107");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.100-rc.2.25502.107")], sdkProject: true);
+        var packageDirectory = Path.Combine(workspace.Path, "packages");
+
+        var result = await RunDotNetWithArgumentsAsync(Path.GetDirectoryName(projectFile)!,
+            ["pack", projectFile, "-nologo", "-o", packageDirectory, $"-p:IncludeDotnetWatchPayloads={includeDotnetWatchPayloads}"]);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var package = Assert.Single(Directory.GetFiles(packageDirectory, "*.nupkg"));
+        using var archive = ZipFile.OpenRead(package);
+        var watchEntries = archive.Entries
+            .Select(static entry => entry.FullName)
+            .Where(static name => name.StartsWith("tools/", StringComparison.Ordinal) || name.StartsWith("build", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+        // Satellites are left out, only the GA watcher gets the versions runtimeconfig, the watch host ships without its
+        // documentation file and runtimeconfig.dev.json, and the evaluation adapter ships its assembly and SDK query project.
+        string[] expected = includeDotnetWatchPayloads
+            ?
+            [
+                "buildTransitive/Aspire.Hosting.Dotnet.targets",
+                .. DotnetWatchPayloadFixture.UpstreamFiles.Select(static file => $"tools/dotnet-watch/10/{file}"),
+                $"tools/dotnet-watch/10/{DotnetWatchPayloadFixture.VersionsRuntimeConfigFileName}",
+                .. DotnetWatchPayloadFixture.UpstreamFiles.Select(static file => $"tools/dotnet-watch/11/{file}"),
+                .. DotnetWatchPayloadFixture.WatchHostFiles.Select(static file => $"tools/dotnet-watch-host/{file}"),
+            ]
+            : [];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), watchEntries);
+    }
+
+    [Fact]
+    public async Task DotnetWatchLayoutLeavesOutSatellitesAndLowersTheFrameworksOfGaWatchers()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        var gaPackage = fixture.AddPackage("10.0.405", "10.0.16");
+        fixture.AddPackage("11.0.100-rc.2.25502.107", "11.0.0-rc.2.25502.107");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.100-rc.2.25502.107")], sdkProject: false);
+        // Junk in the watch host layout, which mirrors the host's output.
+        Directory.CreateDirectory(fixture.WatchHostLayoutDirectory);
+        await File.WriteAllTextAsync(Path.Combine(fixture.WatchHostLayoutDirectory, "Removed.dll"), string.Empty);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(
+            DotnetWatchPayloadFixture.UpstreamFiles.Append(DotnetWatchPayloadFixture.VersionsRuntimeConfigFileName).Order(StringComparer.Ordinal),
+            GetRelativeFiles(Path.Combine(fixture.ToolsLayoutDirectory, "10")));
+        Assert.Equal(
+            DotnetWatchPayloadFixture.UpstreamFiles.Order(StringComparer.Ordinal),
+            GetRelativeFiles(Path.Combine(fixture.ToolsLayoutDirectory, "11")));
+        Assert.Equal(DotnetWatchPayloadFixture.WatchHostFiles.Order(StringComparer.Ordinal), GetRelativeFiles(fixture.WatchHostLayoutDirectory));
+
+        var upstreamRuntimeConfig = await File.ReadAllTextAsync(Path.Combine(gaPackage, DotnetWatchPayloadFixture.RuntimeConfigFileName));
+        Assert.Equal(
+            upstreamRuntimeConfig.Replace("\"version\": \"10.0.16\"", "\"version\": \"10.0.0\"", StringComparison.Ordinal),
+            await File.ReadAllTextAsync(Path.Combine(fixture.ToolsLayoutDirectory, "10", DotnetWatchPayloadFixture.VersionsRuntimeConfigFileName)));
+        Assert.Equal(upstreamRuntimeConfig, await File.ReadAllTextAsync(Path.Combine(fixture.ToolsLayoutDirectory, "10", DotnetWatchPayloadFixture.RuntimeConfigFileName)));
+
+        // The versions runtimeconfig is written only when its content changes, so incremental builds stay incremental.
+        var generated = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(projectFile)!, DotnetWatchPayloadFixture.VersionsRuntimeConfigFileName, SearchOption.AllDirectories));
+        var generatedTime = File.GetLastWriteTimeUtc(generated);
+        var rebuild = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+        Assert.True(rebuild.ExitCode == 0, rebuild.Output);
+        Assert.Equal(generatedTime, File.GetLastWriteTimeUtc(generated));
+    }
+
+    [Fact]
+    public async Task ChangedWatcherPinReplacesTheWatcherLayout()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        fixture.AddPackage("10.0.405", "10.0.16");
+        fixture.AddPackage("10.0.406", "10.0.17");
+        fixture.AddPackage("11.0.101", "11.0.1");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.101")], sdkProject: false);
+        var firstBuild = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+        Assert.True(firstBuild.ExitCode == 0, firstBuild.Output);
+        // Files that an earlier pin, or an earlier layout, left behind.
+        await File.WriteAllTextAsync(Path.Combine(fixture.ToolsLayoutDirectory, "10", "Stale.dll"), string.Empty);
+        Directory.CreateDirectory(Path.Combine(fixture.ToolsLayoutDirectory, "9"));
+        await fixture.WriteProjectAsync([(10, "10.0.406"), (11, "11.0.101")], sdkProject: false);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(["10", "11"], Directory.GetDirectories(fixture.ToolsLayoutDirectory).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            DotnetWatchPayloadFixture.UpstreamFiles.Append(DotnetWatchPayloadFixture.VersionsRuntimeConfigFileName).Order(StringComparer.Ordinal),
+            GetRelativeFiles(Path.Combine(fixture.ToolsLayoutDirectory, "10")));
+        Assert.Contains("\"version\": \"10.0.17\"", await File.ReadAllTextAsync(Path.Combine(fixture.ToolsLayoutDirectory, "10", DotnetWatchPayloadFixture.RuntimeConfigFileName)));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task StableBuildFailsWhileAWatcherIsPinnedToAPrerelease(bool prereleasePin, bool includeDotnetWatchPayloads)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        var version11 = prereleasePin ? "11.0.100-rc.2.25502.107" : "11.0.101";
+        fixture.AddPackage("10.0.405", "10.0.16");
+        fixture.AddPackage(version11, prereleasePin ? "11.0.0-rc.2.25502.107" : "11.0.1");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, version11)], sdkProject: false);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path,
+            ["msbuild", projectFile, "-nologo", "-t:Build", "-p:StabilizePackageVersion=true", $"-p:IncludeDotnetWatchPayloads={includeDotnetWatchPayloads}"]);
+
+        if (prereleasePin)
+        {
+            Assert.True(result.ExitCode != 0, result.Output);
+            Assert.Contains(
+                "This build produces stable package versions (StabilizePackageVersion=true), but the .NET watcher for SDK 11 is pinned to the prerelease version 11.0.100-rc.2.25502.107.",
+                result.Output);
+        }
+        else
+        {
+            Assert.True(result.ExitCode == 0, result.Output);
+        }
+    }
+
+    [Fact]
+    public async Task MissingWatcherPackageFailsWithItsVersionAndPath()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        fixture.AddPackage("10.0.405", "10.0.16");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.101")], sdkProject: false);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+
+        Assert.True(result.ExitCode != 0, result.Output);
+        var expectedDirectory = Path.Combine(fixture.NuGetPackageRoot, "microsoft.dotnet.hotreload.watch.aspire", "11.0.101", "tools", "net11.0", "any") + Path.DirectorySeparatorChar;
+        Assert.Contains(
+            $"Microsoft.DotNet.HotReload.Watch.Aspire 11.0.101, the .NET watcher for SDK 11, was not found at '{expectedDirectory}'. Restore Aspire.Hosting.Dotnet.",
+            result.Output);
+    }
+
+    [Fact]
+    public async Task IncompleteWatcherPackageFailsWithItsVersionAndPath()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        var package = fixture.AddPackage("10.0.405", "10.0.16");
+        fixture.AddPackage("11.0.101", "11.0.1");
+        File.Delete(Path.Combine(package, "hotreload", "net10.0", "Microsoft.Extensions.DotNetDeltaApplier.dll"));
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.101")], sdkProject: false);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+
+        Assert.True(result.ExitCode != 0, result.Output);
+        Assert.Contains("Microsoft.DotNet.HotReload.Watch.Aspire 10.0.405, the .NET watcher for SDK 10, is incomplete:", result.Output);
+        Assert.Contains($"{package}{Path.DirectorySeparatorChar}hotreload/net10.0/Microsoft.Extensions.DotNetDeltaApplier.dll' does not exist.", result.Output);
+    }
+
+    [Theory]
+    [InlineData("net10.0", true)]
+    [InlineData("net9.0", true)]
+    [InlineData("net11.0", false)]
+    public async Task WatchHostMustNotTargetANewerRuntimeThanTheLowestWatcherMajor(string toolTargetFramework, bool succeeds)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        fixture.AddPackage("10.0.405", "10.0.16");
+        fixture.AddPackage("11.0.101", "11.0.1");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.101")], sdkProject: false);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path,
+            ["msbuild", projectFile, "-nologo", "-t:Build", $"-p:AspireDotnetWatchToolTargetFramework={toolTargetFramework}"]);
+
+        if (succeeds)
+        {
+            Assert.True(result.ExitCode == 0, result.Output);
+        }
+        else
+        {
+            Assert.True(result.ExitCode != 0, result.Output);
+            Assert.Contains($"AspireDotnetWatchToolTargetFramework ({toolTargetFramework}) is newer than .NET 10, the SDK major of the pinned watcher 10.0.405.", result.Output);
+        }
+    }
+
+    [Theory]
+    [InlineData("third-framework", "it references 3 frameworks instead of Microsoft.NETCore.App and Microsoft.AspNetCore.App")]
+    [InlineData("other-major", "it requires Microsoft.AspNetCore.App 11.0.1, which is not a release of .NET 10")]
+    [InlineData("prerelease", "it requires Microsoft.NETCore.App 10.0.0-rc.1.25451.107, which is not a release of .NET 10")]
+    [InlineData("singular-framework", "it does not reference its shared frameworks through exactly one \"frameworks\" array")]
+    [InlineData("framework-roll-forward", "a framework reference has properties other than \"name\" and \"version\"")]
+    [InlineData("other-framework", "it references the framework 'Microsoft.WindowsDesktop.App' instead of Microsoft.NETCore.App and Microsoft.AspNetCore.App")]
+    public async Task UnexpectedUpstreamRuntimeConfigFailsTheBuild(string shape, string expectedProblem)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var fixture = new DotnetWatchPayloadFixture(workspace.Path);
+        var runtimeConfig = shape switch
+        {
+            "third-framework" => DotnetWatchPayloadFixture.CreateRuntimeConfig(
+                """{ "name": "Microsoft.NETCore.App", "version": "10.0.16" }, { "name": "Microsoft.AspNetCore.App", "version": "10.0.16" }, { "name": "Microsoft.WindowsDesktop.App", "version": "10.0.16" }"""),
+            "other-major" => DotnetWatchPayloadFixture.CreateRuntimeConfig(
+                """{ "name": "Microsoft.NETCore.App", "version": "10.0.16" }, { "name": "Microsoft.AspNetCore.App", "version": "11.0.1" }"""),
+            "prerelease" => DotnetWatchPayloadFixture.CreateRuntimeConfig(
+                """{ "name": "Microsoft.NETCore.App", "version": "10.0.0-rc.1.25451.107" }, { "name": "Microsoft.AspNetCore.App", "version": "10.0.16" }"""),
+            "framework-roll-forward" => DotnetWatchPayloadFixture.CreateRuntimeConfig(
+                """{ "name": "Microsoft.NETCore.App", "version": "10.0.16", "rollForward": "Major" }, { "name": "Microsoft.AspNetCore.App", "version": "10.0.16" }"""),
+            "other-framework" => DotnetWatchPayloadFixture.CreateRuntimeConfig(
+                """{ "name": "Microsoft.NETCore.App", "version": "10.0.16" }, { "name": "Microsoft.WindowsDesktop.App", "version": "10.0.16" }"""),
+            _ => """{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "10.0.16" } } }""",
+        };
+        var package = fixture.AddPackage("10.0.405", "10.0.16", runtimeConfig);
+        fixture.AddPackage("11.0.101", "11.0.1");
+        var projectFile = await fixture.WriteProjectAsync([(10, "10.0.405"), (11, "11.0.101")], sdkProject: false);
+
+        var result = await RunDotNetWithArgumentsAsync(workspace.Path, ["msbuild", projectFile, "-nologo", "-t:Build"]);
+
+        Assert.True(result.ExitCode != 0, result.Output);
+        Assert.Contains(
+            $"The .NET watcher runtime configuration '{Path.Combine(package, DotnetWatchPayloadFixture.RuntimeConfigFileName)}' has a shape that the Aspire build does not rewrite: {expectedProblem}.",
+            result.Output);
+    }
+
+    private static IEnumerable<string> GetRelativeFiles(string directory) =>
+        Directory.GetFiles(directory, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(directory, file).Replace(Path.DirectorySeparatorChar, '/'))
+            .Order(StringComparer.Ordinal);
+
     private static async Task<string[]> RunAddReferenceToDashboardAndDcpAsync(TemporaryWorkspace workspace, string? extraProjectXml)
     {
         var repoRoot = GetRepoRoot();
@@ -3051,5 +3350,225 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
     private sealed record DotNetResult(int ExitCode, string StandardOutput, string StandardError)
     {
         public string Output => StandardOutput + StandardError;
+    }
+
+    /// <summary>
+    /// A hermetic setup for Aspire.Hosting.Dotnet.Watch.Payload.targets: a NuGet package root with fake watcher packages,
+    /// fake watch host and evaluation adapter projects and their outputs, and a project that imports the targets with the
+    /// watcher items of Aspire.Hosting.Dotnet.csproj.
+    /// </summary>
+    private sealed class DotnetWatchPayloadFixture
+    {
+        public const string RuntimeConfigFileName = "Microsoft.DotNet.HotReload.Watch.Aspire.runtimeconfig.json";
+        public const string VersionsRuntimeConfigFileName = "Microsoft.DotNet.HotReload.Watch.Aspire.versions.runtimeconfig.json";
+
+        // The files of an upstream watcher package's tools/<tfm>/any/ folder, apart from its satellite assemblies.
+        public static readonly string[] UpstreamFiles =
+        [
+            "DotnetToolSettings.xml",
+            "Microsoft.CodeAnalysis.dll",
+            "Microsoft.DotNet.HotReload.Watch.Aspire.deps.json",
+            "Microsoft.DotNet.HotReload.Watch.Aspire.dll",
+            "Microsoft.DotNet.HotReload.Watch.Aspire.pdb",
+            RuntimeConfigFileName,
+            "hotreload/net10.0/Microsoft.Extensions.DotNetDeltaApplier.dll",
+            "hotreload/net6.0/Microsoft.AspNetCore.Watch.BrowserRefresh.dll",
+            "hotreload/net6.0/Microsoft.Extensions.DotNetDeltaApplier.dll",
+        ];
+
+        // The watch host's output files that ship.
+        public static readonly string[] WatchHostOutputFiles =
+        [
+            "Aspire.Hosting.Dotnet.WatchHost.deps.json",
+            "Aspire.Hosting.Dotnet.WatchHost.dll",
+            "Aspire.Hosting.Dotnet.WatchHost.runtimeconfig.json",
+            "Microsoft.Extensions.Logging.Abstractions.dll",
+        ];
+
+        // The project evaluation adapter's files that ship next to the watch host. The adapter runs on the runtime and
+        // MSBuild of the SDK whose projects it evaluates, so its own deps.json and runtimeconfig.json do not ship.
+        public static readonly string[] EvaluationAdapterFiles =
+        [
+            "Aspire.Hosting.Dotnet.WatchEvaluation.dll",
+            "Aspire.Hosting.Dotnet.WatchEvaluation.proj",
+        ];
+
+        // The files of the watch host folder.
+        public static readonly string[] WatchHostFiles = [.. WatchHostOutputFiles, .. EvaluationAdapterFiles];
+
+        private static readonly string[] s_satelliteFiles = ["de/Microsoft.CodeAnalysis.resources.dll", "zh-Hant/Microsoft.CodeAnalysis.resources.dll"];
+
+        private readonly string _projectDirectory;
+        private readonly string _watchHostProject;
+        private readonly string _evaluationProject;
+
+        public DotnetWatchPayloadFixture(string root)
+        {
+            // No trailing separator, which the targets must not assume.
+            NuGetPackageRoot = Path.Combine(root, "nuget");
+            ToolsLayoutDirectory = Path.Combine(root, "layout", "dotnet-watch");
+            WatchHostLayoutDirectory = Path.Combine(root, "layout", "dotnet-watch-host");
+            _projectDirectory = Path.Combine(root, "Aspire.Hosting.Dotnet");
+            Directory.CreateDirectory(_projectDirectory);
+
+            // The watch host's output also has files that do not ship: its documentation file and the runtimeconfig.dev.json
+            // that points at the build machine's NuGet cache.
+            var watchHostOutput = Path.Combine(root, "watch-host", "bin");
+            Directory.CreateDirectory(watchHostOutput);
+            foreach (var file in WatchHostOutputFiles.Append("Aspire.Hosting.Dotnet.WatchHost.runtimeconfig.dev.json").Append("Aspire.Hosting.Dotnet.WatchHost.xml"))
+            {
+                File.WriteAllText(Path.Combine(watchHostOutput, file), file);
+            }
+
+            _watchHostProject = Path.Combine(root, "watch-host", "WatchHost.proj");
+            File.WriteAllText(_watchHostProject,
+                $$"""
+                <Project>
+                  <Target Name="GetTargetPath" Returns="{{SecurityElement.Escape(Path.Combine(watchHostOutput, "Aspire.Hosting.Dotnet.WatchHost.dll"))}}" />
+                </Project>
+                """);
+
+            var evaluationOutput = Path.Combine(root, "watch-evaluation", "bin");
+            Directory.CreateDirectory(evaluationOutput);
+            string[] unshippedEvaluationFiles =
+            [
+                "Aspire.Hosting.Dotnet.WatchEvaluation.deps.json",
+                "Aspire.Hosting.Dotnet.WatchEvaluation.runtimeconfig.json",
+                "Aspire.Hosting.Dotnet.WatchEvaluation.xml",
+            ];
+            foreach (var file in EvaluationAdapterFiles.Concat(unshippedEvaluationFiles))
+            {
+                File.WriteAllText(Path.Combine(evaluationOutput, file), file);
+            }
+
+            _evaluationProject = Path.Combine(root, "watch-evaluation", "WatchEvaluation.proj");
+            File.WriteAllText(_evaluationProject,
+                $$"""
+                <Project>
+                  <Target Name="GetTargetPath" Returns="{{SecurityElement.Escape(Path.Combine(evaluationOutput, "Aspire.Hosting.Dotnet.WatchEvaluation.dll"))}}" />
+                </Project>
+                """);
+        }
+
+        public string NuGetPackageRoot { get; }
+
+        public string ToolsLayoutDirectory { get; }
+
+        public string WatchHostLayoutDirectory { get; }
+
+        /// <summary>
+        /// Writes a restored watcher package whose runtimeconfig requires <paramref name="frameworkVersion"/> of both shared
+        /// frameworks, unless <paramref name="runtimeConfig"/> replaces it, and returns its tools/&lt;tfm&gt;/any/ folder.
+        /// </summary>
+        public string AddPackage(string version, string frameworkVersion, string? runtimeConfig = null)
+        {
+            var major = version[..version.IndexOf('.')];
+            var directory = Path.Combine(NuGetPackageRoot, "microsoft.dotnet.hotreload.watch.aspire", version, "tools", $"net{major}.0", "any");
+            foreach (var file in UpstreamFiles.Concat(s_satelliteFiles))
+            {
+                var path = Path.Combine(directory, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, file);
+            }
+
+            // The shape that the SDK writes for the watcher, for example for 11.0.101.
+            File.WriteAllText(Path.Combine(directory, RuntimeConfigFileName), runtimeConfig ??
+                $$"""
+                {
+                  "runtimeOptions": {
+                    "tfm": "net{{major}}.0",
+                    "frameworks": [
+                      {
+                        "name": "Microsoft.NETCore.App",
+                        "version": "{{frameworkVersion}}"
+                      },
+                      {
+                        "name": "Microsoft.AspNetCore.App",
+                        "version": "{{frameworkVersion}}"
+                      }
+                    ],
+                    "configProperties": {
+                      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+                      "System.CommandLine.ExecutableName": "Microsoft.DotNet.HotReload.Watch.Aspire"
+                    }
+                  }
+                }
+                """);
+            return directory;
+        }
+
+        /// <summary>
+        /// Returns a .NET 10 watcher runtimeconfig with the given <c>frameworks</c> array content.
+        /// </summary>
+        public static string CreateRuntimeConfig(string frameworks) =>
+            $$"""
+            {
+              "runtimeOptions": {
+                "tfm": "net10.0",
+                "frameworks": [ {{frameworks}} ],
+                "configProperties": { "System.Reflection.Metadata.MetadataUpdater.IsSupported": false }
+              }
+            }
+            """;
+
+        /// <summary>
+        /// Writes the project that imports the payload targets and returns its path: an SDK project that can be packed, or
+        /// a plain project whose Build target lays the payloads out under <see cref="ToolsLayoutDirectory"/> and
+        /// <see cref="WatchHostLayoutDirectory"/>.
+        /// </summary>
+        public async Task<string> WriteProjectAsync(IReadOnlyList<(int Major, string Version)> pins, bool sdkProject)
+        {
+            var payloadTargets = Path.Combine(GetRepoRoot(), "src", "Aspire.Hosting.Dotnet", "build", "Aspire.Hosting.Dotnet.Watch.Payload.targets");
+            var payloadItems = string.Join(
+                Environment.NewLine,
+                pins.Select(static pin => $"""    <_AspireDotnetWatchPayload Include="{pin.Major}" SdkMajor="{pin.Major}" Version="{pin.Version}" ToolTargetFramework="net{pin.Major}.0" />"""));
+            var commonProperties =
+                $"""
+                    <NuGetPackageRoot>{SecurityElement.Escape(NuGetPackageRoot)}</NuGetPackageRoot>
+                    <AspireDotnetWatchToolTargetFramework>net10.0</AspireDotnetWatchToolTargetFramework>
+                    <_AspireDotnetWatchHostProject>{SecurityElement.Escape(_watchHostProject)}</_AspireDotnetWatchHostProject>
+                    <_AspireDotnetWatchEvaluationProject>{SecurityElement.Escape(_evaluationProject)}</_AspireDotnetWatchEvaluationProject>
+                """;
+
+            // The SDK project targets the SDK's own framework, whose reference pack ships with the SDK, so restoring it
+            // downloads nothing.
+            var project = sdkProject
+                ? $$"""
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup>
+                        <TargetFramework>$(BundledNETCoreAppTargetFramework)</TargetFramework>
+                        <PackageId>Fake.Aspire.Hosting.Dotnet</PackageId>
+                        <Version>1.0.0</Version>
+                        <EnableDefaultItems>false</EnableDefaultItems>
+                    {{commonProperties}}
+                      </PropertyGroup>
+                      <ItemGroup>
+                    {{payloadItems}}
+                      </ItemGroup>
+                      <Import Project="{{SecurityElement.Escape(payloadTargets)}}" />
+                    </Project>
+                    """
+                : $$"""
+                    <Project>
+                      <PropertyGroup>
+                        <IntermediateOutputPath>obj/</IntermediateOutputPath>
+                        <AspireDotnetWatchToolsDir>{{SecurityElement.Escape(ToolsLayoutDirectory)}}</AspireDotnetWatchToolsDir>
+                        <AspireDotnetWatchHostDir>{{SecurityElement.Escape(WatchHostLayoutDirectory)}}</AspireDotnetWatchHostDir>
+                    {{commonProperties}}
+                      </PropertyGroup>
+                      <ItemGroup>
+                    {{payloadItems}}
+                      </ItemGroup>
+                      <Import Project="{{SecurityElement.Escape(payloadTargets)}}" />
+                      <!-- Stands in for the SDK's Build target, around which the payload targets check the pins and lay the
+                           payloads out. -->
+                      <Target Name="Build" />
+                    </Project>
+                    """;
+
+            var projectFile = Path.Combine(_projectDirectory, sdkProject ? "Aspire.Hosting.Dotnet.csproj" : "Aspire.Hosting.Dotnet.proj");
+            await File.WriteAllTextAsync(projectFile, project);
+            return projectFile;
+        }
     }
 }
