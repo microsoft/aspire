@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Logs with NaN or Infinity in array attributes are no longer dropped by the dashboard; the values are written as strings.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "♾️",
+  "firstMergedAt": "2026-12-24T04:24:07Z",
+  "lastMergedAt": "2026-12-24T04:24:07Z",
+  "name": "Telemetry with NaN/Infinity in arrays kept",
+  "owner": "JamesNK",
+  "prs": [
+    23535
+  ]
+}

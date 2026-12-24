@@ -1,0 +1,19 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Improvements",
+  "communityContributors": [],
+  "description": "Fluent UI defaults, Plotly labels, metric units and JavaScript fallback text in the dashboard are now localized instead of showing English.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🌍",
+  "firstMergedAt": "2026-12-24T02:14:55Z",
+  "lastMergedAt": "2026-12-24T02:14:55Z",
+  "name": "Localized dashboard library text",
+  "owner": "adamint",
+  "prs": [
+    23361
+  ]
+}

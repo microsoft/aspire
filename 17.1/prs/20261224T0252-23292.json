@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "Engineering-only: Windows MAUI restore script fix",
+  "mergedAt": "2026-12-24T02:52:50Z",
+  "number": 23292,
+  "runDate": "2026-12-24T06:10:00Z",
+  "status": "excluded",
+  "title": "Fix `restore.cmd -mauirestore` on Windows"
+}

@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "ANSI reset and default-color codes, end-style codes and 24-bit colors are parsed correctly so styles no longer bleed into following console log text.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "🎨",
+  "firstMergedAt": "2026-12-24T05:32:06Z",
+  "lastMergedAt": "2026-12-24T05:32:06Z",
+  "name": "Console log ANSI styles no longer leak",
+  "owner": "JamesNK",
+  "prs": [
+    23541
+  ]
+}

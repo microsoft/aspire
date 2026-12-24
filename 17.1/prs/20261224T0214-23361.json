@@ -1,0 +1,9 @@
+{
+  "author": "adamint",
+  "comment": "User-facing dashboard change",
+  "mergedAt": "2026-12-24T02:14:55Z",
+  "number": 23361,
+  "runDate": "2026-12-24T06:10:00Z",
+  "status": "included",
+  "title": "Localize dashboard text supplied by UI libraries"
+}

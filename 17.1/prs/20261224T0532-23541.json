@@ -1,0 +1,9 @@
+{
+  "author": "4dwaffle",
+  "comment": "User-facing dashboard change",
+  "mergedAt": "2026-12-24T05:32:06Z",
+  "number": 23541,
+  "runDate": "2026-12-24T06:10:00Z",
+  "status": "included",
+  "title": "Stop console log styles from leaking into following text"
+}

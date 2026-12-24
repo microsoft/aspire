@@ -1,0 +1,21 @@
+{
+  "area": "Dashboard",
+  "areaEmoji": "📊",
+  "backport": false,
+  "breaking": false,
+  "changeType": "Bug fixes",
+  "communityContributors": [
+    "@4dwaffle"
+  ],
+  "description": "Durations in the dashboard and CLI now round before splitting units, so values like 1h 60m display as 2h.",
+  "docsPrs": [],
+  "docsRequired": false,
+  "emoji": "⏱️",
+  "firstMergedAt": "2026-12-24T05:00:05Z",
+  "lastMergedAt": "2026-12-24T05:00:05Z",
+  "name": "Correct rounded duration carry-over",
+  "owner": "JamesNK",
+  "prs": [
+    23538
+  ]
+}
