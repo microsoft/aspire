@@ -945,6 +945,23 @@ public sealed class SelectTestsAcceptanceTests(ITestOutputHelper outputHelper) :
         Assert.False(filter.IsExcluded("eng/github-ci/ci-skip-entirely-patterns.txt"));
     }
 
+    [Fact]
+    public void OuterloopOnlyChangeReachesAnalyzerTestsThroughTheCiSkipGate()
+    {
+        var mapPath = Path.Combine(RepoRoot.Path, "eng", "github-ci", "test-trigger-map.yml");
+        var map = TriggerMap.Load(mapPath);
+        // The top-level gate runs before the selector and has no keep_routed carve-outs.
+        var gate = ChangedFileFilter.Create(RepoRoot.Path, new PrefilterConfig { PatternsFile = map.Prefilter!.PatternsFile });
+        const string outerloopWorkflow = ".github/workflows/tests-outerloop.yml";
+
+        Assert.False(gate.IsExcluded(outerloopWorkflow));
+
+        var selector = new TestSelector(mapPath, EnumerateMatrixTestProjects(), LoadProjectDirectories(), EnumerateAllTestProjects());
+        var selected = selector.Select([outerloopWorkflow], [], new SelectorOptions());
+        Assert.False(selected.SelectsAll);
+        Assert.Contains("AnalyzeCiFailure.Tests", selected.TestProjects);
+    }
+
     // A src/** file that no Layer 2 rule matches and that is not under a project directory normally hits
     // the run-all fallback. But when Layer 1 attributed it (a link-compiled src/Shared / tests/Shared
     // file), it is Layer-1-owned and must NOT force ALL -- this is why those dirs need no `ignore` entry.

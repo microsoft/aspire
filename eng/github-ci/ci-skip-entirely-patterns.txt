@@ -77,7 +77,6 @@ eng/Version.Details.xml
 .github/workflows/release-notes-generate.*
 .github/workflows/reproduce-flaky-tests.yml
 .github/workflows/specialized-test-runner.yml
-.github/workflows/tests-outerloop.yml
 .github/workflows/tests-quarantine.yml
 # Scheduled updater workflows without regular PR-CI validation. Keep update-actionlint.yml
 # out of this list because its edits must run the workflow and CI-selector contract tests.
