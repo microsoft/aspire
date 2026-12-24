@@ -803,8 +803,25 @@ public class Program
 
         // Npm and Playwright CLI operations.
         builder.Services.AddSingleton<INpmRunner, NpmRunner>();
+        if (OperatingSystem.IsMacOS())
+        {
+            // The Sigstore TUF CDN (tuf-repo-cdn.sigstore.dev) only accepts TLS 1.3, and the default
+            // macOS TLS backend in .NET 11 fails the handshake with SecureTransport error -9836, which
+            // surfaces as an npm provenance AttestationParseFailed. The CDN fronts the public GCS bucket
+            // below, which still accepts TLS 1.2. Fetching from the bucket is safe because every TUF
+            // metadata file and target is verified against the embedded Sigstore root, not the transport.
+            // Remove this once the macOS TLS backend negotiates TLS 1.3. The DI container disposes it,
+            // since TufTrustRootProvider does not dispose a repository that it was given.
+            // See https://github.com/microsoft/aspire/issues/23026.
+            builder.Services.AddSingleton<ITufRepository>(_ =>
+            {
+                var repositoryUrl = new Uri("https://storage.googleapis.com/sigstore-tuf-root/");
+                return new HttpTufRepository(repositoryUrl, new Uri(repositoryUrl, "targets/"));
+            });
+        }
         builder.Services.AddSingleton<ITrustRootProvider>(serviceProvider =>
         {
+            var tufRepository = serviceProvider.GetService<ITufRepository>();
             var executionContext = serviceProvider.GetRequiredService<CliExecutionContext>();
             var logger = serviceProvider.GetRequiredService<ILogger<TufTrustRootProvider>>();
             // Building the command tree resolves this provider even during completion.
@@ -817,7 +834,7 @@ public class Program
 
                 return new TufTrustRootProvider(
                     TufTrustRootProvider.ProductionUrl,
-                    new TufTrustRootProviderOptions { Cache = cache });
+                    new TufTrustRootProviderOptions { Cache = cache, Repository = tufRepository });
             }
             catch (Exception ex) when (!isCompletion && ex is IOException or UnauthorizedAccessException)
             {
@@ -830,7 +847,7 @@ public class Program
 
                 return new TufTrustRootProvider(
                     TufTrustRootProvider.ProductionUrl,
-                    new TufTrustRootProviderOptions { Cache = new InMemoryTufCache() });
+                    new TufTrustRootProviderOptions { Cache = new InMemoryTufCache(), Repository = tufRepository });
             }
         });
         builder.Services.AddSingleton(serviceProvider =>
