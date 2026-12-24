@@ -108,6 +108,10 @@ internal sealed class DcpConnectionTestProcess(
                     NotifyAsync(readinessName, "supervisor", ProcessTestIdentity.Capture(process.ProcessId), cancellationToken));
             }
         };
+        var logger = new CapturingLogger<DcpConnectionChecker>
+        {
+            LogCallback = (_, message) => Console.Error.WriteLine(message)
+        };
         DcpConnectionChecker.DcpConnectionTestSession session;
         using (var startup = new CancellationTokenSource(s_startupTimeout))
         {
@@ -119,7 +123,7 @@ internal sealed class DcpConnectionTestProcess(
                 CreateExecutionContext(workingDirectory),
                 new HostEnvironment(),
                 new Aspire.Shared.TemporaryStorage(),
-                NullLogger<DcpConnectionChecker>.Instance,
+                logger,
                 startup.Token);
         }
 
