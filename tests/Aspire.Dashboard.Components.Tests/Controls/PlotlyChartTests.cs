@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Web;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
@@ -240,7 +241,8 @@ public class PlotlyChartTests : DashboardTestContext
 
     private async Task AssertChartCultureLocaleAsync()
     {
-        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         MetricsSetupHelpers.SetupPlotlyChart(this);
 
         var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
@@ -272,7 +274,14 @@ public class PlotlyChartTests : DashboardTestContext
         var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
         var trace = Assert.Single(Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]));
         Assert.NotEmpty(trace.Tooltips);
-        Assert.All(trace.Tooltips, tooltip => Assert.Contains($"{ControlsStrings.PlotlyChartTime}:", tooltip, StringComparison.Ordinal));
+        Assert.Equal(trace.X.Count, trace.Tooltips.Count);
+        Assert.All(trace.X.Zip(trace.Tooltips), pair =>
+        {
+            var (time, tooltip) = pair;
+            var timeField = string.Format(CultureInfo.CurrentCulture, ControlsStrings.PlotlyChartTooltipFieldFormat,
+                ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, time));
+            Assert.EndsWith($"<br />{HttpUtility.HtmlEncode(timeField)}", tooltip, StringComparison.Ordinal);
+        });
         var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
         var formatInfo = PlotlyChart.GetGregorianFormatInfo(CultureInfo.CurrentCulture);
         var numberFormat = NumberFormatInfo.CurrentInfo;
