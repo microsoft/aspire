@@ -46,6 +46,21 @@ public sealed class JavaScriptPackageManagerAnnotation(string executableName, st
     public Action<DockerfileStage>? InitializeDockerBuildStage { get; init; }
 
     /// <summary>
+    /// Gets or sets a callback to finalize the Docker build stage after source files are copied.
+    /// This is useful for package managers like Yarn PnP that generate resolution files (e.g. .pnp.cjs)
+    /// which get overwritten by the source copy and need to be regenerated.
+    /// </summary>
+    internal Action<DockerfileStage, IResource>? FinalizeDockerBuildStage { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether this package manager uses Yarn Plug'n'Play (PnP).
+    /// When <see langword="true"/>, Node.js runtime containers cannot launch plain <c>node</c> without
+    /// loading the PnP hooks (<c>.pnp.cjs</c> / <c>.pnp.loader.mjs</c>), so <c>AddNodeApp</c> launches
+    /// via <c>yarn node</c>.
+    /// </summary>
+    internal bool UsesYarnPnP { get; init; }
+
+    /// <summary>
     /// Gets or sets a callback to initialize the Docker runtime stage before configuring the entrypoint.
     /// </summary>
     internal Action<DockerfileStage>? InitializeDockerRuntimeStage { get; init; }
