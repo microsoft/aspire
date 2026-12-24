@@ -1,0 +1,103 @@
+{
+  "run_id": 3170159,
+  "run_attempt": 1,
+  "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-24T04:46:41Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": null,
+  "main_context": {
+    "last_successful_main_sha": null,
+    "failed_sha": "ac3ed78a5e83b1dd81c78fbb0cd7df7f5bbb8479",
+    "candidate_merge_history_state": "unavailable",
+    "candidate_merges": null
+  },
+  "failed_jobs": [
+    {
+      "name": "Build / Windows",
+      "id": 6931102455787668,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159&view=logs&j=0bc77094-9fcd-5c38-f6e4-27d2ae131589",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Install MicroBuild plugin (Windows)",
+        "Verify output meets non-production criteria - Powershell (1ES PT)"
+      ]
+    },
+    {
+      "name": "Build+Sign native packages / osx_x64",
+      "id": 7735539081181089,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159&view=logs&j=8b1477a1-7b6e-5e3b-fa92-4c1a9f2c7445",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Install MicroBuild plugin (non-Windows)",
+        "Publish native symbols (osx-x64)",
+        "Publish Artifacts",
+        "Verify output meets non-production criteria - Powershell (1ES PT)"
+      ]
+    },
+    {
+      "name": "Build VS Code Extension / Extension",
+      "id": 6198539363575638,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159&view=logs&j=e8e46756-0589-5f36-34d1-7ffe445cf71c",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Install MicroBuild plugin (Windows)",
+        "Publish vscode extension",
+        "Verify output meets non-production criteria - Powershell (1ES PT)"
+      ]
+    },
+    {
+      "name": "Build+Sign native packages / win_x64",
+      "id": 4333020662180869,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159&view=logs&j=fd5fac05-64db-554f-de52-84a0ac97233d",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Install MicroBuild plugin (Windows)",
+        "Publish native symbols (win-x64)",
+        "Publish Artifacts",
+        "Verify output meets non-production criteria - Powershell (1ES PT)"
+      ]
+    },
+    {
+      "name": "Build+Sign native packages / osx_arm64",
+      "id": 2950855856339599,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159&view=logs&j=ab19ba8f-7bc9-572a-65fc-b6efe2f6eec8",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Install MicroBuild plugin (non-Windows)",
+        "Publish native symbols (osx-arm64)",
+        "Publish Artifacts",
+        "Verify output meets non-production criteria - Powershell (1ES PT)"
+      ]
+    },
+    {
+      "name": "Build+Sign native packages / win_arm64",
+      "id": 3289151281057408,
+      "conclusion": "failure",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3170159&view=logs&j=35b84e80-af77-514b-b177-ed8399a97427",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": [
+        "Install MicroBuild plugin (Windows)",
+        "Publish native symbols (win-arm64)",
+        "Publish Artifacts",
+        "Verify output meets non-production criteria - Powershell (1ES PT)"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "azdo-1602-build-windows-install-microbuild-plugin-windows-9a9626330944"
+  ]
+}
