@@ -3393,6 +3393,29 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
         Assert.Equal("true", ((YamlScalarNode)pvcSource["readOnly"]).Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishAsync_PersistentVolumeMountedAtTwoPaths_IsReadOnlyOnlyWhenAllMountsAre(bool allReadOnly)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+
+        var k8s = builder.AddKubernetesEnvironment("env").WithDashboard(false);
+        var data = k8s.AddPersistentVolume("data")
+            .WithCapacity("1Gi")
+            .WithAccessMode(PersistentVolumeAccessMode.ReadWriteOnce);
+        builder.AddContainer("app", "image")
+            .WithPersistentVolume(data, "/backup", isReadOnly: true)
+            .WithPersistentVolume(data, "/data", isReadOnly: allReadOnly);
+
+        using var app = builder.Build();
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "templates", "app", "statefulset.yaml")), "yaml")
+            .UseParameters(allReadOnly);
+    }
+
     [Fact]
     public async Task PublishAsync_WithFirstClassPersistentVolume_ParameterOverloads_CaptureValuesInHelmChart()
     {
