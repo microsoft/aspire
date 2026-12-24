@@ -1,0 +1,11 @@
+﻿{
+  "type": "azure.bicep.v1",
+  "connectionString": "{kv.outputs.vaultUri}",
+  "path": "kv.module.bicep",
+  "params": {
+    "logs_outputs_loganalyticsworkspaceid": "{logs.outputs.logAnalyticsWorkspaceId}"
+  },
+  "scope": {
+    "resourceGroup": "kv-rg"
+  }
+}
