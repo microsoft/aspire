@@ -297,6 +297,12 @@ It does not publish snapshots. The canvas displays the shared snapshot cutoff wh
 report used one. Repositories without full collection configured show only
 their latest source status.
 
+Each generation checks access to its GitHub repository and configured Azure pipelines,
+even when cached data is available. If a credential is missing, Health shows the
+provider's sign-in guidance on the overview and affected lanes, and keeps any previous
+report visibly marked as potentially out of date. It does not publish an incomplete
+report as a successful refresh; retry is available immediately after signing in.
+
 The canvas reads envelope v3/state v6 only; an older published snapshot falls
 back to local collection with a warning. A mixed snapshot supplied locally
 can seed compatible Azure lanes without mixing build IDs from different

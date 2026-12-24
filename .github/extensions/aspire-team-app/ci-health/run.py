@@ -48,6 +48,12 @@ KEEP_RUNS = 5
 STALE_CACHE_SECONDS = 7 * 24 * 60 * 60
 
 
+class ProviderAuthenticationError(RuntimeError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 def _collector_runner(repository):
     try:
         tokens = json.loads(os.environ.get("ASPIRE_TEAM_CI_GITHUB_TOKENS", "[]"))
@@ -88,15 +94,50 @@ def _collector_runner(repository):
             value = getattr(result, field, None)
             if isinstance(value, str):
                 setattr(result, field, health._redact_credentials(value))
+        if command[0] == "gh" and result.returncode and "GitHub API HTTP 401" in (result.stderr or ""):
+            raise ProviderAuthenticationError(
+                "github_auth_required",
+                "GitHub token is required or invalid. Enable an account that watches this repository in Accounts.")
         if command[0] == "az" and result.returncode:
             detail = f"{result.stderr or ''}\n{result.stdout or ''}"
             if re.search(r"az login|not logged|authentication|TF400813|\b401\b", detail, re.IGNORECASE):
-                result.stderr = "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT."
+                raise ProviderAuthenticationError(
+                    "azdo_auth_required",
+                    "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT.")
             elif re.search(r"access denied|forbidden|TF401019|VS403|\b403\b", detail, re.IGNORECASE):
                 result.stderr = "The current Azure DevOps credential cannot access this pipeline."
         return result
 
     return invoke
+
+
+def _check_provider_access(config, runner, now):
+    # Cached buckets can otherwise make a run appear successful without ever
+    # contacting a provider whose credential has since disappeared.
+    repository = health.repository_of(config)
+    try:
+        health._run_collector_json(
+            ["gh", "api", f"/repos/{repository}/actions/runs?per_page=1"], runner, expected_type=dict)
+    except RuntimeError as error:
+        detail = str(error)
+        if re.search(r"GitHub API HTTP (?:403|404)\b", detail) and "rate limit" not in detail.lower():
+            raise ProviderAuthenticationError(
+                "github_access_denied",
+                "GitHub token cannot read this repository's Actions runs. Check repository and Actions permissions in Accounts.") from error
+        raise
+    today = now.date()
+    checked = set()
+    for lane in config["lanes"]:
+        if lane["provider"] != "azure-devops":
+            continue
+        key = (lane["organization"], lane["project"], lane["definition_id"])
+        if key in checked:
+            continue
+        checked.add(key)
+        command = health._azdo_builds_command(
+            lane, today.isoformat(), (today + dt.timedelta(days=1)).isoformat())
+        command[command.index("$top=1000")] = "$top=1"
+        health._run_collector_json(command, runner, expected_type=dict)
 
 
 def _now():
@@ -314,6 +355,7 @@ def run(out, config_path=None):
     base = sources.compile_config(raw_config)
     repository = health.configure_repository(base)
     command_runner = _collector_runner(repository)
+    _check_provider_access(base, command_runner, now)
     release_dir = work / "release-discovery"
     if sources.is_sources_config(raw_config):
         discovered, discovery = sources.discover(
@@ -408,6 +450,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         result = run(args.out, args.config)
+    except ProviderAuthenticationError as exc:
+        print(health._collector_redact(str(exc)), file=sys.stderr)
+        print(json.dumps({"ok": False, "code": exc.code, "error": health._collector_redact(str(exc))}))
+        return 1
     except Exception as exc:  # The canvas reads the last line; keep failures structured.
         print(health._collector_redact(traceback.format_exc()), file=sys.stderr)
         print(json.dumps({"ok": False, "error": health._collector_redact(f"{type(exc).__name__}: {exc}")}))

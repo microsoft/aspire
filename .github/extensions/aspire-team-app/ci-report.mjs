@@ -297,10 +297,6 @@ export function startGeneration({ repository, githubTokens, env = process.env, n
   if (!fullRepositories(repositories).includes(repository)) {
     throw new Error("Not a full-collection repository: " + repository);
   }
-  if (!Array.isArray(githubTokens) || !githubTokens.length ||
-      githubTokens.some((token) => typeof token !== "string" || !token)) {
-    throw new Error("No active github.com account can read this repository. Enable an account and add the repository in Accounts.");
-  }
   if (generations.has(repository)) return generations.get(repository);
   const { auditRoot, script, python } = ciReportPaths(env);
   const audit = utcStamp(now) + "-team-canvas";
@@ -309,7 +305,11 @@ export function startGeneration({ repository, githubTokens, env = process.env, n
   const promise = Promise.resolve().then(async () => {
     let result;
     const config = configPath(script, repository, repositories);
-    if (!config) {
+    if (!Array.isArray(githubTokens) || !githubTokens.length ||
+        githubTokens.some((token) => typeof token !== "string" || !token)) {
+      result = { ok: false, code: "github_auth_required",
+        message: "GitHub token is required. Enable an account that watches this repository in Accounts." };
+    } else if (!config) {
       result = { ok: false, message: "Full CI collection requires an explicit config file for " + repository + "." };
     } else if (!(await isFile(script))) {
       result = { ok: false, message: "CI health collector not found at " + script + "." };
@@ -327,7 +327,7 @@ export function startGeneration({ repository, githubTokens, env = process.env, n
           const azure = await resolveAzure(azureEnv);
           childEnv.ASPIRE_TEAM_CI_AZURE_COMMAND = JSON.stringify([azure.path, ...azure.prefixArgs]);
         }
-        const { error, stdout, stderr } = await run(python, [script, "--out", auditDir, "--config", config], {
+        const { error, stdout } = await run(python, [script, "--out", auditDir, "--config", config], {
           timeout: GENERATE_TIMEOUT_MS,
           maxBuffer: 16 * 1024 * 1024,
           env: childEnv,
@@ -339,13 +339,17 @@ export function startGeneration({ repository, githubTokens, env = process.env, n
         } else if (parsed?.ok === true) {
           result = { ok: true, message: "Report prepared in " + parsed.seconds + " s; all gates passed." };
         } else {
-          const detail = parsed?.error
+          const structuredError = typeof parsed?.error === "string" && !/Traceback \(most recent call last\)/.test(parsed.error)
+            ? parsed.error : null;
+          const detail = structuredError
             ?? (error?.killed ? "timed out after " + GENERATE_TIMEOUT_MS / 60000 + " minutes" : null)
-            ?? String(stderr || error?.message || "no collector result").trim().split(/\r?\n/).slice(-3).join(" ");
-          result = { ok: false, message: "Report generation failed: " + redactCredentials(detail, secrets) + ". Run directory: " + auditDir };
+            ?? (error?.code === "ENOENT" ? "Python is not installed or is not available on PATH" : null)
+            ?? "the collector exited without a structured result";
+          result = { ok: false, ...(parsed?.code ? { code: parsed.code } : {}),
+            message: "Report generation failed: " + redactCredentials(detail, secrets) + ". Run directory: " + auditDir };
         }
       } catch (error) {
-        result = { ok: false, message: "Report generation failed: " +
+        result = { ok: false, ...(error?.code ? { code: error.code } : {}), message: "Report generation failed: " +
           redactCredentials(error?.message || "could not prepare collection", secrets) + ". Run directory: " + auditDir };
       }
     }

@@ -986,8 +986,13 @@ async function handle(req, res, log, instanceId) {
       let auth;
       try {
         auth = await resolveAuth(prefs);
-      } catch {
-        return send(res, 503, { error: "GitHub account discovery failed. Check the Accounts tab and GitHub CLI configuration." });
+      } catch (error) {
+        if (!["gh_cli_missing", "gh_cli_lookup_failed", "gh_cli_discovery_failed"].includes(error.code)) {
+          return send(res, 503, { error: "GitHub account discovery failed. Check the Accounts tab and GitHub CLI configuration." });
+        }
+        // Match Health's Azure-only fallback: no discovered account means no
+        // GitHub credential, but it must still be recorded as a report failure.
+        auth = { accounts: [], tokenById: new Map() };
       }
       try {
         startGeneration({ repository, githubTokens: ciGitHubTokens(auth, repository) });

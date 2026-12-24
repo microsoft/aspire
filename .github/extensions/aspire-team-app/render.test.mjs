@@ -2753,7 +2753,7 @@ function createRendererHarness(overrides = {}) {
     console,
   };
 
-  vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  layoutGrids,\n  withRefresh,\n  load,\n  loadSettingsPrefs,\n  rescanAccounts,\n  onCardAction,\n  applyPushedState,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  healthCard,\n  healthView,\n  healthRepositoryGroups,\n  openHealthPage,\n  applyCiReport,\n  pipelineEditorHtml,\n  addAzurePipeline,\n  removeAzurePipeline,\n  commitHealthOrder,\n  moveHealthSource,\n  dropHealthSource,\n  setHealthDropMarker,\n  wireHealthOrdering,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  getPrefs() { return prefs; },\n  setHealthOrderSaving(value) { healthOrderSaving = !!value; },\n  setPipelineDrafts(url, branch) { pipelineUrlDraft = url; pipelineBranchDraft = branch; },\n  getPipelineDrafts() { return { url: pipelineUrlDraft, branch: pipelineBranchDraft, error: pipelineError }; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
+  vm.runInNewContext(`${APP_JS}\n;globalThis.__test = {\n  render,\n  layoutGrids,\n  withRefresh,\n  load,\n  loadSettingsPrefs,\n  rescanAccounts,\n  onCardAction,\n  applyPushedState,\n  onUpdateAvailable,\n  onPreferences,\n  onSnapshot,\n  onPollSchedule,\n  applyAvailableUpdate,\n  toggleAutoApply,\n  autoApplyEnabled,\n  openLinkedPr,\n  deleteRepo,\n  persistAccountRepos,\n  draftReposByAcct,\n  editingByAcct,\n  forYouCardActions,\n  focusCardActions,\n  laneCardActions,\n  signalActions,\n  mergeActions,\n  queuePanel,\n  cardActionBtn,\n  issueCard,\n  healthCard,\n  healthView,\n  healthRepositoryGroups,\n  openHealthPage,\n  applyCiReport,\n  refreshCiReports,\n  pipelineEditorHtml,\n  addAzurePipeline,\n  removeAzurePipeline,\n  commitHealthOrder,\n  moveHealthSource,\n  dropHealthSource,\n  setHealthDropMarker,\n  wireHealthOrdering,\n  actionKey,\n  inflightActions,\n  setProgress,\n  setState(value) { state = value; },\n  getState() { return state; },\n  getAppliedSeq() { return lastAppliedSeq; },\n  getUpdateAvailable() { return updateAvailable; },\n  setPrefs(value) { prefs = value; },\n  getPrefs() { return prefs; },\n  setHealthOrderSaving(value) { healthOrderSaving = !!value; },\n  setPipelineDrafts(url, branch) { pipelineUrlDraft = url; pipelineBranchDraft = branch; },\n  getPipelineDrafts() { return { url: pipelineUrlDraft, branch: pipelineBranchDraft, error: pipelineError }; },\n  setView(value) { view = value; },\n  setRefreshing(value) { refreshing = !!value; },\n  setRefreshInFlight(value) { refreshInFlight = value; },\n  setLoadError(value) { loadError = value; },\n  getLoadError() { return loadError; },\n};`, sandbox);
 
   sandbox.__test.saveSettings = vm.runInNewContext("saveSettings", sandbox);
   Object.assign(sandbox.__test, vm.runInNewContext("({ signalExplanation, prCard, pill, setLayout, setMode, goView, collapsedLanes })", sandbox));
@@ -2897,6 +2897,33 @@ test("Health page says at the top how old the CI data is, flags old data, and sh
   assert.match(top({ ...report("2026-12-14T21:01:00Z"), generation: { running: true } }), /refreshing CI data/);
 });
 
+test("Health toolbar retries a recent credential failure immediately", async () => {
+  const repository = "microsoft/aspire";
+  const item = { id: "github:github.com/" + repository, provider: "github", name: repository,
+    repository, url: "https://github.com/" + repository, branch: "main", state: "healthy",
+    groupId: "repo:aspire", groupName: repository };
+  const now = new Date().toISOString();
+  const report = { repository, audit: "a", auditDir: "/runs/a", cutoff: now, renderedAt: now, lanes: [] };
+  const data = (last) => ({
+    config: { repositories: { [repository]: { collection: "full", critical: [] } } },
+    repositories: { [repository]: { report, generation: { running: false, last } } },
+  });
+  let posts = 0;
+  const { api } = createRendererHarness({
+    fetch: async (_url, options) => {
+      if (options?.method === "POST") posts++;
+      return jsonResponse(data({ ok: true, finishedAt: now }));
+    },
+  });
+  api.setState(healthDashboard([item], { ...emptyHealthCounts(), total: 1 }, true));
+  api.setView("queue");
+  api.applyCiReport(data({ ok: false, code: "azdo_auth_required", message: "Sign in", finishedAt: now }));
+  await api.refreshCiReports();
+  assert.equal(posts, 1);
+  await api.refreshCiReports();
+  assert.equal(posts, 1);
+});
+
 test("Health overview lists broken lanes from the full report and latest status elsewhere", async () => {
   const window = (passed, failed) => ({ passed, failed, evaluated: passed + failed, rate: passed + failed ? passed / (passed + failed) * 100 : null });
   const daily = [{ date: "2026-12-13", passed: 3, failed: 1, partial: false }, { date: "2026-12-14", passed: 0, failed: 2, partial: true }];
@@ -2925,6 +2952,7 @@ test("Health overview lists broken lanes from the full report and latest status 
     renderedAt: "2026-12-14T17:10:39Z",
     lanes: [
       { id: "github-ci-main", label: "GitHub CI \u2014 main", group: "Main", anchor: "lane-github-ci-main", tone: "danger",
+        url: "https://github.com/microsoft/aspire/actions/workflows/ci.yml",
         status: "Turned red", idle: null, current: window(24, 26), prior: window(49, 36), last48h: window(8, 8), daily,
         runs: [
           { initial: "failure", at: "2026-12-14T07:00:00Z", url: "https://github.com/microsoft/aspire/actions/runs/1" },
@@ -2933,6 +2961,7 @@ test("Health overview lists broken lanes from the full report and latest status 
       { id: "github-ci-release-c6ed", label: "GitHub CI \u2014 release/17.0", group: "Release", anchor: "lane-github-ci-release-c6ed",
         tone: "danger", status: "Idle", idle: "idle since Dec 1", current: window(0, 0), prior: window(0, 1), last48h: window(0, 0), daily },
       { id: "azdo-source-index-main", label: "AzDO source index \u2014 main", group: "Scheduled and outerloop", anchor: "lane-azdo-source-index-main",
+        url: "https://dev.azure.com/dnceng/internal/_build?definitionId=1693",
         tone: "success", status: "Healthy", idle: null, current: window(6, 1), prior: window(6, 1), daily },
       { id: "github-daily-smoke-main", label: "GitHub daily smoke \u2014 main", group: "Scheduled and outerloop", anchor: "lane-github-daily-smoke-main",
         tone: "danger", status: "Turned red", idle: null, current: window(1, 6), prior: window(7, 0), daily, runs: [] },
@@ -3011,6 +3040,35 @@ test("Health overview lists broken lanes from the full report and latest status 
   const alertBox = alerted.slice(alerted.indexOf('id="ci-alerts"'), alerted.indexOf("<h3>Lanes</h3>"));
   assert.match(alertBox, /Report generation failed: timed out \(Dec 14, 1:00 PM ET\)/);
   assert.match(alertBox, /Later activity may be missing/);
+  for (const [code, message] of [
+    ["github_auth_required", "GitHub token is required. Enable an account that watches this repository in Accounts."],
+    ["github_access_denied", "GitHub token cannot read this repository's Actions runs. Check repository and Actions permissions in Accounts."],
+    ["azdo_auth_required", "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT."],
+  ]) {
+    const escapedMessage = message.replaceAll("'", "&#39;");
+    api.applyCiReport(ciData(report, { running: false, last: {
+      ok: false, code, message, finishedAt: "2026-12-14T18:00:00Z",
+    } }));
+    api.openHealthPage("");
+    assert.ok(app.innerHTML.includes(escapedMessage), "overview shows the missing provider credential");
+    assert.match(app.innerHTML, code === "azdo_auth_required"
+      ? /Azure DevOps lanes could not refresh/ : /GitHub Actions lanes could not refresh/);
+    assert.match(app.innerHTML, /Previous report remains visible and may be out of date/);
+    api.openHealthPage("repo:aspire");
+    assert.ok(app.innerHTML.includes(escapedMessage), "repository page shows the missing provider credential");
+    assert.match(app.innerHTML, /role="alert"/);
+    const laneId = code === "azdo_auth_required" ? "azdo-source-index-main" : "github-ci-main";
+    const laneRow = app.innerHTML.match(new RegExp('<tr class="ci-lane-row [^"]+" id="ci-lane-' + laneId + '">.*?</tr>', "s"))?.[0];
+    assert.ok(laneRow?.includes("Last refresh failed: " + escapedMessage), "affected lane shows the provider error");
+  }
+  api.applyCiReport(ciData(null, { running: false, last: {
+    ok: false, code: "azdo_auth_required",
+    message: "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT.",
+    finishedAt: "2026-12-14T18:00:00Z",
+  } }));
+  assert.match(app.innerHTML, /Azure DevOps authentication is required/);
+  assert.doesNotMatch(app.innerHTML, /Previous report remains visible/);
+  api.applyCiReport(ciData(report));
   // Every window shows its percentage in bold; a window without runs says so, and the 48-hour header names its span in ET.
   // Columns: last runs (linked when the run has a URL), the 48-hour count, the 7-day rate with its change.
   assert.match(page, /<th>Lane<\/th><th>Last runs<\/th><th title="Dec 12, 12:09 PM ET to Dec 14, 12:09 PM ET">Last 48 hours<\/th><th>Last 7 days<\/th>/);

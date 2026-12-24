@@ -3015,3 +3015,32 @@ test("CI report generation receives the active watched account token", async (t)
   assert.equal(generation.last?.ok, true);
   assert.equal(JSON.stringify(generation).includes("canvas-test-token"), false);
 });
+
+test("CI report generation records a missing GitHub token even with Azure credentials", async (t) => {
+  await resetTestHome();
+  const previous = {
+    pat: process.env.AZURE_DEVOPS_EXT_PAT,
+    token: process.env.GH_TOKEN,
+    audits: process.env.ASPIRE_TEAM_CI_REPORT_AUDITS,
+  };
+  delete process.env.GH_TOKEN;
+  process.env.AZURE_DEVOPS_EXT_PAT = "azure-test-pat";
+  process.env.ASPIRE_TEAM_CI_REPORT_AUDITS = join(artifactsRoot, "missing-github-audits");
+  const server = await import(`./server.mjs?test=ci-auth-missing-${Date.now()}`);
+  const entry = await server.startInstance("ci-auth-missing-test", () => {});
+  t.after(async () => {
+    await server.stopInstance("ci-auth-missing-test");
+    setOrDeleteEnv("AZURE_DEVOPS_EXT_PAT", previous.pat);
+    setOrDeleteEnv("GH_TOKEN", previous.token);
+    setOrDeleteEnv("ASPIRE_TEAM_CI_REPORT_AUDITS", previous.audits);
+  });
+
+  const response = await postJson(entry.url, "api/ci-report/generate", { repository: "microsoft/aspire" });
+  assert.equal(response.status, 202);
+  const snapshot = await (await fetch(new URL("api/ci-report", entry.url))).json();
+  const last = snapshot.repositories["microsoft/aspire"].generation.last;
+  assert.equal(last.ok, false);
+  assert.equal(last.code, "github_auth_required");
+  assert.match(last.message, /GitHub token is required.*Accounts/);
+  assert.equal(snapshot.repositories["microsoft/aspire"].report, null);
+});

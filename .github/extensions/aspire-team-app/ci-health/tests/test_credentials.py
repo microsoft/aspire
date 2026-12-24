@@ -1,3 +1,4 @@
+import datetime as dt
 import io
 import json
 import os
@@ -120,9 +121,98 @@ class CredentialTests(unittest.TestCase):
         with patch.dict(os.environ, {"ASPIRE_TEAM_CI_GITHUB_TOKENS": '["selected-token"]'}, clear=True), \
                 patch("run.subprocess.run") as execute:
             execute.return_value = subprocess.CompletedProcess(["az"], 1, "", "TF400813: authentication failed")
-            result = run._collector_runner("microsoft/aspire")(["az", "devops", "invoke"], text=True, timeout=1)
-            self.assertEqual(result.stderr,
+            with self.assertRaises(run.ProviderAuthenticationError) as error:
+                run._collector_runner("microsoft/aspire")(["az", "devops", "invoke"], text=True, timeout=1)
+            self.assertEqual(error.exception.code, "azdo_auth_required")
+            self.assertEqual(str(error.exception),
                              "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT.")
+
+    def test_provider_access_checks_both_credentials_even_with_cached_data(self):
+        config = {"lanes": [
+            {"provider": "azure-devops", "organization": "dnceng", "project": "internal", "definition_id": 1602},
+            {"provider": "azure-devops", "organization": "dnceng", "project": "internal", "definition_id": 1602},
+        ]}
+        now = dt.datetime(2026, 12, 24, tzinfo=dt.timezone.utc)
+        env = {"ASPIRE_TEAM_CI_GITHUB_TOKENS": '["selected-token"]'}
+
+        class Opener:
+            def open(self, request, timeout):
+                return _Response(b'{"workflow_runs":[]}')
+
+        with patch.dict(os.environ, env, clear=True), \
+                patch("github_api.urllib.request.build_opener", return_value=Opener()), \
+                patch("run.subprocess.run") as execute:
+            execute.return_value = subprocess.CompletedProcess(["az"], 1, "", "Please run az login")
+            runner = run._collector_runner("microsoft/aspire")
+            with self.assertRaises(run.ProviderAuthenticationError) as error:
+                run._check_provider_access(config, runner, now)
+            self.assertEqual(error.exception.code, "azdo_auth_required")
+            self.assertEqual(execute.call_count, 1)
+
+            execute.return_value = subprocess.CompletedProcess(["az"], 0, '{"count":0,"value":[]}', "")
+            run._check_provider_access(config, runner, now)
+            self.assertEqual(execute.call_count, 2)
+            self.assertIn("$top=1", execute.call_args.args[0])
+
+    def test_provider_access_rejects_invalid_github_token_before_azure_collection(self):
+        class Opener:
+            def open(self, request, timeout):
+                raise urllib.error.HTTPError(request.full_url, 401, "bad credentials", {}, None)
+
+        with patch.dict(os.environ, {"ASPIRE_TEAM_CI_GITHUB_TOKENS": '["expired"]'}, clear=True), \
+                patch("github_api.urllib.request.build_opener", return_value=Opener()), \
+                patch("run.subprocess.run") as execute:
+            runner = run._collector_runner("microsoft/aspire")
+            with self.assertRaises(run.ProviderAuthenticationError) as error:
+                run._check_provider_access({"lanes": []}, runner, dt.datetime.now(dt.timezone.utc))
+            self.assertEqual(error.exception.code, "github_auth_required")
+            self.assertIn("GitHub token is required or invalid", str(error.exception))
+            execute.assert_not_called()
+
+    def test_provider_access_explains_when_a_token_cannot_read_the_repository(self):
+        class Opener:
+            def open(self, request, timeout):
+                raise urllib.error.HTTPError(request.full_url, 404, "not found", {}, None)
+
+        with patch.dict(os.environ, {"ASPIRE_TEAM_CI_GITHUB_TOKENS": '["selected-token"]'}, clear=True), \
+                patch("github_api.urllib.request.build_opener", return_value=Opener()):
+            runner = run._collector_runner("microsoft/aspire")
+            with self.assertRaises(run.ProviderAuthenticationError) as error:
+                run._check_provider_access({"lanes": []}, runner, dt.datetime.now(dt.timezone.utc))
+            self.assertEqual(error.exception.code, "github_access_denied")
+            self.assertIn("Check repository and Actions permissions in Accounts", str(error.exception))
+
+    def test_auth_failure_is_structured_without_a_traceback(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        failure = run.ProviderAuthenticationError("azdo_auth_required",
+            "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT.")
+        with patch("run.run", side_effect=failure), patch("sys.stdout", stdout), patch("sys.stderr", stderr):
+            self.assertEqual(run.main(["--out", "unused"]), 1)
+        self.assertEqual(json.loads(stdout.getvalue()), {
+            "ok": False, "code": "azdo_auth_required", "error": str(failure)})
+        self.assertEqual(stderr.getvalue(), str(failure) + "\n")
+
+    def test_missing_azure_auth_does_not_write_a_successful_report(self):
+        class Opener:
+            def open(self, request, timeout):
+                return _Response(b'{"workflow_runs":[]}')
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        config = Path(__file__).resolve().parents[1] / "config.json"
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict(os.environ, {"ASPIRE_TEAM_CI_GITHUB_TOKENS": '["selected-token"]'}, clear=True), \
+                patch("github_api.urllib.request.build_opener", return_value=Opener()), \
+                patch("run.subprocess.run") as execute, \
+                patch("run._seed") as seed, patch("sys.stdout", stdout), patch("sys.stderr", stderr):
+            execute.return_value = subprocess.CompletedProcess(["az"], 1, "", "Please run az login")
+            output = Path(directory) / "report"
+            self.assertEqual(run.main(["--out", str(output), "--config", str(config)]), 1)
+            self.assertEqual(json.loads(stdout.getvalue()), {
+                "ok": False, "code": "azdo_auth_required",
+                "error": "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT."})
+            self.assertFalse((output / "run-summary.json").exists())
+            self.assertNotIn("Traceback", stderr.getvalue())
+            seed.assert_not_called()
 
     def test_missing_credentials_fail_before_collection(self):
         with patch.dict(os.environ, {}, clear=True):

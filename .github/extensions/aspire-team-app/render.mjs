@@ -3433,25 +3433,36 @@ function ciConfig() {
 // One full-collection repository's runs folder, newest report and generation state.
 // Agent-proposed thresholds. CI data is highlighted after 6 hours: the shared cache refreshes
 // every 3 hours, so older data means neither it nor this machine has refreshed recently.
-// The toolbar refresh skips a repository whose report finished in the last 10 minutes, so
-// repeated clicks do not start back-to-back collections.
+// The toolbar refresh skips a successful recent report, but failures can be retried
+// immediately after the user fixes credentials.
 const CI_STALE_MS = 6 * 60 * 60 * 1000;
 const CI_REFRESH_MIN_AGE_MS = 10 * 60 * 1000;
+
+function ciFailureMessage(last) {
+  const provider = last?.code === "azdo_auth_required" ? "Azure DevOps"
+    : ["github_auth_required", "github_access_denied"].includes(last?.code) ? "GitHub Actions" : null;
+  return (provider ? provider + " lanes could not refresh: " : "") + last.message;
+}
 
 // One line at the top of the Health page: how old each full report's data is, or that a
 // refresh is running. The toolbar refresh button starts a new report.
 function ciFreshnessHtml() {
   const repos = Object.entries((ciReport && ciReport.repositories) || {});
-  if (!repos.length) return "";
+  if (!repos.length) return ciReportError ? '<span class="ci-fresh-old">' + esc(ciReportError) + "</span>" : "";
   const parts = repos.map(([name, data]) => {
     const label = repos.length > 1 ? esc(name) + ": " : "";
     if (data.generation && data.generation.running) return "<span>" + label + "refreshing CI data\u2026</span>";
+    if (data.generation?.last && !data.generation.last.ok) {
+      return '<span class="ci-fresh-old">' + label + esc(ciFailureMessage(data.generation.last)) +
+        (data.report ? " Previous report remains visible and may be out of date." : "") + "</span>";
+    }
     const cutoff = data.report && data.report.cutoff;
     if (!cutoff) return "<span>" + label + "no CI report yet</span>";
     const old = Date.now() - new Date(cutoff).getTime() > CI_STALE_MS;
     return '<span class="' + (old ? "ci-fresh-old" : "") + '">' + label + "CI data as of " + esc(ciTime(cutoff)) +
       " (" + esc(timeAgo(cutoff)) + ")</span>";
   });
+  if (ciReportError) parts.push('<span class="ci-fresh-old">' + esc(ciReportError) + "</span>");
   return parts.join(" \u00b7 ") + '<span class="ci-fresh-hint"> \u00b7 the refresh button above fetches newer runs</span>';
 }
 
@@ -3651,6 +3662,19 @@ function ciLaneNote(lane) {
   return parts.length ? "<small>" + esc(parts.join(" \u00b7 ")) + "</small>" : "";
 }
 
+function ciLaneCredentialNote(lane, report) {
+  const generation = ciRepo(report.repository)?.generation;
+  const last = generation?.last;
+  if (generation?.running || !last || last.ok) return "";
+  // Lane URLs are already part of older saved reports, including those created
+  // before the canvas could attach credential failures to individual lanes.
+  const url = lane.url || "";
+  const matches = last.code === "azdo_auth_required" && /^https:\/\/(?:dev\.azure\.com|[^/]+\.visualstudio\.com)\//i.test(url)
+    || ["github_auth_required", "github_access_denied"].includes(last.code)
+      && (/^https:\/\/github\.com\//i.test(url) || lane.id === "github-pr-ci");
+  return matches ? '<small class="ci-lane-credential">Last refresh failed: ' + esc(last.message) + "</small>" : "";
+}
+
 function ciLaneTable(lanes, report) {
   if (!lanes.length) return "";
   const base = "ci-report/" + String(report.repository || "").split("/").map(encodeURIComponent).join("/") + "/" +
@@ -3678,7 +3702,8 @@ function ciLaneTable(lanes, report) {
         return '<tr class="ci-lane-row ' + esc(lane.tone) + '" id="ci-lane-' + esc(lane.id) + '"><td><div class="ci-lane-name">' + ciDot(lane.tone) +
           '<button type="button" class="ci-lane-toggle" data-ci-lane="' + esc(lane.id) + '" data-ci-lane-label="' + esc(lane.label) +
           '" data-ci-lane-base="' + esc(base) + '" aria-expanded="' + open + '">' + esc(lane.label) + "</button>" +
-          (lane.critical || lane.group === "Other workflows" ? "" : '<span class="ci-critical">not critical</span>') + "</div>" + ciLaneNote(lane) + "</td><td>" +
+          (lane.critical || lane.group === "Other workflows" ? "" : '<span class="ci-critical">not critical</span>') + "</div>" + ciLaneNote(lane) +
+          ciLaneCredentialNote(lane, report) + "</td><td>" +
           ciRunsHtml(lane.runs) + "</td>" + numbers + "</tr>" + (open ? ciLaneFrameRow(lane, base) : "");
       }).join("") + "</tbody></table></div>";
   }).join("") + "</section>";
@@ -3845,7 +3870,8 @@ function ciAlertsHtml(repository) {
       "). With a warm cache this takes 1\u20132 minutes; a newly added lane or release branch first collects its own full history, which takes longer. " +
       "The current report stays visible until the new one passes its checks.</div>");
   } else if (last && !last.ok) {
-    notes.push('<div class="errbar" role="status">' + esc(last.message) + " (" + esc(ciTime(last.finishedAt)) + ")</div>");
+    notes.push('<div class="errbar" role="alert">' + esc(ciFailureMessage(last)) + " (" + esc(ciTime(last.finishedAt)) + ")" +
+      (r ? " Previous report remains visible and may be out of date." : "") + "</div>");
   }
   const fresh = (r && r.freshness) || {};
   if (fresh.stale) {
@@ -3944,6 +3970,9 @@ function scheduleCiPoll() {
 // report keeps its scroll position and selected tab.
 function applyCiReport(data) {
   const before = ciAudits(ciReport);
+  const failures = (value) => Object.entries(value?.repositories || {}).map(([name, repo]) =>
+    name + "=" + (!repo.generation?.running && !repo.generation?.last?.ok ? repo.generation?.last?.code || "" : "")).join(" ");
+  const failuresBefore = failures(ciReport);
   ciReport = data;
   ciReportError = null;
   if (!ciReportVisible()) return;
@@ -3952,7 +3981,7 @@ function applyCiReport(data) {
   const alerts = document.getElementById("ci-alerts");
   const fresh = document.getElementById("ci-fresh");
   if (fresh) fresh.innerHTML = ciFreshnessHtml();
-  if (head && before === after) {
+  if (head && before === after && failuresBefore === failures(data)) {
     const repository = head.getAttribute("data-ci-repo");
     head.innerHTML = ciFooterHtml(repository);
     if (alerts) alerts.innerHTML = ciAlertsHtml(repository);
@@ -3994,14 +4023,14 @@ async function generateCiReport(repository, toolbarRefresh = false) {
 }
 
 // The toolbar refresh on the Health tab also starts a new report for each full-report repository,
-// unless one is running or finished within CI_REFRESH_MIN_AGE_MS.
+// unless one is running or succeeded within CI_REFRESH_MIN_AGE_MS.
 async function refreshCiReports() {
   if (!ciReport) await loadCiReport();
   let started = false;
   for (const [repository, data] of Object.entries((ciReport && ciReport.repositories) || {})) {
     const gen = data.generation || {};
     if (gen.running) continue;
-    const finished = (gen.last && gen.last.finishedAt) || (data.report && data.report.renderedAt);
+    const finished = gen.last ? (gen.last.ok ? gen.last.finishedAt : null) : data.report?.renderedAt;
     if (finished && Date.now() - new Date(finished).getTime() < CI_REFRESH_MIN_AGE_MS) continue;
     await generateCiReport(repository, true);
     started = true;

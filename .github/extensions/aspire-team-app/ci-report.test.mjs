@@ -197,7 +197,7 @@ test("startGeneration does not run the Aspire config for another full repository
   assert.equal(generationStatus("dotnet/aspire-samples").running, false);
 });
 
-test("CI collection selects active github.com credentials for the watched repository", () => {
+test("CI collection selects active github.com credentials for the watched repository", async () => {
   const auth = {
     accounts: [
       { id: "one", active: true, status: "partial", login: "one", host: "github.com", repos: ["Microsoft/Aspire"] },
@@ -211,7 +211,40 @@ test("CI collection selects active github.com credentials for the watched reposi
   };
   assert.deepEqual(ciGitHubTokens(auth, "microsoft/aspire"), ["one-token", "two-token"]);
   assert.deepEqual(ciGitHubTokens(auth, "dotnet/aspire"), []);
-  assert.throws(() => startGeneration({ repository: "microsoft/aspire", githubTokens: [] }), /No active github.com account/);
+  resetGenerationForTest();
+  const missing = await startGeneration({ repository: "microsoft/aspire", githubTokens: [] }).promise;
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, "github_auth_required");
+  assert.match(missing.message, /GitHub token is required.*Accounts/);
+  assert.deepEqual(generationStatus("microsoft/aspire").last, missing);
+});
+
+test("CI collection preserves provider authentication errors and hides raw tracebacks", async () => {
+  resetGenerationForTest();
+  const folder = join(root, "auth-failure");
+  const script = join(folder, "run.py");
+  await mkdir(folder, { recursive: true });
+  await writeFile(script, "");
+  await writeFile(join(folder, "config.json"), JSON.stringify({ sources: [] }));
+  const options = { repository: "microsoft/aspire", githubTokens: ["account-token"],
+    env: { ASPIRE_TEAM_CI_REPORT_SCRIPT: script, ASPIRE_TEAM_CI_REPORT_AUDITS: join(folder, "audits") } };
+  const message = "Azure DevOps authentication is required. Run az login or set AZURE_DEVOPS_EXT_PAT.";
+  const failure = await startGeneration({ ...options, run: async () => ({
+    stdout: JSON.stringify({ ok: false, code: "azdo_auth_required", error: message }),
+  }) }).promise;
+  assert.equal(failure.ok, false);
+  assert.equal(failure.code, "azdo_auth_required");
+  assert.match(failure.message, /Azure DevOps authentication is required.*az login.*AZURE_DEVOPS_EXT_PAT/);
+  const crash = await startGeneration({ ...options, run: async () => ({
+    error: new Error("failed"), stdout: "", stderr: "Traceback (most recent call last):\ninternal paths",
+  }) }).promise;
+  assert.match(crash.message, /collector exited without a structured result/);
+  assert.doesNotMatch(crash.message, /Traceback|internal paths/);
+  const structuredCrash = await startGeneration({ ...options, run: async () => ({
+    stdout: JSON.stringify({ ok: false, error: "Traceback (most recent call last):\ninternal paths" }),
+  }) }).promise;
+  assert.match(structuredCrash.message, /collector exited without a structured result/);
+  assert.doesNotMatch(structuredCrash.message, /Traceback|internal paths/);
 });
 
 test("CI collection passes only selected GitHub tokens and Azure CLI settings without exposing secrets in errors", async () => {
