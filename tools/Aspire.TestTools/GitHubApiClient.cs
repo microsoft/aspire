@@ -41,6 +41,7 @@ public sealed class GitHubApiClient : IDisposable
     private const int MaximumRedirects = 5;
     private static readonly TimeSpan s_requestTimeout = TimeSpan.FromMinutes(2);
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _defaultHeadersClient;
     private readonly Uri _apiBaseUri;
     private readonly Lazy<Task<string>> _token;
     private readonly CancellationTokenSource _lifetime = new();
@@ -52,6 +53,11 @@ public sealed class GitHubApiClient : IDisposable
     /// Tokens are resolved once, lazily, and are only sent to the configured HTTPS API origin.
     /// </summary>
     public GitHubApiClient(HttpClient httpClient, Func<CancellationToken, Task<string>> tokenProvider, Uri apiBaseUri)
+        : this(httpClient, tokenProvider, apiBaseUri, httpClient)
+    {
+    }
+
+    private GitHubApiClient(HttpClient httpClient, Func<CancellationToken, Task<string>> tokenProvider, Uri apiBaseUri, HttpClient defaultHeadersClient)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(tokenProvider);
@@ -63,6 +69,7 @@ public sealed class GitHubApiClient : IDisposable
         }
 
         _httpClient = httpClient;
+        _defaultHeadersClient = defaultHeadersClient;
         _apiBaseUri = apiBaseUri;
         _token = new Lazy<Task<string>>(() => ResolveTokenAsync(tokenProvider));
     }
@@ -94,8 +101,30 @@ public sealed class GitHubApiClient : IDisposable
     public GitHubApiClient WithToken(string token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        return new GitHubApiClient(_httpClient, _ => Task.FromResult(token), _apiBaseUri);
+        return new GitHubApiClient(_httpClient, _ => Task.FromResult(token), _apiBaseUri, _defaultHeadersClient);
     }
+
+    /// <summary>
+    /// Creates a client that shares this client's credentials and API origin but sends every request through
+    /// <paramref name="handler"/> before this client's transport. The new client owns the handler and doesn't own
+    /// the transport, so dispose it before this client. Clients created from it with <see cref="WithToken"/> also
+    /// use the handler.
+    /// </summary>
+    /// <remarks>
+    /// This client's transport is an <see cref="HttpClient"/> rather than a handler, so the handler's inner handler
+    /// forwards a copy of each request: an <see cref="HttpClient"/> rejects a request message that another client
+    /// already sent.
+    /// </remarks>
+    public GitHubApiClient WithHandler(DelegatingHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        handler.InnerHandler = new ForwardingHandler(_httpClient);
+        var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        return new GitHubApiClient(http, WaitForTokenAsync, _apiBaseUri, _defaultHeadersClient) { _ownsHttpClient = true };
+    }
+
+    // Reads _token.Value only when the derived client first authenticates, so creating it does not start authentication.
+    private Task<string> WaitForTokenAsync(CancellationToken cancellationToken) => _token.Value.WaitAsync(cancellationToken);
 
     /// <summary>Gets a JSON response, bounded to 16 MiB.</summary>
     public Task<JsonNode?> GetJsonAsync(string endpoint, CancellationToken cancellationToken)
@@ -274,7 +303,7 @@ public sealed class GitHubApiClient : IDisposable
     {
         // Defaults are implicitly copied onto every request, including external signed downloads.
         // Requiring request-local headers prevents a caller's default authorization/cookie from leaking.
-        if (_httpClient.DefaultRequestHeaders.Any())
+        if (_defaultHeadersClient.DefaultRequestHeaders.Any())
         {
             throw Error(method, original, "the HTTP client must not have default request headers.");
         }
@@ -690,5 +719,25 @@ public sealed class GitHubApiClient : IDisposable
         }
 
         throw new GitHubApiException("GitHub credential lookup exceeded its output limit.");
+    }
+
+    /// <summary>Sends a copy of each request through an existing client's transport without disposing it.</summary>
+    private sealed class ForwardingHandler(HttpClient transport) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var copy = new HttpRequestMessage(request.Method, request.RequestUri)
+            {
+                Content = request.Content,
+                Version = request.Version,
+                VersionPolicy = request.VersionPolicy,
+            };
+            foreach (var header in request.Headers)
+            {
+                copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            return transport.SendAsync(copy, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        }
     }
 }

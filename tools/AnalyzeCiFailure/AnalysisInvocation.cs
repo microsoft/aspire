@@ -15,6 +15,10 @@ internal sealed class AnalysisInvocation : IDisposable
     internal InvocationCapture Capture { get; } = new();
     internal AnalysisProgress Progress { get; } = new();
     internal string DiagnosticsDirectory => Path.Combine(RootDirectory, "diagnostics");
+    internal string DryRunDirectory => Path.Combine(RootDirectory, "dry-run");
+
+    /// <summary>Gets whether this is a <c>publish --dry-run</c> invocation, which also reports <c>dry_run_dir</c>.</summary>
+    internal bool DryRun { get; init; }
 
     internal AnalysisInvocation()
     {
@@ -30,7 +34,8 @@ internal sealed class AnalysisInvocation : IDisposable
     {
         var lines = $"workspace_dir={RootDirectory}\n" +
             $"evidence_dir={Evidence.RootDirectory}\nreplay_dir={Replay.RootDirectory}\nrecovery_dir={RecoveryDirectory(stage)}\n" +
-            $"diagnostics_dir={DiagnosticsDirectory}\n";
+            $"diagnostics_dir={DiagnosticsDirectory}\n" +
+            (DryRun ? $"dry_run_dir={DryRunDirectory}\n" : "");
         // Write paths before work begins, including failed/cancelled acquisition.
         // Upload steps consume runner-local paths; only artifacts cross job boundaries.
         if (lines.Contains('\r') || RootDirectory.Contains('\n'))

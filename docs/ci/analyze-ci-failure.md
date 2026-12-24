@@ -824,6 +824,9 @@ dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- validate 
 dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- publish \
   --repo microsoft/aspire --evidence-dir ./downloaded-evidence \
   --analysis-dir ./downloaded-proposal
+dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- publish --dry-run \
+  --repo microsoft/aspire --evidence-dir ./downloaded-evidence \
+  --analysis-dir ./downloaded-proposal
 dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- replay \
   --evidence-dir ./downloaded-evidence
 ```
@@ -840,7 +843,8 @@ or run-selection options. Missing required options fail before acquisition.
 `--result-file` and the old transient layout are not supported.
 
 Commands that produce outputs print their paths as `workspace_dir`,
-`evidence_dir`, `replay_dir`, `recovery_dir` and `diagnostics_dir`. Pass the saved or downloaded
+`evidence_dir`, `replay_dir`, `recovery_dir` and `diagnostics_dir`;
+`publish --dry-run` also prints `dry_run_dir`. Pass the saved or downloaded
 evidence directory explicitly with `--evidence-dir` for replay, validation
 and publication. `--github-output FILE` writes step outputs for scripted
 invocations; it does not select an evidence output directory.
@@ -902,3 +906,7 @@ Compile changes with the repository-pinned gh-aw compiler without changing
 action pins. Local tests and compiler output do not validate hosted artifact
 transfer, permissions, source provenance or actual publication. Those require
 separately authorized workflow execution in an isolated destination.
+
+### Previewing publication with `publish --dry-run`
+
+`publish --dry-run` previews the issues, comments, reruns and check runs publication would create or update, and saves `effects.json` and `summary.md` in `dry_run_dir` without sending GitHub writes or pushing history.

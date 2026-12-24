@@ -671,6 +671,26 @@ public sealed class GitHubApiClientTests
     }
 
     [Fact]
+    public async Task DefaultHeadersAreRejectedThroughWithHandler()
+    {
+        var sends = 0;
+        using var handler = new GitHubHttpMessageHandler((_, _) =>
+        {
+            sends++;
+            return Task.FromResult(GitHubHttpMessageHandler.Json("{}"));
+        });
+        using var http = new HttpClient(handler);
+        http.DefaultRequestHeaders.Add("Cookie", "sensitive=value");
+        using var original = Create(http);
+        using var client = original.WithHandler(new PassthroughDelegatingHandler());
+
+        var error = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetJsonAsync("start", default));
+
+        Assert.Equal("GET /start: the HTTP client must not have default request headers.", error.Message);
+        Assert.Equal(0, sends);
+    }
+
+    [Fact]
     public async Task JsonDoesNotFollowOffOriginRedirects()
     {
         var calls = 0;
@@ -871,4 +891,10 @@ public sealed class GitHubApiClientTests
     }
 
     private static GitHubApiClient Create(HttpClient http) => new(http, _ => Task.FromResult("example-token"), s_api);
+
+    private sealed class PassthroughDelegatingHandler : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => base.SendAsync(request, cancellationToken);
+    }
 }
