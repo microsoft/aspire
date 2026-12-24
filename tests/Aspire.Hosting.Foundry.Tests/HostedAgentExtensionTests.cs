@@ -3,8 +3,10 @@
 
 #pragma warning disable CS0618 // Retain legacy .NET ProjectResource hosted-agent interop; Foundry.AddProject is unrelated.
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+#pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIREPROJECTS001
 
+using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Net;
 using System.Runtime.CompilerServices;
@@ -12,12 +14,14 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Azure.AI.Projects;
 using Azure.AI.Projects.Agents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Aspire.Hosting.Foundry.Tests;
 
@@ -265,6 +269,40 @@ public class HostedAgentExtensionTests
         var hostedAgent = builder.Resources.OfType<AzureHostedAgentResource>().SingleOrDefault();
         Assert.NotNull(hostedAgent);
         Assert.Equal("agent-ha", hostedAgent.Name);
+    }
+
+    [Fact]
+    public async Task AsHostedAgent_InPublishMode_DeployStepDeclaresFoundryTokenScope()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account")
+            .AddProject("my-project");
+
+        builder.AddPythonApp("agent", "./app.py", "main:app")
+            .AsHostedAgent(project, HostedAgentProtocol.Responses, "2.0.0");
+
+        using var app = builder.Build();
+
+        var hostedAgent = builder.Resources.OfType<AzureHostedAgentResource>().Single();
+        var annotation = Assert.Single(hostedAgent.Annotations.OfType<PipelineStepAnnotation>());
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var pipelineContext = new PipelineContext(
+            model,
+            new DistributedApplicationExecutionContext(DistributedApplicationOperation.Publish),
+            app.Services,
+            NullLogger.Instance,
+            CancellationToken.None);
+
+        var steps = await annotation.CreateStepsAsync(new PipelineStepFactoryContext
+        {
+            PipelineContext = pipelineContext,
+            Resource = hostedAgent
+        });
+
+        // validate-azure-login acquires these scopes before provisioning, while a federated login's
+        // 5-minute assertion is still valid.
+        var step = Assert.IsType<AzureAuthenticatedPipelineStep>(Assert.Single(steps));
+        Assert.Equal(["https://ai.azure.com/.default"], step.TokenScopes);
     }
 
     [Fact]
@@ -772,6 +810,179 @@ public class HostedAgentExtensionTests
 
         Assert.Equal("Foundry hosted agent endpoint protocol 'unknown' is not supported.", exception.Message);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task CreateAgentVersionAsync_RetriesCreateAndPatchIndependentlyWhenProjectIsNotVisible()
+    {
+        var resource = new AzureHostedAgentResource("agent", new ContainerResource("target"))
+        {
+            ProjectVisibilityRetryDelay = TimeSpan.FromMilliseconds(1)
+        };
+        const string versionJson = """{"object":"agent.version","id":"agent:1","name":"agent","version":"1","created_at":0,"definition":{"kind":"hosted"}}""";
+        using var handler = new SequenceHttpMessageHandler(
+            CreateProjectNotFoundResponse(),
+            CreateJsonResponse(versionJson),
+            CreateProjectNotFoundResponse(),
+            CreateJsonResponse($$$"""{"object":"agent","id":"agent","name":"agent","versions":{"latest":{{{versionJson}}}}}"""));
+        using var httpClient = new HttpClient(handler);
+        var client = new AIProjectClient(
+            new Uri("https://example.invalid/api/projects/my-project"),
+            new TestTokenCredential(),
+            new AIProjectClientOptions { Transport = new HttpClientPipelineTransport(httpClient) });
+
+        var configuration = new HostedAgentConfiguration("test-image")
+        {
+            ProtocolVersions = [new ProtocolVersionRecord(ProjectsAgentProtocol.Responses, "1.0.0")]
+        };
+
+        var version = await resource.CreateAgentVersionAsync(
+            client.AgentAdministrationClient, configuration, TestContext.Current.CancellationToken);
+
+        Assert.Equal("1", version.Version);
+        Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task RetryWhileProjectNotVisibleAsync_RetriesNotFoundUntilProjectIsVisible()
+    {
+        var notFound = await CreateClientResultExceptionAsync(HttpStatusCode.NotFound);
+        var attempts = 0;
+
+        var result = await AzureHostedAgentResource.RetryWhileProjectNotVisibleAsync(
+            () =>
+            {
+                attempts++;
+                return attempts < 3 ? Task.FromException<string>(notFound) : Task.FromResult("created");
+            },
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromMinutes(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("created", result);
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
+    public async Task RetryWhileProjectNotVisibleAsync_DoesNotRetryOtherFailures()
+    {
+        var badRequest = await CreateClientResultExceptionAsync(HttpStatusCode.BadRequest);
+        var attempts = 0;
+
+        var exception = await Assert.ThrowsAsync<ClientResultException>(() => AzureHostedAgentResource.RetryWhileProjectNotVisibleAsync<string>(
+            () =>
+            {
+                attempts++;
+                return Task.FromException<string>(badRequest);
+            },
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromMinutes(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken));
+
+        Assert.Same(badRequest, exception);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task RetryWhileProjectNotVisibleAsync_DoesNotRetryNotFoundForOtherResources()
+    {
+        var notFound = await CreateClientResultExceptionAsync(HttpStatusCode.NotFound, "Agent not found");
+        var attempts = 0;
+
+        var exception = await Assert.ThrowsAsync<ClientResultException>(() => AzureHostedAgentResource.RetryWhileProjectNotVisibleAsync<string>(
+            () =>
+            {
+                attempts++;
+                return Task.FromException<string>(notFound);
+            },
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromMinutes(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken));
+
+        Assert.Same(notFound, exception);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task RetryWhileProjectNotVisibleAsync_ThrowsProjectNotFoundWhenNextRetryWouldExceedTimeout()
+    {
+        var notFound = await CreateClientResultExceptionAsync(HttpStatusCode.NotFound);
+        var attempts = 0;
+
+        var exception = await Assert.ThrowsAsync<ClientResultException>(() => AzureHostedAgentResource.RetryWhileProjectNotVisibleAsync<string>(
+            () =>
+            {
+                attempts++;
+                return Task.FromException<string>(notFound);
+            },
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromMilliseconds(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken));
+
+        Assert.Same(notFound, exception);
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task RetryWhileProjectNotVisibleAsync_DoesNotSendAnotherRequestWhenResumedAfterTimeout()
+    {
+        var notFound = await CreateClientResultExceptionAsync(HttpStatusCode.NotFound);
+        var timeProvider = new FakeTimeProvider();
+        var attempts = 0;
+
+        // The first attempt fails and the retry delay starts synchronously; nothing else can run until time advances.
+        var retryTask = AzureHostedAgentResource.RetryWhileProjectNotVisibleAsync<string>(
+            () =>
+            {
+                attempts++;
+                return Task.FromException<string>(notFound);
+            },
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMinutes(5),
+            timeProvider,
+            TestContext.Current.CancellationToken);
+
+        // Resume the continuation only after the whole budget has elapsed.
+        timeProvider.Advance(TimeSpan.FromMinutes(6));
+
+        var exception = await Assert.ThrowsAsync<ClientResultException>(() => retryTask);
+
+        Assert.Same(notFound, exception);
+        Assert.Equal(1, attempts);
+    }
+
+    private static HttpResponseMessage CreateProjectNotFoundResponse() =>
+        new(HttpStatusCode.NotFound)
+        {
+            Content = new StringContent("""{"error":{"code":"NotFound","message":"Project not found"}}""", Encoding.UTF8, "application/json")
+        };
+
+    private static HttpResponseMessage CreateJsonResponse(string json) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+
+    private static async Task<ClientResultException> CreateClientResultExceptionAsync(HttpStatusCode statusCode, string message = "Project not found")
+    {
+        using var handler = new SequenceHttpMessageHandler(new HttpResponseMessage(statusCode)
+        {
+            Content = new StringContent($$$"""{"error":{"code":"NotFound","message":"{{{message}}}"}}""", Encoding.UTF8, "application/json")
+        });
+        using var httpClient = new HttpClient(handler);
+        var client = new AIProjectClient(
+            new Uri("https://example.invalid/api/projects/my-project"),
+            new TestTokenCredential(),
+            new AIProjectClientOptions { Transport = new HttpClientPipelineTransport(httpClient) });
+
+        return await Assert.ThrowsAsync<ClientResultException>(() => client.AgentAdministrationClient.PatchAgentAsync(
+            "agent",
+            new PatchAgentOptions { AgentEndpoint = new AgentEndpointConfiguration() },
+            TestContext.Current.CancellationToken));
     }
 
     [Fact]

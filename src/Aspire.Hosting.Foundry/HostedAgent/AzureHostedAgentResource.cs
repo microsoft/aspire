@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ClientModel;
 using System.Globalization;
 using System.IO.Hashing;
 using System.Text;
@@ -45,9 +46,14 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
                 ?? throw new InvalidOperationException($"Compute environment for resource '{Target.Name}' must be an AzureCognitiveServicesProjectResource to deploy as hosted agent.");
 
             // Create a step to deploy container as agent
-            var agentDeployStep = new PipelineStep
+            var agentDeployStep = new AzureAuthenticatedPipelineStep
             {
                 Name = $"deploy-{Name}",
+                // Declaring the scope lets validate-azure-login acquire a Foundry data-plane token before
+                // provisioning starts. With a federated (OIDC) login the assertion expires after 5 minutes,
+                // and Foundry provisioning can outlast that, so a first-time token request here would fail
+                // with AADSTS700024.
+                TokenScopes = [FoundryDataPlaneScope],
                 Action = async (ctx) =>
                 {
                     var version = await DeployAsync(ctx, project).ConfigureAwait(false);
@@ -182,23 +188,82 @@ public class AzureHostedAgentResource : Resource, IResourceWithEnvironment
             ProtocolConfiguration = GetAgentEndpointProtocolConfiguration(configuration.ProtocolVersions)
         };
 
-        var result = await agentsClient.CreateAgentVersionAsync(
-            Name,
-            options,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        // The deploy step starts right after the project is provisioned. The Foundry data plane can
+        // answer 404 "Project not found" for a short while before the new project is visible to it.
+        var result = await RetryWhileProjectNotVisibleAsync(
+            () => agentsClient.CreateAgentVersionAsync(
+                Name,
+                options,
+                cancellationToken: cancellationToken),
+            ProjectVisibilityRetryDelay,
+            s_projectVisibilityTimeout,
+            TimeProvider.System,
+            cancellationToken).ConfigureAwait(false);
 
         // Creating a hosted-agent version does not update the endpoint's advertised protocols;
         // keep routing in sync so endpoint-scoped invocations can reach the selected version.
-        await agentsClient.PatchAgentAsync(
-            Name,
-            new PatchAgentOptions
-            {
-                AgentEndpoint = endpoint
-            },
+        await RetryWhileProjectNotVisibleAsync(
+            () => agentsClient.PatchAgentAsync(
+                Name,
+                new PatchAgentOptions
+                {
+                    AgentEndpoint = endpoint
+                },
+                cancellationToken),
+            ProjectVisibilityRetryDelay,
+            s_projectVisibilityTimeout,
+            TimeProvider.System,
             cancellationToken).ConfigureAwait(false);
 
         return result.Value;
     }
+
+    private const string FoundryDataPlaneScope = "https://ai.azure.com/.default";
+    internal TimeSpan ProjectVisibilityRetryDelay { get; set; } = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_projectVisibilityTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Retries <paramref name="operation"/> while the Foundry data plane reports that a project that was
+    /// just provisioned is not visible yet, until <paramref name="timeout"/> elapses. Any other failure
+    /// (including a 404 for a different resource, such as a missing agent), or a not-visible error that
+    /// outlasts the timeout, is thrown unchanged.
+    /// </summary>
+    internal static async Task<T> RetryWhileProjectNotVisibleAsync<T>(Func<Task<T>> operation, TimeSpan delay, TimeSpan timeout, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        // Monotonic time, so a wall-clock adjustment cannot extend or shorten the budget.
+        var startTimestamp = timeProvider.GetTimestamp();
+
+        while (true)
+        {
+            try
+            {
+                return await operation().ConfigureAwait(false);
+            }
+            catch (ClientResultException ex) when (IsProjectNotVisible(ex))
+            {
+                if (timeProvider.GetElapsedTime(startTimestamp) + delay >= timeout)
+                {
+                    throw;
+                }
+
+                await Task.Delay(delay, timeProvider, cancellationToken).ConfigureAwait(false);
+
+                // The continuation can resume well after the delay elapsed (for example when the
+                // thread pool is starved), so check the budget again instead of sending one more
+                // request after the deadline. Rethrow the last project-not-visible error.
+                if (timeProvider.GetElapsedTime(startTimestamp) >= timeout)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
+    // Observed response body: {"error":{"code":"NotFound","message":"Project not found"}}
+    private static bool IsProjectNotVisible(ClientResultException ex) =>
+        ex.Status == 404 &&
+        (ex.Message.Contains("Project not found", StringComparison.OrdinalIgnoreCase) ||
+            AzureFoundryToolboxAdministration.IsProjectEndpointNotReady(ex));
 
     internal static ProtocolConfiguration GetAgentEndpointProtocolConfiguration(IEnumerable<ProtocolVersionRecord> protocolVersions)
     {
