@@ -1,0 +1,31 @@
+{
+  "run_id": 3169327,
+  "run_attempt": 1,
+  "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3169327",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-23T01:11:51Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": null,
+  "main_context": {
+    "last_successful_main_sha": null,
+    "failed_sha": "354f9bd456ae0b980c882790c352c063a28ced0c",
+    "candidate_merge_history_state": "unavailable",
+    "candidate_merges": null
+  },
+  "failed_jobs": [
+    {
+      "name": "Source Index / SourceIndexStage1",
+      "id": 444570726536258,
+      "conclusion": "cancelled",
+      "url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3169327&view=logs&j=b03b9442-9455-54c1-ae98-43ca74c453ac",
+      "classification": "transient-infra",
+      "reason": "Every listed build failed this job with the same error line.",
+      "failed_steps": []
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "azdo-1693-source-index-sourceindexstage-n-fac10a8e0e55"
+  ]
+}

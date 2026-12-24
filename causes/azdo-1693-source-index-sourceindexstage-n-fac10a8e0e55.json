@@ -1,0 +1,15 @@
+{
+  "id": "azdo-1693-source-index-sourceindexstage-n-fac10a8e0e55",
+  "type": "infra-failure",
+  "title": "Source Index / SourceIndexStage<n> fails",
+  "error_pattern": "The job running on agent [agent] ran longer than the maximum time of 60 minutes. For more information, see https://go.microsoft.com/fwlink/?linkid=2077134",
+  "occurrences": [
+    {
+      "run_id": 3169327,
+      "run_url": "https://dev.azure.com/dnceng/internal/_build/results?buildId=3169327",
+      "job": "Source Index / SourceIndexStage1",
+      "observed_at": "2026-12-23T01:11:51Z",
+      "pr_number": 0
+    }
+  ]
+}
