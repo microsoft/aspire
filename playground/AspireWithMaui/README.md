@@ -28,7 +28,7 @@ Run the following commands from the repository root:
 This will:
 1. Restore all Aspire dependencies and set up the local .dotnet SDK
 2. Install the MAUI workload into the repository's local `.dotnet` folder (does not affect your global installation)
-3. Generate `playground/AspireWithMaui/AspireWithMaui.generated.slnx` with the playground projects. Restore refreshes this Git-ignored file and leaves the checked-in `AspireWithMaui.slnx` untouched.
+3. Generate `playground/AspireWithMaui/.generated/AspireWithMaui.slnx` with the playground projects. Restore refreshes this Git-ignored copy and leaves the checked-in solution as the only solution at the playground root.
 
 > **Note:** The MAUI workload is installed only in the repository's local `.dotnet` folder and will not interfere with your system-wide .NET installation.
 > This also means that you will still need to do this even if you have the MAUI workload already installed in your system-wide .NET installation.
@@ -39,7 +39,7 @@ After running the restore script with `-mauirestore`, you can build and run the 
 
 **Using Visual Studio:**
 1. Run `.\restore.cmd -mauirestore` from the repository root (Windows)
-2. Open `playground/AspireWithMaui/AspireWithMaui.generated.slnx`
+2. Open `playground/AspireWithMaui/.generated/AspireWithMaui.slnx`
 3. Set `AspireWithMaui.AppHost` as the startup project
 4. Press F5 to run
 

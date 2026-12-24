@@ -95,7 +95,7 @@ if ($vs) {
 
 # PowerShell can deliver "-property:Name=Value" as two arguments ("-property", "Name=Value")
 # for a remaining-arguments parameter. Recombine it before evaluating the policy.
-# Array splatting can also leave build and restore switches in the remaining arguments.
+# Array splatting can also leave build, restore, and MAUI switches in the remaining arguments.
 $normalizedArguments = @()
 for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
   if ($remainingArguments[$i] -eq '-property') {
@@ -107,6 +107,9 @@ for ($i = 0; $i -lt $remainingArguments.Count; $i++) {
     $build = $true
   } elseif ($remainingArguments[$i] -in '-r', '-res', '-rest', '-resto', '-restor', '-restore') {
     $restore = $true
+  } elseif ($remainingArguments[$i] -like '-ma*' -and '-mauirestore'.StartsWith($remainingArguments[$i], [StringComparison]::OrdinalIgnoreCase)) {
+    # Leave MSBuild's -m (max CPU count) alone when forwarded through an array.
+    $mauirestore = $true
   } else {
     $normalizedArguments += $remainingArguments[$i]
   }

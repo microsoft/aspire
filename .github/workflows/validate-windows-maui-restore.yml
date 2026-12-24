@@ -43,6 +43,6 @@ jobs:
           ./.dotnet/dotnet.exe test --project tests/Infrastructure.Tests/Infrastructure.Tests.csproj --no-restore --no-launch-profile -- --filter-class '*.MauiRestoreWrapperTests' --filter-not-trait 'quarantined=true' --filter-not-trait 'outerloop=true' --results-directory artifacts/maui-restore --report-trx --report-trx-filename restore.trx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $trx = [xml](Get-Content artifacts/maui-restore/restore.trx -Raw)
-          if ($trx.TestRun.ResultSummary.Counters.passed -ne 23) {
-            throw 'Expected all 23 Windows MAUI restore wrapper cases to pass.'
+          if ($trx.TestRun.ResultSummary.Counters.passed -ne 24) {
+            throw 'Expected all 24 Windows MAUI restore wrapper cases to pass.'
           }

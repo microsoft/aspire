@@ -38,9 +38,10 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         VerifyWrapperAsync(buildArguments, restoreMaui, restore, build, bundle, splat: false, workloadExitCode: 0);
 
     [Theory]
-    [InlineData("-b -r", true, true)]
-    [InlineData("-bui -res", true, true)]
-    [InlineData("-build -restore", true, true)]
+    [InlineData("-b -r -mauirestore", true, true)]
+    [InlineData("-bui -res -maui", true, true)]
+    [InlineData("-build -restore -mauirestore", true, true)]
+    [InlineData("-r -mauirestore", true, false)]
     [InlineData("-r", false, false)]
     [RequiresTools(["pwsh"])]
     public Task RestoreForwardsOnlyTheRequestedActions(string buildArguments, bool restoreMaui, bool build) =>
@@ -82,9 +83,11 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         return VerifyWrapperAsync(null, restoreMaui: true, restore: true, build: false, bundle: false, splat: false, workloadExitCode: 0, playgroundLauncher: true);
     }
 
-    [Fact]
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
     [RequiresTools(["bash", "python3"])]
-    public async Task BashPlaygroundRestorePreservesTheExistingSolution()
+    public async Task BashPlaygroundRestorePreservesTheExistingSolution(string newline)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -96,7 +99,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
         var root = workspace.CreateDirectory("repository with spaces").FullName;
         var common = Directory.CreateDirectory(Path.Combine(root, "eng", "common")).FullName;
         var playground = await CreatePlaygroundAsync(root);
-        await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), "<Solution>\r\n</Solution>\r\n");
+        await File.WriteAllTextAsync(Path.Combine(root, "Aspire.slnx"), $"<Solution>{newline}</Solution>{newline}");
         foreach (var path in new[] { "playground/AspireWithMaui/restore.sh", "restore.sh", "eng/build.sh", "eng/common/build.sh", "eng/restore-toolset.sh" })
         {
             File.Copy(Path.Combine(RepoRoot.Path, path), Path.Combine(root, path));
@@ -195,7 +198,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             function InitializeNativeTools {}
             function InitializeToolset { 'Toolset.proj' }
             function MSBuild {
-              if ($args -contains '-restoreMaui' -or $args -contains '-mauirestore') {
+              if ($args -contains '-restoreMaui' -or $args -match '^-mau') {
                 throw "Unexpected MSBuild arguments: $args"
               }
               if ($args -contains '/p:Restore=True') {
@@ -209,7 +212,7 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
             function ExitWithExitCode($Code) { exit $Code }
             """);
 
-        var flag = restoreMaui ? "-mauirestore" : "";
+        var flag = restoreMaui && !splat ? "-mauirestore" : "";
         var launcher = buildArguments is null ? "restore.cmd" : $"build.cmd {buildArguments}";
         var action = buildArguments ?? "-restore";
         // The bundle target uses dotnet from PATH, not the SDK stub used for the workload.
@@ -273,14 +276,15 @@ public sealed class MauiRestoreWrapperTests(ITestOutputHelper output)
     private static async Task VerifySolutionAsync(string playground, bool restoreMaui)
     {
         Assert.Equal(Encoding.UTF8.GetBytes(ExistingSolution), await File.ReadAllBytesAsync(Path.Combine(playground, "AspireWithMaui.slnx")));
-        var solution = Path.Combine(playground, "AspireWithMaui.generated.slnx");
+        Assert.Equal(["AspireWithMaui.slnx"], Directory.GetFiles(playground, "*.slnx").Select(Path.GetFileName));
+        var solution = Path.Combine(playground, ".generated", "AspireWithMaui.slnx");
         Assert.Equal(restoreMaui, File.Exists(solution));
         if (restoreMaui)
         {
             var clientProjectPath = Assert.Single(XDocument.Load(solution).Descendants("Project")
                 .Select(project => (string?)project.Attribute("Path")),
                 path => path?.EndsWith("/AspireWithMaui.MauiClient.csproj", StringComparison.Ordinal) == true);
-            Assert.Equal("AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj", clientProjectPath);
+            Assert.Equal("../AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj", clientProjectPath);
         }
     }
 }
