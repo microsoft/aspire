@@ -515,7 +515,18 @@ internal sealed class DcpConnectionChecker(
                             GetRecentOutput(_output)));
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && _logger.IsEnabled(LogLevel.Debug))
+                {
+                    // Startup cleanup can stop DCP and delete its directory before callers see the failure.
+                    _logger.LogDebug(
+                        "DCP kubeconfig wait canceled. PID: {ProcessId}; process exited: {HasExited}; session directory exists: {SessionDirectoryExists}; kubeconfig exists: {KubeconfigExists}.",
+                        _process.ProcessId, _process.HasExited, Directory.Exists(_sessionDirectory), File.Exists(_kubeconfigPath));
+                    throw;
+                }
             }
         }
 

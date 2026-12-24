@@ -30,6 +30,44 @@ public class DcpConnectionLifetimeTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task Session_WhenKubeconfigWaitIsCanceled_LogsStateBeforeCleanup()
+    {
+        using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
+        using var storage = new PrivateTemporaryStorage(Path.Combine(workspace.Path, ".aspire"), new ConfigurationBuilder().Build());
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var environment = new HostEnvironment();
+        var logger = new CapturingLogger<DcpConnectionChecker>();
+        const int processId = 1234;
+        var factory = new TestChildProcessFactory
+        {
+            CreateExecutionWithFileNameCallback = (fileName, arguments, variables, _, options) =>
+                new DcpConnectionTestProcess(
+                    new TestChildProcess(fileName, arguments, variables, options, (_, _, _) => Task.FromResult((0, (string?)null)), () => 1)
+                    {
+                        ProcessId = processId,
+                        ExitsWhenKilled = true
+                    },
+                    (_, _) => startup.CancelAsync())
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DcpConnectionChecker.DcpConnectionTestSession.StartAsync(
+            workspace.Path,
+            useDeveloperCertificate: false,
+            CertificateManager.Create(NullLogger.Instance, environment, storage, nssDbOverride: null),
+            factory,
+            DcpConnectionTestProcess.CreateExecutionContext(workspace.Path),
+            environment,
+            storage,
+            logger,
+            startup.Token));
+
+        var entry = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("DCP kubeconfig wait canceled.", StringComparison.Ordinal));
+        Assert.Equal(
+            $"DCP kubeconfig wait canceled. PID: {processId}; process exited: False; session directory exists: True; kubeconfig exists: False.",
+            entry.Message);
+    }
+
+    [Fact]
     public async Task Session_WhenControllersAreReadyAndParentExits_StopsApiServerAndControllers()
     {
         await TestLifetimeAsync(
