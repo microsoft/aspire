@@ -119,6 +119,18 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithArgsPassesArgumentsToServer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var resource = builder.AddValkey("myValkey").WithArgs("--maxmemory", "100mb");
+
+        var args = await ArgumentEvaluator.GetArgumentListAsync(resource.Resource);
+
+        // sh passes the arguments after the script as $0, $1 and so on.
+        Assert.Equal(["-c", "valkey-server --requirepass $VALKEY_PASSWORD \"$@\"", "valkey-server", "--maxmemory", "100mb"], args);
+    }
+
+    [Fact]
     public async Task VerifyWithoutPasswordManifest()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -134,7 +146,8 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
                                    "entrypoint": "/bin/sh",
                                    "args": [
                                      "-c",
-                                     "valkey-server --requirepass $VALKEY_PASSWORD"
+                                     "valkey-server --requirepass $VALKEY_PASSWORD \u0022$@\u0022",
+                                     "valkey-server"
                                    ],
                                    "env": {
                                      "VALKEY_PASSWORD": "{myValkey-password.value}"
@@ -172,7 +185,8 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
               "entrypoint": "/bin/sh",
               "args": [
                 "-c",
-                "valkey-server --requirepass $VALKEY_PASSWORD"
+                "valkey-server --requirepass $VALKEY_PASSWORD \u0022$@\u0022",
+                "valkey-server"
               ],
               "env": {
                 "VALKEY_PASSWORD": "{pass.value}"

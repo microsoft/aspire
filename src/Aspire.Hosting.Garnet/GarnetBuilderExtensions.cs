@@ -169,8 +169,11 @@ public static class GarnetBuilderExtensions
                     garnetCommand.Add(interval);
                 }
 
+                // Arguments added later, for example by WithArgs, follow the script. sh passes them to it as "$@",
+                // except the first one, which becomes $0, so pass a placeholder for it.
                 context.Args.Add("-c");
-                context.Args.Add(string.Join(' ', garnetCommand));
+                context.Args.Add(string.Join(' ', garnetCommand) + " \"$@\"");
+                context.Args.Add("GarnetServer");
 
                 return Task.CompletedTask;
             });

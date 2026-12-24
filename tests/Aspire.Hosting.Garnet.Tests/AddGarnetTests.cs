@@ -115,6 +115,18 @@ public class AddGarnetTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithArgsPassesArgumentsToServer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var resource = builder.AddGarnet("myGarnet").WithArgs("--maxmemory", "100mb");
+
+        var args = await ArgumentEvaluator.GetArgumentListAsync(resource.Resource);
+
+        // sh passes the arguments after the script as $0, $1 and so on.
+        Assert.Equal(["-c", "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD \"$@\"", "GarnetServer", "--maxmemory", "100mb"], args);
+    }
+
+    [Fact]
     public async Task VerifyWithoutPasswordManifest()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -130,7 +142,8 @@ public class AddGarnetTests(ITestOutputHelper testOutputHelper)
                                    "entrypoint": "/bin/sh",
                                    "args": [
                                      "-c",
-                                     "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD"
+                                     "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD \u0022$@\u0022",
+                                     "GarnetServer"
                                    ],
                                    "env": {
                                      "GARNET_PASSWORD": "{myGarnet-password.value}"
@@ -170,7 +183,8 @@ public class AddGarnetTests(ITestOutputHelper testOutputHelper)
                                    "entrypoint": "/bin/sh",
                                    "args": [
                                      "-c",
-                                     "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD"
+                                     "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD \u0022$@\u0022",
+                                     "GarnetServer"
                                    ],
                                    "env": {
                                      "GARNET_PASSWORD": "{pass.value}"
@@ -206,7 +220,8 @@ public class AddGarnetTests(ITestOutputHelper testOutputHelper)
                                    "entrypoint": "/bin/sh",
                                    "args": [
                                      "-c",
-                                     "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD --checkpointdir /data/checkpoints --recover --aof --aof-commit-freq 60000"
+                                     "/app/GarnetServer --protected-mode no --auth Password --password $GARNET_PASSWORD --checkpointdir /data/checkpoints --recover --aof --aof-commit-freq 60000 \u0022$@\u0022",
+                                     "GarnetServer"
                                    ],
                                    "env": {
                                      "GARNET_PASSWORD": "{myGarnet-password.value}"
