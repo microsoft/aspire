@@ -13,6 +13,37 @@ namespace Aspire.Hosting.Dcp;
 
 internal static class DcpPipelineBuilder
 {
+    /// <summary>Waits for a Windows executable to reach a terminal state after a stop request.</summary>
+    public static ResiliencePipeline<bool> BuildWindowsExecutableStopRetryPipeline(ILogger logger, TimeProvider timeProvider)
+    {
+        // DCP can spend 26 seconds stopping a monitored Windows process, before reconciling its final state.
+        // https://github.com/microsoft/dcp/blob/v0.27.4/pkg/process/process_context.go#L13-L28
+        return new ResiliencePipelineBuilder<bool> { TimeProvider = timeProvider }
+            // Bound API calls as well as retry delays so a stalled DCP cannot hold up later commands.
+            .AddTimeout(TimeSpan.FromSeconds(35))
+            .AddRetry(new RetryStrategyOptions<bool>
+            {
+                BackoffType = DelayBackoffType.Exponential,
+                Delay = TimeSpan.FromMilliseconds(200),
+                MaxDelay = TimeSpan.FromSeconds(3),
+                MaxRetryAttempts = 13, // 3 seconds of ramp-up and nine 3-second delays.
+                ShouldHandle = new PredicateBuilder<bool>()
+                    .HandleResult(stopped => !stopped)
+                    // Retry per-call timeouts; the outer timeout still bounds the entire stop operation.
+                    .Handle<TimeoutRejectedException>()
+                    // Match DCP creation's transient HTTP statuses, which the inner PATCH/GET policies do not retry.
+                    .Handle<HttpOperationException>(ex => ex.Response?.StatusCode is
+                        HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or
+                        HttpStatusCode.GatewayTimeout or HttpStatusCode.TooManyRequests),
+                OnRetry = retry =>
+                {
+                    logger.LogDebug(retry.Outcome.Exception, "Retrying check for stopped executable. Attempt: {Attempt}.", retry.AttemptNumber);
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .Build();
+    }
+
     public static ResiliencePipeline<bool> BuildDeleteRetryPipeline(ILogger logger)
     {
         var ensureDeleteRetryStrategy = new RetryStrategyOptions<bool>()
