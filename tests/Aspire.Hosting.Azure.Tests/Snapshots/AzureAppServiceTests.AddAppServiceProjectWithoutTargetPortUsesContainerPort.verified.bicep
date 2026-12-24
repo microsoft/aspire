@@ -13,6 +13,8 @@ param project1_containerimage string
 
 param project1_containerport string
 
+param project1websiteHostName string = '${take('${toLower('project1')}-${uniqueString(resourceGroup().id)}', 60)}.azurewebsites.net'
+
 param env_outputs_azure_app_service_dashboard_uri string
 
 param env_outputs_azure_website_contributor_managed_identity_id string
