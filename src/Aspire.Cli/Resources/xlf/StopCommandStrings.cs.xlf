@@ -4,218 +4,213 @@
     <body>
       <trans-unit id="AllOptionDescription">
         <source>Stop all running AppHosts</source>
-        <target state="translated">Zastavit všechny spuštěné AppHosty</target>
-        <note />
+        <target state="needs-review-translation">Zastavit všechny spuštěné AppHosty</target>
+        <note>Help text for `aspire stop --all`, which targets every running AppHost rather than one selected instance.</note>
       </trans-unit>
       <trans-unit id="AmbiguousAppHostPid">
         <source>Multiple AppHost connections match PID {0}. No AppHosts were stopped.</source>
-        <target state="translated">PID {0} odpovídá více připojením k AppHostům. Žádné AppHosty se nezastavily.</target>
-        <note />
+        <target state="needs-review-translation">PID {0} odpovídá více připojením k AppHostům. Žádné AppHosty se nezastavily.</target>
+        <note>CLI error when `aspire stop --pid` finds multiple connections for the same process ID, so none are stopped. {0} is the requested numerical process ID, for example `12345`. “PID” abbreviates process ID.</note>
       </trans-unit>
       <trans-unit id="AppHostIdentifierWithProcessId">
         <source>{0} (PID {1})</source>
-        <target state="translated">{0} (PID {1})</target>
-        <note />
+        <target state="needs-review-translation">{0} (PID {1})</target>
+        <note>CLI display format used by `aspire stop` when distinguishing instances by process ID. {0} is the AppHost project display path (for example, `apphost.cs`), and {1} is the numerical operating-system process ID (for example, `12345`). “PID” abbreviates process ID.</note>
       </trans-unit>
       <trans-unit id="AppHostLeftRunningDuringResourceTeardown">
         <source>{0} may still be tearing down its resources, so it was left running. Run 'aspire stop' without {1} to stop it now instead of waiting for the teardown to finish.</source>
-        <target state="translated">Hostitel {0} možná ještě odebírá své prostředky, proto zůstal spuštěný. Pokud ho chcete zastavit hned a nečekat na dokončení odebírání prostředků, spusťte příkaz aspire stop bez přepínače {1}.</target>
-        <note />
+        <target state="needs-review-translation">Hostitel {0} možná ještě odebírá své prostředky, proto zůstal spuštěný. Pokud ho chcete zastavit hned a nečekat na dokončení odebírání prostředků, spusťte příkaz aspire stop bez přepínače {1}.</target>
+        <note>Error when `aspire stop` leaves an AppHost running because resource teardown may still be in progress. {0} is the AppHost identifier (for example, `apphost.cs`); {1} is the literal `--wait` flag. Keep the flag and runnable command `aspire stop` unchanged.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPathWithPid">
         <source>No running AppHost at '{0}' with PID {1} was found. No AppHosts were stopped.</source>
-        <target state="translated">V umístění {0} se nenašel žádný spuštěný AppHost s PID {1}. Žádné AppHosty se nezastavily.</target>
-        <note />
+        <target state="needs-review-translation">V umístění {0} se nenašel žádný spuštěný AppHost s PID {1}. Žádné AppHosty se nezastavily.</target>
+        <note>CLI error when `aspire stop` cannot match both the AppHost path and process ID. {0} is the full project path (for example, `/work/apphost.cs`); {1} is the numerical process ID (for example, `12345`). “PID” abbreviates process ID.</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunningWithPid">
         <source>No running AppHost with PID {0} was found. No AppHosts were stopped.</source>
-        <target state="translated">Nenašel se žádný spuštěný AppHost s PID {0}. Žádné AppHosty se nezastavily.</target>
-        <note />
+        <target state="needs-review-translation">Nenašel se žádný spuštěný AppHost s PID {0}. Žádné AppHosty se nezastavily.</target>
+        <note>CLI error when `aspire stop --pid` cannot find a running AppHost with that ID. {0} is the requested numerical process ID, for example `12345`. “PID” abbreviates process ID.</note>
       </trans-unit>
       <trans-unit id="AppHostStoppedSuccessfully">
         <source>{0} stopped successfully.</source>
-        <target state="translated">{0} se úspěšně zastavil.</target>
-        <note />
+        <target state="needs-review-translation">{0} se úspěšně zastavil.</target>
+        <note>Success message when `aspire stop` confirms shutdown. {0} is the displayed AppHost identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
       <trans-unit id="CleaningPersistentResources">
         <source>Cleaning up persistent resources for {0}...</source>
-        <target state="translated">Čistí se trvalé prostředky pro {0}...</target>
-        <note />
+        <target state="needs-review-translation">Čistí se trvalé prostředky pro {0}...</target>
+        <note>Progress text while `aspire stop --force` removes persistent resources. {0} is the AppHost project display path, for example `src/MyApp.AppHost/apphost.cs`.</note>
       </trans-unit>
       <trans-unit id="CouldNotDetermineAppHostPath">
         <source>Could not determine the AppHost project path.</source>
-        <target state="translated">Nepovedlo se určit cestu k projektu AppHost.</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se určit cestu k projektu AppHost.</target>
+        <note>CLI error when the path of a running AppHost cannot be determined for a targeted `aspire stop` operation.</note>
       </trans-unit>
       <trans-unit id="DcpCleanupCompatibilityCheckFailed">
         <source>Could not inspect the AppHost project to verify persistent resource cleanup compatibility. Persistent resource cleanup will still be attempted.</source>
-        <target state="translated">Nepovedlo se zkontrolovat projekt AppHost a ověřit kompatibilitu s vyčištěním trvalých prostředků. Přesto proběhne pokus o vyčištění trvalých prostředků.</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se zkontrolovat projekt AppHost a ověřit kompatibilitu s vyčištěním trvalých prostředků. Přesto proběhne pokus o vyčištění trvalých prostředků.</target>
+        <note>Warning when `aspire stop --force` cannot inspect the project to check cleanup support. Cleanup still proceeds.</note>
       </trans-unit>
       <trans-unit id="DcpCleanupExitCode">
         <source>DCP cleanup exited with code {0}.</source>
-        <target state="translated">Vyčištění pomocí DCP se ukončilo s kódem {0}.</target>
-        <note />
+        <target state="needs-review-translation">Vyčištění pomocí DCP se ukončilo s kódem {0}.</target>
+        <note>Fallback detail when DCP fails without diagnostic output during forced cleanup. {0} is its numerical process exit code, for example `1`. Keep `DCP` unchanged.</note>
       </trans-unit>
       <trans-unit id="DcpCleanupFailed">
         <source>Failed to clean up persistent resources for {0}. {1}</source>
-        <target state="translated">Nepovedlo se vyčistit trvalé prostředky pro {0}. {1}</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se vyčistit trvalé prostředky pro {0}. {1}</target>
+        <note>CLI error from failed forced cleanup. {0} is the AppHost project display path (for example, `apphost.cs`); {1} is details from the cleanup tool or a localized fallback (for example, “DCP cleanup exited with code 1.”).</note>
       </trans-unit>
       <trans-unit id="DcpCleanupUnavailable">
         <source>Could not find the DCP executable needed to clean up persistent resources.</source>
-        <target state="translated">Nepovedlo se najít spustitelný soubor DCP potřebný k vyčištění trvalých prostředků.</target>
-        <note />
+        <target state="needs-review-translation">Nepovedlo se najít spustitelný soubor DCP potřebný k vyčištění trvalých prostředků.</target>
+        <note>CLI error when `aspire stop --force` cannot locate DCP, the executable that performs cleanup. Keep the product abbreviation `DCP` unchanged.</note>
       </trans-unit>
       <trans-unit id="DcpCleanupUnsupportedAppHostVersion">
         <source>This AppHost uses Aspire.Hosting {0}, which might not support persistent resource cleanup. Persistent resource cleanup requires Aspire.Hosting {1} or later, or an AppHost configured to use the Aspire CLI bundle. Persistent resource cleanup will still be attempted.</source>
-        <target state="translated">Tento AppHost používá balíček Aspire.Hosting {0}, který nemusí podporovat vyčištění trvalých prostředků. Vyčištění trvalých prostředků vyžaduje balíček Aspire.Hosting {1} nebo novější, případně AppHost nakonfigurovaný pro použití balíčku Aspire CLI. Přesto proběhne pokus o vyčištění trvalých prostředků.</target>
-        <note />
+        <target state="needs-review-translation">Tento AppHost používá balíček Aspire.Hosting {0}, který nemusí podporovat vyčištění trvalých prostředků. Vyčištění trvalých prostředků vyžaduje balíček Aspire.Hosting {1} nebo novější, případně AppHost nakonfigurovaný pro použití balíčku Aspire CLI. Přesto proběhne pokus o vyčištění trvalých prostředků.</target>
+        <note>Warning before cleaning persistent resources with `aspire stop --force`. {0} is the installed Aspire.Hosting version (for example, `13.4.0`) or a localized “an unknown version” phrase; {1} is the minimum supported version (for example, `13.5.0`). Keep the package name `Aspire.Hosting` unchanged.</note>
       </trans-unit>
       <trans-unit id="DcpVolumeCleanupUnsupportedAppHostVersion">
         <source>This AppHost uses Aspire.Hosting {0}, which might not support persistent volume cleanup. Persistent volume cleanup requires Aspire.Hosting {1} or later, or an AppHost configured to use the Aspire CLI bundle. Persistent volume cleanup will still be attempted.</source>
-        <target state="translated">Tento AppHost používá balíček Aspire.Hosting {0}, který nemusí podporovat vyčištění trvalých svazků. Vyčištění trvalých svazků vyžaduje balíček Aspire.Hosting {1} nebo novější, případně AppHost nakonfigurovaný pro použití balíčku Aspire CLI. Přesto proběhne pokus o vyčištění trvalých svazků.</target>
-        <note />
+        <target state="needs-review-translation">Tento AppHost používá balíček Aspire.Hosting {0}, který nemusí podporovat vyčištění trvalých svazků. Vyčištění trvalých svazků vyžaduje balíček Aspire.Hosting {1} nebo novější, případně AppHost nakonfigurovaný pro použití balíčku Aspire CLI. Přesto proběhne pokus o vyčištění trvalých svazků.</target>
+        <note>Warning before deleting persistent volumes with `aspire stop --force --volumes`. {0} is the installed Aspire.Hosting version (for example, `13.5.0`) or a localized “an unknown version” phrase; {1} is the minimum supported version (for example, `13.6.0`). Keep the package name `Aspire.Hosting` unchanged.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Stop a running AppHost</source>
-        <target state="translated">Zastavit spuštěný AppHost</target>
-        <note />
+        <target state="needs-review-translation">Zastavit spuštěný AppHost</target>
+        <note>Description of `aspire stop` in CLI help.</note>
       </trans-unit>
       <trans-unit id="FailedToStopAppHost">
         <source>Failed to stop {0}.</source>
-        <target state="translated">Webovou úlohu {0} se nepovedlo zastavit.</target>
-        <note />
+        <target state="needs-review-translation">Webovou úlohu {0} se nepovedlo zastavit.</target>
+        <note>CLI error when `aspire stop`, or `aspire restore` before regenerating an SDK, cannot stop an AppHost. {0} identifies the AppHost by project file, directory, or display name with PID (for example, `apphost.cs (PID 12345)`).</note>
       </trans-unit>
       <trans-unit id="ForceOptionDescription">
         <source>Stop the AppHost and clean up its persistent resources, preserving volumes by default</source>
-        <target state="translated">Zastavit AppHost a vyčistit jeho trvalé prostředky (svazky se ve výchozím nastavení zachovají)</target>
-        <note />
+        <target state="needs-review-translation">Zastavit AppHost a vyčistit jeho trvalé prostředky (svazky se ve výchozím nastavení zachovají)</target>
+        <note>Help text for `aspire stop --force`. It cleans up persistent resources but retains persistent volumes unless removal is also requested.</note>
       </trans-unit>
       <trans-unit id="FoundRunningAppHost">
         <source>Found running AppHost: {0}</source>
-        <target state="translated">Našel se spuštěný AppHost: {0}</target>
-        <note />
+        <target state="needs-review-translation">Našel se spuštěný AppHost: {0}</target>
+        <note>CLI notice after identifying the running AppHost to stop. {0} is its displayed identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
       <trans-unit id="MultipleAppHostsNonInteractive">
         <source>Multiple AppHosts are running. Use {0} to specify which one to stop, or use {1} to stop all of them.</source>
-        <target state="translated">Je spuštěno více hostitelů aplikací. Použijte {0} k určení, který chcete zastavit, nebo použijte {1} k zastavení všech.</target>
-        <note />
-      </trans-unit>
-      <trans-unit id="MultipleAppHostsRunning">
-        <source>Multiple AppHosts are running. Use --apphost to specify which one to stop, or select one:</source>
-        <target state="translated">Je spuštěno více hostitelů aplikací. Pomocí --apphost určete, který z nich se má zastavit, nebo vyberte jednoho z nich:</target>
-        <note />
+        <target state="needs-review-translation">Je spuštěno více hostitelů aplikací. Použijte {0} k určení, který chcete zastavit, nebo použijte {1} k zastavení všech.</target>
+        <note>Error when several AppHosts are running and `aspire stop` cannot ask the user to choose one. {0} is the `--apphost` flag and {1} is the `--all` flag; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="PersistentResourcesCleaned">
         <source>Persistent resources for {0} cleaned up.</source>
-        <target state="translated">Trvalé prostředky pro {0} se vyčistily.</target>
-        <note />
+        <target state="needs-review-translation">Trvalé prostředky pro {0} se vyčistily.</target>
+        <note>Success message after forced persistent resource cleanup. {0} is the AppHost project display path, for example `src/MyApp.AppHost/apphost.cs`.</note>
       </trans-unit>
       <trans-unit id="PidMustBePositive">
         <source>The --pid option must be a positive integer.</source>
-        <target state="translated">Možnost --pid musí být kladné celé číslo.</target>
-        <note />
+        <target state="needs-review-translation">Možnost --pid musí být kladné celé číslo.</target>
+        <note>Validation error for a zero or negative `aspire stop --pid` value. Keep `--pid` unchanged.</note>
       </trans-unit>
       <trans-unit id="PidOptionDescription">
         <source>Stop only the AppHost with this positive process ID (not the CLI process ID). With --apphost, the project file path must also match exactly. Cannot be combined with --all or --force.</source>
-        <target state="translated">Zastavit jen AppHost s tímto kladným ID procesu (nikoli ID procesu rozhraní CLI). Při použití --apphost se musí přesně shodovat i cesta k souboru projektu. Nedá se kombinovat s --all ani --force.</target>
-        <note />
+        <target state="needs-review-translation">Zastavit jen AppHost s tímto kladným ID procesu (nikoli ID procesu rozhraní CLI). Při použití --apphost se musí přesně shodovat i cesta k souboru projektu. Nedá se kombinovat s --all ani --force.</target>
+        <note>Help text for `aspire stop --pid`, which targets the AppHost process instead of the Aspire CLI process. Keep the literal flags `--apphost`, `--all`, and `--force` unchanged.</note>
       </trans-unit>
       <trans-unit id="ProjectArgumentDescription">
         <source>The path to the Aspire AppHost project file or a directory to search</source>
-        <target state="translated">Cesta k souboru projektu Aspire AppHost nebo k adresáři, který se má prohledat</target>
-        <note />
+        <target state="needs-review-translation">Cesta k souboru projektu Aspire AppHost nebo k adresáři, který se má prohledat</target>
+        <note>Help text for selecting an AppHost with `aspire stop --apphost` (legacy `--project`).</note>
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
-        <source>The experimental tray protocol requires --protocol-version 1 --format json --apphost with an absolute file path, a positive --pid, and a positive --started-at in Unix milliseconds. --all and --force are not allowed.</source>
-        <target state="translated">Experimentální protokol aplikace v oznamovací oblasti vyžaduje --protocol-version 1 --format json --apphost s absolutní cestou k souboru, kladnou hodnotu --pid a kladnou hodnotu --started-at v milisekundách unixového času. Možnosti --all a --force nejsou povolené.</target>
-        <note />
+        <source>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</source>
+        <target state="new">The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</target>
+        <note>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">
         <source>Resources may still be stopping in the background. Use {0} to wait until they are torn down.</source>
-        <target state="translated">Prostředky se možná stále zastavují na pozadí. Pokud chcete počkat na jejich uvolnění, použijte {0}.</target>
-        <note />
+        <target state="needs-review-translation">Prostředky se možná stále zastavují na pozadí. Pokud chcete počkat na jejich uvolnění, použijte {0}.</target>
+        <note>CLI hint after stopping without waiting for resource teardown. {0} is the literal `--wait` flag; keep it unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownNotConfirmed">
         <source>Could not confirm that the resources of {0} were torn down. They may still be stopping in the background.</source>
-        <target state="translated">Nelze potvrdit, že prostředky {0} byly zrušeny. Mohou se stále zastavovat v pozadí.</target>
-        <note />
+        <target state="needs-review-translation">Nelze potvrdit, že prostředky {0} byly zrušeny. Mohou se stále zastavovat v pozadí.</target>
+        <note>CLI error when a requested resource teardown cannot be verified. {0} is the AppHost identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownTimedOut">
         <source>The resources of {0} were not torn down within {1} seconds. They may still be stopping in the background.</source>
-        <target state="translated">Prostředky {0} nebyly zrušeny během {1} sekund. Mohou se stále zastavovat v pozadí.</target>
-        <note />
+        <target state="needs-review-translation">Prostředky {0} nebyly zrušeny během {1} sekund. Mohou se stále zastavovat v pozadí.</target>
+        <note>Error when `aspire stop --wait` reaches its teardown deadline. {0} is the AppHost identifier (for example, `apphost.cs`); {1} is the timeout in seconds (for example, `30`).</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownUnsupported">
         <source>{0} does not support waiting for its resources to be torn down, so they may still be stopping in the background. Update the AppHost to a newer Aspire version to use {1}.</source>
-        <target state="translated">Hostitel {0} nepodporuje čekání na uvolnění svých prostředků. Jejich zastavování proto může stále probíhat na pozadí. Pokud chcete použít {1}, aktualizujte AppHost na novější verzi Aspire.</target>
-        <note />
+        <target state="needs-review-translation">Hostitel {0} nepodporuje čekání na uvolnění svých prostředků. Jejich zastavování proto může stále probíhat na pozadí. Pokud chcete použít {1}, aktualizujte AppHost na novější verzi Aspire.</target>
+        <note>CLI error when the AppHost is too old to support waiting for resource teardown. {0} is the AppHost identifier (for example, `apphost.cs`); {1} is the literal `--wait` flag, which must stay unchanged.</note>
       </trans-unit>
       <trans-unit id="ResourcesTornDown">
         <source>The non-persistent resources of {0} were torn down.</source>
-        <target state="translated">Netrvalé prostředky hostitele {0} se odebraly.</target>
-        <note />
+        <target state="needs-review-translation">Netrvalé prostředky hostitele {0} se odebraly.</target>
+        <note>Success message when `aspire stop --wait` confirms that the non-persistent resources have stopped. {0} is the AppHost identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
         <source>stop</source>
-        <target state="translated">zastavit</target>
-        <note />
+        <target state="needs-review-translation">zastavit</target>
+        <note>Verb in the running AppHost picker for `aspire stop`, as in “Select an AppHost to stop:”.</note>
       </trans-unit>
       <trans-unit id="SendingStopSignal">
         <source>Sending stop signal to {0}...</source>
-        <target state="translated">Odesílá se signál k zastavení pro {0}...</target>
-        <note />
+        <target state="needs-review-translation">Odesílá se signál k zastavení pro {0}...</target>
+        <note>CLI notice when `aspire stop` sends the shutdown request. {0} is the displayed AppHost identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
       <trans-unit id="StoppingAppHost">
         <source>Stopping {0}...</source>
-        <target state="translated">Zastavuje se {0}...</target>
-        <note />
+        <target state="needs-review-translation">Zastavuje se {0}...</target>
+        <note>Progress text while `aspire stop` shuts down an AppHost. {0} is the displayed AppHost identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
       <trans-unit id="AllAndProjectMutuallyExclusive">
         <source>The {0} and {1} options cannot be used together.</source>
-        <target state="translated">Možnosti {0} a {1} se nedají použít společně.</target>
-        <note />
+        <target state="needs-review-translation">Možnosti {0} a {1} se nedají použít společně.</target>
+        <note>CLI validation error when `aspire stop` receives incompatible flags. {0} and {1} are the two literal option names, for example `--all` and `--apphost`, or `--pid` and `--force`; keep them unchanged.</note>
       </trans-unit>
       <trans-unit id="TimeoutInvalid">
         <source>Timeout must be between 1 and {0} seconds.</source>
-        <target state="translated">Časový limit musí být mezi 1 a {0} sekundami.</target>
-        <note />
+        <target state="needs-review-translation">Časový limit musí být mezi 1 a {0} sekundami.</target>
+        <note>Validation error for an `aspire stop --timeout` value outside the supported range. {0} is the maximum number of seconds, for example `4294967`.</note>
       </trans-unit>
       <trans-unit id="TimeoutOptionDescription">
         <source>Maximum time in seconds to wait for resources to be torn down (requires --wait)</source>
-        <target state="translated">Maximální doba čekání na uvolnění prostředků v sekundách (vyžaduje --wait)</target>
-        <note />
+        <target state="needs-review-translation">Maximální doba čekání na uvolnění prostředků v sekundách (vyžaduje --wait)</target>
+        <note>Help text for `aspire stop --timeout`, measured in seconds. Keep the required flag `--wait` unchanged.</note>
       </trans-unit>
       <trans-unit id="TimeoutRequiresWait">
         <source>The {0} option requires the {1} option.</source>
-        <target state="translated">Možnost {0} vyžaduje možnost {1}.</target>
-        <note />
+        <target state="needs-review-translation">Možnost {0} vyžaduje možnost {1}.</target>
+        <note>Validation error when `aspire stop` sets a teardown timeout without requesting a wait. {0} is the `--timeout` flag and {1} is the required `--wait` flag; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="UnknownAspireHostingVersion">
         <source>an unknown version</source>
-        <target state="translated">neznámé verze</target>
-        <note />
+        <target state="needs-review-translation">neznámé verze</target>
+        <note>Localized fallback in `aspire stop` cleanup and pipeline warnings when the installed Aspire.Hosting version cannot be determined. It fills the version slot in wording such as “uses Aspire.Hosting {0}”.</note>
       </trans-unit>
       <trans-unit id="VolumesOptionDescription">
         <source>Also remove persistent volumes created by Aspire (requires --force)</source>
-        <target state="translated">Odebrat i trvalé svazky vytvořené nástrojem Aspire (vyžaduje --force)</target>
-        <note />
+        <target state="needs-review-translation">Odebrat i trvalé svazky vytvořené nástrojem Aspire (vyžaduje --force)</target>
+        <note>Help text for `aspire stop --volumes`, which permits deleting persistent volumes that Aspire created. Keep the required flag `--force` unchanged.</note>
       </trans-unit>
       <trans-unit id="VolumesRequiresForce">
         <source>The {0} option requires the {1} option.</source>
-        <target state="translated">Možnost {0} vyžaduje možnost {1}.</target>
-        <note />
+        <target state="needs-review-translation">Možnost {0} vyžaduje možnost {1}.</target>
+        <note>Validation error from `aspire stop` when volume deletion is requested without forced cleanup. {0} is the `--volumes` flag and {1} is the required `--force` flag; keep both unchanged.</note>
       </trans-unit>
       <trans-unit id="WaitOptionDescription">
         <source>Wait until the AppHost's non-persistent resources, such as containers, are torn down before returning. Persistent resources are kept unless --force is also specified</source>
-        <target state="translated">Počkat na odebrání netrvalých prostředků hostitele AppHost, například kontejnerů, a teprve pak vrátit řízení. Trvalé prostředky se zachovají, pokud nezadáte také přepínač --force.</target>
-        <note />
+        <target state="needs-review-translation">Počkat na odebrání netrvalých prostředků hostitele AppHost, například kontejnerů, a teprve pak vrátit řízení. Trvalé prostředky se zachovají, pokud nezadáte také přepínač --force.</target>
+        <note>Help text for `aspire stop --wait`, which waits for non-persistent resources to shut down. Keep the flag `--force` unchanged.</note>
       </trans-unit>
       <trans-unit id="WaitingForResourceTeardown">
         <source>Waiting for the non-persistent resources of {0} to be torn down...</source>
-        <target state="translated">Čeká se na vyřazení dočasných prostředků {0}...</target>
-        <note />
+        <target state="needs-review-translation">Čeká se na vyřazení dočasných prostředků {0}...</target>
+        <note>Progress text while `aspire stop --wait` waits for non-persistent resources to stop. {0} is the AppHost identifier, for example `apphost.cs (PID 12345)`.</note>
       </trans-unit>
     </body>
   </file>

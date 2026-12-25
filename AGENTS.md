@@ -114,29 +114,13 @@ When reviewing pull requests:
 
 ### Pinned GitHub Actions and the Actions Allow-List
 
-Third-party actions in `.github/workflows/**` are pinned to immutable commit SHAs
-(`owner/repo[/path]@<sha>`). The repository/enterprise GitHub Actions policy allows only
-specific SHAs, and that allow-list lives in repository/organization settings, outside git.
-A workflow that references a SHA missing from the allow-list fails at runtime with an
-"actions not allowed" error, even though the PR itself builds and reviews cleanly.
+Third-party actions in `.github/workflows/**` are pinned to commit SHAs (`owner/repo[/path]@<sha>`), and only SHAs on the repository/enterprise allowed-actions policy (configured in settings, outside git) can run; others fail at runtime with "actions not allowed". When a change adds or changes a pin (including gh-aw regeneration):
 
-When authoring or reviewing any change that modifies a pinned action SHA (including
-bulk regeneration such as gh-aw workflow updates):
+* Verify each new SHA against the allowed-actions policy by SHA, not by tag.
+* List every SHA an admin must allow in the PR description, and get the allow-list updated before merging.
+* Skip this for unchanged pins and first-party `actions/*` actions already covered by policy.
 
-* Identify every changed `owner/repo[/path]@<sha>` reference in the diff.
-* Verify each newly introduced SHA is permitted by the repository/enterprise allowed-actions
-  policy. Verify by SHA, not by tag name.
-* Coordinate the allow-list update in repository/organization settings as part of the same
-  change, before merging. The PR cannot make that settings change itself, so the PR
-  description must call out which SHAs an admin needs to add.
-* Treat a changed pin without a confirmed matching allow-list update as a blocking review
-  issue.
-* Do not request allow-list changes when a pin is unchanged, or for first-party
-  `actions/*` actions already covered by policy.
-
-Example: PR #20209 bumped `dotnet/issue-labeler/*` from `46125e85e6a568dc712f358c39f35317366f5eed`
-(v2.0.0) to `160b6b1e1e8d36da09beb34ef1e4806d2c0520a3` (v2.2.0) without the corresponding
-allow-list update, which broke the labeler workflows (issue #20277).
+Example: #20209 bumped `dotnet/issue-labeler/*` to an unlisted SHA and broke the labeler workflows (#20277). The code-review skill flags changed pins without a confirmed allow-list update as blocking.
 
 ## Formatting
 
@@ -404,7 +388,7 @@ These switches can be repeated to run tests on multiple classes or methods at on
 - **`tests-outerloop.yml`**: Runs outerloop tests separately every 6 hours
 - **`ci.yml`**: Main CI workflow triggered on PRs and pushes to main/release branches
 - **Build validation**: Includes package generation, API compatibility checks, template validation
-- **Workflow matcher maintenance**: When changing CI workflow job or step names that are referenced by automation or tests, update the corresponding workflow helpers, behavior tests, and docs together. For the transient rerun workflow, keep `.github/workflows/auto-rerun-transient-ci-failures.js`, `tests/Infrastructure.Tests/WorkflowScripts/AutoRerunTransientCiFailuresTests.cs`, and `docs/ci/auto-rerun-transient-ci-failures.md` aligned with the live workflow YAML.
+- **Workflow matcher maintenance**: When changing CI workflow job or step names that are referenced by automation or tests, update the corresponding workflow helpers, behavior tests, and docs together. For the transient rerun workflow, keep the `dispatch-pr-analysis` attempt cap in `.github/workflows/auto-rerun-transient-ci-failures.yml` equal to `CiRetryPolicy.MaxPullRequestRetries` + 1 in `tools/AnalyzeCiFailure/CiRetryPolicy.cs`, and update `docs/ci/analyze-ci-failure.md#retry-policies` when either changes.
 - **⚠️ Quarantine and outerloop tests are easily broken** because they primarily run on schedule, not on most PRs. Changes to `tests-quarantine.yml`, `tests-outerloop.yml`, `specialized-test-runner.yml`, or `run-tests.yml` will automatically trigger the affected workflow(s) on the PR via `paths:` filters. Verify the triggered runs pass before merging.
 
 #### Azure DevOps (secondary, does NOT run tests on PRs)
@@ -434,40 +418,9 @@ These switches can be repeated to run tests on multiple classes or methods at on
 
 Example: `[QuarantinedTest("..issue url..")]`
 
-### Quarantine/Unquarantine via GitHub Commands (Preferred)
+### Quarantine/Unquarantine
 
-Use these commands in any issue or PR comment. They require write access to the repository.
-
-```bash
-# Quarantine a flaky test (creates a new PR)
-/quarantine-test Namespace.Type.Method https://github.com/microsoft/aspire/issues/1234
-
-# Quarantine multiple tests at once
-/quarantine-test TestMethod1 TestMethod2 https://github.com/microsoft/aspire/issues/1234
-
-# Quarantine and push to an existing PR
-/quarantine-test TestMethod https://github.com/microsoft/aspire/issues/1234 --target-pr https://github.com/microsoft/aspire/pull/5678
-
-# Unquarantine a test (creates a new PR)
-/unquarantine-test Namespace.Type.Method
-
-# Unquarantine and push to an existing PR
-/unquarantine-test TestMethod --target-pr https://github.com/microsoft/aspire/pull/5678
-```
-
-When you comment on a PR, the changes are automatically pushed to that PR's branch (no need for `--target-pr`).
-
-### Quarantine/Unquarantine via Local Tool
-
-For local development, use the QuarantineTools directly:
-
-```bash
-# Quarantine a test
-dotnet run --project tools/QuarantineTools -- -q -i https://github.com/microsoft/aspire/issues/1234 Full.Namespace.Type.Method
-
-# Unquarantine a test
-dotnet run --project tools/QuarantineTools -- -u Full.Namespace.Type.Method
-```
+Use `/quarantine-test <test-name(s)> <issue-url> [--target-pr <pr-url>]` or `/unquarantine-test <test-name(s)> [--target-pr <pr-url>]` as an issue/PR comment (requires write access; auto-pushes to the PR you comment on), or locally run `dotnet run --project tools/QuarantineTools -- -q -i <issue-url> <Namespace.Type.Method>` / `-u <Namespace.Type.Method>`. Full command syntax and behavior: `.github/workflows/README.md`.
 
 ## Disabled tests (ActiveIssue)
 
@@ -477,31 +430,9 @@ dotnet run --project tools/QuarantineTools -- -u Full.Namespace.Type.Method
 
 Example: `[ActiveIssue("https://github.com/microsoft/aspire/issues/1234")]`
 
-### Disable/Enable via GitHub Commands (Preferred)
+### Disable/Enable (ActiveIssue)
 
-```bash
-# Disable a test due to an active issue (creates a new PR)
-/disable-test Namespace.Type.Method https://github.com/microsoft/aspire/issues/1234
-
-# Disable and push to an existing PR
-/disable-test TestMethod https://github.com/microsoft/aspire/issues/1234 --target-pr https://github.com/microsoft/aspire/pull/5678
-
-# Enable a previously disabled test (creates a new PR)
-/enable-test Namespace.Type.Method
-
-# Enable and push to an existing PR
-/enable-test TestMethod --target-pr https://github.com/microsoft/aspire/pull/5678
-```
-
-### Disable/Enable via Local Tool
-
-```bash
-# Disable a test with ActiveIssue
-dotnet run --project tools/QuarantineTools -- -q -m activeissue -i https://github.com/microsoft/aspire/issues/1234 Full.Namespace.Type.Method
-
-# Enable a test (remove ActiveIssue)
-dotnet run --project tools/QuarantineTools -- -u -m activeissue Full.Namespace.Type.Method
-```
+Use `/disable-test <test-name(s)> <issue-url> [--target-pr <pr-url>]` or `/enable-test <test-name(s)> [--target-pr <pr-url>]` as an issue/PR comment, or locally run `dotnet run --project tools/QuarantineTools -- -q -m activeissue -i <issue-url> <Namespace.Type.Method>` / `-u -m activeissue <Namespace.Type.Method>`. Full command syntax: `.github/workflows/README.md`.
 
 ## Outerloop tests
 
@@ -533,6 +464,8 @@ dotnet build /t:UpdateXlf <path-to-project.csproj>
 
 Do not manually edit `*.xlf` files. They are updated by the `UpdateXlf` MSBuild target (provided by [Microsoft.DotNet.XliffTasks](https://github.com/dotnet/arcade/tree/main/src/Microsoft.DotNet.XliffTasks)).
 
+When you add a string to a neutral `.resx` file (one with a matching `*.Designer.cs`) or change its English value, add or update its `<comment>` translator note in the same change. Say where the text appears, describe each `{N}` placeholder by index with an example, and describe any markup (Markdown, Spectre.Console, HTML) that must stay unchanged. Keep commands, flags, and fixed URLs out of the value; pass them from code as numbered placeholders. See [Translator notes](docs/contributing.md#translator-notes) for examples. `dotnet build` reports `RESXNOTE001` for any such string that lacks a note or whose note omits a placeholder, in both local and CI builds, so build the project before you push.
+
 ## Markdown files
 
 * Markdown files should not have multiple consecutive blank lines.
@@ -555,7 +488,7 @@ conflicting context rather than waiting for an error to reveal stale guidance.
 
 ## Aspire VS Code Extension
 
-* When displaying text to the user, ensure that the strings are localized. New localized strings must be put both in the extension `package.nls.json` and also `src/loc/strings.ts`.
+* When displaying text to the user, ensure that the strings are localized. Put runtime strings in `src/loc/strings.ts` as `vscode.l10n.t` calls and `package.json` contribution strings in `package.nls.json`, then run `yarn run localize` from `extension/`.
 
 ## Available Skills
 
@@ -593,6 +526,7 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `src/Aspire.Dashboard/**/*.{cs,razor,js}` | `.github/instructions/dashboard.instructions.md` - Dashboard review patterns |
 | `src/Aspire.Cli/**/*.cs` | `.github/instructions/cli.instructions.md` - CLI application review guidance |
 | `src/Components/**/*.cs` | `.github/instructions/components.instructions.md` - Client integration review patterns |
+| `src/**/*.resx` | `.github/instructions/resx.instructions.md` - Translator notes for English resources |
 | `src/Aspire.Hosting*/README.md` | `.github/instructions/hosting-readme.instructions.md` - Hosting integration READMEs |
 | `src/Components/**/README.md` | `.github/instructions/client-readme.instructions.md` - Client integration READMEs |
 | `tools/QuarantineTools/*` | `.github/instructions/quarantine.instructions.md` - QuarantineTools usage |
@@ -601,3 +535,4 @@ Otherwise, read the relevant files before authoring or reviewing matching code.
 | `tests/Infrastructure.Tests/**` | `.github/instructions/infrastructure-tests.instructions.md` - Behavioral infrastructure tests and build-time validation |
 | `eng/github-ci/**`, `tools/SelectTests/**`, `tests/Infrastructure.Tests/TestTriggerMap/**`, `.github/actions/select-tests/**` | `.github/instructions/test-trigger-map.instructions.md` - Test-selection routing and regression coverage |
 | `eng/scripts/get-aspire-cli*.sh`, `eng/scripts/get-aspire-cli*.ps1` | `.github/instructions/acquisition-tests.instructions.md` - CLI acquisition script tests |
+| `extension/**` | `.github/instructions/vscode-extension-localization.instructions.md` - VS Code extension localization review |

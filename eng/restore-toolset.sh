@@ -27,24 +27,22 @@ if [[ "${restore_maui:-false}" == true ]]; then
   fi
 
   if ! command -v python3 >/dev/null 2>&1; then
-    echo "python3 is required to generate AspireWithMaui.slnx"
+    echo "python3 is required to generate the MAUI playground solution"
     exit 1
   fi
 
-  # Generate AspireWithMaui.slnx from the base Aspire.slnx
-  echo ""
-  echo "Generating AspireWithMaui.slnx..."
-
+  # Keep the generated solution out of the playground's default solution discovery.
   source_slnx="$repo_root/Aspire.slnx"
-  output_path="$repo_root/playground/AspireWithMaui"
+  output_path="$repo_root/playground/AspireWithMaui/.generated"
   output_slnx="$output_path/AspireWithMaui.slnx"
 
   if [ ! -f "$source_slnx" ]; then
     echo "WARNING: Source solution file not found: $source_slnx"
   else
+    echo "Generating $output_slnx..."
     mkdir -p "$output_path"
 
-    python3 <<'PY' "$source_slnx" "$output_slnx"
+    python3 - "$source_slnx" "$output_slnx" <<'PY'
 import codecs
 import os
 import re
@@ -58,23 +56,26 @@ target_dir = os.path.dirname(target)
 with open(source, 'rb') as handle:
     text = handle.read().decode('utf-8-sig')
 
+newline = '\r\n' if '\r\n' in text else '\n'
 maui_folder_marker = 'playground/AspireWithMaui/AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj'
 if maui_folder_marker not in text:
     folder_block = (
-        '\r\n  <Folder Name="/playground/AspireWithMaui/">\r\n'
-        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj" />\r\n'
-        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj" />\r\n'
-        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiServiceDefaults/AspireWithMaui.MauiServiceDefaults.csproj" />\r\n'
-        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.ServiceDefaults/AspireWithMaui.ServiceDefaults.csproj" />\r\n'
-        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.WeatherApi/AspireWithMaui.WeatherApi.csproj" />\r\n'
-        '  </Folder>\r\n'
-    )
-    text = text.replace('\r\n</Solution>', f'{folder_block}</Solution>', 1)
+        '  <Folder Name="/playground/AspireWithMaui/">\n'
+        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.AppHost/AspireWithMaui.AppHost.csproj" />\n'
+        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiClient/AspireWithMaui.MauiClient.csproj" />\n'
+        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.MauiServiceDefaults/AspireWithMaui.MauiServiceDefaults.csproj" />\n'
+        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.ServiceDefaults/AspireWithMaui.ServiceDefaults.csproj" />\n'
+        '    <Project Path="playground/AspireWithMaui/AspireWithMaui.WeatherApi/AspireWithMaui.WeatherApi.csproj" />\n'
+        '  </Folder>\n'
+    ).replace('\n', newline)
+    text, inserted = re.subn(r'(?m)^[ \t]*</Solution>[ \t]*\r?$', lambda match: folder_block + match.group(), text, count=1)
+    if not inserted:
+        sys.exit(f'Could not find the closing </Solution> tag in {source}')
 
 tests_folder_pattern = re.compile(r'(<Folder Name="/tests/Hosting/">\r?\n)(.*?)(  </Folder>)', re.DOTALL)
 match = tests_folder_pattern.search(text)
-desired_line = '    <Project Path="tests/Aspire.Hosting.Maui.Tests/Aspire.Hosting.Maui.Tests.csproj" />\r\n'
 desired_path = 'tests/Aspire.Hosting.Maui.Tests/Aspire.Hosting.Maui.Tests.csproj'
+desired_line = f'    <Project Path="{desired_path}" />{newline}'
 if match:
     body = match.group(2)
     if desired_path not in body:
@@ -117,6 +118,6 @@ with open(target, 'wb') as handle:
     handle.write(text.encode('utf-8'))
 PY
 
-    echo "Generated AspireWithMaui.slnx at: $output_slnx"
+    echo "Generated $output_slnx"
   fi
 fi

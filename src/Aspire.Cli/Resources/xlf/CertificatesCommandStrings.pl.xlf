@@ -4,18 +4,18 @@
     <body>
       <trans-unit id="CleanCancelled">
         <source>Certificate clean operation was cancelled by the user.</source>
-        <target state="translated">Użytkownik anulował operację czyszczenia certyfikatów.</target>
-        <note />
+        <target state="needs-review-translation">Użytkownik anulował operację czyszczenia certyfikatów.</target>
+        <note>Warning when the user cancels or declines the development certificate cleanup requested by aspire certs clean.</note>
       </trans-unit>
       <trans-unit id="CleanDescription">
         <source>Remove all HTTPS development certificates</source>
-        <target state="translated">Usuń wszystkie certyfikaty programistyczne HTTPS</target>
-        <note />
+        <target state="needs-review-translation">Usuń wszystkie certyfikaty programistyczne HTTPS</target>
+        <note>CLI help for aspire certs clean; the action removes development certificates rather than revoking an external certificate.</note>
       </trans-unit>
       <trans-unit id="CleanFailure">
         <source>Failed to clean HTTPS development certificates.</source>
-        <target state="translated">Nie udało się wyczyścić certyfikatów programistycznych HTTPS.</target>
-        <note />
+        <target state="needs-review-translation">Nie udało się wyczyścić certyfikatów programistycznych HTTPS.</target>
+        <note>Error heading from aspire certs clean when it cannot remove the development certificates; details are displayed separately.</note>
       </trans-unit>
       <trans-unit id="CleanFailureDetailsFormat">
         <source>Certificate clean operation failed: {0}</source>
@@ -24,33 +24,33 @@
       </trans-unit>
       <trans-unit id="CleanProgress">
         <source>Cleaning development certificates (may require elevated permissions)...</source>
-        <target state="translated">Czyszczenie certyfikatów programistycznych (może wymagać podniesionych uprawnień)...</target>
-        <note />
+        <target state="needs-review-translation">Czyszczenie certyfikatów programistycznych (może wymagać podniesionych uprawnień)...</target>
+        <note>Status displayed before aspire certs clean starts removing certificates; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="CleanSuccess">
         <source>All HTTPS development certificates cleaned successfully.</source>
-        <target state="translated">Wszystkie certyfikaty programistyczne HTTPS zostały pomyślnie wyczyszczone.</target>
-        <note />
+        <target state="needs-review-translation">Wszystkie certyfikaty programistyczne HTTPS zostały pomyślnie wyczyszczone.</target>
+        <note>Confirmation after aspire certs clean finishes removing HTTPS development certificates.</note>
       </trans-unit>
       <trans-unit id="Description">
         <source>Manage HTTPS development certificates</source>
-        <target state="translated">Zarządzaj certyfikatami programistycznymi HTTPS</target>
-        <note />
+        <target state="needs-review-translation">Zarządzaj certyfikatami programistycznymi HTTPS</target>
+        <note>CLI help for the aspire certs command group; these certificates are for local HTTPS development.</note>
       </trans-unit>
       <trans-unit id="TrustCancelled">
         <source>Certificate trust operation was cancelled by the user.</source>
-        <target state="translated">Użytkownik anulował operację nadawania zaufania certyfikatowi.</target>
-        <note />
+        <target state="needs-review-translation">Użytkownik anulował operację nadawania zaufania certyfikatowi.</target>
+        <note>Warning when the user cancels or declines the CLI's request to trust the HTTPS development certificate.</note>
       </trans-unit>
       <trans-unit id="TrustDescription">
         <source>Trust the HTTPS development certificate, creating one if necessary</source>
-        <target state="translated">Nadaj zaufanie certyfikatowi programistycznemu HTTPS, tworząc go w razie potrzeby</target>
-        <note />
+        <target state="needs-review-translation">Nadaj zaufanie certyfikatowi programistycznemu HTTPS, tworząc go w razie potrzeby</target>
+        <note>CLI help for aspire certs trust; the command establishes local trust and can create a development certificate first.</note>
       </trans-unit>
       <trans-unit id="TrustFailure">
         <source>Failed to trust HTTPS development certificate.</source>
-        <target state="translated">Nie udało się zaufać certyfikatowi programistycznemu HTTPS.</target>
-        <note />
+        <target state="needs-review-translation">Nie udało się zaufać certyfikatowi programistycznemu HTTPS.</target>
+        <note>Error from aspire certs trust when trust is unsuccessful; a separate result-code message is appended.</note>
       </trans-unit>
       <trans-unit id="TrustFailureDetailsFormat">
         <source>Certificate trust operation returned: {0}</source>
@@ -59,18 +59,18 @@
       </trans-unit>
       <trans-unit id="TrustPartialSuccess">
         <source>HTTPS development certificate was partially trusted. Continuing because partial trust is usable for CLI HTTPS diagnostics on Linux; browser trust may still be incomplete.</source>
-        <target state="translated">Certyfikat deweloperski HTTPS był częściowo zaufany. Kontynuowanie, ponieważ częściowe zaufanie wystarcza do diagnostyki HTTPS interfejsu wiersza polecenia w systemie Linux; zaufanie przeglądarki może być nadal niepełne.</target>
-        <note />
+        <target state="needs-review-translation">Certyfikat deweloperski HTTPS był częściowo zaufany. Kontynuowanie, ponieważ częściowe zaufanie wystarcza do diagnostyki HTTPS interfejsu wiersza polecenia w systemie Linux; zaufanie przeglądarki może być nadal niepełne.</target>
+        <note>Warning from aspire certs trust on Linux when the certificate is trusted enough for CLI diagnostics but may not yet be trusted by browsers.</note>
       </trans-unit>
       <trans-unit id="TrustProgress">
         <source>Trusting development certificate (may require elevated permissions)...</source>
-        <target state="translated">Nadawanie zaufania certyfikatowi programistycznemu (może wymagać podniesionych uprawnień)...</target>
-        <note />
+        <target state="needs-review-translation">Nadawanie zaufania certyfikatowi programistycznemu (może wymagać podniesionych uprawnień)...</target>
+        <note>Status displayed before aspire certs trust starts establishing trust; the operating system may ask for elevated permissions.</note>
       </trans-unit>
       <trans-unit id="TrustSuccess">
         <source>HTTPS development certificate trusted successfully.</source>
-        <target state="translated">Certyfikat programistyczny HTTPS został pomyślnie uznany za zaufany.</target>
-        <note />
+        <target state="needs-review-translation">Certyfikat programistyczny HTTPS został pomyślnie uznany za zaufany.</target>
+        <note>Confirmation after aspire certs trust fully establishes local trust for the HTTPS development certificate.</note>
       </trans-unit>
     </body>
   </file>

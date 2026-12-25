@@ -57,68 +57,44 @@
 
     @if (showEndpoints)
     {
-    var endpointGroups = GroupEndpoints(urls);
+    var endpoints = GetEndpointProperties(urls);
     <section class="overview-card" style="@cardLayout.Style(OverviewCard.Endpoints)" aria-labelledby="overview-endpoints-title">
         <div class="overview-card-header">
             <span class="card-header-icon" aria-hidden="true">
                 <FluentIcon Value="@(new Icons.Regular.Size16.Link())" Width="16px" Color="Color.Custom" CustomColor="currentColor" />
             </span>
             <h2 id="overview-endpoints-title">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewEndpointsTitle)]</h2>
-            @if (endpointGroups.Count > 0)
+            @if (endpoints.Count > 0)
             {
-                <span class="aspire-count-badge overview-card-count">@endpointGroups.Count</span>
+                <span class="aspire-count-badge overview-card-count">@endpoints.Count</span>
             }
         </div>
-        <ul class="overview-list overview-endpoints">
-            @foreach (var group in endpointGroups)
-            {
-                var url = group.Primary;
-                var label = url.DisplayName is { } displayName && url.Name == "-" ? displayName : url.Name;
-                var maskedUrl = DashboardUIHelpers.MaskUrlForDisplay(url.OriginalUrlString);
-                // The endpoint's other address (usually its localhost one) is in the tooltip rather than on a line
-                // of its own, so each endpoint is listed once. Tooltips also show on keyboard focus.
-                var addressTooltip = group.Secondary is { } secondary
-                    ? Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewEndpointAlsoAt), maskedUrl, DashboardUIHelpers.MaskUrlForDisplay(secondary.OriginalUrlString)].Value
-                    : maskedUrl;
-                <li class="overview-endpoint">
-                    @if (url.Url is not null && url.DisplayName is not null && url.DisplayName == label)
+        <div class="overview-compact-grid">
+            <PropertyGrid TItem="EndpointProperty"
+                          Items="@endpoints"
+                          FitNameColumn="true"
+                          GenerateHeader="DataGridGeneratedHeaderType.None"
+                          RowSize="DataGridRowSize.Small">
+                <ContentAfterValue Context="endpoint">
+                    @if (endpoint.Url.Url is { } href)
                     {
-                        <a class="overview-list-label" href="@url.Url" data-tooltip="@label" target="_blank" rel="noreferrer noopener">@label</a>
+                        <a class="overview-endpoint-link" href="@href" target="_blank" rel="noreferrer noopener">@endpoint.DisplayText</a>
                     }
                     else
                     {
-                        <span class="overview-list-label" data-tooltip="@label">@label</span>
+                        @* Focusable like the link, so the URL tooltip can be shown with the keyboard. *@
+                        <span tabindex="0">@endpoint.DisplayText</span>
                     }
-                    <div class="overview-endpoint-value">
-                        <div class="overview-endpoint-addresses">
-                            @if (url.DisplayName is { } friendlyName && friendlyName != label)
-                            {
-                                @if (url.Url is not null)
-                                {
-                                    <a class="overview-endpoint-name" href="@url.Url" data-tooltip="@addressTooltip" target="_blank" rel="noreferrer noopener">@friendlyName</a>
-                                }
-                                else
-                                {
-                                    <span class="overview-endpoint-name">@friendlyName</span>
-                                }
-                            }
-                            @if (url.Url is not null)
-                            {
-                                <a class="overview-endpoint-address overview-mono" href="@url.Url" data-tooltip="@addressTooltip" target="_blank" rel="noreferrer noopener">@maskedUrl</a>
-                            }
-                            else
-                            {
-                                <span class="overview-endpoint-address overview-mono" data-tooltip="@addressTooltip" tabindex="0">@maskedUrl</span>
-                            }
-                        </div>
-                        @if (url.IsInternal)
-                        {
-                            <span class="overview-badge">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewInternalEndpoint)]</span>
-                        }
-                    </div>
-                </li>
-            }
-        </ul>
+                </ContentAfterValue>
+                <ContentInButtonArea Context="endpoint">
+                    @* Outside the value so a long URL can't truncate it. *@
+                    @if (endpoint.Url.IsInternal)
+                    {
+                        <span class="overview-badge" data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewInternalEndpointTooltip)]" tabindex="0">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewInternalEndpoint)]</span>
+                    }
+                </ContentInButtonArea>
+            </PropertyGrid>
+        </div>
     </section>
     }
     else
@@ -146,10 +122,10 @@
                    rel="noopener noreferrer"
                    data-tooltip="@TerminalLoc[nameof(Dashboard.Resources.TerminalStrings.TerminalDockMoreInformation)]"
                    aria-label="@TerminalLoc[nameof(Dashboard.Resources.TerminalStrings.TerminalDockMoreInformation)]">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Book())" Color="Color.Primary" />
+                    <FluentIcon Value="@(new Icons.Regular.Size16.Book())" Color="Color.Custom" CustomColor="currentColor" />
                 </a>
                 <TerminalWindowButton Class="overview-card-action"
-                                      IconColor="Color.Primary"
+                                      IconColor="Color.Custom"
                                       Label="@TerminalLoc[nameof(TerminalStrings.TerminalToolbarOpenInWindow)]"
                                       TerminalKey="@($"resource:{resourceName}")"
                                       Url="@($"terminal-window/resource/{Uri.EscapeDataString(resourceName)}")"
@@ -159,7 +135,7 @@
                    href="@GetTerminalPageUrl(resourceName)"
                    data-tooltip="@expandTerminal"
                    aria-label="@expandTerminal">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowExpand())" Color="Color.Primary" />
+                    <FluentIcon Value="@(new Icons.Regular.Size16.ArrowExpand())" Color="Color.Custom" CustomColor="currentColor" />
                 </a>
             </div>
         </div>
@@ -392,8 +368,8 @@
                                           IconOnly="true"
                                           Class="aspire-icon-button overview-volume-action"
                                           data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]" aria-label="@ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)]"
-                                          @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(volume.Source, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)])">
-                                <FluentIcon Value="@(new Icons.Regular.Size16.Copy())" Width="12px" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                                          @attributes="@FluentUIExtensions.GetClipboardCopyAdditionalAttributes(volume.Source, ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyToClipboard)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopied)], ControlsStringsLoc[nameof(ControlsStrings.GridValueCopyFailed)])">
+                                <FluentIcon Value="@(new Icons.Regular.Size16.Copy())" Color="Color.Custom" CustomColor="currentColor" />
                             </FluentButton>
                             @if (volume.IsBindMount)
                             {
@@ -402,7 +378,7 @@
                                               Class="aspire-icon-button overview-volume-action"
                                               data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.VolumeRevealInFileExplorer)]" aria-label="@ControlsStringsLoc[nameof(ControlsStrings.VolumeRevealInFileExplorer)]"
                                               OnClick="@(() => RevealVolumeSourceAsync(volume))">
-                                    <FluentIcon Value="@(new Icons.Regular.Size16.FolderOpen())" Width="12px" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                                    <FluentIcon Value="@(new Icons.Regular.Size16.FolderOpen())" Color="Color.Custom" CustomColor="currentColor" />
                                 </FluentButton>
                             }
                         }
@@ -466,7 +442,7 @@
                       data-tooltip="@title"
                       aria-label="@title"
                       OnClick="@onClick">
-            <FluentIcon Value="@icon" Color="Color.Primary" />
+            <FluentIcon Value="@icon" Color="Color.Custom" CustomColor="currentColor" />
         </FluentButton>
     };
 }

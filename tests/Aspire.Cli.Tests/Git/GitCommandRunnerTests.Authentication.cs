@@ -5,8 +5,10 @@ using System.Diagnostics;
 using Aspire.Cli.Git;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Tests.TestServices;
+using Aspire.Cli.Utils;
 using Aspire.TestUtilities;
 using Microsoft.AspNetCore.InternalTesting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Tests.Git;
@@ -35,6 +37,38 @@ public partial class GitCommandRunnerTests
         Assert.Equal(disabled ? "" : Environment.GetEnvironmentVariable("SSH_ASKPASS"), sshAskPass);
         Assert.Equal(disabled ? "never" : Environment.GetEnvironmentVariable("SSH_ASKPASS_REQUIRE"), sshAskPassRequire);
         Assert.Equal(disabled || mode == nameof(GitCommandMode.Captured), info.RedirectStandardInput);
+    }
+
+    [Theory]
+    [InlineData("fetch")]
+    [InlineData("ls-remote")]
+    public void CreateStartInfo_ExtensionPromptsDoNotEnableGitPromptsWhenNonInteractive(string command)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPIRE_EXTENSION_ENDPOINT"] = "localhost:1234",
+                ["ASPIRE_EXTENSION_PROMPT_ENABLED"] = "true",
+                ["ASPIRE_NON_INTERACTIVE"] = "true"
+            })
+            .Build();
+        var hostEnvironment = new CliHostEnvironment(configuration, nonInteractive: false);
+        var runner = new GitCommandRunner(hostEnvironment, new TestInteractionService(), _consoleEnvironment,
+            _loggerFactory.CreateLogger<GitCommandRunner>());
+
+        var info = runner.CreateStartInfo(Environment.CurrentDirectory, [command, "--", "repository"], GitCommandMode.Interactive);
+
+        Assert.True(hostEnvironment.SupportsInteractiveInput);
+        Assert.Equal(["--literal-pathspecs", "-c", "core.askPass=", command, "--", "repository"], info.ArgumentList);
+        Assert.Equal("0", info.Environment["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("never", info.Environment["GCM_INTERACTIVE"]);
+        Assert.Equal("", info.Environment["GIT_ASKPASS"]);
+        Assert.Equal("", info.Environment["SSH_ASKPASS"]);
+        Assert.Equal("never", info.Environment["SSH_ASKPASS_REQUIRE"]);
+        Assert.True(info.RedirectStandardInput);
+        Assert.True(info.RedirectStandardOutput);
+        Assert.True(info.RedirectStandardError);
+        Assert.True(info.CreateNoWindow);
     }
 
     [Theory]

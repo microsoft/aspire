@@ -124,7 +124,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Resource &apos;{0}&apos; has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run &apos;aspire secret set&apos; to initialize user secrets..
+        ///   Looks up a localized string similar to Resource &apos;{0}&apos; has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run &apos;{1}&apos; to initialize user secrets..
         /// </summary>
         internal static string PersistentContainerWithoutUserSecrets {
             get {
@@ -133,7 +133,7 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The AppHost is in publish mode and cannot be started with &apos;aspire run&apos;. Use &apos;aspire publish&apos; instead..
+        ///   Looks up a localized string similar to The AppHost is in publish mode and cannot be started with &apos;{0}&apos;. Use &apos;{1}&apos; instead..
         /// </summary>
         internal static string PublishModeNotSupportedByRunCommand {
             get {
@@ -277,6 +277,15 @@ namespace Aspire.Hosting.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Configuration key.
+        /// </summary>
+        internal static string ResourcePropertyParameterConfigurationKeyDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterConfigurationKeyDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Saved to user secrets.
         /// </summary>
         internal static string ResourcePropertyParameterSavedToUserSecretsDisplayName {
@@ -291,6 +300,24 @@ namespace Aspire.Hosting.Resources {
         internal static string ResourcePropertyParameterValueDisplayName {
             get {
                 return ResourceManager.GetString("ResourcePropertyParameterValueDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Value source.
+        /// </summary>
+        internal static string ResourcePropertyParameterValueSourceDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterValueSourceDisplayName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Value source path.
+        /// </summary>
+        internal static string ResourcePropertyParameterValueSourcePathDisplayName {
+            get {
+                return ResourceManager.GetString("ResourcePropertyParameterValueSourcePathDisplayName", resourceCulture);
             }
         }
         

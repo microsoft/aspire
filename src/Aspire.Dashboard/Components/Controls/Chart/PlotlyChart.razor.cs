@@ -46,12 +46,12 @@ public partial class PlotlyChart : ChartBase
         var formattedValue = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
         if (InstrumentViewModel?.Instrument is { } instrument)
         {
-            formattedValue += " " + InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: yValue != 1);
+            formattedValue = InstrumentUnitResolver.ResolveValueFormat(instrument, yValue).FormatText(formattedValue);
         }
         return $"""
                 <b>{HttpUtility.HtmlEncode(title)}</b><br />
-                {Loc[nameof(ControlsStrings.PlotlyChartValue)]}: {formattedValue}<br />
-                {Loc[nameof(ControlsStrings.PlotlyChartTime)]}: {FormatHelpers.FormatTime(TimeProvider, xValue)}
+                {FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue)}<br />
+                {FormatTooltipTime(xValue)}
                 """;
     }
 
@@ -59,9 +59,11 @@ public partial class PlotlyChart : ChartBase
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
+        // Plotly renders HTML in legend text, so encode names here. The traces themselves keep plain text
+        // because the metrics table shows the same names as Blazor text.
         var traceDtos = traces.Select(t => new PlotlyTrace
         {
-            Name = t.Name,
+            Name = HttpUtility.HtmlEncode(t.Name),
             Y = t.DiffValues,
             X = xValues,
             Tooltips = t.Tooltips,
@@ -76,10 +78,18 @@ public partial class PlotlyChart : ChartBase
             var is24Hour = BrowserTimeProvider.Is24HourFormat(TimeProvider.ResolvedTimeFormat);
             // Plotly uses d3-time-format https://d3js.org/d3-time-format
             var time = is24Hour ? "%H:%M:%S" : "%-I:%M:%S %p";
+            var formatInfo = GetGregorianFormatInfo(CultureInfo.CurrentCulture);
             var userLocale = new PlotlyUserLocale
             {
-                Periods = [DateTimeFormatInfo.CurrentInfo.AMDesignator, DateTimeFormatInfo.CurrentInfo.PMDesignator],
-                Time = time
+                Periods = [formatInfo.AMDesignator, formatInfo.PMDesignator],
+                Time = time,
+                Days = [.. formatInfo.DayNames],
+                ShortDays = [.. formatInfo.AbbreviatedDayNames],
+                // .NET month name arrays have a 13th entry, which is empty for Gregorian calendars. Plotly expects exactly 12 names.
+                Months = [.. formatInfo.MonthNames.Take(12)],
+                ShortMonths = [.. formatInfo.AbbreviatedMonthNames.Take(12)],
+                Decimal = NumberFormatInfo.CurrentInfo.NumberDecimalSeparator,
+                Thousands = NumberFormatInfo.CurrentInfo.NumberGroupSeparator
             };
 
             _chartInteropReference?.Dispose();
@@ -147,7 +157,7 @@ public partial class PlotlyChart : ChartBase
 
         var exemplarTraceDto = new PlotlyTrace
         {
-            Name = Loc[nameof(ControlsStrings.PlotlyChartExemplars)],
+            Name = HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.PlotlyChartExemplars)]),
             Y = new List<double?>(),
             X = new List<DateTimeOffset>(),
             Tooltips = new List<string?>(),
@@ -205,6 +215,27 @@ public partial class PlotlyChart : ChartBase
             _chartInteropReference?.Dispose();
             await JSInteropHelpers.SafeDisposeAsync(_jsModule);
         }
+    }
+
+    // Plotly formats JavaScript dates, which are always Gregorian. Some cultures default to another calendar.
+    // For example, ar-SA uses Umm al-Qura, where the first month is "محرم", so take names from the culture's
+    // Gregorian calendar when it has one.
+    internal static DateTimeFormatInfo GetGregorianFormatInfo(CultureInfo culture)
+    {
+        if (culture.DateTimeFormat.Calendar is GregorianCalendar)
+        {
+            return culture.DateTimeFormat;
+        }
+
+        var gregorian = culture.OptionalCalendars.OfType<GregorianCalendar>().FirstOrDefault();
+        if (gregorian is null)
+        {
+            return culture.DateTimeFormat;
+        }
+
+        var formatInfo = (DateTimeFormatInfo)culture.DateTimeFormat.Clone();
+        formatInfo.Calendar = gregorian;
+        return formatInfo;
     }
 
     /// <summary>

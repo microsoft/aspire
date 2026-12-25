@@ -141,7 +141,14 @@ internal sealed partial class WorkflowRunEvidenceCollector
                 "run-admission",
                 runScope is null ? "unsupported-scope" : "successful-run",
                 new { workflow = _workflow.WorkflowPath });
-            Console.WriteLine("::notice::Run succeeded or has an unsupported scope. Skipping analysis.");
+            AnalysisCommandContext.Output.WriteLine("::notice::Run succeeded or has an unsupported scope. Skipping analysis.");
+            progress.HasRelevantFailures = false;
+            return new(Run: null, HasRelevantFailures: false);
+        }
+        if (runScope == RunScope.PullRequest && await PullRequestEffects.GetCommitPassedReasonAsync(gitHub, _repository, run) is { } passed)
+        {
+            progress.Diagnostics.Record("run-admission", "commit-already-passed", new { reason = passed });
+            AnalysisCommandContext.Output.WriteLine($"::notice::Skipping analysis because {Display(passed)}.");
             progress.HasRelevantFailures = false;
             return new(Run: null, HasRelevantFailures: false);
         }
@@ -207,7 +214,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
             catch (JsonException error)
             {
                 progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "retry-patterns", error.Message);
-                Console.WriteLine($"::warning::Unable to parse retry patterns: {Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500))}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::Unable to parse retry patterns: {Display(DiagnosticTextSanitizer.Sanitize(error.Message, limit: 500))}");
                 _attachments["diagnostics/retry-patterns.json"] = attachment;
             }
         }
@@ -336,47 +343,19 @@ internal sealed partial class WorkflowRunEvidenceCollector
 
     private async Task<long?> FindAssociatedPullRequestNumberAsync(AnalysisGitHubClient gitHub, JsonObject run)
     {
-        static (long? Number, bool Ambiguous) SelectSinglePullRequestNumber(IEnumerable<JsonNode?> candidates)
+        var association = await PullRequestAssociation.FindAsync(gitHub, _repository, run);
+        if (association.Outcome == "ambiguous")
         {
-            var numbers = candidates.OfType<JsonValue>()
-                .Select(GitHubJson.ReadRequiredId).Distinct().ToArray();
-            return (numbers.Length == 1 ? numbers[0] : null, numbers.Length > 1);
-        }
-        var (subjectPrNumber, ambiguous) = SelectSinglePullRequestNumber((run["pull_requests"] as JsonArray ?? []).Where(pullRequest =>
-            Text(Field(Field(Field(pullRequest, "base"), "repo"), "url")) == $"https://api.github.com/repos/{_repository}")
-            .Select(pullRequest => Field(pullRequest, "number")));
-        var method = "run-metadata";
-        var mismatchedHead = false;
-        var headSha = Text(run["head_sha"]) ?? "";
-        if (subjectPrNumber is null && !ambiguous && headSha.Length > 0)
-        {
-            method = "commit";
-            var associatedPullRequests = await gitHub.GetRowsAsync($"repos/{_repository}/commits/{headSha}/pulls?per_page=100");
-            (subjectPrNumber, ambiguous) = SelectSinglePullRequestNumber(associatedPullRequests.Where(pullRequest => Text(Field(Field(Field(pullRequest, "base"), "repo"), "full_name")) == _repository)
-                .Select(pullRequest => Field(pullRequest, "number")));
-        }
-        var headOwner = Text(Field(Field(run["head_repository"], "owner"), "login")) ?? "";
-        var headBranch = Text(run["head_branch"]) ?? "";
-        if (subjectPrNumber is null && !ambiguous && headSha.Length > 0 && headOwner.Length > 0 && headBranch.Length > 0)
-        {
-            method = "head-branch";
-            var associatedPullRequests = await gitHub.GetRowsAsync(
-                $"repos/{_repository}/pulls?state=all&per_page=100&head={Uri.EscapeDataString($"{headOwner}:{headBranch}")}");
-            mismatchedHead = associatedPullRequests.Count > 0 && !associatedPullRequests.Any(pullRequest => Text(Field(Field(pullRequest, "head"), "sha")) == headSha);
-            (subjectPrNumber, ambiguous) = SelectSinglePullRequestNumber(associatedPullRequests.Where(pullRequest => Text(Field(Field(pullRequest, "head"), "sha")) == headSha).Select(pullRequest => Field(pullRequest, "number")));
-        }
-        if (ambiguous)
-        {
-            _progress.Diagnostics.Record("subject-pr", "ambiguous", new { method });
-            Console.WriteLine("::warning::Multiple associated PRs found. Analysis will proceed without subject PR context.");
+            _progress.Diagnostics.Record("subject-pr", "ambiguous", new { method = association.Method });
+            AnalysisCommandContext.Output.WriteLine("::warning::Multiple associated PRs found. Analysis will proceed without subject PR context.");
             return null;
         }
 
         _progress.Diagnostics.Record(
             "subject-pr",
-            subjectPrNumber is not null ? "resolved" : mismatchedHead ? "head-sha-mismatch" : "no-match",
-            new { method, number = subjectPrNumber?.ToString(CultureInfo.InvariantCulture) });
-        return subjectPrNumber;
+            association.Outcome,
+            new { method = association.Method, number = association.Number?.ToString(CultureInfo.InvariantCulture) });
+        return association.Number;
     }
 
     private async Task CollectMainBranchComparisonContextAsync(AnalysisGitHubClient gitHub, JsonObject run, long runId)
@@ -395,7 +374,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "triggering-merge", ex.Message);
-            Console.WriteLine($"::warning::Unable to associate the triggering merge: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to associate the triggering merge: {Display(ex.Message)}");
         }
         CaptureDiagnostic("triggering-merge-pr.json", triggeringMergePr);
         JsonObject lastSuccessfulRun = [];
@@ -409,7 +388,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException or FormatException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "main-history", ex.Message);
-            Console.WriteLine($"::warning::Unable to find the last successful main run. Continuing without a candidate merge range: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to find the last successful main run. Continuing without a candidate merge range: {Display(ex.Message)}");
         }
         CaptureDiagnostic("last-successful-main-run.json", lastSuccessfulRun);
         var (candidateMerges, historyState) = await mainHistory.FindCandidateMergesAsync(Text(lastSuccessfulRun["head_sha"]) ?? "", headSha);
@@ -438,7 +417,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
                 var problem = $"Unable to fetch complete logs for job {jobId}: " +
                     DiagnosticTextSanitizer.Sanitize(logResult.Error, limit: 300, multiline: false);
                 _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "logs", problem);
-                Console.WriteLine($"::warning::{Display(problem)}");
+                AnalysisCommandContext.Output.WriteLine($"::warning::{Display(problem)}");
             }
             var safeLog = DiagnosticTextSanitizer.Sanitize(logText, limit: 10485760, multiline: true);
             var focused = FocusLogs(safeLog, out var sourceLines, out var retainedLines);
@@ -479,7 +458,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
                 catch (Exception ex) when (ex is ValidationException or JsonException)
                 {
                     _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "annotations", ex.Message);
-                    Console.WriteLine($"::warning::Unable to load job annotations: {Display(ex.Message)}");
+                    AnalysisCommandContext.Output.WriteLine($"::warning::Unable to load job annotations: {Display(ex.Message)}");
                 }
             }
             CaptureDiagnostic($"annotations-{jobId}.json", annotations);
@@ -584,7 +563,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "pr-files", ex.Message);
-            Console.WriteLine($"::warning::Unable to load PR files: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to load PR files: {Display(ex.Message)}");
             CaptureDiagnostic("pr-files.json", new JsonArray());
         }
         try
@@ -616,7 +595,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
         catch (Exception ex) when (ex is ValidationException or JsonException)
         {
             _progress.RecordProblem(AnalysisProblemCategory.OptionalContext, "pr-metadata", ex.Message);
-            Console.WriteLine($"::warning::Unable to load PR metadata: {Display(ex.Message)}");
+            AnalysisCommandContext.Output.WriteLine($"::warning::Unable to load PR metadata: {Display(ex.Message)}");
             CaptureDiagnostic("pr-metadata.json", new JsonObject());
         }
     }
@@ -688,6 +667,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
                     {
                         job = plan.JobName,
                         artifact = plan.ArtifactName,
+                        results_required = plan.RequiresResults,
                         ids = selected.Select(selection => GetValueText(selection.Artifact.Id)).ToArray()
                     });
             }
@@ -800,7 +780,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
             $"stage={stage}: {message}";
         var safeMessage = Display(DiagnosticTextSanitizer.Sanitize(context, limit: 1000));
         _progress.RecordProblem(category, stage, safeMessage);
-        Console.WriteLine($"::warning::{safeMessage}");
+        AnalysisCommandContext.Output.WriteLine($"::warning::{safeMessage}");
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z")]

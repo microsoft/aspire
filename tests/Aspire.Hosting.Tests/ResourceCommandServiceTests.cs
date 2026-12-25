@@ -1834,6 +1834,15 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
 
             var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
             Assert.True(result.Success, result.Message);
+            Assert.NotNull(result.Data);
+            Assert.Equal(
+                [
+                    "[build] Stopping resource for rebuild...",
+                    "[build] Building project...",
+                    "[build] Build succeeded. Restarting resource...",
+                    "[build] Build succeeded. Stopped instances were not restarted. Start them to run the updated binary."
+                ],
+                GetRebuildStatusLines(result.Data.Value));
 
             // The inactive replica must be restored rather than left in Building, even though its sibling was restarted.
             Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[0], out var inactiveReplica));
@@ -1845,6 +1854,426 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
         }
         finally
         {
+            File.Delete(keepAlivePath);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_RebuildCommand_StoppedResourceRemainsStopped()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+
+        using var builder = CreateBuilder();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true);
+#pragma warning restore CS0618
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        // Without the keep-alive file the test program exits immediately, so the project ends up Finished.
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        using (var finishedCts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration))
+        {
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.Finished, finishedCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        }
+
+        var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        // Nothing was running, so nothing is reported as stopped or restarted.
+        Assert.True(result.Success, result.Message);
+        Assert.NotNull(result.Data);
+        Assert.Equal(
+            [
+                "[build] Building project...",
+                "[build] Build succeeded. Stopped instances were not restarted. Start them to run the updated binary."
+            ],
+            GetRebuildStatusLines(result.Data.Value));
+
+        Assert.True(resourceNotificationService.TryGetCurrentState(project.Resource.Name, out var resourceEvent));
+        Assert.Equal(KnownResourceStates.Finished, resourceEvent.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_RebuildCommand_NeverStartedResourceStaysNotStarted()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+
+        using var builder = CreateBuilder();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true).WithExplicitStart();
+#pragma warning restore CS0618
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        using (var notStartedCts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration))
+        {
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.NotStarted, notStartedCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        }
+
+        // The project has no DCP executable yet, so there is nothing to stop.
+        var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
+        Assert.True(result.Success, result.Message);
+        Assert.NotNull(result.Data);
+        Assert.Equal(
+            [
+                "[build] Building project...",
+                "[build] Build succeeded. Stopped instances were not restarted. Start them to run the updated binary."
+            ],
+            GetRebuildStatusLines(result.Data.Value));
+        Assert.True(resourceNotificationService.TryGetCurrentState(project.Resource.Name, out var resourceEvent));
+        Assert.Equal(KnownResourceStates.NotStarted, resourceEvent.Snapshot.State?.Text);
+
+        // A failed rebuild doesn't change the state of a resource that it didn't stop.
+        File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "Program.cs"), "This does not compile.");
+        var failedResult = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
+        Assert.False(failedResult.Success);
+        Assert.True(resourceNotificationService.TryGetCurrentState(project.Resource.Name, out resourceEvent));
+        Assert.Equal(KnownResourceStates.NotStarted, resourceEvent.Snapshot.State?.Text);
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_RebuildCommand_WaitingResourceKeepsWaiting()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+
+        using var builder = CreateBuilder();
+
+        // Never started, so the project keeps waiting for it.
+        var dependency = builder.AddExecutable("dependency", "dotnet", workspace.WorkspaceRoot.FullName, "--version").WithExplicitStart();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithExplicitStart()
+            .WaitFor(dependency);
+#pragma warning restore CS0618
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        var replicaName = Assert.Single(project.Resource.GetResolvedResourceNames());
+
+        // The start completes only once the dependency wait ends, so it isn't awaited here.
+        using var startCts = new CancellationTokenSource();
+        var startTask = orchestrator.StartResourceAsync(replicaName, startCts.Token);
+        try
+        {
+            using (var waitingCts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration))
+            {
+                await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.Waiting, waitingCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+            }
+
+            var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+            Assert.True(result.Success, result.Message);
+            Assert.NotNull(result.Data);
+            Assert.Equal(
+                [
+                    "[build] Building project...",
+                    "[build] Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready."
+                ],
+                GetRebuildStatusLines(result.Data.Value));
+
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaName, out var resourceEvent));
+            Assert.Equal(KnownResourceStates.Waiting, resourceEvent.Snapshot.State?.Text);
+            Assert.False(startTask.IsCompleted);
+        }
+        finally
+        {
+            startCts.Cancel();
+            try
+            {
+                await startTask.DefaultTimeout();
+            }
+            catch (OperationCanceledException)
+            {
+                // The start that still waited.
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteCommandAsync_RebuildCommand_ReplicaThatStartsWaitingDuringBuildKeepsWaiting()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+        var keepAlivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "keep-alive.txt");
+
+        using var builder = CreateBuilder();
+
+        // Never started, so the project can only stop waiting for it through a forced start or a state change.
+        var dependency = builder.AddExecutable("dependency", "dotnet", workspace.WorkspaceRoot.FullName, "--version").WithExplicitStart();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithEnvironment(KeepAliveFileEnvironmentVariable, keepAlivePath)
+            .WithExplicitStart()
+            .WaitFor(dependency);
+#pragma warning restore CS0618
+
+        // The build goes on only once this completes, so the project always starts waiting before the build finishes.
+        Func<Task>? onBuildStarting = null;
+        builder.CreateResourceBuilder<ProjectRebuilderResource>($"{project.Resource.Name}-rebuilder")
+            .WithEnvironment(async _ => await onBuildStarting!());
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        var replicaName = Assert.Single(project.Resource.GetResolvedResourceNames());
+
+        async Task WaitForStateAsync(string state)
+        {
+            using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, state, cts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        }
+
+        using var startCts = new CancellationTokenSource();
+        var startTasks = new List<Task>();
+
+        // The start completes only once the dependency wait ends, so it isn't awaited here.
+        async Task StartWaitingAsync()
+        {
+            startTasks.Add(orchestrator.StartResourceAsync(replicaName, startCts.Token));
+            await WaitForStateAsync(KnownResourceStates.Waiting);
+        }
+
+        File.WriteAllText(keepAlivePath, string.Empty);
+        try
+        {
+            // Starting a waiting resource again forces its start.
+            await StartWaitingAsync();
+            await orchestrator.StartResourceAsync(replicaName, startCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+            await WaitForStateAsync(KnownResourceStates.Running);
+
+            onBuildStarting = StartWaitingAsync;
+            var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+            Assert.True(result.Success, result.Message);
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaName, out var resourceEvent));
+            Assert.Equal(KnownResourceStates.Waiting, resourceEvent.Snapshot.State?.Text);
+            Assert.False(startTasks[^1].IsCompleted);
+        }
+        finally
+        {
+            startCts.Cancel();
+            foreach (var startTask in startTasks)
+            {
+                try
+                {
+                    await startTask.DefaultTimeout();
+                }
+                catch (OperationCanceledException)
+                {
+                    // The start that still waited.
+                }
+            }
+
+            File.Delete(keepAlivePath);
+        }
+    }
+
+    [Theory]
+    [InlineData("BuildFails")]
+    [InlineData("Canceled")]
+    public async Task ExecuteCommandAsync_RebuildCommand_ReplicaStartedDuringUnsuccessfulRebuildStaysRunning(string outcome)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+        var keepAlivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "keep-alive.txt");
+        var appRunningPath = keepAlivePath + AppRunningFileSuffix;
+
+        using var builder = CreateBuilder();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithEnvironment(KeepAliveFileEnvironmentVariable, keepAlivePath);
+#pragma warning restore CS0618
+
+        // The build goes on only once this completes, so the project always runs again before the rebuild ends.
+        using var rebuildCts = new CancellationTokenSource();
+        Func<Task>? onBuildStarting = null;
+        builder.CreateResourceBuilder<ProjectRebuilderResource>($"{project.Resource.Name}-rebuilder")
+            .WithEnvironment(async context =>
+            {
+                await onBuildStarting!();
+                context.CancellationToken.ThrowIfCancellationRequested();
+            });
+
+        using var app = builder.Build();
+
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+
+        async Task WaitForRunningAsync()
+        {
+            using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, KnownResourceStates.Running, cts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+            // The resource is Running as soon as `dotnet run` starts, which still has to build the project. Breaking the
+            // source before that is done would make the project itself exit.
+            while (!File.Exists(appRunningPath))
+            {
+                await Task.Delay(100, cts.Token);
+            }
+        }
+
+        File.WriteAllText(keepAlivePath, string.Empty);
+        try
+        {
+            await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+            await WaitForRunningAsync();
+            var replicaName = Assert.Single(project.Resource.GetResolvedResourceNames());
+
+            onBuildStarting = async () =>
+            {
+                File.Delete(appRunningPath);
+                await orchestrator.StartResourceAsync(replicaName, CancellationToken.None);
+                await WaitForRunningAsync();
+
+                if (outcome == "Canceled")
+                {
+                    rebuildCts.Cancel();
+                }
+                else
+                {
+                    File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "Program.cs"), "This does not compile.");
+                }
+            };
+
+            var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand, rebuildCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+
+            Assert.False(result.Success);
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaName, out var resourceEvent));
+            Assert.Equal(KnownResourceStates.Running, resourceEvent.Snapshot.State?.Text);
+        }
+        finally
+        {
+            File.Delete(keepAlivePath);
+        }
+    }
+
+    [Theory]
+    [InlineData("BuildFails", "FailedToStart")]
+    [InlineData("Canceled", "Finished")]
+    public async Task ExecuteCommandAsync_RebuildCommand_UnsuccessfulRebuildLeavesWaitingReplicaWaiting(string outcome, string expectedStoppedReplicaState)
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var projectPath = CreateBuildOutputTestProject(workspace.WorkspaceRoot.FullName, "ASPIRE_REBUILD_OUTPUT_MARKER");
+        var keepAlivePath = Path.Combine(workspace.WorkspaceRoot.FullName, "keep-alive.txt");
+
+        using var builder = CreateBuilder();
+
+        // Never started, so a replica can only stop waiting for it through a forced start or a state change.
+        var dependency = builder.AddExecutable("dependency", "dotnet", workspace.WorkspaceRoot.FullName, "--version").WithExplicitStart();
+#pragma warning disable CS0618 // Retain supported legacy project command invocation.
+        var project = builder.AddProject("myProject", projectPath, options => options.ExcludeLaunchProfile = true)
+            .WithReplicas(2)
+            .WithEnvironment(KeepAliveFileEnvironmentVariable, keepAlivePath)
+            .WithExplicitStart()
+            .WaitFor(dependency);
+#pragma warning restore CS0618
+
+        // Runs when the rebuild starts the build, after it stopped the running replica. Canceling from here, rather than
+        // when the replica is seen in Building, means that the build can't finish first.
+        using var rebuildCts = new CancellationTokenSource();
+        builder.CreateResourceBuilder<ProjectRebuilderResource>($"{project.Resource.Name}-rebuilder")
+            .WithEnvironment(context =>
+            {
+                if (outcome == "Canceled")
+                {
+                    rebuildCts.Cancel();
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                }
+            });
+
+        using var app = builder.Build();
+
+        await app.StartAsync().DefaultTimeout(TimeSpan.FromMinutes(2));
+
+        var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        var orchestrator = app.Services.GetRequiredService<ApplicationOrchestrator>();
+        var replicaNames = project.Resource.GetResolvedResourceNames();
+        Assert.Equal(2, replicaNames.Length);
+
+        async Task WaitForReplicaStateAsync(string replicaName, string state)
+        {
+            using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+            await resourceNotificationService.WaitForResourceAsync(project.Resource.Name, e => e.ResourceId == replicaName && e.Snapshot.State?.Text == state, cts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+        }
+
+        using var startCts = new CancellationTokenSource();
+        var startTasks = new List<Task>();
+        File.WriteAllText(keepAlivePath, string.Empty);
+        try
+        {
+            // Start the replicas one at a time, so each one has its own dependency wait. The starts complete only once
+            // that wait ends, so don't await them here.
+            foreach (var replicaName in replicaNames)
+            {
+                startTasks.Add(orchestrator.StartResourceAsync(replicaName, startCts.Token));
+                await WaitForReplicaStateAsync(replicaName, KnownResourceStates.Waiting);
+            }
+
+            // Starting a waiting replica again forces its start. The other one keeps waiting.
+            await orchestrator.StartResourceAsync(replicaNames[0], startCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+            await WaitForReplicaStateAsync(replicaNames[0], KnownResourceStates.Running);
+
+            // The replica is Running as soon as `dotnet run` starts, which still has to build the project. Breaking the
+            // source before that is done could make the replica itself exit, which leaves the rebuild nothing to stop.
+            using var appRunningCts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource(TestConstants.LongTimeoutDuration);
+            while (!File.Exists(keepAlivePath + AppRunningFileSuffix))
+            {
+                await Task.Delay(100, appRunningCts.Token);
+            }
+
+            if (outcome == "BuildFails")
+            {
+                File.WriteAllText(Path.Combine(workspace.WorkspaceRoot.FullName, "Program.cs"), "This does not compile.");
+            }
+
+            // Subscribe first: the DCP watcher can publish the stop's Finished state late, over the state set by the rebuild.
+            var stoppedReplicaStateTask = WaitForReplicaStateAsync(replicaNames[0], expectedStoppedReplicaState);
+            var result = await app.ResourceCommands.ExecuteCommandAsync(project.Resource, KnownResourceCommands.RebuildCommand, rebuildCts.Token).DefaultTimeout(TimeSpan.FromMinutes(2));
+            Assert.False(result.Success);
+            Assert.Contains(outcome == "Canceled" ? "Rebuild was cancelled." : "Build failed with exit code", result.Message);
+
+            await stoppedReplicaStateTask;
+
+            // Stopping the replica also publishes Finished, before the rebuild replaces it with Building. When Finished is the
+            // expected state, the wait above can complete on that one, so check that the rebuild didn't leave Building behind.
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[0], out var stoppedReplica));
+            Assert.NotEqual(KnownResourceStates.Building, stoppedReplica.Snapshot.State?.Text);
+
+            // The replica that the rebuild didn't stop is unchanged, so its dependency wait isn't released.
+            Assert.True(resourceNotificationService.TryGetCurrentState(replicaNames[1], out var waitingReplica));
+            Assert.Equal(KnownResourceStates.Waiting, waitingReplica.Snapshot.State?.Text);
+            Assert.False(startTasks[1].IsCompleted);
+        }
+        finally
+        {
+            startCts.Cancel();
+            foreach (var startTask in startTasks)
+            {
+                try
+                {
+                    await startTask.DefaultTimeout();
+                }
+                catch (OperationCanceledException)
+                {
+                    // The start of the replica that still waited.
+                }
+            }
+
             File.Delete(keepAlivePath);
         }
     }
@@ -1886,6 +2315,23 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
     private const string RebuildCommandBuildEnvironmentVariable = "ASPIRE_TEST_REBUILD_COMMAND_BUILD";
     private const string KeepAliveFileEnvironmentVariable = "ASPIRE_TEST_KEEP_ALIVE_FILE";
 
+    // Appended to the keep-alive path to name the file that the test project creates once its own code runs.
+    private const string AppRunningFileSuffix = ".running";
+
+    // The rebuild command's own status lines. Build output from `dotnet build` is interleaved with them in the
+    // result data (every line is prefixed with "[build] "), so pick out only the known status lines, in order.
+    private static readonly HashSet<string> s_rebuildStatusLines =
+    [
+        "[build] Stopping resource for rebuild...",
+        "[build] Building project...",
+        "[build] Build succeeded. Restarting resource...",
+        "[build] Build succeeded. Resource will start with the updated binary when dependencies and parameters are ready.",
+        "[build] Build succeeded. Stopped instances were not restarted. Start them to run the updated binary."
+    ];
+
+    private static string[] GetRebuildStatusLines(string buildOutput) =>
+        buildOutput.ReplaceLineEndings("\n").Split('\n').Where(s_rebuildStatusLines.Contains).ToArray();
+
     private static string CreateBuildOutputTestProject(string directoryPath, string buildOutputMarker)
     {
         var projectPath = Path.Combine(directoryPath, "BuildOutputProject.csproj");
@@ -1914,6 +2360,11 @@ public class ResourceCommandServiceTests(ITestOutputHelper testOutputHelper)
 
             // Stay running while the test's keep-alive file exists, so the process can be observed as active.
             var keepAlivePath = Environment.GetEnvironmentVariable("{{KeepAliveFileEnvironmentVariable}}");
+            if (!string.IsNullOrEmpty(keepAlivePath))
+            {
+                File.WriteAllText(keepAlivePath + "{{AppRunningFileSuffix}}", string.Empty);
+            }
+
             while (!string.IsNullOrEmpty(keepAlivePath) && File.Exists(keepAlivePath))
             {
                 Thread.Sleep(100);

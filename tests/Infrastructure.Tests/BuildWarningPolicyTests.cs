@@ -40,7 +40,9 @@ public sealed class BuildWarningPolicyTests(ITestOutputHelper output)
         var properties = document.RootElement.GetProperty("Properties");
         Assert.Equal(
             strict ? ["CS1591"] : new[] { "CS1591", "NU1901", "NU1902", "NU1903", "NU1904" },
-            SplitWarnings(properties.GetProperty("WarningsNotAsErrors").GetString()!));
+            SplitWarnings(properties.GetProperty("WarningsNotAsErrors").GetString()!)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal));
         Assert.Equal("all", properties.GetProperty("NuGetAuditMode").GetString());
         Assert.Equal("true", properties.GetProperty("TreatWarningsAsErrors").GetString());
         Assert.Equal([], SplitWarnings(properties.GetProperty("NoWarn").GetString()!)

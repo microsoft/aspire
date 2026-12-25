@@ -18,7 +18,8 @@ export function initializeChart(id, traces, exemplarTrace, rangeStartTime, range
 
     var data = [];
     for (var i = 0; i < traces.length; i++) {
-        var name = traces[i].name || "Value";
+        // The server always sends a localized name, so there is no English fallback here.
+        var name = traces[i].name;
         // Colors are assigned by slot in a fixed order so a series keeps its color across re-renders.
         var color = themeColors.series[i % themeColors.series.length];
         var t = {
@@ -336,6 +337,7 @@ function registerLocale(serverLocale) {
     // Right now necessary changes are to:
     // -Update AM/PM
     // -Update time format to 12/24 hour.
+    // -Use the user's culture for day and month names and number separators.
     var locale = {
         moduleType: 'locale',
         name: 'en',
@@ -343,16 +345,16 @@ function registerLocale(serverLocale) {
             'Click to enter Colorscale title': 'Click to enter Colourscale title'
         },
         format: {
-            days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-            shortDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-            months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-            shortMonths: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+            days: serverLocale.days,
+            shortDays: serverLocale.shortDays,
+            months: serverLocale.months,
+            shortMonths: serverLocale.shortMonths,
             periods: serverLocale.periods,
             dateTime: '%a %b %e %X %Y',
             date: '%d/%m/%Y',
             time: serverLocale.time,
-            decimal: '.',
-            thousands: ',',
+            decimal: serverLocale.decimal,
+            thousands: serverLocale.thousands,
             grouping: [3],
             currency: ['$', ''],
             year: '%Y',

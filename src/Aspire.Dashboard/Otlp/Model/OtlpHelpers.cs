@@ -200,6 +200,8 @@ public static partial class OtlpHelpers
         {
             AnyValue.ValueOneofCase.StringValue => JsonValue.Create(value.StringValue),
             AnyValue.ValueOneofCase.IntValue => JsonValue.Create(value.IntValue),
+            // JSON numbers can't be NaN or Infinity, and writing them throws.
+            AnyValue.ValueOneofCase.DoubleValue when !double.IsFinite(value.DoubleValue) => JsonValue.Create(value.DoubleValue.ToString(CultureInfo.InvariantCulture)),
             AnyValue.ValueOneofCase.DoubleValue => JsonValue.Create(value.DoubleValue),
             AnyValue.ValueOneofCase.BoolValue => JsonValue.Create(value.BoolValue),
             AnyValue.ValueOneofCase.BytesValue => JsonValue.Create(value.BytesValue.ToHexString()),

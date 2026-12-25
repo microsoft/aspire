@@ -4,23 +4,23 @@
     <body>
       <trans-unit id="Description">
         <source>Restore dependencies and generate SDK code for an AppHost</source>
-        <target state="translated">Bağımlılıkları geri yükleyin ve AppHost için SDK kodu oluşturun</target>
-        <note />
+        <target state="needs-review-translation">Bağımlılıkları geri yükleyin ve AppHost için SDK kodu oluşturun</target>
+        <note>Description of `aspire restore` in CLI help. This command prepares dependencies and the generated SDK for an AppHost.</note>
       </trans-unit>
       <trans-unit id="UnrecognizedAppHostType">
         <source>Unrecognized AppHost type.</source>
-        <target state="translated">Tanınmayan AppHost türü.</target>
-        <note />
+        <target state="needs-review-translation">Tanınmayan AppHost türü.</target>
+        <note>Error from `aspire restore` when the selected AppHost's project type cannot be identified or handled.</note>
       </trans-unit>
       <trans-unit id="RestoringSdkCode">
         <source>Restoring SDK code...</source>
-        <target state="translated">SDK kodu geri yükleniyor...</target>
-        <note />
+        <target state="needs-review-translation">SDK kodu geri yükleniyor...</target>
+        <note>CLI progress message while `aspire restore` generates or refreshes the AppHost SDK.</note>
       </trans-unit>
       <trans-unit id="RestoreSucceeded">
         <source>SDK code restored successfully for {0}.</source>
-        <target state="translated">{0} için SDK kodu başarıyla geri yüklendi.</target>
-        <note>{0} is the AppHost project file name.</note>
+        <target state="needs-review-translation">{0} için SDK kodu başarıyla geri yüklendi.</target>
+        <note>Success message after `aspire restore` refreshes the SDK. {0} is the AppHost project or configuration file name, for example `apphost.mts` or `aspire.config.json`.</note>
       </trans-unit>
     </body>
   </file>

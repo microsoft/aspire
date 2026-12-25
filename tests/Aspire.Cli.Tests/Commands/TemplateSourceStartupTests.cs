@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Acquisition;
 using Aspire.Cli.Configuration;
+using Aspire.Cli.Diagnostics;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
 using Aspire.Cli.Templating;
@@ -252,7 +253,7 @@ public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
                     _ => store.AddAsync("extra", new JsonObject { ["repository"] = "https://example.com/extra" }, CancellationToken.None)
                 }).DefaultTimeout();
                 Assert.Equal(new TemplateSourceConfigurationException(
-                    "templateSources", NewCommandStrings.TemplateSourceLegacyConfiguration).Message, error.Message);
+                    "templateSources", string.Format(CultureInfo.CurrentCulture, NewCommandStrings.TemplateSourceLegacyConfiguration, "aspire.config.json", "aspire config info")).Message, error.Message);
                 Assert.Equal(CliExitCodes.InvalidCommand,
                     await host.Services.GetRequiredService<RootCommand>().Parse(args).InvokeAsync().DefaultTimeout());
                 Assert.False(File.Exists(destination));
@@ -407,7 +408,8 @@ public class TemplateSourceStartupTests(ITestOutputHelper outputHelper)
         var loggingOptions = Program.ParseLoggingOptions(args);
         var errorWriter = new TestStartupErrorWriter();
         var logBufferContext = new ConsoleLogBufferContext();
-        var (loggerFactory, fileLoggerProvider) = Program.CreateLoggerFactory(args, loggingOptions, errorWriter, logBufferContext);
+        var fileLoggerProvider = new FileLoggerProvider(loggingOptions.LogFilePath, loggingOptions.LogsDirectory, errorWriter, loggingOptions.IsAutomaticLogFile);
+        var loggerFactory = Program.CreateLoggerFactory(args, loggingOptions, logBufferContext, fileLoggerProvider);
         return new Program.CliStartupContext(
             loggingOptions, errorWriter, loggerFactory, fileLoggerProvider, logBufferContext,
             loggerFactory.CreateLogger(Program.RootLoggerName), cancellationManager,

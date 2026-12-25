@@ -19,6 +19,7 @@ using Bunit;
 using Google.Protobuf.Collections;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -34,6 +35,16 @@ namespace Aspire.Dashboard.Components.Tests.Pages;
 [UseCulture("en-US")]
 public class TracesTests : DashboardTestContext
 {
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.ScrollPageCases), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_UsesLocalizedScrollToBottomLabel(string cultureName, bool legacy, bool scoped) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, () =>
+        {
+            SetupTracesServices();
+            DashboardLocalizationTestHelpers.AssertScrollToBottomLabel(this, typeof(Traces), "/traces", legacy, scoped);
+            return Task.CompletedTask;
+        });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -124,6 +135,84 @@ public class TracesTests : DashboardTestContext
                 string.Equals(invocation.Arguments[0]?.ToString(), "tracesScrollContainer", StringComparison.Ordinal) &&
                 string.Equals(invocation.Arguments[1]?.ToString(), bool.TrueString, StringComparison.OrdinalIgnoreCase));
         });
+    }
+
+    [Fact]
+    public async Task TracesAddedDuringInitialLoad_CoalescesRefreshes()
+    {
+        SetupTracesServices();
+        var firstRead = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishFirstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishSecondRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+        Func<Task>? notifyTraces = null;
+        Services.AddSingleton<ITelemetryRepository>(services =>
+        {
+            var inner = services.GetRequiredService<SqliteTelemetryRepository>();
+            return new TestTelemetryRepository(inner)
+            {
+                OnNewTracesRegistered = (subscription, callback) =>
+                {
+                    subscription.Dispose();
+                    notifyTraces = callback;
+                },
+                GetTraceSummariesAsyncHandler = async (request, token) =>
+                {
+                    var read = Interlocked.Increment(ref reads);
+                    var result = await inner.GetTraceSummariesAsync(request, token);
+                    if (read == 1)
+                    {
+                        firstRead.SetResult(token);
+                        await finishFirstRead.Task.WaitAsync(token);
+                    }
+                    else if (read == 2)
+                    {
+                        secondRead.SetResult();
+                        await finishSecondRead.Task.WaitAsync(token);
+                    }
+                    return result;
+                }
+            };
+        });
+
+        var viewport = new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false);
+        Services.GetRequiredService<DimensionManager>().InvokeOnViewportInformationChanged(viewport);
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await AddTraceAsync(repository, "api", "first");
+        var cut = Render<Traces>(p => p.AddCascadingValue(viewport));
+
+        try
+        {
+            var token = await firstRead.Task.DefaultTimeout();
+            Assert.NotNull(notifyTraces);
+            await AddTraceAsync(repository, "api", "second");
+            var refresh = notifyTraces();
+            await notifyTraces().DefaultTimeout();
+            await notifyTraces().DefaultTimeout();
+            Assert.False(token.IsCancellationRequested);
+            Assert.Equal(1, Volatile.Read(ref reads));
+
+            finishFirstRead.SetResult();
+            await secondRead.Task.DefaultTimeout();
+            // The first result must be displayed while the follow-up query is still running.
+            await cut.WaitForAssertionAsync(() => Assert.Single(cut.FindAll(".trace-service-tag")));
+            Assert.False(refresh.IsCompleted);
+
+            finishSecondRead.SetResult();
+            await refresh.DefaultTimeout();
+            await cut.WaitForAssertionAsync(() =>
+            {
+                Assert.Equal(2, cut.FindAll(".trace-service-tag").Count);
+                Assert.Equal("Showing 2 traces", cut.Find(".result-count").TextContent.Trim());
+            });
+            Assert.Equal(2, Volatile.Read(ref reads));
+        }
+        finally
+        {
+            finishFirstRead.TrySetResult();
+            finishSecondRead.TrySetResult();
+        }
     }
 
     [Fact]

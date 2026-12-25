@@ -38,7 +38,8 @@ public static class TerminalHostProcessRunner
                 cts,
                 forceExitCts.Token,
                 ParentProcessWatchdog.ForceExitGracePeriod,
-                Environment.Exit);
+                Environment.Exit,
+                TimeProvider.System);
             return true;
         }
 

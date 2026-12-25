@@ -1416,12 +1416,16 @@ fluent-badge.property-details-accordion-badge {
     font-size: var(--aspire-font-size-title);
     font-weight: var(--aspire-font-weight-semibold);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .metric-instrument-value-unit {
     overflow: hidden;
     color: var(--colorNeutralForeground3);
     text-overflow: ellipsis;
+    /* A localized rate can put the number after the unit text. Wrap instead of hiding the reading. */
+    overflow-wrap: anywhere;
+    white-space: normal;
 }
 
 /* Text-only tooltips use the same Fluent component as rich tooltips. Preserve multiline
@@ -1497,6 +1501,35 @@ fluent-badge.property-details-accordion-badge {
 .resource-hidden-icon {
     vertical-align: text-bottom;
     margin-inline-start: var(--inline-icon-margin);
+}
+
+/* A section header that expands and collapses the section when clicked. Used by the Metrics page's meters and the resource
+   list's groups. Each sets its own size and hover background. */
+.aspire-section-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--aspire-space-2);
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--colorNeutralForeground1);
+    font-family: inherit;
+    font-size: var(--aspire-font-size-body);
+    font-weight: var(--aspire-font-weight-semibold);
+    line-height: 20px;
+    text-align: start;
+    cursor: pointer;
+}
+
+.aspire-section-toggle:focus-visible {
+    outline: 2px solid var(--colorStrokeFocus2);
+}
+
+/* The dotted rule runs to the chevron at the end, so the header reads as one collapsible row. */
+.aspire-section-rule {
+    flex: 1 1 auto;
+    min-width: 16px;
+    border-top: 2px dotted var(--colorNeutralStroke3);
 }
 
 /* A single line of tags. app-tag-overflow.js marks the tags that don't fit and fills the "+N" tag. */

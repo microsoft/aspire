@@ -52,6 +52,9 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         ConfigureTestServices(builder, activityReporter: reporter, armClientProvider: CreateRegistryArmClientProvider());
         builder.Services.AddSingleton<ITokenCredentialProvider>(new TestTokenCredentialProvider(credential));
         builder.Services.AddSingleton<IAzurePrincipalProvider, DefaultAzurePrincipalProvider>();
+        // Registries are deployed alongside an Azure compute environment, which supports targeted role assignments
+        // and grants image pulls itself.
+        builder.Services.Configure<AzureProvisioningOptions>(options => options.SupportsTargetedRoleAssignments = true);
         builder.AddAzureContainerRegistry("registry").PublishAsExisting("existing-registry", "existing-rg");
         builder.AddAzureContainerRegistry("other-registry").PublishAsExisting("other-registry", "existing-rg");
 
@@ -1331,10 +1334,13 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         Assert.Equal("8080", setValue);
     }
 
-    [Fact]
-    public async Task DeployAsync_WithAzureFunctionsProject_Works()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeployAsync_WithAzureFunctionsProject_Works(bool useV2)
     {
         // Arrange
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
         var mockProcessRunner = new MockProcessRunner();
         var fakeContainerRuntime = new FakeContainerRuntime();
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper, step: WellKnownPipelineSteps.Deploy);
@@ -1402,9 +1408,13 @@ public class AzureDeployerTests(ITestOutputHelper testOutputHelper)
         var storage = builder.AddAzureStorage("funcstorage");
         var hostStorage = builder.AddAzureStorage("hoststorage");
         var blobs = storage.AddBlobs("blobs");
-        var funcApp = builder.AddAzureFunctionsProject<TestFunctionsProject>("funcapp")
-            .WithReference(blobs)
-            .WithHostStorage(hostStorage);
+        IResourceBuilder<IResource> funcApp = useV2
+            ? builder.AddDotnetAzureFunction("funcapp", AzureFunctionsTestHelpers.CreateProject(workspace.Path))
+                .WithReference(blobs)
+                .WithHostStorage(hostStorage)
+            : builder.AddAzureFunctionsProject<TestFunctionsProject>("funcapp")
+                .WithReference(blobs)
+                .WithHostStorage(hostStorage);
 
         // Act
         using var app = builder.Build();

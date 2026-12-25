@@ -18,6 +18,8 @@ public static class YarpResourceExtensions
 {
     private const int Port = 5000;
     private const int HttpsPort = 5001;
+    private const string YarpIconName = "GlobeArrowForward";
+    private const string HostedYarpConfigurationPrefix = "aspire_";
 
     /// <summary>
     /// Adds a YARP container to the application model.
@@ -38,7 +40,7 @@ public static class YarpResourceExtensions
                       .WithImage(YarpContainerImageTags.Image)
                       .WithImageRegistry(YarpContainerImageTags.Registry)
                       .WithImageTag(YarpContainerImageTags.Tag)
-                      .WithIconName("GlobeArrowForward")
+                      .WithIconName(YarpIconName)
                       .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
                       .WithEntrypoint("dotnet")
                       .WithArgs("/app/yarp.dll")
@@ -107,7 +109,60 @@ public static class YarpResourceExtensions
     [AspireExport(RunSyncOnBackgroundThread = true)]
     public static IResourceBuilder<YarpResource> WithConfiguration(this IResourceBuilder<YarpResource> builder, Action<IYarpConfigurationBuilder> configurationBuilder)
     {
-        var configBuilder = new YarpConfigurationBuilder(builder);
+        var configBuilder = new YarpConfigurationBuilder(builder, builder.Resource.Routes, builder.Resource.Clusters, configurationPrefix: "");
+        configurationBuilder(configBuilder);
+        return builder;
+    }
+
+    /// <summary>
+    /// Configures YARP for an application that hosts its own reverse proxy.
+    /// </summary>
+    /// <typeparam name="TResource">The resource type of the application hosting YARP.</typeparam>
+    /// <param name="builder">The resource that will receive the reverse proxy configuration.</param>
+    /// <param name="configurationBuilder">The delegate that configures routes and clusters.</param>
+    /// <returns>The resource builder.</returns>
+    /// <ats-returns>The resource builder.</ats-returns>
+    /// <remarks>
+    /// The application must load the <c>ReverseProxy</c> configuration section. For destinations
+    /// that reference Aspire resources, register YARP's service discovery destination resolver.
+    /// Generated route and cluster IDs use the <c>aspire_</c> prefix.
+    /// <code language="csharp">
+    /// var backend = builder.AddDotnetProject("backend", "../Backend/Backend.csproj");
+    /// builder.AddDotnetProject("gateway", "../Gateway/Gateway.csproj")
+    ///     .WithYarp(yarp =&gt; yarp.AddRoute("/api/{**catchall}", backend));
+    /// </code>
+    /// </remarks>
+    [AspireExport(RunSyncOnBackgroundThread = true)]
+    public static IResourceBuilder<TResource> WithYarp<TResource>(
+        this IResourceBuilder<TResource> builder,
+        Action<IYarpConfigurationBuilder> configurationBuilder)
+        where TResource : ExecutableResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        YarpConfigurationBuilder configBuilder;
+        var annotations = builder.Resource.Annotations;
+        lock (annotations)
+        {
+            if (!builder.Resource.TryGetLastAnnotation<HostedYarpConfigurationAnnotation>(out var configuration))
+            {
+                configuration = new HostedYarpConfigurationAnnotation(new YarpConfigurationBuilder(builder, [], [], HostedYarpConfigurationPrefix, annotations));
+                builder.WithAnnotation(configuration).WithEnvironment(context => configuration.PopulateEnvironment(context.EnvironmentVariables));
+
+                // A .NET project already has a language icon. Replace the default while preserving
+                // a custom icon configured on the gateway.
+                if (!builder.Resource.TryGetLastAnnotation<ResourceIconAnnotation>(out var icon) ||
+                    (icon.IconVariant == IconVariant.Filled && icon.IconName is "CodeCsRectangle" or "CodeFsRectangle" or "CodeVbRectangle"))
+                {
+                    builder.WithIconName(YarpIconName);
+                }
+            }
+
+            configBuilder = configuration.Builder;
+        }
+
+        // A guest callback can call WithYarp again from another thread.
         configurationBuilder(configBuilder);
         return builder;
     }
@@ -266,5 +321,34 @@ public static class YarpResourceExtensions
         }
 
         return imageName;
+    }
+
+    private sealed class HostedYarpConfigurationAnnotation(YarpConfigurationBuilder builder) : IResourceAnnotation
+    {
+        public YarpConfigurationBuilder Builder { get; } = builder;
+
+        public void PopulateEnvironment(Dictionary<string, object> environmentVariables)
+        {
+            // Resolve targets and flatten the captured configuration outside the builder lock.
+            var (routes, clusters) = Builder.GetSnapshot();
+
+            // The flattener can otherwise merge duplicate clusters with non-overlapping settings.
+            var clusterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var cluster in clusters)
+            {
+                if (!clusterIds.Add(cluster.ClusterConfig.ClusterId))
+                {
+                    throw new InvalidOperationException($"Duplicate YARP cluster ID '{cluster.ClusterConfig.ClusterId}'.");
+                }
+            }
+
+            var generated = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            YarpEnvConfigGenerator.PopulateEnvVariables(generated, routes, clusters);
+
+            foreach (var pair in generated)
+            {
+                environmentVariables[pair.Key] = pair.Value;
+            }
+        }
     }
 }

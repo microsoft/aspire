@@ -13,6 +13,8 @@ internal sealed class CapturingLogger<T> : ILogger<T>
 {
     private readonly List<(LogLevel Level, EventId EventId, string Message)> _entries = new();
 
+    public Action<LogLevel, string>? LogCallback { get; set; }
+
     /// <summary>
     /// Gets a snapshot of the log entries recorded so far.
     /// </summary>
@@ -36,10 +38,13 @@ internal sealed class CapturingLogger<T> : ILogger<T>
     public bool IsEnabled(LogLevel logLevel) => true;
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
+        var message = formatter(state, exception);
         lock (_entries)
         {
-            _entries.Add((logLevel, eventId, formatter(state, exception)));
+            _entries.Add((logLevel, eventId, message));
         }
+
+        LogCallback?.Invoke(logLevel, message);
     }
 
     private sealed class NullScope : IDisposable

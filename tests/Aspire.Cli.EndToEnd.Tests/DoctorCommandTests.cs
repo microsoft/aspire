@@ -354,6 +354,11 @@ public sealed class DoctorCommandTests(ITestOutputHelper output)
         await auto.WaitForSuccessPromptAsync(counter);
 
         TypeScriptAppHostToolchainTestHelpers.SetPackageManager(workspace.WorkspaceRoot.FullName, toolchain, cleanInstallState: true);
+        if (toolchain == "pnpm")
+        {
+            TypeScriptAppHostToolchainTestHelpers.ConfigurePnpmWorkspaceBuildApprovals(workspace.WorkspaceRoot.FullName);
+        }
+
         if (TypeScriptAppHostToolchainTestHelpers.UsesCorepack(toolchain))
         {
             await auto.RunCommandAsync(

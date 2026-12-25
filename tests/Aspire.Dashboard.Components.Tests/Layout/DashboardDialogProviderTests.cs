@@ -5,9 +5,12 @@ using Aspire.Dashboard.Components.Layout;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
+using Aspire.Dashboard.Resources;
+using Aspire.Dashboard.Tests;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
@@ -16,6 +19,55 @@ namespace Aspire.Dashboard.Components.Tests.Layout;
 
 public class DashboardDialogProviderTests : DashboardTestContext
 {
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Confirmation_RendersDashboardLabels(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, async () =>
+        {
+            FluentUISetupHelpers.SetupDialogInfrastructure(this);
+            Assert.IsType<DashboardFluentLocalizer>(Services.GetRequiredService<IFluentLocalizer>());
+            var cut = Render<DashboardDialogProvider>();
+            var service = Services.GetRequiredService<DashboardDialogService>();
+            Task<DialogResult> confirmation = null!;
+            await cut.InvokeAsync(() => { confirmation = service.ShowConfirmationAsync("Confirm the action"); });
+            var dialog = cut.FindComponent<FluentDialog>().Instance;
+            await RaiseOpeningAsync(cut, dialog.Id!);
+
+            var buttons = cut.FindAll("fluent-dialog fluent-button")
+                .Select(button => button.TextContent.Trim())
+                .Where(text => text.Length != 0);
+            Assert.Equal([FluentComponents.MessageBox_ButtonYes, FluentComponents.MessageBox_ButtonNo], buttons);
+            Assert.Contains(FluentComponents.MessageBox_Confirmation, cut.Find("fluent-dialog").TextContent, StringComparison.Ordinal);
+
+            await cut.InvokeAsync(() => dialog.Instance!.CloseAsync(DialogResult.Ok(true)));
+            Assert.False((await confirmation).Cancelled);
+        });
+
+    [Fact]
+    public async Task Confirmation_RendersLabelsFromDashboardResources()
+    {
+        // FluentComponents is untranslated for now, so its values match Fluent UI's built-in English text. A sentinel
+        // localizer shows the labels come from the dashboard resources. DashboardFluentLocalizer always calls the
+        // indexer that takes arguments, which the test localizer formats as "Localized:{key}:".
+        Services.AddSingleton<IStringLocalizer<FluentComponents>>(new TestStringLocalizer<FluentComponents>());
+        FluentUISetupHelpers.SetupDialogInfrastructure(this);
+        var cut = Render<DashboardDialogProvider>();
+        var service = Services.GetRequiredService<DashboardDialogService>();
+        Task<DialogResult> confirmation = null!;
+        await cut.InvokeAsync(() => { confirmation = service.ShowConfirmationAsync("Confirm the action"); });
+        var dialog = cut.FindComponent<FluentDialog>().Instance;
+        await RaiseOpeningAsync(cut, dialog.Id!);
+
+        var buttons = cut.FindAll("fluent-dialog fluent-button")
+            .Select(button => button.TextContent.Trim())
+            .Where(text => text.Length != 0);
+        Assert.Equal(["Localized:MessageBox_ButtonYes:", "Localized:MessageBox_ButtonNo:"], buttons);
+        Assert.Contains("Localized:MessageBox_Confirmation:", cut.Find("fluent-dialog").TextContent, StringComparison.Ordinal);
+
+        await cut.InvokeAsync(() => dialog.Instance!.CloseAsync(DialogResult.Ok(true)));
+        Assert.False((await confirmation).Cancelled);
+    }
+
     [Fact]
     public void SecuredMode_UnauthenticatedUser_Throws()
     {

@@ -4,7 +4,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Aspire.Shared;
-using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.RemoteHost.Tests;
 
@@ -19,7 +18,7 @@ internal sealed class TestIntegrationHostProcessFactory : IChildProcessFactory
     public Exception? StartError { get; set; }
     public Exception? DisposeError { get; set; }
 
-    public IChildProcess Create(ProcessStartInfo startInfo, ILogger logger, ChildProcessOptions options, bool isWindows)
+    public IChildProcess Create(ProcessStartInfo startInfo, ChildProcessOptions options)
     {
         CreateCount++;
         StartInfo = startInfo;

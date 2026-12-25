@@ -1787,7 +1787,7 @@ public class AgentMcpCommandTests(ITestOutputHelper outputHelper)
             TestContext.Current.CancellationToken).DefaultTimeout();
 
         Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
-        Assert.Equal(InteractionServiceStrings.ProjectOptionDoesntExist, result.ErrorMessage);
+        Assert.Equal(string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionDoesntExist, "--apphost"), result.ErrorMessage);
     }
 
     [Fact]
@@ -1823,7 +1823,7 @@ public class AgentMcpCommandTests(ITestOutputHelper outputHelper)
 
         Assert.Equal(CliExitCodes.FailedToFindProject, result.ExitCode);
         Assert.Equal(
-            InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts,
+            string.Format(CultureInfo.CurrentCulture, InteractionServiceStrings.ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts, "--apphost"),
             result.ErrorMessage);
     }
 

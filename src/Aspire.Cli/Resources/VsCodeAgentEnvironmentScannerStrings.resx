@@ -62,5 +62,6 @@
   </resheader>
   <data name="ApplicatorDescription" xml:space="preserve">
     <value>Configure VS Code to use the Aspire MCP server</value>
+    <comment>Action description for configuring VS Code as an agent environment for the Aspire MCP server in the CLI agent setup flow. Keep VS Code and MCP unchanged.</comment>
   </data>
 </root>
