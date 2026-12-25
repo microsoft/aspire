@@ -40,7 +40,7 @@ env:
 
   # Number of parallel runners per OS
   # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "5"
+  RUNNERS_PER_OS: "250"
 
   # Number of test iterations each runner executes
   ITERATIONS_PER_RUNNER: "1"
@@ -117,9 +117,12 @@ jobs:
             os=$(echo "$os" | xargs)
             for i in $(seq 1 "$RUNNERS"); do
               if [ -n "$ENTRIES" ]; then ENTRIES="$ENTRIES,"; fi
-              # 40 runners each for A, C and D; 80 for B, interleaved so queueing affects all alike.
-              GROUPS_CYCLE=(A B C B D)
-              GROUP=${GROUPS_CYCLE[$(( (i - 1) % 5 ))]}
+              # Per 250 runners, interleaved so queueing affects all alike:
+              #   A 17: original foreground step    B 50: traced, full partition
+              #   C 42, D 41: traced split halves   P 50: B plus the Docker pin run-tests.yml uses
+              #   N 50: B with wslc.exe hidden
+              GROUPS_CYCLE=(A B P N C D B P N C B P N D C B P N D D A B P N C B P N C D)
+              GROUP=${GROUPS_CYCLE[$(( (i - 1) % 30 ))]}
               ENTRIES="${ENTRIES}{\"os\":\"${os}\",\"index\":${i},\"group\":\"${GROUP}\"}"
             done
           done
@@ -365,6 +368,16 @@ jobs:
           path: ${{ runner.temp }}/diag/machine
           retention-days: 5
 
+      - name: Pin container runtime to Docker
+        if: matrix.group == 'P'
+        shell: pwsh
+        run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
+      - name: Hide wslc
+        if: matrix.group == 'N'
+        shell: pwsh
+        run: ./eng/diag21570/hide-wslc.ps1
+
       - name: Start traced tests
         if: matrix.group != 'A'
         shell: pwsh
@@ -373,7 +386,7 @@ jobs:
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           SkipDefaultTestFilters: true
-          DIAG_FILTER: ${{ matrix.group == 'B' && env.DIAG_FILTER_B || matrix.group == 'C' && env.DIAG_FILTER_C || env.DIAG_FILTER_D }}
+          DIAG_FILTER: ${{ matrix.group == 'C' && env.DIAG_FILTER_C || matrix.group == 'D' && env.DIAG_FILTER_D || env.DIAG_FILTER_B }}
         run: ./eng/diag21570/start.ps1 -OutDir "${{ runner.temp }}/diag"
 
       - name: Snapshot 001
