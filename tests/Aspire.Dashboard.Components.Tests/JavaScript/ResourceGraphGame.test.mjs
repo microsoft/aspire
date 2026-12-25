@@ -2,10 +2,11 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import {
     enemyPoints,
-    attachResourceGraphGame,
     buildFormation,
     computeWorldSize,
     firewallCollision,
@@ -14,7 +15,6 @@ import {
     eraseFirewall,
     extraLives,
     isButtonTarget,
-    isLaunchKey,
     isPausable,
     marchInterval,
     MAX_ENEMIES,
@@ -25,6 +25,9 @@ import {
     saveBestScore,
     textWidth,
 } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game.js";
+import { attachResourceGraphGame, isLaunchKey } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game-launcher.js";
+// A second copy, which hasn't loaded the game yet.
+import { attachResourceGraphGame as attachWithoutLoadedGame } from "../../../src/Aspire.Dashboard/wwwroot/js/app-resourcegraph-game-launcher.js?failed-load";
 
 test("formation repeats tiny graphs and grows with waves", () => {
     const one = buildFormation(1, 1);
@@ -151,6 +154,69 @@ test("attaching wires the play button and the launch key once", () => {
     attachResourceGraphGame(graph);
     assert.deepEqual(containerListeners, ["keydown"]);
     assert.deepEqual(buttonListeners, ["click"]);
+});
+
+test("launching loads the game, unless the graph was rendered again meanwhile", async () => {
+    for (const trigger of ["click", "keydown"]) {
+        for (const [connectedAfterLoad, expectedLaunches] of [[true, 1], [false, 0]]) {
+            let launches = 0;
+            const listeners = {};
+            const addEventListener = (type, listener) => listeners[type] = listener;
+            const container = {
+                addEventListener,
+                querySelector: () => ({ addEventListener }),
+                // The game asks whether the graph is shown first. Answering no ends the launch there.
+                get isConnected() { launches++; return false; },
+            };
+            const svg = { isConnected: true, closest: () => container };
+            attachResourceGraphGame({ svg: { node: () => svg } });
+
+            const launched = listeners[trigger]({ key: "o", preventDefault() { }, stopPropagation() { } });
+            assert.equal(launches, 0);
+            svg.isConnected = connectedAfterLoad;
+            await launched;
+            assert.equal(launches, expectedLaunches, `${trigger}, connected: ${connectedAfterLoad}`);
+        }
+    }
+});
+
+test("launching again after a failed download uses a new URL, then keeps the loaded game", async (t) => {
+    t.mock.method(console, "error", () => { });
+    const requests = [];
+    const hooks = registerHooks({
+        resolve(specifier, context, nextResolve) {
+            requests.push(specifier);
+            if (requests.length === 1) {
+                throw new Error("Download failed.");
+            }
+            return nextResolve(specifier, context);
+        },
+    });
+    t.after(() => hooks.deregister());
+
+    let launches = 0;
+    let click;
+    const container = {
+        addEventListener() { },
+        querySelector: () => ({ addEventListener: (_, listener) => click = listener }),
+        get isConnected() { launches++; return false; },
+    };
+    const svg = { isConnected: true, closest: () => container };
+    attachWithoutLoadedGame({ svg: { node: () => svg } });
+
+    await Promise.all([click({}), click({})]);
+    assert.equal(launches, 0);
+    await click({});
+    await click({});
+    assert.equal(launches, 2);
+    assert.deepEqual(requests, ["./app-resourcegraph-game.js", "./app-resourcegraph-game.js?retry=1"]);
+});
+
+test("the graph doesn't load the game up front", async () => {
+    for (const file of ["app-resourcegraph.js", "app-resourcegraph-game-launcher.js"]) {
+        const source = await readFile(new URL(`../../../src/Aspire.Dashboard/wwwroot/js/${file}`, import.meta.url), "utf8");
+        assert.doesNotMatch(source, /\b(?:from|import)\s+["'][^"']*app-resourcegraph-game\.js/, file);
+    }
 });
 
 function outageWith(results = () => true) {
