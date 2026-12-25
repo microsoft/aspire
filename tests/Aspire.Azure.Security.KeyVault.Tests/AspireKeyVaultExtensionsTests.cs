@@ -294,16 +294,15 @@ public class AspireKeyVaultExtensionsTests
 
         using var host = builder.Build();
 
-        // Unkeyed services don't work with keyed services. See https://github.com/microsoft/aspire/issues/3890
-        //var client1 = host.Services.GetRequiredService<SecretClient>();
+        var client1 = host.Services.GetRequiredService<SecretClient>();
         var client2 = host.Services.GetRequiredKeyedService<SecretClient>("secrets2");
         var client3 = host.Services.GetRequiredKeyedService<SecretClient>("secrets3");
 
-        //Assert.NotSame(client1, client2);
-        //Assert.NotSame(client1, client3);
+        Assert.NotSame(client1, client2);
+        Assert.NotSame(client1, client3);
         Assert.NotSame(client2, client3);
 
-        //Assert.Equal(new Uri(ConformanceTests.VaultUri), client1.VaultUri);
+        Assert.Equal(new Uri(ConformanceConstants.VaultUri), client1.VaultUri);
         Assert.Equal(new Uri("https://aspiretests2.vault.azure.net/"), client2.VaultUri);
         Assert.Equal(new Uri("https://aspiretests3.vault.azure.net/"), client3.VaultUri);
     }

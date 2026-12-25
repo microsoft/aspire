@@ -153,16 +153,15 @@ public class AspireServiceBusExtensionsTests
 
         using var host = builder.Build();
 
-        // Unkeyed services don't work with keyed services. See https://github.com/microsoft/aspire/issues/3890
-        //var client1 = host.Services.GetRequiredService<ServiceBusClient>();
+        var client1 = host.Services.GetRequiredService<ServiceBusClient>();
         var client2 = host.Services.GetRequiredKeyedService<ServiceBusClient>("sb2");
         var client3 = host.Services.GetRequiredKeyedService<ServiceBusClient>("sb3");
 
-        //Assert.NotSame(client1, client2);
-        //Assert.NotSame(client1, client3);
+        Assert.NotSame(client1, client2);
+        Assert.NotSame(client1, client3);
         Assert.NotSame(client2, client3);
 
-        //Assert.Equal(ConformanceTests.FullyQualifiedNamespace, client1.FullyQualifiedNamespace);
+        Assert.Equal(ConformanceTests.FullyQualifiedNamespace, client1.FullyQualifiedNamespace);
         Assert.Equal("aspireservicebustests2.servicebus.windows.net", client2.FullyQualifiedNamespace);
         Assert.Equal("aspireservicebustests3.servicebus.windows.net", client3.FullyQualifiedNamespace);
     }

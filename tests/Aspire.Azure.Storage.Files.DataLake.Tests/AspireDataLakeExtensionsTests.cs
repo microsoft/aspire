@@ -152,16 +152,15 @@ public sealed class AspireDataLakeExtensionsTests
 
         using var host = builder.Build();
 
-        // Unkeyed services don't work with keyed services. See https://github.com/microsoft/aspire/issues/3890
-        //var client1 = host.Services.GetRequiredService<DataLakeServiceClient>();
+        var client1 = host.Services.GetRequiredService<DataLakeServiceClient>();
         var client2 = host.Services.GetRequiredKeyedService<DataLakeServiceClient>($"{ConnectionName}2");
         var client3 = host.Services.GetRequiredKeyedService<DataLakeServiceClient>($"{ConnectionName}3");
 
-        //Assert.NotSame(client1, client2);
-        //Assert.NotSame(client1, client3);
+        Assert.NotSame(client1, client2);
+        Assert.NotSame(client1, client3);
         Assert.NotSame(client2, client3);
 
-        //Assert.Equal($"{AccountName}", client1.AccountName);
+        Assert.Equal($"{AccountName}", client1.AccountName);
         Assert.Equal($"{AccountName}2", client2.AccountName);
         Assert.Equal($"{AccountName}3", client3.AccountName);
     }
