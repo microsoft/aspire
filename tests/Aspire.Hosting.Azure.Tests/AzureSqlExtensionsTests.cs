@@ -18,6 +18,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Time.Testing;
 using Polly.Timeout;
 
 namespace Aspire.Hosting.Azure.Tests;
@@ -143,7 +144,23 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
     [Fact]
     [RequiresFeature(TestFeature.ContainerRuntime)]
-    public async Task RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations()
+    public Task RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations() =>
+        RunSqlEmulatorVolumeScenarioAsync(new(
+            PrepareVolume: name => DockerUtils.AttemptDeleteDockerVolume(name, throwOnFailure: true),
+            DeleteVolume: name => DockerUtils.AttemptDeleteDockerVolume(name),
+            StartAsync: (attempt, token) => attempt.App.StartAsync(token),
+            StopAsync: (app, token) => app.StopAsync(token),
+            CleanUpWriterAsync: async (app, token) =>
+            {
+                Assert.True(await app.Services.GetRequiredService<ApplicationOrchestratorProxy>()
+                    .StopAndWaitForResourceCleanupAsync(token), "DCP did not confirm cleanup of the initial SQL emulator.");
+            },
+            ExecuteSqlAsync: ExecuteSqlPersistenceCommandAsync,
+            ProbeAsync: RunDockerProbeAsync,
+            WaitBeforeRetryAsync: WaitBeforeSqlEmulatorRetryAsync,
+            Clock: TimeProvider.System), TestContext.Current.CancellationToken);
+
+    private async Task RunSqlEmulatorVolumeScenarioAsync(SqlEmulatorOperations operations, CancellationToken cancellationToken)
     {
         const string databaseName = "persisted-db";
         const string password = "Test-Passw0rd!";
@@ -152,116 +169,130 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         const string imageSha256 = "2d19877a3d2e3fa1bc189a047513649490dde56e01072c41975c8522f1ae5601";
 
         string? volumeName = null;
+        var completed = false;
 
         try
         {
-            for (var initialAttempt = 0; ; initialAttempt++)
-            {
-                using var builder1 = TestDistributedApplicationBuilder.Create(testOutputHelper);
-                var sql1 = builder1.AddAzureSqlServer("sql");
-                if (volumeName is null)
-                {
-                    volumeName = VolumeNameGenerator.Generate(sql1, nameof(RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations));
-                    DockerUtils.AttemptDeleteDockerVolume(volumeName, throwOnFailure: true);
-                }
-
-                var password1 = builder1.AddParameter("password", password, secret: true);
-                sql1.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password1).WithDataVolume(volumeName));
-                var database1 = sql1.AddDatabase("db", databaseName);
-
-                await using var app1 = builder1.Build();
-                var initialStartedAt = DateTimeOffset.UtcNow;
-                using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                await app1.StartAsync(startupTimeout.Token);
-
-                using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                try
-                {
-                    await app1.ResourceNotifications.WaitForResourceHealthyAsync(database1.Resource.Name, databaseTimeout.Token);
-                }
-                catch (DistributedApplicationException) when (initialAttempt == 0 && !databaseTimeout.IsCancellationRequested)
-                {
-                    if (!await TryCleanUpLsaStartupFailureAsync(app1, sql1.Resource.Name, initialStartedAt, builder1.Configuration,
-                        databaseTimeout.Token, initialVolume: volumeName))
-                    {
-                        throw;
-                    }
-
-                    testOutputHelper.WriteLine("Retrying initial SQL emulator startup once with an empty volume after AppLoader LSA failure (exit 1).");
-                    continue;
-                }
-
-                await using (var connection = new SqlConnection(await database1.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token)))
-                {
-                    await connection.OpenAsync(databaseTimeout.Token);
-                    await using var command = connection.CreateCommand();
-                    command.CommandText = """
-                        CREATE TABLE [PersistenceCheck] ([Value] nvarchar(100) NOT NULL);
-                        INSERT INTO [PersistenceCheck] ([Value]) VALUES (@value);
-                        """;
-                    command.Parameters.AddWithValue("@value", persistedValue);
-                    await command.ExecuteNonQueryAsync(databaseTimeout.Token);
-                }
-
-                // DCP must release the writer's volume before the replacement starts, regardless of the container runtime.
-                using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-                Assert.True(await app1.Services.GetRequiredService<ApplicationOrchestratorProxy>()
-                    .StopAndWaitForResourceCleanupAsync(cleanupTimeout.Token), "DCP did not confirm cleanup of the initial SQL emulator.");
-                await app1.StopAsync(cleanupTimeout.Token);
-                break;
-            }
-
-            for (var replacementAttempt = 0; ; replacementAttempt++)
-            {
-                using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
-                var sql2 = builder2.AddAzureSqlServer("sql");
-                var password2 = builder2.AddParameter("password", password, secret: true);
-                sql2.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(password2).WithDataVolume(volumeName));
-                var database2 = sql2.AddDatabase("db", databaseName);
-
-                await using var app2 = builder2.Build();
-                var replacementStartedAt = DateTimeOffset.UtcNow;
-                using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                await app2.StartAsync(startupTimeout.Token);
-
-                using var databaseTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-                try
-                {
-                    await app2.ResourceNotifications.WaitForResourceHealthyAsync(database2.Resource.Name, databaseTimeout.Token);
-                }
-                catch (DistributedApplicationException) when (replacementAttempt == 0 && !databaseTimeout.IsCancellationRequested)
-                {
-                    if (!await TryCleanUpLsaStartupFailureAsync(app2, sql2.Resource.Name, replacementStartedAt, builder2.Configuration,
-                        databaseTimeout.Token, initialVolume: null))
-                    {
-                        throw;
-                    }
-
-                    testOutputHelper.WriteLine("Retrying SQL emulator replacement once after LSA startup failure (exit 1).");
-                    continue;
-                }
-
-                await using var connection = new SqlConnection(await database2.Resource.ConnectionStringExpression.GetValueAsync(databaseTimeout.Token));
-                await connection.OpenAsync(databaseTimeout.Token);
-                await using var command = connection.CreateCommand();
-                command.CommandText = "SELECT [Value] FROM [PersistenceCheck]";
-                Assert.Equal(persistedValue, await command.ExecuteScalarAsync(databaseTimeout.Token));
-
-                await app2.StopAsync();
-                break;
-            }
+            await RunPhaseAsync(write: true);
+            await RunPhaseAsync(write: false);
+            completed = true;
         }
         finally
         {
             if (volumeName is not null)
             {
-                DockerUtils.AttemptDeleteDockerVolume(volumeName);
+                try
+                {
+                    operations.DeleteVolume(volumeName);
+                }
+                catch (Exception ex) when (!completed &&
+                    ex is AggregateException or Win32Exception or InvalidOperationException or IOException or NotSupportedException)
+                {
+                    testOutputHelper.WriteLine($"Failed to remove SQL emulator volume '{volumeName}' after a test failure: {ex.Message}");
+                }
             }
+        }
+
+        async Task RunPhaseAsync(bool write)
+        {
+            if (!await TryRunAttemptAsync(write, mayRecover: true))
+            {
+                Assert.True(await TryRunAttemptAsync(write, mayRecover: false), "Recovery must not request another attempt.");
+            }
+        }
+
+        async Task<bool> TryRunAttemptAsync(bool write, bool mayRecover)
+        {
+            using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+            var sql = builder.AddAzureSqlServer("sql");
+            if (volumeName is null)
+            {
+                volumeName = VolumeNameGenerator.Generate(sql, nameof(RunAsEmulatorWithDataVolumePersistsStateBetweenContainerRecreations));
+                operations.PrepareVolume(volumeName);
+            }
+
+            var passwordParameter = builder.AddParameter("password", password, secret: true);
+            var attemptVolume = volumeName;
+            sql.RunAsEmulator(container => container.WithImageSHA256(imageSha256).WithPassword(passwordParameter).WithDataVolume(attemptVolume));
+            var database = sql.AddDatabase("db", databaseName);
+
+            await using var app = builder.Build();
+            var server = Assert.IsType<SqlServerServerResource>(sql.Resource.InnerResource);
+            var attempt = new SqlEmulatorAttempt(app, server, database.Resource, builder.Configuration);
+            var startedAt = operations.Clock.GetUtcNow();
+            using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            await operations.StartAsync(attempt, startupTimeout.Token);
+
+            using var readinessTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3), operations.Clock);
+            using var databaseTimeout = CancellationTokenSource.CreateLinkedTokenSource(readinessTimeout.Token, cancellationToken);
+            try
+            {
+                await app.ResourceNotifications.WaitForResourceHealthyAsync(database.Resource.Name, databaseTimeout.Token);
+            }
+            catch (DistributedApplicationException) when (mayRecover && !databaseTimeout.IsCancellationRequested)
+            {
+                if (!await TryCleanUpLsaStartupFailureAsync(app.ResourceNotifications, token => operations.StopAsync(app, token),
+                    attempt.Server.Name, startedAt, builder.Configuration, databaseTimeout.Token, write ? attemptVolume : null,
+                    operations.ProbeAsync, operations.WaitBeforeRetryAsync, cancellationToken))
+                {
+                    throw;
+                }
+
+                testOutputHelper.WriteLine(write
+                    ? "Retrying initial SQL emulator startup once with an empty volume after AppLoader LSA failure (exit 1)."
+                    : "Retrying SQL emulator replacement once after LSA startup failure (exit 1).");
+                return false;
+            }
+
+            var actual = await operations.ExecuteSqlAsync(database.Resource, write ? persistedValue : null, databaseTimeout.Token);
+            if (write)
+            {
+                // DCP must release the writer's volume before the replacement starts, regardless of the container runtime.
+                using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+                await operations.CleanUpWriterAsync(app, cleanupTimeout.Token);
+                await operations.StopAsync(app, cleanupTimeout.Token);
+            }
+            else
+            {
+                Assert.Equal(persistedValue, actual);
+                await operations.StopAsync(app, CancellationToken.None);
+            }
+
+            return true;
         }
     }
 
-    private async Task<bool> TryCleanUpLsaStartupFailureAsync(DistributedApplication app, string serverName, DateTimeOffset since,
-        IConfiguration configuration, CancellationToken databaseDeadline, string? initialVolume)
+    private static async Task<object?> ExecuteSqlPersistenceCommandAsync(IResourceWithConnectionString database, string? valueToWrite, CancellationToken token)
+    {
+        await using var connection = new SqlConnection(await database.ConnectionStringExpression.GetValueAsync(token));
+        await connection.OpenAsync(token);
+        await using var command = connection.CreateCommand();
+        if (valueToWrite is not null)
+        {
+            command.CommandText = """
+                CREATE TABLE [PersistenceCheck] ([Value] nvarchar(100) NOT NULL);
+                INSERT INTO [PersistenceCheck] ([Value]) VALUES (@value);
+                """;
+            command.Parameters.AddWithValue("@value", valueToWrite);
+            await command.ExecuteNonQueryAsync(token);
+            return null;
+        }
+
+        command.CommandText = "SELECT [Value] FROM [PersistenceCheck]";
+        return await command.ExecuteScalarAsync(token);
+    }
+
+    private static Task WaitBeforeSqlEmulatorRetryAsync(CancellationToken cancellationToken)
+    {
+        // The crash is a startup race in the SQL platform layer that is more likely while other
+        // containers start on the same host (microsoft/mssql-docker#974). An immediate retry in
+        // CI crashed again 15 s after the first attempt, so let concurrent startups settle first.
+        return Task.Delay(s_lsaRetryDelay, cancellationToken);
+    }
+
+    private async Task<bool> TryCleanUpLsaStartupFailureAsync(ResourceNotificationService notifications, Func<CancellationToken, Task> stopAsync,
+        string serverName, DateTimeOffset since, IConfiguration configuration, CancellationToken evidenceDeadline, string? initialVolume,
+        DockerProbe runDockerProbeAsync, Func<CancellationToken, Task> waitBeforeRetryAsync, CancellationToken testCancellationToken)
     {
         var runtime = configuration["DcpPublisher:ContainerRuntime"];
         if (string.IsNullOrEmpty(runtime))
@@ -275,15 +306,12 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             return false;
         }
 
-        var testCancellationToken = TestContext.Current.CancellationToken;
-        using var evidenceTimeout = CancellationTokenSource.CreateLinkedTokenSource(databaseDeadline, testCancellationToken);
-        var evidenceDeadline = evidenceTimeout.Token;
         try
         {
             using var notificationTimeout = CancellationTokenSource.CreateLinkedTokenSource(evidenceDeadline);
             notificationTimeout.CancelAfter(TimeSpan.FromSeconds(10));
             // Ignore the model placeholder and wait briefly for the failed runtime instance.
-            var server = await app.ResourceNotifications.WaitForResourceAsync(serverName,
+            var server = await notifications.WaitForResourceAsync(serverName,
                 e => e.ResourceId != serverName &&
                     (e.Snapshot.State?.Text == KnownResourceStates.Exited && e.Snapshot.ExitCode is not null ||
                      e.Snapshot.HealthStatus == HealthStatus.Healthy),
@@ -300,7 +328,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 return false;
             }
 
-            var (components, _) = await RunDockerProbeAsync(["version", "--format", "{{json .Server.Components}}"], evidenceDeadline);
+            var (components, _) = await runDockerProbeAsync(["version", "--format", "{{json .Server.Components}}"], evidenceDeadline);
             if (!HasDockerEngineComponent(components))
             {
                 testOutputHelper.WriteLine("Not retrying SQL emulator startup: Docker Engine identity was not confirmed.");
@@ -313,7 +341,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
                 return false;
             }
 
-            var (logConfig, _) = await RunDockerProbeAsync(
+            var (logConfig, _) = await runDockerProbeAsync(
                 ["inspect", "--type", "container", "--format", "{{json .HostConfig.LogConfig}}", containerId], evidenceDeadline);
             if (!HasLosslessDockerLogConfiguration(logConfig))
             {
@@ -323,7 +351,7 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
 
             // Read both streams in full after exit and before cleanup can remove the container.
             // https://github.com/docker/cli/blob/v29.5.2/cli/command/container/logs.go
-            var (stdout, stderr) = await RunDockerProbeAsync(["logs", "--timestamps", containerId], evidenceDeadline, stderrLimit: 65_536);
+            var (stdout, stderr) = await runDockerProbeAsync(["logs", "--timestamps", containerId], evidenceDeadline, stderrLimit: 65_536);
             if (!HasExactLsaStartupFailure(stdout, stderr))
             {
                 testOutputHelper.WriteLine("Not retrying SQL emulator startup: Docker logs did not prove the LSA startup failure.");
@@ -335,24 +363,21 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
             // StopAsync can return before Docker removes the container, so wait for exact-ID destruction before reusing the volume.
             using var cleanupTimeout = CancellationTokenSource.CreateLinkedTokenSource(testCancellationToken);
             cleanupTimeout.CancelAfter(TimeSpan.FromMinutes(1));
-            await app.StopAsync(cleanupTimeout.Token);
+            await stopAsync(cleanupTimeout.Token);
             await WaitForSqlContainerDestructionAsync(ReadLifecycleAsync, containerId, since, cleanupTimeout.Token);
             if (initialVolume is not null)
             {
                 // The failed initial container can leave partial initialization on disk (#22919).
                 // Never delete the volume on a replacement retry: it holds the row being tested.
-                await RunDockerProbeAsync(["volume", "rm", initialVolume], cleanupTimeout.Token);
+                await runDockerProbeAsync(["volume", "rm", initialVolume], cleanupTimeout.Token);
             }
 
-            // The crash is a startup race in the SQL platform layer that is more likely while other
-            // containers start on the same host (microsoft/mssql-docker#974). An immediate retry in
-            // CI crashed again 15 s after the first attempt, so let concurrent startups settle first.
-            await Task.Delay(s_lsaRetryDelay, testCancellationToken);
+            await waitBeforeRetryAsync(testCancellationToken);
             return true;
 
             async Task<string> ReadLifecycleAsync(CancellationToken cancellationToken)
             {
-                var (events, _) = await RunDockerProbeAsync(
+                var (events, _) = await runDockerProbeAsync(
                 [
                     "events", "--since", since.ToString("O", CultureInfo.InvariantCulture),
                     "--until", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
@@ -533,6 +558,151 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
         var extra = extraMessage is null ? "" : $"2026-12-11T01:46:31.106696000Z {extraMessage}\n";
 
         Assert.Equal(expected, HasExactLsaStartupFailure(extra, loadError + exit));
+    }
+
+    [Fact]
+    public async Task SqlEmulatorRetryCleansFailedWriterBeforeWritingAndVerifyingPersistence()
+    {
+        var containerId = new string('a', 64);
+        var readinessHistory = $"{DockerEvent(containerId, "start", 1)}\n{DockerEvent(containerId, "die", 2)}";
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var steps = new List<string>();
+        string? preparedVolume = null;
+        string? row = null;
+        DistributedApplication? failedWriter = null;
+        var volumeNeedsRemoval = false;
+        var stopped = false;
+
+        using var testDeadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        testDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+        await RunSqlEmulatorVolumeScenarioAsync(new(
+            PrepareVolume: name => preparedVolume = name,
+            DeleteVolume: name => Assert.Equal(preparedVolume, name),
+            StartAsync: StartAsync,
+            StopAsync: StopAsync,
+            CleanUpWriterAsync: (_, _) => Task.CompletedTask,
+            ExecuteSqlAsync: ExecuteSqlAsync,
+            ProbeAsync: ProbeAsync,
+            WaitBeforeRetryAsync: WaitBeforeRetryAsync,
+            Clock: clock), testDeadline.Token);
+
+        Assert.Equal(["observe crash", "stop failed writer", "observe destruction", "remove volume", "cooldown", "write row", "read row"], steps);
+
+        async Task StartAsync(SqlEmulatorAttempt attempt, CancellationToken cancellationToken)
+        {
+            attempt.Configuration["DcpPublisher:ContainerRuntime"] = "docker";
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(preparedVolume, Assert.Single(attempt.Server.Annotations.OfType<ContainerMountAnnotation>()).Source);
+            var notifications = attempt.App.ResourceNotifications;
+            if (failedWriter is null)
+            {
+                failedWriter = attempt.App;
+                volumeNeedsRemoval = true;
+                await notifications.PublishUpdateAsync(attempt.Database, s => s with { State = KnownResourceStates.FailedToStart });
+                await notifications.PublishUpdateAsync(attempt.Server, s => s with { State = KnownResourceStates.FailedToStart });
+                await notifications.PublishUpdateAsync(attempt.Server, "sql-instance", s => s with
+                {
+                    State = KnownResourceStates.Exited,
+                    ExitCode = 1,
+                    Properties = [new(KnownProperties.Container.Id, containerId)]
+                });
+            }
+            else
+            {
+                Assert.False(volumeNeedsRemoval, "The failed writer's volume must be removed before it is recreated.");
+                await ResourceNotificationServiceTestHelpers.PublishReadyAsync(notifications, attempt.Database);
+            }
+        }
+
+        Task StopAsync(DistributedApplication app, CancellationToken cancellationToken)
+        {
+            if (app == failedWriter)
+            {
+                steps.Add("stop failed writer");
+                stopped = true;
+                // Let the failed attempt's readiness deadline expire after crash confirmation.
+                clock.Advance(TimeSpan.FromMinutes(3));
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }
+
+        Task<object?> ExecuteSqlAsync(IResourceWithConnectionString _, string? valueToWrite, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (valueToWrite is not null)
+            {
+                steps.Add("write row");
+                row = valueToWrite;
+                return Task.FromResult<object?>(null);
+            }
+
+            steps.Add("read row");
+            return Task.FromResult<object?>(row);
+        }
+
+        Task<(string Stdout, string Stderr)> ProbeAsync(string[] arguments, CancellationToken cancellationToken, int stderrLimit)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (arguments)
+            {
+                case ["version", ..]:
+                    return Task.FromResult(("""[{"Name":"Engine","Details":{"GitCommit":"568f755"}}]""", ""));
+                case ["events", ..]:
+                    Assert.Contains($"container={containerId}", arguments);
+                    if (stopped)
+                    {
+                        steps.Add("observe destruction");
+                        return Task.FromResult(($"{readinessHistory}\n{DockerEvent(containerId, "destroy", 3)}", ""));
+                    }
+                    return Task.FromResult((readinessHistory, ""));
+                case ["inspect", .., var id] when id == containerId:
+                    return Task.FromResult(("""{"Type":"json-file","Config":{}}""", ""));
+                case ["logs", "--timestamps", var id] when id == containerId:
+                    steps.Add("observe crash");
+                    return Task.FromResult(("", $"2026-12-11T01:46:31.106399300Z {AppLoaderLsaLoadFailed}\n" +
+                        $"2026-12-11T01:46:31.106425800Z {AppLoaderExited}\n"));
+                case ["volume", "rm", var name] when name == preparedVolume:
+                    steps.Add("remove volume");
+                    volumeNeedsRemoval = false;
+                    return Task.FromResult((name, ""));
+                default:
+                    throw new InvalidOperationException($"Unexpected Docker probe: {string.Join(' ', arguments)}");
+            }
+        }
+
+        Task WaitBeforeRetryAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            steps.Add("cooldown");
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task SqlEmulatorRetryPreservesStartupFailureWhenVolumeCleanupThrows()
+    {
+        var startupFailure = new DistributedApplicationException("The emulator could not start.");
+        string? deletedVolume = null;
+        string? preparedVolume = null;
+        var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() => RunSqlEmulatorVolumeScenarioAsync(new(
+            PrepareVolume: name => preparedVolume = name,
+            DeleteVolume: name =>
+            {
+                deletedVolume = name;
+                throw new AggregateException("Docker volume cleanup process could not be terminated.");
+            },
+            StartAsync: (_, _) => Task.FromException(startupFailure),
+            StopAsync: (_, _) => throw new InvalidOperationException("Unexpected stop."),
+            CleanUpWriterAsync: (_, _) => throw new InvalidOperationException("Unexpected writer cleanup."),
+            ExecuteSqlAsync: (_, _, _) => throw new InvalidOperationException("Unexpected SQL command."),
+            ProbeAsync: (_, _, _) => throw new InvalidOperationException("Unexpected Docker probe."),
+            WaitBeforeRetryAsync: _ => throw new InvalidOperationException("Unexpected cooldown."),
+            Clock: TimeProvider.System), TestContext.Current.CancellationToken));
+
+        Assert.Same(startupFailure, failure);
+        Assert.NotNull(preparedVolume);
+        Assert.Equal(preparedVolume, deletedVolume);
     }
 
     [Theory]
@@ -1067,4 +1237,16 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
     
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
+
+    private delegate Task<(string Stdout, string Stderr)> DockerProbe(string[] arguments, CancellationToken cancellationToken, int stderrLimit = 4096);
+
+    private sealed record SqlEmulatorAttempt(DistributedApplication App, SqlServerServerResource Server,
+        IResourceWithConnectionString Database, IConfiguration Configuration);
+
+    private sealed record SqlEmulatorOperations(Action<string> PrepareVolume, Action<string> DeleteVolume,
+        Func<SqlEmulatorAttempt, CancellationToken, Task> StartAsync,
+        Func<DistributedApplication, CancellationToken, Task> StopAsync,
+        Func<DistributedApplication, CancellationToken, Task> CleanUpWriterAsync,
+        Func<IResourceWithConnectionString, string?, CancellationToken, Task<object?>> ExecuteSqlAsync,
+        DockerProbe ProbeAsync, Func<CancellationToken, Task> WaitBeforeRetryAsync, TimeProvider Clock);
 }
