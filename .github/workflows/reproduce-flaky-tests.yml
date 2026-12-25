@@ -28,18 +28,22 @@ env:
   #   --filter-method "*.TestMethodName"
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
-  TEST_FILTER: '--filter-method "*.YourTestMethodName"'
+  TEST_FILTER: '--filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
+  # T: only the resolver tests, one of which auto-detects a runtime without the Docker pin.
+  # ALL: the tests CI runs in the unpartitioned "Hosting" job.
+  DIAG_FILTER_T: '--filter-class "*.ContainerRuntimeResolverTests"'
+  DIAG_FILTER_ALL: '--filter-not-trait "Partition=1" --filter-not-trait "Partition=2" --filter-not-trait "Partition=3" --filter-not-trait "Partition=4" --filter-not-trait "Partition=5" --filter-not-trait "Partition=6" --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
-  TARGET_OSES: "ubuntu-latest,windows-latest"
+  TARGET_OSES: "windows-latest"
 
   # Number of parallel runners per OS
   # Total jobs = RUNNERS_PER_OS × number of OSes (must be ≤ 256)
-  RUNNERS_PER_OS: "3"
+  RUNNERS_PER_OS: "250"
 
   # Number of test iterations each runner executes
-  ITERATIONS_PER_RUNNER: "3"
+  ITERATIONS_PER_RUNNER: "1"
 
 jobs:
 
@@ -113,7 +117,12 @@ jobs:
             os=$(echo "$os" | xargs)
             for i in $(seq 1 "$RUNNERS"); do
               if [ -n "$ENTRIES" ]; then ENTRIES="$ENTRIES,"; fi
-              ENTRIES="${ENTRIES}{\"os\":\"${os}\",\"index\":${i}}"
+              # Every group has the Docker pin run-tests.yml uses.
+              #   T 50: ContainerRuntimeResolverTests only   P 100: unpartitioned Hosting tests   N 100: P after the PR's hide-wslc.ps1
+              # P and T don't hide wslc.exe, so they test the change to the resolver test on its own.
+              GROUPS_CYCLE=(P N T P N)
+              GROUP=${GROUPS_CYCLE[$(( (i - 1) % 5 ))]}
+              ENTRIES="${ENTRIES}{\"os\":\"${os}\",\"index\":${i},\"group\":\"${GROUP}\"}"
             done
           done
 
@@ -132,7 +141,7 @@ jobs:
     uses: ./.github/workflows/build-cli-e2e-image.yml
 
   reproduce:
-    name: "${{ matrix.os }} #${{ matrix.index }}"
+    name: "${{ matrix.os }} ${{ matrix.group }} #${{ matrix.index }}"
     needs: [setup, build_cli_e2e_image]
     if: >-
       ${{
@@ -150,6 +159,7 @@ jobs:
       DOTNET_ROOT: ${{ github.workspace }}/.dotnet
       REPRODUCE_RUNNER_INDEX: ${{ matrix.index }}
       REPRODUCE_RUNNER_OS: ${{ matrix.os }}
+      DIAG_GROUP: ${{ matrix.group }}
 
     steps:
       - name: Setup vars (Linux/macOS)
@@ -177,18 +187,6 @@ jobs:
           $dotnet = Join-Path (InitializeDotNetCli -install:$true -createSdkLocationFile:$true) 'dotnet.exe'
           "DOTNET_SCRIPT=$dotnet" >> $env:GITHUB_ENV
           "DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1" >> $env:GITHUB_ENV
-
-      - name: Pin container runtime to Docker (Windows)
-        # Match run-tests.yml. See https://github.com/microsoft/aspire/issues/21570
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
-
-      - name: Hide wslc (Windows)
-        # Tests can bypass the pin above. Starting wslc.exe can freeze the runner; see the script.
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./eng/scripts/hide-wslc.ps1
 
       - name: Trust HTTPS development certificate (Linux)
         if: runner.os == 'Linux'
@@ -358,8 +356,1610 @@ jobs:
 
           if [ "$FAIL" -gt 0 ]; then exit 1; fi
 
-      - name: Run test iterations (Windows)
+      - name: Record machine
+        shell: pwsh
+        run: ./eng/diag21570/machine.ps1 -OutDir "${{ runner.temp }}/diag/machine"
+
+      - name: Upload machine
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: machine-${{ matrix.group }}-${{ matrix.index }}
+          path: ${{ runner.temp }}/diag/machine
+          retention-days: 5
+
+      - name: Pin container runtime to Docker
         if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
+      - name: Hide wslc
+        if: matrix.group == 'N'
+        shell: pwsh
+        run: ./eng/scripts/hide-wslc.ps1
+
+      - name: Start traced tests
+        if: matrix.group != 'A'
+        shell: pwsh
+        env:
+          ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
+          NUGET_PACKAGES: ${{ github.workspace }}/.packages
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
+          SkipDefaultTestFilters: true
+          DIAG_FILTER: ${{ matrix.group == 'T' && env.DIAG_FILTER_T || env.DIAG_FILTER_ALL }}
+          UseSharedCompilation: false
+        run: ./eng/diag21570/start.ps1 -OutDir "${{ runner.temp }}/diag"
+
+      - name: Snapshot 001
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '001'
+
+      - name: Upload 001
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '001')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-001
+          path: ${{ runner.temp }}/diag/snap-001
+          retention-days: 5
+
+      - name: Snapshot 002
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '002'
+
+      - name: Upload 002
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '002')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-002
+          path: ${{ runner.temp }}/diag/snap-002
+          retention-days: 5
+
+      - name: Snapshot 003
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '003'
+
+      - name: Upload 003
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '003')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-003
+          path: ${{ runner.temp }}/diag/snap-003
+          retention-days: 5
+
+      - name: Snapshot 004
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '004'
+
+      - name: Upload 004
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '004')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-004
+          path: ${{ runner.temp }}/diag/snap-004
+          retention-days: 5
+
+      - name: Snapshot 005
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '005'
+
+      - name: Upload 005
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '005')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-005
+          path: ${{ runner.temp }}/diag/snap-005
+          retention-days: 5
+
+      - name: Snapshot 006
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '006'
+
+      - name: Upload 006
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '006')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-006
+          path: ${{ runner.temp }}/diag/snap-006
+          retention-days: 5
+
+      - name: Snapshot 007
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '007'
+
+      - name: Upload 007
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '007')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-007
+          path: ${{ runner.temp }}/diag/snap-007
+          retention-days: 5
+
+      - name: Snapshot 008
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '008'
+
+      - name: Upload 008
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '008')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-008
+          path: ${{ runner.temp }}/diag/snap-008
+          retention-days: 5
+
+      - name: Snapshot 009
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '009'
+
+      - name: Upload 009
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '009')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-009
+          path: ${{ runner.temp }}/diag/snap-009
+          retention-days: 5
+
+      - name: Snapshot 010
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '010'
+
+      - name: Upload 010
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '010')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-010
+          path: ${{ runner.temp }}/diag/snap-010
+          retention-days: 5
+
+      - name: Snapshot 011
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '011'
+
+      - name: Upload 011
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '011')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-011
+          path: ${{ runner.temp }}/diag/snap-011
+          retention-days: 5
+
+      - name: Snapshot 012
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '012'
+
+      - name: Upload 012
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '012')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-012
+          path: ${{ runner.temp }}/diag/snap-012
+          retention-days: 5
+
+      - name: Snapshot 013
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '013'
+
+      - name: Upload 013
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '013')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-013
+          path: ${{ runner.temp }}/diag/snap-013
+          retention-days: 5
+
+      - name: Snapshot 014
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '014'
+
+      - name: Upload 014
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '014')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-014
+          path: ${{ runner.temp }}/diag/snap-014
+          retention-days: 5
+
+      - name: Snapshot 015
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '015'
+
+      - name: Upload 015
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '015')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-015
+          path: ${{ runner.temp }}/diag/snap-015
+          retention-days: 5
+
+      - name: Snapshot 016
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '016'
+
+      - name: Upload 016
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '016')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-016
+          path: ${{ runner.temp }}/diag/snap-016
+          retention-days: 5
+
+      - name: Snapshot 017
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '017'
+
+      - name: Upload 017
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '017')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-017
+          path: ${{ runner.temp }}/diag/snap-017
+          retention-days: 5
+
+      - name: Snapshot 018
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '018'
+
+      - name: Upload 018
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '018')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-018
+          path: ${{ runner.temp }}/diag/snap-018
+          retention-days: 5
+
+      - name: Snapshot 019
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '019'
+
+      - name: Upload 019
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '019')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-019
+          path: ${{ runner.temp }}/diag/snap-019
+          retention-days: 5
+
+      - name: Snapshot 020
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '020'
+
+      - name: Upload 020
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '020')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-020
+          path: ${{ runner.temp }}/diag/snap-020
+          retention-days: 5
+
+      - name: Snapshot 021
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '021'
+
+      - name: Upload 021
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '021')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-021
+          path: ${{ runner.temp }}/diag/snap-021
+          retention-days: 5
+
+      - name: Snapshot 022
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '022'
+
+      - name: Upload 022
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '022')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-022
+          path: ${{ runner.temp }}/diag/snap-022
+          retention-days: 5
+
+      - name: Snapshot 023
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '023'
+
+      - name: Upload 023
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '023')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-023
+          path: ${{ runner.temp }}/diag/snap-023
+          retention-days: 5
+
+      - name: Snapshot 024
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '024'
+
+      - name: Upload 024
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '024')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-024
+          path: ${{ runner.temp }}/diag/snap-024
+          retention-days: 5
+
+      - name: Snapshot 025
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '025'
+
+      - name: Upload 025
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '025')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-025
+          path: ${{ runner.temp }}/diag/snap-025
+          retention-days: 5
+
+      - name: Snapshot 026
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '026'
+
+      - name: Upload 026
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '026')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-026
+          path: ${{ runner.temp }}/diag/snap-026
+          retention-days: 5
+
+      - name: Snapshot 027
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '027'
+
+      - name: Upload 027
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '027')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-027
+          path: ${{ runner.temp }}/diag/snap-027
+          retention-days: 5
+
+      - name: Snapshot 028
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '028'
+
+      - name: Upload 028
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '028')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-028
+          path: ${{ runner.temp }}/diag/snap-028
+          retention-days: 5
+
+      - name: Snapshot 029
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '029'
+
+      - name: Upload 029
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '029')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-029
+          path: ${{ runner.temp }}/diag/snap-029
+          retention-days: 5
+
+      - name: Snapshot 030
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '030'
+
+      - name: Upload 030
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '030')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-030
+          path: ${{ runner.temp }}/diag/snap-030
+          retention-days: 5
+
+      - name: Snapshot 031
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '031'
+
+      - name: Upload 031
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '031')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-031
+          path: ${{ runner.temp }}/diag/snap-031
+          retention-days: 5
+
+      - name: Snapshot 032
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '032'
+
+      - name: Upload 032
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '032')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-032
+          path: ${{ runner.temp }}/diag/snap-032
+          retention-days: 5
+
+      - name: Snapshot 033
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '033'
+
+      - name: Upload 033
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '033')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-033
+          path: ${{ runner.temp }}/diag/snap-033
+          retention-days: 5
+
+      - name: Snapshot 034
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '034'
+
+      - name: Upload 034
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '034')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-034
+          path: ${{ runner.temp }}/diag/snap-034
+          retention-days: 5
+
+      - name: Snapshot 035
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '035'
+
+      - name: Upload 035
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '035')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-035
+          path: ${{ runner.temp }}/diag/snap-035
+          retention-days: 5
+
+      - name: Snapshot 036
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '036'
+
+      - name: Upload 036
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '036')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-036
+          path: ${{ runner.temp }}/diag/snap-036
+          retention-days: 5
+
+      - name: Snapshot 037
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '037'
+
+      - name: Upload 037
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '037')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-037
+          path: ${{ runner.temp }}/diag/snap-037
+          retention-days: 5
+
+      - name: Snapshot 038
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '038'
+
+      - name: Upload 038
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '038')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-038
+          path: ${{ runner.temp }}/diag/snap-038
+          retention-days: 5
+
+      - name: Snapshot 039
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '039'
+
+      - name: Upload 039
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '039')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-039
+          path: ${{ runner.temp }}/diag/snap-039
+          retention-days: 5
+
+      - name: Snapshot 040
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '040'
+
+      - name: Upload 040
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '040')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-040
+          path: ${{ runner.temp }}/diag/snap-040
+          retention-days: 5
+
+      - name: Snapshot 041
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '041'
+
+      - name: Upload 041
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '041')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-041
+          path: ${{ runner.temp }}/diag/snap-041
+          retention-days: 5
+
+      - name: Snapshot 042
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '042'
+
+      - name: Upload 042
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '042')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-042
+          path: ${{ runner.temp }}/diag/snap-042
+          retention-days: 5
+
+      - name: Snapshot 043
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '043'
+
+      - name: Upload 043
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '043')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-043
+          path: ${{ runner.temp }}/diag/snap-043
+          retention-days: 5
+
+      - name: Snapshot 044
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '044'
+
+      - name: Upload 044
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '044')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-044
+          path: ${{ runner.temp }}/diag/snap-044
+          retention-days: 5
+
+      - name: Snapshot 045
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '045'
+
+      - name: Upload 045
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '045')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-045
+          path: ${{ runner.temp }}/diag/snap-045
+          retention-days: 5
+
+      - name: Snapshot 046
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '046'
+
+      - name: Upload 046
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '046')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-046
+          path: ${{ runner.temp }}/diag/snap-046
+          retention-days: 5
+
+      - name: Snapshot 047
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '047'
+
+      - name: Upload 047
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '047')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-047
+          path: ${{ runner.temp }}/diag/snap-047
+          retention-days: 5
+
+      - name: Snapshot 048
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '048'
+
+      - name: Upload 048
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '048')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-048
+          path: ${{ runner.temp }}/diag/snap-048
+          retention-days: 5
+
+      - name: Snapshot 049
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '049'
+
+      - name: Upload 049
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '049')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-049
+          path: ${{ runner.temp }}/diag/snap-049
+          retention-days: 5
+
+      - name: Snapshot 050
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '050'
+
+      - name: Upload 050
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '050')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-050
+          path: ${{ runner.temp }}/diag/snap-050
+          retention-days: 5
+
+      - name: Snapshot 051
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '051'
+
+      - name: Upload 051
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '051')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-051
+          path: ${{ runner.temp }}/diag/snap-051
+          retention-days: 5
+
+      - name: Snapshot 052
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '052'
+
+      - name: Upload 052
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '052')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-052
+          path: ${{ runner.temp }}/diag/snap-052
+          retention-days: 5
+
+      - name: Snapshot 053
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '053'
+
+      - name: Upload 053
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '053')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-053
+          path: ${{ runner.temp }}/diag/snap-053
+          retention-days: 5
+
+      - name: Snapshot 054
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '054'
+
+      - name: Upload 054
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '054')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-054
+          path: ${{ runner.temp }}/diag/snap-054
+          retention-days: 5
+
+      - name: Snapshot 055
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '055'
+
+      - name: Upload 055
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '055')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-055
+          path: ${{ runner.temp }}/diag/snap-055
+          retention-days: 5
+
+      - name: Snapshot 056
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '056'
+
+      - name: Upload 056
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '056')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-056
+          path: ${{ runner.temp }}/diag/snap-056
+          retention-days: 5
+
+      - name: Snapshot 057
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '057'
+
+      - name: Upload 057
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '057')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-057
+          path: ${{ runner.temp }}/diag/snap-057
+          retention-days: 5
+
+      - name: Snapshot 058
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '058'
+
+      - name: Upload 058
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '058')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-058
+          path: ${{ runner.temp }}/diag/snap-058
+          retention-days: 5
+
+      - name: Snapshot 059
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '059'
+
+      - name: Upload 059
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '059')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-059
+          path: ${{ runner.temp }}/diag/snap-059
+          retention-days: 5
+
+      - name: Snapshot 060
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '060'
+
+      - name: Upload 060
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '060')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-060
+          path: ${{ runner.temp }}/diag/snap-060
+          retention-days: 5
+
+      - name: Snapshot 061
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '061'
+
+      - name: Upload 061
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '061')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-061
+          path: ${{ runner.temp }}/diag/snap-061
+          retention-days: 5
+
+      - name: Snapshot 062
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '062'
+
+      - name: Upload 062
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '062')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-062
+          path: ${{ runner.temp }}/diag/snap-062
+          retention-days: 5
+
+      - name: Snapshot 063
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '063'
+
+      - name: Upload 063
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '063')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-063
+          path: ${{ runner.temp }}/diag/snap-063
+          retention-days: 5
+
+      - name: Snapshot 064
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '064'
+
+      - name: Upload 064
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '064')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-064
+          path: ${{ runner.temp }}/diag/snap-064
+          retention-days: 5
+
+      - name: Snapshot 065
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '065'
+
+      - name: Upload 065
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '065')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-065
+          path: ${{ runner.temp }}/diag/snap-065
+          retention-days: 5
+
+      - name: Snapshot 066
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '066'
+
+      - name: Upload 066
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '066')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-066
+          path: ${{ runner.temp }}/diag/snap-066
+          retention-days: 5
+
+      - name: Snapshot 067
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '067'
+
+      - name: Upload 067
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '067')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-067
+          path: ${{ runner.temp }}/diag/snap-067
+          retention-days: 5
+
+      - name: Snapshot 068
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '068'
+
+      - name: Upload 068
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '068')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-068
+          path: ${{ runner.temp }}/diag/snap-068
+          retention-days: 5
+
+      - name: Snapshot 069
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '069'
+
+      - name: Upload 069
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '069')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-069
+          path: ${{ runner.temp }}/diag/snap-069
+          retention-days: 5
+
+      - name: Snapshot 070
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '070'
+
+      - name: Upload 070
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '070')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-070
+          path: ${{ runner.temp }}/diag/snap-070
+          retention-days: 5
+
+      - name: Snapshot 071
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '071'
+
+      - name: Upload 071
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '071')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-071
+          path: ${{ runner.temp }}/diag/snap-071
+          retention-days: 5
+
+      - name: Snapshot 072
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '072'
+
+      - name: Upload 072
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '072')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-072
+          path: ${{ runner.temp }}/diag/snap-072
+          retention-days: 5
+
+      - name: Snapshot 073
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '073'
+
+      - name: Upload 073
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '073')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-073
+          path: ${{ runner.temp }}/diag/snap-073
+          retention-days: 5
+
+      - name: Snapshot 074
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '074'
+
+      - name: Upload 074
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '074')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-074
+          path: ${{ runner.temp }}/diag/snap-074
+          retention-days: 5
+
+      - name: Snapshot 075
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '075'
+
+      - name: Upload 075
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '075')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-075
+          path: ${{ runner.temp }}/diag/snap-075
+          retention-days: 5
+
+      - name: Snapshot 076
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '076'
+
+      - name: Upload 076
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '076')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-076
+          path: ${{ runner.temp }}/diag/snap-076
+          retention-days: 5
+
+      - name: Snapshot 077
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '077'
+
+      - name: Upload 077
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '077')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-077
+          path: ${{ runner.temp }}/diag/snap-077
+          retention-days: 5
+
+      - name: Snapshot 078
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '078'
+
+      - name: Upload 078
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '078')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-078
+          path: ${{ runner.temp }}/diag/snap-078
+          retention-days: 5
+
+      - name: Snapshot 079
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '079'
+
+      - name: Upload 079
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '079')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-079
+          path: ${{ runner.temp }}/diag/snap-079
+          retention-days: 5
+
+      - name: Snapshot 080
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '080'
+
+      - name: Upload 080
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '080')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-080
+          path: ${{ runner.temp }}/diag/snap-080
+          retention-days: 5
+
+      - name: Snapshot 081
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '081'
+
+      - name: Upload 081
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '081')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-081
+          path: ${{ runner.temp }}/diag/snap-081
+          retention-days: 5
+
+      - name: Snapshot 082
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '082'
+
+      - name: Upload 082
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '082')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-082
+          path: ${{ runner.temp }}/diag/snap-082
+          retention-days: 5
+
+      - name: Snapshot 083
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '083'
+
+      - name: Upload 083
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '083')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-083
+          path: ${{ runner.temp }}/diag/snap-083
+          retention-days: 5
+
+      - name: Snapshot 084
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '084'
+
+      - name: Upload 084
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '084')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-084
+          path: ${{ runner.temp }}/diag/snap-084
+          retention-days: 5
+
+      - name: Snapshot 085
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '085'
+
+      - name: Upload 085
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '085')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-085
+          path: ${{ runner.temp }}/diag/snap-085
+          retention-days: 5
+
+      - name: Snapshot 086
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '086'
+
+      - name: Upload 086
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '086')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-086
+          path: ${{ runner.temp }}/diag/snap-086
+          retention-days: 5
+
+      - name: Snapshot 087
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '087'
+
+      - name: Upload 087
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '087')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-087
+          path: ${{ runner.temp }}/diag/snap-087
+          retention-days: 5
+
+      - name: Snapshot 088
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '088'
+
+      - name: Upload 088
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '088')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-088
+          path: ${{ runner.temp }}/diag/snap-088
+          retention-days: 5
+
+      - name: Snapshot 089
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '089'
+
+      - name: Upload 089
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '089')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-089
+          path: ${{ runner.temp }}/diag/snap-089
+          retention-days: 5
+
+      - name: Snapshot 090
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '090'
+
+      - name: Upload 090
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '090')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-090
+          path: ${{ runner.temp }}/diag/snap-090
+          retention-days: 5
+
+      - name: Snapshot 091
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '091'
+
+      - name: Upload 091
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '091')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-091
+          path: ${{ runner.temp }}/diag/snap-091
+          retention-days: 5
+
+      - name: Snapshot 092
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '092'
+
+      - name: Upload 092
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '092')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-092
+          path: ${{ runner.temp }}/diag/snap-092
+          retention-days: 5
+
+      - name: Snapshot 093
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '093'
+
+      - name: Upload 093
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '093')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-093
+          path: ${{ runner.temp }}/diag/snap-093
+          retention-days: 5
+
+      - name: Snapshot 094
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '094'
+
+      - name: Upload 094
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '094')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-094
+          path: ${{ runner.temp }}/diag/snap-094
+          retention-days: 5
+
+      - name: Snapshot 095
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '095'
+
+      - name: Upload 095
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '095')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-095
+          path: ${{ runner.temp }}/diag/snap-095
+          retention-days: 5
+
+      - name: Snapshot 096
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '096'
+
+      - name: Upload 096
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '096')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-096
+          path: ${{ runner.temp }}/diag/snap-096
+          retention-days: 5
+
+      - name: Snapshot 097
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '097'
+
+      - name: Upload 097
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '097')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-097
+          path: ${{ runner.temp }}/diag/snap-097
+          retention-days: 5
+
+      - name: Snapshot 098
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '098'
+
+      - name: Upload 098
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '098')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-098
+          path: ${{ runner.temp }}/diag/snap-098
+          retention-days: 5
+
+      - name: Snapshot 099
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '099'
+
+      - name: Upload 099
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '099')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-099
+          path: ${{ runner.temp }}/diag/snap-099
+          retention-days: 5
+
+      - name: Snapshot 100
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '100'
+
+      - name: Upload 100
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '100')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-100
+          path: ${{ runner.temp }}/diag/snap-100
+          retention-days: 5
+
+      - name: Snapshot 101
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '101'
+
+      - name: Upload 101
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '101')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-101
+          path: ${{ runner.temp }}/diag/snap-101
+          retention-days: 5
+
+      - name: Snapshot 102
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '102'
+
+      - name: Upload 102
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '102')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-102
+          path: ${{ runner.temp }}/diag/snap-102
+          retention-days: 5
+
+      - name: Snapshot 103
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '103'
+
+      - name: Upload 103
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '103')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-103
+          path: ${{ runner.temp }}/diag/snap-103
+          retention-days: 5
+
+      - name: Snapshot 104
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '104'
+
+      - name: Upload 104
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '104')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-104
+          path: ${{ runner.temp }}/diag/snap-104
+          retention-days: 5
+
+      - name: Snapshot 105
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '105'
+
+      - name: Upload 105
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '105')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-105
+          path: ${{ runner.temp }}/diag/snap-105
+          retention-days: 5
+
+      - name: Snapshot 106
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '106'
+
+      - name: Upload 106
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '106')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-106
+          path: ${{ runner.temp }}/diag/snap-106
+          retention-days: 5
+
+      - name: Snapshot 107
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '107'
+
+      - name: Upload 107
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '107')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-107
+          path: ${{ runner.temp }}/diag/snap-107
+          retention-days: 5
+
+      - name: Snapshot 108
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '108'
+
+      - name: Upload 108
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '108')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-108
+          path: ${{ runner.temp }}/diag/snap-108
+          retention-days: 5
+
+      - name: Snapshot 109
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '109'
+
+      - name: Upload 109
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '109')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-109
+          path: ${{ runner.temp }}/diag/snap-109
+          retention-days: 5
+
+      - name: Snapshot 110
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '110'
+
+      - name: Upload 110
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '110')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-110
+          path: ${{ runner.temp }}/diag/snap-110
+          retention-days: 5
+
+      - name: Snapshot 111
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '111'
+
+      - name: Upload 111
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '111')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-111
+          path: ${{ runner.temp }}/diag/snap-111
+          retention-days: 5
+
+      - name: Snapshot 112
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '112'
+
+      - name: Upload 112
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '112')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-112
+          path: ${{ runner.temp }}/diag/snap-112
+          retention-days: 5
+
+      - name: Snapshot 113
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '113'
+
+      - name: Upload 113
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '113')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-113
+          path: ${{ runner.temp }}/diag/snap-113
+          retention-days: 5
+
+      - name: Snapshot 114
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '114'
+
+      - name: Upload 114
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '114')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-114
+          path: ${{ runner.temp }}/diag/snap-114
+          retention-days: 5
+
+      - name: Snapshot 115
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '115'
+
+      - name: Upload 115
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '115')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-115
+          path: ${{ runner.temp }}/diag/snap-115
+          retention-days: 5
+
+      - name: Snapshot 116
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '116'
+
+      - name: Upload 116
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '116')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-116
+          path: ${{ runner.temp }}/diag/snap-116
+          retention-days: 5
+
+      - name: Snapshot 117
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '117'
+
+      - name: Upload 117
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '117')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-117
+          path: ${{ runner.temp }}/diag/snap-117
+          retention-days: 5
+
+      - name: Snapshot 118
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '118'
+
+      - name: Upload 118
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '118')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-118
+          path: ${{ runner.temp }}/diag/snap-118
+          retention-days: 5
+
+      - name: Snapshot 119
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '119'
+
+      - name: Upload 119
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '119')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-119
+          path: ${{ runner.temp }}/diag/snap-119
+          retention-days: 5
+
+      - name: Snapshot 120
+        if: matrix.group != 'A' && env.DIAG_DONE != 'true'
+        shell: pwsh
+        run: ./eng/diag21570/snapshot.ps1 -OutDir "${{ runner.temp }}/diag" -Number '120'
+
+      - name: Upload 120
+        if: matrix.group != 'A' && (env.DIAG_LAST == '' || env.DIAG_LAST == '120')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diag-${{ matrix.group }}-${{ matrix.index }}-120
+          path: ${{ runner.temp }}/diag/snap-120
+          retention-days: 5
+
+      - name: Check traced tests
+        if: matrix.group != 'A'
+        shell: pwsh
+        run: |
+          $exit = Get-Content "${{ runner.temp }}/diag/live/exit-code.txt" -ErrorAction SilentlyContinue
+          Write-Host "Test exit code: '$exit'"
+          Get-Content "${{ runner.temp }}/diag/live/test-output.log" -Tail 40
+          if ($exit -ne '0') { exit 1 }
+
+      - name: Run test iterations (Windows)
+        if: matrix.group == 'A'
         shell: pwsh
         env:
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
