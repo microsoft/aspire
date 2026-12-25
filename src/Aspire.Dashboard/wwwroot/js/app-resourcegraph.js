@@ -376,7 +376,7 @@ class ResourceGraph {
     }
 
     iconEqual(i1, i2) {
-        if (i1.path !== i2.path) {
+        if (i1.path !== i2.path || i1.svgDataUri !== i2.svgDataUri) {
             return false;
         }
         if (i1.color !== i2.color) {
@@ -454,6 +454,7 @@ class ResourceGraph {
         function createIcon(resourceIcon) {
             return {
                 path: resourceIcon.path,
+                svgDataUri: resourceIcon.svgDataUri,
                 color: resourceIcon.color,
                 tooltip: resourceIcon.tooltip
             };
@@ -858,11 +859,34 @@ class ResourceGraph {
         const iconSize = 48;
         const halfIconSize = iconSize / 2;
         const iconLiftForEndpoint = 13;
-        var iconTransform = newNodesContainer
-            .append("g")
-            .attr("transform", n => `translate(${-halfIconSize},${-halfIconSize - (n.endpointText ? iconLiftForEndpoint : 0)})`);
-        var iconPath = iconTransform
-            .append("path");
+        newNodesContainer.append("g").attr("data-resource-icon", "");
+        // Update existing nodes too: resource snapshots can replace an icon after
+        // the graph has already created the node (including after a restart).
+        // Only re-render icons that changed. This runs on every resource update, and
+        // re-rendering re-sets image data URIs and measures each path with getBBox.
+        const graph = this;
+        var iconTransform = newNodes.merge(this.nodeElements)
+            .select("[data-resource-icon]")
+            .attr("transform", n => `translate(${-halfIconSize},${-halfIconSize - (n.endpointText ? iconLiftForEndpoint : 0)})`)
+            .filter(function (n) {
+                const changed = !this.renderedIcon || !graph.iconEqual(this.renderedIcon, n.resourceIcon);
+                this.renderedIcon = n.resourceIcon;
+                return changed;
+            });
+        // Custom icons are AppHost-provided SVG markup, which is untrusted. Render it through an
+        // <image> data URI rather than inserting it into the graph DOM: browsers load SVG images in
+        // secure animated mode, where scripts and external resources are disabled.
+        // https://www.w3.org/TR/SVG2/conform.html#secure-animated-mode
+        iconTransform.selectAll("image")
+            .data(n => n.resourceIcon.svgDataUri ? [n] : [])
+            .join("image")
+            .attr("href", n => n.resourceIcon.svgDataUri)
+            .attr("width", iconSize)
+            .attr("height", iconSize)
+            .attr("data-tooltip", n => n.resourceIcon.tooltip);
+        var iconPath = iconTransform.selectAll("path")
+            .data(n => n.resourceIcon.svgDataUri ? [] : [n])
+            .join("path");
         iconPath
             .attr("fill", n => n.resourceIcon.color)
             .attr("d", n => n.resourceIcon.path)

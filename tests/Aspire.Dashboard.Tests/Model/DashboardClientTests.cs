@@ -794,6 +794,267 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         Assert.Null(serviceClient.ActivityOnGetApplicationInformation);
     }
 
+    private const string CircleSvg = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>";
+    private const string RectSvg = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='1'/></svg>";
+
+    [Fact]
+    public async Task WatchResources_IconKeysResolvedFromStreamIconTable()
+    {
+        var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
+        var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnReplaceResourcesAsync = resources => persistedSnapshots.Writer.WriteAsync(resources).AsTask(),
+            OnApplyChangesAsync = changes => persistedChanges.Writer.WriteAsync(changes).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient { ResourceUpdatesChannel = updates.Reader });
+        await client.WhenConnected.DefaultTimeout();
+        var subscriptionTask = client.SubscribeResourcesAsync(CancellationToken.None);
+
+        var initialData = new InitialResourceData
+        {
+            Icons = { ["0"] = CircleSvg },
+            Resources = { CreateResource("first", "0") }
+        };
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = initialData });
+        var (snapshot, subscription) = await subscriptionTask.DefaultTimeout();
+        Assert.Equal(CircleSvg, Assert.Single(snapshot).IconSvg);
+        // The live dashboard reads resources from the persisted repository, so icons must be resolved before persistence.
+        var persistedSnapshot = Assert.Single(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout());
+        Assert.Equal((CircleSvg, false), (persistedSnapshot.IconSvg, persistedSnapshot.HasIconKey));
+
+        // Later messages reference images sent earlier on the stream and only carry images that are new.
+        var unknown = CreateResource("unknown", "2");
+        unknown.IconSvg = RectSvg;
+        var changes = new WatchResourcesChanges
+        {
+            Icons = { ["1"] = RectSvg },
+            Value =
+            {
+                new WatchResourcesChange { Upsert = CreateResource("second", "0") },
+                new WatchResourcesChange { Upsert = CreateResource("third", "1") },
+                new WatchResourcesChange { Upsert = unknown }
+            }
+        };
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate { Changes = changes });
+
+        await using var enumerator = subscription.GetAsyncEnumerator();
+        Assert.True(await enumerator.MoveNextAsync().AsTask().DefaultTimeout());
+        Assert.Collection(enumerator.Current,
+            change => Assert.Equal(("second", CircleSvg), (change.Resource.Name, change.Resource.IconSvg)),
+            change => Assert.Equal(("third", RectSvg), (change.Resource.Name, change.Resource.IconSvg)),
+            change => Assert.Equal(("unknown", null), (change.Resource.Name, change.Resource.IconSvg)));
+        Assert.Collection(await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout(),
+            change => Assert.Equal((CircleSvg, false), (IconSvgOrNull(change.Upsert), change.Upsert.HasIconKey)),
+            change => Assert.Equal((RectSvg, false), (IconSvgOrNull(change.Upsert), change.Upsert.HasIconKey)),
+            change => Assert.Equal(((string?)null, false), (IconSvgOrNull(change.Upsert), change.Upsert.HasIconKey)));
+    }
+
+    [Fact]
+    public async Task WatchResources_IconTableResetOnReconnect()
+    {
+        var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
+        var subscriptionCount = 0;
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnReplaceResourcesAsync = resources => persistedSnapshots.Writer.WriteAsync(resources).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient
+        {
+            ResourceUpdatesProvider = () => Interlocked.Increment(ref subscriptionCount) == 1 ? first.Reader : second.Reader
+        });
+        await client.WhenConnected.DefaultTimeout();
+
+        await first.Writer.WriteAsync(new WatchResourcesUpdate
+        {
+            InitialData = new InitialResourceData
+            {
+                Icons = { ["0"] = CircleSvg, ["1"] = CircleSvg },
+                Resources = { CreateResource("a", "0"), CreateResource("b", "1") }
+            }
+        });
+        await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout();
+        first.Writer.Complete();
+
+        // The new stream reuses key "0" for a different image and never defines "1"; neither may resolve to stream 1's images.
+        await second.Writer.WriteAsync(new WatchResourcesUpdate
+        {
+            InitialData = new InitialResourceData
+            {
+                Icons = { ["0"] = RectSvg },
+                Resources = { CreateResource("a", "0"), CreateResource("b", "1") }
+            }
+        });
+        Assert.Collection(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout(),
+            resource => Assert.Equal(("a", RectSvg), (resource.Name, IconSvgOrNull(resource))),
+            resource => Assert.Equal(("b", (string?)null), (resource.Name, IconSvgOrNull(resource))));
+    }
+
+    [Fact]
+    public async Task WatchResources_IconsSentAheadOfInitialDataAreResolved()
+    {
+        var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var persistedSnapshots = Channel.CreateUnbounded<IReadOnlyList<Resource>>();
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnReplaceResourcesAsync = resources => persistedSnapshots.Writer.WriteAsync(resources).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient { ResourceUpdatesChannel = updates.Reader });
+        await client.WhenConnected.DefaultTimeout();
+
+        // The resource service bounds message size by sending images that don't fit in the initial data ahead
+        // of it, in messages that carry no changes.
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate { Changes = new WatchResourcesChanges { Icons = { ["0"] = CircleSvg } } });
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate
+        {
+            InitialData = new InitialResourceData
+            {
+                Icons = { ["1"] = RectSvg },
+                Resources = { CreateResource("a", "0"), CreateResource("b", "1") }
+            }
+        });
+
+        Assert.Collection(await persistedSnapshots.Reader.ReadAsync().AsTask().DefaultTimeout(),
+            resource => Assert.Equal(("a", CircleSvg), (resource.Name, resource.IconSvg)),
+            resource => Assert.Equal(("b", RectSvg), (resource.Name, resource.IconSvg)));
+    }
+
+    [Fact]
+    public async Task WatchResources_IconOnlyMessageBeforeInitialDataDoesNotCompleteReconnect()
+    {
+        var first = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var second = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var third = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var subscriptionsStarted = Channel.CreateUnbounded<int>();
+        var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
+        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var states = new List<DashboardConnectionState>();
+        var subscriptionCount = 0;
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnApplyChangesAsync = changes => persistedChanges.Writer.WriteAsync(changes).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient
+        {
+            ResourceUpdatesProvider = () =>
+            {
+                var attempt = Interlocked.Increment(ref subscriptionCount);
+                subscriptionsStarted.Writer.TryWrite(attempt);
+                return attempt switch
+                {
+                    1 => first.Reader,
+                    2 => second.Reader,
+                    _ => third.Reader
+                };
+            }
+        });
+        await client.WhenConnected.DefaultTimeout();
+        Assert.Equal(1, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        await first.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = new InitialResourceData() });
+        await client.WhenResourcesReady.DefaultTimeout();
+
+        client.ConnectionStateChanged += state =>
+        {
+            lock (states)
+            {
+                states.Add(state);
+            }
+
+            if (state == DashboardConnectionState.Connected)
+            {
+                recovered.TrySetResult();
+            }
+        };
+        first.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected")));
+        Assert.Equal(2, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+
+        // The new stream fails after sending images but before its initial data. The dashboard still shows the
+        // previous stream's resources, so it must not report itself connected.
+        await second.Writer.WriteAsync(new WatchResourcesUpdate { Changes = new WatchResourcesChanges { Icons = { ["0"] = "<svg xmlns='http://www.w3.org/2000/svg'><circle r='1'/></svg>" } } });
+        second.Writer.Complete(new RpcException(new Status(StatusCode.Unavailable, "Resource stream disconnected again")));
+        Assert.Equal(3, await subscriptionsStarted.Reader.ReadAsync().AsTask().DefaultTimeout());
+        lock (states)
+        {
+            Assert.Equal(
+                [DashboardConnectionState.Disconnected, DashboardConnectionState.Connecting, DashboardConnectionState.Disconnected, DashboardConnectionState.Connecting],
+                states);
+        }
+        Assert.False(client.WhenResourcesReady.IsCompleted);
+        // An image-only message has no changes to persist either.
+        Assert.False(persistedChanges.Reader.TryRead(out _));
+
+        await third.Writer.WriteAsync(new WatchResourcesUpdate { InitialData = new InitialResourceData() });
+        await recovered.Task.DefaultTimeout();
+        await client.WhenResourcesReady.DefaultTimeout();
+    }
+
+    [Fact]
+    public async Task WatchResources_IconsNoLongerUsedByAnyResourceAreDropped()
+    {
+        var updates = Channel.CreateUnbounded<WatchResourcesUpdate>();
+        var persistedChanges = Channel.CreateUnbounded<IReadOnlyList<WatchResourcesChange>>();
+        var writer = new RecordingResourceRepositoryWriter
+        {
+            OnApplyChangesAsync = changes => persistedChanges.Writer.WriteAsync(changes).AsTask()
+        };
+        await using var client = CreateResourceServiceClient(resourceRepositoryWriter: writer);
+        client.SetDashboardServiceClient(new MockDashboardServiceClient { ResourceUpdatesChannel = updates.Reader });
+        await client.WhenConnected.DefaultTimeout();
+
+        await updates.Writer.WriteAsync(new WatchResourcesUpdate
+        {
+            InitialData = new InitialResourceData
+            {
+                Icons = { ["0"] = CircleSvg },
+                Resources = { CreateResource("a", "0"), CreateResource("b", "0") }
+            }
+        });
+
+        // "0" stays while "b" uses it, then is dropped once "b" is deleted. The resource service never references
+        // a dropped key again, so a later reference to one is treated like any other unknown key.
+        await WriteChangesAsync(new WatchResourcesChanges
+        {
+            Icons = { ["1"] = RectSvg },
+            Value = { new WatchResourcesChange { Upsert = CreateResource("a", "1") } }
+        });
+        Assert.Equal(RectSvg, await ReadUpsertedIconAsync());
+        await WriteChangesAsync(new WatchResourcesChanges { Value = { new WatchResourcesChange { Upsert = CreateResource("c", "0") } } });
+        Assert.Equal(CircleSvg, await ReadUpsertedIconAsync());
+        await WriteChangesAsync(new WatchResourcesChanges
+        {
+            Value =
+            {
+                new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = "b" } },
+                new WatchResourcesChange { Delete = new ResourceDeletion { ResourceName = "c" } }
+            }
+        });
+        await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout();
+        await WriteChangesAsync(new WatchResourcesChanges { Value = { new WatchResourcesChange { Upsert = CreateResource("d", "0") } } });
+        Assert.Null(await ReadUpsertedIconAsync());
+
+        Task WriteChangesAsync(WatchResourcesChanges changes) => updates.Writer.WriteAsync(new WatchResourcesUpdate { Changes = changes }).AsTask();
+
+        async Task<string?> ReadUpsertedIconAsync() =>
+            IconSvgOrNull(Assert.Single(await persistedChanges.Reader.ReadAsync().AsTask().DefaultTimeout()).Upsert);
+    }
+
+    private static Resource CreateResource(string name, string iconKey) => new()
+    {
+        Name = name,
+        DisplayName = name,
+        CreatedAt = Timestamp.FromDateTime(DateTime.UtcNow),
+        IconKey = iconKey
+    };
+
+    private static string? IconSvgOrNull(Resource resource) => resource.HasIconSvg ? resource.IconSvg : null;
+
     [Fact]
     public async Task WatchResources_ResponseCreatesActivity()
     {
@@ -1416,6 +1677,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
         public List<(string ResourceName, IReadOnlyList<ConsoleLogLine> LogLines)> ConsoleLogs { get; } = [];
         public List<string> LoadedConsoleLogs { get; } = [];
         public Func<IReadOnlyList<Resource>, Task>? OnReplaceResourcesAsync { get; init; }
+        public Func<IReadOnlyList<WatchResourcesChange>, Task>? OnApplyChangesAsync { get; init; }
 
         public Task ReplaceResourcesAsync(IReadOnlyList<Resource> resources)
         {
@@ -1424,7 +1686,7 @@ public sealed class DashboardClientTests(ITestOutputHelper testOutputHelper) : I
 
         public Task ApplyChangesAsync(IReadOnlyList<WatchResourcesChange> changes)
         {
-            return Task.CompletedTask;
+            return OnApplyChangesAsync?.Invoke(changes) ?? Task.CompletedTask;
         }
 
         public Task MarkConsoleLogsLoadedAsync(string resourceName)

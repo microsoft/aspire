@@ -5,6 +5,7 @@
 #pragma warning disable ASPIRECERTIFICATES001 // HTTPS certificate annotations are experimental.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Reflection;
@@ -13,12 +14,14 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Xml;
 using Aspire.Dashboard.Model;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Ats;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Publishing;
+using Aspire.Hosting.Resources;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -5186,6 +5189,103 @@ public static class ResourceBuilderExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(iconName);
 
         return builder.WithAnnotation(new ResourceIconAnnotation(iconName, iconVariant), ResourceAnnotationMutationBehavior.Replace);
+    }
+
+    /// <summary>
+    /// Specifies a custom SVG icon to display for the resource in the dashboard.
+    /// </summary>
+    /// <typeparam name="T">The resource type.</typeparam>
+    /// <param name="builder">The resource builder.</param>
+    /// <param name="iconPath">A path to an SVG file, relative to the AppHost directory or absolute.</param>
+    /// <returns>The resource builder.</returns>
+    /// <remarks>
+    /// The file is read during AppHost configuration and its markup is included in resource updates. It must be a
+    /// well-formed, UTF-8 encoded SVG document no larger than 64 KiB, without a document type declaration. The dashboard
+    /// renders the icon as an image, so it keeps its original colors and any scripts or external references in it are
+    /// ignored. The icon isn't applied to a resource whose state snapshot already specifies its own icon.
+    /// Calling this method or <see cref="WithIconName{T}(IResourceBuilder{T}, string, IconVariant)"/> replaces the previous icon configuration.
+    /// </remarks>
+    /// <example>
+    /// <code lang="C#">
+    /// builder.AddRedis("cache").WithResourceIcon("./icons/redis.svg");
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<T> WithResourceIcon<T>(this IResourceBuilder<T> builder, string iconPath) where T : IResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(iconPath);
+
+        var path = Path.GetFullPath(iconPath, builder.ApplicationBuilder.AppHostDirectory);
+        if (!string.Equals(Path.GetExtension(path), ".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(MessageStrings.ResourceIconNotSvgFile, nameof(iconPath));
+        }
+
+        // Bound the allocation and transport payload: the markup is included in resource updates.
+        // Use the open file's length because FileInfo reports 0 for a symbolic link on Windows.
+        using var stream = File.OpenRead(path);
+        if (stream.Length is 0 or > ResourceIconLimits.MaxSvgBytes)
+        {
+            throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconInvalidSize, ResourceIconLimits.MaxSvgBytes / 1024), nameof(iconPath));
+        }
+
+        var content = new byte[stream.Length];
+        stream.ReadExactly(content);
+        var svg = DecodeIconSvg(content);
+        ValidateIconSvg(svg, iconPath);
+
+        return builder.WithAnnotation(new ResourceIconAnnotation(string.Empty) { IconSvg = svg }, ResourceAnnotationMutationBehavior.Replace);
+
+        // The dashboard treats icon markup as untrusted and only renders it as an image, so this isn't a security
+        // boundary. It reports a wrong or broken file while the AppHost starts, rather than as a broken image.
+        static void ValidateIconSvg(string svg, string iconPath)
+        {
+            const string SvgNamespace = "http://www.w3.org/2000/svg";
+
+            // Prohibit DTDs: they aren't needed for icons and allow entity expansion attacks while parsing.
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            try
+            {
+                using var reader = XmlReader.Create(new StringReader(svg), settings);
+
+                // The reader ignores the declared encoding because it reads a string, but the browser doesn't: it would
+                // show garbled text for <?xml version="1.0" encoding="iso-8859-1"?>. The declaration and its encoding are optional.
+                if (reader.Read() && reader.NodeType == XmlNodeType.XmlDeclaration
+                    && reader.GetAttribute("encoding") is { } encoding && !string.Equals(encoding, "utf-8", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconDeclaresOtherEncoding, encoding), nameof(iconPath));
+                }
+
+                if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != SvgNamespace)
+                {
+                    throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconInvalidRootElement, $"<svg xmlns=\"{SvgNamespace}\">"), nameof(iconPath));
+                }
+
+                // Read to the end so that malformed markup after the root start tag is reported too.
+                while (reader.Read())
+                {
+                }
+            }
+            catch (XmlException ex)
+            {
+                throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, MessageStrings.ResourceIconNotWellFormed, iconPath, ex.Message), nameof(iconPath), ex);
+            }
+        }
+
+        // The dashboard receives the markup as text and gives it to the browser as UTF-8, whatever the file's encoding was.
+        static string DecodeIconSvg(byte[] content)
+        {
+            try
+            {
+                var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+                return encoding.GetString(content).TrimStart('\uFEFF');
+            }
+            catch (DecoderFallbackException ex)
+            {
+                throw new ArgumentException(MessageStrings.ResourceIconNotUtf8, nameof(iconPath), ex);
+            }
+        }
     }
 
     /// <summary>

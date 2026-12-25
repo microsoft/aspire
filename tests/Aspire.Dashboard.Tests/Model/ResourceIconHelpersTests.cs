@@ -14,6 +14,41 @@ public sealed class ResourceIconHelpersTests
 {
     private readonly IconResolver _iconResolver = new IconResolver(NullLogger<IconResolver>.Instance);
 
+    [Theory]
+    [InlineData("<svg/>", "data:image/svg+xml;base64,PHN2Zy8+")]
+    // Markup is always base64 encoded, so quotes and script can't break out of the image's src attribute.
+    [InlineData("<svg onload='alert(1)'/>\" onerror=\"alert(2)", "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9J2FsZXJ0KDEpJy8+IiBvbmVycm9yPSJhbGVydCgyKQ==")]
+    [InlineData("<svg><title>Café</title></svg>", "data:image/svg+xml;base64,PHN2Zz48dGl0bGU+Q2Fmw6k8L3RpdGxlPjwvc3ZnPg==")]
+    public void GetIconForResource_CustomSvgRendersAsImage(string svg, string expectedDataUri)
+    {
+        var resource = ModelTestHelpers.CreateResource(iconSvg: svg);
+        var icon = ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16);
+        Assert.Equal(IconSize.Size16, icon.Size);
+        Assert.Equal($"""<img src="{expectedDataUri}" alt="" style="display: block; width: 100%; aspect-ratio: 1; object-fit: contain;" />""", icon.Content);
+        Assert.Equal(expectedDataUri, resource.IconSvgDataUri);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void GetIconForResource_EmptySvgFallsBack(string svg)
+    {
+        var resource = ModelTestHelpers.CreateResource(iconName: "Database", iconSvg: svg);
+        Assert.Null(resource.IconSvgDataUri);
+        Assert.Equal("Database", ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16).Name);
+    }
+
+    [Fact]
+    public void GetIconForResource_OversizedSvgFallsBack()
+    {
+        var withinLimit = "<svg>" + new string(' ', ResourceIconLimits.MaxSvgBytes - 11) + "</svg>";
+        Assert.NotNull(ModelTestHelpers.CreateResource(iconSvg: withinLimit).IconSvgDataUri);
+
+        var resource = ModelTestHelpers.CreateResource(iconName: "Database", iconSvg: withinLimit + " ");
+        Assert.Null(resource.IconSvgDataUri);
+        Assert.Equal("Database", ResourceIconHelpers.GetIconForResource(_iconResolver, resource, IconSize.Size16).Name);
+    }
+
     [Fact]
     public void GetIconForResource_WithCustomIcon_ReturnsCustomIcon()
     {

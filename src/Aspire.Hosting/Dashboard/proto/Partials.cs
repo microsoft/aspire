@@ -8,7 +8,12 @@ namespace Aspire.DashboardService.Proto.V1;
 
 partial class Resource
 {
-    public static Resource FromSnapshot(ResourceSnapshot snapshot)
+    /// <param name="snapshot">The resource snapshot to convert.</param>
+    /// <param name="iconTable">
+    /// The icons of the current WatchResources stream. The caller must send the table's pending icons no later
+    /// than the returned resource, using <see cref="ResourceIconTable.TakePendingIcons"/>.
+    /// </param>
+    public static Resource FromSnapshot(ResourceSnapshot snapshot, ResourceIconTable iconTable)
     {
         var resource = new Resource
         {
@@ -22,6 +27,14 @@ partial class Resource
             IsHidden = snapshot.IsHidden,
             SupportsDetailedTelemetry = snapshot.SupportsDetailedTelemetry
         };
+
+        // Icons can be up to 64 KiB of markup and are commonly shared by many resources. Sending them inline
+        // would repeat them in every resource of the initial snapshot, which the dashboard receives as a single
+        // message capped at 16 MiB. Reference a per-stream table entry instead.
+        if (iconTable.GetKey(snapshot.Name, snapshot.IconSvg) is { } iconKey)
+        {
+            resource.IconKey = iconKey;
+        }
 
         if (snapshot.IconName is not null)
         {

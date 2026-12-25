@@ -632,7 +632,8 @@ function collectRoster(container) {
         }
 
         const circleStyle = getComputedStyle(circle);
-        const iconPath = group.querySelector('.resource-scale > g:not([class]) > path');
+        // Custom icons render as an <image>, so they have no path and use the fallback sprite.
+        const iconPath = group.querySelector('[data-resource-icon] > path');
         let color = '#b9aaee';
         let sprite = null;
         if (iconPath) {

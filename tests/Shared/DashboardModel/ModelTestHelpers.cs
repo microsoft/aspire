@@ -32,7 +32,8 @@ public static class ModelTestHelpers
         DateTime? startTimeStamp = null,
         DateTime? stopTimeStamp = null,
         string? stateText = null,
-        bool isStateInProgress = false)
+        bool isStateInProgress = false,
+        string? iconSvg = null)
     {
         return new ResourceViewModel
         {
@@ -57,6 +58,7 @@ public static class ModelTestHelpers
             Commands = commands ?? [],
             Relationships = relationships ?? [],
             IsHidden = hidden,
+            IconSvg = iconSvg,
             IconName = iconName,
             IconVariant = iconVariant
         };
