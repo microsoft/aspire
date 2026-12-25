@@ -1,11 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Net.Sockets;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Tests.Utils;
 using Aspire.Hosting.Utils;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.Valkey.Tests;
 
@@ -119,6 +121,69 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task WithArgsPassesArgumentsToServer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var resource = builder.AddValkey("myValkey").WithArgs("--maxmemory", "100mb");
+
+        var args = await ArgumentEvaluator.GetArgumentListAsync(resource.Resource);
+
+        // sh passes the arguments after the script as $0, $1 and so on.
+        Assert.Equal(["-c", "valkey-server --requirepass $VALKEY_PASSWORD \"$@\"", "valkey-server", "--maxmemory", "100mb"], args);
+    }
+
+    [Fact]
+    [SkipOnPlatform(TestPlatforms.Windows, "Executes the published /bin/sh command line.")]
+    public async Task PublishModeArgsPassWithArgsValuesToServer()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var resource = builder.AddValkey("myValkey").WithArgs("--maxmemory", "100mb", "two words", "");
+
+        var executionContext = new DistributedApplicationExecutionContext(
+            new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Publish));
+        var configuration = await ExecutionConfigurationBuilder.Create(resource.Resource)
+            .WithArgumentsConfig()
+            .BuildAsync(executionContext, NullLogger.Instance, CancellationToken.None);
+        Assert.Null(configuration.Exception);
+
+        // The stub server reports the arguments it receives, one per line.
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var stubPath = Path.Combine(directory.FullName, "valkey-server");
+            File.WriteAllText(stubPath, "#!/bin/sh\nfor arg in \"$@\"; do printf '[%s]\\n' \"$arg\"; done\n");
+            // The analyzer cannot see through [SkipOnPlatform].
+#pragma warning disable CA1416
+            File.SetUnixFileMode(stubPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#pragma warning restore CA1416
+
+            var startInfo = new ProcessStartInfo(resource.Resource.Entrypoint!)
+            {
+                RedirectStandardOutput = true
+            };
+            foreach (var argument in configuration.Arguments)
+            {
+                startInfo.ArgumentList.Add(argument.Value);
+            }
+            startInfo.Environment["PATH"] = $"{directory.FullName}:{Environment.GetEnvironmentVariable("PATH")}";
+            startInfo.Environment["VALKEY_PASSWORD"] = "p@ss";
+
+            using var process = Process.Start(startInfo)!;
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal(
+                ["[--requirepass]", "[p@ss]", "[--maxmemory]", "[100mb]", "[two words]", "[]"],
+                output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task VerifyWithoutPasswordManifest()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -134,7 +199,8 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
                                    "entrypoint": "/bin/sh",
                                    "args": [
                                      "-c",
-                                     "valkey-server --requirepass $VALKEY_PASSWORD"
+                                     "valkey-server --requirepass $VALKEY_PASSWORD \u0022$@\u0022",
+                                     "valkey-server"
                                    ],
                                    "env": {
                                      "VALKEY_PASSWORD": "{myValkey-password.value}"
@@ -172,7 +238,8 @@ public class AddValkeyTests(ITestOutputHelper testOutputHelper)
               "entrypoint": "/bin/sh",
               "args": [
                 "-c",
-                "valkey-server --requirepass $VALKEY_PASSWORD"
+                "valkey-server --requirepass $VALKEY_PASSWORD \u0022$@\u0022",
+                "valkey-server"
               ],
               "env": {
                 "VALKEY_PASSWORD": "{pass.value}"
