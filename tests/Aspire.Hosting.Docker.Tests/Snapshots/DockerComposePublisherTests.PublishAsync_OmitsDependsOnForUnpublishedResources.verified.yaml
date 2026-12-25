@@ -1,0 +1,15 @@
+﻿services:
+  cache:
+    image: "image:latest"
+    networks:
+      - "aspire"
+  app:
+    image: "image:latest"
+    depends_on:
+      cache:
+        condition: "service_started"
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"

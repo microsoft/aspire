@@ -353,6 +353,25 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_OmitsDependsOnForUnpublishedResources()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("docker-compose").WithDashboard(false);
+        var devTool = builder.AddContainer("devtool", "image").ExcludeFromManifest();
+        var cache = builder.AddContainer("cache", "image");
+        builder.AddContainer("app", "image")
+            .WaitFor(devTool)
+            .WaitFor(cache);
+        using var app = builder.Build();
+
+        app.Run();
+
+        await Verify(File.ReadAllText(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml");
+    }
+
+    [Fact]
     public async Task DockerComposeWithDotnetProjectUsesImagePlaceholderAndWaitDependency()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);
