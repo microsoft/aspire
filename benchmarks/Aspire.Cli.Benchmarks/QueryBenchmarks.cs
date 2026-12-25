@@ -126,14 +126,11 @@ public class QueryBenchmarks
         public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
             => Task.FromResult<string?>(null);
 
-        public Task SetAsync(string key, string content, CancellationToken cancellationToken = default)
+        public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
         public Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default)
             => Task.FromResult<string?>(null);
-
-        public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
 
         public Task InvalidateAsync(string key, CancellationToken cancellationToken = default)
             => Task.CompletedTask;

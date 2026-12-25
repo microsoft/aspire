@@ -38,24 +38,21 @@ internal sealed class DocsCache : IDocsCache
         _contentCache = new FileBackedDocumentContentCache(memoryCache, executionContext, DocsCacheSubdirectory, logger);
     }
 
-    public Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
-        => _contentCache.GetAsync(key, cancellationToken);
+    public async Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
+        => (await _contentCache.GetDocumentAsync(key, cancellationToken).ConfigureAwait(false))?.Content;
 
-    public Task SetAsync(string key, string content, CancellationToken cancellationToken = default)
-        => _contentCache.SetAsync(key, content, cancellationToken);
+    public Task SetAsync(string key, string content, string? etag, CancellationToken cancellationToken = default)
+        => _contentCache.SetDocumentAsync(key, new CachedDocument(content, etag), cancellationToken);
 
-    public Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default)
-        => _contentCache.GetETagAsync(url, cancellationToken);
-
-    public Task SetETagAsync(string url, string? etag, CancellationToken cancellationToken = default)
-        => _contentCache.SetETagAsync(url, etag, cancellationToken);
+    public async Task<string?> GetETagAsync(string url, CancellationToken cancellationToken = default)
+        => (await _contentCache.GetDocumentAsync(url, cancellationToken).ConfigureAwait(false))?.ETag;
 
     public Task InvalidateAsync(string key, CancellationToken cancellationToken = default)
-        => _contentCache.InvalidateAsync(key, cancellationToken);
+        => _contentCache.InvalidateDocumentAsync(key, cancellationToken);
 
     public async Task<LlmsDocument[]?> GetIndexAsync(CancellationToken cancellationToken = default)
     {
-        var documents = await _contentCache.GetJsonAsync(_indexCacheKey, JsonSourceGenerationContext.Default.LlmsDocumentArray, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var documents = await _contentCache.GetJsonAsync(_indexCacheKey, JsonSourceGenerationContext.Default.LlmsDocumentArray, cancellationToken).ConfigureAwait(false);
         if (documents is not null)
         {
             await MigrateLegacyIndexFingerprintAsync(cancellationToken).ConfigureAwait(false);
@@ -68,7 +65,7 @@ internal sealed class DocsCache : IDocsCache
             return null;
         }
 
-        var legacyDocuments = await _contentCache.GetJsonAsync(_legacyIndexCacheKey, JsonSourceGenerationContext.Default.LlmsDocumentArray, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var legacyDocuments = await _contentCache.GetJsonAsync(_legacyIndexCacheKey, JsonSourceGenerationContext.Default.LlmsDocumentArray, cancellationToken).ConfigureAwait(false);
         if (legacyDocuments is null)
         {
             return null;
@@ -152,8 +149,7 @@ internal sealed class DocsCache : IDocsCache
             return;
         }
 
-        await _contentCache.InvalidateAsync(_llmsTxtUrl, cancellationToken).ConfigureAwait(false);
-        await _contentCache.SetETagAsync(_llmsTxtUrl, null, cancellationToken).ConfigureAwait(false);
+        await _contentCache.InvalidateDocumentAsync(_llmsTxtUrl, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ClearLegacyIndexCacheAsync(CancellationToken cancellationToken)
