@@ -30,6 +30,7 @@ using NuGetPackage = Aspire.Shared.NuGetPackageCli;
 namespace Aspire.Cli.Tests.Commands;
 
 [Collection(LocalizedResourceMutatingTestCollection.Name)]
+[Trait("Partition", "Templates")]
 public class NewCommandTests(ITestOutputHelper outputHelper)
 {
     private const string LocalizedNoneTestFramework = "<localized None>";

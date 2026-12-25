@@ -17,6 +17,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Cli.Tests.Commands.Sdk;
 
+[Trait("Partition", "SdkBuild")]
 public class SdkResponseFileTests(ITestOutputHelper outputHelper)
 {
     [Theory]

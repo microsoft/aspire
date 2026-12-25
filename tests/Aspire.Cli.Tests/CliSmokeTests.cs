@@ -14,6 +14,7 @@ using Microsoft.DotNet.RemoteExecutor;
 
 namespace Aspire.Cli.Tests;
 
+[Trait("Partition", "CliLifecycle")]
 public class CliSmokeTests(ITestOutputHelper outputHelper)
 {
     // Every invocation of Program.Main runs in a child process with its own Aspire home. Running against the

@@ -13,6 +13,7 @@ namespace Aspire.Cli.Tests.DotNet;
 
 [RequiresTools(["dotnet"])]
 [Collection(ProcessTestCollection.Name)]
+[Trait("Partition", "Processes")]
 public class OwnedProcessExecutionTests(ProcessTestFixture fixture)
 {
     [Theory]

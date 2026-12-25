@@ -12,6 +12,7 @@ namespace Aspire.Cli.Tests.Utils;
 
 // The test deliberately saturates the shared thread pool, so it must not run alongside other tests.
 [Collection(ThreadPoolBacklogCollection.Name)]
+[Trait("Partition", "Processes")]
 public class ProcessCaptureRunnerTests(ITestOutputHelper outputHelper)
 {
     [Fact]

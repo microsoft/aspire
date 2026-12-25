@@ -27,6 +27,7 @@ using System.Net.Sockets;
 
 namespace Aspire.Cli.Tests.DotNet;
 
+[Trait("Partition", "Templates")]
 public class DotNetCliRunnerTests(ITestOutputHelper outputHelper)
 {
     private static Aspire.Cli.CliExecutionContext CreateExecutionContext(DirectoryInfo workingDirectory)
