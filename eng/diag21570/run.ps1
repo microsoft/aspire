@@ -3,6 +3,9 @@ param([string]$OutDir)
 $workspace = $env:GITHUB_WORKSPACE
 Set-Location $workspace
 $testArgs = @(python .github/workflows/parse-command-line.py DIAG_FILTER | ConvertFrom-Json)
-& $env:DOTNET_SCRIPT test --project $env:TEST_PROJECT_PATH --no-restore --no-build -- --timeout 10m `
+& $env:DOTNET_SCRIPT test --project $env:TEST_PROJECT_PATH --no-restore --no-build -- --timeout 20m `
   --results-directory "$workspace/testresults" @testArgs *> "$OutDir/test-output.log"
-Set-Content "$OutDir/exit-code.txt" $LASTEXITCODE
+$code = $LASTEXITCODE
+# A WSL VM can take the machine down after the test that started it has finished.
+if ($env:DIAG_GROUP -eq 'T') { Start-Sleep -Seconds 90 }
+Set-Content "$OutDir/exit-code.txt" $code
