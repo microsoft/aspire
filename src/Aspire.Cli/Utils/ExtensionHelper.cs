@@ -63,6 +63,11 @@ internal static class KnownCapabilities
     // not be assumed to support the command.
     public const string AgentMcp = "agent-mcp.v1";
 
+    // Advertised so tooling can detect that a running `aspire agent mcp` server notices AppHosts that
+    // start after it did. Without that, one unpinned server can't serve a workspace with several
+    // AppHosts, so tooling must register a pinned server per AppHost instead.
+    public const string AgentMcpDiscovery = "agent-mcp-discovery.v1";
+
     // Advertised so tooling can pass `aspire run --launch-profile` only to CLIs that understand it.
     public const string LaunchProfile = "launch-profile.v1";
 
@@ -72,5 +77,5 @@ internal static class KnownCapabilities
     /// <summary>
     /// Gets the set of capabilities this CLI advertises to extensions.
     /// </summary>
-    public static string[] GetAdvertisedCapabilities() => [DevKit, Project, BuildDotnetUsingCli, Baseline, SecretPrompts, FilePickers, Pipelines, PipelineStepListJson, DescribeIncludeDisabledCommands, DescribeAppHostPid, LsJsonStream, IsolatedLaunch, AgentMcp, LaunchProfile, TerminalInstanceSelection];
+    public static string[] GetAdvertisedCapabilities() => [DevKit, Project, BuildDotnetUsingCli, Baseline, SecretPrompts, FilePickers, Pipelines, PipelineStepListJson, DescribeIncludeDisabledCommands, DescribeAppHostPid, LsJsonStream, IsolatedLaunch, AgentMcp, AgentMcpDiscovery, LaunchProfile, TerminalInstanceSelection];
 }
