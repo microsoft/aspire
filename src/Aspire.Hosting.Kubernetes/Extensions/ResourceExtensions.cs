@@ -305,7 +305,7 @@ internal static class ResourceExtensions
     {
         var container = new ContainerV1
         {
-            Name = resource.Name,
+            Name = resource.Name.ToKubernetesResourceName(),
             ImagePullPolicy = context.Parent.DefaultImagePullPolicy,
         };
 

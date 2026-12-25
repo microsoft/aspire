@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - image: "{{ .Values.parameters.ServiceA.ServiceA_image }}"
-          name: "ServiceA"
+          name: "servicea"
           envFrom:
             - configMapRef:
                 name: "servicea-config"
