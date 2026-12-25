@@ -20,7 +20,7 @@ on:
 env:
   # Test project shortname (maps to tests/Aspire.{name}.Tests/ or tests/{name}.Tests/)
   # Examples: Hosting, Core, Dashboard, Components.Common, Cli.EndToEnd
-  TEST_PROJECT: "Cli"
+  TEST_PROJECT: "Hosting"
 
   # Test filter arguments passed to dotnet test (after the -- separator).
   # Use quotes around wildcard patterns to prevent shell glob expansion.
@@ -29,9 +29,10 @@ env:
   #   --filter-class "*.TestClassName"
   #   --filter-method "*.Test1" --filter-method "*.Test2"
   TEST_FILTER: '--filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
-  # T: only the container runtime checks, which build an environment without the Docker pin.
-  DIAG_FILTER_T: '--filter-class "*.ContainerRuntimeCheckTests"'
-  DIAG_FILTER_ALL: '--filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
+  # T: only the resolver tests, one of which auto-detects a runtime without the Docker pin.
+  # ALL: the tests CI runs in the unpartitioned "Hosting" job.
+  DIAG_FILTER_T: '--filter-class "*.ContainerRuntimeResolverTests"'
+  DIAG_FILTER_ALL: '--filter-not-trait "Partition=1" --filter-not-trait "Partition=2" --filter-not-trait "Partition=3" --filter-not-trait "Partition=4" --filter-not-trait "Partition=5" --filter-not-trait "Partition=6" --filter-not-trait "quarantined=true" --filter-not-trait "outerloop=true"'
 
   # Target operating systems (comma-separated)
   # Options: ubuntu-latest, windows-latest, macos-latest
@@ -117,7 +118,7 @@ jobs:
             for i in $(seq 1 "$RUNNERS"); do
               if [ -n "$ENTRIES" ]; then ENTRIES="$ENTRIES,"; fi
               # Every group has the Docker pin run-tests.yml uses.
-              #   T 50: ContainerRuntimeCheckTests only   P 100: all Cli tests   N 100: P with wslc.exe hidden
+              #   T 50: ContainerRuntimeResolverTests only   P 100: unpartitioned Hosting tests   N 100: P with wslc.exe hidden
               GROUPS_CYCLE=(P N T P N)
               GROUP=${GROUPS_CYCLE[$(( (i - 1) % 5 ))]}
               ENTRIES="${ENTRIES}{\"os\":\"${os}\",\"index\":${i},\"group\":\"${GROUP}\"}"
@@ -384,7 +385,6 @@ jobs:
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           SkipDefaultTestFilters: true
           DIAG_FILTER: ${{ matrix.group == 'T' && env.DIAG_FILTER_T || env.DIAG_FILTER_ALL }}
-          ASPIRE_CLI_NUGET_SERVICE_INDEX: https://packagefeedproxy.microsoft.io/nuget/v3/index.json
           UseSharedCompilation: false
         run: ./eng/diag21570/start.ps1 -OutDir "${{ runner.temp }}/diag"
 
