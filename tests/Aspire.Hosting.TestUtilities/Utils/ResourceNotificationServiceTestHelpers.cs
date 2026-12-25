@@ -18,4 +18,11 @@ public static class ResourceNotificationServiceTestHelpers
             resourceLoggerService ?? new ResourceLoggerService()
             );
     }
+
+    public static Task PublishReadyAsync(ResourceNotificationService notifications, IResource resource)
+        => notifications.PublishUpdateAsync(resource, snapshot => snapshot with
+        {
+            State = KnownResourceStates.Running,
+            ResourceReadyEvent = new(Task.CompletedTask)
+        });
 }
