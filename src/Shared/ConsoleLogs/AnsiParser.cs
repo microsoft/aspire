@@ -435,7 +435,7 @@ internal sealed class AnsiParser
 
         // Find the position where the url section ends
         var urlEndEscapePosition = SubIndexOfSpan(span, EscapeChar, 4);
-        if (urlEndEscapePosition < 0 || span.Length < urlEndEscapePosition + 1 || span[urlEndEscapePosition + 1] != '\\')
+        if (!HasCharAfter(span, urlEndEscapePosition, 1, '\\'))
         {
             return false;
         }
@@ -443,13 +443,13 @@ internal sealed class AnsiParser
         // Find the position where the url-text section ends
         // Continue to search until the following char is ']', could be color/mode formatting escape sequences mixed in
         var linkEndEscapePosition = SubIndexOfSpan(span, EscapeChar, urlEndEscapePosition + 1);
-        while (linkEndEscapePosition != -1 && span.Length > (linkEndEscapePosition + 2) && span[linkEndEscapePosition + 1] != ']')
+        while (linkEndEscapePosition != -1 && !HasCharAfter(span, linkEndEscapePosition, 1, ']'))
         {
             linkEndEscapePosition = SubIndexOfSpan(span, EscapeChar, linkEndEscapePosition + 1);
         }
 
         // If we didn't find the end of the url-text sequence return false
-        if (linkEndEscapePosition < 0 || span.Length < linkEndEscapePosition + 2 || span[linkEndEscapePosition + 2] != '8')
+        if (!HasCharAfter(span, linkEndEscapePosition, 2, '8'))
         {
             return false;
         }
@@ -883,6 +883,10 @@ internal sealed class AnsiParser
 
         return rgbHex != null;
     }
+
+    // False when the position is -1 (not found) or the text ends before the offset.
+    private static bool HasCharAfter(ReadOnlySpan<char> span, int position, int offset, char value) =>
+        position >= 0 && position + offset < span.Length && span[position + offset] == value;
 
     private static int SubIndexOfSpan(ReadOnlySpan<char> span, char value, int startIndex = 0)
     {
