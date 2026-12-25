@@ -17,6 +17,32 @@ namespace Aspire.Hosting.SqlServer.Tests;
 public class AddSqlServerTests
 {
     [Fact]
+    public void WithDataBindMountCreatesFoldersInAppHostDirectory()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            // Other platforms mount the source folder itself and don't create anything.
+            return;
+        }
+
+        var appHostDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var builder = TestDistributedApplicationBuilder.Create(options => options.ProjectDirectory = appHostDirectory.FullName);
+
+            var sqlServer = builder.AddSqlServer("sqlserver").WithDataBindMount("sqldata");
+
+            var sources = sqlServer.Resource.Annotations.OfType<ContainerMountAnnotation>().Select(mount => mount.Source);
+            Assert.Equal(new[] { "data", "log", "secrets" }.Select(folder => Path.Combine(appHostDirectory.FullName, "sqldata", folder)), sources);
+            Assert.All(sources, source => Assert.True(Directory.Exists(source), $"{source} doesn't exist"));
+        }
+        finally
+        {
+            appHostDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void AddSqlServerAddsGeneratedPasswordParameterWithUserSecretsParameterDefaultInRunMode()
     {
         using var appBuilder = TestDistributedApplicationBuilder.Create();
