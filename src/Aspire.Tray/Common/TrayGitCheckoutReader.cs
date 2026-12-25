@@ -50,9 +50,10 @@ internal static partial class TrayGitCheckoutReader
                             return null;
                         }
                     }
-                    else if (Path.GetFileName(git).Equals(".git", StringComparison.OrdinalIgnoreCase))
+                    else if (IsRepositoryInsideItsDirectory(Path.GetFileName(git)))
                     {
-                        // A directory named .git is the repository of the checkout that contains it.
+                        // A directory named .git is the repository of the checkout that contains it,
+                        // and one named .bare has no checkout of its own, only linked worktrees.
                         return null;
                     }
                     // Otherwise a primary checkout whose repository lives elsewhere, such as a
@@ -131,13 +132,16 @@ internal static partial class TrayGitCheckoutReader
         return null;
     }
 
+    private static bool IsRepositoryInsideItsDirectory(string name)
+        => name.Equals(".git", StringComparison.OrdinalIgnoreCase)
+            || name.Equals(".bare", StringComparison.OrdinalIgnoreCase)
+            || name.Equals(".bare.git", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Returns whether a repository belongs to the directory it is in, which then names it.</summary>
     private static bool IsContainedRepository(string parent, string common, string commonName)
     {
         // ".bare" is only ever a hidden clone's name, so accept it without the optional pointer.
-        if (commonName.Equals(".git", StringComparison.OrdinalIgnoreCase)
-            || commonName.Equals(".bare", StringComparison.OrdinalIgnoreCase)
-            || commonName.Equals(".bare.git", StringComparison.OrdinalIgnoreCase))
+        if (IsRepositoryInsideItsDirectory(commonName))
         {
             return true;
         }

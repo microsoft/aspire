@@ -62,6 +62,20 @@ public partial class TrayWorktreeGroupingTests
     }
 
     [Theory]
+    [InlineData(".bare")]
+    [InlineData(".bare.git")]
+    public void AppHostBesideTheWorktreesOfAHiddenBareCloneHasNoCheckout(string bareName)
+    {
+        using var repo = new TrayWorktreeRepository(bare: true) { BareDirectory = Path.Combine("Shop", bareName) };
+        repo.CreateHost(Path.Combine("Shop", "main"), "main");
+        File.WriteAllText(Path.Combine(repo.Root, "Shop", ".git"), $"gitdir: ./{bareName}");
+        var path = Path.Combine(repo.Root, "Shop", "scratch", "apphost.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "");
+        Assert.Null(TrayGitCheckoutReader.Read(path));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("gitdir: ./.other")]
     [InlineData("not a pointer")]
@@ -103,6 +117,16 @@ public partial class TrayWorktreeGroupingTests
     {
         var root = Path.GetPathRoot(Path.GetFullPath("."))!;
         string[] clones = ["team-a/svc-1/src/Shop", "team-a/svc-2/src/Shop", "team-b/svc-1/src/Shop", "team-b/svc-2/src/Shop"];
+        clones = [.. clones.Select(clone => Path.Combine(clone.Split('/')))];
+        var applications = TrayAppHostGroup.Create([.. clones.SelectMany((clone, index) => Instances(Path.Combine(root, clone), index * 2 + 1))]);
+        Assert.Equal(clones, applications.Select(application => application.Location));
+    }
+
+    [Fact]
+    public void ApplicationLocationsStayDistinctWhenTheirDepthsDiffer()
+    {
+        var root = Path.GetPathRoot(Path.GetFullPath("."))!;
+        string[] clones = ["team-a/v1/src/Shop", "team-b/v1/src/Shop", "team-a/v2/Shop", "team-b/v2/Shop"];
         clones = [.. clones.Select(clone => Path.Combine(clone.Split('/')))];
         var applications = TrayAppHostGroup.Create([.. clones.SelectMany((clone, index) => Instances(Path.Combine(root, clone), index * 2 + 1))]);
         Assert.Equal(clones, applications.Select(application => application.Location));
@@ -230,14 +254,19 @@ public partial class TrayWorktreeGroupingTests
     [Fact]
     public async Task AddingAPathReadsOnlyThatPathWhileNotPolling()
     {
-        using var repo = new TrayWorktreeRepository();
-        string[] paths = [.. new[] { "main", "cart", "fix" }.Select(name => Path.GetFullPath(repo.CreateHost(name, name)))];
-        var noMetadata = Path.Combine(repo.Root, "plain", "apphost.cs");
+        string[] paths;
+        TrayGitCheckout checkout;
+        using (var repo = new TrayWorktreeRepository())
+        {
+            paths = [.. new[] { "main", "cart", "fix", "plain" }.Select(name => Path.GetFullPath(repo.CreateHost(name, name)))];
+            checkout = TrayGitCheckoutReader.Read(paths[0])!;
+        }
+        var noMetadata = paths[3];
         var reads = System.Threading.Channels.Channel.CreateUnbounded<string>();
         await using var cache = new TrayGitCheckoutCache(new FakeTimeProvider(), path =>
         {
             reads.Writer.TryWrite(path);
-            return path == noMetadata ? null : TrayGitCheckoutReader.Read(path);
+            return path == noMetadata ? null : checkout;
         });
         async Task<string[]> NextAsync(int count)
         {
@@ -945,19 +974,40 @@ public partial class TrayWorktreeGroupingTests
         Directory.CreateDirectory(Path.GetDirectoryName(otherPath)!);
         File.WriteAllText(otherPath, "");
         var store = new TestTraySavedStateStore(new([new(path, false, true), new(otherPath, false, true)]));
-        await using var controller = new TrayController(new TestAppHostClient(), store, 10, new FakeTimeProvider());
-        controller.Start();
-        await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "main" }, ..]);
+        var reading = 0;
+        TrayGitCheckout? ReadCheckout(string hostPath)
+        {
+            Interlocked.Increment(ref reading);
+            try
+            {
+                return TrayGitCheckoutReader.Read(hostPath);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref reading);
+            }
+        }
+        var controller = new TrayController(new TestAppHostClient(), store, 10, new FakeTimeProvider(), ReadCheckout);
+        try
+        {
+            controller.Start();
+            await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "main" }, ..]);
 
-        // A probe would notice the missing file, and block the controller if it were on a stalled share.
-        File.Delete(otherPath);
-        File.WriteAllText(Path.Combine(repo.CommonDirectory, "HEAD"), "ref: refs/heads/feature/cart");
-        controller.SetFlyoutVisible(true);
-        await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "feature/cart" }, ..]);
-        Assert.Equal(["Stopped", "Stopped"], controller.State.RecentAppHosts.Select(host => host.Subtitle));
+            // A probe would notice the missing file, and block the controller if it were on a stalled share.
+            File.Delete(otherPath);
+            File.WriteAllText(Path.Combine(repo.CommonDirectory, "HEAD"), "ref: refs/heads/feature/cart");
+            controller.SetFlyoutVisible(true);
+            await TestAppHostClient.WaitForStateAsync(controller, state => state.RecentAppHosts is [{ Checkout.Label: "feature/cart" }, ..]);
+            Assert.Equal(["Stopped", "Stopped"], controller.State.RecentAppHosts.Select(host => host.Subtitle));
 
-        controller.SetPinned(path, true);
-        Assert.Equal("AppHost source file not found", Assert.Single(controller.State.RecentAppHosts).Subtitle);
+            controller.SetPinned(path, true);
+            Assert.Equal("AppHost source file not found", Assert.Single(controller.State.RecentAppHosts).Subtitle);
+        }
+        finally
+        {
+            await controller.DisposeAsync();
+            await WaitForReadsAsync(() => Volatile.Read(ref reading));
+        }
     }
 
     [Fact]

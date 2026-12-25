@@ -33,6 +33,7 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
     private readonly ITimer _timer;
     // Whether the next refresh reads every path, rather than only those never read.
     private bool _refreshAll;
+    private bool _polling;
     private Task? _worker;
     private Task? _disposeTask;
     private bool _disposed;
@@ -111,10 +112,13 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
             {
                 return;
             }
+            _polling = enabled;
+            // Catch up on changes made while nothing polled, without waiting for a tick. A flyout
+            // that closes again before the worker wakes leaves nobody to refresh for.
+            _refreshAll = enabled;
             if (enabled)
             {
-                // Catch up on changes made while nothing polled, without waiting for a tick.
-                RequestRefreshAll();
+                _refresh.Writer.TryWrite(0);
             }
             var interval = enabled ? RefreshInterval : Timeout.InfiniteTimeSpan;
             _timer.Change(interval, interval);
@@ -125,6 +129,11 @@ internal sealed class TrayGitCheckoutCache : IAsyncDisposable
     {
         lock (_gate)
         {
+            // A tick can already be queued when polling is turned off.
+            if (!_polling)
+            {
+                return;
+            }
             _refreshAll = true;
         }
         _refresh.Writer.TryWrite(0);

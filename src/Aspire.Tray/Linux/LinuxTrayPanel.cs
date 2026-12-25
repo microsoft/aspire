@@ -175,8 +175,8 @@ internal sealed class LinuxTrayPanel : IDisposable
         EnsureSurfaces();
         _panel.Palette = ReadPalette();
         Visible = true;
-        _controller.SetFlyoutVisible(true);
         Layout();
+        _controller.SetFlyoutVisible(true);
         if (_backend == LinuxPanelBackend.X11 && !_grabbed)
         {
             LinuxPanelNative.XGetInputFocus(LinuxPanelNative.gdk_x11_display_get_xdisplay(
