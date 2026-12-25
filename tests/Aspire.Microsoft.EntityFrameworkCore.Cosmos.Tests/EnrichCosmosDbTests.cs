@@ -118,6 +118,38 @@ public class EnrichCosmosDbTests : ConformanceTests
         Assert.NotNull(context);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnrichAppliesRequestTimeout(bool useConfiguration)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        if (useConfiguration)
+        {
+            builder.Configuration.AddInMemoryCollection([
+                new KeyValuePair<string, string?>("Aspire:Microsoft:EntityFrameworkCore:Cosmos:RequestTimeout", "00:07:36")
+            ]);
+        }
+
+        builder.Services.AddDbContextPool<TestDbContext>(optionsBuilder =>
+        {
+            optionsBuilder.UseCosmos(ConnectionString, DatabaseName, builder => builder.Region("westus"));
+        });
+
+        builder.EnrichCosmosDbContext<TestDbContext>(
+            useConfiguration ? null : settings => settings.RequestTimeout = TimeSpan.FromSeconds(456));
+
+        using var host = builder.Build();
+        var context = host.Services.GetRequiredService<TestDbContext>();
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var extension = context.Options.FindExtension<CosmosOptionsExtension>();
+        Assert.NotNull(extension);
+        Assert.Equal(TimeSpan.FromSeconds(456), extension.RequestTimeout);
+        Assert.Equal("westus", extension.Region);
+#pragma warning restore EF1001 // Internal EF Core API usage.
+    }
+
     [Fact]
     public void EnrichWithConflictingRequestTimeoutThrows()
     {
