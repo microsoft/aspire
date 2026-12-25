@@ -20,10 +20,10 @@ internal static class TrayPanelPresentation
 
     /// <summary>
     /// Returns the second line of a row: <c>{short status} · {parent/dir}</c>, with the PID only when
-    /// two running rows share a display name. The path range marks the only part the renderer
+    /// the row needs it to be told apart. The path range marks the only part the renderer
     /// may shorten. Errors replace the whole line.
     /// </summary>
-    internal static (string Text, Range? PathRange) GetRowDetail(AppHostMenuItem host, bool live, bool showPid)
+    internal static (string Text, Range? PathRange) GetRowDetail(AppHostMenuItem host, bool live, bool showPid, bool nested)
     {
         if (host.Error is { } error)
         {
@@ -44,7 +44,10 @@ internal static class TrayPanelPresentation
         };
         var prefix = $"{status} · ";
         var suffix = showPid ? $" · PID {host.Id.AppHostPid}" : "";
-        var location = AppHostPresentation.GetLocation(host.Id.AppHostPath);
+        // Instances in a group share the AppHost's place inside the repository, such as
+        // src/Shop.AppHost, so show the checkout instead: that is where they differ.
+        var location = AppHostPresentation.GetLocation(nested && host.Checkout is { } checkout
+            ? Path.Combine(checkout.Directory, Path.GetFileName(host.Id.AppHostPath)) : host.Id.AppHostPath);
         return ($"{prefix}{location}{suffix}", prefix.Length..(prefix.Length + location.Length));
     }
 

@@ -78,6 +78,7 @@ internal sealed unsafe partial class TrayApplication
         _panelPaletteDirty = true;
         _panelVisible = true;
         LayoutPanel(show: true);
+        controller.SetFlyoutVisible(true);
         // Foreground activation is a request. Without it the panel never gets the
         // WM_ACTIVATE(WA_INACTIVE) that closes it when the user clicks elsewhere, so a refused
         // request would leave a topmost popup behind; close it, as a menu that cannot take the
@@ -119,6 +120,7 @@ internal sealed unsafe partial class TrayApplication
             return;
         }
         _panelVisible = false;
+        controller.SetFlyoutVisible(false);
         _panelHiddenAt = Environment.TickCount64;
         NativeMethods.ShowWindow(_panelWindow, 0); // SW_HIDE
     }
@@ -262,9 +264,13 @@ internal sealed unsafe partial class TrayApplication
             _panelTooltip = NativeMethods.CreateWindowEx(NativeMethods.WsExTopmost, "tooltips_class32", "",
                 NativeMethods.WsPopup | NativeMethods.TtsAlwaysTip | NativeMethods.TtsNoPrefix, 0, 0, 0, 0, _panelWindow, 0, _module, 0);
             NativeCallException.Require(_panelTooltip != 0, "CreateWindowExW(flyout tooltip)");
+            // A tooltip only breaks lines, including at the newline in a nested row's tooltip, once
+            // it has a maximum width. The largest one keeps each line whole.
+            // https://learn.microsoft.com/windows/win32/controls/ttm-setmaxtipwidth
+            NativeMethods.SendMessage(_panelTooltip, NativeMethods.TtmSetMaxTipWidth, 0, short.MaxValue);
         }
-        var tooltips = _panel!.Scene.Targets.Where(target => target.Tooltip is not null && !target.HitBounds.IsEmpty)
-            .Select(target => (Bounds: ToDevice(target.HitBounds), Text: target.Tooltip!)).ToList();
+        var tooltips = _panel!.Scene.GetTooltipRegions()
+            .Select(tooltip => (Bounds: ToDevice(tooltip.Bounds), tooltip.Text)).ToList();
         if (tooltips.SequenceEqual(_panelTooltips))
         {
             return;

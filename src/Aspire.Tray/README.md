@@ -276,6 +276,20 @@ Clicking a running row (or pressing Enter or Space on it) opens its dashboard, l
 such as a stopped, pinned or recent AppHost, does nothing; only its buttons act.
 The list scrolls when it is taller than the screen allows; the header and footer stay in place.
 Drag the scrollbar thumb or click its track to move through the list.
+
+Within each section, the same AppHost in related Git worktrees appears under one collapsed
+application row with an instance count and aggregate status. Click it, or activate it with
+Enter, Space or a screen reader, to reveal the branch/worktree labels and each instance's
+existing actions. Each instance row also shows its checkout directory, and the PID when one
+AppHost runs twice from the same checkout. Single instances remain directly accessible. Application identity uses
+the common Git directory and repository-relative AppHost path, keeping unrelated clones
+and different AppHosts separate; when two entries share a name, the application row also
+shows a location that tells them apart. Missing Git metadata leaves entries visible individually.
+Branch and worktree labels refresh when the flyout opens and while it stays open.
+The GNOME AppIndicator menu lists every instance individually.
+Expansion follows the application across process restarts; actions still target the exact
+selected process lifetime. Recent and Pinned expand independently of Running.
+
 The keyboard works too: Up/Down and Home/End move between rows and action list items, Tab
 and Shift-Tab also reach the row buttons, Enter or Space activates, and Escape steps back
 out of the Open in applications, then the action list, then closes the panel. Command-comma on macOS or Ctrl+comma on Windows opens Settings,
