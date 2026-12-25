@@ -227,6 +227,19 @@ public class PublishingTests
 
 Tests without a `Partition` trait run in a separate `uncollected` job, ensuring nothing is missed.
 
+#### Rebalancing existing partitions
+
+Compare the test execution step across recent runs on the affected OS. For example,
+the `logs-Hosting-6-windows-latest` artifact contains the shard's TRX results under
+`testresults/`. Use the TRX durations to identify expensive classes, but compare
+shards by wall time: classes in the same shard can run concurrently.
+
+Move whole classes by replacing their standalone `Partition` trait with another
+string-literal value. CI discovers new values automatically, and partition assignments
+apply to all supported OSes. Prefer moving work to a shard with spare time before
+adding a shard: each new job repeats setup and the project build. Compare job and
+test-step medians on each supported OS after the change.
+
 ### Class-Based Splitting (Fallback)
 
 If no `Partition` traits are found, the infrastructure automatically falls back to class-based splitting, creating one CI job per test class. This is less efficient but requires no code changes.
