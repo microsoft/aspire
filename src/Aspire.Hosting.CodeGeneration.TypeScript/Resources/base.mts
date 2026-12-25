@@ -344,7 +344,8 @@ export enum InputType {
     SecretText = 'SecretText',
     Choice = 'Choice',
     Boolean = 'Boolean',
-    Number = 'Number'
+    Number = 'Number',
+    File = 'File'
 }
 
 export interface InteractionInputOption {

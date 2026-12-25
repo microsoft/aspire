@@ -64,7 +64,7 @@ internal sealed partial class TypeScriptApiProjector
         export interface HandleReference { toJSON(): MarshalledHandle; }
         export interface AbortSignal { readonly aborted: boolean; }
         export interface CancellationToken { readonly aborted: boolean; }
-        export enum InputType { Text = 'Text', SecretText = 'SecretText', Choice = 'Choice', Boolean = 'Boolean', Number = 'Number' }
+        export enum InputType { Text = 'Text', SecretText = 'SecretText', Choice = 'Choice', Boolean = 'Boolean', Number = 'Number', File = 'File' }
         export interface ReferenceExpression { readonly value: Promise<string>; }
         export interface AspireList<T> extends HandleReference { get(index: number): Promise<T>; }
         export interface AspireDict<TKey, TValue> extends HandleReference { get(key: TKey): Promise<TValue>; }
