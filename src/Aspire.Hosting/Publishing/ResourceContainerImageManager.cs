@@ -8,6 +8,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Internal;
@@ -219,7 +220,7 @@ internal sealed class DotnetProgramImageBuildResult(
     }
 }
 
-internal sealed class ResourceContainerImageManager(
+internal sealed partial class ResourceContainerImageManager(
     ILogger<ResourceContainerImageManager> logger,
     IContainerRuntimeResolver containerRuntimeResolver,
     IProcessRunner processRunner,
@@ -647,12 +648,13 @@ internal sealed class ResourceContainerImageManager(
             arguments.Add(buildContext.ResponseFile.Argument);
         }
 
-        // The SDK can emit "error : Cross-OS native compilation is not supported." before
-        // other output. Observe both streams before the retained output tail truncates it.
+        // Native AOT can fail a cross-OS publish with different errors depending on the host and SDK, for example
+        // "Cross-OS native compilation is not supported." or a missing objcopy on macOS. Observe both streams
+        // before the retained output tail truncates the diagnostic.
         var crossOsAotDiagnosticSeen = 0;
         void ObserveAotDiagnostic(string line)
         {
-            if (line.Contains(CrossOsAotDiagnostic, StringComparison.Ordinal))
+            if (IsNativeAotDiagnostic(line))
             {
                 Interlocked.Exchange(ref crossOsAotDiagnosticSeen, 1);
             }
@@ -694,7 +696,7 @@ internal sealed class ResourceContainerImageManager(
                 var message =
                     $"Failed to build container image for resource '{resource.Name}' from project '{projectMetadata.ProjectPath}' with exit code {processResult.ExitCode}.";
                 var crossOsDiagnosticPresent = Volatile.Read(ref crossOsAotDiagnosticSeen) != 0 ||
-                    processResult.ProcessOutput.Any(static line => line.Contains(CrossOsAotDiagnostic, StringComparison.Ordinal));
+                    processResult.ProcessOutput.Any(IsNativeAotDiagnostic);
                 var guidance = GetFileAppAotGuidance(
                     projectMetadata,
                     options,
@@ -736,6 +738,18 @@ internal sealed class ResourceContainerImageManager(
             "File-based apps enable PublishAot by default. Add '#:property PublishAot=false' to the C# file, " +
             "or run Aspire publishing on the target operating system to retain Native AOT.";
     }
+
+    private static bool IsNativeAotDiagnostic(string line) =>
+        line.Contains(CrossOsAotDiagnostic, StringComparison.Ordinal) ||
+        NativeAotTargetsErrorRegex().IsMatch(line);
+
+    // Native AOT errors are raised by <Error> tasks in the ILCompiler package targets
+    // (https://github.com/dotnet/runtime/tree/main/src/coreclr/nativeaot/BuildIntegration), so MSBuild's
+    // canonical error format names that targets file as the origin, independent of the message text or locale:
+    //   /Users/me/.nuget/packages/microsoft.dotnet.ilcompiler/11.0.1/build/Microsoft.NETCore.Native.Unix.targets(250,5): error : Symbol stripping tool ('llvm-objcopy' or 'objcopy') not found in PATH. [/src/app.csproj]
+    // The "error" category is not localized by MSBuild. Warnings and errors from other files do not match.
+    [GeneratedRegex(@"[\\/]Microsoft\.NETCore\.Native(\.[A-Za-z]+)?\.targets\(\d+(,\d+)?\)\s*:\s*error\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NativeAotTargetsErrorRegex();
 
     private static bool IsCrossOperatingSystemTarget(ContainerTargetPlatform? targetPlatform)
     {
