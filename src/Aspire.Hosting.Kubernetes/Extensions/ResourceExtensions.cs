@@ -237,7 +237,7 @@ internal static class ResourceExtensions
         {
             var podVolume = new VolumeV1
             {
-                Name = volume.Name,
+                Name = volume.Name.ToVolumeName(),
             };
 
             if (bindingsByVolumeName is not null && bindingsByVolumeName.TryGetValue(volume.Name, out var binding))
@@ -332,7 +332,7 @@ internal static class ResourceExtensions
             container.VolumeMounts.Add(
                 new()
                 {
-                    Name = volume.Name,
+                    Name = volume.Name.ToVolumeName(),
                     MountPath = volume.MountPath,
                     // Only serialize readOnly when true; the K8s default is false and
                     // emitting `readOnly: false` on every mount would churn every

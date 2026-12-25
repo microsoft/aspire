@@ -76,6 +76,25 @@ internal static partial class HelmExtensions
     public static string ToPvcName(this string resourceName, string volumeName)
         => $"{resourceName.ToKubernetesResourceName()}-{volumeName}-{PvcKey}";
 
+    /// <summary>
+    /// Converts a volume name into a DNS label, which Kubernetes requires for the volumes of a pod.
+    /// </summary>
+    public static string ToVolumeName(this string volumeName)
+    {
+        var label = InvalidLabelCharacterPattern().Replace(volumeName.ToLowerInvariant(), "-").Trim('-');
+
+        // Generated names start with the application name and differ at the end, so keep the end.
+        if (label.Length > 63)
+        {
+            label = label[^63..].TrimStart('-');
+        }
+
+        return label;
+    }
+
+    [GeneratedRegex("[^a-z0-9-]")]
+    private static partial Regex InvalidLabelCharacterPattern();
+
     public static bool ContainsHelmExpression(this string value)
         => ExpressionPattern().IsMatch(value);
 
