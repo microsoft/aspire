@@ -14,6 +14,7 @@ using TestingResources = Aspire.Hosting.Testing.Properties.Resources;
 
 namespace Aspire.Hosting.Testing.Tests;
 
+[Trait("Partition", "DashboardUrl")]
 public class DashboardUrlTests
 {
     [Fact]

@@ -39,6 +39,7 @@ using ProcessUtil = HostingCore::Aspire.Hosting.Dcp.Process.ProcessUtil;
 
 namespace Aspire.Hosting.Dotnet.Tests;
 
+[Trait("Partition", "BuildCoordinator")]
 public class DotnetProjectBuildCoordinatorTests(ITestOutputHelper outputHelper)
 {
     private static string CoordinatedProjectBuildMode => OperatingSystem.IsWindows() ? "-mt:false" : "-mt";

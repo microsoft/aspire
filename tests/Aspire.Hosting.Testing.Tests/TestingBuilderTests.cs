@@ -21,6 +21,7 @@ using Xunit;
 
 namespace Aspire.Hosting.Testing.Tests;
 
+[Trait("Partition", "TestingBuilder")]
 public class TestingBuilderTests(ITestOutputHelper output)
 {
     private static readonly TimeSpan s_appAliveCheckTimeout = TimeSpan.FromMinutes(1);
