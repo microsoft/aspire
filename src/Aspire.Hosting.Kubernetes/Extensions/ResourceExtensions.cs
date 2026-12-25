@@ -233,8 +233,10 @@ internal static class ResourceExtensions
             }
         }
 
-        foreach (var volume in context.Volumes)
+        // Volume names must be unique in a pod, so publish a volume that is mounted at several paths once.
+        foreach (var mounts in context.Volumes.GroupBy(volume => volume.Name))
         {
+            var volume = mounts.First();
             var podVolume = new VolumeV1
             {
                 Name = volume.Name,
@@ -255,7 +257,7 @@ internal static class ResourceExtensions
                     // Kubernetes rejects writes at the mount layer even if some other
                     // container in the pod forgets to set volumeMounts[i].readOnly.
                     // See https://kubernetes.io/docs/reference/kubernetes-api/config-and-storage-resources/persistent-volume-claim-v1/#PersistentVolumeClaimVolumeSource.
-                    ReadOnly = volume.ReadOnly == true ? true : null,
+                    ReadOnly = mounts.All(mount => mount.ReadOnly == true) ? true : null,
                 };
                 podTemplateSpec.Spec.Volumes.Add(podVolume);
                 continue;
