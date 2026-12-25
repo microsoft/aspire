@@ -1304,6 +1304,29 @@ download_and_install_archive() {
     fi
 }
 
+# Returns success when a CLI of the given version has the `aspire setup` command.
+# `setup` shipped with the self-extracting CLI bundle in 13.2.0
+# (https://github.com/microsoft/aspire/pull/14398); older CLIs reject it with
+# "Unrecognized command or argument 'setup'" and have no embedded bundle to extract.
+# The whole value must be a version: an optional "v" prefix, major.minor with an
+# optional patch, then optional SemVer prerelease and build suffixes
+# (https://semver.org/#backusnaur-form-grammar-for-valid-semver-versions), e.g.
+#   13.1   v13.1.3   13.1.0-preview.1.25073.4   13.1.0+build.5
+# Only major.minor is compared. Anything else, including values that merely start with
+# a version such as "13.1.0 --bad" or "13.1.0-pre\cX", is treated as unparseable and
+# assumed to support setup, so a malformed value never silently skips it.
+cli_version_supports_bundle_setup() {
+    local version="$1"
+
+    if [[ ! "$version" =~ ^[vV]?([0-9]+)\.([0-9]+)(\.[0-9]+)?(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+        return 0
+    fi
+
+    local major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}"
+    # Force base 10 so a leading zero is not read as octal.
+    (( 10#$major > 13 || (10#$major == 13 && 10#$minor >= 2) ))
+}
+
 setup_cli_bundle() {
     local host_os host_arch
 
@@ -1316,6 +1339,15 @@ setup_cli_bundle() {
     # safely be run to extract its embedded bundle on a different host platform.
     if [[ "$INSTALLED_CLI_OS" != "$host_os" || "$INSTALLED_CLI_ARCH" != "$host_arch" ]]; then
         say_info "Skipping Aspire CLI bundle setup for ${INSTALLED_CLI_OS}-${INSTALLED_CLI_ARCH} on ${host_os}-${host_arch}."
+        return 0
+    fi
+
+    # An explicit --version can install a CLI that predates `aspire setup`. Quality-based
+    # installs always resolve a current CLI, so they are never skipped here.
+    if [[ -n "$VERSION" ]] && ! cli_version_supports_bundle_setup "$VERSION"; then
+        # Pass the user-supplied version as a printf argument rather than through say_info,
+        # whose `echo -e` would interpret backslash escapes in it (e.g. "\c" truncates output).
+        printf "Skipping Aspire CLI bundle setup because Aspire CLI %s predates the 'aspire setup' command (added in 13.2.0).\n" "$VERSION" >&2
         return 0
     fi
 
