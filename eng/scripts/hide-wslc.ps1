@@ -31,8 +31,14 @@ foreach ($path in $paths) {
         Write-Host "Hid $path."
     }
     catch {
-        Write-Host "::warning::Could not hide ${path}, so this runner may freeze if a test starts it (https://github.com/microsoft/aspire/issues/21570): $($_.Exception.Message)"
+        Write-Host "Could not hide ${path}: $($_.Exception.Message)"
     }
+}
+
+# Look again instead of trusting the renames: only an empty result proves nothing can start it.
+$remaining = @(Get-Command wslc.exe -All -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object Source)
+if ($remaining.Count -gt 0) {
+    Write-Host "::warning::wslc.exe is still on PATH ($($remaining -join ', ')), so this runner may freeze if a test starts it. See https://github.com/microsoft/aspire/issues/21570"
 }
 
 exit 0

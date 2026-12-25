@@ -26,6 +26,38 @@ public sealed class HideWslcTests(ITestOutputHelper output) : IDisposable
         Assert.False(File.Exists(second));
         Assert.True(File.Exists(first + ".hidden"));
         Assert.True(File.Exists(second + ".hidden"));
+        Assert.DoesNotContain("::warning::", result.Output);
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public async Task WarnsWithoutFailingWhenWslcStaysOnPath()
+    {
+        var path = CreateWslc("locked");
+        var directory = Path.GetDirectoryName(path)!;
+
+        // Block the rename: Windows refuses to move an open file, Unix needs a writable directory.
+        using var handle = OperatingSystem.IsWindows() ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        try
+        {
+            var result = await RunScript(directory);
+
+            result.EnsureSuccessful();
+            Assert.True(File.Exists(path));
+            Assert.Contains("::warning::wslc.exe is still on PATH", result.Output);
+        }
+        finally
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
     }
 
     [Fact]
