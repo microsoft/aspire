@@ -5,14 +5,18 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECONTAINERRUNTIME001
 
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dcp.Process;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
 using Aspire.Hosting.Pipelines;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Tests;
 using Aspire.Hosting.Tests.Publishing;
 using Aspire.Hosting.Utils;
+using Aspire.TestUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -960,6 +964,173 @@ public class DockerComposePublisherTests(ITestOutputHelper outputHelper)
         // In run mode, no compose file should be generated
         var composePath = Path.Combine(workspace.Path, "docker-compose.yaml");
         Assert.False(File.Exists(composePath));
+    }
+
+    [Fact]
+    [RequiresFeature(TestFeature.Docker)]
+    public async Task PrepareStep_UriReferencesResolveThroughComposeInterpolation()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "prepare-env");
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.Services.AddFakeContainerRuntime(new FakeContainerRuntime());
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+        var api = builder.AddProject<TestProjectWithLaunchSettings>("api");
+        var endpoint = api.GetEndpoint("http");
+        var password = builder.AddParameter("compose-test-password", "file/password", secret: true);
+        builder.AddContainer("client", "redis:8")
+            .WithEnvironment("URL", ReferenceExpression.Create($"{endpoint:uri}"))
+            .WithEnvironment("ADDRESS", ReferenceExpression.Create($"{endpoint.Property(EndpointProperty.HostAndPort):uri}"))
+            .WithEnvironment("PORT", ReferenceExpression.Create($"{endpoint.Property(EndpointProperty.Port):uri}"))
+            .WithEnvironment("PASSWORD", ReferenceExpression.Create($"{password:uri}"));
+        using var app = builder.Build();
+
+        app.Run();
+
+        // Only Compose can verify interpolation order and the precedence of a blank shell value
+        // over the generated environment file. No containers need to run.
+        var output = new StringBuilder();
+        var (task, process) = ProcessUtil.Run(new ProcessSpec("docker")
+        {
+            ArgumentList = ["compose", "--env-file", ".env.Production", "-f", "docker-compose.yaml", "config", "--format", "json"],
+            WorkingDirectory = workspace.Path,
+            EnvironmentVariables =
+            {
+                ["API_IMAGE"] = "api:latest",
+                ["API_PORT"] = "9191",
+                ["COMPOSE_TEST_PASSWORD_URI_ENCODED"] = ""
+            },
+            OnOutputData = line => output.AppendLine(line)
+        });
+        await using (process)
+        {
+            await task.WaitAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var config = JsonDocument.Parse(output.ToString());
+        var environment = config.RootElement.GetProperty("services").GetProperty("client").GetProperty("environment");
+        Assert.Equal("http%3A%2F%2Fapi%3A9191", environment.GetProperty("URL").GetString());
+        Assert.Equal("api%3A9191", environment.GetProperty("ADDRESS").GetString());
+        Assert.Equal("9191", environment.GetProperty("PORT").GetString());
+        Assert.Equal("file%2Fpassword", environment.GetProperty("PASSWORD").GetString());
+    }
+
+    [Fact]
+    public async Task PrepareStep_UriEncodesOnlyFormattedReferences()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "prepare-env");
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+
+        var password = builder.AddParameter("cache-password", "Ab12/cd34@:#?% +$token", secret: true);
+        var uri = ReferenceExpression.Create($"redis://:{password:uri}@cache:6379");
+        builder.AddContainer("client", "redis:8")
+            .WithEnvironment("CACHE_URI", uri)
+            .WithEnvironment("CACHE_PASSWORD", password)
+            .WithEnvironment("CACHE_URL", ReferenceExpression.Create($"{uri}"))
+            .WithArgs(ReferenceExpression.Create($"{password:uri}"));
+        using var app = builder.Build();
+
+        app.Run();
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(workspace.Path, ".env")), "env")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(workspace.Path, ".env.Production")), "env");
+    }
+
+    [Fact]
+    public async Task PublishAsync_UriInputFallsBackToExistingPassword()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var envPath = Path.Combine(workspace.Path, ".env");
+        await File.WriteAllTextAsync(envPath, "CACHE_PASSWORD=previousPassword");
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+        var password = builder.AddParameter("cache-password", secret: true);
+        builder.AddContainer("client", "redis:8")
+            .WithEnvironment("CACHE_URL", ReferenceExpression.Create($"redis://:{password:uri}@cache:6379"));
+        using var app = builder.Build();
+
+        app.Run();
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(envPath), "env");
+    }
+
+    [Fact]
+    public async Task PrepareStep_UriEncodedConnectionUsesComposeEndpoints()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "prepare-env");
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false);
+        var password = builder.AddParameter("password", "a/b", secret: true);
+        var server = builder.AddContainer("server", "redis:8").WithEndpoint(targetPort: 6379, name: "tcp");
+        var address = server.GetEndpoint("tcp").Property(EndpointProperty.HostAndPort);
+        var connection = builder.AddConnectionString("cache", ReferenceExpression.Create($"{address},password={{{password}}}"));
+        var url = builder.AddConnectionString("url", ReferenceExpression.Create($"redis://:{password:uri}@{address}"));
+        builder.AddContainer("client", "redis:8")
+            .WithEnvironment("ESCAPED_CONNECTION", ReferenceExpression.Create($"{connection.Resource:uri}"))
+            .WithEnvironment("ESCAPED_URL", ReferenceExpression.Create($"{new ConnectionStringReference(url.Resource, optional: false):uri}"));
+        using var app = builder.Build();
+
+        // Trying to resolve a run-mode address here would otherwise wait indefinitely.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await app.RunAsync(timeout.Token);
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(workspace.Path, ".env.Production")), "env");
+    }
+
+    [Fact]
+    public async Task PrepareStep_UriOnlyReferenceUsesConfiguredParameterDefault()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "prepare-env");
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false)
+            .ConfigureEnvFile(variables => variables["PASSWORD"].DefaultValue = "a/b");
+
+        var password = builder.AddParameter("password", secret: true);
+        builder.AddContainer("client", "redis:8")
+            .WithEnvironment("CACHE_URL", ReferenceExpression.Create($"redis://:{password:uri}@cache:6379"));
+        using var app = builder.Build();
+
+        app.Run();
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(workspace.Path, ".env")), "env")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(workspace.Path, ".env.Production")), "env");
+    }
+
+    [Fact]
+    public async Task PrepareStep_UriEncodedInputsRespectOverridesAndDeclaredNames()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path, step: "prepare-env");
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+        builder.AddDockerComposeEnvironment("env").WithDashboard(false)
+            .ConfigureEnvFile(variables => variables["PASSWORD"].DefaultValue = "a/b");
+
+        var password = builder.AddParameter("password", "original", secret: true);
+        var declared = builder.AddParameter("password-uri-encoded", "reserved");
+        var declaredDefault = builder.AddParameter("username-uri-encoded-default", "reserved-default");
+        var username = builder.AddParameter("username", "user@example.com");
+        var server = builder.AddContainer("server", "nginx").WithHttpEndpoint(targetPort: 80);
+        builder.AddContainer("client", "testimage")
+            .WithEnvironment("CREDENTIALS", ReferenceExpression.Create($"{username:uri}:{password:uri}"))
+            .WithEnvironment("PASSWORD", password)
+            .WithEnvironment("DECLARED", declared)
+            .WithEnvironment("DECLARED_DEFAULT", declaredDefault)
+            .WithEnvironment("TARGET", ReferenceExpression.Create($"{server.GetEndpoint("http"):uri}"));
+        using var app = builder.Build();
+
+        app.Run();
+
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml")
+            .AppendContentAsFile(await File.ReadAllTextAsync(Path.Combine(workspace.Path, ".env.Production")), "env");
     }
 
     [Fact]

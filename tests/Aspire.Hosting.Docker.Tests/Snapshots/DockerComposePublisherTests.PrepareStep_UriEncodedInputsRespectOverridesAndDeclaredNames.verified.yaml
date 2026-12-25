@@ -1,0 +1,20 @@
+﻿services:
+  server:
+    image: "nginx:latest"
+    expose:
+      - "80"
+    networks:
+      - "aspire"
+  client:
+    image: "testimage:latest"
+    environment:
+      CREDENTIALS: "${USERNAME_URI_ENCODED_1:-${USERNAME_URI_ENCODED_1_DEFAULT:-${USERNAME:-}}}:${PASSWORD_URI_ENCODED_1:-${PASSWORD_URI_ENCODED_1_DEFAULT:-${PASSWORD:-}}}"
+      PASSWORD: "${PASSWORD}"
+      DECLARED: "${PASSWORD_URI_ENCODED}"
+      DECLARED_DEFAULT: "${USERNAME_URI_ENCODED_DEFAULT}"
+      TARGET: "http%3A%2F%2Fserver%3A80"
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"
