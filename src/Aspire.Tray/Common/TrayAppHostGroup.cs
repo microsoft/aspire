@@ -78,7 +78,7 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
     /// Returns the end of a path, such as "work/Shop". When other paths end the same way, starts
     /// from the directory that differs and elides what they share, such as "client-one/…/Shop":
     /// a narrow row would cut a whole path in the middle, which is where they differ. Nothing is
-    /// elided when another path has the same two ends and differs in between.
+    /// elided when another path could be shortened to the same text, at whatever depth.
     /// </summary>
     private static string GetDistinctLocation(string directory, string[][] all)
     {
@@ -92,8 +92,8 @@ internal sealed record TrayAppHostGroup(TrayApplicationKey? Key, string Name, IR
                 length = Math.Max(length, shared + 1);
             }
         }
-        if (length > 2 && all.Any(other => other.Length >= length && !other.SequenceEqual(path, TrayAppHostPath.Comparer)
-            && TrayAppHostPath.Comparer.Equals(other[^length], path[^length]) && TrayAppHostPath.Comparer.Equals(other[^1], path[^1])))
+        if (length > 2 && all.Any(other => !other.SequenceEqual(path, TrayAppHostPath.Comparer)
+            && other.SkipLast(1).Contains(path[^length], TrayAppHostPath.Comparer) && TrayAppHostPath.Comparer.Equals(other[^1], path[^1])))
         {
             return string.Join(Path.DirectorySeparatorChar, path[^length..]);
         }

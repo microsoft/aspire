@@ -245,10 +245,6 @@ internal sealed class TrayPanel
     /// <summary>Clears transient interaction state when the panel is shown again.</summary>
     public void Reset()
     {
-        if (_pendingState is not null)
-        {
-            Apply(_pendingState);
-        }
         _pointer = null;
         _hover = null;
         _pressed = null;
@@ -263,6 +259,10 @@ internal sealed class TrayPanel
         _settings = null;
         _anchor = null;
         _scene = null;
+        if (_pendingState is not null)
+        {
+            Apply(_pendingState);
+        }
     }
 
     /// <summary>
@@ -828,7 +828,9 @@ internal sealed class TrayPanel
     /// </summary>
     private (PanelTargetKey Key, double Y)? GetAnchor()
     {
-        if (_settings is not null)
+        // Nothing to keep in place, so do not lay out a scene that may never be shown: some hosts
+        // also pass on updates while the flyout is closed.
+        if (_settings is not null || (_focus is null && _actions is null && _confirm is null))
         {
             return null;
         }
