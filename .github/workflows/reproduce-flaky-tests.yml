@@ -41,6 +41,12 @@ env:
   # Number of test iterations each runner executes
   ITERATIONS_PER_RUNNER: "3"
 
+  # For #21570, use Hosting, the Partition=4 trait filter (exclude quarantined and outerloop),
+  # windows-latest, 200 runners, and one iteration to compare 50 jobs per configuration.
+  # This compares currently available runner images, not historical builds. The Docker pin
+  # changes Aspire's runtime selection; it does not disable WSL on the runner.
+  COMPARE_WINDOWS_RUNNER_CONFIGURATIONS: "false"
+
 jobs:
 
   setup:
@@ -69,6 +75,7 @@ jobs:
           fi
 
           # Validate TARGET_OSES is not empty and contains only known runners
+          HAS_WINDOWS=false
           if [[ -z "${{ env.TARGET_OSES }}" ]]; then
             echo "::error::TARGET_OSES must not be empty"
             ERRORS=1
@@ -79,6 +86,8 @@ jobs:
               if [[ "$os" != "ubuntu-latest" && "$os" != "windows-latest" && "$os" != "macos-latest" ]]; then
                 echo "::error::Unknown OS in TARGET_OSES: '$os'. Allowed: ubuntu-latest, windows-latest, macos-latest"
                 ERRORS=1
+              elif [[ "$os" == "windows-latest" ]]; then
+                HAS_WINDOWS=true
               fi
             done
           fi
@@ -87,6 +96,13 @@ jobs:
           if [[ "${{ env.TEST_FILTER }}" == *"YourTestMethodName"* ]]; then
             echo "::error::TEST_FILTER still contains the placeholder 'YourTestMethodName'. Configure it with the actual test to reproduce."
             ERRORS=1
+          fi
+
+          if [[ "$COMPARE_WINDOWS_RUNNER_CONFIGURATIONS" == "true" && $ERRORS -eq 0 ]]; then
+            if [[ "$HAS_WINDOWS" != "true" || $((RUNNERS_PER_OS % 4)) -ne 0 ]]; then
+              echo "::error::The Windows runner comparison requires windows-latest and RUNNERS_PER_OS divisible by 4."
+              ERRORS=1
+            fi
           fi
 
           if [[ $ERRORS -ne 0 ]]; then exit 1; fi
@@ -109,18 +125,27 @@ jobs:
           RUNNERS=${{ env.RUNNERS_PER_OS }}
 
           ENTRIES=""
+          TOTAL=0
           for os in "${OSES[@]}"; do
             os=$(echo "$os" | xargs)
             for i in $(seq 1 "$RUNNERS"); do
+              runner_label="$os"
+              runtime=""
+              if [[ "$os" == "windows-latest" && "$COMPARE_WINDOWS_RUNNER_CONFIGURATIONS" == "true" ]]; then
+                # Interleave both image labels and runtime settings in the same runner batch.
+                arm=$(( (i - 1) % 4 ))
+                if (( arm >= 2 )); then runner_label="windows-2022"; fi
+                if (( arm % 2 == 1 )); then runtime="docker"; else runtime="unpinned"; fi
+              fi
               if [ -n "$ENTRIES" ]; then ENTRIES="$ENTRIES,"; fi
-              ENTRIES="${ENTRIES}{\"os\":\"${os}\",\"index\":${i}}"
+              ENTRIES="${ENTRIES}{\"os\":\"${runner_label}\",\"index\":${i},\"windows_runtime\":\"${runtime}\"}"
+              TOTAL=$((TOTAL + 1))
             done
           done
 
           MATRIX="{\"include\":[${ENTRIES}]}"
           echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
 
-          TOTAL=$(echo "$ENTRIES" | tr ',' '\n' | wc -l)
           echo "Generated matrix: $TOTAL runners across ${#OSES[@]} OS(es)"
           echo "Each runner will execute ${{ env.ITERATIONS_PER_RUNNER }} iterations"
           echo "Total test executions: $(( TOTAL * ${{ env.ITERATIONS_PER_RUNNER }} ))"
@@ -132,7 +157,7 @@ jobs:
     uses: ./.github/workflows/build-cli-e2e-image.yml
 
   reproduce:
-    name: "${{ matrix.os }} #${{ matrix.index }}"
+    name: "${{ matrix.os }} #${{ matrix.index }}${{ matrix.windows_runtime && format(' ({0})', matrix.windows_runtime) || '' }}"
     needs: [setup, build_cli_e2e_image]
     if: >-
       ${{
@@ -346,16 +371,44 @@ jobs:
 
           if [ "$FAIL" -gt 0 ]; then exit 1; fi
 
+      - name: Record Windows comparison runner image
+        if: ${{ matrix.windows_runtime != '' }}
+        shell: pwsh
+        run: |
+          @(
+            "ImageOS=$env:ImageOS"
+            "ImageVersion=$env:ImageVersion"
+            "RecordedAtUtc=$([DateTimeOffset]::UtcNow.ToString('o'))"
+          ) | Set-Content -Path "$env:RUNNER_TEMP/windows-comparison.txt"
+
+      # Upload before tests because a disconnected runner cannot upload diagnostics afterwards.
+      - name: Upload Windows comparison runner image
+        if: ${{ matrix.windows_runtime != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-image-${{ matrix.os }}-${{ matrix.index }}-${{ matrix.windows_runtime }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-comparison.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run test iterations (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         env:
+          WINDOWS_COMPARISON_RUNTIME: ${{ matrix.windows_runtime }}
           ASPIRE__TEST__DCPLOGBASEPATH: ${{ github.workspace }}/testresults/dcp
           NUGET_PACKAGES: ${{ github.workspace }}/.packages
           TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: 'netaspireci.azurecr.io'
           # Skip default quarantine/outerloop exclusion filters so the target test can run
           SkipDefaultTestFilters: true
         run: |
+          if ($env:WINDOWS_COMPARISON_RUNTIME) {
+            # Match normal Windows CI's compiler-server setting in every comparison arm.
+            $env:UseSharedCompilation = 'false'
+          }
+          if ($env:WINDOWS_COMPARISON_RUNTIME -eq 'docker') {
+            $env:ASPIRE_CONTAINER_RUNTIME = 'docker'
+          }
           $testArgsJson = python .github/workflows/parse-command-line.py TEST_FILTER
           if ($LASTEXITCODE -ne 0) { throw 'Invalid TEST_FILTER.' }
           $testArgs = @($testArgsJson | ConvertFrom-Json)
