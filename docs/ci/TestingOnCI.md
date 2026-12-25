@@ -230,7 +230,7 @@ Tests without a `Partition` trait run in a separate `uncollected` job, ensuring 
 #### Rebalancing existing partitions
 
 Compare the test execution step across recent runs on the affected OS. For example,
-the `logs-Hosting-6-windows` artifact contains the shard's TRX results under
+the `logs-Hosting-6-windows-latest` artifact contains the shard's TRX results under
 `testresults/`. Use the TRX durations to identify expensive classes, but compare
 shards by wall time: classes in the same shard can run concurrently.
 
