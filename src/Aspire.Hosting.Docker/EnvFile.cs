@@ -193,7 +193,9 @@ internal sealed class EnvFile
         return content[start..end];
     }
 
-    public void Save()
+    public void Save() => Save(Entries.Values);
+
+    public void Save(IEnumerable<EnvEntry> entries)
     {
         if (_path is null)
         {
@@ -208,7 +210,7 @@ internal sealed class EnvFile
 
         var lines = new List<string>();
 
-        foreach (var entry in Entries.Values)
+        foreach (var entry in entries)
         {
             if (!string.IsNullOrWhiteSpace(entry.Comment))
             {

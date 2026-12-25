@@ -28,6 +28,18 @@ public sealed class ComposeOperationContext
     public string? EnvFilePath { get; init; }
 
     /// <summary>
+    /// Gets the environment variables to set on the Compose process in addition to its inherited environment.
+    /// </summary>
+    /// <remarks>
+    /// Values override inherited variables for this operation without changing the parent process environment.
+    /// For example, a publisher can supply a URI-encoded password for Compose interpolation.
+    /// <code>
+    /// context.EnvironmentVariables["CACHE_PASSWORD_URI_ENCODED"] = Uri.EscapeDataString(password);
+    /// </code>
+    /// </remarks>
+    public IDictionary<string, string> EnvironmentVariables { get; } = new Dictionary<string, string>();
+
+    /// <summary>
     /// Gets the working directory for the compose process.
     /// </summary>
     public required string WorkingDirectory { get; init; }

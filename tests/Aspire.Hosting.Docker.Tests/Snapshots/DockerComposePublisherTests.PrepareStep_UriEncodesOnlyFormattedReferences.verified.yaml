@@ -1,0 +1,14 @@
+﻿services:
+  client:
+    image: "redis:8"
+    command:
+      - "${CACHE_PASSWORD_URI_ENCODED:-${CACHE_PASSWORD_URI_ENCODED_DEFAULT:-${CACHE_PASSWORD:-}}}"
+    environment:
+      CACHE_URI: "redis://:${CACHE_PASSWORD_URI_ENCODED:-${CACHE_PASSWORD_URI_ENCODED_DEFAULT:-${CACHE_PASSWORD:-}}}@cache:6379"
+      CACHE_PASSWORD: "${CACHE_PASSWORD}"
+      CACHE_URL: "redis://:${CACHE_PASSWORD_URI_ENCODED:-${CACHE_PASSWORD_URI_ENCODED_DEFAULT:-${CACHE_PASSWORD:-}}}@cache:6379"
+    networks:
+      - "aspire"
+networks:
+  aspire:
+    driver: "bridge"
