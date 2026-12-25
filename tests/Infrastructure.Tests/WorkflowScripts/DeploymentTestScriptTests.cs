@@ -21,8 +21,7 @@ public sealed class DeploymentTestScriptTests(ITestOutputHelper output) : IDispo
     private readonly TemporaryWorkspace _workspace = TemporaryWorkspace.Create(output);
 
     [Theory]
-    [InlineData(0, false)]   // all tests passed
-    [InlineData(8, false)]   // MTP "zero tests ran": the only test was dynamically skipped
+    [InlineData(0, false)]   // all tests passed, or the only test was dynamically skipped
     [InlineData(2, true)]    // a test failed
     [InlineData(7, true)]    // the test host crashed
     [RequiresTools(["bash"])]
@@ -63,6 +62,8 @@ public sealed class DeploymentTestScriptTests(ITestOutputHelper output) : IDispo
                 "Deployment.EndToEnd-ExampleTests.trx",
                 "--filter-not-trait",
                 "quarantined=true",
+                "--ignore-exit-code",
+                "8",
                 "--filter-class",
                 "Aspire.ExampleTests",
             ],

@@ -53,7 +53,7 @@ overrides declared in an individual test project are reflected in the final argu
 
 | Arg | Purpose |
 |-----|---------|
-| `--ignore-exit-code 8` | Don't fail the test run when zero tests match filters ([MTP exit codes](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-exit-codes)). This only remaps the exit code of the test module itself: `dotnet test` computes its own exit code from the aggregated run and still reports 8, so a caller that must treat "zero tests ran" as success has to classify the exit code itself. |
+| `--ignore-exit-code 8` | Don't fail the test run when zero tests match filters ([MTP exit codes](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-exit-codes)). With this flag, a `dotnet test` run in which no test was selected exits 0; a run whose selected tests were all skipped already exits 0 without it. |
 | `--crashdump` | Collect crash dumps on test host crash |
 | `--hangdump` | Enable hang detection and hang dump handling |
 | `--hangdump-type none` | Disable hang dump file creation; hang detection and timeout handling still occur, but no dump file is generated |
@@ -144,18 +144,12 @@ MTP MSBuild integration injects `TestingPlatformCommandLineArguments` automatica
 Starting with the .NET 11 SDK, `dotnet test` decides the zero-tests result for
 the whole run from its
 [aggregated results](https://learn.microsoft.com/dotnet/core/tools/dotnet-test-mtp#whole-run-and-per-module-minimums).
-`--ignore-exit-code 8` still makes direct test-module execution return 0, but an
-all-empty or all-skipped `dotnet test` run returns 8 from the orchestrator. The
-non-NuGet paths in `run-tests.yml` therefore normalize the result through
-`normalize-mtp-exit-code.sh` or `normalize-mtp-exit-code.ps1`. The Deployment
-E2E workflow runs its complete test command through `run-deployment-test.sh`,
-which uses the same Bash normalizer before deciding whether to set its failure
-output. Other nonzero exit codes remain failures. This is a temporary workaround
-for [dotnet/sdk#56214](https://github.com/dotnet/sdk/issues/56214) and should be
-removed after Aspire upgrades to a .NET 11 SDK build containing
-[dotnet/sdk#56296](https://github.com/dotnet/sdk/pull/56296), or the equivalent
-[dotnet/sdk#56219](https://github.com/dotnet/sdk/pull/56219) fix. Cleanup is
-tracked by [microsoft/aspire#20565](https://github.com/microsoft/aspire/issues/20565).
+A run whose selected tests were all skipped succeeds, and `--ignore-exit-code 8`
+makes a run in which no test was selected succeed as well. The workflows use the
+`dotnet test` exit code directly: `run-tests.yml` passes the flag through
+`mtpBaseArgs`, and the Deployment E2E step (`run-deployment-test.sh`) and the
+native dashboard validation step pass it explicitly. Every other nonzero exit
+code is a failure.
 
 ## Backward compatibility
 
