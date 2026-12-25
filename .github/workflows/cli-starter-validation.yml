@@ -114,6 +114,14 @@ jobs:
 
           aspire --version
 
+      - name: Pin container runtime to Docker (Windows)
+        # Keeps DCP from starting wslc.exe, which can freeze the runner. The checkout can be a PR head
+        # without eng/scripts/hide-wslc.ps1, so only pin here.
+        # See https://github.com/microsoft/aspire/issues/21570
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
       - name: Create starter app and validate startup
         # Leave headroom above the script's aggregate wait budget so slower runs can still finish
         # template creation, aspire add, and cleanup instead of being cancelled mid-validation.

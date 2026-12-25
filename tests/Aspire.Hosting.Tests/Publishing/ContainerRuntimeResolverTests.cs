@@ -6,6 +6,7 @@
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Utils;
+using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -103,29 +104,27 @@ public class ContainerRuntimeResolverTests
     public async Task ResolveAsync_AfterCancellation_RetriesWithNewToken()
     {
         var resolver = CreateResolver(configuredRuntime: null);
-
-        // First call with an already-cancelled token
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-
-        // The first call may or may not throw depending on timing —
-        // if detection hasn't started yet, the token cancels it immediately.
-        Task<IContainerRuntime>? firstTask = null;
-        try
+        var detections = 0;
+        // Detection must not reach the installed runtimes: starting the real wslc.exe boots a VM that
+        // can freeze hosted Windows runners. See https://github.com/microsoft/aspire/issues/21570
+        resolver.DetectRuntimeAsync = (_, cancellationToken) =>
         {
-            firstTask = resolver.ResolveAsync(cts.Token);
-            await firstTask;
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected — first attempt was cancelled
-        }
+            detections++;
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult<ContainerRuntimeInfo?>(new ContainerRuntimeInfo
+            {
+                Key = KnownContainerRuntimes.Docker,
+                Executable = "docker",
+                Name = "Docker",
+                IsInstalled = true,
+                IsRunning = true
+            });
+        };
 
-        // Second call with a valid token should work (not return cached cancellation)
-        if (firstTask is { IsCanceled: true })
-        {
-            var runtime = await resolver.ResolveAsync(CancellationToken.None);
-            Assert.NotNull(runtime);
-        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => resolver.ResolveAsync(new CancellationToken(canceled: true)));
+
+        // A valid token must detect again instead of returning the cached cancellation.
+        Assert.NotNull(await resolver.ResolveAsync(CancellationToken.None));
+        Assert.Equal(2, detections);
     }
 }

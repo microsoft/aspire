@@ -31,6 +31,10 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
     // Matches DCP's minimum supported WSLc client and session manager version.
     public const string MinimumWslcVersion = "3.0.4.0";
 
+    // Replaceable in tests: a real check starts the runtime, and wslc.exe boots a VM.
+    internal Func<string, ILogger?, CancellationToken, Task<ContainerRuntimeInfo>> CheckRuntimeAsync { get; set; } =
+        ContainerRuntimeDetector.CheckRuntimeAsync;
+
     public int Order => 40; // Process check - more expensive
 
     public async Task<IReadOnlyList<EnvironmentCheckResult>> CheckAsync(CancellationToken cancellationToken = default)
@@ -63,10 +67,10 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
                 return [BuildRuntimeResult(runtime, isSelected: true, hasHealthyRuntime: false, configuredRuntime, cancellationToken)];
             }
 
-            var dockerTask = ContainerRuntimeDetector.CheckRuntimeAsync(KnownContainerRuntimes.Docker, logger, cancellationToken);
-            var podmanTask = ContainerRuntimeDetector.CheckRuntimeAsync(KnownContainerRuntimes.Podman, logger, cancellationToken);
+            var dockerTask = CheckRuntimeAsync(KnownContainerRuntimes.Docker, logger, cancellationToken);
+            var podmanTask = CheckRuntimeAsync(KnownContainerRuntimes.Podman, logger, cancellationToken);
             var runtimes = environment.IsWindows()
-                ? await Task.WhenAll(dockerTask, podmanTask, ContainerRuntimeDetector.CheckRuntimeAsync(KnownContainerRuntimes.Wslc, logger, cancellationToken))
+                ? await Task.WhenAll(dockerTask, podmanTask, CheckRuntimeAsync(KnownContainerRuntimes.Wslc, logger, cancellationToken))
                 : await Task.WhenAll(dockerTask, podmanTask);
 
             // Select best from already-probed results (no re-probing)

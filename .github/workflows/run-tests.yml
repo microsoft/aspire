@@ -169,12 +169,18 @@ jobs:
 
       - name: Pin container runtime to Docker (Windows)
         # Windows images ship WSL, which puts wslc.exe on PATH. Without a configured runtime, DCP
-        # runs `wslc info` and `wslc network list` on every AppHost start. On these hosted runners
-        # that correlates with workers freezing and being reported as "lost communication".
+        # runs `wslc info` and `wslc network list` on every AppHost start. That boots a WSL VM, which
+        # freezes some hosted runners, and GitHub reports them as "lost communication".
         # Docker is the only runtime used on these runners. See https://github.com/microsoft/aspire/issues/21570
         if: runner.os == 'Windows'
         shell: pwsh
         run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
+      - name: Hide wslc (Windows)
+        # Tests can bypass the pin above. Starting wslc.exe can freeze the runner; see the script.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/scripts/hide-wslc.ps1
 
       - name: Download prebuilt CLI E2E Docker image
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}

@@ -1,0 +1,68 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using Aspire.TestUtilities;
+using Xunit;
+
+namespace Infrastructure.Tests;
+
+public sealed class HideWslcTests(ITestOutputHelper output) : IDisposable
+{
+    private readonly TemporaryWorkspace _workspace = TemporaryWorkspace.Create(output);
+
+    public void Dispose() => _workspace.Dispose();
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public async Task HidesEveryWslcOnPath()
+    {
+        var first = CreateWslc("first");
+        var second = CreateWslc("second");
+
+        var result = await RunScript(Path.GetDirectoryName(first)!, Path.GetDirectoryName(second)!);
+
+        result.EnsureSuccessful();
+        Assert.False(File.Exists(first));
+        Assert.False(File.Exists(second));
+        Assert.True(File.Exists(first + ".hidden"));
+        Assert.True(File.Exists(second + ".hidden"));
+    }
+
+    [Fact]
+    [RequiresTools(["pwsh"])]
+    public async Task SucceedsWhenWslcIsNotInstalled()
+    {
+        var result = await RunScript();
+
+        result.EnsureSuccessful();
+        Assert.Contains("wslc.exe is not on PATH", result.Output);
+    }
+
+    private string CreateWslc(string directoryName)
+    {
+        var path = Path.Combine(_workspace.Path, directoryName, "wslc.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return path;
+    }
+
+    private async Task<CommandResult> RunScript(params string[] pathDirectories)
+    {
+        // Set PATH inside the script host: the developer's own PATH can contain a real wslc.exe.
+        var wrapper = Path.Combine(_workspace.Path, "run.ps1");
+        var script = Path.Combine(RepoRoot.Path, "eng", "scripts", "hide-wslc.ps1");
+        File.WriteAllText(wrapper, $"""
+            $env:PATH = '{string.Join(Path.PathSeparator, pathDirectories)}'
+            & '{script}'
+            exit $LASTEXITCODE
+            """);
+
+        using var command = new PowerShellCommand(wrapper, output).WithTimeout(TimeSpan.FromMinutes(1));
+        return await command.ExecuteAsync();
+    }
+}

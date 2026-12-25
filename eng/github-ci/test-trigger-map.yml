@@ -659,6 +659,7 @@ path_rules:
       - eng/scripts/aspire-skills-bundle.common.ps1
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
+      - eng/scripts/hide-wslc.ps1
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj
       # Resource metadata and native-publish configuration checks.
       - src/Aspire.Cli/Aspire.Cli.csproj

@@ -1147,6 +1147,12 @@ jobs:
         shell: pwsh
         run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
 
+      - name: Hide wslc (Windows)
+        # Tests can bypass the pin above. Starting wslc.exe can freeze the runner; see the script.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/scripts/hide-wslc.ps1
+
       - name: Restore Windows VS Code and ChromeDriver downloads
         if: matrix.rid == 'win-x64'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
