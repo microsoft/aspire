@@ -212,7 +212,8 @@ export class ReferenceExpression {
 function createReferenceExpression(strings: TemplateStringsArray, ...values: unknown[]): ReferenceExpression {
     let format = '';
     for (let i = 0; i < strings.length; i++) {
-        format += strings[i];
+        // The host reads the text as a .NET format string, where literal braces are doubled.
+        format += strings[i].replace(/[{}]/g, '$&$&');
         if (i < values.length) {
             format += `{${i}}`;
         }

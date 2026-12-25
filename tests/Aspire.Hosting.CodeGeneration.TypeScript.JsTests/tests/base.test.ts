@@ -422,6 +422,13 @@ describe('refExpr', () => {
         const json = expr.toJSON() as any;
         expect(json.$expr.format).toBe('static-value');
     });
+
+    it('escapes braces in the literal text', () => {
+        const handle = makeHandle('1', 'E');
+        const expr = refExpr`{"url":"${handle}"}`;
+        const json = expr.toJSON() as any;
+        expect(json.$expr.format).toBe('{{"url":"{0}"}}');
+    });
 });
 
 // ============================================================================
