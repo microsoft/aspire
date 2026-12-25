@@ -314,4 +314,67 @@ public class AzureBicepResourceTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(templateFile.Path), $"The template file should exist at {templateFile.Path}");
         Assert.Equal(bicepContent, File.ReadAllText(templateFile.Path));
     }
+
+    [Fact]
+    public void GetBicepTemplateFile_WithProvisioningResource_DeletesTemporaryDirectoryOnDispose()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = builder.AddAzureInfrastructure("infra", _ => { }).Resource;
+
+        AssertOwnsTemporaryDirectory(resource, "infra.module.bicep");
+    }
+
+    [Fact]
+    public void GetBicepTemplateFile_WithTemplateString_DeletesTemporaryDirectoryOnDispose()
+    {
+        var resource = new AzureBicepResource("test-resource", templateString: "content");
+
+        AssertOwnsTemporaryDirectory(resource, "test-resource.module.bicep");
+    }
+
+    [Fact]
+    public void GetBicepTemplateFile_WithProvisioningResource_KeepsTemporaryFileWhenRequested()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = builder.AddAzureInfrastructure("infra", _ => { }).Resource;
+
+        var templateFile = resource.GetBicepTemplateFile(deleteTemporaryFileOnDispose: false);
+        var temporaryDirectory = Path.GetDirectoryName(templateFile.Path)!;
+        try
+        {
+            templateFile.Dispose();
+
+            Assert.True(File.Exists(templateFile.Path));
+        }
+        finally
+        {
+            Directory.Delete(temporaryDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetBicepTemplateFile_WithProvisioningResource_KeepsProvidedDirectoryOnDispose()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = builder.AddAzureInfrastructure("infra", _ => { }).Resource;
+
+        resource.GetBicepTemplateFile(workspace.Path).Dispose();
+
+        Assert.Equal([Path.Combine(workspace.Path, "infra.module.bicep")], Directory.GetFileSystemEntries(workspace.Path));
+    }
+
+    private static void AssertOwnsTemporaryDirectory(AzureBicepResource resource, string expectedFileName)
+    {
+        var templateFile = resource.GetBicepTemplateFile();
+        var temporaryDirectory = Path.GetDirectoryName(templateFile.Path)!;
+
+        Assert.Equal([Path.Combine(temporaryDirectory, expectedFileName)], Directory.GetFileSystemEntries(temporaryDirectory));
+
+        templateFile.Dispose();
+        Assert.False(Directory.Exists(temporaryDirectory));
+
+        // The template is a struct, so copies can each be disposed.
+        templateFile.Dispose();
+    }
 }
