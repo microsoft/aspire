@@ -554,7 +554,9 @@ public static class AzureCognitiveServicesProjectExtensions
         var prefix = aspireResource.GetBicepIdentifier();
         var projectPrincipalId = project.Identity.PrincipalId;
 
-        // Implicit dependencies for capability hosts
+        // The capability host refers to its connections by name, and those names are emitted as plain strings instead of
+        // references to the connection resources. Without explicit dependencies, Azure can create the capability host
+        // before its connections, which fails with "Connection not found".
         List<ProvisionableResource> capHostDeps = [];
 
         void AddRoleAssignments(AzureProvisioningResource resource, ProvisionableResource target)
@@ -603,6 +605,7 @@ public static class AzureCognitiveServicesProjectExtensions
             storageConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(storageConn);
+        capHostDeps.Add(storageConn);
         AddRoleAssignments(capHostConfig.Storage!, storage);
         capHostProps.StorageConnections = [storageConn.Name];
 
@@ -633,6 +636,7 @@ public static class AzureCognitiveServicesProjectExtensions
             cosmosDbConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(cosmosDbConn);
+        capHostDeps.Add(cosmosDbConn);
         AddRoleAssignments(capHostConfig.CosmosDB!, cosmosDb);
         capHostProps.ThreadStorageConnections = [cosmosDbConn.Name];
 
@@ -662,6 +666,7 @@ public static class AzureCognitiveServicesProjectExtensions
             searchConn.DependsOn.Add(keyVaultConn);
         }
         infra.Add(searchConn);
+        capHostDeps.Add(searchConn);
         AddRoleAssignments(capHostConfig.Search!, searchService);
         capHostProps.VectorStoreConnections = [searchConn.Name];
 
@@ -693,6 +698,7 @@ public static class AzureCognitiveServicesProjectExtensions
                 aoaiConn.DependsOn.Add(keyVaultConn);
             }
             infra.Add(aoaiConn);
+            capHostDeps.Add(aoaiConn);
             AddRoleAssignments(capHostConfig.AzureOpenAI, aoaiAccount);
             capHostProps.AiServicesConnections = [aoaiConn.Name];
         }

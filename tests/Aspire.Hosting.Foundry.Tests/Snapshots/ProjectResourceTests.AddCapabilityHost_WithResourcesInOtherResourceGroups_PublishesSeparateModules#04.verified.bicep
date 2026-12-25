@@ -136,10 +136,14 @@ resource my_project_caphost 'Microsoft.CognitiveServices/accounts/projects/capab
   }
   parent: my_project
   dependsOn: [
+    my_project_storage_conn
     storage
     storage_StorageBlobDataContributor
+    my_project_cosmosdb_conn
     cosmos
+    my_project_search_conn
     search
+    my_project_aoai_conn
     account
     account_CognitiveServicesOpenAIUser
   ]
