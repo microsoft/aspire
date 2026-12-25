@@ -307,16 +307,10 @@ internal sealed class AzureAppServiceWebsiteContext(
                 return (new BicepValue<string>(conditional), finalSecret);
             }
 
-            if (expr.Format == "{0}" && expr.ValueProviders.Count == 1)
+            // Formatted values take the path below, which reads the content of a Key Vault secret instead of its URI.
+            if (expr.Format == "{0}" && expr.ValueProviders.Count == 1 && expr.StringFormats[0] is null)
             {
-                var val = ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
-
-                if (expr.StringFormats[0] is string format)
-                {
-                    val = (BicepFormattingHelpers.FormatBicepExpression(val, format), secretType);
-                }
-
-                return val;
+                return ProcessValue(expr.ValueProviders[0], secretType, parent: parent, isSlot);
             }
 
             var args = new object[expr.ValueProviders.Count];
@@ -989,7 +983,7 @@ internal sealed class AzureAppServiceWebsiteContext(
 
     private ProvisioningParameter AllocateParameter(IManifestExpressionProvider parameter, SecretType secretType = SecretType.None)
     {
-        return parameter.AsProvisioningParameter(Infra, isSecure: secretType == SecretType.Normal);
+        return parameter.AsProvisioningParameter(Infra, isSecure: secretType != SecretType.None);
     }
 
     private RoleAssignment AddDashboardPermissionAndSettings(object webSite, ProvisioningParameter acrClientIdParameter, bool isSlot, BicepValue<string>? deploymentSlot = null)

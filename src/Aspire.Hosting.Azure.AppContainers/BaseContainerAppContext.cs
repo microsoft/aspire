@@ -376,16 +376,10 @@ internal abstract class BaseContainerAppContext(IResource resource, ContainerApp
             }
 
             // Special case simple expressions
-            if (expr.Format == "{0}" && expr.ValueProviders.Count == 1)
+            // Formatted values take the path below, which reads the content of a Key Vault secret instead of its URI.
+            if (expr.Format == "{0}" && expr.ValueProviders.Count == 1 && expr.StringFormats[0] is null)
             {
-                var val = ProcessValue(expr.ValueProviders[0], secretType, parent: parent);
-
-                if (expr.StringFormats[0] is string format)
-                {
-                    val = (BicepFormattingHelpers.FormatBicepExpression(val, format), secretType);
-                }
-
-                return val;
+                return ProcessValue(expr.ValueProviders[0], secretType, parent: parent);
             }
 
             var args = new object[expr.ValueProviders.Count];

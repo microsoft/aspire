@@ -1006,6 +1006,31 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task ContainerApp_EncodesSingleUriFormattedValue()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var plain = builder.AddParameter("plain");
+        var secret = builder.AddParameter("secret", secret: true);
+        var vault = builder.AddAzureKeyVault("vault");
+        var container = builder.AddContainer("api", "image")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithExternalHttpEndpoints()
+            .WithEnvironment("PLAIN", ReferenceExpression.Create($"{plain.Resource:uri}"))
+            .WithEnvironment("SECRET", ReferenceExpression.Create($"{secret.Resource:uri}"))
+            .WithEnvironment("VAULT_SECRET", ReferenceExpression.Create($"{vault.Resource.GetSecret("password"):uri}"));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var target = Assert.IsAssignableFrom<AzureProvisioningResource>(container.Resource.GetDeploymentTargetAnnotation()?.DeploymentTarget);
+        var (_, bicep) = await GetManifestWithBicep(target);
+
+        await Verify(bicep, "bicep");
+    }
+
+    [Fact]
     public async Task SecretOutputsThrowNotSupportedExceptionWithContainerAppEnvironmentResource()
     {
         var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
