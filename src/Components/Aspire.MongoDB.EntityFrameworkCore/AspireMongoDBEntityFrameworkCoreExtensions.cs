@@ -7,6 +7,7 @@ using Aspire.MongoDB.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MongoDB.Driver;
 
 namespace Microsoft.Extensions.Hosting;
@@ -129,7 +130,18 @@ public static class AspireMongoDBEntityFrameworkCoreExtensions
             // calling MapHealthChecks is the responsibility of the app, not Component
             builder.TryAddHealthCheck(
                 name: typeof(TContext).Name,
-                static hcBuilder => hcBuilder.AddDbContextCheck<TContext>());
+                hcBuilder =>
+                {
+                    hcBuilder.AddDbContextCheck<TContext>();
+
+                    if (settings.HealthCheckTimeout > 0)
+                    {
+                        // AddDbContextCheck has no timeout parameter.
+                        hcBuilder.Services.Configure<HealthCheckServiceOptions>(options =>
+                            options.Registrations.Single(r => r.Name == typeof(TContext).Name).Timeout =
+                                TimeSpan.FromMilliseconds(settings.HealthCheckTimeout.Value));
+                    }
+                });
         }
 
         if (!settings.DisableTracing)
