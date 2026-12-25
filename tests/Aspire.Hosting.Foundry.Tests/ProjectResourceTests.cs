@@ -5,11 +5,13 @@ using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Utils;
+using Aspire.Tests.Utils;
+using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.Foundry.Tests;
 
-public class ProjectResourceTests
+public class ProjectResourceTests(ITestOutputHelper outputHelper)
 {
     [Theory]
     [InlineData(EndpointProperty.BrowserOrigins, "{my-project.outputs.endpointOrigin}", "https://account.services.ai.azure.com")]
@@ -258,6 +260,80 @@ public class ProjectResourceTests
 
         Assert.NotNull(project.Resource.CapabilityHostConfiguration);
         Assert.Same(foundry.Resource, project.Resource.CapabilityHostConfiguration.AzureOpenAI);
+    }
+
+    [Fact]
+    public async Task AddCapabilityHost_GeneratesBicep()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var cosmosDb = builder.AddAzureCosmosDB("cosmos");
+        var storage = builder.AddAzureStorage("storage");
+        var search = builder.AddAzureSearch("search");
+        var foundry = builder.AddFoundry("account");
+
+        var project = foundry.AddProject("my-project");
+
+        project.AddCapabilityHost("cap-host")
+            .WithCosmosDB(cosmosDb)
+            .WithStorage(storage)
+            .WithSearch(search)
+            .WithAzureOpenAI(foundry);
+
+        await Verify(project.Resource.GetBicepTemplateString(), "bicep");
+    }
+
+    [Fact]
+    public async Task AddCapabilityHost_WithResourcesInOtherResourceGroups_PublishesSeparateModules()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper, workspace.Path);
+        var searchResourceGroup = builder.AddParameter("search-rg");
+        var cosmosDb = builder.AddAzureCosmosDB("cosmos").PublishAsExisting("existing-cosmos", "cosmos-rg");
+        var storage = builder.AddAzureStorage("storage");
+        var search = builder.AddAzureSearch("search").PublishAsExisting(builder.AddParameter("search-name"), searchResourceGroup);
+        var foundry = builder.AddFoundry("account");
+
+        foundry.AddProject("my-project")
+            .AddCapabilityHost("cap-host")
+            .WithCosmosDB(cosmosDb)
+            .WithStorage(storage)
+            .WithSearch(search)
+            .WithAzureOpenAI(foundry);
+
+        using var app = builder.Build();
+        await app.RunAsync().DefaultTimeout();
+
+        // Role assignments must be in modules scoped to their target's resource group, and main.bicep must deploy them
+        // in the order: project, role assignments, capability host, Cosmos DB data access.
+        await Verify(ReadModule("main.bicep"), "bicep")
+            .AppendContentAsFile(ReadModule("my-project"), "bicep")
+            .AppendContentAsFile(ReadModule("my-project-caphost-roles-cosmos"), "bicep")
+            .AppendContentAsFile(ReadModule("my-project-caphost-roles-search"), "bicep")
+            .AppendContentAsFile(ReadModule("my-project-caphost"), "bicep")
+            .AppendContentAsFile(ReadModule("my-project-caphost-data-cosmos"), "bicep");
+
+        string ReadModule(string name) => File.ReadAllText(name.EndsWith(".bicep", StringComparison.Ordinal)
+            ? Path.Combine(workspace.Path, name)
+            : Path.Combine(workspace.Path, name, $"{name}.bicep"));
+    }
+
+    [Fact]
+    public async Task AddCapabilityHost_WithExistingResourcesInSameResourceGroup_DoesNotAddModules()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var project = builder.AddFoundry("account").AddProject("my-project");
+        project.AddCapabilityHost("cap-host")
+            .WithCosmosDB(builder.AddAzureCosmosDB("cosmos").PublishAsExisting("existing-cosmos", resourceGroup: null))
+            .WithStorage(builder.AddAzureStorage("storage"))
+            .WithSearch(builder.AddAzureSearch("search"));
+
+        using var app = builder.Build();
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        Assert.Equal(
+            ["account", "cosmos", "my-project", "search", "storage"],
+            model.Resources.OfType<AzureProvisioningResource>().Select(resource => resource.Name).Order());
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]

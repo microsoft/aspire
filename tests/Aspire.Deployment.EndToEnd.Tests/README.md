@@ -296,6 +296,13 @@ model-backed test disabled under #16330 is unchanged. Compiling or enumerating t
 does not establish that hosted Responses routing or Sandbox authentication works in a
 particular Azure environment; those checks require an actual authorized deployment.
 
+### Foundry capability host scenario
+
+`FoundryCapabilityHostDeploymentTests` deploys a Foundry project whose capability host uses the app's own
+Cosmos DB, Storage, and Search resources in `swedencentral`. It checks the project's Cosmos DB Operator and
+data contributor role assignments, stores and reads back a conversation, and confirms that the
+`enterprise_memory` database has containers. It deploys no model, so it needs no TPM quota.
+
 ### Triggers
 
 The deployment tests are triggered by:

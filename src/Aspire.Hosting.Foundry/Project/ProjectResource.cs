@@ -65,6 +65,22 @@ public class AzureCognitiveServicesProjectResource :
             };
             steps.Add(removeDefaultContainerRegistryStep);
 
+            if (CapabilityHostConfiguration is { HasCrossScopeResources: true })
+            {
+                steps.Add(new PipelineStep
+                {
+                    Name = $"prepare-foundry-capability-host-{name}",
+                    Description = $"Prepares the capability host of Microsoft Foundry project {name} for cross-resource-group deployment.",
+                    Action = context =>
+                    {
+                        CrossScopeCapabilityHostPreparer.AddResources(context.Model, this);
+                        return Task.CompletedTask;
+                    },
+                    Resource = this,
+                    RequiredBySteps = [AzureEnvironmentResource.PrepareResourcesStepName]
+                });
+            }
+
             var computeUrls = new PipelineStep
             {
                 Name = $"compute-endpoints-{name}",
@@ -332,6 +348,20 @@ public class CapabilityHostConfiguration(string name)
     /// An OpenAI-type Microsoft Foundry account to use for AI model calls, if any.
     /// </summary>
     public FoundryResource? AzureOpenAI { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether any configured resource is deployed outside the project's resource group.
+    /// </summary>
+    internal bool HasCrossScopeResources => GetResources().Any(IsCrossScope);
+
+    internal IEnumerable<AzureProvisioningResource> GetResources() =>
+        new AzureProvisioningResource?[] { Storage, CosmosDB, Search, AzureOpenAI }.OfType<AzureProvisioningResource>();
+
+    // An existing resource without an explicit resource group or subscription resolves in the deployment's own
+    // scope, where role assignments can be declared next to the capability host.
+    internal static bool IsCrossScope(AzureProvisioningResource resource) =>
+        resource.TryGetLastAnnotation<ExistingAzureResourceAnnotation>(out var existing) &&
+        (existing.ResourceGroup is not null || existing.Subscription is not null);
 
     internal void Validate(string projectName)
     {
