@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using OpenTelemetry.Exporter;
 using Xunit;
 
@@ -134,6 +135,25 @@ public class SeqTests
         Assert.DoesNotContain("seq-user", entry.Description);
         Assert.DoesNotContain("secret-pass", entry.Description);
         await serverTask;
+    }
+
+    [Fact]
+    public async Task HealthCheckIsReusedBetweenProbesAndDisposedWithHost()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.AddSeqEndpoint("seq", s => s.ServerUrl = "http://localhost:9876");
+
+        var host = builder.Build();
+        var options = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        var registration = Assert.Single(options.Registrations);
+        var healthCheck = registration.Factory(host.Services);
+
+        Assert.Same(healthCheck, registration.Factory(host.Services));
+
+        host.Dispose();
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext());
+        Assert.IsType<ObjectDisposedException>(result.Exception);
     }
 
     private static async Task WriteResponseAsync(TcpListener listener, HttpStatusCode statusCode, CancellationToken cancellationToken)

@@ -5,6 +5,7 @@ using Aspire;
 using Aspire.Seq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using OpenTelemetry;
 using OpenTelemetry.Exporter;
@@ -84,9 +85,11 @@ public static class AspireSeqExtensions
         {
             if (settings.ServerUrl is not null)
             {
+                // The health check factory runs on every probe, so share one instance and its HTTP client.
+                builder.Services.TryAddSingleton(_ => new SeqHealthCheck(settings.ServerUrl));
                 builder.TryAddHealthCheck(new HealthCheckRegistration(
                     "Seq",
-                    _ => new SeqHealthCheck(settings.ServerUrl),
+                    sp => sp.GetRequiredService<SeqHealthCheck>(),
                     failureStatus: default,
                     tags: default));
             }

@@ -9,9 +9,18 @@ namespace Aspire.Seq;
 /// A diagnostic health check implementation for Seq servers.
 /// </summary>
 /// <param name="seqUri">The URI of the Seq server to check.</param>
-internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck
+internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck, IDisposable
 {
-    private readonly HttpClient _client = new(new SocketsHttpHandler { ActivityHeadersPropagator = null }) { BaseAddress = new Uri(seqUri) };
+    private readonly HttpClient _client = new(new SocketsHttpHandler
+    {
+        ActivityHeadersPropagator = null,
+        // The client is shared by all probes, so reconnect now and then to notice DNS changes.
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    })
+    {
+        BaseAddress = new Uri(seqUri)
+    };
+
     private readonly string _displayHealthUri = new Uri(new Uri(seqUri), "/health").GetComponents(UriComponents.HttpRequestUrl, UriFormat.Unescaped);
 
     /// <summary>
@@ -45,4 +54,6 @@ internal sealed class SeqHealthCheck(string seqUri) : IHealthCheck
             return HealthCheckResult.Unhealthy($"Health check failed for {_displayHealthUri}", ex);
         }
     }
+
+    public void Dispose() => _client.Dispose();
 }
