@@ -9,7 +9,6 @@ using System.Text.Json.Serialization.Metadata;
 using Aspire.Cli.Commands;
 using Aspire.Cli.Commands.Sdk;
 using Aspire.Cli.Projects;
-using Aspire.Shared;
 using Aspire.TypeSystem;
 using Spectre.Console;
 using StreamJsonRpc;
@@ -67,6 +66,8 @@ namespace Aspire.Cli.Backchannel;
 [JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(CapabilitiesInfo))]
 [JsonSerializable(typeof(CommonErrorData))]
+// StreamJsonRpc sends the request ID as an argument of $/cancelRequest.
+[JsonSerializable(typeof(RequestId))]
 [JsonSerializable(typeof(AppHostCodeGenerationDiagnostic))]
 [JsonSerializable(typeof(AppHostLoadedAssemblyInfo))]
 [JsonSerializable(typeof(List<AppHostLoadedAssemblyInfo>))]
@@ -143,7 +144,6 @@ internal partial class BackchannelJsonSerializerContext : JsonSerializerContext
         var options = new JsonSerializerOptions(ModelContextProtocol.McpJsonUtilities.DefaultOptions);
         options.TypeInfoResolver = JsonTypeInfoResolver.Combine(
             Default,
-            new RequestIdTypeInfoResolver(),
             ModelContextProtocol.McpJsonUtilities.DefaultOptions.TypeInfoResolver
         );
         return options;

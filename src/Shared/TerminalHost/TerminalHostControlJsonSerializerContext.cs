@@ -4,7 +4,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using StreamJsonRpc;
 using StreamJsonRpc.Protocol;
 
@@ -16,6 +15,8 @@ namespace Aspire.Shared.TerminalHost;
 [JsonSerializable(typeof(TerminalHostSessionInfo))]
 [JsonSerializable(typeof(TerminalHostInfoResponse))]
 [JsonSerializable(typeof(CommonErrorData))]
+// StreamJsonRpc sends the request ID as an argument of $/cancelRequest.
+[JsonSerializable(typeof(RequestId))]
 // StreamJsonRpc uses object for untyped results (including shutdown's null response) and error-data fallback.
 [JsonSerializable(typeof(object))]
 internal partial class TerminalHostControlJsonSerializerContext : JsonSerializerContext
@@ -27,7 +28,7 @@ internal partial class TerminalHostControlJsonSerializerContext : JsonSerializer
         var formatter = new SystemTextJsonFormatter();
         formatter.JsonSerializerOptions = new JsonSerializerOptions
         {
-            TypeInfoResolver = JsonTypeInfoResolver.Combine(Default, new RequestIdTypeInfoResolver())
+            TypeInfoResolver = Default
         };
         return formatter;
     }
