@@ -110,7 +110,7 @@ internal sealed class ExportCommand : BaseCommand
 
         if (dashboardApi.BaseUrl is null)
         {
-            InteractionService.DisplayMessage(KnownEmojis.PoliceCarLight, ExportCommandStrings.DashboardNotAvailable);
+            InteractionService.DisplayWarning(ExportCommandStrings.DashboardNotAvailable);
         }
 
         try

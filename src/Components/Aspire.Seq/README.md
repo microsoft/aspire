@@ -47,6 +47,8 @@ The Aspire Seq component supports [Microsoft.Extensions.Configuration](https://l
 }
 ```
 
+For settings specific to a connection, use `Aspire:Seq:{connectionName}` (for example, `Aspire:Seq:seq` for `AddSeqEndpoint("seq")`). These settings override the legacy root-level section named after the connection, which in turn overrides `Aspire:Seq`. A configured connection string and the inline delegate still take precedence over these sections.
+
 ### Use inline delegates
 
 Also you can pass the `Action<SeqSettings> configureSettings` delegate to set up some or all the options inline, for example to disable health checks from code:

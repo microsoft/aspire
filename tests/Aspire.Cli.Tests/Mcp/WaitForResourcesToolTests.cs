@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
+using StreamJsonRpc;
 
 namespace Aspire.Cli.Tests.Mcp;
 
@@ -696,6 +697,25 @@ public class WaitForResourcesToolTests
         Assert.Equal(McpErrorCode.InternalError, exception.ErrorCode);
         Assert.Equal("Unable to retrieve resources from the selected AppHost.", exception.Message);
         Assert.DoesNotContain(AppHostPath, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WaitForResourcesTool_ThrowsBoundedMcpError_WhenAppHostDisconnectsDuringWait()
+    {
+        var connection = CreateConnection(new ResourceSnapshot { Name = "api", State = "Starting" });
+        connection.WaitForResourceHandler = (_, _, _, _) =>
+            Task.FromException<WaitForResourceResponse>(new ConnectionLostException());
+        var monitor = new TestAuxiliaryBackchannelMonitor();
+        monitor.AddConnection(connection.Hash, connection.SocketPath, connection);
+        var tool = CreateTool(monitor);
+
+        var exception = await Assert.ThrowsAsync<McpProtocolException>(
+            () => tool.CallToolAsync(
+                CallToolContextTestHelper.Create(),
+                CancellationToken.None).AsTask());
+
+        Assert.Equal(McpErrorCode.InternalError, exception.ErrorCode);
+        Assert.Equal("The connection to the selected AppHost was lost while waiting for resources.", exception.Message);
     }
 
     [Fact]

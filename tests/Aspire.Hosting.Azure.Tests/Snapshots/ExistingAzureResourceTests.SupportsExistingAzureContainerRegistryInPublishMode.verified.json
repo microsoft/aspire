@@ -1,5 +1,6 @@
 ﻿{
   "type": "azure.bicep.v1",
+  "connectionString": "{acr.outputs.loginServer}",
   "path": "acr.module.bicep",
   "params": {
     "existingResourceName": "{existingResourceName.value}"

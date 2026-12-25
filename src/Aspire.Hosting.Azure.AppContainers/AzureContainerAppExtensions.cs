@@ -1312,8 +1312,9 @@ public static class AzureContainerAppExtensions
         var resource = new AzureContainerRegistryResource(name, configureInfrastructure);
         if (builder.ExecutionContext.IsPublishMode)
         {
-            builder.AddResource(resource).WithIconName("Archive");
+            AzureContainerRegistryExtensions.AddAzureContainerRegistryResource(builder, resource, subscribeToRegistryTargetAnnotations: false);
         }
+
         return resource;
     }
 }

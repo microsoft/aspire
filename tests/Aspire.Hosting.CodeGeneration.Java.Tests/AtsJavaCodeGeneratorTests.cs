@@ -2899,7 +2899,7 @@ public class AtsJavaCodeGeneratorTests
 
         Assert.Contains($"private String {expectedField};", generated);
         Assert.Contains($"public String get{expectedAccessorSuffix}() {{ return {expectedField}; }}", generated);
-        Assert.Contains($"public void set{expectedAccessorSuffix}(String value) {{ this.{expectedField} = value; }}", generated);
+        Assert.Contains($"public void set{expectedAccessorSuffix}(String value) {{ this.{expectedField} = value; __aspirePresentFields.add(\"{JsonNamingPolicy.CamelCase.ConvertName(propertyName)}\"); }}", generated);
 
         // Java keyword escaping must not leak into the host's camel-case JSON property names.
         var wireName = JsonNamingPolicy.CamelCase.ConvertName(propertyName);
@@ -3907,6 +3907,47 @@ public class AtsJavaCodeGeneratorTests
         await workspace.CompileAsync();
     }
 
+    [Fact]
+    public async Task GeneratedDtoToMap_OmitsUnsetProperties()
+    {
+        // A null sent for an unset field would replace the C# property initializer on the host.
+        var context = CreateContextWithSingleDtoProperty(
+            "Prefixes",
+            new AtsTypeRef
+            {
+                TypeId = "list",
+                Category = AtsTypeCategory.List,
+                IsReadOnly = false,
+                ElementType = new AtsTypeRef { TypeId = "string", Category = AtsTypeCategory.Primitive }
+            });
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/KeywordProbe.java");
+        workspace.WriteSource(
+            "aspire/DtoProbe.java",
+            """
+            package aspire;
+
+            public class DtoProbe {
+                public static void main(String[] args) {
+                    var dto = new KeywordProbe();
+                    if (dto.toMap().containsKey("prefixes")) {
+                        throw new AssertionError("Unset property was serialized: " + dto.toMap());
+                    }
+
+                    dto.setPrefixes(java.util.List.of("10.0.0.0/8"));
+                    if (!dto.toMap().containsKey("prefixes")) {
+                        throw new AssertionError("Set property was not serialized.");
+                    }
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var result = await workspace.RunClassAsync("aspire.DtoProbe", TimeSpan.FromSeconds(30));
+
+        Assert.True(result.ExitCode == 0, result.StdErr);
+    }
+
     private static AtsContext CreateContextWithSingleDtoProperty(string propertyName)
     {
         return CreateContextWithSingleDtoProperty(
@@ -3958,6 +3999,131 @@ public class AtsJavaCodeGeneratorTests
             DtoTypes = [],
             EnumTypes = []
         };
+    }
+
+    [Fact]
+    public async Task GeneratedDtoToMap_SerializesOnlyAssignedProperties()
+    {
+        // The host keeps a C# property initializer when a DTO key is missing and overwrites it when the key
+        // is present, even with null. So toMap must send explicitly assigned nulls and primitives (false)
+        // and omit only properties that were never assigned, and fromMap must keep the host's key set.
+        var stringType = new AtsTypeRef { TypeId = AtsConstants.String, Category = AtsTypeCategory.Primitive };
+        var booleanType = new AtsTypeRef { TypeId = AtsConstants.Boolean, Category = AtsTypeCategory.Primitive };
+        var numberType = new AtsTypeRef { TypeId = AtsConstants.Number, Category = AtsTypeCategory.Primitive };
+        var context = new AtsContext
+        {
+            Capabilities = [],
+            HandleTypes = [],
+            DtoTypes =
+            [
+                new AtsDtoTypeInfo
+                {
+                    Name = "PresenceProbeOptions",
+                    TypeId = "Tests/Tests.PresenceProbeOptions",
+                    Properties =
+                    [
+                        new AtsDtoPropertyInfo { Name = "VmSize", Type = stringType, IsOptional = true },
+                        new AtsDtoPropertyInfo { Name = "Enabled", Type = booleanType },
+                        new AtsDtoPropertyInfo { Name = "Count", Type = numberType }
+                    ]
+                }
+            ],
+            EnumTypes = []
+        };
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/PresenceProbeOptions.java");
+        workspace.WriteSource(
+            "aspire/DtoPresenceProbe.java",
+            """
+            package aspire;
+
+            import java.util.HashMap;
+            import java.util.TreeMap;
+
+            public class DtoPresenceProbe {
+                public static void main(String[] args) {
+                    System.out.println("FRESH:" + new TreeMap<>(new PresenceProbeOptions().toMap()));
+
+                    var explicit = new PresenceProbeOptions();
+                    explicit.setVmSize(null);
+                    explicit.setEnabled(false);
+                    System.out.println("EXPLICIT:" + new TreeMap<>(explicit.toMap()));
+
+                    var fromHost = new HashMap<String, Object>();
+                    fromHost.put("vmSize", "Standard_D4s_v5");
+                    fromHost.put("enabled", true);
+                    System.out.println("ROUNDTRIP:" + new TreeMap<>(PresenceProbeOptions.fromMap(fromHost).toMap()));
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var run = await workspace.RunClassAsync("aspire.DtoPresenceProbe", TimeSpan.FromSeconds(6));
+
+        Assert.True(run.TimedOut is false, $"Probe timed out. stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.True(
+            run.ExitCode == 0,
+            $"Probe failed with exit code {run.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.Equal(
+            [
+                "FRESH:{}",
+                "EXPLICIT:{enabled=false, vmSize=null}",
+                "ROUNDTRIP:{enabled=true, vmSize=Standard_D4s_v5}"
+            ],
+            run.StdOut.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task GeneratedDto_PresenceTrackerAvoidsCollidingPropertyName()
+    {
+        // The CLI compiles every generated source, so a DTO property that happens to share the presence
+        // tracker's name must not produce a duplicate Java field.
+        var stringType = new AtsTypeRef { TypeId = AtsConstants.String, Category = AtsTypeCategory.Primitive };
+        var context = new AtsContext
+        {
+            Capabilities = [],
+            HandleTypes = [],
+            DtoTypes =
+            [
+                new AtsDtoTypeInfo
+                {
+                    Name = "TrackerCollisionOptions",
+                    TypeId = "Tests/Tests.TrackerCollisionOptions",
+                    Properties =
+                    [
+                        new AtsDtoPropertyInfo { Name = "__aspirePresentFields", Type = stringType, IsOptional = true },
+                        new AtsDtoPropertyInfo { Name = "Name", Type = stringType, IsOptional = true }
+                    ]
+                }
+            ],
+            EnumTypes = []
+        };
+
+        using var workspace = await CreateJavaProbeWorkspaceAsync(context, "aspire/TrackerCollisionOptions.java");
+        workspace.WriteSource(
+            "aspire/TrackerCollisionProbe.java",
+            """
+            package aspire;
+
+            import java.util.TreeMap;
+
+            public class TrackerCollisionProbe {
+                public static void main(String[] args) {
+                    var options = new TrackerCollisionOptions();
+                    options.set__aspirePresentFields("value");
+                    System.out.println("MAP:" + new TreeMap<>(options.toMap()));
+                }
+            }
+            """);
+
+        await workspace.CompileAsync();
+        var run = await workspace.RunClassAsync("aspire.TrackerCollisionProbe", TimeSpan.FromSeconds(6));
+
+        Assert.True(run.TimedOut is false, $"Probe timed out. stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.True(
+            run.ExitCode == 0,
+            $"Probe failed with exit code {run.ExitCode}.{Environment.NewLine}stdout:{Environment.NewLine}{run.StdOut}{Environment.NewLine}stderr:{Environment.NewLine}{run.StdErr}");
+        Assert.Equal(["MAP:{__aspirePresentFields=value}"], run.StdOut.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static AtsCapabilityInfo CreateProbeCapability(AtsTypeRef resourceType, string methodName, AtsTypeRef returnType)

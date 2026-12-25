@@ -65,7 +65,7 @@ internal sealed class DocsGetCommand : BaseCommand
 
         if (doc is null)
         {
-            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, DocsCommandStrings.DocumentNotFound, slug));
+            return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, DocsCommandStrings.DocumentNotFound, slug, "aspire docs list"));
         }
 
         if (format is OutputFormat.Json)
@@ -76,7 +76,10 @@ internal sealed class DocsGetCommand : BaseCommand
         }
         else
         {
-            InteractionService.DisplayMarkdown(doc.Content, maxWidth: 100);
+            var markdown = doc.SourceUrl is { } sourceUrl
+                ? $"{doc.Content.TrimEnd()}\n\n{string.Format(CultureInfo.CurrentCulture, DocsCommandStrings.DocumentSource, sourceUrl)}"
+                : doc.Content;
+            InteractionService.DisplayMarkdown(markdown, maxWidth: 100);
         }
 
         return CommandResult.Success();

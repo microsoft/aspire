@@ -205,7 +205,7 @@ namespace Aspire.Cli.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The --file-based option requires C#. Select --language csharp or omit --file-based..
+        ///   Looks up a localized string similar to The {0} option requires C#. Select {1} or omit {0}..
         /// </summary>
         internal static string FileBasedRequiresCSharp {
             get {
@@ -228,6 +228,15 @@ namespace Aspire.Cli.Resources {
         internal static string InstallingAspireProjectTemplates {
             get {
                 return ResourceManager.GetString("InstallingAspireProjectTemplates", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;{0}&apos; language is experimental and not enabled. Run &apos;aspire config set features.{1} true&apos; to enable it..
+        /// </summary>
+        internal static string LanguageNotEnabled {
+            get {
+                return ResourceManager.GetString("LanguageNotEnabled", resourceCulture);
             }
         }
         
@@ -291,6 +300,15 @@ namespace Aspire.Cli.Resources {
         internal static string SolutionDetected {
             get {
                 return ResourceManager.GetString("SolutionDetected", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unknown language &apos;{0}&apos;. Supported languages: {1}..
+        /// </summary>
+        internal static string UnknownLanguage {
+            get {
+                return ResourceManager.GetString("UnknownLanguage", resourceCulture);
             }
         }
     }

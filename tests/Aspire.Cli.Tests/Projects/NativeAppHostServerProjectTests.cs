@@ -43,7 +43,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         var factory = CreateFactory(new TestEnvironment(new Dictionary<string, string?>
         {
             [NativeAppHostServerProject.ExecutableEnvironmentVariable] = executable
-        }), bundle, new TestProcessExecutionFactory());
+        }), bundle, new TestChildProcessFactory());
 
         using var project = Assert.IsType<NativeAppHostServerProject>(await factory.CreateAsync(nested.FullName));
         Assert.Equal(nested.FullName, project.AppDirectoryPath);
@@ -57,7 +57,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         new AspireConfigFile { Features = new() { [KnownFeatures.AppHostServerV2] = true } }.Save(workspace.Path);
-        var factory = CreateFactory(new TestEnvironment(), new NullBundleService(), new TestProcessExecutionFactory());
+        var factory = CreateFactory(new TestEnvironment(), new NullBundleService(), new TestChildProcessFactory());
 
         Assert.Equal(workspace.Path, factory.GetInstanceIdentifier(workspace.Path));
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => factory.CreateAsync(workspace.Path));
@@ -86,7 +86,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         var layout = new LayoutConfiguration { LayoutPath = workspace.Path };
         var lease = new BundleLayoutLease(layout, null);
         var bundle = new TestBundleService(true) { CreateLayoutLease = () => lease };
-        var processes = new TestProcessExecutionFactory();
+        var processes = new TestChildProcessFactory();
         var invocations = 0;
         processes.CreateExecutionFromStartInfoCallback = (start, options) =>
         {
@@ -96,7 +96,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
             var request = JsonNode.Parse(File.ReadAllText(start.ArgumentList[1]))!;
             Assert.Equal(contract, request["coreContract"]!.GetValue<string>());
             Directory.CreateDirectory(request["output"]!.GetValue<string>());
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         };
         var factory = CreateFactory(new TestEnvironment(new Dictionary<string, string?>
@@ -116,7 +116,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
     {
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         Assert.Throws<ArgumentException>(() => new NativeAppHostServerProject(workspace.Path,
-            Path.Combine(workspace.Path, "missing"), new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance));
+            Path.Combine(workspace.Path, "missing"), new TestChildProcessFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
-        using var project = new NativeAppHostServerProject(workspace.Path, executable, new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
+        using var project = new NativeAppHostServerProject(workspace.Path, executable, new TestChildProcessFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
         Assert.True((await project.PrepareAsync("13.6", [
             IntegrationReference.FromPackage("Aspire.Hosting", "13.6"),
             IntegrationReference.FromPackage("Aspire.Hosting.CodeGeneration.TypeScript", "13.6")
@@ -148,7 +148,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
-        using var project = new NativeAppHostServerProject(workspace.Path, executable, new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
+        using var project = new NativeAppHostServerProject(workspace.Path, executable, new TestChildProcessFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
         var reference = projectReference
             ? IntegrationReference.FromProject(name, Path.Combine(workspace.Path, "tooling.csproj"))
             : IntegrationReference.FromPackage(name, "13.6");
@@ -162,7 +162,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
-        var factory = new TestProcessExecutionFactory();
+        var factory = new TestChildProcessFactory();
         string? directory = null;
         List<string> socketPaths = [];
         factory.CreateExecutionFromStartInfoCallback = (start, options) =>
@@ -184,7 +184,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
             Assert.Equal(ChildProcessLifetime.AppHost, options.Lifetime);
             Assert.True(options.IsolateConsole);
             Assert.True(options.KillEntireProcessTreeOnCancel);
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         };
         using (var project = new NativeAppHostServerProject(workspace.Path, executable, factory, new Aspire.Shared.TemporaryStorage(), NullLogger.Instance))
@@ -217,7 +217,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
-        var processes = new TestProcessExecutionFactory();
+        var processes = new TestChildProcessFactory();
         var pid = Environment.ProcessId;
         var started = ProcessStartTimeHelper.TryGetProcessStartTimeUnixMilliseconds(pid);
         Assert.NotNull(started);
@@ -233,7 +233,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
                 start.Environment[KnownConfigNames.RemoteAppHostProcessStarted]);
             Assert.Equal(ProcessStartTimeHelper.TryGetRuntimeProcessStartTimeUnixSeconds(pid)!.Value
                 .ToString(System.Globalization.CultureInfo.InvariantCulture), start.Environment[KnownConfigNames.CliProcessStarted]);
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         };
         using var project = new NativeAppHostServerProject(workspace.Path, executable, processes, new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
@@ -257,7 +257,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var workspace = TemporaryWorkspace.CreateForCli(outputHelper);
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
-        var factory = new TestProcessExecutionFactory();
+        var factory = new TestChildProcessFactory();
         factory.CreateExecutionFromStartInfoCallback = (start, options) =>
         {
             Assert.False(start.Environment.ContainsKey("ASPIRE_NATIVE_DCP_PATH"));
@@ -266,7 +266,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
             Assert.False(start.Environment.ContainsKey("AppHost__FilePath"));
             Assert.False(start.Environment.ContainsKey(KnownConfigNames.UnixSocketPath));
             Assert.Equal(operation, start.Environment[NativeAppHostServerProject.OperationEnvironmentVariable]);
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         };
         using var project = new NativeAppHostServerProject(workspace.Path, executable, factory, new Aspire.Shared.TemporaryStorage(), NullLogger.Instance)
@@ -314,7 +314,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         using var inheritedDashboard = new EnvVarOverride("ASPIRE_DASHBOARD_PATH", "ambient-dashboard");
         using var inheritedPort = new EnvVarOverride("ASPIRE_NATIVE_DASHBOARD_PORT", "1234");
         var layout = new LayoutConfiguration { LayoutPath = workspace.Path };
-        var factory = new TestProcessExecutionFactory();
+        var factory = new TestChildProcessFactory();
         factory.CreateExecutionFromStartInfoCallback = (start, options) =>
         {
             Assert.Equal(["server", "--contentRoot", workspace.Path], start.ArgumentList);
@@ -335,7 +335,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
                 Assert.False(start.Environment.ContainsKey("ASPIRE_DASHBOARD_PATH"));
                 Assert.False(start.Environment.ContainsKey("ASPIRE_NATIVE_DASHBOARD_PORT"));
             }
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         };
         using var project = new NativeAppHostServerProject(workspace.Path, executable, factory, new Aspire.Shared.TemporaryStorage(), NullLogger.Instance)
@@ -375,9 +375,9 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         var executable = Path.Combine(workspace.Path, "server");
         await File.WriteAllTextAsync(executable, "");
         var logger = new CapturingLogger<NativeAppHostServerProject>();
-        var processes = new TestProcessExecutionFactory
+        var processes = new TestChildProcessFactory
         {
-            CreateExecutionFromStartInfoCallback = (start, options) => new TestProcessExecution(start.FileName, [], null, options,
+            CreateExecutionFromStartInfoCallback = (start, options) => new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((7, (string?)null)), () => 1)
         };
         using var project = new NativeAppHostServerProject(workspace.Path, executable, processes, new Aspire.Shared.TemporaryStorage(), logger);
@@ -446,7 +446,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         }.ToJsonString());
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "outside.json"), "{}");
         using var project = new NativeAppHostServerProject(workspace.Path, executable,
-            new TestProcessExecutionFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
+            new TestChildProcessFactory(), new Aspire.Shared.TemporaryStorage(), NullLogger.Instance);
 
         await Assert.ThrowsAsync<InvalidDataException>(() => project.PrepareAsync("17.0",
             [IntegrationReference.FromNpm("example.provider", entryPoint)]));
@@ -469,7 +469,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         await File.WriteAllTextAsync(Path.Combine(providerDirectory.FullName, "metadata.json"), "{}");
         await File.WriteAllTextAsync(Path.Combine(providerDirectory.FullName, "aspire.apphost-server.json"),
             """{"protocolVersion":2,"packageName":"example.provider","metadata":"metadata.json","sdkFiles":{},"exports":[]}""");
-        var processes = new TestProcessExecutionFactory();
+        var processes = new TestChildProcessFactory();
         string? firstOutput = null;
         processes.CreateExecutionFromStartInfoCallback = (start, options) =>
         {
@@ -486,7 +486,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
                 firstOutput ??= output;
                 Directory.CreateDirectory(output);
             }
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((start.FileName == executable ? 0 : exitCode, (string?)null)), () => 1);
         };
         var logger = new CapturingLogger<NativeAppHostServerProject>();
@@ -504,7 +504,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
         processes.CreateExecutionFromStartInfoCallback = (start, options) =>
         {
             Assert.False(start.Environment.ContainsKey("ASPIRE_APPHOST_SERVER_V2_SDK_DIRECTORY"));
-            return new TestProcessExecution(start.FileName, [], null, options,
+            return new TestChildProcess(start.FileName, [], null, options,
                 (_, _, _) => Task.FromResult((0, (string?)null)), () => 1);
         };
         var finalRun = await project.RunAsync(42,
@@ -530,7 +530,7 @@ public class NativeAppHostServerProjectTests(ITestOutputHelper outputHelper)
     }
 
     private static AppHostServerProjectFactory CreateFactory(TestEnvironment environment, IBundleService bundle,
-        TestProcessExecutionFactory processes)
+        TestChildProcessFactory processes)
         => new(new TestDotNetCliRunner(), MockPackagingServiceFactory.Create(), bundle,
             new BundleNuGetService(NullLogger<BundleNuGetService>.Instance, new FakeNuGetClient(),
                 new TestConfigurationService(), new Aspire.Shared.TemporaryStorage()),

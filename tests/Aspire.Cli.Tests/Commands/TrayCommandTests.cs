@@ -220,8 +220,8 @@ public class TrayCommandTests(ITestOutputHelper outputHelper)
             Assert.Equal(action == "start" ? ["start", "--cli", cliPath, "--bundle-root", root, "--startup-cli", cliPath] : ["stop"], factory.LastArguments);
             Assert.Equal(root, factory.LastEnvironmentVariables![BundleDiscovery.BundleVersionDirectoryEnvVar]);
             Assert.Equal(root, factory.LastWorkingDirectory!.FullName);
-            Assert.False(factory.LastProcessInvocationOptions!.Detached);
-            Assert.False(factory.LastProcessInvocationOptions.KillOnParentExit);
+            Assert.False(factory.LastOptions!.Detached);
+            Assert.False(factory.LastOptions.KillOnParentExit);
             Assert.Equal("cli", bundle.LastHolderKind);
             Assert.Equal($"tray {action}", bundle.LastCommandName);
 
@@ -229,7 +229,7 @@ public class TrayCommandTests(ITestOutputHelper outputHelper)
             Assert.Equal(CliExitCodes.Success, await invocation.DefaultTimeout());
             Assert.Equal(action == "start" ? TrayCommandStrings.Started : TrayCommandStrings.Stopped, Assert.Single(interaction.DisplayedSuccess));
             Assert.Empty(interaction.DisplayedErrors);
-            Assert.Equal(1, Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions)).DisposeCount);
+            Assert.Equal(1, Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions)).DisposeCount);
             Assert.Equal(action == "start", BundleVersionLease.HasActiveLease(root));
             Assert.Equal(action == "start" ? 1 : 0, Directory.Exists(Path.Combine(root, ".leases"))
                 ? Directory.GetFiles(Path.Combine(root, ".leases"), "*.lease").Length : 0);
@@ -526,7 +526,7 @@ public class TrayCommandTests(ITestOutputHelper outputHelper)
         Assert.Equal(timeout ? CliExitCodes.WaitTimeout : CliExitCodes.Cancelled, await invocation.DefaultTimeout());
         Assert.True(helperObserved);
         Assert.False(BundleVersionLease.HasActiveLease(root));
-        Assert.Equal(1, Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions)).DisposeCount);
+        Assert.Equal(1, Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions)).DisposeCount);
         Assert.Empty(interaction.DisplayedSuccess);
         if (timeout)
         {
@@ -575,7 +575,7 @@ public class TrayCommandTests(ITestOutputHelper outputHelper)
             acknowledge.SetResult();
             Assert.Equal(helperExitCode, await invocation.DefaultTimeout());
             Assert.Equal(helperExitCode == 0, BundleVersionLease.HasActiveLease(root));
-            Assert.Equal(1, Assert.IsType<TestProcessExecution>(Assert.Single(factory.CreatedExecutions)).DisposeCount);
+            Assert.Equal(1, Assert.IsType<TestChildProcess>(Assert.Single(factory.CreatedExecutions)).DisposeCount);
         }
         finally
         {
@@ -640,7 +640,7 @@ public class TrayCommandTests(ITestOutputHelper outputHelper)
         Assert.Empty(factory.CreatedExecutions);
     }
 
-    private (IServiceCollection Services, TestBundleService Bundle, TestProcessExecutionFactory Factory, TestInteractionService Interaction, string CliPath) CreateServices(TemporaryWorkspace workspace)
+    private (IServiceCollection Services, TestBundleService Bundle, TestChildProcessFactory Factory, TestInteractionService Interaction, string CliPath) CreateServices(TemporaryWorkspace workspace)
     {
         var root = Path.Combine(workspace.WorkspaceRoot.FullName, "bundle versions", "version-1");
         var layout = new LayoutConfiguration { LayoutPath = root, Components = new LayoutComponents { Tray = LayoutComponents.MacTrayExecutablePath } };
@@ -657,7 +657,7 @@ public class TrayCommandTests(ITestOutputHelper outputHelper)
             Layout = layout,
             CreateLayoutLease = () => new BundleLayoutLease(layout, BundleVersionLease.Acquire(root, "cli", "tray"))
         };
-        var factory = new TestProcessExecutionFactory();
+        var factory = new TestChildProcessFactory();
         var interaction = new TestInteractionService();
         var services = CliTestHelper.CreateServiceCollection(workspace, outputHelper, options =>
         {

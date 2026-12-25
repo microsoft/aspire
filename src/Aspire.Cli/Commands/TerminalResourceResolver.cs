@@ -82,7 +82,7 @@ internal sealed class TerminalResourceResolver(IInteractionService interactionSe
         if (replicas.Length > 1 && string.Equals(resourceName, canonicalName, StringComparisons.ResourceName))
         {
             interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
-                TerminalCommandStrings.ResourceInstanceRequired, resourceName));
+                TerminalCommandStrings.ResourceInstanceRequired, resourceName, "aspire ps", "aspire describe"));
             return (canonicalName, null);
         }
 
@@ -105,7 +105,7 @@ internal sealed class TerminalResourceResolver(IInteractionService interactionSe
         }
 
         interactionService.DisplayError(string.Format(CultureInfo.CurrentCulture,
-            TerminalCommandStrings.InstanceTerminalUnavailable, snapshot.Name));
+            TerminalCommandStrings.InstanceTerminalUnavailable, snapshot.Name, "aspire ps", "aspire describe"));
         return (canonicalName, null);
     }
 }

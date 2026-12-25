@@ -345,7 +345,7 @@ public sealed partial class SqliteTelemetryRepository
     private static string BuildTraceDurationPredicate(FieldTelemetryFilter filter, DynamicParameters parameters, int filterIndex)
     {
         var parameterName = $"TraceDuration{filterIndex}";
-        if (!double.TryParse(filter.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) || !double.IsFinite(milliseconds))
+        if (!TelemetryFilterValues.TryParseDurationMilliseconds(filter.Value, out var milliseconds))
         {
             return "0 = 1";
         }
@@ -604,7 +604,7 @@ public sealed partial class SqliteTelemetryRepository
             if (fieldFilter.Field == KnownTraceFields.DurationField)
             {
                 var parameterName = $"SpanDuration{filterIndex++}";
-                if (!double.TryParse(fieldFilter.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) || !double.IsFinite(milliseconds))
+                if (!TelemetryFilterValues.TryParseDurationMilliseconds(fieldFilter.Value, out var milliseconds))
                 {
                     sql.Append(" AND 0 = 1");
                     continue;

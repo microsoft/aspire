@@ -229,6 +229,151 @@ until `OnInitialized`.
 
 The `*.Designer.cs` files are checked in with the matching `*.resx` files. If you add, remove, or rename resources, update the matching designer file too. If the project has an `xlf` directory, run `dotnet build /t:UpdateXlf <path-to-project.csproj>` to update localization files instead of editing `*.xlf` files manually.
 
+#### Find hardcoded text
+
+The [C# report](#report-hardcoded-c-text) and [Dashboard report](#report-hardcoded-dashboard-text) find user-visible text that hasn't moved to a resource. In CI, look for **Hardcoded text report (advisory)**. Findings and incomplete scans don't block the PR. Separately, local and CI builds [check translator notes](#translator-notes) for all strings in eligible neutral resource files, including unchanged strings.
+
+Each finding prints `path:line:col: kind: "text"`. The local commands below opt in to `--fail-on-new`: exit `1` means findings not covered by the baseline, `2` means the scan couldn't run or was incomplete, and `0` means no new findings. Omit `--fail-on-new` to list findings without failing. A plain `dotnet build` doesn't run either hardcoded-text report.
+
+To fix a finding, add the English string to the relevant `Resources/*Strings.resx` and add a [translator note](#translator-notes). Use the generated resource property in the C# call, or a typed localizer lookup like `@Loc[nameof(ControlsStrings.SaveButton)]` in Razor. For JavaScript, pass localized text from the component, for example through a `data-` attribute, instead of falling back to English. For Fluent dialogs, pass localized labels rather than relying on library defaults. If the text isn't meant to be translated, explain why and use a narrow exclusion instead.
+
+After removing existing debt, download the `hardcoded-text-report` artifact from the latest CI run. Copy `HardcodedTextBaseline.json` and `DashboardHardcodedTextBaseline.json` to `src/` as applicable. Review the diff before committing it. CI doesn't publish a replacement baseline for a scan that finds new text or is incomplete.
+
+The checks cover known user-facing APIs, Razor markup, and Fluent confirmation text. CI doesn't scan Dashboard JavaScript: review catches new display fallbacks and Plotly labels using the [Dashboard localization rules](../.github/instructions/dashboard.instructions.md). Reviewers also use the [CLI](../.github/instructions/cli.instructions.md) and [hosting](../.github/instructions/hosting-core.instructions.md) rules for text the checks can't trace to the UI.
+
+##### Report hardcoded C# text
+
+`ASPIRELOC001` reports English written directly in C# and passed to an API whose text people see, like a resource command name, a CLI error or an interaction prompt. That text can't be localized until it moves to a resource.
+
+The analyzer in `src/Aspire.Localization.Analyzers` emits `Info` diagnostics. The advisory CI job builds separately in report mode so an incomplete scan can't affect the required package build. To run the check locally, build in report mode with an empty directory, then run the report from the repository root:
+
+```bash
+rm -rf artifacts/hardcoded-text
+./build.sh --restore --build /p:SkipNativeBuild=true /p:AspireHardcodedTextReportDir="$PWD/artifacts/hardcoded-text"
+dotnet run eng/scripts/report-hardcoded-text.cs -- \
+  --require-build-inventory --baseline src/HardcodedTextBaseline.json --fail-on-new
+```
+
+Without `--baseline`, the report lists every finding on one line with the file, line, column, user-facing API and text, followed by a count:
+
+```text
+src/Aspire.Cli/Commands/NewCommand.cs:343:45: IInteractionService.DisplayError(errorMessage): "Template '{0}' is not available. Ensure the required runtime is installed."
+518 candidate(s) in 103 of 3389 C# file(s).
+```
+
+With `--baseline`, it lists only findings that `src/HardcodedTextBaseline.json` doesn't cover, and adds a line like `0 not in the baseline; 0 baseline entries can be lowered or removed.` The baseline stores a count per file, API and text instead of line numbers, so unrelated edits don't change it, and a second copy of baselined text still shows up as new. To refresh it locally, rebuild into an empty report directory and pass `--write-baseline src/HardcodedTextBaseline.json`. The report reads the last build's SARIF logs, so skipping the rebuild keeps the old text. Pass `--summary <file.md>` for counts by API, top-level `src` directory and file. `T` in the count line is the number of files the analyzer checked, not every file in `src`.
+
+The report exits `2` when it can't run or would be incomplete:
+
+- the directory has no SARIF logs, a log has no `ASPIRELOC002` status, or `--require-build-inventory` finds that the logs don't match the compilation markers written by the build
+- the baseline is missing, isn't valid JSON, or lists the same entry twice or a count below 1
+- the sink list is missing, empty, unreadable, has a line that can't be parsed, or has an entry that matches no API in any built project
+- the analyzer threw an exception, which report mode records in the status instead of failing the build
+- `--write-baseline` would drop entries for a file that still exists but wasn't analyzed, like a project that didn't build
+
+`ASPIRELOC002` is an `Info` status that each project reports once in report mode, with the files it analyzed and the sink entries it found. A malformed source path in SARIF also makes the report incomplete. Set `EnableAspireHardcodedTextAnalyzer=true` to see findings as IDE suggestions instead.
+
+Only the APIs listed in [`src/HardcodedTextSinks.txt`](../src/HardcodedTextSinks.txt) are checked: resource command text and results, resource URL labels, health check descriptions, AppHost interaction prompts, publish and deploy step text, Aspire CLI `IInteractionService` output and prompts, direct Spectre.Console markup, table columns and titles, dashboard labels built in C#, and `System.CommandLine` descriptions and parse errors. IDs, machine output and logs aren't listed, so plain `Console.Write*` and Spectre `Write*` calls aren't checked. The analyzer checks literals, constants, interpolated strings, concatenation, `?:`, `??`, `switch` expressions, arrays, `string.Concat`/`Join` and the format string of `string.Format`. It reports each branch on its own. Text needs a word of two or more letters. Numbered holes like `{0}` are ignored, and so are Spectre markup tags for APIs that render markup. Values from resources, variables, method calls and `nameof` aren't reported. Add an API when Aspire code passes it text that people read as written, even if every call today already uses a resource, so new hardcoded text is caught. To check another API, add a line like `Namespace.Type.Method(parameter)`, `Namespace.Type..ctor(parameter)` or `Namespace.Type.Property`. Append `; markup` if the text is always rendered as Spectre markup, or `; markup=allowMarkup` if that depends on the call's `allowMarkup` argument. To skip findings that aren't text to translate, add `!file <path>`, `!text <text>` or `!text-prefix <text>` with a `#` comment on the line above explaining why. Comments are whole lines only, so `!text C#` keeps its `#`. For example, the list skips the hidden `aspire render` smoke-test command, `[[DEBUG]]` pipeline traces and literal shell commands.
+
+Use `Namespace.Type.Method; return` for a known string factory whose result is shown to users indirectly. The analyzer checks its return expression and the initializers of locals used only there. It doesn't trace general calls or exception messages.
+
+##### Report hardcoded Dashboard text
+
+From the repository root, run:
+
+```bash
+dotnet run eng/scripts/report-dashboard-hardcoded-text.cs -- \
+  --baseline src/DashboardHardcodedTextBaseline.json --fail-on-new
+```
+
+The report checks literal text in Dashboard `.razor` markup and display attributes like `Title`, `Placeholder`, `AriaLabel`, and `TooltipText`. It ignores component IDs, classes, non-display `data-*` attributes, and known invariant values. It also checks literal arguments and English defaults in Fluent confirmation calls. It doesn't evaluate arbitrary C# expressions or render the Dashboard.
+
+This check doesn't need a build. To refresh its baseline locally after fixing text, pass `--write-baseline src/DashboardHardcodedTextBaseline.json`. A Razor parse error marks the report incomplete and prevents a baseline write. The [C# report](#report-hardcoded-c-text) separately checks Dashboard code-behind and view models where text goes to a listed API.
+
+#### Translator notes
+
+Add or update the translator note when you add or change English text. Say where the text appears and, if a label is ambiguous, whether it names an action or describes a state. For each placeholder, use its index (for example, `{0}` even if formatted as `{0:N2}`) and describe what it contains with an example. Identify literal commands, flags, URLs, or other tokens that must stay unchanged. Where possible, pass executable text as a placeholder instead of embedding it in the translation.
+
+Use a `<comment>` on the English `.resx` entry:
+
+```xml
+<data name="StartResource" xml:space="preserve">
+  <value>Start</value>
+  <comment>Button in a Dashboard Resources row. "Start" is an action, not a status.</comment>
+</data>
+<data name="FollowLogsHint" xml:space="preserve">
+  <value>To follow logs for {0}, run {1}.</value>
+  <comment>CLI hint after a resource starts. {0} is the resource name (for example, api). {1} is the runnable command (for example, aspire logs api --follow); keep it unchanged.</comment>
+</data>
+```
+
+If a value contains markup or formatting, such as Markdown, Spectre.Console markup, or HTML, say so in the note and identify the syntax that must stay unchanged. Keep commands, flags, fixed URLs, and other text that must not be translated out of the `.resx` value. Leave them out of the message if they aren't needed. Otherwise, pass them from code as numbered placeholders, as `{1}` does in `FollowLogsHint` above, so translators can move them within the sentence.
+
+Every build of a project under `src/` checks translator notes, locally and in CI. A neutral `.resx` string (one with a matching `*.Designer.cs`) under `src/` needs a non-empty `<comment>` that mentions each `{N}` placeholder; otherwise `dotnet build` reports `RESXNOTE001` in the build output and the IDE error list, at the entry. The check verifies that a note is present and mentions each placeholder; reviewers still check whether the note is useful.
+
+For a VS Code manifest string in `extension/package.nls.json`, use a `message` and a `comment` array:
+
+```json
+{
+  "command.restore": {
+    "message": "Restore packages",
+    "comment": ["Command Palette action that restores the AppHost's dependencies."]
+  }
+}
+```
+
+Keep `extension.description` and any other key referenced by a top-level manifest field such as `description` as a plain string. `vsce` substitutes those placeholders verbatim when it builds the Marketplace metadata, so the object form would replace the field with an object instead of text.
+
+For extension runtime text in `extension/src/loc/strings.ts`, put the note on the call with the object form of `vscode.l10n.t`:
+
+```ts
+export const runProject = (projectName: string) => vscode.l10n.t({
+    message: 'Run {0}',
+    args: [projectName],
+    comment: 'AppHost action in the Aspire panel. {0} is the AppHost name (for example, Shopping.AppHost).',
+});
+```
+
+Keep the comment on one line; the note check enforces this. VS Code looks up the translation by `message`, or by `message/comment` when there's a comment. Line breaks in a note are dropped when the translation is imported, so a comment string with a line break in it never matches its translation. Because the comment is part of the key, editing the English text or the comment of an existing string changes its key: OneLoc gets a new unit to translate and the old translation stops applying until it does. Edit a comment on purpose when you want a string retranslated, and avoid casual comment edits that would throw away a good translation. Don't hand-edit targets in the locale `.xlf` files; the next OneLoc handback overwrites them.
+
+PR CI checks new and changed VS Code strings for translator notes. A new `vscode.l10n.t` call, or one whose English message changed, needs a one-line `comment` that mentions every `{0}` or `{name}` placeholder, as in the example above.
+
+New or changed `extension/package.nls.json` entries need a non-empty `comment` array that mentions every `{0}` placeholder, for example `"command.restart": { "message": "Restart", "comment": ["Command Palette action."] }`. Keys used by top-level manifest fields such as `extension.description` must stay plain strings, so the check lists them without requiring a note and fails if one is converted to the object form. Formatting, key order, moved calls, and switching unchanged text to the object form don't count as changes. Editing or removing a note does, so the edited note still has to be there and mention every placeholder. From the repository root, after `yarn install` in `extension/`, run it against the merge base with your PR's target branch:
+
+```bash
+target=origin/main  # use origin/release/X.Y for a PR targeting a release branch
+node extension/scripts/check-translator-notes.cjs --base "$(git merge-base "$target" HEAD)"
+```
+
+It checks your working tree by default. Pass `--head HEAD` to check only committed changes.
+
+#### Translation handback report
+
+OneLoc returns translations as XLF-only PRs. PR CI checks changed translations in `src/**/*.xlf` and `extension/loc/xlf/*.xlf` against their English source and reports each broken string as a warning and in the job summary, with its file, ID, and language. It doesn't fail the PR. Fix the English resource instead, as described below, so the next handback is correct.
+
+Pass commands, option names, configuration keys, and fixed URLs as format arguments. For example, localize `Run '{0}' to start your AppHost.` and pass `aspire run` from code. For a Markdown link with a translatable label, keep the label in the resource and pass the destination as an argument. Keep terminal styling at the output call rather than in the translation.
+
+The report flags a translation when it:
+
+- changes the set of placeholders such as `{0}` or `{name}`, or adds an invalid format item or stray brace;
+- changes Spectre styles such as `[yellow]...[/]`, or adds markup Spectre can't parse to an Aspire CLI string (option and argument help is written as plain text, so it's exempt);
+- changes or misnests HTML tags, changes inline XLIFF elements, or breaks a Markdown link, its target, its text, or a ``` code fence, including moving a command argument out of its fence;
+- drops or alters the content of a code span, a `--flag`, a URL, or a quoted `aspire`/`dotnet`/`npm` command;
+- is an explicitly empty `<target>` for nonempty English. Leave the `<target>` out instead: `yarn run localize` rejects empty VS Code targets.
+
+Reordering placeholders and tags is fine. So is changing the quotes around a command or code span, or attaching a particle after a URL or flag. A command can lose its quotes only where it ends the text or a clause ("Ejecuta aspire init."), because without them nothing separates added arguments from prose. Provisional wording is accepted. A translation is checked when its text changes, and also when a handback marks an unchanged translation as reviewed (for example, from `needs-review-translation` to `translated`), so a string sent back for review still reports if it comes back broken.
+
+For VS Code manifest strings in `extension/loc/xlf/*.xlf` (the `package` section), `yarn run localize` restores Markdown link targets such as `command:aspire-vscode.add` from English. The report skips targets that import can repair and warns when an unrepairable link causes VS Code to show English. The report still checks placeholders and markup, including in runtime strings (the `bundle` section). The importer separately checks the required values in debugger and language model tool descriptions; the report doesn't duplicate those schema rules.
+
+Don't edit translated `<target>` text by hand: OneLoc overwrites it on the next handback. In PRs that OneLoc didn't open, the report also lists translations that changed or were removed while their English source didn't. That includes removing a target, its whole unit or its whole catalog, but not an `UpdateXlf` reset to English with `state="new"`. A backport that copies a OneLoc handback shows up there too; you can ignore those. For a RESX string, change its translator note if the note needs to change, or move it to a new resource key with the same English if it doesn't. For a VS Code manifest string, give it a new key: `yarn run localize` preserves the old translation state on a note-only change. For a VS Code runtime string, the message and comment together determine the key.
+
+Run it locally against the branch you're merging into:
+
+```bash
+target=origin/main # or the release branch your PR targets
+dotnet run eng/scripts/check-xlf-handbacks.cs -- --base "$(git merge-base "$target" HEAD)"
+```
+
 ### Integrations
 
 Please check the [Aspire integrations contribution guidelines](/src/Components/README.md) if you intend to make contributions to a new or existing Aspire integration.
@@ -262,7 +407,7 @@ yarn install --frozen-lockfile --non-interactive
 yarn compile
 ```
 
-Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, keep the strings localized in both `extension/package.nls.json` and `extension/src/loc/strings.ts`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
+Use `yarn watch` while editing TypeScript. When adding or changing user-facing extension text, put manifest strings in `extension/package.nls.json` and runtime strings in `extension/src/loc/strings.ts`, then run `yarn run localize`. For VSIX signing and release packaging details, see [extension-signing.md](/docs/extension-signing.md).
 
 ## Trying your changes locally
 

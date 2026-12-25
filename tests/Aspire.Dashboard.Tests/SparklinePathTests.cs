@@ -137,8 +137,16 @@ public class SparklinePathTests
     [InlineData(-2500000, "-2.5M")]
     [InlineData(7.2e9, "7.2B")]
     [InlineData(3e12, "3T")]
+    [InlineData(double.PositiveInfinity, "Infinity")]
+    [InlineData(double.NegativeInfinity, "-Infinity")]
     public void FormatCompactValue_FormatsWithSuffix(double value, string expected)
     {
         Assert.Equal(expected, LiveSparklinesBase.FormatCompactValue(value, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void FormatCompactValue_LocalizesNumberWithoutChangingSuffix()
+    {
+        Assert.Equal("125,3M", LiveSparklinesBase.FormatCompactValue(125300000, CultureInfo.GetCultureInfo("pl-PL")));
     }
 }

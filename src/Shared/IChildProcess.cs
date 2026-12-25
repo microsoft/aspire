@@ -1,7 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#if ASPIRE_HOSTING_CORE
+namespace Aspire.Hosting.Internal;
+#else
 namespace Aspire.Shared;
+#endif
 
 /// <summary>
 /// Represents a configured process execution that can be started and awaited. Disposal is
@@ -59,6 +63,12 @@ internal interface IChildProcess : IAsyncDisposable
     /// Gets a value indicating whether the process has exited. Only valid after <see cref="StartAsync"/> returns <c>true</c>.
     /// </summary>
     bool HasExited { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether redirected output streams have been drained to EOF.
+    /// Implementations that do not track redirected output may return <see langword="true"/>.
+    /// </summary>
+    bool HasDrainedOutput => true;
 
     /// <summary>
     /// Gets the exit code of the process. Only valid after <see cref="HasExited"/> returns <c>true</c>.

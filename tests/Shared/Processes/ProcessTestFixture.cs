@@ -218,11 +218,25 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
-        _directory.Delete(recursive: true);
-
-        return ValueTask.CompletedTask;
+        // On Windows a killed process keeps ProcessTestHost.dll mapped for a short time after
+        // Kill returns, and even after its exit is observed. Deleting the directory in that
+        // window fails with UnauthorizedAccessException, so retry until the image is released.
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                _directory.Delete(recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && stopwatch.Elapsed < TimeSpan.FromSeconds(15))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50));
+                _directory.Refresh();
+            }
+        }
     }
 
     private const string HostProgram = """
@@ -230,6 +244,7 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         using System.Globalization;
         using System.IO.Pipes;
         using System.Runtime.InteropServices;
+        using System.Text;
         using System.Text.Json;
         using Aspire.Shared;
         using Microsoft.AspNetCore.InternalTesting;
@@ -265,6 +280,15 @@ public sealed class ProcessTestFixture : IAsyncLifetime
             await writer.WriteLineAsync(FormattableString.Invariant($"{pid}:{startTime}"));
         }
 
+        // Raw standard output. Console streams silently ignore a broken pipe, which would hide
+        // whether the parent still holds the read end.
+        Stream OpenStandardOutput() => new FileStream(
+            new Microsoft.Win32.SafeHandles.SafeFileHandle(OperatingSystem.IsWindows() ? GetStdHandle(-11) : 1, ownsHandle: false),
+            FileAccess.Write, bufferSize: 0);
+
+        [DllImport("kernel32.dll")]
+        static extern nint GetStdHandle(int nStdHandle);
+
         void Block()
         {
             // Deliberately block user code; cleanup must not depend on its event loop or a timer.
@@ -276,6 +300,76 @@ public sealed class ProcessTestFixture : IAsyncLifetime
         {
             case "argv":
                 Console.WriteLine(JsonSerializer.Serialize(args[1..]));
+                break;
+            case "echo":
+                // Copy stdin to stdout byte for byte, then write stderr that line framing would alter.
+                using (var input = Console.OpenStandardInput())
+                using (var output = Console.OpenStandardOutput())
+                {
+                    await input.CopyToAsync(output);
+                }
+                using (var error = Console.OpenStandardError())
+                {
+                    error.Write("\0err\r\n\rtail"u8);
+                }
+                break;
+            case "hold-pipe":
+                // Leave a descendant holding the inherited stdout after this root exits.
+                using (Process.Start(Command("pipe-holder", args[1])))
+                {
+                }
+                await NotifyReady(args[1], "target", Environment.ProcessId);
+                break;
+            case "pipe-holder":
+                await NotifyReady(args[1], "worker", Environment.ProcessId);
+                using (var output = OpenStandardOutput())
+                {
+                    output.Write("holder:ready\n"u8);
+                    using var request = new NamedPipeClientStream(".", $"{args[1]}-cleanup", PipeDirection.InOut, PipeOptions.Asynchronous);
+                    await request.ConnectAsync(30_000);
+                    using var reader = new StreamReader(request);
+                    if (await reader.ReadLineAsync() != "write")
+                    {
+                        throw new InvalidOperationException("Expected a write request.");
+                    }
+                    string result;
+                    try
+                    {
+                        output.Write("late\n"u8);
+                        result = "written";
+                    }
+                    catch (IOException)
+                    {
+                        result = "broken";
+                    }
+                    // Report back over the control pipe. A result file polled by the test can still be
+                    // opened by another process on Windows, which fails the test's read with a sharing violation.
+                    request.Write(Encoding.UTF8.GetBytes($"{result}\n"));
+                    request.Flush();
+                }
+                break;
+            case "hold-stdin":
+                // Leave a descendant holding the inherited stdin after this root exits without reading.
+                using (Process.Start(Command("stdin-holder", args[1])))
+                {
+                }
+                await NotifyReady(args[1], "target", Environment.ProcessId);
+                Environment.ExitCode = int.Parse(args[2], CultureInfo.InvariantCulture);
+                break;
+            case "stdin-holder":
+                await NotifyReady(args[1], "worker", Environment.ProcessId);
+                Block();
+                break;
+            case "exit":
+                // Exit without reading stdin.
+                Environment.ExitCode = int.Parse(args[1], CultureInfo.InvariantCulture);
+                break;
+            case "utf8":
+                // Raw UTF-8 for "é", independent of this process's console encoding.
+                using (var output = Console.OpenStandardOutput())
+                {
+                    output.Write("\u00e9\n"u8);
+                }
                 break;
             case "output":
                 Console.WriteLine($"runtime:{Environment.Version.Major}");

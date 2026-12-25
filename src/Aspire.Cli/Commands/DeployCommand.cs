@@ -19,6 +19,7 @@ internal sealed class DeployCommand : PipelineCommandBase
     internal override HelpGroup HelpGroup => HelpGroup.Deployment;
 
     private readonly Option<bool> _clearCacheOption;
+    private readonly Option<bool> _yesOption;
 
     public DeployCommand(IDotNetCliRunner runner, IProjectLocator projectLocator, IFeatures features, ICliHostEnvironment hostEnvironment, IAppHostProjectFactory projectFactory, IConfiguration configuration, IEnvironment environment, AspireSecretsStoreResolver aspireSecretsStoreResolver, ILogger<DeployCommand> logger, IAnsiConsole ansiConsole,
         CommonCommandServices services)
@@ -29,11 +30,29 @@ internal sealed class DeployCommand : PipelineCommandBase
             Description = DeployCommandStrings.ClearCacheOptionDescription
         };
         Options.Add(_clearCacheOption);
+
+        _yesOption = new Option<bool>("--yes", "-y")
+        {
+            Description = DeployCommandStrings.YesOptionDescription
+        };
+        Options.Add(_yesOption);
     }
 
     protected override string OperationCompletedPrefix => DeployCommandStrings.OperationCompletedPrefix;
     protected override string OperationFailedPrefix => DeployCommandStrings.OperationFailedPrefix;
     protected override string GetOutputPathDescription() => DeployCommandStrings.OutputPathArgumentDescription;
+
+    protected override string? GetMinimumHostingVersionRequired(ParseResult parseResult)
+    {
+        // This is a runtime capability check: identity overrides must not make an older
+        // AppHost appear to support the newer state-consent behavior.
+        return parseResult.GetValue(_clearCacheOption) &&
+            !parseResult.GetValue(s_listStepsOption) &&
+            !parseResult.GetValue(_yesOption) &&
+            !SupportsInteractiveInput
+                ? VersionHelper.GetDefaultTemplateVersion()
+                : null;
+    }
 
     protected override Task<string[]> GetRunArgumentsAsync(string? fullyQualifiedOutputPath, string[] unmatchedTokens, string? targetStep, ParseResult parseResult, CancellationToken cancellationToken)
     {
@@ -71,6 +90,14 @@ internal sealed class DeployCommand : PipelineCommandBase
         }
 
         baseArgs.AddRange(unmatchedTokens);
+
+        var yes = parseResult.GetValue(_yesOption);
+        if (clearCache || yes)
+        {
+            // A forwarded AppHost argument must not grant cache-clear consent, but ordinary deploys
+            // should preserve existing forwarded confirmation options.
+            baseArgs.AddRange(["--yes", yes ? "true" : "false"]);
+        }
 
         return Task.FromResult<string[]>([.. baseArgs]);
     }

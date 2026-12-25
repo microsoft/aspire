@@ -139,8 +139,12 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         Assert.Equal(5, instance.Content.Items.Count);
     }
 
-    [Fact]
-    public async Task Render_HasGenAIMessages_CopyButtonHasAccessibleName()
+    [Theory]
+    [MemberData(nameof(DashboardLocalizationTestHelpers.DashboardCultures), MemberType = typeof(DashboardLocalizationTestHelpers))]
+    public Task Render_HasGenAIMessages_CopyButtonHasLocalizedFeedback(string cultureName) =>
+        DashboardLocalizationTestHelpers.WithCultureAsync(cultureName, AssertCopyButtonFeedbackAsync);
+
+    private async Task AssertCopyButtonFeedbackAsync()
     {
         var context = new OtlpContext { Logger = NullLogger.Instance, Options = new() };
         var resource = new OtlpResource("app", "instance", uninstrumentedPeer: false, context);
@@ -149,7 +153,7 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         var scope = CreateOtlpScope(context);
         var span = CreateOtlpSpan(resource, trace, scope, spanId: GetHexId("abc"), parentSpanId: null, startDate: s_testTime);
 
-    var getCut = SetUpDialog(out var dialogService);
+        var getCut = SetUpDialog(out var dialogService);
         var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await repository.AddLogsAsync(new AddContext(), new RepeatedField<ResourceLogs>
         {
@@ -188,11 +192,13 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
 
         var cut = getCut();
         var copyButton = cut.Find("fluent-button.message-copy-button");
-        var copyButtonLabel = Services.GetRequiredService<IStringLocalizer<ControlsStrings>>()
-            [nameof(ControlsStrings.GridValueCopyToClipboard)].Value;
+        var localizer = Services.GetRequiredService<IStringLocalizer<ControlsStrings>>();
+        var copyButtonLabel = localizer[nameof(ControlsStrings.GridValueCopyToClipboard)].Value;
 
         Assert.Equal(copyButtonLabel, copyButton.GetAttribute("aria-label"));
         Assert.Equal(copyButtonLabel, copyButton.GetAttribute("data-tooltip"));
+        Assert.Equal(localizer[nameof(ControlsStrings.GridValueCopied)].Value, copyButton.GetAttribute("data-postcopy"));
+        Assert.Equal(localizer[nameof(ControlsStrings.GridValueCopyFailed)].Value, copyButton.GetAttribute("data-copyfailed"));
 
         var instance = cut.FindComponent<GenAIVisualizerDialog>().Instance;
         var selectedMessage = Assert.Single(instance.Content.Items, item => item.InternalId == selectedLogEntryId);
@@ -416,6 +422,7 @@ public class GenAIVisualizerDialogTests : DashboardTestContext
         dialogService = new DashboardDialogService(
             testDialogService,
             new TestStringLocalizer<Aspire.Dashboard.Resources.Dialogs>(),
+            new DashboardFluentLocalizer(new TestStringLocalizer<Aspire.Dashboard.Resources.FluentComponents>()),
             dimensionManager);
         return () => cut ?? throw new InvalidOperationException("The dialog was not rendered.");
     }

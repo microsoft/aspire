@@ -4,38 +4,38 @@
     <body>
       <trans-unit id="ErrorHandlerPageRequestId">
         <source>Request ID:</source>
-        <target state="translated">请求 ID:</target>
-        <note />
+        <target state="needs-review-translation">请求 ID:</target>
+        <note>Label before the request identifier on the dashboard error page, used to correlate the failed request with diagnostic logs.</note>
       </trans-unit>
       <trans-unit id="ErrorHandlerPageSubtitle">
         <source>An error occurred while processing your request</source>
-        <target state="translated">处理请求时出错</target>
-        <note />
+        <target state="needs-review-translation">处理请求时出错</target>
+        <note>Explanatory message beneath the heading on the dashboard's generic request-error page.</note>
       </trans-unit>
       <trans-unit id="ErrorHandlerPageTitle">
         <source>Error</source>
-        <target state="translated">错误</target>
-        <note />
+        <target state="needs-review-translation">错误</target>
+        <note>Browser tab title and main heading on the dashboard's generic request-error page. Names the error state, not an action.</note>
       </trans-unit>
       <trans-unit id="NotAuthorized">
         <source>Not authorized</source>
-        <target state="translated">未授权</target>
-        <note />
+        <target state="needs-review-translation">未授权</target>
+        <note>Access-denied message shown when the current user lacks permission to access the requested dashboard route.</note>
       </trans-unit>
       <trans-unit id="NotFoundDescription">
         <source>Not found</source>
-        <target state="translated">未找到</target>
-        <note />
+        <target state="needs-review-translation">未找到</target>
+        <note>Short visible heading on the dashboard's page-not-found view; describes a missing page, not a missing resource.</note>
       </trans-unit>
       <trans-unit id="NotFoundDetails">
         <source>The page you requested could not be found</source>
-        <target state="translated">找不到你请求的页面</target>
-        <note />
+        <target state="needs-review-translation">找不到你请求的页面</target>
+        <note>Explanatory text below the heading on the dashboard's page-not-found view.</note>
       </trans-unit>
       <trans-unit id="NotFoundPageTitle">
         <source>Not found</source>
-        <target state="translated">未找到</target>
-        <note />
+        <target state="needs-review-translation">未找到</target>
+        <note>Browser tab title for the dashboard's page-not-found view.</note>
       </trans-unit>
     </body>
   </file>

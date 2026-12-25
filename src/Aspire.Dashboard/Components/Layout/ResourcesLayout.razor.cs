@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Localization;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -39,10 +40,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private const string GroupingButtonId = "resourcePaneGroupingButton";
     private const string ResourcePickerButtonId = "resourcePanePickerButton";
     // The list has layouts down to this width (see the resource-pane container queries in ResourcesLayout.razor.css):
-    // the type column narrows and the lowest-priority row actions give way first. It opens wider, at the default.
-    internal const int MinimumPaneWidthPx = 300;
+    // below 380px the type column goes, and names truncate with an ellipsis while the icon, the start of the name and
+    // the state stay visible. A row's action rail keeps its width, so on hover, focus or touch screens the names get
+    // the least room; any narrower and nested rows lose their names entirely. It opens wider, at the default.
+    internal const int MinimumPaneWidthPx = 240;
     internal const int MaximumPaneWidthPx = 560;
-    internal const int DefaultPaneWidthPx = 420;
+    // Target a 420px pane when the browser viewport spans a 1920px-wide display.
+    internal const double DefaultPaneWidthFraction = 420d / 1920;
     private const string ResourcesSectionKey = "section:resources";
     private const string ParametersSectionKey = "section:parameters";
     private const string TelemetrySectionKey = "section:telemetry";
@@ -89,7 +93,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private Task? _resourceSubscriptionTask;
     private Task? _ageRefreshTask;
-    private Subscription? _logsSubscription;
+    private Subscription? _unviewedErrorLogsSubscription;
     private Subscription? _telemetryResourcesSubscription;
     private Dictionary<ResourceKey, int>? _unviewedErrorCounts;
     private Dictionary<string, OtlpResource> _telemetryResourcesByName = new(StringComparers.ResourceName);
@@ -114,8 +118,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private bool _isResourcePickerOpen;
     private string? _resourcePickerSelectionLocation;
     private bool _wasResourcePickerOpen;
-    private bool _focusResourcePicker;
-    private FluentTextInput? _resourcePaneSearch;
+    private bool _focusResourcePaneSearch;
+    internal HealthBucket? OverviewStatusFilter => _filter.StatusPreset;
     // Null until the saved filter loads or the user makes a choice. The pane shows all sources by default.
     private bool? _showTelemetryOnlyResources;
     private bool ShowTelemetryOnlyResources => _showTelemetryOnlyResources ?? true;
@@ -125,18 +129,24 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private string? _persistedPaneMode;
     private bool _hasLocation;
     private string? _lastLocation;
+    // Set when the sidebar should scroll to the selection the next time it can.
+    private bool _revealSidebarSelection = true;
+    private string? _preserveSidebarScrollLocation;
     private bool _isDisposed;
     private IReadOnlyList<string> _selectedResourceNames = [];
     private List<SelectedResourceItem> _selectedItems = [];
-    private string? _selectionAnchor;
-    private int? _paneWidth;
+    private SelectionAnchor? _selectionAnchor;
+    // The location this layout navigated to for a selection it made. The anchor only describes that history entry, so
+    // arriving anywhere else, such as with Back, Forward or a link, drops it, even when the selection is the same.
+    private string? _selectionAnchorLocation;
+    private double? _paneWidthPreference;
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
     private bool _isTabOverflowRegistered;
     private string[] _overflowTabIds = [];
     private DotNetObjectReference<ResourcesLayout>? _selfRef;
     private bool _isResizerRegistered;
-    private bool _isOrderingRegistered;
+    private bool _arePaneInteractionsRegistered;
     private string? _orderStatus;
 
     [Inject]
@@ -272,6 +282,27 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal const string FooterStatusSectionName = "resource-footer-status";
 
     /// <summary>
+    /// The name of the section where a page renders its own title, such as breadcrumbs, in place of the resource
+    /// title on desktop. The layout only renders it while a page has called <see cref="SetHasPageHeaderTitle"/>.
+    /// </summary>
+    internal const string PageHeaderTitleSectionName = "resource-page-header-title";
+
+    private bool _hasPageHeaderTitle;
+
+    /// <summary>
+    /// Sets whether the current page fills <see cref="PageHeaderTitleSectionName"/>. A section outlet can't report
+    /// whether it has content, so the page tells the layout to show its title instead of the resource title.
+    /// </summary>
+    internal void SetHasPageHeaderTitle(bool value)
+    {
+        if (!_isDisposed && _hasPageHeaderTitle != value)
+        {
+            _hasPageHeaderTitle = value;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
     /// Gets the app model resource that matches <see cref="SelectedResourceName"/>, if any.
     /// </summary>
     internal ResourceViewModel? SelectedResource { get; private set; }
@@ -294,6 +325,18 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal bool IsTelemetryOnlySelection => _selectedItems.Count > 0 && _selectedItems.All(i => i.TelemetryOnly is not null);
 
+    /// <summary>
+    /// Gets a value indicating whether resources are selected and none of them write console logs, because each is a
+    /// parameter or a telemetry source.
+    /// </summary>
+    internal bool IsSelectionWithoutConsoleLogs => _selectedItems.Count > 0 && _selectedItems.All(i => i.Resource is { IsParameter: true } || i.TelemetryOnly is not null);
+
+    /// <summary>
+    /// Gets a value indicating whether resources have loaded and the one selected name matches no resource or
+    /// telemetry source. The resource header reports the same state.
+    /// </summary>
+    internal bool IsSelectedResourceNotFound => _isLoaded && _selectedItems is [{ Resource: null, TelemetryOnly: null }];
+
     internal IReadOnlyList<string> AvailableResourceTags => TagStore.GetAllTags(_resourceByName.Values);
 
     internal ConcurrentDictionary<string, ResourceViewModel> ResourceByName => _resourceByName;
@@ -303,6 +346,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// the layout (such as the resource overview) can refresh.
     /// </summary>
     internal event Action? ResourcesChanged;
+
+    /// <summary>
+    /// Raised on the renderer's synchronization context after <see cref="OverviewStatusFilter"/> changes. The layout is a
+    /// fixed cascading value, so rendering it doesn't refresh the overview's selected status.
+    /// </summary>
+    internal event Action? OverviewStatusFilterChanged;
 
     protected override async Task OnInitializedAsync()
     {
@@ -352,10 +401,17 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             _isPaneCollapsed = paneCollapsedResult.Value;
         }
 
-        var paneWidthResult = panePreferences.GetUnprotected<int>(BrowserStorageKeys.ResourcePaneWidth);
+        var paneWidthResult = panePreferences.GetUnprotected<double>(BrowserStorageKeys.ResourcePaneWidth);
         if (paneWidthResult.Success)
         {
-            _paneWidth = Math.Clamp(paneWidthResult.Value, MinimumPaneWidthPx, MaximumPaneWidthPx);
+            if (IsPaneWidthFraction(paneWidthResult.Value))
+            {
+                _paneWidthPreference = paneWidthResult.Value;
+            }
+            else
+            {
+                Logger.LogDebug("Ignoring invalid saved resource pane width fraction {Fraction}.", paneWidthResult.Value);
+            }
         }
         // The URL selects the mode when navigating from the main navigation. Other resource URLs, such as a row's
         // link, don't include it, so the last mode is remembered.
@@ -412,11 +468,12 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             return;
         }
 
-        _logsSubscription = TelemetryRepository.OnNewLogs(null, SubscriptionType.Other, async () =>
+        _unviewedErrorLogsSubscription = TelemetryRepository.OnUnviewedErrorLogsChanged(async () =>
         {
-            var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
             await InvokeAsync(() =>
             {
+                // Callbacks can overlap. Read the counts here so an earlier callback can't replace them with older ones.
+                var counts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
                 if (_isDisposed || (_unviewedErrorCounts is { } current && current.Count == counts.Count &&
                     counts.All(pair => current.TryGetValue(pair.Key, out var previous) && previous == pair.Value)))
                 {
@@ -427,6 +484,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 StateHasChanged();
             });
         });
+        // The counts could have changed after they were first read and before the subscription was added.
+        _unviewedErrorCounts = TelemetryRepository.GetResourceUnviewedErrorLogsCount();
 
         _telemetryResourcesSubscription = TelemetryRepository.OnNewResources(async () =>
         {
@@ -513,8 +572,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         // New types and states are visible unless the user has hidden them already.
         _filter.ResourceTypesToVisibility.TryAdd(resource.ResourceType, true);
-        _filter.ResourceStatesToVisibility.TryAdd(resource.State ?? string.Empty, true);
-        _filter.ResourceHealthStatusesToVisibility.TryAdd(resource.HealthStatus?.Humanize() ?? string.Empty, true);
+        _filter.ResourceStatesToVisibility.TryAdd(ResourceFilter.GetStateKey(resource), true);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -562,6 +620,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         _lastLocation = location;
+        var preserveSidebarScroll = string.Equals(location, _preserveSidebarScrollLocation, StringComparison.Ordinal);
+        _preserveSidebarScrollLocation = null;
+
         // Only a row selection owns this reveal. Tab changes and unrelated navigation
         // cancel it rather than replaying a stale full-canvas transition.
         _animatePaneTransition = _isPaneFullCanvas && string.Equals(location, _animatedPaneNavigation, StringComparison.Ordinal);
@@ -597,7 +658,21 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // Modifier selection changes the URL without dismissing the picker. Other navigation still closes it.
         _isResourcePickerOpen = _isResourcePickerOpen && string.Equals(location, _resourcePickerSelectionLocation, StringComparison.Ordinal);
         _resourcePickerSelectionLocation = null;
-        if (previousTab != CurrentTab || !previousSelection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName))
+        var selectionChanged = !previousSelection.SequenceEqual(_selectedResourceNames, StringComparers.ResourceName);
+        if (!string.Equals(location, _selectionAnchorLocation, StringComparison.Ordinal))
+        {
+            // History can return to an entry from before the anchor row was clicked, in another group, and still select
+            // the same resources. The browser doesn't say whether a navigation went back, so any navigation the layout
+            // didn't make drops the row. Ranges then start from the selected resource without a remembered row.
+            _selectionAnchor = null;
+        }
+        _selectionAnchorLocation = null;
+        if (selectionChanged)
+        {
+            // Changing the tab or a filter keeps the selection, so it must not move the list.
+            _revealSidebarSelection = !preserveSidebarScroll;
+        }
+        if (previousTab != CurrentTab || selectionChanged)
         {
             // Reused pages must replace subscriptions and terminal state before an
             // asynchronous operation can expose their previous resource's content.
@@ -643,13 +718,25 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         // The menu is a sibling, not a child of this layout, so its entries need a separate refresh.
         _subscribedMainLayout?.RefreshPageNavMenuEntries(_mobileNavMenuEntries);
 
-        var focusResourcePicker = _focusResourcePicker && _isResourcePickerOpen;
-        _focusResourcePicker = false;
+        var focusResourcePaneSearch = _focusResourcePaneSearch;
+        _focusResourcePaneSearch = false;
         var pickerChanged = _isResourcePickerOpen != _wasResourcePickerOpen;
         var showResizer = ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas;
-        var registrationChanged = showResizer != _isResizerRegistered || !_isOrderingRegistered;
-        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePicker && !registrationChanged &&
-            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null)
+        var registrationChanged = showResizer != _isResizerRegistered || !_arePaneInteractionsRegistered;
+        // The initial snapshot may arrive before the selected resource. Wait for it before scrolling.
+        var scrollSidebar = _revealSidebarSelection && showResizer && _isLoaded &&
+            _selectedItems.Any(item => item.Resource is not null || item.TelemetryOnly is not null);
+        if (!showResizer)
+        {
+            // The list may be re-created before the sidebar shows again, which loses its scroll position.
+            _revealSidebarSelection = true;
+        }
+        else if (scrollSidebar)
+        {
+            _revealSidebarSelection = false;
+        }
+        if (_isTabOverflowRegistered && !pickerChanged && !focusResourcePaneSearch && !registrationChanged &&
+            _startPaneSelectionReveal is null && _focusPaneSelectionReveal is null && !scrollSidebar)
         {
             return;
         }
@@ -676,25 +763,29 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 }
             }
             _selfRef ??= DotNetObjectReference.Create(this);
-            if (pickerChanged)
+            if (_isResourcePickerOpen != _wasResourcePickerOpen)
             {
-                await _jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _isResourcePickerOpen);
                 _wasResourcePickerOpen = _isResourcePickerOpen;
+                await _jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _wasResourcePickerOpen);
             }
-            if (focusResourcePicker && _resourcePaneSearch is { } search)
+            if (focusResourcePaneSearch)
             {
-                await search.Element.FocusAsync();
+                await _jsModule.InvokeVoidAsync("focusResourcePaneSearch", _layoutElement);
+            }
+            if (scrollSidebar)
+            {
+                await _jsModule.InvokeVoidAsync("scrollSidebarToSelection", _layoutElement);
             }
             if (!_isTabOverflowRegistered)
             {
                 _isTabOverflowRegistered = true;
                 await _jsModule.InvokeVoidAsync("registerTabOverflow", _tabOverflowRegistrationId, _selfRef);
             }
-            if (!_isOrderingRegistered)
+            if (!_arePaneInteractionsRegistered)
             {
                 // Re-renders can overlap asynchronous setup. Sharing the registration prevents
                 // handlers from being replaced while they hold the initiating selection control.
-                var registration = _paneInteractionsRegistration ??= RegisterPaneInteractionsAsync(_jsModule);
+                var registration = _paneInteractionsRegistration ??= _jsModule.InvokeVoidAsync("registerPaneInteractions", _layoutElement, _selfRef).AsTask();
                 try
                 {
                     await registration;
@@ -710,11 +801,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     }
                     throw;
                 }
-                _isOrderingRegistered = true;
+                if (_isDisposed)
+                {
+                    return;
+                }
+                _arePaneInteractionsRegistered = true;
             }
             if (registrationChanged && showResizer)
             {
-                await _jsModule.InvokeVoidAsync("registerPaneResizer", _layoutElement, _selfRef, MinimumPaneWidthPx, MaximumPaneWidthPx, DefaultPaneWidthPx);
+                await _jsModule.InvokeVoidAsync("registerPaneResizer", _layoutElement, _selfRef, MinimumPaneWidthPx, MaximumPaneWidthPx, DefaultPaneWidthFraction);
             }
             else if (registrationChanged)
             {
@@ -742,13 +837,6 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
-    private async Task RegisterPaneInteractionsAsync(IJSObjectReference jsModule)
-    {
-        await jsModule.InvokeVoidAsync("registerResourceOrdering", _layoutElement, _selfRef);
-        await jsModule.InvokeVoidAsync("registerResourceContextMenu", _layoutElement, _selfRef);
-        await jsModule.InvokeVoidAsync("registerPaneActivityVisibility", _layoutElement, _selfRef);
-    }
-
     /// <summary>
     /// Called by the tab strip when the tabs that no longer fit change. They move to the "..." menu.
     /// </summary>
@@ -771,18 +859,29 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// Called by the pane resizer after the user resizes the resource list.
     /// </summary>
     [JSInvokable]
-    public async Task SetPaneWidthAsync(int widthPx)
+    public async Task SetPaneWidthFractionAsync(double fraction)
     {
+        if (!IsPaneWidthFraction(fraction))
+        {
+            Logger.LogWarning("Cannot save invalid resource pane width fraction {Fraction}.", fraction);
+            return;
+        }
+
         _animatePaneTransition = false;
         CancelPaneSelectionReveal();
-        _paneWidth = Math.Clamp(widthPx, MinimumPaneWidthPx, MaximumPaneWidthPx);
-        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, _paneWidth.Value);
+        _paneWidthPreference = fraction;
+        await LocalStorage.SetUnprotectedAsync(BrowserStorageKeys.ResourcePaneWidth, fraction);
         StateHasChanged();
     }
 
-    private string? GetLayoutStyle() => _paneWidth is { } width && ViewportInformation.IsDesktop
-        ? string.Create(CultureInfo.InvariantCulture, $"--resource-pane-expanded-width: {width}px")
-        : null;
+    private static bool IsPaneWidthFraction(double value) => value is > 0 and <= 1;
+
+    private string GetLayoutStyle()
+    {
+        var fraction = _paneWidthPreference ?? DefaultPaneWidthFraction;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"--resource-pane-expanded-width: {fraction * 100:R}vw; --resource-pane-min-width: {MinimumPaneWidthPx}px; --resource-pane-max-width: {MaximumPaneWidthPx}px");
+    }
 
     /// <summary>
     /// Gets whether a location is the dashboard's home, "/", where the resource list fills the page as a table.
@@ -943,9 +1042,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     internal string GetTabUrl(ResourceTab tab)
     {
-        if (tab == ResourceTab.Terminal && !IsTabAvailable(tab))
+        if (tab == ResourceTab.Terminal && _selectedResourceNames.Count > 1)
         {
-            // The selection has no terminal, so open the Terminals page to choose one.
+            // The Terminals page shows one resource's terminal. Several resources can't be shown, so open the page to
+            // choose one. A single selected resource is kept even without a terminal, and the page explains why it's
+            // empty.
             return DashboardUrls.TerminalsUrl();
         }
 
@@ -1394,7 +1495,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     private IEnumerable<TelemetryOnlyResource> GetVisibleTelemetryResources() =>
-        _telemetryOnlyResources.Where(r =>
+        OverviewStatusFilter is not null ? [] : _telemetryOnlyResources.Where(r =>
             (!DashboardClient.IsEnabled || ShowTelemetryOnlyResources || IsSelected(r.Name)) &&
             r.DisplayName.Contains(_filter.TextFilter, StringComparisons.UserTextSearch));
 
@@ -1404,7 +1505,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     internal IEnumerable<ResourceGridViewModel> GetPaneRows()
     {
         var filteredResources = DisplayStore.OrderResources(GetOrderableResources())
-            .Where(_filter.Matches)
+            .Where(MatchesResourceFilter)
             .Select(r => new ResourceGridViewModel { Resource = r })
             .ToList();
 
@@ -1457,19 +1558,19 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         {
             case GroupPaneSection { Group: var group }:
                 RenderPaneGroup(builder, section.Key, GetGroupName(group.Value), group.Resources.Select(GetResourceName).ToList(),
-                    GetPaneCountText(group.Resources.Count, 0, 0), RenderGroupIcon(group), RenderFlatResourceRows(group.Resources),
+                    GetPaneCountText(group.Resources.Count, 0, 0), RenderGroupIcon(group), RenderFlatResourceRows(group.Resources, section.Key),
                     isSection: false, actionTag: _grouping == ResourcePaneGrouping.Tags ? group.Value : null);
                 break;
             case TreePaneSection tree:
                 RenderPaneGroup(builder, section.Key, ResourcesLoc[nameof(Resources.Resources.ResourcesHeader)],
                     section.Resources.Select(GetResourceName).ToList(), GetPaneCountText(tree.Rows.Count, 0, 0),
-                    icon: null, RenderTreeResourceRows(tree.Rows, GetTreeGuides(tree.Rows)), isSection: true, actionTag: null);
+                    icon: null, RenderTreeResourceRows(tree.Rows, GetTreeGuides(tree.Rows), section.Key), isSection: true, actionTag: null);
                 break;
             case ParametersPaneSection parameters:
                 RenderPaneGroup(builder, section.Key, Loc[nameof(Resources.Layout.NavMenuParametersTab)],
                     parameters.Rows.Select(GetResourceName).ToList(), GetPaneCountText(0, parameters.Rows.Count, 0),
                     IsResourcePaneGrouped ? RenderSectionIcon(new Icons.Regular.Size16.Key(), "var(--colorPaletteDarkOrangeForeground2)") : null,
-                    RenderFlatResourceRows(parameters.Rows), isSection: true, actionTag: null);
+                    RenderFlatResourceRows(parameters.Rows, section.Key), isSection: true, actionTag: null);
                 break;
             case TelemetryPaneSection telemetry:
                 RenderPaneGroup(builder, section.Key, Loc[nameof(Resources.Layout.NavMenuTelemetrySourcesTab)],
@@ -1717,7 +1818,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     [
         // Telemetry sources aren't resources, so they have no type, but they're listed with the resources. Their
         // option comes after the types, which include Parameter.
-        new("types", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceTypesHeader)], _filter.ResourceTypesToVisibility, r => [r.ResourceType],
+        new(ResourcePaneFilter.TypesGroupId, ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceTypesHeader)], _filter.ResourceTypesToVisibility, r => [r.ResourceType],
             TrailingOptions:
             [
                 new ResourcePaneFilter.FilterOption(
@@ -1727,9 +1828,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                     () => ShowTelemetryOnlyResources,
                     SetTelemetrySourcesShownAsync)
             ]),
-        new("states", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)], _filter.ResourceStatesToVisibility, r => [r.State ?? string.Empty]),
-        new("health", ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesDetailsHealthStateProperty)], _filter.ResourceHealthStatusesToVisibility, r => [r.HealthStatus?.Humanize() ?? string.Empty]),
-        new("tags",
+        new(ResourcePaneFilter.StatesGroupId, ResourcesLoc[nameof(Dashboard.Resources.Resources.ResourcesResourceStatesHeader)],
+            _filter.ResourceStatesToVisibility, r => [ResourceFilter.GetStateKey(r)], GetStateFilterLabel,
+            Preset: OverviewStatusFilter is null ? null : _filter.IsStateVisible,
+            BeforeValuesChange: FreezeOverviewStatusFilter,
+            HideWhenEmpty: ResourceFilter.IsDerivedStateKey,
+            GetTooltip: GetStateFilterTooltip,
+            QualifyDuplicateLabel: QualifyStateFilterLabel),
+        new(ResourcePaneFilter.TagsGroupId,
             Loc[nameof(Resources.Layout.NavMenuTagsTab)],
             _filter.ResourceTagsToVisibility,
             r => _filter.ResourceTagsByResource.GetValueOrDefault(r.DisplayName) ?? [string.Empty],
@@ -1738,6 +1844,23 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private IEnumerable<ResourceViewModel> GetFilterCountResources() =>
         _resourceByName.Values.Where(r => !r.IsResourceHidden(_filter.ShowHiddenResources));
+
+    private string GetStateFilterLabel(string key)
+    {
+        var stateName = ResourceFilter.GetStateName(key);
+        return ResourceStateViewModel.GetDerivedStateLabel(key) ?? (stateName.Length == 0
+            ? ResourcesLoc[nameof(Resources.Resources.ResourceFilterOptionEmpty)].Value
+            : stateName);
+    }
+
+    private string QualifyStateFilterLabel(string key, string label) =>
+        ResourcesLoc[nameof(Resources.Resources.ResourceFilterStateWithOverviewStatus),
+            label, ResourcesLoc[GetHealthBucketLabelKey(ResourceFilter.GetHealthBucket(key))]];
+
+    private string? GetStateFilterTooltip(string key) =>
+        key is ResourceFilter.ExitedNonZeroStateKey or ResourceFilter.FinishedNonZeroStateKey
+            ? ResourcesLoc[nameof(Resources.Resources.ResourceFilterNonZeroExitCodeTooltip)].Value
+            : null;
 
     private void UpdateResourceTagFilters()
     {
@@ -1767,9 +1890,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     private bool NoFiltersSet =>
+        OverviewStatusFilter is null &&
         _filter.ResourceTypesToVisibility.Values.All(v => v) &&
         _filter.ResourceStatesToVisibility.Values.All(v => v) &&
-        _filter.ResourceHealthStatusesToVisibility.Values.All(v => v) &&
         _filter.ResourceTagsToVisibility.Values.All(v => v);
 
     private bool CanReorderPane =>
@@ -1780,7 +1903,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private bool CanReorderGroups => CanReorderPane && _grouping != ResourcePaneGrouping.None;
 
-    private bool MatchesResourceFilter(ResourceViewModel resource) => !resource.IsParameter && _filter.Matches(resource);
+    private bool MatchesResourceFilter(ResourceViewModel resource) =>
+        !resource.IsParameter && _filter.Matches(resource);
 
     private string GetReorderParentName(ResourceViewModel resource)
     {
@@ -1889,10 +2013,43 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private void CloseDrawer() => _isDrawerOpen = false;
 
+    private void OnPaneFiltersReset()
+    {
+        // Resetting from the picker removes the focused button, so move focus to the search box beside it.
+        if (_isResourcePickerOpen)
+        {
+            _focusResourcePaneSearch = true;
+        }
+    }
+
     private void ToggleResourcePicker()
     {
         _isResourcePickerOpen = !_isResourcePickerOpen;
-        _focusResourcePicker = _isResourcePickerOpen;
+        _focusResourcePaneSearch = _isResourcePickerOpen;
+    }
+
+    internal Task ToggleOverviewStatusFilterAsync(HealthBucket status) => InvokeAsync(() =>
+    {
+        _filter.SetStatusPreset(OverviewStatusFilter == status ? null : status);
+        if (OverviewStatusFilter is not null && !ViewportInformation.IsDesktop)
+        {
+            OpenDrawer();
+            _focusResourcePaneSearch = true;
+        }
+
+        OverviewStatusFilterChanged?.Invoke();
+        StateHasChanged();
+    });
+
+    private void FreezeOverviewStatusFilter()
+    {
+        if (OverviewStatusFilter is null)
+        {
+            return;
+        }
+
+        _filter.FreezeStatusPreset();
+        OverviewStatusFilterChanged?.Invoke();
     }
 
     [JSInvokable]
@@ -2083,15 +2240,19 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             () => GetPaneGroupMembers(groupKey),
             (resource, command) => DashboardCommandExecutor.IsExecuting(resource.Name, command.Name),
             (resource, command) => EventCallback.Factory.Create(this, () => ExecuteResourceCommandAsync(resource, command)).InvokeAsync(),
-            showEmptyGroup: true);
+            selectAllItem: new MenuButtonItem
+            {
+                Text = Loc[nameof(Dashboard.Resources.Layout.ResourcePaneGroupSelectAll)],
+                Icon = new Icons.Regular.Size16.SelectAllOn(),
+                // Read the rows when the item is clicked because the group can change while its menu is open.
+                OnClick = () => EventCallback.Factory.Create(this, () => SelectResourceGroupAsync(new MouseEventArgs(), GetPaneGroupRowNames(groupKey), groupKey)).InvokeAsync()
+            });
 
-    private IReadOnlyList<ResourceViewModel> GetPaneGroupMembers(string groupKey) => groupKey switch
-    {
-        ResourcesSectionKey => _grouping == ResourcePaneGrouping.None ? GetPaneRows().Select(row => row.Resource).ToList() : [],
-        ParametersSectionKey => _grouping != ResourcePaneGrouping.Tags ? GetParameterPaneRows() : [],
-        TelemetrySectionKey => [],
-        _ => GetResourceGroups().Find(group => StringComparer.OrdinalIgnoreCase.Equals(GetGroupKey(group), groupKey))?.Resources ?? []
-    };
+    private PaneSection? GetPaneSection(string key) => GetPaneSections().FirstOrDefault(section => IsPaneSection(section, key));
+
+    private List<string> GetPaneGroupRowNames(string groupKey) => GetPaneSection(groupKey) is { } section ? GetRowNames(section) : [];
+
+    private IReadOnlyList<ResourceViewModel> GetPaneGroupMembers(string groupKey) => GetPaneSection(groupKey)?.Resources.ToList() ?? [];
 
     private List<MenuButtonItem> GetResourceMenuItems(ResourceViewModel resource)
     {
@@ -2124,9 +2285,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var endpoints = GetResourceEndpointMenuItems(resource);
         if (endpoints.Count > 0)
         {
-            items.Add(new MenuButtonItem { IsDivider = true });
+            if (items.Count > 0 && !items[^1].IsDivider)
+            {
+                items.Add(new MenuButtonItem { IsDivider = true });
+            }
             items.AddRange(endpoints);
         }
+        ResourceMenuBuilder.AddViewJsonMenuItem(items, resource, _resourceByName);
         return items;
     }
 
@@ -2246,7 +2411,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     {
         if (!_telemetryRowClicks.TryGetValue(telemetryResourceName, out var click))
         {
-            click = EventCallback.Factory.Create<MouseEventArgs>(this, e => OnRowClickAsync(e, telemetryResourceName));
+            click = EventCallback.Factory.Create<MouseEventArgs>(this, e => OnRowClickAsync(e, telemetryResourceName, TelemetrySectionKey));
             _telemetryRowClicks[telemetryResourceName] = click;
         }
 
@@ -2369,10 +2534,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             {
                 ResourceTab.Console => Loc[nameof(Resources.Layout.ResourcePaneParameterNoConsoleLogs)].Value,
                 ResourceTab.StructuredLogs or ResourceTab.Traces or ResourceTab.Metrics when telemetryResource is not null => GetTelemetryUnavailableReason(telemetryResource),
-                ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterNoStructuredLogs)].Value,
-                ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTraces)].Value,
-                ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterNoMetrics)].Value,
-                ResourceTab.Terminal => Loc[nameof(Resources.Layout.ResourcePaneParameterNoTerminal)].Value,
+                ResourceTab.StructuredLogs => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutStructuredLogs)].Value,
+                ResourceTab.Traces => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutTraces)].Value,
+                ResourceTab.Metrics => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutMetrics)].Value,
+                ResourceTab.Terminal => Loc[nameof(Resources.Layout.ResourcePaneParameterWithoutTerminal)].Value,
                 _ => null
             };
         }
@@ -2386,9 +2551,8 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     // A telemetry source isn't part of the app model, so like a parameter it has no console logs or terminal. Choosing
-    // it from console logs keeps that page, which explains why it's empty, and choosing it from the terminal opens its
-    // overview (see GetSelectionUrl). Like the other rows, it's never unavailable while the content is closed (see
-    // GetResourceUnavailableReason).
+    // it keeps the current page, which explains why it's empty (see GetSelectionUrl). Like the other rows, it's never
+    // unavailable while the content is closed (see GetResourceUnavailableReason).
     private string? GetTelemetryRowUnavailableReason(OtlpResource resource) =>
         _isPaneFullCanvas ? null
         : CurrentTab switch
@@ -2699,34 +2863,26 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     }
 
     /// <summary>
-    /// Gets the URL that selects the given resources on the current tab, falling back to the overview when none of
-    /// the resources support the current tab. Terminals stays open when clearing the selection.
-    /// Telemetry pages are kept for any selection but a single parameter without telemetry, and the current page can supply URLs that preserve its view.
+    /// Gets the URL that selects the given resources on the current tab. The tab stays open even when the selection
+    /// has no data for it, such as a parameter on a telemetry page or a resource without a terminal, and the page
+    /// explains why it's empty. The current page can supply URLs that preserve its view.
     /// </summary>
     private string GetSelectionUrl(IReadOnlyList<string> resourceNames)
     {
         var selection = GetSelectionItems(resourceNames);
 
         ResourceTab tab;
-        if (IsTabAvailable(CurrentTab, selection) || (CurrentTab == ResourceTab.Terminal && selection.Count == 0))
+        if (CurrentTab == ResourceTab.Parameters && selection.Count > 0 ||
+            CurrentTab == ResourceTab.Terminal && selection.Count > 1)
         {
-            tab = CurrentTab;
-        }
-        else if (CurrentTab is ResourceTab.Metrics or ResourceTab.Traces or ResourceTab.StructuredLogs &&
-            selection is not [{ Resource: { IsParameter: true } }])
-        {
-            // Keep the chosen telemetry page so it can explain why the selection has no data.
-            tab = CurrentTab;
-        }
-        else if (CurrentTab == ResourceTab.Console && selection is [{ TelemetryOnly: not null }])
-        {
-            // Console logs explains that a telemetry source has no console logs.
-            tab = CurrentTab;
+            // The parameters view lists every parameter, and a parameter's editor is on its overview. The Terminals
+            // page shows one resource's terminal. Every selection has an overview, including parameters and
+            // telemetry sources.
+            tab = ResourceTab.Overview;
         }
         else
         {
-            // Every selection has an overview, including parameters and telemetry sources.
-            tab = ResourceTab.Overview;
+            tab = CurrentTab;
         }
 
         if (tab == CurrentTab && _selectionUrlProvider is { } registered && registered.Tab == tab)
@@ -2750,21 +2906,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// removes it from the selection, and Shift+click selects the range of rows between the last clicked row and
     /// this one.
     /// </summary>
-    private async Task OnRowClickAsync(MouseEventArgs e, string resourceName)
+    private async Task OnRowClickAsync(MouseEventArgs e, string resourceName, string sectionKey)
     {
         _isResourcePickerOpen &= e.ShiftKey || e.CtrlKey || e.MetaKey;
-        // The selection can also change by navigating, for example with a link to a resource. Ranges then start at
-        // the last selected resource.
-        var anchor = _selectionAnchor is not null && IsSelected(_selectionAnchor) ? _selectionAnchor : _selectedResourceNames is [.., var last] ? last : null;
 
         IReadOnlyList<string> selection;
-        if (e.ShiftKey && anchor is not null && GetVisibleRowNames() is var rowNames &&
-            rowNames.FindIndex(n => string.Equals(n, anchor, StringComparisons.ResourceName)) is var anchorIndex and >= 0 &&
-            rowNames.FindIndex(n => string.Equals(n, resourceName, StringComparisons.ResourceName)) is var clickedIndex and >= 0)
+        if (e.ShiftKey && ExtendSelection(sectionKey, resourceName) is { } range)
         {
-            var start = Math.Min(anchorIndex, clickedIndex);
-            selection = rowNames.GetRange(start, Math.Abs(anchorIndex - clickedIndex) + 1);
-            _selectionAnchor = anchor;
+            selection = range;
         }
         else if (e.CtrlKey || e.MetaKey)
         {
@@ -2775,15 +2924,15 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             }
 
             selection = toggled;
-            _selectionAnchor = resourceName;
+            _selectionAnchor = new(resourceName, sectionKey);
         }
         else
         {
             selection = [resourceName];
-            _selectionAnchor = resourceName;
+            _selectionAnchor = new(resourceName, sectionKey);
         }
 
-        await NavigateToSelectionAsync(selection);
+        await NavigateToSelectionAsync(selection, preserveSidebarScroll: e.ShiftKey || e.CtrlKey || e.MetaKey);
     }
 
     // A single selected resource is shown by its row alone, so a one-resource group doesn't duplicate the highlight.
@@ -2810,15 +2959,35 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         var members = graphMembers.Concat(replicas).Concat(parameters)
             .DistinctBy(r => r.Name, StringComparers.ResourceName);
         var selection = OrderTagGroupResources(members).Select(GetResourceName).ToList();
-        await OnResourceGroupClick(e, selection);
+        await SelectResourceGroupAsync(e, selection, groupKey: null);
         StateHasChanged();
     });
 
-    private async Task OnResourceGroupClick(MouseEventArgs e, List<string> groupResourceNames)
+    /// <summary>
+    /// Handles a click on a group's header. A click expands or collapses the group. Modifier clicks select like they do
+    /// on a row, with the header standing for all of the group's resources.
+    /// </summary>
+    private Task OnResourceGroupHeaderClickAsync(MouseEventArgs e, string groupKey, List<string> groupResourceNames) =>
+        e.ShiftKey || e.CtrlKey || e.MetaKey
+            ? SelectResourceGroupAsync(e, groupResourceNames, groupKey)
+            : ToggleCollapsedGroupAsync(groupKey);
+
+    /// <summary>
+    /// Selects a group's resources. Ctrl+click (Cmd+click on macOS) adds them to or removes them from the selection, and
+    /// Shift+click extends the selection from the last clicked row through the whole group. A group that isn't selected
+    /// from the pane has a <see langword="null"/> <paramref name="groupKey"/> and so has no range.
+    /// </summary>
+    private async Task SelectResourceGroupAsync(MouseEventArgs e, List<string> groupResourceNames, string? groupKey)
     {
         _isResourcePickerOpen &= e.ShiftKey || e.CtrlKey || e.MetaKey;
         if (groupResourceNames.Count == 0)
         {
+            return;
+        }
+
+        if (e.ShiftKey && groupKey is not null && ExtendSelection(groupKey) is { } range)
+        {
+            await NavigateToSelectionAsync(range, preserveSidebarScroll: true);
             return;
         }
 
@@ -2843,8 +3012,9 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             selection = groupResourceNames;
         }
 
-        _selectionAnchor = selection is [.., var last] ? last : null;
-        await NavigateToSelectionAsync(selection);
+        // Like a row, the clicked group anchors the next range at its own last row, not at whatever the selection ends with.
+        _selectionAnchor = new(groupResourceNames[^1], groupKey);
+        await NavigateToSelectionAsync(selection, preserveSidebarScroll: e.ShiftKey || e.CtrlKey || e.MetaKey);
     }
 
     private async Task OnAllResourcesClickAsync()
@@ -2899,7 +3069,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames)
+    private async Task NavigateToSelectionAsync(IReadOnlyList<string> resourceNames, bool preserveSidebarScroll)
     {
         if (resourceNames.Count == 0)
         {
@@ -2908,10 +3078,14 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
 
         var url = GetSelectionUrl(resourceNames);
-        _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1
-            ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri
+        var location = NavigationManager.ToAbsoluteUri(url).AbsoluteUri;
+        _animatedPaneNavigation = _isPaneFullCanvas && resourceNames.Count == 1 ? location : null;
+        _resourcePickerSelectionLocation = _isResourcePickerOpen ? location : null;
+        _selectionAnchorLocation = location;
+        // Modifier selection is an edit in the current list, not a request to reveal its first selected row.
+        _preserveSidebarScrollLocation = preserveSidebarScroll && ViewportInformation.IsDesktop && !_isPaneCollapsed && !_isPaneFullCanvas
+            ? location
             : null;
-        _resourcePickerSelectionLocation = _isResourcePickerOpen ? NavigationManager.ToAbsoluteUri(url).AbsoluteUri : null;
         NavigationManager.NavigateTo(url);
     }
 
@@ -2936,26 +3110,57 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         return names;
     }
 
-    private List<string> GetVisibleRowNames()
+    /// <summary>
+    /// Gets the names in the range from the last clicked row through the clicked row, or through all of the section's
+    /// rows when its header was clicked and <paramref name="resourceName"/> is <see langword="null"/>. The row the range
+    /// starts at is kept for the next Shift+click. Returns <see langword="null"/> when there's no visible row to start from.
+    /// </summary>
+    private List<string>? ExtendSelection(string sectionKey, string? resourceName = null)
     {
-        var names = new List<string>();
-        // A resource with several tags is listed several times. Ranges use its first visible position.
-        var groupedNames = new HashSet<string>(StringComparers.ResourceName);
-        foreach (var section in GetPaneSections().Where(section => !IsGroupCollapsed(section.Key)))
+        // The selection can also change by navigating, for example with a link to a resource. Ranges then start at the
+        // last selected resource, without knowing which of its rows was meant.
+        var anchor = _selectionAnchor is not null && IsSelected(_selectionAnchor.ResourceName)
+            ? _selectionAnchor
+            : _selectedResourceNames is [.., var last] ? new(last, SectionKey: null) : null;
+
+        // A resource with several tags has a row in each of their groups. A collapsed section's header stands for its rows.
+        var rows = GetPaneSections()
+            .Where(section => IsPaneSection(section, sectionKey) || !IsGroupCollapsed(section.Key))
+            .SelectMany(section => GetRowNames(section).Select(name => (Name: name, IsClicked: IsPaneSection(section, sectionKey), section.Key)))
+            .ToList();
+
+        // The clicked row can be unknown, or no longer visible because its group was collapsed or the grouping changed.
+        // Then prefer the resource's row in the clicked section, so the range doesn't include other groups, or else its first row.
+        int[] anchorIndexes =
+        [
+            rows.FindIndex(row => IsAnchor(row.Name) && StringComparer.OrdinalIgnoreCase.Equals(row.Key, anchor?.SectionKey)),
+            rows.FindIndex(row => IsAnchor(row.Name) && row.IsClicked),
+            rows.FindIndex(row => IsAnchor(row.Name))
+        ];
+        var anchorIndex = anchorIndexes.FirstOrDefault(index => index >= 0, -1);
+        var start = rows.FindIndex(IsTarget);
+        if (anchorIndex < 0 || start < 0)
         {
-            if (section is TelemetryPaneSection telemetry)
-            {
-                names.AddRange(telemetry.Rows.Select(row => row.Name));
-            }
-            else
-            {
-                var resourceNames = section.Resources.Select(GetResourceName);
-                names.AddRange(section is GroupPaneSection ? resourceNames.Where(groupedNames.Add) : resourceNames);
-            }
+            return null;
         }
 
-        return names;
+        // Keep the row the range actually started at, so the next Shift+click doesn't pick the resource's row in another group.
+        _selectionAnchor = new(rows[anchorIndex].Name, rows[anchorIndex].Key);
+        var end = Math.Max(anchorIndex, rows.FindLastIndex(IsTarget));
+        start = Math.Min(anchorIndex, start);
+        return rows[start..(end + 1)].Select(row => row.Name).Distinct(StringComparers.ResourceName).ToList();
+
+        bool IsAnchor(string name) => string.Equals(name, anchor?.ResourceName, StringComparisons.ResourceName);
+        bool IsTarget((string Name, bool IsClicked, string Key) row) =>
+            row.IsClicked && (resourceName is null || string.Equals(row.Name, resourceName, StringComparisons.ResourceName));
     }
+
+    private static bool IsPaneSection(PaneSection section, string key) => StringComparer.OrdinalIgnoreCase.Equals(section.Key, key);
+
+    private List<string> GetRowNames(PaneSection section) =>
+        section is TelemetryPaneSection telemetry
+            ? telemetry.Rows.Select(row => row.Name).ToList()
+            : section.Resources.Select(GetResourceName).ToList();
 
     private bool IsSelected(string resourceName) => _selectedItems.Any(item => string.Equals(item.Name, resourceName, StringComparisons.ResourceName));
 
@@ -3131,20 +3336,31 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         }
     }
 
+    internal static string GetHealthBucketLabelKey(HealthBucket status) => status switch
+    {
+        HealthBucket.Attention => nameof(Resources.Resources.HomeNeedsAttentionLabel),
+        HealthBucket.Pending => nameof(Resources.Resources.HomePendingLabel),
+        HealthBucket.Running => nameof(Resources.Resources.HomeRunningLabel),
+        HealthBucket.Finished => nameof(Resources.Resources.HomeFinishedLabel),
+        HealthBucket.NotStarted => nameof(Resources.Resources.HomeNotStartedLabel),
+        HealthBucket.Unknown => nameof(Resources.Resources.HomeUnknownLabel),
+        _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
     internal static string GetStateClass(ResourceViewModel resource) =>
         resource.IsParameter && resource.HasMissingParameterValueState()
             ? "state-warning"
             : resource.KnownState switch
             {
-                KnownResourceState.Running when resource.HealthStatus is Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy => "state-warning",
+                KnownResourceState.Running when resource.HealthStatus is HealthStatus.Unhealthy or HealthStatus.Degraded => "state-warning",
                 KnownResourceState.Running => "state-success",
                 KnownResourceState.UnresolvedParameters => "state-warning",
                 KnownResourceState.FailedToStart or KnownResourceState.RuntimeUnhealthy => "state-error",
-                KnownResourceState.Exited when resource.TryGetExitCode(out var exitCode) && exitCode is not 0 => "state-error",
+                KnownResourceState.Exited or KnownResourceState.Finished when resource.TryGetNonZeroExitCode(out _) => "state-error",
                 KnownResourceState.Starting or KnownResourceState.Building or KnownResourceState.Waiting or KnownResourceState.Stopping => "state-pending",
-                null when resource.StateStyle == "error" => "state-error",
-                null when resource.StateStyle == "warning" => "state-warning",
-                null when resource.StateStyle == "success" => "state-success",
+                null when resource.StateStyle == KnownResourceStateStyles.Error => "state-error",
+                null when resource.StateStyle == KnownResourceStateStyles.Warning => "state-warning",
+                null when resource.StateStyle == KnownResourceStateStyles.Success => "state-success",
                 null when resource.IsStateInProgress => "state-pending",
                 _ => "state-neutral"
             };
@@ -3158,7 +3374,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
         TagStore.Changed -= OnTagsChanged;
         ViewPreferences.Changed -= OnViewPreferencesChanged;
         DisplayStore.Changed -= OnDisplayChanged;
-        _logsSubscription?.Dispose();
+        _unviewedErrorLogsSubscription?.Dispose();
         _telemetryResourcesSubscription?.Dispose();
         _paneActivitySubscription?.Dispose();
         await TaskHelpers.WaitIgnoreCancelAsync(_resourceSubscriptionTask);
@@ -3172,9 +3388,7 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             try
             {
                 await module.InvokeVoidAsync("unregisterPaneResizer", _layoutElement);
-                await module.InvokeVoidAsync("unregisterResourceOrdering", _layoutElement);
-                await module.InvokeVoidAsync("unregisterResourceContextMenu", _layoutElement);
-                await module.InvokeVoidAsync("unregisterPaneActivityVisibility", _layoutElement);
+                await module.InvokeVoidAsync("unregisterPaneInteractions", _layoutElement);
                 await module.InvokeVoidAsync("unregisterResourcePicker", _layoutElement);
                 await module.InvokeVoidAsync("cancelPaneSelectionReveal", _layoutElement);
                 await module.InvokeVoidAsync("unregisterTabOverflow", _tabOverflowRegistrationId);
@@ -3203,6 +3417,10 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
     private sealed record SelectedResourceItem(string Name, ResourceViewModel? Resource, TelemetryOnlyResource? TelemetryOnly);
 
+    // The row that Shift+click ranges start at. A resource with several tags has a row in each of their groups, so the
+    // section identifies which one. It's null when the resource wasn't selected from a row or group in the pane.
+    private sealed record SelectionAnchor(string ResourceName, string? SectionKey);
+
     private sealed record ResourceGroup(string? Value, List<ResourceViewModel> Resources);
 
     private abstract record PaneSection(string Key, IEnumerable<ResourceViewModel> Resources);
@@ -3227,27 +3445,46 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     /// </summary>
     private sealed class RowHandlers
     {
+        private const int MaxCachedSectionClicks = 32;
         private readonly ResourcesLayout _layout;
         private readonly string _resourceName;
         private readonly Dictionary<string, EventCallback<MouseEventArgs>> _commands = new(StringComparers.CommandName);
+        // A resource with several tags has a row, and so a click handler, in each of their groups.
+        private readonly Dictionary<string, EventCallback<MouseEventArgs>> _clicks = new(StringComparer.OrdinalIgnoreCase);
 
         public RowHandlers(ResourcesLayout layout, string uniqueResourceName)
         {
             _layout = layout;
             _resourceName = uniqueResourceName;
-            Click = EventCallback.Factory.Create<MouseEventArgs>(layout, e =>
-                layout._resourceByName.TryGetValue(uniqueResourceName, out var resource)
-                    ? layout.OnRowClickAsync(e, layout.GetResourceName(resource))
-                    : Task.CompletedTask);
             ToggleCollapse = EventCallback.Factory.Create<MouseEventArgs>(layout, () => layout.OnToggleCollapseAsync(uniqueResourceName));
             MenuItems = () => layout._resourceByName.TryGetValue(uniqueResourceName, out var resource) ? layout.GetResourceMenuItems(resource) : [];
         }
 
-        public EventCallback<MouseEventArgs> Click { get; }
-
         public EventCallback<MouseEventArgs> ToggleCollapse { get; }
 
         public Func<IList<MenuButtonItem>> MenuItems { get; }
+
+        public EventCallback<MouseEventArgs> Click(string sectionKey)
+        {
+            if (!_clicks.TryGetValue(sectionKey, out var callback))
+            {
+                // Sections come and go with tag edits and custom states, and a resource rarely has a row in more than a
+                // few at once. Start over rather than keep every section it was ever in. A callback that's still
+                // rendered keeps working because it finds the resource when it runs, and the next render replaces it.
+                if (_clicks.Count >= MaxCachedSectionClicks)
+                {
+                    _clicks.Clear();
+                }
+
+                callback = EventCallback.Factory.Create<MouseEventArgs>(_layout, e =>
+                    _layout._resourceByName.TryGetValue(_resourceName, out var resource)
+                        ? _layout.OnRowClickAsync(e, _layout.GetResourceName(resource), sectionKey)
+                        : Task.CompletedTask);
+                _clicks[sectionKey] = callback;
+            }
+
+            return callback;
+        }
 
         public EventCallback<MouseEventArgs> Command(string commandName)
         {

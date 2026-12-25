@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Aspire.Cli.Interaction;
 using Aspire.Cli.Resources;
@@ -54,7 +55,7 @@ internal sealed class SecretListCommand : BaseCommand
         {
             if (!string.IsNullOrWhiteSpace(environment))
             {
-                return CommandResult.Failure(CliExitCodes.InvalidCommand, SecretCommandStrings.AllEnvironmentsCannotUseEnvironment);
+                return CommandResult.Failure(CliExitCodes.InvalidCommand, string.Format(CultureInfo.CurrentCulture, SecretCommandStrings.AllEnvironmentsCannotUseEnvironment, "--all", "--environment"));
             }
 
             var results = await _secretsStoreResolver.ResolveAllExistingAsync(projectFile, cancellationToken);
