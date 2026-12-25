@@ -116,19 +116,20 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
         if (!process.WaitForExit(TimeoutMilliseconds))
         {
             TimedOut = true;
-            var processExited = false;
-            if (TestTerminateProcess?.Invoke(process) ?? TerminateProcess(process))
+            var terminated = TestTerminateProcess?.Invoke(process) ?? TerminateProcess(process);
+            if (process.WaitForExit(ProcessTerminationTimeoutMilliseconds))
             {
-                processExited = process.WaitForExit(ProcessTerminationTimeoutMilliseconds);
-                if (!processExited)
+                var outputCompleted = WaitForProcessOutput(standardOutputTask, standardErrorTask);
+                if (!terminated && outputCompleted)
                 {
-                    FailureMessage ??= $"The command '{FileName}' timed out after {TimeoutMilliseconds} milliseconds and did not exit within {ProcessTerminationTimeoutMilliseconds} milliseconds after termination was requested.";
+                    // taskkill fails if any process in the tree exits before it gets there. The tree is gone, so report a plain timeout.
+                    Log.LogMessage(MessageImportance.Low, "{0}", FailureMessage);
+                    FailureMessage = null;
                 }
             }
-
-            if (processExited)
+            else if (terminated)
             {
-                WaitForProcessOutput(standardOutputTask, standardErrorTask);
+                FailureMessage ??= $"The command '{FileName}' timed out after {TimeoutMilliseconds} milliseconds and did not exit within {ProcessTerminationTimeoutMilliseconds} milliseconds after termination was requested.";
             }
 
             // WaitForExit reports only the root process's exit after Kill(entireProcessTree: true).
@@ -286,15 +287,16 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
         }
     }
 
-    private static void WaitForProcessOutput(Task<string> standardOutputTask, Task<string> standardErrorTask)
+    private static bool WaitForProcessOutput(Task<string> standardOutputTask, Task<string> standardErrorTask)
     {
         try
         {
-            _ = Task.WaitAll([standardOutputTask, standardErrorTask], ProcessTerminationTimeoutMilliseconds);
+            return Task.WaitAll([standardOutputTask, standardErrorTask], ProcessTerminationTimeoutMilliseconds);
         }
         catch
         {
             // Draining outputs is best-effort and a failure to do so (including a timeout) should not interrupt the caller.
+            return false;
         }
     }
 
