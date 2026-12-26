@@ -1,0 +1,2331 @@
+{
+  "run_id": 51888024789,
+  "run_attempt": 1,
+  "run_url": "https://github.com/microsoft/aspire/actions/runs/51888024789",
+  "run_scope": "main",
+  "analyzed_at": "2026-12-26T23:06:14Z",
+  "verdict": "transient-infra",
+  "pr": null,
+  "triggering_merge_pr": {
+    "number": 23389,
+    "title": "Include the tenant in Azure deployment portal links",
+    "author": "DamianEdwards",
+    "state": "closed",
+    "head_branch": "damianedwards-azure-deployment-portal-tenant",
+    "base_branch": "main",
+    "url": "https://github.com/microsoft/aspire/pull/23389",
+    "merged_at": "2026-12-24T16:41:00Z"
+  },
+  "main_context": {
+    "last_successful_main_sha": "8a5ba46741bad635549cb440cb523cd364db5e94",
+    "failed_sha": "47a0c00c387b4aa7bcc3db427512b9f0288e767a",
+    "candidate_merge_history_state": "available",
+    "candidate_merges": [
+      {
+        "sha": "047cb82d1545846d34faa4543ecbd80ef43595e3",
+        "message": "Enable pull-request CI failure analysis by default (#23157) ## Description #23139 added agentic analysis of failed PR builds, but it only runs when the `CI_PR_ANALYSIS_MODE` repository variable is set to `shadow` or `enforce`. The variable is not set on microsoft/aspire, so PR builds currently get no analysis. This change turns it on by default. | `CI_PR_ANALYSIS_MODE` | Before | After | | --- | --- | --- | | unset | PR analysis disabled | `enforce`: the analysis decides retries and posts retry/",
+        "html_url": "https://github.com/microsoft/aspire/commit/047cb82d1545846d34faa4543ecbd80ef43595e3",
+        "pull_request": {
+          "number": 23157,
+          "title": "Enable pull-request CI failure analysis by default",
+          "url": "https://github.com/microsoft/aspire/pull/23157",
+          "merged_at": "2026-12-11T05:06:16Z"
+        }
+      },
+      {
+        "sha": "cce5fef5754155e256d7a10db1833457b3d7c165",
+        "message": "[Automated] Update Azure VM Sizes (#23091) Auto-generated update of Azure VM size descriptors (AksNodeVmSizes.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/cce5fef5754155e256d7a10db1833457b3d7c165",
+        "pull_request": {
+          "number": 23091,
+          "title": "[Automated] Update Azure VM Sizes",
+          "url": "https://github.com/microsoft/aspire/pull/23091",
+          "merged_at": "2026-12-11T17:02:07Z"
+        }
+      },
+      {
+        "sha": "371d3b47d1fb814aeb4d594798b05de3186bbe88",
+        "message": "Update .NET servicing dependencies to 10.0.16 and 11.0.1 (#23170) ## Description Picks up the December .NET servicing releases (2026-12-08): **.NET 10.0.16** and **.NET 11.0.1**, so Aspire builds with, and its packages depend on, the latest patched framework packages and SDK. ### .NET 10 servicing (10.0.16) - Update all `*Net10Version` pins in `eng/Versions.props` from **10.0.15** to **10.0.16**, the .NET 10 test runtime to **10.0.16**, and the .NET 10 test SDK to **10.0.405**. - Update the rema",
+        "html_url": "https://github.com/microsoft/aspire/commit/371d3b47d1fb814aeb4d594798b05de3186bbe88",
+        "pull_request": {
+          "number": 23170,
+          "title": "Update .NET servicing dependencies to 10.0.16 and 11.0.1",
+          "url": "https://github.com/microsoft/aspire/pull/23170",
+          "merged_at": "2026-12-11T18:49:04Z"
+        }
+      },
+      {
+        "sha": "74bebabc443bb753a1943f7f816109dfb1702e1b",
+        "message": "Unpin SDK version in pr-docs-check global.json (#23175) ## Description The pr-docs-check workflow runs its C# file-based helpers on the .NET SDK that comes preinstalled on `ubuntu-latest`. No job installs .NET. Because `global.json` can only choose among SDKs that are already installed, pinning `\"version\": \"11.0.101\"` does two things: it sets a minimum SDK the runner must have, and it means every monthly .NET patch update has to bump this file under `.github/workflows/`. This PR removes `version",
+        "html_url": "https://github.com/microsoft/aspire/commit/74bebabc443bb753a1943f7f816109dfb1702e1b",
+        "pull_request": {
+          "number": 23175,
+          "title": "Unpin SDK version in pr-docs-check global.json",
+          "url": "https://github.com/microsoft/aspire/pull/23175",
+          "merged_at": "2026-12-11T22:32:51Z"
+        }
+      },
+      {
+        "sha": "4f5256484bd80336d944449ca125beecce2d02dd",
+        "message": "Fix the Spanish standalone dashboard help command (#22993) ## Description The standalone dashboard's Spanish **Help → AI agents** text translates the CLI example itself (`registros de aspire --dashboard-url ...`), so the copied command can't run. Both the current help tab and the legacy dialog now format the existing localized string and replace only the line inside the bash block with the runnable command. Translated prose is kept in every locale, and no resources or translations change. ### Us",
+        "html_url": "https://github.com/microsoft/aspire/commit/4f5256484bd80336d944449ca125beecce2d02dd",
+        "pull_request": {
+          "number": 22993,
+          "title": "Fix the Spanish standalone dashboard help command",
+          "url": "https://github.com/microsoft/aspire/pull/22993",
+          "merged_at": "2026-12-12T23:02:23Z"
+        }
+      },
+      {
+        "sha": "5c72fe79ccef1419fb04ee2c1a3527499687a58b",
+        "message": "Document and check RESX translator notes (#22991) <!-- copilot-assessment:v1 --> ### Agent assessment Self-reported assessment, not an independent review. Assessed revision: `b37f4abb6a3455fbbcd6e2f999e903156abf6094` | Dimension | Assessment | Rationale | |---|---|---| | Change confidence | 9/10 | ↑ All 67 focused cases passed, including the resolver's exact consumer set, and the [live checker job](https://github.com/microsoft/aspire/actions/runs/48195822741/job/147951292122) ran its tests and v",
+        "html_url": "https://github.com/microsoft/aspire/commit/5c72fe79ccef1419fb04ee2c1a3527499687a58b",
+        "pull_request": {
+          "number": 22991,
+          "title": "Document and check RESX translator notes",
+          "url": "https://github.com/microsoft/aspire/pull/22991",
+          "merged_at": "2026-12-12T23:02:28Z"
+        }
+      },
+      {
+        "sha": "895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+        "message": "Preserve local template parser diagnostics (#22102) ## Description Malformed local template configs currently look like empty template sources. This preserves the template engine's parser diagnostics so users see the config path and parser details instead of the generic \"No .NET templates were found\" message. The CLI captures only `Error` entries from the template engine's `RunnableProjectGenerator` category. Other engine categories are excluded because they can log resolved environment-bound va",
+        "html_url": "https://github.com/microsoft/aspire/commit/895b4f56c180bfb460e71591a3ed85e9dbc3dab1",
+        "pull_request": {
+          "number": 22102,
+          "title": "Preserve local template parser diagnostics",
+          "url": "https://github.com/microsoft/aspire/pull/22102",
+          "merged_at": "2026-12-12T23:58:05Z"
+        }
+      },
+      {
+        "sha": "e9bfed9dc9ad860ad1c5da33280663df77c8b0d5",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3159719 (#23154) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/e9bfed9dc9ad860ad1c5da33280663df77c8b0d5",
+        "pull_request": {
+          "number": 23154,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3159719",
+          "url": "https://github.com/microsoft/aspire/pull/23154",
+          "merged_at": "2026-12-13T00:53:34Z"
+        }
+      },
+      {
+        "sha": "4588ab8d1e6ebf5128404ae3aef6ebcfef0e6dca",
+        "message": "Fix localized CLI update notices (#23194) ## Description The CLI update notice crashes when a translation changes a Spectre style name, including `[amarillo]` in Spanish. The same issue affects Polish and Brazilian Portuguese version notices and German, Korean, and Polish documentation hints. Move yellow/dim styling into code and keep only prose and placeholders in the three resources. Preserve the existing translated prose across all 13 locales, add translator notes, and escape localized text b",
+        "html_url": "https://github.com/microsoft/aspire/commit/4588ab8d1e6ebf5128404ae3aef6ebcfef0e6dca",
+        "pull_request": {
+          "number": 23194,
+          "title": "Fix localized CLI update notices",
+          "url": "https://github.com/microsoft/aspire/pull/23194",
+          "merged_at": "2026-12-13T04:03:53Z"
+        }
+      },
+      {
+        "sha": "52450c2189513ee310ddce2094cfef9a5e731139",
+        "message": "fix(cli): report interrupted self-update downloads and keep cancellation (#23140) Fixes #23104. ## Problem When the archive or the checksum download of `aspire update --self` failed in the middle, the command reported a generic error that did not say which transfer failed or what to do. A cancelled run was also at risk of being reported as an error instead of a cancellation. ## Change `CliDownloadException` now names the transfer (archive or checksum), the file and the channel, keeps the origina",
+        "html_url": "https://github.com/microsoft/aspire/commit/52450c2189513ee310ddce2094cfef9a5e731139",
+        "pull_request": {
+          "number": 23140,
+          "title": "fix(cli): report interrupted self-update downloads and keep cancellation",
+          "url": "https://github.com/microsoft/aspire/pull/23140",
+          "merged_at": "2026-12-13T08:58:32Z"
+        }
+      },
+      {
+        "sha": "9c95340c8b82f4ee7332417c4dba9d2ddb8bcb80",
+        "message": "Show MSBuild diagnostics when AppHost discovery finds no buildable project (#23169) ## Description When automatic AppHost discovery finds only projects that MSBuild cannot evaluate, the CLI tells the user discovery failed but omits the reason. This change includes the underlying evaluation diagnostic so the user can identify the project and fix it. Discovery uses stderr from the failed probe, prefers the first MSBuild error over preceding warnings, and limits the excerpt to 2,048 characters plus",
+        "html_url": "https://github.com/microsoft/aspire/commit/9c95340c8b82f4ee7332417c4dba9d2ddb8bcb80",
+        "pull_request": {
+          "number": 23169,
+          "title": "Show MSBuild diagnostics when AppHost discovery finds no buildable project",
+          "url": "https://github.com/microsoft/aspire/pull/23169",
+          "merged_at": "2026-12-13T09:07:24Z"
+        }
+      },
+      {
+        "sha": "4b45a7b8e643832f52833b30c4d160e969d6a702",
+        "message": "Explain unresolved Aspire CLI repository tool pins (#23143) ## Description When `aspire update` cannot resolve an eligible `Aspire.Cli` version for a repository tool pin, it now names the manifest and selected channel and tells users to check the channel’s package source. The command exits with `FailedToUpgradeProject` (13) before writing the manifest. The diagnostic comes from `RepositoryToolUpdater.GetTargetVersionAsync`. This expected resolution failure remains a user-facing error and is logg",
+        "html_url": "https://github.com/microsoft/aspire/commit/4b45a7b8e643832f52833b30c4d160e969d6a702",
+        "pull_request": {
+          "number": 23143,
+          "title": "Explain unresolved Aspire CLI repository tool pins",
+          "url": "https://github.com/microsoft/aspire/pull/23143",
+          "merged_at": "2026-12-13T14:01:28Z"
+        }
+      },
+      {
+        "sha": "f05517f03f6c0f52ff57a7e882968c07e671e521",
+        "message": "Distinguish empty catalogs from incomplete searches in aspire add (#23212) ## Description `aspire add` gave the same advice whenever the integration picker had no packages, even when every source responded successfully. It also recorded every empty result as a CLI error. The command now tells users to check their integration sources and package patterns after a complete search. If a feed failed or the search hit the result limit, it preserves the warnings and explains that the search was incompl",
+        "html_url": "https://github.com/microsoft/aspire/commit/f05517f03f6c0f52ff57a7e882968c07e671e521",
+        "pull_request": {
+          "number": 23212,
+          "title": "Distinguish empty catalogs from incomplete searches in aspire add",
+          "url": "https://github.com/microsoft/aspire/pull/23212",
+          "merged_at": "2026-12-14T00:59:59Z"
+        }
+      },
+      {
+        "sha": "3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+        "message": "Keep dashboard Console logs stable across resource and parameter selections (#23002) ## Description Changing the dashboard's **Console logs** selection could clear the viewer and restart streams that were already selected. Selecting the **Parameters** section could also send users to Overview instead of keeping them on Console logs. - Keep subscriptions for resources that remain selected. Adding another resource leaves existing rows visible as its logs arrive; deselecting it removes only its row",
+        "html_url": "https://github.com/microsoft/aspire/commit/3ddfea1dbecf471d935379ba59eb7ffb0fe02176",
+        "pull_request": {
+          "number": 23002,
+          "title": "Keep dashboard Console logs stable across resource and parameter selections",
+          "url": "https://github.com/microsoft/aspire/pull/23002",
+          "merged_at": "2026-12-14T02:29:11Z"
+        }
+      },
+      {
+        "sha": "0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+        "message": "Add a trace summary view to aspire otel traces (#22835) ## Problem The MCP `list_traces` tool gives agents a compact summary of each trace (#22580): duration, span count, resources, the root span, the slowest span (most self time) and the first failed span. `aspire otel traces` has no equivalent. Its JSON output always includes every span, and its table shows only one row per trace. ## Fix `aspire otel traces --view summary` prints one summary per trace. `--view full` stays the default, so exist",
+        "html_url": "https://github.com/microsoft/aspire/commit/0852c17e6ab6e6a680e3c182a63eedfae2c0cac7",
+        "pull_request": {
+          "number": 22835,
+          "title": "Add a trace summary view to aspire otel traces",
+          "url": "https://github.com/microsoft/aspire/pull/22835",
+          "merged_at": "2026-12-14T04:33:45Z"
+        }
+      },
+      {
+        "sha": "b5e2c2cbb8d08ce23c9917ae7cac6ee166f8133d",
+        "message": "Add aspire logs --head and serve head and tail console log snapshots from the AppHost (#22833) Fixes #22805. Part of epic #22511. ## Problem #22580 added `from: \"head\"` to the MCP `list_console_logs` tool, so an agent can read a resource's earliest lines, which is where startup failures are. `aspire logs` had no way to ask for that: it only had `--tail`. The MCP head path also streamed the resource's whole console-log history over the backchannel, then filtered and ordered the replicas' lines in",
+        "html_url": "https://github.com/microsoft/aspire/commit/b5e2c2cbb8d08ce23c9917ae7cac6ee166f8133d",
+        "pull_request": {
+          "number": 22833,
+          "title": "Add aspire logs --head and serve head and tail console log snapshots from the AppHost",
+          "url": "https://github.com/microsoft/aspire/pull/22833",
+          "merged_at": "2026-12-14T05:16:38Z"
+        }
+      },
+      {
+        "sha": "c018ee915c55d5982e2b461cb76e7f89e4e97072",
+        "message": "Avoid reporting AppHost wait cancellation as a CLI error when the launcher exits (#23213) ## Description When the foreground launcher exits before a detached AppHost is ready, the child CLI stops the AppHost to avoid leaking processes. In CLI 17.0.1, that shutdown also produced an unexpected error in the console and CLI telemetry. The child now retains the launcher warning and startup exit code 2 without reporting the canceled wait as an unexpected error. The launcher monitor cancels the run tok",
+        "html_url": "https://github.com/microsoft/aspire/commit/c018ee915c55d5982e2b461cb76e7f89e4e97072",
+        "pull_request": {
+          "number": 23213,
+          "title": "Avoid reporting AppHost wait cancellation as a CLI error when the launcher exits",
+          "url": "https://github.com/microsoft/aspire/pull/23213",
+          "merged_at": "2026-12-14T06:05:14Z"
+        }
+      },
+      {
+        "sha": "c1060a122d78818ef95a5fe01115fb203df8c05b",
+        "message": "fix(cli): keep cancellation when the notice write fails (#23109) ## Description `aspire run` and `aspire dashboard run` both go through `BaseCommand.HandleCommandAsync`, which decides the command was cancelled and then writes a best-effort cancellation notice through `BaseCommand.DisplayCancellationMessage`. That write was unguarded: an `IOException` from a broken console stream escaped the helper and replaced the intended cancellation result with an unrelated CLI failure (exit code 1, no clean ",
+        "html_url": "https://github.com/microsoft/aspire/commit/c1060a122d78818ef95a5fe01115fb203df8c05b",
+        "pull_request": {
+          "number": 23109,
+          "title": "fix(cli): keep cancellation when the notice write fails",
+          "url": "https://github.com/microsoft/aspire/pull/23109",
+          "merged_at": "2026-12-14T06:49:31Z"
+        }
+      },
+      {
+        "sha": "d15dc2ec217f773a9e4a87e4a407f071ee6a0ba2",
+        "message": "Distinguish incomplete AppHost SDK searches from missing versions in aspire update (#23218) ## Description When a NuGet source is unreachable, `aspire update` can tell users that `Aspire.AppHost.Sdk` is missing even though the search never completed. The CLI now gives separate recovery guidance for an incomplete search and a completed search with no eligible version. `PackageChannel` preserves failed-source and search-limit information across stable and prerelease searches. The updater uses that",
+        "html_url": "https://github.com/microsoft/aspire/commit/d15dc2ec217f773a9e4a87e4a407f071ee6a0ba2",
+        "pull_request": {
+          "number": 23218,
+          "title": "Distinguish incomplete AppHost SDK searches from missing versions in aspire update",
+          "url": "https://github.com/microsoft/aspire/pull/23218",
+          "merged_at": "2026-12-14T06:53:05Z"
+        }
+      },
+      {
+        "sha": "65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+        "message": "[Automated] Update Microsoft Foundry Models (#23225) Auto-generated update of Microsoft Foundry model descriptors (FoundryModel.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/65cf1fb88b27932abdc06a10ebd5eb3b77fc35a5",
+        "pull_request": {
+          "number": 23225,
+          "title": "[Automated] Update Microsoft Foundry Models",
+          "url": "https://github.com/microsoft/aspire/pull/23225",
+          "merged_at": "2026-12-14T16:39:06Z"
+        }
+      },
+      {
+        "sha": "85d48366bbdad80f690beb4d51cd24003a884356",
+        "message": "Keep shared-process AppHosts visible in the tray (#23155) ## Description The Aspire Tray can get stuck showing \"This tray does not match the installed Aspire CLI. Use the matching Aspire build.\" even when the tray and CLI are the same version. A single process can host several AppHosts, each with its own auxiliary backchannel socket. The CLI previously sent one snapshot row per connection, and the tray treated the repeated PID as a protocol violation and stopped watching. The logs showed two soc",
+        "html_url": "https://github.com/microsoft/aspire/commit/85d48366bbdad80f690beb4d51cd24003a884356",
+        "pull_request": {
+          "number": 23155,
+          "title": "Keep shared-process AppHosts visible in the tray",
+          "url": "https://github.com/microsoft/aspire/pull/23155",
+          "merged_at": "2026-12-14T16:40:53Z"
+        }
+      },
+      {
+        "sha": "e5b6555a0877453a8570b875becb6dbd79793222",
+        "message": "Add configuration schemas for named integration resources (#18932) ## Description Integration configuration schemas currently describe only the shared settings section, so editors cannot validate or autocomplete settings under a named resource such as `Aspire:StackExchange:Redis:cache`. This change adds named-resource schema coverage across the applicable integrations while preserving existing configuration behavior. The schema declarations now include wildcard paths for named resources and thei",
+        "html_url": "https://github.com/microsoft/aspire/commit/e5b6555a0877453a8570b875becb6dbd79793222",
+        "pull_request": {
+          "number": 18932,
+          "title": "Add configuration schemas for named integration resources",
+          "url": "https://github.com/microsoft/aspire/pull/18932",
+          "merged_at": "2026-12-14T16:45:01Z"
+        }
+      },
+      {
+        "sha": "d658c209c6dbe42193716995e80ac1a25c9cdb71",
+        "message": "Update watcher issues and asks (#23174) ## Description Updates the Project V2 watch plan (`docs/plans/project-v2-csharpprogram-watch.md`). The changes come from review of section 6 (upstream .NET SDK asks) by the `dotnet/sdk` watch owner. They record a new launch decision and make the rest of the plan consistent with it. ### Upstream tracking (section 6) - **New issues linked:**   - U1 and U3: dotnet/sdk#57520 (env file for `dotnet run`).   - U7: dotnet/sdk#57535 (per-resource build properties f",
+        "html_url": "https://github.com/microsoft/aspire/commit/d658c209c6dbe42193716995e80ac1a25c9cdb71",
+        "pull_request": {
+          "number": 23174,
+          "title": "Update watcher issues and asks",
+          "url": "https://github.com/microsoft/aspire/pull/23174",
+          "merged_at": "2026-12-14T19:53:18Z"
+        }
+      },
+      {
+        "sha": "34b55449e69cee6c25e8c118c48f73f1e300829b",
+        "message": "Remove framework package records from Version.Details.xml (#23247) ## Description We no longer update the .NET framework, ASP.NET Core, EF Core, dotnet/extensions, `Microsoft.Bcl.*` or `System.*` packages through Darc dependency flow. Their records in `eng/Version.Details.xml` were unused and suggested that Darc still managed those versions. This PR removes them and updates the guidance that described them. - **`eng/Version.Details.xml`:** Removes 41 `<Dependency>` records (ASP.NET Core, EF Core",
+        "html_url": "https://github.com/microsoft/aspire/commit/34b55449e69cee6c25e8c118c48f73f1e300829b",
+        "pull_request": {
+          "number": 23247,
+          "title": "Remove framework package records from Version.Details.xml",
+          "url": "https://github.com/microsoft/aspire/pull/23247",
+          "merged_at": "2026-12-14T22:45:48Z"
+        }
+      },
+      {
+        "sha": "f1c822e426a8e7d83c6d43ebbec13f220fcb6f42",
+        "message": "Use package feed proxy for dependency update checks (#23248) ## Description The `Update Dependencies` workflow checked for outdated packages against nuget.org. It now checks https://packagefeedproxy.microsoft.io/nuget/v3/index.json instead. After the initial `./build.sh -restore` (which still uses the checked-in feeds), the workflow overwrites `NuGet.config` with a config that clears all sources and adds only the proxy, then runs `dotnet-outdated`. The existing `git checkout -- .` in the revert ",
+        "html_url": "https://github.com/microsoft/aspire/commit/f1c822e426a8e7d83c6d43ebbec13f220fcb6f42",
+        "pull_request": {
+          "number": 23248,
+          "title": "Use package feed proxy for dependency update checks",
+          "url": "https://github.com/microsoft/aspire/pull/23248",
+          "merged_at": "2026-12-14T22:46:11Z"
+        }
+      },
+      {
+        "sha": "21f45ff37e263f2bf911836cfd5198ab0f6e5153",
+        "message": "Retry CI failures from the analysis verdict and post one short PR comment per run (#23162) ## Description Failed CI runs on pull requests and `main` are now retried only when the CI failure analysis (#23139, #23157) says the failure is transient. The analysis also posts one short PR comment per run. Before this change, the `auto-rerun-transient-ci-failures` JavaScript matched log lines against regular expressions to decide retries, which retried compilation errors and real test failures. It also",
+        "html_url": "https://github.com/microsoft/aspire/commit/21f45ff37e263f2bf911836cfd5198ab0f6e5153",
+        "pull_request": {
+          "number": 23162,
+          "title": "Retry CI failures from the analysis verdict and post one short PR comment per run",
+          "url": "https://github.com/microsoft/aspire/pull/23162",
+          "merged_at": "2026-12-15T00:39:57Z"
+        }
+      },
+      {
+        "sha": "da95212e9031a2716a46db5dbe84c61055968524",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3161694 (#23223) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/da95212e9031a2716a46db5dbe84c61055968524",
+        "pull_request": {
+          "number": 23223,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3161694",
+          "url": "https://github.com/microsoft/aspire/pull/23223",
+          "merged_at": "2026-12-15T02:23:06Z"
+        }
+      },
+      {
+        "sha": "167f725b7aed33b6f088bf1dbed1a4866f850cb1",
+        "message": "Read per-page Source URLs from llms-full.txt in aspire docs (#23116) ## Description `aspire docs` indexes https://aspire.dev/llms-full.txt, but it had no way to know where each page actually lives on aspire.dev. Agents and users couldn't cite or link a page, and the title-derived slug is the only handle, which breaks whenever a page title changes. An upcoming aspire.dev change ends every page in llms-full.txt with its canonical URL as a standalone autolink: ```text ...last paragraph of the page.",
+        "html_url": "https://github.com/microsoft/aspire/commit/167f725b7aed33b6f088bf1dbed1a4866f850cb1",
+        "pull_request": {
+          "number": 23116,
+          "title": "Read per-page Source URLs from llms-full.txt in aspire docs",
+          "url": "https://github.com/microsoft/aspire/pull/23116",
+          "merged_at": "2026-12-15T05:42:47Z"
+        }
+      },
+      {
+        "sha": "a0b3c4104c1fb9c0078a84827d899e9b81d4837c",
+        "message": "[automated] Fix flaky Open Setting click in VS Code extension E2E (#23266) Fixes #22178 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description The Linux VS Code E2E test can read the invalid CLI path warning before its **Open Setting** button enters the viewport. WebDriver then reports `ElementNotInteractableError`. Retry that specific error while finding the same warning again. The E2E test still checks the invalid path and verifies that the Settings ",
+        "html_url": "https://github.com/microsoft/aspire/commit/a0b3c4104c1fb9c0078a84827d899e9b81d4837c",
+        "pull_request": {
+          "number": 23266,
+          "title": "[automated] Fix flaky Open Setting click in VS Code extension E2E",
+          "url": "https://github.com/microsoft/aspire/pull/23266",
+          "merged_at": "2026-12-15T20:07:03Z"
+        }
+      },
+      {
+        "sha": "47dfd816ca22f9e47b00e864ae9cfb0f72ff4aa0",
+        "message": "Tighten CI failure cause-matching and error_pattern guidance (#22108) ## Description Tightens the CI failure analysis agent's guidance so causes are grouped by the observed failure mechanism, rather than a shared timeout, test name, or job name. Relates to #21698. - Inspect the available failing-step log and follow prerequisite failures upstream before treating a downstream symptom as the cause. - Compare diagnostics and failing phases when reusing a cause; platform differences or a shared timeo",
+        "html_url": "https://github.com/microsoft/aspire/commit/47dfd816ca22f9e47b00e864ae9cfb0f72ff4aa0",
+        "pull_request": {
+          "number": 22108,
+          "title": "Tighten CI failure cause-matching and error_pattern guidance",
+          "url": "https://github.com/microsoft/aspire/pull/22108",
+          "merged_at": "2026-12-15T20:08:11Z"
+        }
+      },
+      {
+        "sha": "93d62a30dc0f19074922712753a5f97cdd64ad41",
+        "message": "Render the metric chart when the tick publishes its first instrument (#23149) ## Description Fixes a race in `ChartContainer` where a metric chart could get stuck on \"Unable to display\" even though the instrument exists. This is the product fix behind the flaky `MetricsTests.InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker`. https://github.com/microsoft/aspire/pull/23142 made that test deterministic with a test-only change. ### Root cause `OnParametersSetAsync` → `RefreshChart",
+        "html_url": "https://github.com/microsoft/aspire/commit/93d62a30dc0f19074922712753a5f97cdd64ad41",
+        "pull_request": {
+          "number": 23149,
+          "title": "Render the metric chart when the tick publishes its first instrument",
+          "url": "https://github.com/microsoft/aspire/pull/23149",
+          "merged_at": "2026-12-15T20:08:24Z"
+        }
+      },
+      {
+        "sha": "002f79b5c070fde6788d86109bd9388c7ea288ad",
+        "message": "[automated] Keep Node scaffolding out of the Deno debugger test (#23256) Fixes #23173 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description The Windows and Linux launch-profile jobs failed before Deno started: `aspire init` pulled in Node lint tooling, and npm returned `E404` for `eslint-scope@9.1.3`. Build a minimal Deno AppHost fixture with pinned dependencies instead. Debug startup still generates the SDK and restores dependencies, and the test sti",
+        "html_url": "https://github.com/microsoft/aspire/commit/002f79b5c070fde6788d86109bd9388c7ea288ad",
+        "pull_request": {
+          "number": 23256,
+          "title": "[automated] Keep Node scaffolding out of the Deno debugger test",
+          "url": "https://github.com/microsoft/aspire/pull/23256",
+          "merged_at": "2026-12-15T20:09:00Z"
+        }
+      },
+      {
+        "sha": "70c28fd881158df97ac8e6330596e8f54efd5c46",
+        "message": "fix(hosting): advertise localhost for the resource service on a random port (#23088) ## Description Fixes #23081 With an `https://localhost:<port>` resource service URL and randomized ports (`aspire start --isolated`), the dashboard was given `https://127.0.0.1:<port>` and failed with `RemoteCertificateNameMismatch`, because the development certificate has no IP address subject names. Cause: Kestrel's `ListenLocalhost` does not support port 0, so `DashboardServiceHost` binds `IPAddress.Loopback`",
+        "html_url": "https://github.com/microsoft/aspire/commit/70c28fd881158df97ac8e6330596e8f54efd5c46",
+        "pull_request": {
+          "number": 23088,
+          "title": "fix(hosting): advertise localhost for the resource service on a random port",
+          "url": "https://github.com/microsoft/aspire/pull/23088",
+          "merged_at": "2026-12-15T20:09:10Z"
+        }
+      },
+      {
+        "sha": "766c12f3d709e47ac369ab05aa43766b0260bfa7",
+        "message": "Preserve terminal resize ordering at startup (#23268) ## Description Startup resizes no longer get stranded while a resource terminal connects to DCP. The latest pre-connect size is sent before live resizes, without making terminal output wait on the write. ### What changed Make connection publication atomic with the resize cache decision and reserve the frame writer for the cached size before publishing readiness. The cached write waits for that signal before touching the transport. Live writes",
+        "html_url": "https://github.com/microsoft/aspire/commit/766c12f3d709e47ac369ab05aa43766b0260bfa7",
+        "pull_request": {
+          "number": 23268,
+          "title": "Preserve terminal resize ordering at startup",
+          "url": "https://github.com/microsoft/aspire/pull/23268",
+          "merged_at": "2026-12-15T20:10:19Z"
+        }
+      },
+      {
+        "sha": "38c8b886dff830df547d1f2c2325c485e93de5d9",
+        "message": "[automated] Fix Windows Go debugger attach when parent PIDs are recycled (#23238) Fixes #22588 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description Attaching the debugger to a Go resource started with **Run Without Debugging** can time out on Windows when a recycled parent PID makes the process listing loop back to the Go launcher. When a snapshot shows a cycle through the launcher, verify the live process start order before attaching to a single mat",
+        "html_url": "https://github.com/microsoft/aspire/commit/38c8b886dff830df547d1f2c2325c485e93de5d9",
+        "pull_request": {
+          "number": 23238,
+          "title": "[automated] Fix Windows Go debugger attach when parent PIDs are recycled",
+          "url": "https://github.com/microsoft/aspire/pull/23238",
+          "merged_at": "2026-12-15T20:11:27Z"
+        }
+      },
+      {
+        "sha": "28d1b66dfd816782d05821c99b62bb32e6be0320",
+        "message": "Run Aspire.Cli.Tests collections in parallel on macOS again (#23051) ## Description Removes the macOS-only `XunitRunnerJson` override in `Aspire.Cli.Tests` that serializes test collections. It was added in #21389 to contain the stopped-child test-host hang tracked in #21259, to be removed once a runtime containing dotnet/runtime#135323 was \"available and validated\". The fix shipped in runtime 11.0.0 through the backport dotnet/runtime#135409 (which also carries dotnet/runtime#135624), and #22070",
+        "html_url": "https://github.com/microsoft/aspire/commit/28d1b66dfd816782d05821c99b62bb32e6be0320",
+        "pull_request": {
+          "number": 23051,
+          "title": "Run Aspire.Cli.Tests collections in parallel on macOS again",
+          "url": "https://github.com/microsoft/aspire/pull/23051",
+          "merged_at": "2026-12-15T21:02:13Z"
+        }
+      },
+      {
+        "sha": "77ce2a84b5a5f63e03f954180dc294fbd3327145",
+        "message": "Honor the NuGet service index override for stable polyglot AppHost restores (#23226) ## Description A polyglot AppHost that explicitly selected `stable` could fail to restore an integration available only on the feed configured through `ASPIRE_CLI_NUGET_SERVICE_INDEX`. The restore resolver discarded the stable channel's `Aspire*` mapping even when the channel supplied one. Restore now uses that mapping for Aspire packages and preserves the project's NuGet sources and mappings for unrelated depen",
+        "html_url": "https://github.com/microsoft/aspire/commit/77ce2a84b5a5f63e03f954180dc294fbd3327145",
+        "pull_request": {
+          "number": 23226,
+          "title": "Honor the NuGet service index override for stable polyglot AppHost restores",
+          "url": "https://github.com/microsoft/aspire/pull/23226",
+          "merged_at": "2026-12-15T21:08:03Z"
+        }
+      },
+      {
+        "sha": "cdb61a0bb842d383dbab05b31adba020947c7e1f",
+        "message": "Bump the npm group in /extension with 4 updates (#23164) Bumps the npm group in /extension with 4 updates: [brace-expansion](https://github.com/juliangruber/brace-expansion), [@types/sinon](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/sinon), [@types/vscode](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/vscode) and [typescript](https://github.com/microsoft/TypeScript). Updates `brace-expansion` from 5.1.0 to 5.1.2 <details> <summary>Commits</summary> <u",
+        "html_url": "https://github.com/microsoft/aspire/commit/cdb61a0bb842d383dbab05b31adba020947c7e1f",
+        "pull_request": {
+          "number": 23164,
+          "title": "Bump the npm group in /extension with 4 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23164",
+          "merged_at": "2026-12-15T21:28:15Z"
+        }
+      },
+      {
+        "sha": "37ebef55d2fca5ebfe9efb50310f4f34d526b6cf",
+        "message": "Add agentic workflow for monthly .NET servicing updates (#23178) ## Description .NET ships servicing releases on the second Tuesday of each month (\"Patch Tuesday\"), and today we update to them by hand (most recently #23170, and before that #22070). This adds a GitHub Agentic Workflow (`dotnet-servicing-update`) that opens that PR automatically. > Builds on #23247, which removed the framework package records from `eng/Version.Details.xml`. With those gone, the workflow never edits that file, and ",
+        "html_url": "https://github.com/microsoft/aspire/commit/37ebef55d2fca5ebfe9efb50310f4f34d526b6cf",
+        "pull_request": {
+          "number": 23178,
+          "title": "Add agentic workflow for monthly .NET servicing updates",
+          "url": "https://github.com/microsoft/aspire/pull/23178",
+          "merged_at": "2026-12-15T22:08:02Z"
+        }
+      },
+      {
+        "sha": "0193141622e0944455961af2fd7eff1475455239",
+        "message": "Bump the create-video group with 3 updates (#23165) Updated [Microsoft.DotNet.Arcade.Sdk](https://github.com/dotnet/dotnet) from 10.0.0-beta.26577.3 to 10.0.0-beta.26603.112. <details> <summary>Release notes</summary> _Sourced from [Microsoft.DotNet.Arcade.Sdk's releases](https://github.com/dotnet/dotnet/releases)._ No release notes found for this version range. Commits viewable in [compare view](https://github.com/dotnet/dotnet/commits). </details> Updated [Microsoft.DotNet.Helix.Sdk](https://g",
+        "html_url": "https://github.com/microsoft/aspire/commit/0193141622e0944455961af2fd7eff1475455239",
+        "pull_request": {
+          "number": 23165,
+          "title": "Bump the create-video group with 3 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23165",
+          "merged_at": "2026-12-15T22:17:20Z"
+        }
+      },
+      {
+        "sha": "534675bc0a0a038934555aff8cbf3371f5d35d25",
+        "message": "Cut CI failure analyzer test time by 92% (5m 18s to 26s) (#23257) ## Description The CI failure analyzer suite took over five minutes locally because most workflow scenarios ran serially and started subprocesses for the CLI and for each fake GitHub request. The full Linux suite now runs in about 26 seconds: **92% less test time (4m 52s saved per run)**. | Local Linux measurement | Test runtime | Passed | |---|---:|---:| | Before this PR | 5m 18s | 1,221 | | After splitting the serial test class ",
+        "html_url": "https://github.com/microsoft/aspire/commit/534675bc0a0a038934555aff8cbf3371f5d35d25",
+        "pull_request": {
+          "number": 23257,
+          "title": "Cut CI failure analyzer test time by 92% (5m 18s to 26s)",
+          "url": "https://github.com/microsoft/aspire/pull/23257",
+          "merged_at": "2026-12-15T23:57:16Z"
+        }
+      },
+      {
+        "sha": "85d9e772c5958c57897241858df0176c71762918",
+        "message": "Remove direct npm registry checks from the release pipeline (#23290) ## Description The release pipeline (`eng/pipelines/release-publish-nuget.yml`) queried `registry.npmjs.org` directly around the ESRP npm submissions: - **Verify npm Packages Are Not Already Published**: `npm view` preflight for every scheduled package version. - **Verify npm RID Packages Present Before Pointer Publish**: `npm view` for each RID package pinned by the pointer package. - **Validate Published npm Package from Regi",
+        "html_url": "https://github.com/microsoft/aspire/commit/85d9e772c5958c57897241858df0176c71762918",
+        "pull_request": {
+          "number": 23290,
+          "title": "Remove direct npm registry checks from the release pipeline",
+          "url": "https://github.com/microsoft/aspire/pull/23290",
+          "merged_at": "2026-12-16T02:32:59Z"
+        }
+      },
+      {
+        "sha": "3c79295f96259ad105df3191dd0a2cfb5d733d1f",
+        "message": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3162919 (#23262) This is the pull request automatically created by the OneLocBuild task in the build process to check-in localized files generated based upon translation source files (.lcl files) handed-back from the downstream localization pipeline. If there are issues in translations, visit https://aka.ms/icxLocBug and log bugs for fixes. The OneLocBuild wiki is https://aka.ms/onelocbuild and the localization proce",
+        "html_url": "https://github.com/microsoft/aspire/commit/3c79295f96259ad105df3191dd0a2cfb5d733d1f",
+        "pull_request": {
+          "number": 23262,
+          "title": "Localized file check-in by OneLocBuild Task: Build definition ID 1602: Build ID 3162919",
+          "url": "https://github.com/microsoft/aspire/pull/23262",
+          "merged_at": "2026-12-16T02:52:55Z"
+        }
+      },
+      {
+        "sha": "3dcf834d316576986639799c7dff4618bdfb81d9",
+        "message": "Prevent aspire logs from crashing during emoji expansion (#23108) ## Description `aspire logs` can exit with an error when a resource emits `:rocket:rocket:`. Spectre.Console expands emoji shortcodes after escaping markup brackets, and its emoji parser throws on the shared colon. The CLI now parses its own formatting without expanding shortcodes in resource names or log content. Resource colors, optional timestamp styling, VS Code forwarding, and JSON output are unchanged. No dependency update i",
+        "html_url": "https://github.com/microsoft/aspire/commit/3dcf834d316576986639799c7dff4618bdfb81d9",
+        "pull_request": {
+          "number": 23108,
+          "title": "Prevent aspire logs from crashing during emoji expansion",
+          "url": "https://github.com/microsoft/aspire/pull/23108",
+          "merged_at": "2026-12-16T03:00:24Z"
+        }
+      },
+      {
+        "sha": "9ea5e7634c1e98ec087f7c614d9eaabe65887366",
+        "message": "Unpin remaining translated wording in localization tests (#23211) ## Description OneLoc owns translated wording, so our tests shouldn't pin it. James's fix (\"Make CLI update notice tests resilient to translation changes\", merged with #23223) already took care of the CLI update-notice tests that broke the handbacks. This PR fixes the five remaining tests that pin translated text, so the next handback that changes or resets those strings won't fail CI: - `DotnetCliToolTests.MetadataUsesTheExisting",
+        "html_url": "https://github.com/microsoft/aspire/commit/9ea5e7634c1e98ec087f7c614d9eaabe65887366",
+        "pull_request": {
+          "number": 23211,
+          "title": "Unpin remaining translated wording in localization tests",
+          "url": "https://github.com/microsoft/aspire/pull/23211",
+          "merged_at": "2026-12-16T04:04:34Z"
+        }
+      },
+      {
+        "sha": "fc99055fd26146df7579895b5a9d37b387ef9586",
+        "message": "Report missing RESX translator notes during builds (#23224) ## Description The RESX translator note rule from #22991 only ran in PR CI, so you'd find out an hour after pushing, and **Final Results** only said \"One or more dependent jobs failed\". This PR moves the rule into `dotnet build` and removes the separate CI job. The build check fails locally and in CI, and shows in the IDE error list at the RESX entry: ```text src/Aspire.Hosting.DevTunnels/Resources/MessageStrings.resx(192,4): error RESX",
+        "html_url": "https://github.com/microsoft/aspire/commit/fc99055fd26146df7579895b5a9d37b387ef9586",
+        "pull_request": {
+          "number": 23224,
+          "title": "Report missing RESX translator notes during builds",
+          "url": "https://github.com/microsoft/aspire/pull/23224",
+          "merged_at": "2026-12-16T04:10:14Z"
+        }
+      },
+      {
+        "sha": "505cfc0254f134896450d8c7ab8a3c9262046622",
+        "message": "Clarify CI failure comments and link tracked causes (#23258) ## Description The CI failure analysis comment called failing tests flaky and said they appeared unrelated to the PR. A PR can introduce or break a test that gets the internal `flaky-test` verdict, so that verdict does not justify either claim. #23254 showed the original wording problem. No separate tracking issue or dependency is required. - Use **Test Failures** for the report heading and **Test failure** for the job and test group l",
+        "html_url": "https://github.com/microsoft/aspire/commit/505cfc0254f134896450d8c7ab8a3c9262046622",
+        "pull_request": {
+          "number": 23258,
+          "title": "Clarify CI failure comments and link tracked causes",
+          "url": "https://github.com/microsoft/aspire/pull/23258",
+          "merged_at": "2026-12-16T07:48:12Z"
+        }
+      },
+      {
+        "sha": "5e6e0fafeaacd8a9138595beb4cf0a3e042f905e",
+        "message": "[automated] Fix deploy retry timeout in VS Code tree-actions E2E (#23269) Fixes #21853 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description The Windows tree-actions test could retry deployment after the debug adapter disappeared but before VS Code released the AppHost's deployment reservation. The test now waits for **Deploy AppHost** to reappear under that AppHost before retrying. No product behavior changes. `corepack yarn compile-e2e` passed. The ",
+        "html_url": "https://github.com/microsoft/aspire/commit/5e6e0fafeaacd8a9138595beb4cf0a3e042f905e",
+        "pull_request": {
+          "number": 23269,
+          "title": "[automated] Fix deploy retry timeout in VS Code tree-actions E2E",
+          "url": "https://github.com/microsoft/aspire/pull/23269",
+          "merged_at": "2026-12-16T10:09:41Z"
+        }
+      },
+      {
+        "sha": "2011d49d9bee0b39dbb0aca53300a0f505541a73",
+        "message": "Use locked TypeScript restores and isolate deployment tests from npm audit outages (#19946) ## Description Keep npm auditing enabled by default for Aspire-managed TypeScript AppHost dependency installation. If the advisory service is unavailable, installation failures and five-minute timeouts provide recovery guidance for an explicit `npm_config_audit=false` retry. Captured npm output and caller cancellation are preserved; auditing is not silently disabled or automatically retried. Use `npm ci` ",
+        "html_url": "https://github.com/microsoft/aspire/commit/2011d49d9bee0b39dbb0aca53300a0f505541a73",
+        "pull_request": {
+          "number": 19946,
+          "title": "Use locked TypeScript restores and isolate deployment tests from npm audit outages",
+          "url": "https://github.com/microsoft/aspire/pull/19946",
+          "merged_at": "2026-12-16T10:58:41Z"
+        }
+      },
+      {
+        "sha": "52a6472722a3963980ceb14d955936c4b6208e84",
+        "message": "Translate VS Code runtime strings, protect command links, and lint localization (#23274) ## Description This does most of the VS Code work in the translations epic #22630: story 4 (links, runtime text, a German user seeing it work; the walkthrough pages are still English), the manifest part of story 6 (\"Old strings get notes too\"), and the VS Code parts of story 8 (hardcoded-text lint, Copilot review). It replaces #23195, #23207 and #23199, which depended on each other and had to merge in a fixe",
+        "html_url": "https://github.com/microsoft/aspire/commit/52a6472722a3963980ceb14d955936c4b6208e84",
+        "pull_request": {
+          "number": 23274,
+          "title": "Translate VS Code runtime strings, protect command links, and lint localization",
+          "url": "https://github.com/microsoft/aspire/pull/23274",
+          "merged_at": "2026-12-16T11:02:29Z"
+        }
+      },
+      {
+        "sha": "f0a623490791895aaeef63d8f122d95d9151a112",
+        "message": "Retry main CI infrastructure failures twice and record analysis outcomes as check runs (#23265) ## Description Failed `CI` runs on `main` are currently retried at most once. They also record their causes in run history and open or update `ci-failure-cause` issues *before* the retry. As a result, a transient infrastructure blip that a retry fixes still leaves a permanent history entry and cause issue. Also, the analyzer's decision is only visible inside its own workflow run, so anyone looking at ",
+        "html_url": "https://github.com/microsoft/aspire/commit/f0a623490791895aaeef63d8f122d95d9151a112",
+        "pull_request": {
+          "number": 23265,
+          "title": "Retry main CI infrastructure failures twice and record analysis outcomes as check runs",
+          "url": "https://github.com/microsoft/aspire/pull/23265",
+          "merged_at": "2026-12-16T13:37:37Z"
+        }
+      },
+      {
+        "sha": "c9703f2537dc9a86a091339258cc9a0cce260212",
+        "message": "Don't report expected AppHost backchannel disconnects as CLI errors (#23094) ## Description When the AppHost stops while a CLI command is talking to it, the backchannel drops with a `ConnectionLostException`. Several commands reported that as an unexpected CLI error and recorded error telemetry, even though nothing went wrong in the CLI. This is the `aspire.cli.backchannel.operation-disconnected` fingerprint in #22881. The most common case is `aspire run` in remote environments (Codespaces, dev ",
+        "html_url": "https://github.com/microsoft/aspire/commit/c9703f2537dc9a86a091339258cc9a0cce260212",
+        "pull_request": {
+          "number": 23094,
+          "title": "Don't report expected AppHost backchannel disconnects as CLI errors",
+          "url": "https://github.com/microsoft/aspire/pull/23094",
+          "merged_at": "2026-12-16T14:47:21Z"
+        }
+      },
+      {
+        "sha": "7dd2a0fb9a7c8ec03b7fc812c47778ee14f6f00d",
+        "message": "Speed up AnalyzeCiFailure tests on Windows (#23316) ## Description `AnalyzeCiFailure.Tests` took about 4m 41s on Windows, while it takes 26s on Linux since #23257. xUnit runs test classes in parallel but runs the tests inside one class serially. Most scenario tests were partials of one large `AnalyzeCiFailurePublicationTests` class, so almost 200 Git-heavy publication tests ran one after another. On Windows each `git` process costs about 58ms, and every publication test ran up to 13 fixture Git ",
+        "html_url": "https://github.com/microsoft/aspire/commit/7dd2a0fb9a7c8ec03b7fc812c47778ee14f6f00d",
+        "pull_request": {
+          "number": 23316,
+          "title": "Speed up AnalyzeCiFailure tests on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/23316",
+          "merged_at": "2026-12-16T18:13:46Z"
+        }
+      },
+      {
+        "sha": "7f82af85f8a98ad093c69bf57f243c8f578b7e35",
+        "message": "Fix doctor guidance for customized MCP commands (#22097) ## Description `aspire doctor` recommends `aspire agent init` even when the deprecated MCP definition is customized and the repair deliberately leaves it alone. Doctor now gives manual migration advice naming the affected file for those definitions. Exact legacy forms still get the automatic repair advice. The checker shares the repair's exact-shape predicate without broadening automatic rewriting. OpenCode JSONC comments and trailing comm",
+        "html_url": "https://github.com/microsoft/aspire/commit/7f82af85f8a98ad093c69bf57f243c8f578b7e35",
+        "pull_request": {
+          "number": 22097,
+          "title": "Fix doctor guidance for customized MCP commands",
+          "url": "https://github.com/microsoft/aspire/pull/22097",
+          "merged_at": "2026-12-16T18:28:18Z"
+        }
+      },
+      {
+        "sha": "13195452692ccbec7555d1f792294b0b338d39ee",
+        "message": "Inject full commands into dashboard AI help strings (#23205) ## Description Users can copy runnable commands from **Help → AI agents** without those commands being translated. Following up on #22993, both the standalone and AppHost help strings now insert the entire command into a placeholder inside the bash block. This replaces the regex in the current and legacy dialogs and preserves the surrounding text in all 13 locales. ### User-facing usage Open **Help → AI agents** and copy the example. T",
+        "html_url": "https://github.com/microsoft/aspire/commit/13195452692ccbec7555d1f792294b0b338d39ee",
+        "pull_request": {
+          "number": 23205,
+          "title": "Inject full commands into dashboard AI help strings",
+          "url": "https://github.com/microsoft/aspire/pull/23205",
+          "merged_at": "2026-12-16T18:29:21Z"
+        }
+      },
+      {
+        "sha": "005770188709a4d0b2470f96f46169995a254fa3",
+        "message": "Remove obsolete source-build copy override (#23294) ## Description Remove `CopySrcInsteadOfClone` from `eng/Build.props`. [Arcade made copying the default](https://github.com/dotnet/arcade/commit/0f5d8d689615a22d40cb284f55412f0884806a4e) and later [removed the target that used the old override](https://github.com/dotnet/arcade/commit/9e19f487bbfb5676cae6a599d03aec1d30ea5048). Aspire's pinned Arcade SDK (`10.0.0-beta.26603.112`) no longer consumes it, so there is no replacement property or build ",
+        "html_url": "https://github.com/microsoft/aspire/commit/005770188709a4d0b2470f96f46169995a254fa3",
+        "pull_request": {
+          "number": 23294,
+          "title": "Remove obsolete source-build copy override",
+          "url": "https://github.com/microsoft/aspire/pull/23294",
+          "merged_at": "2026-12-16T18:53:24Z"
+        }
+      },
+      {
+        "sha": "7918b26120abd42e52e874f0629daa1be0aa9c19",
+        "message": "Unify CLI and RemoteHost onto IChildProcessFactory and add raw stream mode (#23120) Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/7918b26120abd42e52e874f0629daa1be0aa9c19",
+        "pull_request": {
+          "number": 23120,
+          "title": "Unify CLI and RemoteHost onto IChildProcessFactory and add raw stream mode",
+          "url": "https://github.com/microsoft/aspire/pull/23120",
+          "merged_at": "2026-12-16T19:55:24Z"
+        }
+      },
+      {
+        "sha": "05ecb4fbf166259c78ff3fd1dc05c561fd1c405b",
+        "message": "Add WithFederatedCredential for Azure user-assigned identities (#23281) ## Description Workloads outside Azure, such as an Azure DevOps service connection, GitHub Actions or a Kubernetes cluster Aspire doesn't manage, authenticate as a user-assigned managed identity through workload identity federation. That requires a federated identity credential on the identity. Until now an AppHost had to drop down to Azure.Provisioning in `ConfigureInfrastructure` to create one, and that path wasn't availab",
+        "html_url": "https://github.com/microsoft/aspire/commit/05ecb4fbf166259c78ff3fd1dc05c561fd1c405b",
+        "pull_request": {
+          "number": 23281,
+          "title": "Add WithFederatedCredential for Azure user-assigned identities",
+          "url": "https://github.com/microsoft/aspire/pull/23281",
+          "merged_at": "2026-12-16T21:28:47Z"
+        }
+      },
+      {
+        "sha": "3b2f2468eeb1bdc2a8df54b7d77e2fead9145f2a",
+        "message": "Show parameter value origins and start times in the dashboard (#22855) ## Description Show where an Aspire parameter's current value came from so users know where to change it. This builds on the parameter UI from #22850, which has merged. ### User-facing usage - **Source:** The expanded resource table and the parameter's **Status** card show the value's origin instead of the configuration key. Ordinary configuration files display their filename when known (for example, `appsettings.json`); the ",
+        "html_url": "https://github.com/microsoft/aspire/commit/3b2f2468eeb1bdc2a8df54b7d77e2fead9145f2a",
+        "pull_request": {
+          "number": 22855,
+          "title": "Show parameter value origins and start times in the dashboard",
+          "url": "https://github.com/microsoft/aspire/pull/22855",
+          "merged_at": "2026-12-16T23:55:46Z"
+        }
+      },
+      {
+        "sha": "9d7d99c09f3d8409ec534747f1fced749df850ce",
+        "message": "Repoint KafkaTest quarantine to the open tracker (#23295) ## Description `KafkaTest` points to a closed quarantine tracker ([#6867](https://github.com/microsoft/aspire/issues/6867)). Repoint it to the open tracker so future failures are tracked in one place. Relates to #9083. ### Validation The Playground test project built. MTP discovery found `KafkaTest` when selecting quarantined tests and found zero matches when excluding them: ```bash dotnet test --project tests/Aspire.Playground.Tests/Aspi",
+        "html_url": "https://github.com/microsoft/aspire/commit/9d7d99c09f3d8409ec534747f1fced749df850ce",
+        "pull_request": {
+          "number": 23295,
+          "title": "Repoint KafkaTest quarantine to the open tracker",
+          "url": "https://github.com/microsoft/aspire/pull/23295",
+          "merged_at": "2026-12-17T03:19:05Z"
+        }
+      },
+      {
+        "sha": "fba6b97206a27ce97888ad481212259f19dd5326",
+        "message": "Add Docker Compose dashboard login guidance (#22098) ## Description **Problem:** After `aspire deploy` to Docker Compose, the dashboard's login URL in its container logs uses the container port (`18888`), which doesn't work from the host. Users don't know where to get the login token or which URL to use. Fixes #21873. **Change:** The deployment summary now adds a dashboard login entry next to the dashboard's host URL. It reads the generated Compose service settings to pick the right guidance: | ",
+        "html_url": "https://github.com/microsoft/aspire/commit/fba6b97206a27ce97888ad481212259f19dd5326",
+        "pull_request": {
+          "number": 22098,
+          "title": "Add Docker Compose dashboard login guidance",
+          "url": "https://github.com/microsoft/aspire/pull/22098",
+          "merged_at": "2026-12-17T03:19:27Z"
+        }
+      },
+      {
+        "sha": "1763fb0ddeb13cd3f16ea4be27ef9c9889d16f46",
+        "message": "Add translator notes for resource lifecycle commands (#23196) ## Description Polish shows the resource **Start** command as `Początek`, which means \"beginning\", not the action. The lifecycle command entries in `CommandStrings.resx` had no translator notes, so translators couldn't tell these are buttons that do something. This adds notes to the Start, Stop, Restart, and Rebuild labels and their tooltips (including `RestartProjectDescription`). Each note says where the text appears in the dashboar",
+        "html_url": "https://github.com/microsoft/aspire/commit/1763fb0ddeb13cd3f16ea4be27ef9c9889d16f46",
+        "pull_request": {
+          "number": 23196,
+          "title": "Add translator notes for resource lifecycle commands",
+          "url": "https://github.com/microsoft/aspire/pull/23196",
+          "merged_at": "2026-12-17T03:20:43Z"
+        }
+      },
+      {
+        "sha": "0951e79b4948b7c0eb7b0bd153097f6917bd7940",
+        "message": "Remove the MCPEXP001 suppression from Aspire.Cli (#23285) ## Description Removes `MCPEXP001` from `NoWarn` in `src/Aspire.Cli/Aspire.Cli.csproj`. The suppression was added for MCP SDK 0.8.0, which put experimental types (`ToolExecution`, `ToolTaskSupport`) into the default serialization graph that the System.Text.Json source generator touches through `BackchannelJsonSerializerContext`. Its comment said to keep it until MCP graduates those types. The CLI now uses `ModelContextProtocol` 1.4.1, and",
+        "html_url": "https://github.com/microsoft/aspire/commit/0951e79b4948b7c0eb7b0bd153097f6917bd7940",
+        "pull_request": {
+          "number": 23285,
+          "title": "Remove the MCPEXP001 suppression from Aspire.Cli",
+          "url": "https://github.com/microsoft/aspire/pull/23285",
+          "merged_at": "2026-12-17T03:27:31Z"
+        }
+      },
+      {
+        "sha": "e9c019992ab88290a1f5757e99c22b4e03ff9563",
+        "message": "Find hardcoded user-facing text in C# and Dashboard Razor (#23273)",
+        "html_url": "https://github.com/microsoft/aspire/commit/e9c019992ab88290a1f5757e99c22b4e03ff9563",
+        "pull_request": {
+          "number": 23273,
+          "title": "Find hardcoded user-facing text in C# and Dashboard Razor",
+          "url": "https://github.com/microsoft/aspire/pull/23273",
+          "merged_at": "2026-12-17T18:58:45Z"
+        }
+      },
+      {
+        "sha": "1bfc74fcc162a18b8ce55bc6334f6e069d71e307",
+        "message": "Bump the npm_and_yarn group across 3 directories with 1 update (#22955) Bumps the npm_and_yarn group with 1 update in the /src/Aspire.Cli/Templating/Templates/py-starter/frontend directory: [minimatch](https://github.com/isaacs/minimatch). Bumps the npm_and_yarn group with 1 update in the /src/Aspire.Cli/Templating/Templates/ts-starter/frontend directory: [minimatch](https://github.com/isaacs/minimatch). Bumps the npm_and_yarn group with 1 update in the /src/Aspire.ProjectTemplates/templates/asp",
+        "html_url": "https://github.com/microsoft/aspire/commit/1bfc74fcc162a18b8ce55bc6334f6e069d71e307",
+        "pull_request": {
+          "number": 22955,
+          "title": "Bump the npm_and_yarn group across 3 directories with 1 update",
+          "url": "https://github.com/microsoft/aspire/pull/22955",
+          "merged_at": "2026-12-17T19:45:21Z"
+        }
+      },
+      {
+        "sha": "1805d44e2b35f798c65dd600cdb12b5d5d92f57d",
+        "message": "Fix High Component Governance alerts for IdentityModel and dnspython (#23250) ## Description The official `microsoft-aspire` pipeline ([build 3161121](https://dev.azure.com/dnceng/internal/_build/results?buildId=3161121)) and `microsoft-aspire-source-index` report High-severity Component Governance alerts (no Critical). This PR fixes the ones we can address from the repo: - **MVS-2026-9pq5-33g3 / MVS-2026-qm52-8mhj** (`Microsoft.IdentityModel.Tokens`, `Microsoft.IdentityModel.JsonWebTokens`, `Sy",
+        "html_url": "https://github.com/microsoft/aspire/commit/1805d44e2b35f798c65dd600cdb12b5d5d92f57d",
+        "pull_request": {
+          "number": 23250,
+          "title": "Fix High Component Governance alerts for IdentityModel and dnspython",
+          "url": "https://github.com/microsoft/aspire/pull/23250",
+          "merged_at": "2026-12-17T19:45:25Z"
+        }
+      },
+      {
+        "sha": "a51a99e3d79787db488a7e50d13c4f32f40bb952",
+        "message": "Fetch docs bundle prerequisites when the aspire.dev base branch advances (#23267) ## Description The PR Documentation Check workflow sometimes fails to open the aspire.dev docs PR when the target branch gets a merge while the run is in flight. Example: [run 49473203782](https://github.com/microsoft/aspire/actions/runs/49473203782) for #23116. The agent job branches the docs work from the aspire.dev base tip (`072738ddd1` on `release/17.1`) and uploads a git bundle that requires that commit. A me",
+        "html_url": "https://github.com/microsoft/aspire/commit/a51a99e3d79787db488a7e50d13c4f32f40bb952",
+        "pull_request": {
+          "number": 23267,
+          "title": "Fetch docs bundle prerequisites when the aspire.dev base branch advances",
+          "url": "https://github.com/microsoft/aspire/pull/23267",
+          "merged_at": "2026-12-17T20:00:38Z"
+        }
+      },
+      {
+        "sha": "d059b0774e90adecf8cd0d4905ecf9e908afda40",
+        "message": "Isolate RabbitMQ logging tests from unrelated events (#23186) ## Description RabbitMQ’s process-wide event source can deliver warnings from other connections while the logging tests are running. In the [Ubuntu CI failure](https://github.com/microsoft/aspire/actions/runs/48718148969/job/149758569754), a connection-close warning reached `TestInfoAndWarn` before the informational message and caused `Assert.Single` to fail. Scope the synthetic logging assertions to the messages each test emits. The ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d059b0774e90adecf8cd0d4905ecf9e908afda40",
+        "pull_request": {
+          "number": 23186,
+          "title": "Isolate RabbitMQ logging tests from unrelated events",
+          "url": "https://github.com/microsoft/aspire/pull/23186",
+          "merged_at": "2026-12-17T20:51:31Z"
+        }
+      },
+      {
+        "sha": "484befba5a8f59a8e789b44d8f653df9c2d090fe",
+        "message": "Migrate Azure Functions integration to Project V2 (#21407) ## Description Migrate .NET isolated-worker Azure Functions apps to Project V2 without replacing the Functions host/worker launch chain with ordinary .NET execution. **Dependency:** this work builds on the shared Project V2 infrastructure from #21360. The PR currently targets `main`. Fixes #21345. ### User-facing behavior - Add `AddDotnetAzureFunction(name, projectPath)` returning `IResourceBuilder<AzureFunctionsResource>`, with `AzureFu",
+        "html_url": "https://github.com/microsoft/aspire/commit/484befba5a8f59a8e789b44d8f653df9c2d090fe",
+        "pull_request": {
+          "number": 21407,
+          "title": "Migrate Azure Functions integration to Project V2",
+          "url": "https://github.com/microsoft/aspire/pull/21407",
+          "merged_at": "2026-12-17T21:28:13Z"
+        }
+      },
+      {
+        "sha": "6f8a4760128d7b3c67ce410c885ab950888e3e71",
+        "message": "Update PackageValidationBaselineVersion to 17.0.2 (#23301) This PR updates the stable release baseline and first-party Nix flake manifest to Aspire CLI `17.0.2` after the release assets were uploaded to GitHub. ## Changes - Updated `src/Directory.Build.props` with the new package validation baseline version. - Updated `eng/nix/versions.json` to point at the versioned GitHub release archives. - Pinned the official `.sha512` checksum assets as Nix SRI hashes. --- *Created automatically by the rele",
+        "html_url": "https://github.com/microsoft/aspire/commit/6f8a4760128d7b3c67ce410c885ab950888e3e71",
+        "pull_request": {
+          "number": 23301,
+          "title": "Update PackageValidationBaselineVersion to 17.0.2",
+          "url": "https://github.com/microsoft/aspire/pull/23301",
+          "merged_at": "2026-12-17T21:53:43Z"
+        }
+      },
+      {
+        "sha": "2904e88887a29ed59e1b93be4079c2e3bba483cc",
+        "message": "Normalize Python ATS collection parameters (#23181) ## Description Generated Python AppHosts now send sequences and mappings in the JSON shape the host expects, without requiring a plain `list`, `tuple` or `dict`. Before this, collection parameters were typed `Iterable[...]`, but the marshaller only converted `list`, `tuple` and `dict`. A `range`, a `MappingProxyType`, or a collection nested inside options could pass type checking and fail when encoded. ```python import types api = builder.add_e",
+        "html_url": "https://github.com/microsoft/aspire/commit/2904e88887a29ed59e1b93be4079c2e3bba483cc",
+        "pull_request": {
+          "number": 23181,
+          "title": "Normalize Python ATS collection parameters",
+          "url": "https://github.com/microsoft/aspire/pull/23181",
+          "merged_at": "2026-12-17T23:05:48Z"
+        }
+      },
+      {
+        "sha": "1f9eb6f9193eccf114272c8895631c622fa72bbf",
+        "message": "Migrate Hosting pipeline Git capture onto IChildProcessFactory (#23123) ## Description `Aspire.Hosting`'s pipeline output diffing (`GitPipelineOutputReader`) currently spawns Git through a bespoke `IProcessRunner.RunAndCaptureTextAsync` / `ProcessUtil.Capture` path rather than the shared `IChildProcessFactory` introduced in #23120. Meanwhile, the raw byte-chunk output callbacks (`StandardOutputDataCallback` / `StandardErrorDataCallback`) and exact byte `StandardInput` support added in #23120 do ",
+        "html_url": "https://github.com/microsoft/aspire/commit/1f9eb6f9193eccf114272c8895631c622fa72bbf",
+        "pull_request": {
+          "number": 23123,
+          "title": "Migrate Hosting pipeline Git capture onto IChildProcessFactory",
+          "url": "https://github.com/microsoft/aspire/pull/23123",
+          "merged_at": "2026-12-18T02:44:59Z"
+        }
+      },
+      {
+        "sha": "3f3aac914cb41afe3ebd661dde23a3acffe7d86b",
+        "message": "Fix duplicate password reveal icon (#19894) ## Description In Microsoft Edge, secret text inputs in the dashboard show two password reveal icons after the user types: Edge's built-in `::-ms-reveal` control inside the Fluent text field's shadow DOM, and Aspire's own accessible reveal button. This affects secret inputs that have an Aspire reveal button: the interaction input dialog, the missing parameters panel, and the parameter overview. `app.js` adopts a stylesheet into each `fluent-text-input`",
+        "html_url": "https://github.com/microsoft/aspire/commit/3f3aac914cb41afe3ebd661dde23a3acffe7d86b",
+        "pull_request": {
+          "number": 19894,
+          "title": "Fix duplicate password reveal icon",
+          "url": "https://github.com/microsoft/aspire/pull/19894",
+          "merged_at": "2026-12-18T07:31:34Z"
+        }
+      },
+      {
+        "sha": "a2b1750831cdb9631e77e5aacf06c962965ff598",
+        "message": "Harden support page update workflow prompt (#23354) ## Description Tightens the prompt for the agentic workflow that updates the support page on aspire.dev when a stable release ships. - The structural check looked for `## Supported versions` and `## Out of support versions`, but the page uses `###` headings under `## Release cadence`. Updated the prompt to match so the check doesn't fail closed on the real page. - Added an explicit rule that the agent only touches the `Last updated` badge and t",
+        "html_url": "https://github.com/microsoft/aspire/commit/a2b1750831cdb9631e77e5aacf06c962965ff598",
+        "pull_request": {
+          "number": 23354,
+          "title": "Harden support page update workflow prompt",
+          "url": "https://github.com/microsoft/aspire/pull/23354",
+          "merged_at": "2026-12-18T12:59:30Z"
+        }
+      },
+      {
+        "sha": "3eec9e05a389e76c0f54cd3e98d3f95e0edf0977",
+        "message": "Fix duplicate-key crash reading delta metric exemplars after a resent interval (#23360) ## Description Fixes a crash in the dashboard's whole-instrument metric read (`SqliteTelemetryRepository.GetInstrumentAsync`) when exemplars are included: ```text System.ArgumentException: An item with the same key has already been added. Key: MetricPointKey { DimensionId = 1, PointType = 1, StartTimeUnixNano = 62000000000, HistogramAggregationId =  } ``` ### Cause For a delta number, ingestion stores the sta",
+        "html_url": "https://github.com/microsoft/aspire/commit/3eec9e05a389e76c0f54cd3e98d3f95e0edf0977",
+        "pull_request": {
+          "number": 23360,
+          "title": "Fix duplicate-key crash reading delta metric exemplars after a resent interval",
+          "url": "https://github.com/microsoft/aspire/pull/23360",
+          "merged_at": "2026-12-18T19:52:43Z"
+        }
+      },
+      {
+        "sha": "a8013a04b666e077f6aa5d40e254a2ee70f1b032",
+        "message": "Cache Go polyglot validation image layers with BuildKit (#23345) ## Description Contributes to #23336 (step 1: reuse the toolchain image layers, starting with Go). The Go SDK Validation job rebuilt its Docker image from scratch on every run. In the run cited by the issue, that took 13m 42s, 12m 37s of it downloading Ubuntu packages. This change builds the Go validation image with `docker buildx` and a BuildKit `type=gha` cache scoped to `polyglot-validation-go`, following the existing CLI E2E im",
+        "html_url": "https://github.com/microsoft/aspire/commit/a8013a04b666e077f6aa5d40e254a2ee70f1b032",
+        "pull_request": {
+          "number": 23345,
+          "title": "Cache Go polyglot validation image layers with BuildKit",
+          "url": "https://github.com/microsoft/aspire/pull/23345",
+          "merged_at": "2026-12-19T02:54:26Z"
+        }
+      },
+      {
+        "sha": "b52af3b2d3ee3c1ec59d68d19972b745aaf961c4",
+        "message": "[main] Update dependencies from microsoft/dcp (#23394)",
+        "html_url": "https://github.com/microsoft/aspire/commit/b52af3b2d3ee3c1ec59d68d19972b745aaf961c4",
+        "pull_request": {
+          "number": 23394,
+          "title": "[main] Update dependencies from microsoft/dcp",
+          "url": "https://github.com/microsoft/aspire/pull/23394",
+          "merged_at": "2026-12-19T07:30:09Z"
+        }
+      },
+      {
+        "sha": "7850d03c59a392b5b50ef12afd04df00814651b6",
+        "message": "Stop removing XLIFF locale folders after native CLI publish (#23278) ## Description Removes the step in `eng/clipack/Common.projitems` that deleted every `$(XlfLanguages)` directory from the native CLI publish output. It worked around dotnet/runtime#116758, where `PublishAot` emitted localized satellite folders for projects using Microsoft.DotNet.XliffTasks. That issue was closed on 2026-06-24 as validated fixed in .NET 11, and the CLI archive now publishes `net11.0` with SDK 11.0.101. `XlfLangu",
+        "html_url": "https://github.com/microsoft/aspire/commit/7850d03c59a392b5b50ef12afd04df00814651b6",
+        "pull_request": {
+          "number": 23278,
+          "title": "Stop removing XLIFF locale folders after native CLI publish",
+          "url": "https://github.com/microsoft/aspire/pull/23278",
+          "merged_at": "2026-12-19T23:33:18Z"
+        }
+      },
+      {
+        "sha": "c506a59cd063a14900096454b8620423bb8b3b6a",
+        "message": "Remove the unused DefaultDotnetIconFullPath property (#23279) ## Description Removes `DefaultDotnetIconFullPath` from the root `Directory.Build.props`. Its comment says it was only needed for the Service Discovery packages and could be removed when they moved (#170). That issue is closed: Service Discovery now lives in dotnet/extensions and Aspire consumes it as NuGet packages. No project, target or script in the repository reads the property (`git grep DefaultDotnetIconFullPath` finds only the ",
+        "html_url": "https://github.com/microsoft/aspire/commit/c506a59cd063a14900096454b8620423bb8b3b6a",
+        "pull_request": {
+          "number": 23279,
+          "title": "Remove the unused DefaultDotnetIconFullPath property",
+          "url": "https://github.com/microsoft/aspire/pull/23279",
+          "merged_at": "2026-12-19T23:34:43Z"
+        }
+      },
+      {
+        "sha": "c9111432900488dd633c684231d4f704c834fb8a",
+        "message": "Lower the dashboard resource sidebar's minimum width to 240px (#23408) ## Description In the new dashboard design the resource sidebar can't be resized below 300px, which leaves less room for the page next to it. This lowers the minimum to 240px. `ResourcesLayout.MinimumPaneWidthPx` is the single source for the limit: it is passed to the pointer/keyboard resizer in `ResourcesLayout.razor.js`, rendered as the separator's `aria-valuemin`, and used to clamp the width restored from local storage and",
+        "html_url": "https://github.com/microsoft/aspire/commit/c9111432900488dd633c684231d4f704c834fb8a",
+        "pull_request": {
+          "number": 23408,
+          "title": "Lower the dashboard resource sidebar's minimum width to 240px",
+          "url": "https://github.com/microsoft/aspire/pull/23408",
+          "merged_at": "2026-12-20T23:51:09Z"
+        }
+      },
+      {
+        "sha": "a62b88b31cc17120f78d87a6d6d62ef7a6c10d61",
+        "message": "fix(cli): let the aspire run launcher exit before aspire stop force-kills it (#23146) ## Description On Linux and macOS, `aspire stop` sends SIGTERM to the AppHost and, as soon as the AppHost exits, force-kills the `aspire run` launcher tree without giving it a chance to finish. The launcher then ends with SIGKILL: exit code 137, its `finally` cleanup and telemetry flush skipped, and a live display can leave the terminal cursor hidden. Windows already signals the launcher and is unaffected. This",
+        "html_url": "https://github.com/microsoft/aspire/commit/a62b88b31cc17120f78d87a6d6d62ef7a6c10d61",
+        "pull_request": {
+          "number": 23146,
+          "title": "fix(cli): let the aspire run launcher exit before aspire stop force-kills it",
+          "url": "https://github.com/microsoft/aspire/pull/23146",
+          "merged_at": "2026-12-21T02:00:00Z"
+        }
+      },
+      {
+        "sha": "42e5766401b345e87555ab3852b2fda65c61edd9",
+        "message": "Unquarantine ExecutableResourceFailureLoggingTests.ExecutableExitsImmediately (#23288) ## Description Unquarantines `Aspire.Hosting.Tests.ExecutableResourceFailureLoggingTests.ExecutableExitsImmediately` (#16189). #22793 fixed the flaky log assertion by waiting for the resource log forwarder to observe both lines instead of asserting the log snapshot immediately, but left the test quarantined. Change made with `tools/QuarantineTools -u`; the now-unused `Aspire.TestUtilities` using is removed wit",
+        "html_url": "https://github.com/microsoft/aspire/commit/42e5766401b345e87555ab3852b2fda65c61edd9",
+        "pull_request": {
+          "number": 23288,
+          "title": "Unquarantine ExecutableResourceFailureLoggingTests.ExecutableExitsImmediately",
+          "url": "https://github.com/microsoft/aspire/pull/23288",
+          "merged_at": "2026-12-21T04:46:39Z"
+        }
+      },
+      {
+        "sha": "e5cb822574060d1c81f74ac0f44bc37414499742",
+        "message": "Bound the wait for AppHost exit after a disconnected stop (#23090) ## Description A lost stop reply could leave a pipeline command waiting for an AppHost that was still running. Pipeline commands and `aspire run --capture-profile` now give a CLI-owned AppHost up to five seconds to exit after the backchannel closes during a stop request. If it exits, the command uses its final process status. If the timeout expires, the CLI reports the connection loss and exits with code `6`. For a .NET AppHost l",
+        "html_url": "https://github.com/microsoft/aspire/commit/e5cb822574060d1c81f74ac0f44bc37414499742",
+        "pull_request": {
+          "number": 23090,
+          "title": "Bound the wait for AppHost exit after a disconnected stop",
+          "url": "https://github.com/microsoft/aspire/pull/23090",
+          "merged_at": "2026-12-21T06:41:29Z"
+        }
+      },
+      {
+        "sha": "3caeff7f3289f29a6ac1b3f72c746708e681319a",
+        "message": "Show download and project progress during aspire update (#23017) ## Description Slow self-updates previously showed one spinner for the entire download. `aspire update --self` now reports bytes received for the archive and checksum, plus the total when the server supplies it. Capable standalone terminals show a two-tone blue bar when the total is known. VS Code and redirected output show byte counts without a bar. The CLI also reports channel resolution, checksum verification, extraction, and in",
+        "html_url": "https://github.com/microsoft/aspire/commit/3caeff7f3289f29a6ac1b3f72c746708e681319a",
+        "pull_request": {
+          "number": 23017,
+          "title": "Show download and project progress during aspire update",
+          "url": "https://github.com/microsoft/aspire/pull/23017",
+          "merged_at": "2026-12-21T15:21:11Z"
+        }
+      },
+      {
+        "sha": "0d7c76ed8c0a004b5ac03f57bb9c7f0f75aefabd",
+        "message": "Validate telemetry search filters in the dashboard API (#22916) ## Problem A search filter the Dashboard couldn't match silently returned the wrong result instead of an error: - `severity:>=Warning` never matched, even with a valid level. - `severity:Warnng` returned nothing, and `-severity:Warnng` returned every log. - `duration:>abc`, `duration:100`, `timestamp:2026-01-15`, `status:Okay` and comparisons on text fields such as `message:>x` or `@http.status_code:>=500` all returned nothing. ## F",
+        "html_url": "https://github.com/microsoft/aspire/commit/0d7c76ed8c0a004b5ac03f57bb9c7f0f75aefabd",
+        "pull_request": {
+          "number": 22916,
+          "title": "Validate telemetry search filters in the dashboard API",
+          "url": "https://github.com/microsoft/aspire/pull/22916",
+          "merged_at": "2026-12-21T20:24:10Z"
+        }
+      },
+      {
+        "sha": "d076aa376dee8365e157c37083aa46fb7cd6874c",
+        "message": "Omit unset fields from generated Java DTO toMap() (#23136) ## Description Fixes #22948 Generated Java DTOs wrote every field in `toMap()`, so an unset list, map or other reference field was sent as an explicit `null`. The host deserializes DTOs with `JsonObjectCreationHandling.Replace`, so that `null` replaced the C# property initializer (for example `= []`), and integrations iterating those lists threw `NullReferenceException`. `AtsJavaCodeGenerator` now only puts reference-typed fields (includ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d076aa376dee8365e157c37083aa46fb7cd6874c",
+        "pull_request": {
+          "number": 23136,
+          "title": "Omit unset fields from generated Java DTO toMap()",
+          "url": "https://github.com/microsoft/aspire/pull/23136",
+          "merged_at": "2026-12-21T21:04:13Z"
+        }
+      },
+      {
+        "sha": "7f60b2a593736b7cbfcc145838062f380dce1dae",
+        "message": "Bump the github-actions group across 1 directory with 6 updates (#23166) Bumps the github-actions group with 6 updates in the / directory: | Package | From | To | | --- | --- | --- | | [actions/create-github-app-token](https://github.com/actions/create-github-app-token) | `3.3.0` | `3.4.0` | | [github/gh-aw-actions/setup](https://github.com/github/gh-aw-actions) | `1.2.2` | `1.4.8` | | [github/gh-aw-actions/setup-cli](https://github.com/github/gh-aw-actions) | `1.2.2` | `1.4.8` | | [actions/uplo",
+        "html_url": "https://github.com/microsoft/aspire/commit/7f60b2a593736b7cbfcc145838062f380dce1dae",
+        "pull_request": {
+          "number": 23166,
+          "title": "Bump the github-actions group across 1 directory with 6 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23166",
+          "merged_at": "2026-12-21T21:04:37Z"
+        }
+      },
+      {
+        "sha": "69712c3a6830cd8ee4e07c3e01e2a9e5294fd0ad",
+        "message": "Preload the Fluent UI CSS bundle in the dashboard (#23452) ## Description `Aspire.Dashboard.styles.css` pulls in Fluent UI's scoped CSS bundle with an `@import`: ```css @import '_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css'; ``` The browser only finds that request after `Aspire.Dashboard.styles.css` has downloaded. Scripts don't run until every pending stylesheet has loaded, including imported ones. So on a cold load, `blazor.web.js` s",
+        "html_url": "https://github.com/microsoft/aspire/commit/69712c3a6830cd8ee4e07c3e01e2a9e5294fd0ad",
+        "pull_request": {
+          "number": 23452,
+          "title": "Preload the Fluent UI CSS bundle in the dashboard",
+          "url": "https://github.com/microsoft/aspire/pull/23452",
+          "merged_at": "2026-12-22T00:41:28Z"
+        }
+      },
+      {
+        "sha": "64749558dd0b84ffcc22eec1fcdff9cce1ffbda4",
+        "message": "[automated] Fix RemoteHost ChildProcessTests failure with write-result sharing violation on Windows (#23406) Fixes #23401 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Symptom `ChildProcessTests.DisposeAsync_StopsReadingOutputHeldOpenByDescendant` fails intermittently on Windows in the `Aspire.Hosting.RemoteHost.Tests` job with: ``` System.IO.IOException : The process cannot access the file '...\\write-result' because it is being used by another process. `",
+        "html_url": "https://github.com/microsoft/aspire/commit/64749558dd0b84ffcc22eec1fcdff9cce1ffbda4",
+        "pull_request": {
+          "number": 23406,
+          "title": "[automated] Fix RemoteHost ChildProcessTests failure with write-result sharing violation on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/23406",
+          "merged_at": "2026-12-22T01:16:01Z"
+        }
+      },
+      {
+        "sha": "fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "message": "[automated] Give Kusto emulator tests more time for a slow cold image pull (#23337) Fixes #23333 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. The Kusto emulator tests now get an 8 minute budget on CI instead of the shared 6 minute budget, so a slow cold pull of the ~1.2 GB kustainer image no longer times out the first test. Local runs keep the existing budget, and the CI budget stays under the 10 minute test hang timeout. This is a mitigation for an occasio",
+        "html_url": "https://github.com/microsoft/aspire/commit/fae0a8d1818b42f3a9cc44b89de7e85c1ff35ae7",
+        "pull_request": {
+          "number": 23337,
+          "title": "[automated] Give Kusto emulator tests more time for a slow cold image pull",
+          "url": "https://github.com/microsoft/aspire/pull/23337",
+          "merged_at": "2026-12-22T01:16:39Z"
+        }
+      },
+      {
+        "sha": "d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "message": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout (#23377) Fixes #23352 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description In the [Ubuntu CLI tests](https://github.com/microsoft/aspire/actions/runs/50132468729), `PsCommand_Follow_StopsWatchingConnectionsWhenOutputCloses` intermittently failed with `System.TimeoutException` after 30 seconds while waiting for the watcher to stop. The test signaled shutdown through a cancellation ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d37763c2ed3cca1f80d85616dbfaf93d8ed9cb1b",
+        "pull_request": {
+          "number": 23377,
+          "title": "[automated] Fix the `aspire ps --follow` watcher shutdown test timeout",
+          "url": "https://github.com/microsoft/aspire/pull/23377",
+          "merged_at": "2026-12-22T01:41:11Z"
+        }
+      },
+      {
+        "sha": "41607c5acdeff7407214195fbd33084af47ede92",
+        "message": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer (#23448) ## Description Unquarantines `Aspire.Cli.Tests.Backchannel.BackchannelJsonSerializerContextTests.RpcCancellationReachesServer` (#20666). #21430 fixed the timeout on 4 November by signalling from the server method itself instead of from a token callback that could be unregistered before it ran. The issue is closed, but the test was still quarantined. It meets the [21-day policy](https://github.com/microsoft/a",
+        "html_url": "https://github.com/microsoft/aspire/commit/41607c5acdeff7407214195fbd33084af47ede92",
+        "pull_request": {
+          "number": 23448,
+          "title": "Unquarantine BackchannelJsonSerializerContextTests.RpcCancellationReachesServer",
+          "url": "https://github.com/microsoft/aspire/pull/23448",
+          "merged_at": "2026-12-22T02:01:17Z"
+        }
+      },
+      {
+        "sha": "2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "message": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly (#23453) ## Description Unquarantines `Aspire.Acquisition.Tests.Scripts.PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly` (#18732). It failed with \"Text file busy\" when the mock `gh` script was started right after being written, while another test class was starting a process at the same moment. #21448 fixed how that script is written. (#22766, which the issue's closing comment names, fixed a separate `Aspire.Cli.Tests",
+        "html_url": "https://github.com/microsoft/aspire/commit/2e23ef4b503cb97de342d47ed726e09bde9bd02f",
+        "pull_request": {
+          "number": 23453,
+          "title": "Unquarantine PRScriptShellTests.MockGhApiWorkflowWithoutJqFailsLoudly",
+          "url": "https://github.com/microsoft/aspire/pull/23453",
+          "merged_at": "2026-12-22T02:03:37Z"
+        }
+      },
+      {
+        "sha": "f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "message": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground (#23449) ## Description Removes `OTEL_DOTNET_EXPERIMENTAL_METRICS_EMIT_OVERFLOW_ATTRIBUTE` from the Stress playground's `stress-apiservice` resource, along with the TODO that said to remove it once the OpenTelemetry libraries were updated. The variable no longer does anything: OpenTelemetry .NET 1.10.0 made the overflow attribute always on and [removed the variable](https://github.com/open-telemetry/opentelemetry-dotne",
+        "html_url": "https://github.com/microsoft/aspire/commit/f50e4ba82bedcf5d79730c01aee7f2961af80f54",
+        "pull_request": {
+          "number": 23449,
+          "title": "Remove the obsolete OpenTelemetry overflow setting from the Stress playground",
+          "url": "https://github.com/microsoft/aspire/pull/23449",
+          "merged_at": "2026-12-22T02:06:37Z"
+        }
+      },
+      {
+        "sha": "354f9bd456ae0b980c882790c352c063a28ced0c",
+        "message": "Load structured logs once when marking errors as viewed (#23451) ## Description Opening the Structured logs page while there are unread errors loads its data more than once. `StructuredLogs.GetData` loads the rows and then calls `MarkViewedErrorLogs`. If that clears any unread errors, the repository notifies every log subscription, including the page's own. The page then clears its data and loads and renders the same rows again. With several resources selected, errors are marked as viewed once p",
+        "html_url": "https://github.com/microsoft/aspire/commit/354f9bd456ae0b980c882790c352c063a28ced0c",
+        "pull_request": {
+          "number": 23451,
+          "title": "Load structured logs once when marking errors as viewed",
+          "url": "https://github.com/microsoft/aspire/pull/23451",
+          "merged_at": "2026-12-22T02:36:05Z"
+        }
+      },
+      {
+        "sha": "8c23889bc668af3e191255778172a466389470db",
+        "message": "fix(webpubsub): use the existing hub name in connection values (#23058) ## Description Fixes #23055 When a Web PubSub hub is marked existing under a different name (`PublishAsExisting` / `RunAsExisting`), the generated Bicep references the existing hub, but the connection string (`Hub=...`) and the `HubName` connection property still used `AzureWebPubSubHubResource.HubName`. Referencing apps therefore connected to the wrong hub. Both values now come from the name on `ExistingAzureResourceAnnotat",
+        "html_url": "https://github.com/microsoft/aspire/commit/8c23889bc668af3e191255778172a466389470db",
+        "pull_request": {
+          "number": 23058,
+          "title": "fix(webpubsub): use the existing hub name in connection values",
+          "url": "https://github.com/microsoft/aspire/pull/23058",
+          "merged_at": "2026-12-22T18:10:00Z"
+        }
+      },
+      {
+        "sha": "7db6c5e3f34c22f700cc2f371d88692b4ce5fb47",
+        "message": "Support YARP configuration on .NET project resources (#23062) ## Description Applications that combine YARP with authentication or other ASP.NET Core features can now configure proxy routes and clusters from their Aspire AppHost. The new `WithYarp` API configures the project that runs the proxy and uses the same route and cluster builder as `AddYarp().WithConfiguration(...)`. Repeated calls on the same resource append routes to its `ReverseProxy` configuration. Fixes #23057 ### User-facing usage",
+        "html_url": "https://github.com/microsoft/aspire/commit/7db6c5e3f34c22f700cc2f371d88692b4ce5fb47",
+        "pull_request": {
+          "number": 23062,
+          "title": "Support YARP configuration on .NET project resources",
+          "url": "https://github.com/microsoft/aspire/pull/23062",
+          "merged_at": "2026-12-22T18:12:32Z"
+        }
+      },
+      {
+        "sha": "2ad96eedf4812cee424399b173723e83a2fe8f6e",
+        "message": "fix(deployment): support unattended cache clearing (#23128) ## Description Fixes #22357 Adds a supported explicit consent path for clearing deployment state during unattended deploys. `aspire deploy --clear-cache --non-interactive` now preserves existing state and reports actionable `--yes` guidance, while `aspire deploy --clear-cache --yes --non-interactive` clears the state without prompting. The change also: - Adds the typed `--yes`/`-y` deploy option in `src/Aspire.Cli/Commands/DeployCommand",
+        "html_url": "https://github.com/microsoft/aspire/commit/2ad96eedf4812cee424399b173723e83a2fe8f6e",
+        "pull_request": {
+          "number": 23128,
+          "title": "fix(deployment): support unattended cache clearing",
+          "url": "https://github.com/microsoft/aspire/pull/23128",
+          "merged_at": "2026-12-22T18:15:55Z"
+        }
+      },
+      {
+        "sha": "79db9b5ce487282faabe77cf766b24d470a51f35",
+        "message": "Verify Web PubSub callback delivery in Azure deployment tests (#23064) ## Description The Azure Web PubSub deployment tests now verify event delivery on both Azure Container Apps and App Service. The callback app uses its managed identity to open a WebSocket to the deployed hub. The probe completes only after the webhook receives the matching `connected` CloudEvent at the configured callback URL. The existing hub URL and app readiness checks still run first. The generated callback app uses `Azur",
+        "html_url": "https://github.com/microsoft/aspire/commit/79db9b5ce487282faabe77cf766b24d470a51f35",
+        "pull_request": {
+          "number": 23064,
+          "title": "Verify Web PubSub callback delivery in Azure deployment tests",
+          "url": "https://github.com/microsoft/aspire/pull/23064",
+          "merged_at": "2026-12-22T18:17:51Z"
+        }
+      },
+      {
+        "sha": "5bfb6369cbdcaa1a1ab73a862237afd4c38bffd6",
+        "message": "Serialize only the configured Kubernetes lifecycle handler type (#23134) ## Description Refs #22545 Setting a single lifecycle handler, such as `PreStop = new() { Sleep = new() { Seconds = 5 } }`, also publishes `exec: {}`, `httpGet: {}` and a `tcpSocket` with port 0. The API server rejects that manifest because a handler may specify only one type. The cause is that `LifecycleHandlerV1` initializes all four actions with `new()`, and the publisher only omits null members. The four properties are ",
+        "html_url": "https://github.com/microsoft/aspire/commit/5bfb6369cbdcaa1a1ab73a862237afd4c38bffd6",
+        "pull_request": {
+          "number": 23134,
+          "title": "Serialize only the configured Kubernetes lifecycle handler type",
+          "url": "https://github.com/microsoft/aspire/pull/23134",
+          "merged_at": "2026-12-22T18:35:26Z"
+        }
+      },
+      {
+        "sha": "b9955fbcea72a48d83f16ffb5e161db0dbc125b8",
+        "message": "Fix stale CLI bundle selection and WinGet recovery guidance (#23230) ## Description When two Aspire CLI versions share an installation directory, a failed marker write can leave version A's marker in place after version B activates its bundle. Running A again could then launch B's components. The CLI now checks that both the marker and the active bundle version ID match the running CLI before skipping extraction. WinGet extracts the bundle beside the executable, while `aspire setup --force` defa",
+        "html_url": "https://github.com/microsoft/aspire/commit/b9955fbcea72a48d83f16ffb5e161db0dbc125b8",
+        "pull_request": {
+          "number": 23230,
+          "title": "Fix stale CLI bundle selection and WinGet recovery guidance",
+          "url": "https://github.com/microsoft/aspire/pull/23230",
+          "merged_at": "2026-12-22T18:41:05Z"
+        }
+      },
+      {
+        "sha": "a1b61fa62cea1ae3927cc6e38589f60d467a413d",
+        "message": "Keep copied OpenCode skills when settings override the Aspire catalog (#23320) ## Description `aspire agent init --remove-skill-copies` could delete a user's edited OpenCode skills even when a higher-priority setting removed the Aspire catalog. The CLI now keeps the copies unless the catalog is active under OpenCode V1's URL replacement rules and available through V2's combined sources. The check follows OpenCode's configuration order, including parent directories up to the worktree root, explic",
+        "html_url": "https://github.com/microsoft/aspire/commit/a1b61fa62cea1ae3927cc6e38589f60d467a413d",
+        "pull_request": {
+          "number": 23320,
+          "title": "Keep copied OpenCode skills when settings override the Aspire catalog",
+          "url": "https://github.com/microsoft/aspire/pull/23320",
+          "merged_at": "2026-12-22T19:01:16Z"
+        }
+      },
+      {
+        "sha": "d85dcfd8d852db71fb6be175071f92db60dde263",
+        "message": "Fix Aspire.Cli.Tests build break from duplicate using (#23480) ## Description `Aspire.Cli.Tests` does not compile on current `main` (a1b61fa62). `DoCommandTests.cs` imports `Aspire.Cli.Resources` twice, and the duplicate is reported as an error: ```text DoCommandTests.cs(8,7): error CS0105: The using directive for 'Aspire.Cli.Resources' appeared previously in this namespace DoCommandTests.cs(8,1): error IDE0005: Using directive is unnecessary. ``` #23090 and #23128 each added the same directive ",
+        "html_url": "https://github.com/microsoft/aspire/commit/d85dcfd8d852db71fb6be175071f92db60dde263",
+        "pull_request": {
+          "number": 23480,
+          "title": "Fix Aspire.Cli.Tests build break from duplicate using",
+          "url": "https://github.com/microsoft/aspire/pull/23480",
+          "merged_at": "2026-12-22T20:31:15Z"
+        }
+      },
+      {
+        "sha": "c96e204a937a2ebff776a198fe60d2d2627ce8a2",
+        "message": "[automated] Fix intermittent SdkResponseFileTests failure when SDK scanner temp directory cleanup times out on Windows (#23459) Fixes #23455 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description `SdkResponseFileTests` intermittently fails on Windows with `Assert.False(Directory.Exists(scannerPath))` because the SDK scanner's temp directory is left behind after `aspire sdk dump/generate/export` finishes. **Cause.** Each command starts a scanner `dotnet",
+        "html_url": "https://github.com/microsoft/aspire/commit/c96e204a937a2ebff776a198fe60d2d2627ce8a2",
+        "pull_request": {
+          "number": 23459,
+          "title": "[automated] Fix intermittent SdkResponseFileTests failure when SDK scanner temp directory cleanup times out on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/23459",
+          "merged_at": "2026-12-22T20:33:47Z"
+        }
+      },
+      {
+        "sha": "3368e28713b30c736480a55ba3c07964e42af8d9",
+        "message": "[automated] Retry npm install on ECONNRESET in TypeScript validation image (#23379) Fixes #23241 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. The TypeScript SDK validation job in Polyglot SDK Validation can fail while building its Docker image when the dnceng npm feed resets the connection mid-response (`npm error code ECONNRESET`, \"Invalid response body\"). npm's built-in fetch retries do not cover a reset while the body is being read, so a single feed blip",
+        "html_url": "https://github.com/microsoft/aspire/commit/3368e28713b30c736480a55ba3c07964e42af8d9",
+        "pull_request": {
+          "number": 23379,
+          "title": "[automated] Retry npm install on ECONNRESET in TypeScript validation image",
+          "url": "https://github.com/microsoft/aspire/pull/23379",
+          "merged_at": "2026-12-22T20:33:50Z"
+        }
+      },
+      {
+        "sha": "41e88e2ec0875845419bbf14ed30f84910dc2ba8",
+        "message": "[automated] Retry VS Code downloads when Windows extension unit-test setup fails (#23328) Fixes #23325 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. Fix the VS Code extension unit-test failure tracked in the linked issue. The Windows job failed while resolving the pinned VS Code version with \"Failed to parse response from the VS Code releases service as JSON\". `@vscode/test-electron` does not retry that request, so one non-JSON reply fails the job. The workf",
+        "html_url": "https://github.com/microsoft/aspire/commit/41e88e2ec0875845419bbf14ed30f84910dc2ba8",
+        "pull_request": {
+          "number": 23328,
+          "title": "[automated] Retry VS Code downloads when Windows extension unit-test setup fails",
+          "url": "https://github.com/microsoft/aspire/pull/23328",
+          "merged_at": "2026-12-22T20:34:02Z"
+        }
+      },
+      {
+        "sha": "3bea3629de5092b8b20c994c1d46a096be1b0533",
+        "message": "Isolate the ASPIRE009 test from NuGet audit warnings (#23470) ## Description The Hosting-6 jobs for #23403, #23460, and #23468 failed on both Windows and Linux when `CliBundleSetupFailureReportsAspire009WhenWarningsAreErrors` did not see `ASPIRE009`. Its generated AppHost build used an unqualified `-warnaserror`, so NuGet's `NU1903` warning for the repository's YamlDotNet 18.1.0 dependency could fail restore before the AppHost targets ran. The dashboard-only changes in #23468 do not touch the fa",
+        "html_url": "https://github.com/microsoft/aspire/commit/3bea3629de5092b8b20c994c1d46a096be1b0533",
+        "pull_request": {
+          "number": 23470,
+          "title": "Isolate the ASPIRE009 test from NuGet audit warnings",
+          "url": "https://github.com/microsoft/aspire/pull/23470",
+          "merged_at": "2026-12-22T20:48:22Z"
+        }
+      },
+      {
+        "sha": "2a93181745bd90b2634b0a4dcda4cac5f4ad4af1",
+        "message": "[automated] Fix VS Code extension E2E failing when a CLI log is deleted mid-read (#23484) Fixes #23481 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Symptom The Linux VS Code extension E2E test `debug AppHost startup waits past the old 60 second backchannel timeout` failed with `ENOENT: no such file or directory, open '.../aspire-home/logs/cli_<timestamp>_<id>.log'` even though the AppHost started and the dashboard was running. ## Cause `readCliLogs()` li",
+        "html_url": "https://github.com/microsoft/aspire/commit/2a93181745bd90b2634b0a4dcda4cac5f4ad4af1",
+        "pull_request": {
+          "number": 23484,
+          "title": "[automated] Fix VS Code extension E2E failing when a CLI log is deleted mid-read",
+          "url": "https://github.com/microsoft/aspire/pull/23484",
+          "merged_at": "2026-12-22T23:23:30Z"
+        }
+      },
+      {
+        "sha": "9d1330be32d377ff1d0ceb8827523c8cdc2a0c4f",
+        "message": "[automated] Stabilize aspire start ambiguity tests on macOS (#23229) Fixes #20738 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description Both `aspire start` ambiguity tests could time out waiting for Git before discovering any AppHosts. Their placeholder projects could also satisfy the exit-code assertion without exercising ambiguity. The tests now discover two file-based AppHosts without launching Git and assert the ambiguity diagnostic in both non-in",
+        "html_url": "https://github.com/microsoft/aspire/commit/9d1330be32d377ff1d0ceb8827523c8cdc2a0c4f",
+        "pull_request": {
+          "number": 23229,
+          "title": "[automated] Stabilize aspire start ambiguity tests on macOS",
+          "url": "https://github.com/microsoft/aspire/pull/23229",
+          "merged_at": "2026-12-22T23:23:44Z"
+        }
+      },
+      {
+        "sha": "62463e214e84f5af0ac696fa4d18623ef05e92e8",
+        "message": "Fix and improve the endpoints card on the resource overview (#23468) ## Description The Endpoints card on the dashboard's resource overview stacked each endpoint's name above its address, which made the card tall and hard to scan. Names and values used to sit side by side. #22727 changed the order of the bundled CSS, which let a shared list rule of equal specificity override the card's column layout. The change appears to be unintentional. This PR puts names and values back side by side and make",
+        "html_url": "https://github.com/microsoft/aspire/commit/62463e214e84f5af0ac696fa4d18623ef05e92e8",
+        "pull_request": {
+          "number": 23468,
+          "title": "Fix and improve the endpoints card on the resource overview",
+          "url": "https://github.com/microsoft/aspire/pull/23468",
+          "merged_at": "2026-12-22T23:42:34Z"
+        }
+      },
+      {
+        "sha": "bcd56ce470c48226b4a3171414dd205f1aeafec3",
+        "message": "Add DCP V2 resource models and version-aware client routing (#21983) ## Description Aspire's DCP client currently assumes V1 resource contracts and API routes, which prevents adding a separate V2 orchestration flow. This adds the V2 wire models and makes resource operations resolve their API version, resource name, and scope from type metadata while preserving existing V1 behavior. This is layer 1 of the planned three-PR stack. The models match the V2 API shipped in DCP 0.28.0, the version curre",
+        "html_url": "https://github.com/microsoft/aspire/commit/bcd56ce470c48226b4a3171414dd205f1aeafec3",
+        "pull_request": {
+          "number": 21983,
+          "title": "Add DCP V2 resource models and version-aware client routing",
+          "url": "https://github.com/microsoft/aspire/pull/21983",
+          "merged_at": "2026-12-22T23:58:03Z"
+        }
+      },
+      {
+        "sha": "95d5d065900cdd4502640e6bad61a01a4e977073",
+        "message": "Update YamlDotNet to 18.1.2 to fix CVE-2026-142212 (#23488) ## Description Aspire currently pins YamlDotNet 18.1.0, which is affected by [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) (CVE-2026-142212, High). Recursive node hashing can exhaust the stack, so a small YAML document loaded with `YamlStream.Load` can crash the process with an uncatchable `StackOverflowException`. 18.1.2 is the only patched version. Central transitive pinning writes the YamlDotNet pin into th",
+        "html_url": "https://github.com/microsoft/aspire/commit/95d5d065900cdd4502640e6bad61a01a4e977073",
+        "pull_request": {
+          "number": 23488,
+          "title": "Update YamlDotNet to 18.1.2 to fix CVE-2026-142212",
+          "url": "https://github.com/microsoft/aspire/pull/23488",
+          "merged_at": "2026-12-23T00:40:16Z"
+        }
+      },
+      {
+        "sha": "c2b48c528bc4df97e885d4d19b98c95ce0b0b39f",
+        "message": "Scroll dashboard overview to top when the selected resource changes (#23469) ## Description On the dashboard's resource overview page, scrolling down and then selecting another resource left the page scrolled down, so the new resource's status and header content could be out of view. The page now returns to the top whenever the selection changes, including when switching to all resources or to several resources. The page and its scroll container are reused between selections, so the browser kept",
+        "html_url": "https://github.com/microsoft/aspire/commit/c2b48c528bc4df97e885d4d19b98c95ce0b0b39f",
+        "pull_request": {
+          "number": 23469,
+          "title": "Scroll dashboard overview to top when the selected resource changes",
+          "url": "https://github.com/microsoft/aspire/pull/23469",
+          "merged_at": "2026-12-23T01:07:17Z"
+        }
+      },
+      {
+        "sha": "a3a46079088f20d854e8bd2a2a52e6bdfcac152a",
+        "message": "Backfill RESX translator notes and remove the baseline (#23496) ## Description Translators now have context for the existing English RESX strings that were exempt from the build-time note check. The backfill closes 2,264 gaps across 70 neutral RESX files and improves 172 existing notes. It describes where messages appear, what each numbered placeholder contains, and which commands, literals, or markup must stay unchanged. The change preserves resource keys, English values, and translated text. T",
+        "html_url": "https://github.com/microsoft/aspire/commit/a3a46079088f20d854e8bd2a2a52e6bdfcac152a",
+        "pull_request": {
+          "number": 23496,
+          "title": "Backfill RESX translator notes and remove the baseline",
+          "url": "https://github.com/microsoft/aspire/pull/23496",
+          "merged_at": "2026-12-23T03:08:20Z"
+        }
+      },
+      {
+        "sha": "4d44bd1b4ac4322e45bd169ea127d99c5f02c2ea",
+        "message": "Improve dashboard resource navigation and sidebar sizing (#23367) Fixes https://github.com/microsoft/aspire/issues/22736 ## Description On dashboards with many resources, getting back to **All resources** could mean scrolling to the top, and a deep link could select a resource without bringing its sidebar row into view. The resource sidebar also kept a fixed pixel width even when the browser window changed size. - In the resource picker and expanded resource table, **All resources** fades in as ",
+        "html_url": "https://github.com/microsoft/aspire/commit/4d44bd1b4ac4322e45bd169ea127d99c5f02c2ea",
+        "pull_request": {
+          "number": 23367,
+          "title": "Improve dashboard resource navigation and sidebar sizing",
+          "url": "https://github.com/microsoft/aspire/pull/23367",
+          "merged_at": "2026-12-23T03:42:38Z"
+        }
+      },
+      {
+        "sha": "bc8bca6d95f8e052e13e2caa07ba70da0bad3dc7",
+        "message": "Shorten the internal endpoint tooltip in the resource overview (#23492) ## Description Shortens the tooltip on the **Internal** badge in the resource overview's Endpoints card. The text added in #23468 was long and explained public endpoints before getting to the internal one the user is hovering over. | Before | After | | --- | --- | | Public endpoints are the main addresses for using a resource. Internal endpoints are for supporting uses, such as health checks, management, or alternative addre",
+        "html_url": "https://github.com/microsoft/aspire/commit/bc8bca6d95f8e052e13e2caa07ba70da0bad3dc7",
+        "pull_request": {
+          "number": 23492,
+          "title": "Shorten the internal endpoint tooltip in the resource overview",
+          "url": "https://github.com/microsoft/aspire/pull/23492",
+          "merged_at": "2026-12-23T03:44:51Z"
+        }
+      },
+      {
+        "sha": "c27adeba6b5e258dc6cc4fc2f4782587c31aecfb",
+        "message": "Fix text visualizer crash for JSON with an incomplete surrogate pair (#23497) The dashboard page crashed when opening JSON that contains half of a surrogate pair in the text visualizer, such as {\"a\":\"hi \\ud83d\"}. JavaScript produces this when it shortens text in the middle of an emoji and writes it as JSON. It's valid JSON, but Utf8JsonReader.GetString throws InvalidOperationException for it. The text visualizer now shows the original text for this JSON, highlighted but not indented. It isn't re",
+        "html_url": "https://github.com/microsoft/aspire/commit/c27adeba6b5e258dc6cc4fc2f4782587c31aecfb",
+        "pull_request": {
+          "number": 23497,
+          "title": "Format JSON with an incomplete surrogate pair in the text visualizer",
+          "url": "https://github.com/microsoft/aspire/pull/23497",
+          "merged_at": "2026-12-23T04:13:37Z"
+        }
+      },
+      {
+        "sha": "b61a3f422bffed101678e6125bb115e41baf4fac",
+        "message": "Filter dashboard resources by overview status (#23437) ## Description The Dashboard Overview shows how many resources need attention, but previously there was no way to jump from the count to the matching resources. Make the status counts toggle live filters in the resource list. Fixes #23233 ### User-facing usage In **All resources → Overview**, select **Need attention** to show the matching rows. The selected button stays highlighted, and its states are checked under **Filters → State**. Selec",
+        "html_url": "https://github.com/microsoft/aspire/commit/b61a3f422bffed101678e6125bb115e41baf4fac",
+        "pull_request": {
+          "number": 23437,
+          "title": "Filter dashboard resources by overview status",
+          "url": "https://github.com/microsoft/aspire/pull/23437",
+          "merged_at": "2026-12-23T04:52:12Z"
+        }
+      },
+      {
+        "sha": "d743c2e424b940d2a633e7c7667fb1c89044cc81",
+        "message": "Show CLI notification text verbatim in the VS Code extension (#23438) ## Description The VS Code extension ran CLI notification text through the emoji shortcode formatter (`formatText`), so data inside a message, such as a path containing a folder named `:rocket:`, was shown as \uD83D\uDE80 and pointed the user at a path that doesn't exist. The CLI sends its emoji separately as a name (for example `police_car_light`) and never embeds shortcodes in the message body, so `displayMessage`, `displayError`, `dis",
+        "html_url": "https://github.com/microsoft/aspire/commit/d743c2e424b940d2a633e7c7667fb1c89044cc81",
+        "pull_request": {
+          "number": 23438,
+          "title": "Show CLI notification text verbatim in the VS Code extension",
+          "url": "https://github.com/microsoft/aspire/pull/23438",
+          "merged_at": "2026-12-23T05:57:51Z"
+        }
+      },
+      {
+        "sha": "78421fcece8d6a68a6fcfa0bcafbf475e09480f1",
+        "message": "Fix Azurite health checks when reusing a running persistent container (#23404) ## Description An AppHost can discover a running persistent Azurite container without firing `BeforeResourceStartedEvent`. The storage health check then fails with `BlobServiceClient is not initialized`, which can leave dependent resources waiting indefinitely. Initialize the blob and queue clients when the emulator endpoints are allocated. Keep container and queue creation in `OnResourceReady` so it still waits for a",
+        "html_url": "https://github.com/microsoft/aspire/commit/78421fcece8d6a68a6fcfa0bcafbf475e09480f1",
+        "pull_request": {
+          "number": 23404,
+          "title": "Fix Azurite health checks when reusing a running persistent container",
+          "url": "https://github.com/microsoft/aspire/pull/23404",
+          "merged_at": "2026-12-23T05:58:00Z"
+        }
+      },
+      {
+        "sha": "7a0493a405147121d14d483d636df71d95de6868",
+        "message": "Keep dashboard resource selection on unavailable tabs (#23433) ## Description Selecting a dimmed resource in the dashboard sidebar could unexpectedly send users to Overview. Opening Terminals for a resource without a terminal could also clear the selection. The dashboard now keeps the selected resource and the current tab in these cases, so the page can explain why there's no data instead of changing the user's context. ### User-facing usage - In TestShop, open `basketservice` and click **Termin",
+        "html_url": "https://github.com/microsoft/aspire/commit/7a0493a405147121d14d483d636df71d95de6868",
+        "pull_request": {
+          "number": 23433,
+          "title": "Keep dashboard resource selection on unavailable tabs",
+          "url": "https://github.com/microsoft/aspire/pull/23433",
+          "merged_at": "2026-12-23T06:43:17Z"
+        }
+      },
+      {
+        "sha": "c4c8d2cdfc9c8884b7261f5792dc5d4009814a04",
+        "message": "Expand or collapse dashboard resource groups when clicking their header (#23460) ## Description Clicking a group header in the dashboard's resource list selected every resource in the group. The header has an expand/collapse icon, and in most apps clicking a header like that expands or collapses the group, so the selection was a surprise. It also replaced whatever was selected before. Clicking anywhere on a group header now expands or collapses the group. Selecting the whole group is still avail",
+        "html_url": "https://github.com/microsoft/aspire/commit/c4c8d2cdfc9c8884b7261f5792dc5d4009814a04",
+        "pull_request": {
+          "number": 23460,
+          "title": "Expand or collapse dashboard resource groups when clicking their header",
+          "url": "https://github.com/microsoft/aspire/pull/23460",
+          "merged_at": "2026-12-23T06:45:40Z"
+        }
+      },
+      {
+        "sha": "fefdee9fa4241524a2dca19c2a12ae8f494fb1d8",
+        "message": "Treat redirected std handles as non-interactive in the CLI (#23397) ## Description When stdin, stdout or stderr is redirected (piping input, capturing output in scripts, running from tools that spawn the CLI), Aspire CLI commands that hit a yes/no or text prompt crashed with: ```text An unexpected error occurred: Failed to read input in non-interactive mode. ``` The command exited with code 1, pointed users at the logs, and the failure was recorded to telemetry as an unexpected error. The cause ",
+        "html_url": "https://github.com/microsoft/aspire/commit/fefdee9fa4241524a2dca19c2a12ae8f494fb1d8",
+        "pull_request": {
+          "number": 23397,
+          "title": "Treat redirected std handles as non-interactive in the CLI",
+          "url": "https://github.com/microsoft/aspire/pull/23397",
+          "merged_at": "2026-12-23T08:30:58Z"
+        }
+      },
+      {
+        "sha": "5f99e3ef4b0a9f431fb1c36108994e91770b2243",
+        "message": "Report OneLoc translations that break commands, flags, markup and URLs (#23198) ## Description A translation can change a command or link without anyone noticing until it ships. The Spanish CLI once translated Spectre’s `[yellow]` to `[amarillo]`, which crashed the update notice. The French `aspire docs api` error changes both commands it tells users to run. This PR moves fixed values out of the text we send to OneLoc. The CLI, dashboard, hosting, Azure provisioning, browser integration, and VS ",
+        "html_url": "https://github.com/microsoft/aspire/commit/5f99e3ef4b0a9f431fb1c36108994e91770b2243",
+        "pull_request": {
+          "number": 23198,
+          "title": "Report OneLoc translations that break commands, flags, markup and URLs",
+          "url": "https://github.com/microsoft/aspire/pull/23198",
+          "merged_at": "2026-12-23T17:43:17Z"
+        }
+      },
+      {
+        "sha": "1ea8903b182b09808347b48260abe981e079aa77",
+        "message": "[Automated] fix(ci): run Node setup on Node 24-capable agents (#23097) This was generated by Copilot. **This PR was generated automatically by a GitHub Copilot agent (CI factory).** ## Description Fixes #23112 Azure Pipelines Node setup steps use `NodeTool@0`, which declares a Node 20 task handler. Native packaging failed on agent 5.283.1 when that handler could not run (#23098). See the [failing Windows step (internal)](https://dev.azure.com/dnceng/internal/_build/results?buildId=3155924&view=l",
+        "html_url": "https://github.com/microsoft/aspire/commit/1ea8903b182b09808347b48260abe981e079aa77",
+        "pull_request": {
+          "number": 23097,
+          "title": "[Automated] fix(ci): run Node setup on Node 24-capable agents",
+          "url": "https://github.com/microsoft/aspire/pull/23097",
+          "merged_at": "2026-12-23T17:43:59Z"
+        }
+      },
+      {
+        "sha": "fbf4d792f0aaf150ad4eea7b29a93c3e80962dce",
+        "message": "[automated] Fix Windows teardown failure \"Access to ProcessTestHost.dll is denied\" (#23462) Fixes #23087 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description On Windows, the shared process test fixture could fail at the end of its test collection with `UnauthorizedAccessException: Access to the path 'ProcessTestHost.dll' is denied.` Every test in the collection was then reported as a \"Test Collection Cleanup Failure\" (39 cases in one CI run). **Cause",
+        "html_url": "https://github.com/microsoft/aspire/commit/fbf4d792f0aaf150ad4eea7b29a93c3e80962dce",
+        "pull_request": {
+          "number": 23462,
+          "title": "[automated] Fix Windows teardown failure \"Access to ProcessTestHost.dll is denied\"",
+          "url": "https://github.com/microsoft/aspire/pull/23462",
+          "merged_at": "2026-12-23T17:44:16Z"
+        }
+      },
+      {
+        "sha": "88bcd3796dcba0b8d6dca52be40e14453378ef54",
+        "message": "[automated] Use a smaller base image in the container publishing test to avoid CI timeouts (#23338) Fixes #23334 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description In the [Linux Hosting-4 job](https://github.com/microsoft/aspire/actions/runs/49909368941), `CanBuildImageFromProjectResourceWithCustomBaseImage` hit its three-minute limit: `System.Threading.Tasks.TaskCanceledException : A task was canceled.` The test used an SDK image to check that pub",
+        "html_url": "https://github.com/microsoft/aspire/commit/88bcd3796dcba0b8d6dca52be40e14453378ef54",
+        "pull_request": {
+          "number": 23338,
+          "title": "[automated] Use a smaller base image in the container publishing test to avoid CI timeouts",
+          "url": "https://github.com/microsoft/aspire/pull/23338",
+          "merged_at": "2026-12-23T17:44:32Z"
+        }
+      },
+      {
+        "sha": "d13e7b5ee1ee6a7e71dd389d964235065fb6e36f",
+        "message": "[Automated] Fix AppHost discovery hang when a retained Git pipe outlives Git (#23167) This was generated by Copilot. ## Description Aspire AppHost discovery can hang even after Git exits if another process still holds a Git output pipe open. The [macOS CI failure](https://github.com/microsoft/aspire/actions/runs/37250324248/job/111576891154) surfaced as `System.TimeoutException` at the `GetIncludedFilesAsync` call after 30,000 ms. A retained stdout writer reproduced the hang locally; the origina",
+        "html_url": "https://github.com/microsoft/aspire/commit/d13e7b5ee1ee6a7e71dd389d964235065fb6e36f",
+        "pull_request": {
+          "number": 23167,
+          "title": "[Automated] Fix AppHost discovery hang when a retained Git pipe outlives Git",
+          "url": "https://github.com/microsoft/aspire/pull/23167",
+          "merged_at": "2026-12-23T17:45:37Z"
+        }
+      },
+      {
+        "sha": "c7664ce9efe2295dbb9657e850e738db41467017",
+        "message": "Prevent dashboard live refreshes from superseding active loads (#23522) ## Description On a busy dashboard, incoming telemetry can interrupt a Structured Logs or Traces query before it returns any rows. Trace Detail can discard results from overlapping loads, and a Metrics polling tick can supersede an initial or selection-driven fetch. This can leave users waiting for data that's already available. The current Structured Logs, Traces, and Trace Detail views now let the active load finish and co",
+        "html_url": "https://github.com/microsoft/aspire/commit/c7664ce9efe2295dbb9657e850e738db41467017",
+        "pull_request": {
+          "number": 23522,
+          "title": "Prevent dashboard live refreshes from superseding active loads",
+          "url": "https://github.com/microsoft/aspire/pull/23522",
+          "merged_at": "2026-12-23T17:51:22Z"
+        }
+      },
+      {
+        "sha": "67304c2106256381d8a9c9493b0b9cb8dc46ee12",
+        "message": "[main] Update dependencies from dotnet/arcade (#23222) This pull request updates the following dependencies [marker]: <> (Begin:6e6debbc-3bdd-4bbd-9deb-1df45c3bc309) ## From https://github.com/dotnet/arcade - **Subscription**: [6e6debbc-3bdd-4bbd-9deb-1df45c3bc309](https://maestro.dot.net/subscriptions?search=6e6debbc-3bdd-4bbd-9deb-1df45c3bc309) - **Build**: [20261214.2](https://dev.azure.com/dnceng/internal/_build/results?buildId=3161013) ([345433](https://maestro.dot.net/channel/8394/github:d",
+        "html_url": "https://github.com/microsoft/aspire/commit/67304c2106256381d8a9c9493b0b9cb8dc46ee12",
+        "pull_request": {
+          "number": 23222,
+          "title": "[main] Update dependencies from dotnet/arcade",
+          "url": "https://github.com/microsoft/aspire/pull/23222",
+          "merged_at": "2026-12-23T18:26:41Z"
+        }
+      },
+      {
+        "sha": "2818256a10333915739e1864fed29d9af0273c01",
+        "message": "[Automated] Update OpenTelemetry dependencies (#23440) Auto-generated update to the OpenTelemetry package dependencies. In order for this PR to be green, it will require all of the new dependencies to be [mirrored to our AzDO NuGet feeds](https://github.com/dotnet/arcade/blob/main/Documentation/MirroringPackages.md). Any updates made outside of the first itemgroup in Directory.Packages.props should be reverted as those packages are updated through other processes (Arcade dependency flow or manua",
+        "html_url": "https://github.com/microsoft/aspire/commit/2818256a10333915739e1864fed29d9af0273c01",
+        "pull_request": {
+          "number": 23440,
+          "title": "[Automated] Update OpenTelemetry dependencies",
+          "url": "https://github.com/microsoft/aspire/pull/23440",
+          "merged_at": "2026-12-23T18:26:51Z"
+        }
+      },
+      {
+        "sha": "a6a05bf1657867085bdbf99a8bc67c8f2da50b4f",
+        "message": "[Automated] Update Microsoft Foundry Models (#23434) Auto-generated update of Microsoft Foundry model descriptors (FoundryModel.Generated.cs). Co-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>",
+        "html_url": "https://github.com/microsoft/aspire/commit/a6a05bf1657867085bdbf99a8bc67c8f2da50b4f",
+        "pull_request": {
+          "number": 23434,
+          "title": "[Automated] Update Microsoft Foundry Models",
+          "url": "https://github.com/microsoft/aspire/pull/23434",
+          "merged_at": "2026-12-23T18:26:58Z"
+        }
+      },
+      {
+        "sha": "53d1365ece79ca98278809b6a5ffd9b76c94aa8a",
+        "message": "Bump axios from 1.20.0 to 1.23.0 in /.agents/skills/create-video/scripts/tts (#23482) Bumps [axios](https://github.com/axios/axios) from 1.20.0 to 1.23.0. <details> <summary>Release notes</summary> <p><em>Sourced from <a href=\"https://github.com/axios/axios/releases\">axios's releases</a>.</em></p> <blockquote> <h2>v1.23.0 - December 21, 2026</h2> <p>This release adds an opt-in response snapshot to <code>AxiosError#toJSON()</code>, fixes several fetch, XHR and Node HTTP adapter issues (Blob and F",
+        "html_url": "https://github.com/microsoft/aspire/commit/53d1365ece79ca98278809b6a5ffd9b76c94aa8a",
+        "pull_request": {
+          "number": 23482,
+          "title": "Bump axios from 1.20.0 to 1.23.0 in /.agents/skills/create-video/scripts/tts",
+          "url": "https://github.com/microsoft/aspire/pull/23482",
+          "merged_at": "2026-12-23T18:27:06Z"
+        }
+      },
+      {
+        "sha": "c039f9df9e41f8b11d9022dcf8c5d14fb9b6ff67",
+        "message": "Bump the npm_and_yarn group across 20 directories with 6 updates (#23483) Bumps the npm_and_yarn group with 3 updates in the /playground/AspireWithJavaScript/AspireJavaScript.Angular directory: [cross-spawn](https://github.com/moxystudio/node-cross-spawn), [http-cache-semantics](https://github.com/kornelski/http-cache-semantics) and [postcss-selector-parser](https://github.com/postcss/postcss-selector-parser). Bumps the npm_and_yarn group with 2 updates in the /playground/AspireWithJavaScript/As",
+        "html_url": "https://github.com/microsoft/aspire/commit/c039f9df9e41f8b11d9022dcf8c5d14fb9b6ff67",
+        "pull_request": {
+          "number": 23483,
+          "title": "Bump the npm_and_yarn group across 20 directories with 6 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23483",
+          "merged_at": "2026-12-23T18:40:28Z"
+        }
+      },
+      {
+        "sha": "6a8bbc07152502445699be0d1a51db9a4cf9bcb6",
+        "message": "[Automated] Update Azure dependencies (#23234) Auto-generated update to the Azure package dependencies. In order for this PR to be green, it will require all of the new dependencies to be [mirrored to our AzDO NuGet feeds](https://github.com/dotnet/arcade/blob/main/Documentation/MirroringPackages.md). Any updates made outside of the first itemgroup in Directory.Packages.props should be reverted as those are packages that get updated through arcade's dependency flow. --------- Co-authored-by: git",
+        "html_url": "https://github.com/microsoft/aspire/commit/6a8bbc07152502445699be0d1a51db9a4cf9bcb6",
+        "pull_request": {
+          "number": 23234,
+          "title": "[Automated] Update Azure dependencies",
+          "url": "https://github.com/microsoft/aspire/pull/23234",
+          "merged_at": "2026-12-23T19:02:14Z"
+        }
+      },
+      {
+        "sha": "4cb59511ede915e719436e24fe138744cdbc1b12",
+        "message": "Bump the npm group in /extension with 11 updates (#23363) Bumps the npm group in /extension with 11 updates: | Package | From | To | | --- | --- | --- | | [brace-expansion](https://github.com/juliangruber/brace-expansion) | `5.1.2` | `5.1.4` | | [ws](https://github.com/websockets/ws) | `8.23.1` | `8.23.2` | | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEAD/types/node) | `26.6.11` | `26.6.12` | | [@types/sinon](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/HEA",
+        "html_url": "https://github.com/microsoft/aspire/commit/4cb59511ede915e719436e24fe138744cdbc1b12",
+        "pull_request": {
+          "number": 23363,
+          "title": "Bump the npm group in /extension with 11 updates",
+          "url": "https://github.com/microsoft/aspire/pull/23363",
+          "merged_at": "2026-12-23T19:02:25Z"
+        }
+      },
+      {
+        "sha": "0ecb99e9430628ae0eef31f43c09734655dd362f",
+        "message": "[automated] fix(ci): Analyze failures when setup skips test execution (#21782) ## Description #23139 already made TRX optional when all reported test-execution steps were skipped. This PR requires stronger evidence before treating missing reports as harmless: all four known execution steps must be present and skipped, the job and its steps must be complete with known conclusions and valid step numbers, and an earlier step must have failed, been cancelled, or timed out. A partial step list with o",
+        "html_url": "https://github.com/microsoft/aspire/commit/0ecb99e9430628ae0eef31f43c09734655dd362f",
+        "pull_request": {
+          "number": 21782,
+          "title": "[automated] fix(ci): Analyze failures when setup skips test execution",
+          "url": "https://github.com/microsoft/aspire/pull/21782",
+          "merged_at": "2026-12-23T19:35:56Z"
+        }
+      },
+      {
+        "sha": "f40030a94450dcc560b09af2b10861eec4d05235",
+        "message": "[Automated] Update other dependencies (#23235) Auto-generated update to the other package dependencies. In order for this PR to be green, it will require all of the new dependencies to be [mirrored to our AzDO NuGet feeds](https://github.com/dotnet/arcade/blob/main/Documentation/MirroringPackages.md). Any updates made outside of the first itemgroup in Directory.Packages.props should be reverted as those are packages that get updated through arcade's dependency flow. --------- Co-authored-by: Ada",
+        "html_url": "https://github.com/microsoft/aspire/commit/f40030a94450dcc560b09af2b10861eec4d05235",
+        "pull_request": {
+          "number": 23235,
+          "title": "[Automated] Update other dependencies",
+          "url": "https://github.com/microsoft/aspire/pull/23235",
+          "merged_at": "2026-12-23T19:38:38Z"
+        }
+      },
+      {
+        "sha": "b9de339c6521c9109ac571e0c45828881758f1cf",
+        "message": "Only report and change what a rebuild actually affects (#23403) ## Description Running `rebuild` on a .NET project resource logged `Stopping resource for rebuild...` and `Build succeeded. Restarting resource...` even when the resource was stopped and stayed stopped. A `Waiting` replica also got `Restarting resource...` before its \"will start ... when dependencies and parameters are ready\" message. Separately, a failed or canceled rebuild changed the state of every replica, which released the dep",
+        "html_url": "https://github.com/microsoft/aspire/commit/b9de339c6521c9109ac571e0c45828881758f1cf",
+        "pull_request": {
+          "number": 23403,
+          "title": "Only report and change what a rebuild actually affects",
+          "url": "https://github.com/microsoft/aspire/pull/23403",
+          "merged_at": "2026-12-23T23:00:11Z"
+        }
+      },
+      {
+        "sha": "b2e4698a5bf12a16541a3154cdad32eb9141cb19",
+        "message": "Localize dashboard text supplied by UI libraries (#23361) ## Description Some dashboard text never reaches our resource files because a library writes it. In a non-English dashboard you still see English: - Fluent UI defaults: the confirmation dialog's \"Confirmation\" / \"Yes\" / \"No\", data grid empty and loading text, and the paginator. - English fallbacks in our own JavaScript, such as the clipboard error and \"Scroll to bottom\". - Plotly's day and month names and number separators, plus the chart",
+        "html_url": "https://github.com/microsoft/aspire/commit/b2e4698a5bf12a16541a3154cdad32eb9141cb19",
+        "pull_request": {
+          "number": 23361,
+          "title": "Localize dashboard text supplied by UI libraries",
+          "url": "https://github.com/microsoft/aspire/pull/23361",
+          "merged_at": "2026-12-24T02:14:55Z"
+        }
+      },
+      {
+        "sha": "a620421ca4635d940794d62fff1ceff4884a382f",
+        "message": "Fix `restore.cmd -mauirestore` on Windows (#23292) ## Description `restore.cmd -mauirestore` fails with `MSB1001` because Arcade no longer recognizes `-restoreMaui` and passes it to MSBuild. Aspire's PowerShell wrapper now handles the flag, including when it arrives in a splatted argument array, without changing vendored Arcade. Both root Windows launchers (`restore.cmd` and `build.cmd`) return a nonzero exit code when PowerShell rejects the arguments. A failed optional MAUI workload install sti",
+        "html_url": "https://github.com/microsoft/aspire/commit/a620421ca4635d940794d62fff1ceff4884a382f",
+        "pull_request": {
+          "number": 23292,
+          "title": "Fix `restore.cmd -mauirestore` on Windows",
+          "url": "https://github.com/microsoft/aspire/pull/23292",
+          "merged_at": "2026-12-24T02:52:50Z"
+        }
+      },
+      {
+        "sha": "ac3ed78a5e83b1dd81c78fbb0cd7df7f5bbb8479",
+        "message": "Keep telemetry with NaN or Infinity in array attributes (#23535) ## Description A log with an attribute such as `[1.0, NaN]` was dropped by the dashboard, because writing NaN or Infinity as a JSON number throws. These values are now written as strings, as they already are outside arrays. ### Local validation On Windows x64. `Aspire.Dashboard.Tests`: 2,955 passed. The new test covers the conversion, not the whole log path, and fails without the fix. ## Checklist - Is this feature complete?   - [x",
+        "html_url": "https://github.com/microsoft/aspire/commit/ac3ed78a5e83b1dd81c78fbb0cd7df7f5bbb8479",
+        "pull_request": {
+          "number": 23535,
+          "title": "Keep telemetry with NaN or Infinity in array attributes",
+          "url": "https://github.com/microsoft/aspire/pull/23535",
+          "merged_at": "2026-12-24T04:24:07Z"
+        }
+      },
+      {
+        "sha": "a1017fde788a64b2cf6243670010f26fc6c78cb6",
+        "message": "Carry rounded durations into the larger unit (#23538) ## Description Durations in the dashboard and CLI could show a full unit that should have been carried over, because the smaller unit was rounded after splitting. The duration is now rounded first: | Duration | Before | After | |---|---|---| | 1:59:40 | `1h 60m` | `2h` | | 59:59.6 | `59m 60s` | `1h` | | 1 day 23:45 | `1d 24h` | `2d` | ### Local validation On Windows x64. `Aspire.Dashboard.Tests`: 2,960 passed. Four of the six new cases fail w",
+        "html_url": "https://github.com/microsoft/aspire/commit/a1017fde788a64b2cf6243670010f26fc6c78cb6",
+        "pull_request": {
+          "number": 23538,
+          "title": "Carry rounded durations into the larger unit",
+          "url": "https://github.com/microsoft/aspire/pull/23538",
+          "merged_at": "2026-12-24T05:00:05Z"
+        }
+      },
+      {
+        "sha": "cf7392241a5b8621b42b7810fbf44c64e262c122",
+        "message": "Stop console log styles from leaking into following text (#23541) ## Description In the dashboard console logs, some styles never ended and carried over to the following lines: - `ESC[m`, the short form of reset, was ignored. - `39` and `49` (default colors), and the basic colors, didn't replace a 256-color value. - `23`, `24` and `29` (end italic, underline and strikethrough) were ignored. 24-bit colors (`38;2;R;G;B`) were also misread as separate codes, for example a final `0` as a reset. They",
+        "html_url": "https://github.com/microsoft/aspire/commit/cf7392241a5b8621b42b7810fbf44c64e262c122",
+        "pull_request": {
+          "number": 23541,
+          "title": "Stop console log styles from leaking into following text",
+          "url": "https://github.com/microsoft/aspire/pull/23541",
+          "merged_at": "2026-12-24T05:32:06Z"
+        }
+      },
+      {
+        "sha": "4d778178c87ec0a69b59757d1c708a21d8641f4e",
+        "message": "[automated] Back off ChromeDriver download retries after HTTP 429 in VS Code E2E (#23370) Fixes #23202 > \uD83E\uDD16 This PR was authored by the CI factory (automated). A human reviews and merges. ## Description The [Linux package-surface VS Code extension E2E job](https://github.com/microsoft/aspire/actions/runs/49048109121) failed in setup: `get-chromedriver` received `429 (Too Many Requests)` while fetching VS Code's `cgmanifest.json` from `raw.githubusercontent.com`. Fixed 15-second waits can spend al",
+        "html_url": "https://github.com/microsoft/aspire/commit/4d778178c87ec0a69b59757d1c708a21d8641f4e",
+        "pull_request": {
+          "number": 23370,
+          "title": "[automated] Back off ChromeDriver download retries after HTTP 429 in VS Code E2E",
+          "url": "https://github.com/microsoft/aspire/pull/23370",
+          "merged_at": "2026-12-24T15:37:33Z"
+        }
+      },
+      {
+        "sha": "47a0c00c387b4aa7bcc3db427512b9f0288e767a",
+        "message": "Include the tenant in Azure deployment portal links (#23389) ## Description Azure portal deployment links could hang when the browser was signed in to a different directory from the one Aspire deployed to. The dashboard links for new, resumed, and cached deployments, and the Azure resource information command, now include the deployment tenant when it is known. Links still use the original format when the tenant is absent or invalid. No new dependencies are required. Fixes #23386 ### User-facing",
+        "html_url": "https://github.com/microsoft/aspire/commit/47a0c00c387b4aa7bcc3db427512b9f0288e767a",
+        "pull_request": {
+          "number": 23389,
+          "title": "Include the tenant in Azure deployment portal links",
+          "url": "https://github.com/microsoft/aspire/pull/23389",
+          "merged_at": "2026-12-24T16:41:00Z"
+        }
+      }
+    ]
+  },
+  "failed_jobs": [
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaCompactNamingDeploymentTests)",
+      "id": 160427859368,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859368",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureFunctionsDeploymentTests)",
+      "id": 160427859369,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859369",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureEntraIdStarterDeploymentTests)",
+      "id": 160427859385,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859385",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureSandboxesDotnetProjectDeploymentTests)",
+      "id": 160427859393,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859393",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureSandboxesDeploymentTests)",
+      "id": 160427859403,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859403",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureResourceScopeDeploymentTests)",
+      "id": 160427859409,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859409",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-KubernetesGatewayTlsDeploymentTests)",
+      "id": 160427859417,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859417",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureKeyVaultDeploymentTests)",
+      "id": 160427859420,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859420",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureLogAnalyticsDeploymentTests)",
+      "id": 160427859429,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859429",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureStorageDeploymentTests)",
+      "id": 160427859441,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859441",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureEventHubsDeploymentTests)",
+      "id": 160427859442,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859442",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureRoleAssignmentRunModeTests)",
+      "id": 160427859447,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859447",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureServiceBusDeploymentTests)",
+      "id": 160427859494,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859494",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureStorageRunModeTests)",
+      "id": 160427859507,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859507",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureEntraIdDeploymentTests)",
+      "id": 160427859541,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859541",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-VnetStorageBlobConnectivityDeploymentTests)",
+      "id": 160427859563,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859563",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-TypeScriptAzureContainerAppJobDeploymentTests)",
+      "id": 160427859565,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859565",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-KubernetesHelmChartDeploymentTests)",
+      "id": 160427859570,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859570",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureWebPubSubDeploymentTests)",
+      "id": 160427859578,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859578",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-VnetKeyVaultInfraDeploymentTests)",
+      "id": 160427859581,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859581",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-TypeScriptAzureProvisioningDeploymentTests)",
+      "id": 160427859592,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859592",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-TypeScriptExpressDeploymentTests)",
+      "id": 160427859597,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859597",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-FoundryDotnetProjectDeploymentTests)",
+      "id": 160427859604,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859604",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-TypeScriptAzureFunctionsDeploymentTests)",
+      "id": 160427859605,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859605",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaCustomRegistryDeploymentTests)",
+      "id": 160427859627,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859627",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-VnetSqlServerInfraDeploymentTests)",
+      "id": 160427859649,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859649",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-TypeScriptVnetSqlServerInfraDeploymentTests)",
+      "id": 160427859659,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859659",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-VnetSqlServerConnectivityDeploymentTests)",
+      "id": 160427859661,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859661",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-TypeScriptJavaScriptHostingDeploymentTests)",
+      "id": 160427859676,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859676",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-VnetKeyVaultConnectivityDeploymentTests)",
+      "id": 160427859678,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859678",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-NspStorageKeyVaultDeploymentTests)",
+      "id": 160427859697,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859697",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaDotnetProjectDeploymentTests)",
+      "id": 160427859709,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859709",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaExistingRegistryDeploymentTests)",
+      "id": 160427859711,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859711",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksBlazorRedisDeploymentTests)",
+      "id": 160427859716,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859716",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureEntraIdAppRoleDeploymentTests)",
+      "id": 160427859723,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859723",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksAzureKubernetesEnvironmentCertManagerTypeScriptDeploymentTests)",
+      "id": 160427859726,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859726",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-ApiManagementDeploymentTests)",
+      "id": 160427859729,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859729",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaStarterDeploymentTests)",
+      "id": 160427859754,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859754",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaDeploymentErrorOutputTests)",
+      "id": 160427859774,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859774",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-FrontDoorDeploymentTests)",
+      "id": 160427859786,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859786",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksWithHelmChartDeploymentTests)",
+      "id": 160427859798,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859798",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksVnetInfraDeploymentTests)",
+      "id": 160427859801,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859801",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksMultipleNodePoolsDeploymentTests)",
+      "id": 160427859803,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859803",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksAzureKubernetesEnvironmentCertManagerDeploymentTests)",
+      "id": 160427859807,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859807",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureContainerRegistryRunModeTests)",
+      "id": 160427859808,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859808",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AppServiceReactDeploymentTests)",
+      "id": 160427859818,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859818",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AcaExpressDeploymentTests)",
+      "id": 160427859819,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859819",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksAzureKubernetesEnvironmentGatewayDeploymentTests)",
+      "id": 160427859825,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859825",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksPersistentVolumeDeploymentTests)",
+      "id": 160427859828,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859828",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AuthenticationTests)",
+      "id": 160427859833,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859833",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksExistingClusterDeploymentTests)",
+      "id": 160427859842,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859842",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksVnetWithAzureResourcesDeploymentTests)",
+      "id": 160427859849,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859849",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksStarterWithRedisHelmDeploymentTests)",
+      "id": 160427859850,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859850",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureAppConfigDeploymentTests)",
+      "id": 160427859853,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859853",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-ApiManagementInfraDeploymentTests)",
+      "id": 160427859867,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859867",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksCrossResourceGroupRegistryDeploymentTests)",
+      "id": 160427859871,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859871",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-VnetStorageBlobInfraDeploymentTests)",
+      "id": 160427859905,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859905",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureContainerRegistryDeploymentTests)",
+      "id": 160427859912,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859912",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AppServiceStoragePrivateEndpointDeploymentTests)",
+      "id": 160427859930,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859930",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksStarterDeploymentTests)",
+      "id": 160427859934,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859934",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AppServiceDotnetProjectDeploymentTests)",
+      "id": 160427859938,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859938",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AksWithAzureResourcesDeploymentTests)",
+      "id": 160427859970,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427859970",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    },
+    {
+      "name": "Deploy (Deployment.EndToEnd-AzureConnectorNamespaceDeploymentTests)",
+      "id": 160427860008,
+      "conclusion": "failure",
+      "url": "https://github.com/microsoft/aspire/actions/runs/51888024789/job/160427860008",
+      "classification": "transient-infra",
+      "reason": "Every failed job of the run followed the Provision subscription failure.",
+      "failed_steps": [
+        "Azure Login (OIDC)"
+      ]
+    }
+  ],
+  "failed_tests": [],
+  "causes": [
+    "gh-deployment-tests-provision-subscription"
+  ]
+}
