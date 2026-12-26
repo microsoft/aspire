@@ -9,7 +9,6 @@ using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
-using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 
@@ -38,18 +37,23 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
     private int?[] _renderedSplitSeries = [];
     private DateTimeOffset? _previousDataEndTime;
     private bool? _renderedHasOverflow;
+    private bool _refreshRequested;
 
     // Full updates always run. This interval only throttles recurring tick updates.
     protected virtual TimeSpan UpdateInterval => TimeSpan.FromSeconds(0.2);
     protected virtual bool AccumulateHistogramCounts => false;
-    protected virtual string? ActiveSplitTag => null;
+    protected bool CanSplit => SummaryInstrument is { } instrument &&
+        (instrument.Type != OtlpInstrumentType.Histogram || HistogramCountSelected) &&
+        DimensionFilters.Count > 0;
+    protected string? ActiveSplitTag =>
+        CanSplit && DimensionFilters.Any(filter => filter.Name == SplitTag) ? SplitTag : null;
     protected bool ShowHistogramSummary => SummaryInstrument is { Type: OtlpInstrumentType.Histogram };
     protected bool HistogramCountSelected => ShowHistogramSummary ? InstrumentViewModel.ShowRunningTotal : InstrumentViewModel.ShowCount;
     protected OtlpInstrumentSummary? SummaryInstrument =>
         EnableSummary && InstrumentViewModel.Instrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum or OtlpInstrumentType.Histogram } instrument
             ? instrument
             : null;
-    protected (double? PrimaryValue, double? SecondaryValue) MetricSummary { get; private set; }
+    protected (double? PrimaryValue, double? SecondaryValue) MetricSummary => InstrumentViewModel.MetricSummary;
 
     [Inject]
     public required IStringLocalizer<ControlsStrings> Loc { get; init; }
@@ -85,6 +89,15 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     [Parameter]
     public EventCallback<bool> TotalChanged { get; set; }
+
+    [Parameter]
+    public string? SplitTag { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SplitTagChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
 
     /// <summary>
     /// Gets or sets the callback reporting changes to instrument warnings.
@@ -136,7 +149,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         // with the same key and dimensions but a different unit, type or monotonicity. Trace names come from the unit
         // and whether the instrument is a monotonic counter, and the type decides which traces are drawn. Only a full
         // initialization replaces them in the chart.
-        if (_renderedInstrument is null || _renderedInstrument != InstrumentViewModel.Instrument.GetKey() ||
+        if (_refreshRequested || _renderedInstrument is null || _renderedInstrument != InstrumentViewModel.Instrument.GetKey() ||
             _renderedInstrumentUnit != InstrumentViewModel.Instrument.Unit ||
             _renderedInstrumentType != InstrumentViewModel.Instrument.Type ||
             _renderedInstrumentIsMonotonic != InstrumentViewModel.Instrument.IsMonotonic ||
@@ -147,6 +160,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             _renderedSplitTag != splitTag)
         {
             // Dimensions (or entire chart) has changed. Re-render the entire chart.
+            _refreshRequested = false;
             _renderedInstrument = InstrumentViewModel.Instrument.GetKey();
             _renderedInstrumentUnit = InstrumentViewModel.Instrument.Unit;
             _renderedInstrumentType = InstrumentViewModel.Instrument.Type;
@@ -166,7 +180,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             // Throttle how often the chart is updated.
             _lastUpdateTime = TimeProvider.GetUtcNow();
             var previousSummary = MetricSummary;
-            await UpdateChartAsync(tickUpdate: true, inProgressDataTime, splitTag).ConfigureAwait(false);
+            await UpdateChartAsync(tickUpdate: true, inProgressDataTime, splitTag);
             if (previousSummary != MetricSummary)
             {
                 await InvokeAsync(StateHasChanged);
@@ -211,20 +225,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         return CancellationToken.IsCancellationRequested ? Task.CompletedTask : InvokeAsync(StateHasChanged);
     }
 
-    private PlotlyTooltip FormatTooltip(string name, double yValue, DateTimeOffset xValue, string? splitTag, string? splitValue)
-    {
-        var value = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture);
-        var valueRow = new PlotlyTooltipRow(name, value);
-        var timeRow = FormatTooltipTime(xValue);
-
-        return new PlotlyTooltip(Title: null, splitTag is not null && splitValue is not null
-            ? [new PlotlyTooltipRow(splitTag, splitValue), valueRow, timeRow]
-            : [valueRow, timeRow]);
-    }
-
-    protected PlotlyTooltipRow FormatTooltipTime(DateTimeOffset time) =>
-        new(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
-
     private async Task UpdateChartAsync(bool tickUpdate, DateTimeOffset inProgressDataTime, string? splitTag)
     {
         var dimensions = InstrumentViewModel.MatchedDimensions;
@@ -249,11 +249,11 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
         var calculator = new ChartDataCalculator(GraphPointCount, Duration);
         ChartData data;
-        MetricSummary = default;
+        (double? PrimaryValue, double? SecondaryValue) summary = default;
 
         if (ShowHistogramSummary)
         {
-            data = CalculateHistogramSummaryData(calculator, unit, showCount);
+            data = CalculateHistogramSummaryData(calculator, unit, showCount, out summary);
         }
         else if (instrument.Type != OtlpInstrumentType.Histogram || showCount)
         {
@@ -268,7 +268,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                 var (totals, rates) = calculator.CalculateCounterSeries(
                     dimensions, _currentDataStartTime, instrument.AggregationTemporality, trace.Values);
                 // The final point extends the line to the edge of the graph but represents an unfinished bucket.
-                MetricSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), GetLatestCompletedValue(data, rates));
+                summary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), GetLatestCompletedValue(data, rates));
                 if (showChange || !ReferenceEquals(totals, trace.Values))
                 {
                     ReplaceTraceValues(trace, showChange ? rates : totals);
@@ -276,7 +276,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             }
             else if (summaryInstrument is not null)
             {
-                MetricSummary = (GetLatestCompletedValue(data, data.GetSummaryTrace().Values), null);
+                summary = (GetLatestCompletedValue(data, data.GetSummaryTrace().Values), null);
             }
 
             if (showChange && !showCounterSummary)
@@ -307,6 +307,11 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             _renderedSplitSeries = series;
         }
 
+        if (summaryInstrument is not null)
+        {
+            InstrumentViewModel.MetricSummary = summary;
+        }
+
         var instrumentChanged = InstrumentViewModel.HasIncompatibleHistogramBounds != data.HasIncompatibleHistogramBounds ||
             _renderedHasOverflow != InstrumentViewModel.HasOverflow;
         InstrumentViewModel.HasIncompatibleHistogramBounds = data.HasIncompatibleHistogramBounds;
@@ -317,39 +322,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             await InstrumentChanged.InvokeAsync();
         }
 
-        // Add tooltips to traces. The calculator produces values and diff values
-        // but omits tooltips to keep it free of UI/localization concerns.
-        foreach (var trace in data.Traces)
-        {
-            for (var i = 0; i < data.XValues.Count; i++)
-            {
-                if (trace.Percentile is not null)
-                {
-                    // Histogram: show tooltip only when diff is positive.
-                    if (trace.DiffValues[i] > 0)
-                    {
-                        trace.Tooltips.Add(FormatTooltip(trace.Name, trace.Values[i].GetValueOrDefault(), data.XValues[i], null, null));
-                    }
-                    else
-                    {
-                        trace.Tooltips.Add(null);
-                    }
-                }
-                else
-                {
-                    // Non-histogram: show tooltip when value exists.
-                    if (trace.Values[i] is not null)
-                    {
-                        trace.Tooltips.Add(FormatTooltip(splitTag is null ? trace.Name : unit, trace.Values[i]!.Value, data.XValues[i], splitTag, trace.Name));
-                    }
-                    else
-                    {
-                        trace.Tooltips.Add(null);
-                    }
-                }
-            }
-        }
-
         // Resolve exemplar spans using the telemetry repository and span cache.
         ResolveExemplarSpans(data.Exemplars);
 
@@ -357,7 +329,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         _currentCache = _newCache;
         _newCache = new Dictionary<SpanKey, OtlpSpan>();
 
-        await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, tickUpdate, inProgressDataTime, CancellationToken);
+        await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, unit, splitTag, tickUpdate, inProgressDataTime, CancellationToken);
     }
 
     private void AddSplitTraces(List<ChartTrace> traces, ChartDataCalculator calculator, List<DimensionScope> dimensions, OtlpInstrumentSummary instrument, string tag, bool showChange)
@@ -410,7 +382,8 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
     private static List<double?> KeepObservationGaps(List<double?> totals, List<double?> observations) =>
         [.. totals.Select((total, index) => observations[index] is not null ? total : null)];
 
-    private ChartData CalculateHistogramSummaryData(ChartDataCalculator calculator, string unit, bool showCount)
+    private ChartData CalculateHistogramSummaryData(
+        ChartDataCalculator calculator, string unit, bool showCount, out (double? PrimaryValue, double? SecondaryValue) summary)
     {
         Debug.Assert(InstrumentViewModel.Instrument is not null && InstrumentViewModel.MatchedDimensions is not null);
         var dimensions = InstrumentViewModel.MatchedDimensions;
@@ -427,7 +400,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         var p50 = percentiles is not null
             ? GetLatestCompletedValue(percentiles, percentiles.GetSummaryTrace().Values)
             : calculator.FindLatestHistogramP50(dimensions, _currentDataStartTime);
-        MetricSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), p50);
+        summary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), p50);
         if (showCount && AccumulateHistogramCounts && !ReferenceEquals(totals, trace.Values))
         {
             ReplaceTraceValues(trace, totals);
@@ -498,7 +471,9 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         return TimeProvider.GetUtcNow().Subtract(TimeSpan.FromSeconds(1));
     }
 
-    protected abstract Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken);
+    protected void RequestDataRefresh() => _refreshRequested = true;
+
+    protected abstract Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, string unit, string? splitTag, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken);
 
     protected abstract bool ReadyForData();
 

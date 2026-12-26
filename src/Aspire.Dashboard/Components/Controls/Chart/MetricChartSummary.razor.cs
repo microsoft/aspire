@@ -9,6 +9,7 @@ using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
+using Microsoft.FluentUI.AspNetCore.Components;
 
 namespace Aspire.Dashboard.Components.Controls.Chart;
 
@@ -33,7 +34,50 @@ public partial class MetricChartSummary
     public EventCallback<bool> TotalChanged { get; set; }
 
     [Parameter]
-    public RenderFragment? AdditionalActions { get; set; }
+    public string? SplitTag { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SplitTagChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<DimensionFilterViewModel> SplitOptions { get; set; } = [];
+
+    private string SplitButtonText => SplitTag is { } tag
+        ? Loc[nameof(ControlsStrings.ChartContainerSplitWithTag), tag]
+        : Loc[nameof(ControlsStrings.ChartContainerSplit)];
+
+    private MarkupString? SplitButtonMarkup => SplitTag is { } tag
+        ? new MarkupString(string.Format(CultureInfo.CurrentCulture,
+            HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.ChartContainerSplitWithTag)].Value),
+            $"<strong>{HttpUtility.HtmlEncode(tag)}</strong>"))
+        : null;
+
+    private IList<MenuButtonItem> GetSplitMenuItems()
+    {
+        List<MenuButtonItem> items =
+        [
+            new()
+            {
+                Text = Loc[nameof(ControlsStrings.ChartContainerSplitNone)],
+                Class = "metric-split-menu-option",
+                Role = MenuItemRole.Radio,
+                Checked = SplitTag is null,
+                OnClick = () => SplitTagChanged.InvokeAsync(null)
+            },
+            new() { IsDivider = true }
+        ];
+        items.AddRange(SplitOptions.Select(filter => new MenuButtonItem
+        {
+            Text = filter.Name,
+            Class = "metric-split-menu-option",
+            Count = filter.Values.Count,
+            Role = MenuItemRole.Radio,
+            Checked = filter.Name == SplitTag,
+            RenderKey = filter.Name,
+            OnClick = () => SplitTagChanged.InvokeAsync(filter.Name)
+        }));
+        return items;
+    }
 
     private bool IsHistogram => Instrument.Type == OtlpInstrumentType.Histogram;
 

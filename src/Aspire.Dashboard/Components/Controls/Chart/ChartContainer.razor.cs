@@ -241,10 +241,10 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         await UpdateInstrumentDataAsync(_instrument);
     }
 
-    private async Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
+    private Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
     {
-        // Only update data in plotly
-        await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
+        // Keep data and the shared summary on the renderer, even when the background tick publishes an update.
+        return InvokeAsync(() => _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow));
     }
 
     private Task<ILookup<string?, double>> GetDimensionBadgeValuesAsync(string dimensionName, CancellationToken cancellationToken)

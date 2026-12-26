@@ -169,7 +169,16 @@ For select option templates, add a hidden element with `data-tooltip-option` con
 the Fluent option's pointer-selection behavior.
 
 Metrics chart points are hit-tested by Plotly rather than exposed as DOM anchors. Each chart reuses one HTML tooltip
-for its points and shares its table styling with the trace log preview.
+for its points and shares its table styling with the trace log preview. The tooltip prefers the right side of the
+hovered reading when there is room and keeps its arrow aligned with the reading when it changes sides.
+Hovering a histogram percentile line shows its value for that interval. Percentiles with the same value share a tooltip.
+
+### Split metrics
+
+Switching between Graph and Table keeps the metric summary visible while the selected view loads.
+The views share the **Split by** selection for gauges, sums, and histograms in Count mode. The table shows
+one row per time bucket and matching tag value with a reading. Use the metric's dimension filters to narrow the
+results. **Only show value updates** compares readings within the same tag value.
 
 ### Aspire AppHost
 

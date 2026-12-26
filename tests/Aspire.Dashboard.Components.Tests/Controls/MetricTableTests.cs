@@ -10,6 +10,7 @@ using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.FluentUI.AspNetCore.Components;
 using OpenTelemetry.Proto.Metrics.V1;
 using Xunit;
 
@@ -18,6 +19,75 @@ namespace Aspire.Dashboard.Components.Tests.Controls;
 [UseCulture("en-US")]
 public class MetricTableTests : DashboardTestContext
 {
+    [Fact]
+    public async Task Render_Split_ShowsAllSeriesAndComparesUpdatesWithinEachSeries()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        FluentUISetupHelpers.SetupFluentDataGrid(this);
+        MetricsSetupHelpers.SetupChartContainer(this);
+
+        var end = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "queue.depth",
+            Unit = "jobs",
+            Description = string.Empty,
+            Parent = new OtlpScope("test-meter", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        const string tag = "worker.id";
+        const int workerCount = 64;
+        var dimensions = Enumerable.Range(1, workerCount).Select(i =>
+        {
+            var dimension = new DimensionScope(capacity: 10, [KeyValuePair.Create(tag, $"worker-{i:D2}")]);
+            var first = end.AddSeconds(-6.5).UtcDateTime;
+            var second = end.AddSeconds(-3.5).UtcDateTime;
+            dimension.Values.Add(new MetricValue<long>(i - 1, first, first));
+            dimension.Values.Add(new MetricValue<long>(i == workerCount ? i - 2 : i - 1, second, second));
+            return dimension;
+        }).ToList();
+        var model = new InstrumentViewModel();
+        await model.UpdateDataAsync(summary, dimensions, hasOverflow: false);
+        var cut = Render<MetricTable>(parameters =>
+        {
+            parameters.Add(p => p.InstrumentViewModel, model);
+            parameters.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            parameters.Add(p => p.DataEndTime, end);
+            parameters.Add(p => p.EnableSummary, true);
+            parameters.Add(p => p.SplitTag, tag);
+            parameters.Add(p => p.DimensionFilters, [new DimensionFilterViewModel { Name = tag }]);
+        });
+
+        cut.WaitForAssertion(() => Assert.Equal(["Time", tag, "jobs"], cut.FindAll("th").Select(cell => cell.TextContent.Trim())));
+        var grid = cut.FindComponent<FluentDataGrid<MetricTable.MetricViewBase>>().Instance;
+        var changed = await cut.InvokeAsync(() => grid.ItemsProvider!(new GridItemsProviderRequest<MetricTable.MetricViewBase>()).AsTask());
+        var rows = changed.Items.Cast<MetricTable.MetricValueView>().ToArray();
+        Assert.Equal(workerCount + 1, changed.TotalItemCount);
+        Assert.Equal("worker-64", rows[0].TagValue);
+        Assert.Equal(62d, rows[0].Value);
+        Assert.Equal(ValueDirectionChange.Down, rows[0].ValueChange);
+        Assert.Equal(Enumerable.Range(1, workerCount).Select(i => $"worker-{i:D2}"), rows.Skip(1).Select(row => row.TagValue));
+        Assert.All(rows.Skip(1), row => Assert.Null(row.ValueChange));
+        Assert.Equal(0d, rows[1].Value);
+        Assert.Equal(workerCount + 1, rows.Select(row => grid.ItemKey(row)).Distinct().Count());
+
+        await cut.InvokeAsync(() => cut.FindComponent<FluentSwitch>().Instance.ValueChanged.InvokeAsync(false));
+        cut.WaitForAssertion(() =>
+        {
+            var result = grid.ItemsProvider!(new GridItemsProviderRequest<MetricTable.MetricViewBase> { StartIndex = workerCount - 2, Count = 4 });
+            Assert.True(result.IsCompletedSuccessfully);
+            var all = result.Result;
+            Assert.Equal(workerCount * 2, all.TotalItemCount);
+            Assert.Equal(["worker-63", "worker-64", "worker-01", "worker-02"],
+                all.Items.Cast<MetricTable.MetricValueView>().Select(row => row.TagValue));
+        });
+    }
+
     [Theory]
     [InlineData(false, "Rate", "Requests per second", "1", "0.3")]
     [InlineData(true, "Total", "Requests", "13", "3")]

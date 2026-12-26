@@ -83,7 +83,8 @@ else
             else
             {
                 <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
-                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync" />
+                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync"
+                             SplitTag="@SplitTag" SplitTagChanged="SplitTagChanged" DimensionFilters="DimensionFilters" />
             }
             <ChartFilters @key="(MeterName, InstrumentName)" Instrument="_instrument.Summary"
                           DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" GetBadgeValuesAsync="@GetDimensionBadgeValuesAsync" />

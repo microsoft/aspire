@@ -1556,26 +1556,60 @@ fluent-badge.property-details-accordion-badge {
 }
 
 .metric-chart-tooltip {
+    --metric-tooltip-row-gap: 4px;
     position: absolute;
     z-index: 1;
     box-sizing: border-box;
     width: max-content;
-    max-width: min(var(--tooltip-details-max-width), calc(100% - 8px));
-    left: var(--metric-tooltip-x);
-    top: calc(var(--metric-tooltip-y) + 8px);
-    /* Center using the tooltip's own width, but keep both edges inside the plot. */
-    translate: clamp(calc(4px - var(--metric-tooltip-x)), -50%, calc(var(--metric-tooltip-viewport-width) - var(--metric-tooltip-x) - 4px - 100%));
-    padding: var(--spacingVerticalXS) var(--spacingHorizontalS);
+    max-width: min(var(--tooltip-details-max-width), calc(100% - 2 * var(--metric-tooltip-edge-inset)));
+    padding: var(--spacingVerticalS) var(--spacingHorizontalS);
     border: var(--strokeWidthThin) solid var(--metric-series-color);
     border-radius: var(--aspire-radius-small);
     background: color-mix(in srgb, var(--colorNeutralBackground1) 84%, var(--metric-series-color));
     color: var(--colorNeutralForeground1);
     pointer-events: none;
+    visibility: hidden;
 }
 
-.metric-chart-tooltip-above {
-    top: calc(var(--metric-tooltip-y) - 8px);
-    transform: translateY(-100%);
+.metric-chart-tooltip[data-placement] {
+    visibility: visible;
+}
+
+.metric-chart-tooltip::after {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: calc(var(--metric-tooltip-arrow-offset) - var(--strokeWidthThin));
+    translate: -50%;
+    width: 10px;
+    height: 6px;
+    background: var(--metric-series-color);
+    clip-path: polygon(0 100%, 50% 0, 100% 100%);
+}
+
+.metric-chart-tooltip[data-placement="above"]::after {
+    top: 100%;
+    bottom: auto;
+    rotate: 180deg;
+}
+
+.metric-chart-tooltip:is([data-placement="left"], [data-placement="right"])::after {
+    top: calc(var(--metric-tooltip-arrow-offset) - var(--strokeWidthThin));
+    bottom: auto;
+    translate: 0 -50%;
+    width: 6px;
+    height: 10px;
+}
+
+.metric-chart-tooltip[data-placement="right"]::after {
+    left: auto;
+    right: 100%;
+    clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+.metric-chart-tooltip[data-placement="left"]::after {
+    left: 100%;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 .metric-chart-tooltip .tooltip-details-table {
@@ -1590,11 +1624,21 @@ fluent-badge.property-details-accordion-badge {
     grid-template-columns: subgrid;
 }
 
+.metric-chart-tooltip tbody {
+    row-gap: var(--metric-tooltip-row-gap);
+}
+
 .metric-chart-tooltip .tooltip-details-table tr :is(th, td) {
+    padding-block: 0;
     border-bottom: none;
 }
 
+.metric-chart-tooltip :is(.metric-chart-tooltip-title, .tooltip-details-table) {
+    line-height: var(--lineHeightBase200);
+}
+
 .metric-chart-tooltip-title {
+    margin-block-end: var(--metric-tooltip-row-gap);
     font-size: 12px;
     font-weight: var(--aspire-font-weight-semibold);
 }
@@ -1622,7 +1666,8 @@ fluent-badge.property-details-accordion-badge {
     cursor: default;
 }
 
-.plotly-chart-container .metric-chart-exemplar-hovered .nsewdrag {
+/* Outrank Plotly's cursor rule, which is injected after the dashboard stylesheet. */
+.plotly-chart-container .js-plotly-plot.metric-chart-exemplar-hovered .nsewdrag {
     cursor: pointer;
 }
 

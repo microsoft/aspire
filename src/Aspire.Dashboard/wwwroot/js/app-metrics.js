@@ -1,6 +1,8 @@
 import './plotly-basic-4.4.0.min.js'
 
 const chartLabelFontSize = 12;
+const tooltipEdgeInset = 4;
+const tooltipPointOffset = 13;
 const chartResizeObservers = new Map();
 
 export async function initializeChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime, serverLocale, chartInterop) {
@@ -32,7 +34,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
             y: traces[i].y,
             name: name,
             tooltips: traces[i].tooltips,
-            // 'none' hides Plotly's label but still allows point hover events and spikes.
+            // 'none' hides Plotly's label but still allows point hover events for our tooltip.
             hoverinfo: 'none',
             line: {
                 color: color,
@@ -47,7 +49,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         if (splitIndex != null) {
             // Show isolated observations and leave gaps instead of filling missing buckets with zero.
             t.mode = 'lines+markers';
-            t.marker = { size: 4, color: color };
+            t.marker = { size: 6, color: color };
             t.connectgaps = false;
             t.line.shape = 'linear';
             const dashStyles = ['solid', 'dash', 'dot', 'dashdot', 'longdash', 'longdashdot'];
@@ -70,7 +72,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         mode: 'markers',
         type: 'scatter',
         marker: {
-            size: 9,
+            size: 10,
             color: themeColors.pointColor,
             // A ring in the surface color separates the marker from the lines and fills underneath.
             line: {
@@ -162,27 +164,37 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         fixTraceLineRendering(chartDiv);
     }
 
-    const setTooltipViewportSize = attachChartTooltip(chartDiv, traces.length, chartInterop);
+    const chartTooltip = attachChartTooltip(chartDiv, traces.length, chartInterop);
 
     // Observe the viewport rather than the Plotly element, whose size changes as a result of resizing the plot.
-    const resizeObserver = new ResizeObserver(([entry]) => {
-        if (chartDiv.isConnected && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
-            setTooltipViewportSize(entry.contentRect);
-            Plotly.Plots.resize(chartDiv).catch(error => {
-                if (chartDiv.isConnected && chartContainerDiv.clientWidth > 0 && chartContainerDiv.clientHeight > 0) {
-                    console.error(`Failed to resize metric chart '${id}'.`, error);
-                }
-            });
+    const resizeObserver = new ResizeObserver(entries => {
+        if (!chartDiv.isConnected) {
+            return;
+        }
+
+        for (const entry of entries) {
+            if (entry.target === chartTooltip.element) {
+                chartTooltip.setSize(entry.borderBoxSize[0]);
+            } else if (entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+                chartTooltip.setViewportSize(entry.contentRect);
+                Plotly.Plots.resize(chartDiv).catch(error => {
+                    if (chartDiv.isConnected && chartContainerDiv.clientWidth > 0 && chartContainerDiv.clientHeight > 0) {
+                        console.error(`Failed to resize metric chart '${id}'.`, error);
+                    }
+                });
+            }
         }
     });
     chartResizeObservers.set(id, resizeObserver);
     resizeObserver.observe(chartContainerDiv);
+    resizeObserver.observe(chartTooltip.element, { box: 'border-box' });
 }
 
 function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
     const tooltip = document.createElement('div');
     tooltip.className = 'metric-chart-tooltip';
     tooltip.hidden = true;
+    tooltip.style.setProperty('--metric-tooltip-edge-inset', `${tooltipEdgeInset}px`);
 
     const title = document.createElement('div');
     title.className = 'metric-chart-tooltip-title';
@@ -192,17 +204,60 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
     tooltip.append(title, table);
     chartDiv.append(tooltip);
 
-    let chartHeight;
-    function setViewportSize({ width, height }) {
-        chartHeight = height;
-        tooltip.style.setProperty('--metric-tooltip-viewport-width', `${width}px`);
-    }
-    setViewportSize({ width: chartDiv.clientWidth, height: chartDiv.clientHeight });
-
+    let chartWidth = chartDiv.clientWidth;
+    let chartHeight = chartDiv.clientHeight;
+    let tooltipWidth = 0;
+    let tooltipHeight = 0;
     let displayedData;
     let displayedColor;
     let currentPoint;
     let pointerInside = false;
+
+    function setViewportSize({ width, height }) {
+        chartWidth = width;
+        chartHeight = height;
+        positionTooltip();
+    }
+
+    function setSize({ inlineSize, blockSize }) {
+        tooltipWidth = inlineSize;
+        tooltipHeight = blockSize;
+        positionTooltip();
+    }
+
+    function positionTooltip() {
+        if (!currentPoint || !tooltipWidth || !tooltipHeight) {
+            return;
+        }
+
+        // ResizeObserver supplies the card size so hover events don't force synchronous layout.
+        const { xPixel: x, yPixel: y } = currentPoint;
+        const right = x + tooltipPointOffset;
+        const left = x - tooltipPointOffset - tooltipWidth;
+        const fitsRight = right + tooltipWidth <= chartWidth - tooltipEdgeInset;
+        let placement, cardLeft, cardTop, arrowOffset;
+        if (fitsRight || left >= tooltipEdgeInset) {
+            placement = fitsRight ? 'right' : 'left';
+            cardLeft = fitsRight ? right : left;
+            cardTop = Math.max(tooltipEdgeInset, Math.min(y - tooltipHeight / 2, chartHeight - tooltipHeight - tooltipEdgeInset));
+            arrowOffset = y - cardTop;
+        } else {
+            // A wide card may not fit on either side. Prefer above, where it won't sit under the cursor.
+            const above = y - tooltipPointOffset - tooltipHeight;
+            const below = y + tooltipPointOffset;
+            const fitsBelow = below + tooltipHeight <= chartHeight - tooltipEdgeInset;
+            const placeAbove = above >= tooltipEdgeInset || (!fitsBelow && y >= chartHeight / 2);
+            placement = placeAbove ? 'above' : 'below';
+            cardLeft = Math.max(tooltipEdgeInset, Math.min(x - tooltipWidth / 2, chartWidth - tooltipWidth - tooltipEdgeInset));
+            cardTop = placeAbove ? above : below;
+            arrowOffset = x - cardLeft;
+        }
+
+        tooltip.style.left = `${cardLeft}px`;
+        tooltip.style.top = `${cardTop}px`;
+        tooltip.style.setProperty('--metric-tooltip-arrow-offset', `${arrowOffset}px`);
+        tooltip.dataset.placement = placement;
+    }
 
     function hideTooltip() {
         if (currentPoint) {
@@ -242,21 +297,27 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
         }
 
         const isExemplar = point.curveNumber === exemplarIndex;
-        const color = isExemplar ? trace.marker.color : trace.line.color;
+        // Plotly can report a zero-height percentile band even though the lower band's line is visible.
+        let visibleTraceIndex = point.curveNumber;
+        while (trace.stackgroup && visibleTraceIndex > 0 &&
+            chartDiv.data[visibleTraceIndex].y[point.pointIndex] === 0 &&
+            chartDiv.data[visibleTraceIndex - 1].stackgroup === trace.stackgroup) {
+            visibleTraceIndex--;
+        }
+        const color = isExemplar ? trace.marker.color : chartDiv.data[visibleTraceIndex].line.color;
         if (color !== displayedColor) {
             displayedColor = color;
             tooltip.style.setProperty('--metric-series-color', color);
         }
-        if (currentPoint?.xPixel !== point.xPixel || currentPoint?.yPixel !== point.yPixel) {
-            tooltip.style.setProperty('--metric-tooltip-x', `${point.xPixel}px`);
-            tooltip.style.setProperty('--metric-tooltip-y', `${point.yPixel}px`);
-        }
-        tooltip.classList.toggle('metric-chart-tooltip-above', point.yPixel >= chartHeight / 2);
+        const pointMoved = currentPoint?.xPixel !== point.xPixel || currentPoint?.yPixel !== point.yPixel;
+        currentPoint = point;
         chartDiv.classList.toggle('metric-chart-exemplar-hovered', isExemplar);
         if (tooltip.hidden) {
             tooltip.hidden = false;
         }
-        currentPoint = point;
+        if (pointMoved) {
+            positionTooltip();
+        }
     });
     chartDiv.on('plotly_unhover', hideTooltip);
     chartDiv.addEventListener('pointerenter', () => { pointerInside = true; });
@@ -275,7 +336,7 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
         }
     });
 
-    return setViewportSize;
+    return { element: tooltip, setViewportSize, setSize };
 }
 
 export function disposeChart(id) {
@@ -368,14 +429,7 @@ function getXAxisLayout(themeColors, rangeStartTime, rangeEndTime) {
         ticks: 'outside',
         ticklen: 4,
         tickcolor: themeColors.strokeColor,
-        tickfont: { color: themeColors.mutedTextColor, size: chartLabelFontSize },
-        // Vertical crosshair at the hovered point makes it easy to read the time against the axis.
-        showspikes: true,
-        spikemode: 'across',
-        spikesnap: 'data',
-        spikethickness: 1,
-        spikedash: 'dot',
-        spikecolor: themeColors.mutedTextColor
+        tickfont: { color: themeColors.mutedTextColor, size: chartLabelFontSize }
     };
 }
 

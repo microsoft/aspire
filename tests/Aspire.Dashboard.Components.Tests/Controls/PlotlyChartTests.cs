@@ -144,6 +144,58 @@ public class PlotlyChartTests : DashboardTestContext
         });
     }
 
+    [Theory]
+    [InlineData(25, 0)]
+    [InlineData(20, 5)]
+    public async Task Render_HistogramPercentileTooltips_GroupOnlyEqualReadings(int middleCount, int upperCount)
+    {
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "histogram",
+            Unit = "ms",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Histogram,
+            AggregationTemporality = OtlpAggregationTemporality.Delta,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var end = timeProvider.GetUtcNow();
+        var point = CreatePoint(end.AddSeconds(-3).UtcDateTime, end.AddSeconds(-2).UtcDateTime, [75, (ulong)middleCount, (ulong)upperCount, 0], [10, 50, 100]);
+        var dimension = new DimensionScope(capacity: 10, []);
+        dimension.AddHistogramValue(point, summary.AggregationTemporality, context);
+        var model = new InstrumentViewModel();
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            builder.Add(p => p.DataEndTime, end);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+            var traces = Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]);
+            var bucket = traces[0].X.IndexOf(timeProvider.ToLocalDateTimeOffset(end.AddSeconds(-2)));
+            var time = new PlotlyTooltipRow(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, traces[0].X[bucket]));
+            var p90 = new PlotlyTooltipRow("P90 ms", "50");
+            var p99 = new PlotlyTooltipRow("P99 ms", upperCount == 0 ? "50" : "100");
+            Assert.Collection(traces,
+                trace => Assert.Equal([new("P50 ms", "10"), time], Assert.IsType<PlotlyTooltip>(trace.Tooltips[bucket]).Rows),
+                trace => Assert.Equal(upperCount == 0 ? [p90, p99, time] : [p90, time], Assert.IsType<PlotlyTooltip>(trace.Tooltips[bucket]).Rows),
+                trace => Assert.Equal(upperCount == 0 ? [p90, p99, time] : [p99, time], Assert.IsType<PlotlyTooltip>(trace.Tooltips[bucket]).Rows));
+        });
+    }
+
     [Fact]
     public void Render_NoInstrument_NoPlotlyInvocations()
     {
@@ -658,6 +710,18 @@ public class PlotlyChartTests : DashboardTestContext
             else
             {
                 Assert.Equal(["P50 Milliseconds", "P90 Milliseconds", "P99 Milliseconds"], traces.Select(t => t.Name));
+                var overlappingBucket = traces[0].Y.FindIndex(value => value == 50);
+                var emptyBucket = traces[0].Y.FindIndex(value => value is null);
+                Assert.Equal([50d, 0d, 0d], traces.Select(trace => trace.Y[overlappingBucket]));
+                Assert.All(traces, trace =>
+                {
+                    var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[overlappingBucket]);
+                    Assert.Equal(
+                        [new("P50 Milliseconds", "50"), new("P90 Milliseconds", "50"), new("P99 Milliseconds", "50"),
+                            new(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(cut.Instance.TimeProvider, trace.X[overlappingBucket]))],
+                        tooltip.Rows);
+                    Assert.Null(trace.Tooltips[emptyBucket]);
+                });
             }
         });
     }

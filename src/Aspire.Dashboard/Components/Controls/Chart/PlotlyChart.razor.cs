@@ -13,7 +13,6 @@ using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
-using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Components;
@@ -41,60 +40,6 @@ public partial class PlotlyChart : ChartBase
 
     protected override bool AccumulateHistogramCounts => true;
 
-    [Parameter]
-    public string? SplitTag { get; set; }
-
-    [Parameter]
-    public EventCallback<string?> SplitTagChanged { get; set; }
-
-    [Parameter]
-    public IReadOnlyList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
-
-    private bool CanSplit => SummaryInstrument is { } instrument &&
-        (instrument.Type != OtlpInstrumentType.Histogram || HistogramCountSelected) &&
-        DimensionFilters.Count > 0;
-
-    protected override string? ActiveSplitTag =>
-        CanSplit && DimensionFilters.Any(filter => filter.Name == SplitTag) ? SplitTag : null;
-
-    private string SplitButtonText => ActiveSplitTag is { } tag
-        ? Loc[nameof(ControlsStrings.ChartContainerSplitWithTag), tag]
-        : Loc[nameof(ControlsStrings.ChartContainerSplit)];
-
-    private MarkupString? SplitButtonMarkup => ActiveSplitTag is { } tag
-        ? new MarkupString(string.Format(CultureInfo.CurrentCulture,
-            HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.ChartContainerSplitWithTag)].Value),
-            $"<strong>{HttpUtility.HtmlEncode(tag)}</strong>"))
-        : null;
-
-    private IList<MenuButtonItem> GetSplitMenuItems()
-    {
-        var selectedTag = ActiveSplitTag;
-        List<MenuButtonItem> items =
-        [
-            new()
-            {
-                Text = Loc[nameof(ControlsStrings.ChartContainerSplitNone)],
-                Class = "metric-split-menu-option",
-                Role = MenuItemRole.Radio,
-                Checked = selectedTag is null,
-                OnClick = () => SplitTagChanged.InvokeAsync(null)
-            },
-            new() { IsDivider = true }
-        ];
-        items.AddRange(DimensionFilters.Select(filter => new MenuButtonItem
-        {
-            Text = filter.Name,
-            Class = "metric-split-menu-option",
-            Count = filter.Values.Count,
-            Role = MenuItemRole.Radio,
-            Checked = filter.Name == selectedTag,
-            RenderKey = filter.Name,
-            OnClick = () => SplitTagChanged.InvokeAsync(filter.Name)
-        }));
-        return items;
-    }
-
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
 
@@ -109,7 +54,51 @@ public partial class PlotlyChart : ChartBase
         return new PlotlyTooltip(title, [new(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue), FormatTooltipTime(xValue)]);
     }
 
-    protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
+    private PlotlyTooltipRow FormatTooltipTime(DateTimeOffset time) =>
+        new(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
+
+    private static PlotlyTooltipRow FormatTooltipValue(string label, double value) =>
+        new(label, FormatHelpers.FormatNumberWithOptionalDecimalPlaces(value, maxDecimalPlaces: 6, CultureInfo.CurrentCulture));
+
+    private List<PlotlyTooltip?> CreateTooltips(ChartTrace trace, List<ChartTrace> traces, List<DateTimeOffset> xValues, string unit, string? splitTag)
+    {
+        var tooltips = new List<PlotlyTooltip?>(xValues.Count);
+        for (var i = 0; i < xValues.Count; i++)
+        {
+            if (trace.Values[i] is not { } value)
+            {
+                tooltips.Add(null);
+                continue;
+            }
+
+            var timeRow = FormatTooltipTime(xValues[i]);
+            if (trace.Percentile is not null)
+            {
+                // Group coincident lines by their actual readings, not their rounded tooltip text.
+                var rows = new List<PlotlyTooltipRow>(traces.Count + 1);
+                foreach (var percentileTrace in traces)
+                {
+                    if (percentileTrace.Values[i] == value)
+                    {
+                        rows.Add(FormatTooltipValue(percentileTrace.Name, value));
+                    }
+                }
+
+                rows.Add(timeRow);
+                tooltips.Add(new PlotlyTooltip(Title: null, [.. rows]));
+                continue;
+            }
+
+            var valueRow = FormatTooltipValue(splitTag is null ? trace.Name : unit, value);
+            tooltips.Add(new PlotlyTooltip(Title: null, splitTag is not null
+                ? [new PlotlyTooltipRow(splitTag, trace.Name), valueRow, timeRow]
+                : [valueRow, timeRow]));
+        }
+
+        return tooltips;
+    }
+
+    protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, string unit, string? splitTag, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
@@ -121,7 +110,7 @@ public partial class PlotlyChart : ChartBase
             SplitSeriesIndex = t.SplitSeriesIndex,
             Y = t.DiffValues,
             X = xValues,
-            Tooltips = t.Tooltips,
+            Tooltips = CreateTooltips(t, traces, xValues, unit, splitTag),
             TraceData = []
         }).ToArray();
 
