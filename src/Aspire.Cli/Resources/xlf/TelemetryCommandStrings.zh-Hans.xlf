@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The {0} value must be a positive number.</source>
-        <target state="new">The {0} value must be a positive number.</target>
+        <target state="translated">{0} 值必须是正数。</target>
         <note>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">

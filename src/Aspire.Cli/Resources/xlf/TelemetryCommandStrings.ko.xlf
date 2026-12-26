@@ -114,7 +114,7 @@
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
         <source>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</source>
-        <target state="new">Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</target>
+        <target state="translated">독립 실행형 Aspire 대시보드의 기본 URL(예: {0}). 로그인 URL도 허용되며 자동으로 정규화됩니다.</target>
         <note>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="Description">
@@ -174,12 +174,12 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The {2} value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="new">The {2} value '{0}' is not valid. Valid values are: {1}.</target>
+        <target state="translated">'{0}' {2} 값이 잘못되었습니다. 유효한 값은 {1}입니다.</target>
         <note>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The {0} value must be a positive number.</source>
-        <target state="new">The {0} value must be a positive number.</target>
+        <target state="translated">{0} 값은 양수여야 합니다.</target>
         <note>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
@@ -199,7 +199,7 @@
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</source>
-        <target state="new">Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</target>
+        <target state="translated">로그 메시지, 특성 값, 이름, 원본 및 ID와 같은 원격 분석 필드를 검색하고 필터링합니다. 전체 텍스트 검색 및 필드 필터를 지원합니다. 자세한 내용은 {0} 참조하세요.</target>
         <note>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">

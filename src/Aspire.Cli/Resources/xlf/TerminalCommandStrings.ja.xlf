@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</source>
-        <target state="new">The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</target>
+        <target state="translated">シングルトンのリソース表示名、またはレプリカの正確なリソース インスタンス ID。インスタンス ID を検出するには、'{0}' または '{1}' を使用します。</target>
         <note>Help for the resource argument of a terminal command. {0} is the AppHost list command (aspire ps). {1} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
         <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</source>
-        <target state="new">Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</target>
+        <target state="translated">リソース '{0}' に複数のターミナル インスタンスがあります。'{1}' または '{2}' から正確なインスタンス ID を指定してください。</target>
         <note>Error when a resource name does not uniquely identify a terminal instance. {0} is the resource name (for example, shell). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">

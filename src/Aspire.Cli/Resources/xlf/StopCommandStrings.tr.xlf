@@ -124,7 +124,7 @@
       </trans-unit>
       <trans-unit id="ProtocolRequiresExactIdentity">
         <source>The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</source>
-        <target state="new">The experimental tray protocol requires {0} {1} {2} with an absolute file path, a positive {3}, and a positive {4} in Unix milliseconds. {5} and {6} are not allowed.</target>
+        <target state="translated">Deneysel tepsi protokolü, mutlak dosya yolu, pozitif {3} ve Unix milisaniye cinsinden pozitif {4} sahip {0} {1} {2} gerektirir. {5} ve {6} izin verilmiyor.</target>
         <note>Error when a stop request does not identify a single AppHost for the tray protocol. {0} is the protocol version option (--protocol-version 1). {1} is the output format option (--format json). {2} is the AppHost path flag (--apphost). {3} is the process ID flag (--pid). {4} is the start timestamp flag (--started-at). {5} is the flag for all AppHosts (--all). {6} is the flag for forced stop (--force).</note>
       </trans-unit>
       <trans-unit id="ResourceTeardownMayContinue">

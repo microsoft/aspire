@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="InstanceTerminalUnavailable">
         <source>Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use '{1}' or '{2}' to check the current resource instances.</source>
-        <target state="new">Cannot resolve the terminal endpoint for instance '{0}' because its replica metadata is missing, invalid, or unavailable. Use '{1}' or '{2}' to check the current resource instances.</target>
+        <target state="translated">Non è possibile risolvere l'endpoint del terminale per l'istanza '{0}' perché i metadati di replica sono mancanti, non validi o non disponibili. Usare '{1}' o '{2}' per controllare le istanze della risorsa corrente.</target>
         <note>Error when the selected resource instance has no resolvable terminal endpoint. {0} is the resource instance ID (for example, shell-def456). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="LookingUpResource">
@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="ResourceArgumentDescription">
         <source>The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</source>
-        <target state="new">The resource display name for a singleton, or the exact resource instance ID for a replica. Use '{0}' or '{1}' to discover instance IDs.</target>
+        <target state="translated">Nome visualizzato della risorsa per un singleton o ID istanza della risorsa esatto per una replica. Usare '{0}' o '{1}' per individuare gli ID istanza.</target>
         <note>Help for the resource argument of a terminal command. {0} is the AppHost list command (aspire ps). {1} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceInstanceRequired">
         <source>Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</source>
-        <target state="new">Resource '{0}' has multiple terminal instances. Specify an exact instance ID from '{1}' or '{2}'.</target>
+        <target state="translated">La risorsa '{0}' ha più istanze del terminale. Specificare un ID istanza esatto da '{1}' o '{2}'.</target>
         <note>Error when a resource name does not uniquely identify a terminal instance. {0} is the resource name (for example, shell). {1} is the AppHost list command (aspire ps). {2} is the resource details command (aspire describe).</note>
       </trans-unit>
       <trans-unit id="ResourceNotFound">

@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
         <source>Start the dashboard with '{0}' or set {1} to {2}.</source>
-        <target state="new">Start the dashboard with '{0}' or set {1} to {2}.</target>
+        <target state="translated">Panoyu '{0}' ile başlatın veya {1} {2} olarak ayarlayın.</target>
         <note>Hint when the dashboard telemetry API is disabled. {0} is the command aspire dashboard run. {1} is the configuration key Dashboard:Api:Enabled. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
@@ -29,7 +29,7 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">Alternatif olarak, '{0}' ile veya {1} ortam değişkenini {2} ayarlayarak anonim erişime izin verin.</target>
         <note>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">Alternatif olarak, '{0}' ile veya {1} ortam değişkenini {2} ayarlayarak anonim erişime izin verin.</target>
         <note>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
@@ -174,12 +174,12 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The {2} value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="new">The {2} value '{0}' is not valid. Valid values are: {1}.</target>
+        <target state="translated">'{0}' {2} değeri geçerli değil. Geçerli değerler: {1}.</target>
         <note>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The {0} value must be a positive number.</source>
-        <target state="new">The {0} value must be a positive number.</target>
+        <target state="translated">{0} değeri pozitif bir sayı olmalıdır.</target>
         <note>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
@@ -199,7 +199,7 @@
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</source>
-        <target state="new">Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</target>
+        <target state="translated">Günlük iletileri, öznitelik değerleri, adlar, kaynak ve kimlikler gibi telemetri alanlarını arayın ve filtreleyin. Tam metin aramasını ve alan filtrelerini destekler. Daha fazla ayrıntı için {0} bakın</target>
         <note>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">

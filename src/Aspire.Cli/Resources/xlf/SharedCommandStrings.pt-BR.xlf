@@ -54,7 +54,7 @@
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPath">
         <source>No AppHost is currently running for '{0}'. Use '{1}' to start it first.</source>
-        <target state="new">No AppHost is currently running for '{0}'. Use '{1}' to start it first.</target>
+        <target state="translated">Nenhum AppHost está em execução no momento para '{0}'. Use '{1}' para iniciá-lo primeiro.</target>
         <note>CLI message when the specified AppHost is not running. {0} is the AppHost path (for example, apphost.cs). {1} is the command that starts the AppHost (aspire run).</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunningInCurrentWorktree">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveRequiresYesFormat">
         <source>The {0} command requires {1} when the {2} option is specified.</source>
-        <target state="new">The {0} command requires {1} when the {2} option is specified.</target>
+        <target state="translated">O comando {0} requer {1} quando a opção {2} é especificada.</target>
         <note>Error when a destructive command needs confirmation without prompts. {0} is the command name (for example, destroy). {1} is the confirmation flag (--yes). {2} is the option that disables prompts (--non-interactive).</note>
       </trans-unit>
       <trans-unit id="NuGetSearchLimitWarning">

@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
         <source>Start the dashboard with '{0}' or set {1} to {2}.</source>
-        <target state="new">Start the dashboard with '{0}' or set {1} to {2}.</target>
+        <target state="translated">Spusťte řídicí panel pomocí '{0}' nebo nastavte {1} na {2}.</target>
         <note>Hint when the dashboard telemetry API is disabled. {0} is the command aspire dashboard run. {1} is the configuration key Dashboard:Api:Enabled. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">Případně povolte anonymní přístup pomocí '{0}' nebo nastavením proměnné prostředí {1} na {2}.</target>
         <note>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
         <source>Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</source>
-        <target state="new">Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</target>
+        <target state="translated">Ověřte se na řídicím panelu buď pomocí {0} s platným přihlašovacím tokenem (např. {1}), nebo pomocí {2} odpovídající nakonfigurovanému klíči rozhraní API řídicího panelu.</target>
         <note>Hint after a dashboard authentication failure. {0} is --dashboard-url. {1} is an example login URL (http://localhost:18888/login?t=TOKEN). {2} is --api-key.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">Případně povolte anonymní přístup pomocí '{0}' nebo nastavením proměnné prostředí {1} na {2}.</target>
         <note>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
@@ -174,12 +174,12 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The {2} value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="new">The {2} value '{0}' is not valid. Valid values are: {1}.</target>
+        <target state="translated">Hodnota {2} '{0}' není platná. Platné hodnoty jsou: {1}.</target>
         <note>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The {0} value must be a positive number.</source>
-        <target state="new">The {0} value must be a positive number.</target>
+        <target state="translated">Hodnota {0} musí být kladné číslo.</target>
         <note>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
@@ -199,7 +199,7 @@
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</source>
-        <target state="new">Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</target>
+        <target state="translated">Umožňuje vyhledávat a filtrovat pole telemetrie, jako jsou zprávy protokolu, hodnoty atributů, názvy, zdroje a ID. Podporuje fulltextové vyhledávání a filtry polí. Další podrobnosti najdete v {0}</target>
         <note>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">

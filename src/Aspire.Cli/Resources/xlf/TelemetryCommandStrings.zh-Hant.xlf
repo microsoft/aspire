@@ -29,7 +29,7 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">或者，使用 '{0}' 或將 {1} 環境變數設定為 {2} 來允許匿名存取。</target>
         <note>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">或者，使用 '{0}' 或將 {1} 環境變數設定為 {2} 來允許匿名存取。</target>
         <note>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
@@ -174,7 +174,7 @@
       </trans-unit>
       <trans-unit id="InvalidSeverity">
         <source>The {2} value '{0}' is not valid. Valid values are: {1}.</source>
-        <target state="new">The {2} value '{0}' is not valid. Valid values are: {1}.</target>
+        <target state="translated">{2} 值 '{0}' 無效。有效值為： {1}。</target>
         <note>Error when the CLI receives an invalid log severity. {0} is the invalid value (for example, verbose). {1} is the accepted values (for example, Trace, Debug, Information, Warning, Error, Critical). {2} is the log severity flag (--severity).</note>
       </trans-unit>
       <trans-unit id="LimitMustBePositive">

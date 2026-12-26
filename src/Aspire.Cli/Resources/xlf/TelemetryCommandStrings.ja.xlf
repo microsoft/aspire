@@ -19,7 +19,7 @@
       </trans-unit>
       <trans-unit id="DashboardApiNotEnabledHint">
         <source>Start the dashboard with '{0}' or set {1} to {2}.</source>
-        <target state="new">Start the dashboard with '{0}' or set {1} to {2}.</target>
+        <target state="translated">'{0}' でダッシュボードを開始するか、{1} を {2} に設定します。</target>
         <note>Hint when the dashboard telemetry API is disabled. {0} is the command aspire dashboard run. {1} is the configuration key Dashboard:Api:Enabled. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailed">
@@ -29,12 +29,12 @@
       </trans-unit>
       <trans-unit id="DashboardAuthFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">または、'{0}' を使用して匿名アクセスを許可するか、{1} 環境変数を {2} に設定します。</target>
         <note>Alternative hint after a dashboard authentication failure. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardAuthFailedHint">
         <source>Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</source>
-        <target state="new">Authenticate with the dashboard either with a {0} including a valid login token (e.g. {1}), or with an {2} matching the dashboard's configured API key.</target>
+        <target state="translated">有効なログイン トークン ({1} など) を含む {0}、またはダッシュボードで構成された API キーと一致する {2} を使用して、ダッシュボードで認証します。</target>
         <note>Hint after a dashboard authentication failure. {0} is --dashboard-url. {1} is an example login URL (http://localhost:18888/login?t=TOKEN). {2} is --api-key.</note>
       </trans-unit>
       <trans-unit id="DashboardConnectionFailed">
@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedAnonymousHint">
         <source>Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</source>
-        <target state="new">Alternatively, allow anonymous access with '{0}' or by setting the {1} environment variable to {2}.</target>
+        <target state="translated">または、'{0}' を使用して匿名アクセスを許可するか、{1} 環境変数を {2} に設定します。</target>
         <note>Alternative hint after a dashboard login token fails. {0} is the command aspire dashboard run --allow-anonymous. {1} is the environment variable ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS. {2} is its fixed value true.</note>
       </trans-unit>
       <trans-unit id="DashboardLoginTokenFailedHint">
@@ -114,7 +114,7 @@
       </trans-unit>
       <trans-unit id="DashboardUrlOptionDescription">
         <source>Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</source>
-        <target state="new">Base URL of a standalone Aspire Dashboard (e.g. {0}). Login URLs are also accepted and automatically normalized.</target>
+        <target state="translated">スタンドアロン Aspire ダッシュボードのベース URL (例: {0})。ログイン URL も受け入れられ、自動的に正規化されます。</target>
         <note>Help text for the dashboard URL option. {0} is an example URL (http://localhost:18888).</note>
       </trans-unit>
       <trans-unit id="Description">
@@ -179,7 +179,7 @@
       </trans-unit>
       <trans-unit id="LimitMustBePositive">
         <source>The {0} value must be a positive number.</source>
-        <target state="new">The {0} value must be a positive number.</target>
+        <target state="translated">{0} 値は正の数値である必要があります。</target>
         <note>Error when a telemetry command is given an invalid limit. {0} is the record limit flag (--limit).</note>
       </trans-unit>
       <trans-unit id="LimitOptionDescription">
@@ -199,7 +199,7 @@
       </trans-unit>
       <trans-unit id="SearchOptionDescription">
         <source>Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</source>
-        <target state="new">Search and filter telemetry fields such as log messages, attribute values, names, source, and IDs. Supports full-text search and field filters. See {0} for more details</target>
+        <target state="translated">ログ メッセージ、属性値、名前、ソース、ID などのテレメトリ フィールドを検索してフィルター処理します。フルテキスト検索とフィールド フィルターをサポートします。詳細については、{0} を参照してください</target>
         <note>Help text for the telemetry search option. {0} is the search documentation URL (https://aka.ms/aspire/cli-search).</note>
       </trans-unit>
       <trans-unit id="SelectAppHostAction">
