@@ -234,7 +234,7 @@ public sealed partial class SqliteTelemetryRepository
         };
     }
 
-    private ILookup<string?, double> GetMetricDimensionValueCountsFromDatabase(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken)
+    private ILookup<string?, double> GetMetricDimensionValuesFromDatabase(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken)
     {
         var instruments = GetCachedInstruments(request.ResourceKey, request.MeterName, request.InstrumentName);
         if (instruments.Count == 0)
@@ -252,47 +252,43 @@ public sealed partial class SqliteTelemetryRepository
         }
 
         var parameters = new DynamicParameters();
-        parameters.Add("CountStartUnixNano", GetMetricQueryTimeUnixNano(request.StartTime ?? DateTime.UnixEpoch, upperBound: false));
+        parameters.Add("StartUnixNano", GetMetricQueryTimeUnixNano(request.StartTime ?? DateTime.UnixEpoch, upperBound: false));
         parameters.Add("EndUnixNano", GetMetricQueryTimeUnixNano(request.EndTime ?? DateTime.MaxValue, upperBound: true));
         var rangesSql = CreateMetricDimensionQueryRangesCte(dimensions, [], request.StartTime, parameters);
-        // Histograms and monotonic sums report totals or increments, not export counts. Like the chart,
-        // use the latest overlapping cumulative snapshot, and assign deltas to the window by histogram
-        // interval start or counter interval end. Other instruments still count samples at export end time.
-        var counts = connection.Query<MetricDimensionCount>($"""
+        // Use one snapshot per series for levels and cumulative totals. For numeric snapshots, rank by
+        // export end after excluding future reads; stored starts can be shared with the previous export.
+        // Delta counter values and delta histogram counts are summed instead.
+        var values = connection.Query<MetricDimensionValue>($"""
             WITH {rangesSql},
             {s_effectiveMetricPointsCteSql},
-            cumulative_snapshots AS (
+            latest_snapshots AS (
                 SELECT dimension_id, COALESCE(histogram_count, integer_value, double_value) AS snapshot_value,
                     ROW_NUMBER() OVER (
                         PARTITION BY dimension_id
                         ORDER BY CASE WHEN point_type = {HistogramPointType} THEN start_time_unix_nano ELSE end_time_unix_nano END DESC,
                             point_id DESC) AS snapshot_rank
-                FROM effective_metric_points
-                WHERE (point_type = {HistogramPointType} OR is_monotonic)
-                  AND aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta}
+                FROM selected_metric_points
+                WHERE (point_type = {HistogramPointType} AND aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta})
+                   OR (point_type <> {HistogramPointType}
+                       AND (NOT is_monotonic OR aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta})
+                       AND end_time_unix_nano <= @EndUnixNano)
             )
-            SELECT dimension_id AS DimensionId, TOTAL(
-                CASE
-                    WHEN point_type = {HistogramPointType} THEN histogram_count
-                    WHEN is_monotonic THEN COALESCE(integer_value, double_value)
-                    ELSE repeat_count
-                END) AS Count
+            SELECT dimension_id AS DimensionId, TOTAL(COALESCE(histogram_count, integer_value, double_value)) AS Value
             FROM effective_metric_points
-            WHERE (point_type = {HistogramPointType} AND aggregation_temporality = {(int)OtlpAggregationTemporality.Delta}
-                   AND start_time_unix_nano >= @CountStartUnixNano AND start_time_unix_nano <= @EndUnixNano)
-               OR (point_type <> {HistogramPointType}
-                   AND (NOT is_monotonic OR aggregation_temporality = {(int)OtlpAggregationTemporality.Delta})
-                   AND end_time_unix_nano > @CountStartUnixNano AND end_time_unix_nano <= @EndUnixNano)
+            WHERE aggregation_temporality = {(int)OtlpAggregationTemporality.Delta}
+              AND ((point_type = {HistogramPointType} AND start_time_unix_nano >= @StartUnixNano AND start_time_unix_nano <= @EndUnixNano)
+                   OR is_monotonic)
             GROUP BY dimension_id
             UNION ALL
-            SELECT dimension_id AS DimensionId, CAST(snapshot_value AS REAL) AS Count
-            FROM cumulative_snapshots
+            SELECT dimension_id AS DimensionId, CAST(snapshot_value AS REAL) AS Value
+            FROM latest_snapshots
             WHERE snapshot_rank = 1;
-            """, parameters, transaction).ToDictionary(row => row.DimensionId, row => row.Count);
+            """, parameters, transaction);
 
         return dimensions
-            .Select(d => (Value: (string?)d.Scope.Attributes.FirstOrDefault(attribute => attribute.Key == dimensionName).Value, Count: counts.GetValueOrDefault(d.DimensionId)))
-            .ToLookup(row => row.Value, row => row.Count);
+            .Join(values, dimension => dimension.DimensionId, row => row.DimensionId,
+                (dimension, row) => (Tag: (string?)dimension.Scope.Attributes.FirstOrDefault(attribute => attribute.Key == dimensionName).Value, row.Value))
+            .ToLookup(row => row.Tag, row => row.Value);
     }
 
     private DateTime? GetInstrumentLatestEndTimeFromDatabase(ResourceKey resourceKey, string meterName, string instrumentName)
@@ -759,10 +755,10 @@ public sealed partial class SqliteTelemetryRepository
 
     private sealed record StoredMetricDimension(long DimensionId, DimensionScope Scope);
 
-    internal sealed class MetricDimensionCount
+    internal sealed class MetricDimensionValue
     {
         public required long DimensionId { get; init; }
-        public required double Count { get; init; }
+        public required double Value { get; init; }
     }
 
     /// <summary>

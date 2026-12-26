@@ -24,17 +24,17 @@
         @foreach (var (tag, index) in ChartFilterTags.GetOrderedValues(Filter.Values).Select((tag, index) => (tag, index)))
         {
             var isChecked = Filter.SelectedValues.Contains(tag);
-            var countId = _counts is not null ? $"{AnchorId}-count-{index}" : null;
+            var badgeId = _badgeValues is not null ? $"{AnchorId}-value-{index}" : null;
             <div class="filter-option" @key="tag.Value">
                 <FluentCheckbox Label="@tag.Text"
                                 Class="aspire-checkbox"
                                 data-tooltip="@tag.Text"
-                                aria-describedby="@countId"
+                                aria-describedby="@badgeId"
                                 @bind-Value:get="isChecked"
                                 @bind-Value:set="c => OnTagSelectionChangedAsync(tag, c)" />
-                @if (_counts is not null)
+                @if (_badgeValues is not null)
                 {
-                    <span id="@countId" class="filter-count">@FormatHelpers.FormatNumberWithOptionalDecimalPlaces(_counts[tag.Value].Sum(), maxDecimalPlaces: 3)</span>
+                    <span id="@badgeId" class="filter-count metric-filter-value">@FormatBadgeValue(_badgeValues, tag.Value)</span>
                 }
             </div>
         }

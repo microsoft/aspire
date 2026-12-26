@@ -68,6 +68,7 @@
 ::deep .metrics-chart {
     --metrics-chart-horizontal-offset: 20px;
     --metrics-graph-max-width: 1000px;
+    --metrics-chart-content-max-width: calc(var(--metrics-graph-max-width) - var(--metrics-chart-horizontal-offset));
     padding-left: var(--metrics-chart-horizontal-offset);
 }
 
@@ -101,19 +102,11 @@
 }
 
 ::deep .metrics-filters-container {
-    width: 600px;
+    width: var(--metrics-chart-content-max-width);
 }
 
 ::deep .metrics-filters-section {
     margin-bottom: 15px;
-}
-
-::deep .metrics-filters-section h5 {
-    margin-block-start: 0;
-    font-family: var(--aspire-font-display);
-    font-size: var(--aspire-font-size-heading);
-    font-weight: var(--aspire-font-weight-semibold);
-    line-height: 22px;
 }
 
 /* The list starts at the same top edge as the instrument's content beside it, so their first rows line up. Only the
@@ -253,35 +246,12 @@
     font-size: var(--aspire-font-size-body);
 }
 
-.metrics-section-toggle {
-    width: 100%;
-    min-height: 24px;
-    padding: 0 4px;
-    border-radius: var(--aspire-radius-small);
-}
-
-.metrics-section-toggle:hover {
-    background: light-dark(
-        var(--colorNeutralBackground3),
-        color-mix(in srgb, var(--aspire-control-background) 96%, var(--colorNeutralForeground1)));
-}
-
-.metrics-section-toggle:focus-visible {
-    outline-offset: 1px;
-}
-
-.metrics-section-toggle ::deep .metrics-section-chevron {
-    flex: 0 0 auto;
-    color: var(--colorNeutralForeground1);
-}
-
 ::deep .metrics-content {
-    height: 100%;
-    min-height: 0;
+    min-height: 100%;
     /* Same left margin as the group list's items, so both panes start their content at the same inset. */
     margin-left: 12px;
     margin-right: 6px;
-    margin-bottom: 6px;
+    padding-bottom: 6px;
 }
 
 ::deep .plotly-chart-container {

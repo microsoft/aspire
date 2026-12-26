@@ -47,7 +47,8 @@ public partial class MetricTable : ChartBase
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
-        if (!Equals(_instrument?.Name, InstrumentViewModel.Instrument?.Name) || _showCount != InstrumentViewModel.ShowCount)
+        var showCount = HistogramCountSelected;
+        if (!Equals(_instrument?.Name, InstrumentViewModel.Instrument?.Name) || _showCount != showCount)
         {
             _metrics.Clear();
         }
@@ -55,7 +56,7 @@ public partial class MetricTable : ChartBase
         // Store local values from view model on data update.
         // This keeps the instrument and data consistent while the view model is updated.
         _instrument = InstrumentViewModel.Instrument;
-        _showCount = InstrumentViewModel.ShowCount;
+        _showCount = showCount;
 
         _metrics = UpdateMetrics(out var xValuesToAnnounce, traces, xValues, exemplars);
         _exemplars = exemplars;

@@ -1544,7 +1544,7 @@ fluent-badge.property-details-accordion-badge {
     margin-inline-start: var(--inline-icon-margin);
 }
 
-/* A section header that expands and collapses the section when clicked. Used by the Metrics page's meters and the resource
+/* A section header that expands and collapses the section when clicked. Used by Metrics and the resource
    list's groups. Each sets its own size and hover background. */
 .aspire-section-toggle {
     display: flex;
@@ -1564,6 +1564,28 @@ fluent-badge.property-details-accordion-badge {
 
 .aspire-section-toggle:focus-visible {
     outline: 2px solid var(--colorStrokeFocus2);
+}
+
+.metrics-section-toggle {
+    width: 100%;
+    min-height: 24px;
+    padding: 0 4px;
+    border-radius: var(--aspire-radius-small);
+}
+
+.metrics-section-toggle:hover {
+    background: light-dark(
+        var(--colorNeutralBackground3),
+        color-mix(in srgb, var(--aspire-control-background) 96%, var(--colorNeutralForeground1)));
+}
+
+.metrics-section-toggle:focus-visible {
+    outline-offset: 1px;
+}
+
+.metrics-section-toggle .metrics-section-chevron {
+    flex: 0 0 auto;
+    color: var(--colorNeutralForeground1);
 }
 
 /* The dotted rule runs to the chevron at the end, so the header reads as one collapsible row. */

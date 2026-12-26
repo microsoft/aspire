@@ -289,10 +289,6 @@
     <value>Filtered tags</value>
     <comment>Accessible label for the metric dimension filter button when only some tag values for that dimension are selected. Describes the current state.</comment>
   </data>
-  <data name="ChartContainerOptionsHeader" xml:space="preserve">
-    <value>Options</value>
-    <comment>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</comment>
-  </data>
   <data name="ChartContainerShowCountLabel" xml:space="preserve">
     <value>Show count</value>
     <comment>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</comment>
@@ -307,11 +303,11 @@
   </data>
   <data name="ChartContainerHistogramGraphIncompatibleBounds" xml:space="preserve">
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</value>
-    <comment>Warning above a histogram graph when incompatible buckets prevent percentile calculations. {0} is the graph mode button label (for example, Count).</comment>
+    <comment>Warning above a histogram graph or table when incompatible buckets prevent percentile calculations. {0} is the mode button label (for example, Count).</comment>
   </data>
   <data name="ChartContainerHistogramGraphMode" xml:space="preserve">
-    <value>Histogram graph mode</value>
-    <comment>Accessible name of the button group that switches the histogram graph between percentiles and the total observation count.</comment>
+    <value>Histogram display mode</value>
+    <comment>Accessible name of the button group that switches the histogram graph or table between percentiles and observation counts.</comment>
   </data>
   <data name="ChartContainerHistogramObservation" xml:space="preserve">
     <value>observation</value>
@@ -335,7 +331,7 @@
   </data>
   <data name="ChartContainerHistogramPercentiles" xml:space="preserve">
     <value>Percentiles</value>
-    <comment>Histogram graph mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</comment>
+    <comment>Histogram graph or table mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</comment>
   </data>
   <data name="ChartContainerHistogramRequest" xml:space="preserve">
     <value>request</value>

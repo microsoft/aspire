@@ -20,15 +20,12 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
 {
     private static readonly DateTime s_testTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    [Theory]
-    [InlineData(false, 2d, 1d, 1d)]
-    [InlineData(true, 84d, 42.5d, 42d)]
-    public async Task GetMetricDimensionValueCountsAsync_CountsDeltaValuesInTimeRangeAndMatchingDimensions(
-        bool isMonotonic, double expectedGet, double expectedPost, double expectedUnset)
+    [Fact]
+    public async Task GetMetricDimensionValuesAsync_SumsDeltaCounterValuesInTimeRangeAndMatchingDimensions()
     {
         using var repositoryContext = await CreateRepositoryAsync();
         var repository = repositoryContext.Repository;
-        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = isMonotonic };
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
         AddPoint(5, "GET", "ok");
         AddPoint(15, "GET", "ok");
         AddPoint(20, "GET", "ok");
@@ -53,7 +50,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         Assert.Equal(0, context.FailureCount);
 
         var resource = Assert.Single(repository.GetResources());
-        var counts = await repository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        var counts = await repository.GetMetricDimensionValuesAsync(new GetInstrumentRequest
         {
             ResourceKey = resource.ResourceKey,
             MeterName = "test-meter",
@@ -64,9 +61,9 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         }, "method", Xunit.TestContext.Current.CancellationToken);
 
         Assert.Equal(3, counts.Count);
-        Assert.Equal(expectedGet, counts["GET"].Sum());
-        Assert.Equal(expectedPost, counts["POST"].Sum());
-        Assert.Equal(expectedUnset, counts[null].Sum());
+        Assert.Equal(84d, counts["GET"].Sum());
+        Assert.Equal(42.5d, counts["POST"].Sum());
+        Assert.Equal(42d, counts[null].Sum());
 
         void AddPoint(int seconds, string? method, string status, double? doubleValue = null)
         {
@@ -91,8 +88,79 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         }
     }
 
+    [Theory]
+    [InlineData(true, AggregationTemporality.Unspecified)]
+    [InlineData(false, AggregationTemporality.Cumulative)]
+    [InlineData(false, AggregationTemporality.Delta)]
+    public async Task GetMetricDimensionValuesAsync_UsesLatestLevelPerSeriesInTimeRange(bool gauge, AggregationTemporality temporality)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var repository = repositoryContext.Repository;
+        var metric = new Metric { Name = "test" };
+        if (gauge)
+        {
+            metric.Gauge = new Gauge();
+        }
+        else
+        {
+            metric.Sum = new Sum { AggregationTemporality = temporality };
+        }
+
+        AddPoint(15, 80, "gen0", "first");
+        AddPoint(25, -3.25, "gen0", "first");
+        AddPoint(45, 100, "gen0", "first");
+        AddPoint(20, 9, "gen0", "second");
+        AddPoint(30, 9, "gen0", "second");
+        AddPoint(25, 0, "gen1", "first");
+        AddPoint(5, 50, "gen2", "first");
+        AddPoint(45, 60, "loh", "first");
+
+        var context = new AddContext();
+        await repository.AsWriter().AddMetricsAsync(context, [new ResourceMetrics
+        {
+            Resource = CreateResource(),
+            ScopeMetrics =
+            {
+                new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { metric } }
+            }
+        }]);
+        Assert.Equal(0, context.FailureCount);
+
+        var values = await repository.GetMetricDimensionValuesAsync(new GetInstrumentRequest
+        {
+            ResourceKey = Assert.Single(repository.GetResources()).ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_testTime.AddSeconds(10),
+            EndTime = s_testTime.AddSeconds(40)
+        }, "gc.heap.generation", Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, values.Count);
+        Assert.Equal([-3.25, 9d], values["gen0"].Order());
+        Assert.Equal([0d], values["gen1"]);
+        Assert.Empty(values["gen2"]);
+        Assert.Empty(values["loh"]);
+
+        void AddPoint(int seconds, double value, string generation, string series)
+        {
+            var timestamp = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(seconds));
+            var point = new NumberDataPoint
+            {
+                AsDouble = value,
+                StartTimeUnixNano = timestamp,
+                TimeUnixNano = timestamp,
+                Attributes =
+                {
+                    new KeyValue { Key = "gc.heap.generation", Value = new AnyValue { StringValue = generation } },
+                    new KeyValue { Key = "series", Value = new AnyValue { StringValue = series } }
+                }
+            };
+            (gauge ? metric.Gauge.DataPoints : metric.Sum.DataPoints).Add(point);
+        }
+    }
+
     [Fact]
-    public async Task GetMetricDimensionValueCountsAsync_UsesLatestCumulativeCounterValueAfterReset()
+    public async Task GetMetricDimensionValuesAsync_UsesLatestCumulativeCounterValueAfterReset()
     {
         using var repositoryContext = await CreateRepositoryAsync();
         var repository = repositoryContext.Repository;
@@ -120,7 +188,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         }]);
         Assert.Equal(0, context.FailureCount);
 
-        var counts = await repository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        var counts = await repository.GetMetricDimensionValuesAsync(new GetInstrumentRequest
         {
             ResourceKey = Assert.Single(repository.GetResources()).ResourceKey,
             MeterName = "test-meter",
@@ -131,7 +199,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
 
         Assert.Equal(12d, counts["/"].Sum());
         Assert.Equal(275d, counts["/health"].Sum());
-        Assert.Equal(0d, counts["/expired"].Sum());
+        Assert.Empty(counts["/expired"]);
 
         static NumberDataPoint CreatePoint(int seconds, long value, string route) => new()
         {
@@ -144,7 +212,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
     [Theory]
     [InlineData(AggregationTemporality.Delta, 1250L)]
     [InlineData(AggregationTemporality.Cumulative, 750L)]
-    public async Task GetMetricDimensionValueCountsAsync_CountsHistogramObservations(AggregationTemporality temporality, long expectedGetCount)
+    public async Task GetMetricDimensionValuesAsync_CountsHistogramObservations(AggregationTemporality temporality, long expectedGetCount)
     {
         using var repositoryContext = await CreateRepositoryAsync();
         var repository = repositoryContext.Repository;
@@ -171,7 +239,7 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
         Assert.Equal(0, context.FailureCount);
 
         var resource = Assert.Single(repository.GetResources());
-        var counts = await repository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        var counts = await repository.GetMetricDimensionValuesAsync(new GetInstrumentRequest
         {
             ResourceKey = resource.ResourceKey,
             MeterName = "test-meter",

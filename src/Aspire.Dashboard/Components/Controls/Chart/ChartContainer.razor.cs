@@ -244,7 +244,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     private Task<ILookup<string?, double>> GetDimensionBadgeValuesAsync(string dimensionName, CancellationToken cancellationToken)
     {
         var endTime = GetMetricWindowEnd(ResourceKey, MeterName, InstrumentName);
-        return TelemetryRepository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        return TelemetryRepository.GetMetricDimensionValuesAsync(new GetInstrumentRequest
         {
             ResourceKey = ResourceKey,
             MeterName = MeterName,

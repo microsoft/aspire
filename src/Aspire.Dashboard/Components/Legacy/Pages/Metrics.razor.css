@@ -91,13 +91,6 @@
     margin-bottom: 15px;
 }
 
-::deep .metrics-filters-section h5 {
-    font-family: var(--aspire-font-display);
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 22px;
-}
-
 ::deep .metrics-tree {
     min-width: auto;
 }

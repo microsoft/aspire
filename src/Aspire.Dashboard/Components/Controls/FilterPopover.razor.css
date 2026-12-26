@@ -32,6 +32,12 @@
     flex-direction: column;
 }
 
+.filter-popover-container ::deep .chart-filter-popover::part(dialog) {
+    width: max-content;
+    min-width: min(320px, calc(100vw - 24px));
+    max-width: min(480px, calc(100vw - 24px));
+}
+
 /* Hosts such as grid column headers center their content; the popover always reads left to right. */
 .filter-popover-content {
     --filter-popover-inline-inset: var(--aspire-space-2);
@@ -141,4 +147,10 @@
     font-size: var(--aspire-font-size-secondary);
     line-height: 18px;
     text-align: center;
+}
+
+.filter-popover-body ::deep .metric-filter-value {
+    box-sizing: border-box;
+    max-inline-size: 50%;
+    overflow-wrap: anywhere;
 }

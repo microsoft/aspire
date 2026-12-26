@@ -83,7 +83,7 @@ public interface ITelemetryRepository : IDisposable
     OtlpInstrumentSummary? GetInstrumentSummary(ResourceKey resourceKey, string meterName, string instrumentName);
 
     Task<OtlpInstrumentData?> GetInstrumentAsync(GetInstrumentRequest request, CancellationToken cancellationToken);
-    Task<ILookup<string?, double>> GetMetricDimensionValueCountsAsync(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken);
+    Task<ILookup<string?, double>> GetMetricDimensionValuesAsync(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken);
     DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName);
 
     IAsyncEnumerable<OtlpSpan> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken);

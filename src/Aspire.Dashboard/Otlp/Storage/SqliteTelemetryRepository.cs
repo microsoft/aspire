@@ -272,8 +272,8 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         GetCachedInstruments(resourceKey, meterName, instrumentName).FirstOrDefault()?.Summary;
     public Task<OtlpInstrumentData?> GetInstrumentAsync(GetInstrumentRequest request, CancellationToken cancellationToken) =>
         RunReadAsync(token => GetInstrumentFromDatabase(request, token), cancellationToken);
-    public Task<ILookup<string?, double>> GetMetricDimensionValueCountsAsync(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken) =>
-        RunReadAsync(token => GetMetricDimensionValueCountsFromDatabase(request, dimensionName, token), cancellationToken);
+    public Task<ILookup<string?, double>> GetMetricDimensionValuesAsync(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken) =>
+        RunReadAsync(token => GetMetricDimensionValuesFromDatabase(request, dimensionName, token), cancellationToken);
     public DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName) =>
         GetInstrumentLatestEndTimeFromDatabase(resourceKey, meterName, instrumentName);
     public async Task ClearSelectedSignalsAsync(Dictionary<string, HashSet<AspireDataType>> selectedResources)

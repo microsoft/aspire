@@ -110,12 +110,12 @@
       <trans-unit id="ChartContainerHistogramGraphIncompatibleBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</source>
         <target state="new">Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</target>
-        <note>Warning above a histogram graph when incompatible buckets prevent percentile calculations. {0} is the graph mode button label (for example, Count).</note>
+        <note>Warning above a histogram graph or table when incompatible buckets prevent percentile calculations. {0} is the mode button label (for example, Count).</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramGraphMode">
-        <source>Histogram graph mode</source>
-        <target state="new">Histogram graph mode</target>
-        <note>Accessible name of the button group that switches the histogram graph between percentiles and the total observation count.</note>
+        <source>Histogram display mode</source>
+        <target state="new">Histogram display mode</target>
+        <note>Accessible name of the button group that switches the histogram graph or table between percentiles and observation counts.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservation">
         <source>observation</source>
@@ -145,7 +145,7 @@
       <trans-unit id="ChartContainerHistogramPercentiles">
         <source>Percentiles</source>
         <target state="new">Percentiles</target>
-        <note>Histogram graph mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</note>
+        <note>Histogram graph or table mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramRequest">
         <source>request</source>
@@ -161,11 +161,6 @@
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
         <target state="needs-review-translation">Alguns histogramas não têm limites de bucket compartilhados. Os percentis não podem ser calculados para esses intervalos. Use Mostrar contagem para exibir as contagens de observação.</target>
         <note>Warning above a metric chart when histogram bucket boundaries do not align and percentiles are unavailable for some intervals. "Show count" names the switch; match ChartContainerShowCountLabel.</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerOptionsHeader">
-        <source>Options</source>
-        <target state="needs-review-translation">Opções</target>
-        <note>Heading in the Metrics chart filter area for switches that control how measurements are displayed.</note>
       </trans-unit>
       <trans-unit id="ChartContainerOverflowDescription">
         <source>Some dimensions for the metric have been dropped by the OpenTelemetry SDK.</source>

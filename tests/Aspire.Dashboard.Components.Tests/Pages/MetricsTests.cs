@@ -129,9 +129,7 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(component => component.Resources, [resource]);
         });
 
-        var warning = view == MetricViewKind.Graph
-            ? string.Format(CultureInfo.CurrentCulture, Resources.ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds, Resources.ControlsStrings.PlotlyChartCount)
-            : Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds;
+        var warning = string.Format(CultureInfo.CurrentCulture, Resources.ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds, Resources.ControlsStrings.PlotlyChartCount);
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(warning, cut.Find(".block-warning").TextContent.Trim());
@@ -147,15 +145,15 @@ public partial class MetricsTests : DashboardTestContext
         Assert.True(instrumentViewModel.HasIncompatibleHistogramBounds);
         Assert.False(instrumentViewModel.HasOverflow);
 
-        await ChangeHistogramModeAsync(true);
+        await cut.Find(".metric-chart-mode [aria-pressed=false]").ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(warning, cut.Find(".block-warning").TextContent.Trim());
             Assert.Equal("8", cut.Find(".metric-chart-summary-value").TextContent.Trim());
             Assert.Equal("P50: \u2014", cut.Find(".metric-chart-current").TextContent.Trim());
+            Assert.True(instrumentViewModel.ShowRunningTotal);
             if (view == MetricViewKind.Graph)
             {
-                Assert.True(instrumentViewModel.ShowRunningTotal);
                 var invocation = JSInterop.Invocations.Last(i => i.Identifier is "initializeChart" or "updateChart");
                 var trace = Assert.Single(Assert.IsAssignableFrom<IEnumerable<PlotlyTrace>>(invocation.Arguments[1]));
                 Assert.Equal("Count", trace.Name);
@@ -163,19 +161,26 @@ public partial class MetricsTests : DashboardTestContext
             }
             else
             {
-                Assert.True(cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowCount);
                 Assert.Equal(["Time", "Count"], cut.FindComponent<MetricTable>().FindAll("th").Select(column => column.TextContent.Trim()));
-                Assert.Empty(cut.FindAll(".metric-chart-mode"));
             }
         });
 
-        await ChangeHistogramModeAsync(false);
+        await cut.Find(".metric-chart-mode [aria-pressed=false]").ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(warning, cut.Find(".block-warning").TextContent.Trim());
             if (view == MetricViewKind.Graph)
             {
                 AssertUnavailablePercentiles();
+            }
+            else
+            {
+                var columns = cut.FindComponent<MetricTable>().FindAll("th");
+                Assert.Collection(columns,
+                    column => Assert.Equal("Time", column.TextContent.Trim()),
+                    column => Assert.StartsWith("P50 ", column.TextContent.Trim()),
+                    column => Assert.StartsWith("P90 ", column.TextContent.Trim()),
+                    column => Assert.StartsWith("P99 ", column.TextContent.Trim()));
             }
         });
 
@@ -198,10 +203,6 @@ public partial class MetricsTests : DashboardTestContext
         timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
         await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow: false));
         cut.WaitForAssertion(() => Assert.Equal(warning, Assert.Single(cut.FindAll(".block-warning")).TextContent.Trim()));
-
-        Task ChangeHistogramModeAsync(bool showCount) => view == MetricViewKind.Graph
-            ? cut.Find(".metric-chart-mode [aria-pressed=false]").ClickAsync(new MouseEventArgs())
-            : cut.InvokeAsync(() => cut.FindComponent<ChartFilters>().Instance.ShowCountChanged.InvokeAsync(showCount));
 
         void AssertUnavailablePercentiles()
         {
@@ -1053,7 +1054,7 @@ public partial class MetricsTests : DashboardTestContext
         var filterButtonId = cut.Find(".chart-filter-button").Id;
         cut.Find(".chart-filter-button").Click();
         cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened")));
-        cut.WaitForAssertion(() => Assert.Equal("1", cut.Find(".filter-count").TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.Equal("1 widget", cut.Find(".filter-count").TextContent.Trim()));
 
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -1150,7 +1151,7 @@ public partial class MetricsTests : DashboardTestContext
 
         cut.WaitForState(() => cut.FindComponents<MetricTable>().Count == 1);
         Assert.Equal(modern ? 1 : 0, cut.FindAll(".metric-chart-mode").Count);
-        Assert.Empty(cut.FindAll(".metrics-filters-section .table-switch"));
+        Assert.Empty(cut.FindAll(".metrics-filters-container fluent-switch"));
     }
 
     [Fact]
@@ -2755,6 +2756,8 @@ public partial class MetricsTests : DashboardTestContext
     [InlineData(true, true, MetricViewKind.Graph)]
     [InlineData(false, false, MetricViewKind.Table)]
     [InlineData(true, false, MetricViewKind.Table)]
+    [InlineData(false, true, MetricViewKind.Table)]
+    [InlineData(true, true, MetricViewKind.Table)]
     public async Task InitialLoad_TotalQuery_RestoresAndUpdatesMetricMode(bool total, bool histogram, MetricViewKind view)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2810,7 +2813,7 @@ public partial class MetricsTests : DashboardTestContext
         {
             Assert.Equal(total, cut.Instance.PageViewModel.ShowRunningTotal);
             Assert.Equal(total ? totalMode : alternativeMode, cut.Find(".metric-chart-mode [aria-pressed=true]").TextContent.Trim());
-            Assert.Empty(cut.FindAll(".metrics-filters-section .table-switch"));
+            Assert.Empty(cut.FindAll(".metrics-filters-container fluent-switch"));
         });
 
         cut.Find(".metric-chart-mode [aria-pressed=false]").Click();

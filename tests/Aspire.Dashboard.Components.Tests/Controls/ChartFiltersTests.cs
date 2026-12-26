@@ -1,12 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
-using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 
@@ -76,6 +79,41 @@ public class ChartFiltersTests : DashboardTestContext
         Assert.Single(dimensionFilter.SelectedValues);
         Assert.Contains(postValue, dimensionFilter.SelectedValues);
         Assert.True(selectedValuesSnapshot.SetEquals([getValue, postValue]));
+    }
+
+    [Fact]
+    public void ToggleFilters_ShowsRowCountAndPreservesSelectedValues()
+    {
+        SetupChartFilters();
+        var methodFilter = CreateDimensionFilter();
+        methodFilter.SetSelectedValues([methodFilter.Values.Single(v => v.Text == "GET")]);
+        var statusFilter = new DimensionFilterViewModel { Name = "http.status_code" };
+        statusFilter.Values.Add(new DimensionValueViewModel { Text = "200", Value = "200" });
+        var cut = RenderChartFilters(methodFilter);
+        cut.Render(builder => builder.Add(p => p.DimensionFilters, [methodFilter, statusFilter]));
+
+        var toggle = cut.Find(".metrics-filters-heading button");
+        var grid = $"#{toggle.GetAttribute("aria-controls")} .metrics-dimension-grid";
+        Assert.Equal("true", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("2", toggle.QuerySelector(".aspire-count-badge")?.TextContent);
+        Assert.Equal(2, cut.FindAll($"{grid} .chart-filter-button").Count);
+
+        cut.Find($"{grid} .chart-filter-button").Click();
+        Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover[opened=true]").GetAttribute("opened"));
+        toggle.Click();
+
+        toggle = cut.Find(".metrics-filters-heading button");
+        Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("2", toggle.QuerySelector(".aspire-count-badge")?.TextContent);
+        Assert.Empty(cut.FindAll(grid));
+
+        toggle.Click();
+
+        Assert.Equal("true", cut.Find(".metrics-filters-heading button").GetAttribute("aria-expanded"));
+        Assert.Equal(2, cut.FindAll($"{grid} .chart-filter-button").Count);
+        Assert.Equal("Filtered tags", cut.Find($"{grid} .chart-filter-button").GetAttribute("aria-label"));
+        Assert.Equal("false", cut.Find($"{grid} .chart-filter-button").GetAttribute("aria-expanded"));
+        Assert.Equal("GET", Assert.Single(methodFilter.SelectedValues).Text);
     }
 
     [Fact]
@@ -225,6 +263,30 @@ public class ChartFiltersTests : DashboardTestContext
         Assert.Equal([allCheckboxId, allCheckboxId], JSInterop.Invocations["focusElement"].Select(invocation => Assert.IsType<string>(invocation.Arguments.Single())));
     }
 
+    [Theory]
+    [InlineData(OtlpInstrumentType.Gauge, "By", "0 bytes", "4.235 bytes")]
+    [InlineData(OtlpInstrumentType.Gauge, "1", "0", "4.235")]
+    [InlineData(OtlpInstrumentType.Histogram, "ms", "0", "4")]
+    public void Render_BadgeValues_FormatsUnitsWithoutChangingMissingValues(
+        OtlpInstrumentType type, string unit, string expectedZero, string expectedTotal)
+    {
+        SetupChartFilters();
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+        var dimensionFilter = CreateDimensionFilter();
+        dimensionFilter.Values.Add(new DimensionValueViewModel { Text = "PUT", Value = "PUT" });
+        var value = type == OtlpInstrumentType.Histogram ? 1 : 1.23456;
+        var values = new (string? Tag, double Value)[] { ("GET", 0), ("PUT", value), ("PUT", 3) }.ToLookup(row => row.Tag, row => row.Value);
+        var cut = RenderChartFilters(dimensionFilter);
+        cut.Render(builder => builder
+            .Add(p => p.Instrument, CreateInstrument(type, unit))
+            .Add(p => p.GetBadgeValuesAsync, (_, _) => Task.FromResult(values)));
+
+        cut.Find(".chart-filter-button").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([expectedZero, "\u2014", expectedTotal],
+            cut.FindAll(".filter-count").Select(badge => badge.TextContent.Trim())));
+    }
+
     [Fact]
     public void Render_NamesWithSameSanitizedId_HaveDistinctPopoverAnchors()
     {
@@ -367,8 +429,7 @@ public class ChartFiltersTests : DashboardTestContext
     {
         return Render<ChartFilters>(builder =>
         {
-            builder.Add(p => p.InstrumentType, OtlpInstrumentType.Sum);
-            builder.Add(p => p.ShowCount, false);
+            builder.Add(p => p.Instrument, CreateInstrument(OtlpInstrumentType.Sum, string.Empty));
             builder.Add(p => p.DimensionFilters, [dimensionFilter]);
             builder.Add(p => p.GetBadgeValuesAsync, (_, _) => Task.FromResult(Enumerable.Empty<double>().ToLookup(_ => (string?)null)));
             if (onDimensionValuesChanged is not null)
@@ -376,6 +437,23 @@ public class ChartFiltersTests : DashboardTestContext
                 builder.Add(p => p.OnDimensionValuesChanged, EventCallback.Factory.Create(this, onDimensionValuesChanged));
             }
         });
+    }
+
+    private static OtlpInstrumentSummary CreateInstrument(OtlpInstrumentType type, string unit)
+    {
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        return new OtlpInstrumentSummary
+        {
+            Name = "test",
+            Unit = unit,
+            Description = string.Empty,
+            Parent = new OtlpScope("test-meter", string.Empty, []),
+            Type = type,
+            AggregationTemporality = OtlpAggregationTemporality.Cumulative,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
     }
 
     private void SetupChartFilters()

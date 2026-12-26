@@ -5,8 +5,13 @@
 	min-width: 0;
 }
 
+.metrics-filters-heading {
+	margin: 0 0 var(--spacingVerticalS);
+}
+
 .metrics-filters-container ::deep .metrics-dimension-grid {
 	--aspire-grid-icon-button-size: 24px;
+	padding-inline-start: var(--aspire-space-1);
 }
 
 .metrics-filters-container ::deep .metrics-dimension-grid > tbody > tr > td {

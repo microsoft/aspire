@@ -12,7 +12,7 @@
 else
 {
     var showGraph = _activeView == Metrics.MetricViewKind.Graph;
-    var showHistogramSummary = showGraph && UseModernMetricOptions && _instrument.Summary.Type == OtlpInstrumentType.Histogram;
+    var showLegacyHistogramCountToggle = !UseModernMetricOptions && _instrument.Summary.Type == OtlpInstrumentType.Histogram;
     <div class="metrics-chart">
         <div class="metrics-chart-header">
             <div class="metrics-chart-title">
@@ -24,6 +24,12 @@ else
                     }
                 </div>
                 <div class="metrics-chart-actions">
+                    @if (showLegacyHistogramCountToggle)
+                    {
+                        <FluentSwitch Label="@Loc[nameof(ControlsStrings.ChartContainerShowCountLabel)]"
+                                      Value="_instrumentViewModel.ShowCount"
+                                      ValueChanged="ShowCountChangedAsync" />
+                    }
                     <MetricPinButton InstrumentKey="@_instrument.Summary.GetKey()" ResourceNames="@PinResourceNames" Bordered="true" />
                     <IconToggleGroup TValue="Metrics.MetricViewKind"
                                      Label="@Loc[nameof(ControlsStrings.ChartContainerViewLabel)]"
@@ -43,9 +49,9 @@ else
                     </div>
 
                     <div class="block-warning-message">
-                        @(showHistogramSummary
-                            ? Loc[nameof(ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds), Loc[nameof(ControlsStrings.PlotlyChartCount)]]
-                            : Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)])
+                        @(showLegacyHistogramCountToggle
+                            ? Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)]
+                            : Loc[nameof(ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds), Loc[nameof(ControlsStrings.PlotlyChartCount)]])
                     </div>
                 </div>
             }
@@ -78,8 +84,7 @@ else
                 <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
                              EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync" />
             }
-            <ChartFilters @key="(MeterName, InstrumentName)" InstrumentType="_instrument.Summary.Type" HideHistogramCountOption="showHistogramSummary"
-                          ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync"
+            <ChartFilters @key="(MeterName, InstrumentName)" Instrument="_instrument.Summary"
                           DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" GetBadgeValuesAsync="@GetDimensionBadgeValuesAsync" />
         </div>
     </div>

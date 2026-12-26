@@ -38,8 +38,9 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     // Full updates always run. This interval only throttles recurring tick updates.
     protected virtual TimeSpan UpdateInterval => TimeSpan.FromSeconds(0.2);
-    protected virtual bool UseRunningTotalForHistogram => false;
+    protected virtual bool AccumulateHistogramCounts => false;
     protected bool ShowHistogramSummary => SummaryInstrument is { Type: OtlpInstrumentType.Histogram };
+    protected bool HistogramCountSelected => ShowHistogramSummary ? InstrumentViewModel.ShowRunningTotal : InstrumentViewModel.ShowCount;
     protected OtlpInstrumentSummary? SummaryInstrument =>
         EnableSummary && InstrumentViewModel.Instrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum or OtlpInstrumentType.Histogram } instrument
             ? instrument
@@ -218,10 +219,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         Debug.Assert(dimensions is not null && instrument is not null);
 
         var summaryInstrument = SummaryInstrument;
-        var showHistogramSummary = summaryInstrument?.Type == OtlpInstrumentType.Histogram;
-        var showCount = showHistogramSummary && UseRunningTotalForHistogram
-            ? InstrumentViewModel.ShowRunningTotal
-            : InstrumentViewModel.ShowCount;
+        var showCount = HistogramCountSelected;
         var unit = showCount
             ? Loc[nameof(ControlsStrings.PlotlyChartCount)]
             : InstrumentUnitResolver.ResolveSeriesName(instrument, Loc);
@@ -240,7 +238,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         ChartData data;
         MetricSummary = default;
 
-        if (showHistogramSummary)
+        if (ShowHistogramSummary)
         {
             data = CalculateHistogramSummaryData(calculator, unit, showCount);
         }
@@ -355,7 +353,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             ? GetLatestCompletedValue(percentiles, percentiles.GetSummaryTrace().Values)
             : calculator.FindLatestHistogramP50(dimensions, _currentDataStartTime);
         MetricSummary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), p50);
-        if (showCount && UseRunningTotalForHistogram && !ReferenceEquals(totals, trace.Values))
+        if (showCount && AccumulateHistogramCounts && !ReferenceEquals(totals, trace.Values))
         {
             ReplaceTraceValues(trace, totals);
         }

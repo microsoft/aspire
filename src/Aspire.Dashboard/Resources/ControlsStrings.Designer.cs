@@ -259,7 +259,7 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Histogram graph mode.
+        ///   Looks up a localized string similar to Histogram display mode.
         /// </summary>
         public static string ChartContainerHistogramGraphMode {
             get {
@@ -345,15 +345,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ChartContainerIncompatibleHistogramBounds {
             get {
                 return ResourceManager.GetString("ChartContainerIncompatibleHistogramBounds", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Options.
-        /// </summary>
-        public static string ChartContainerOptionsHeader {
-            get {
-                return ResourceManager.GetString("ChartContainerOptionsHeader", resourceCulture);
             }
         }
         

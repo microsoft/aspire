@@ -4,7 +4,7 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: var(--spacingHorizontalM);
-    max-width: calc(var(--metrics-graph-max-width) - var(--metrics-chart-horizontal-offset));
+    max-width: var(--metrics-chart-content-max-width);
     margin-block-start: var(--spacingVerticalM);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;

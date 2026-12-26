@@ -38,7 +38,7 @@ public partial class PlotlyChart : ChartBase
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
-    protected override bool UseRunningTotalForHistogram => true;
+    protected override bool AccumulateHistogramCounts => true;
 
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
