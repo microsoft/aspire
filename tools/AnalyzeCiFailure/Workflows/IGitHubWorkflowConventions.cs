@@ -11,4 +11,5 @@ internal interface IGitHubWorkflowConventions
     string WorkflowPath { get; }
     bool IsAggregationJob(JsonObject job);
     IReadOnlyList<TestArtifactExpectation> DescribeTestArtifacts(JsonObject job, int runAttempt);
+    bool IsPostTestUploadFailure(JsonObject job, JsonArray annotations) => false;
 }

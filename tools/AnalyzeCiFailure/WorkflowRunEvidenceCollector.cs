@@ -20,7 +20,9 @@ namespace AnalyzeCiFailure;
 internal sealed partial class WorkflowRunEvidenceCollector
 {
     internal const string RunnerLostAnnotation = "The hosted runner lost communication with the server.";
+    private const string PostTestUploadFailure = "post-test-upload-failure";
     private readonly Dictionary<string, string> _runnerFailures = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _postTestUploadFailures = new(StringComparer.Ordinal);
     private readonly string _workingDirectory;
     private readonly string _repository;
     private readonly AnalysisScratchWorkspace _scratch;
@@ -470,6 +472,10 @@ internal sealed partial class WorkflowRunEvidenceCollector
             {
                 _runnerFailures[jobId] = RunnerLostAnnotation;
             }
+            if (_workflow.IsPostTestUploadFailure(job.AsObject(), annotations))
+            {
+                _postTestUploadFailures.Add(jobId);
+            }
         }
     }
 
@@ -627,24 +633,47 @@ internal sealed partial class WorkflowRunEvidenceCollector
                     plans.Add(plan);
                 }
             }
-            var explainedAbsences = plans.Where(plan => ExplainedRunnerLoss(plan.JobName) &&
-                !artifacts.OfType<JsonObject>().Any(artifact => Text(artifact["name"]) == plan.ArtifactName &&
-                    (Text(artifact["created_at"]) is not { } created ||
-                        string.CompareOrdinal(created, Text(run["run_started_at"]) ?? "") > 0 &&
-                        string.CompareOrdinal(created, Text(run["updated_at"]) ?? "") <= 0))).ToHashSet();
+            var explainedAbsences = new Dictionary<TestArtifactExpectation, string>();
+            var startedAt = Text(run["run_started_at"]) ?? "";
+            var updatedAt = Text(run["updated_at"]) ?? "";
+            var validStart = TryReadGitHubTimestamp(startedAt, out var attemptStart);
+            var validEnd = TryReadGitHubTimestamp(updatedAt, out var attemptEnd);
+            var hasAttemptWindow = validStart && validEnd && attemptStart < attemptEnd;
+            foreach (var plan in plans)
+            {
+                if (ArtifactAbsenceReason(plan.JobName) is { } reason &&
+                    !artifacts.OfType<JsonObject>().Any(artifact => Text(artifact["name"]) == plan.ArtifactName &&
+                        CouldBelongToAttempt(Text(artifact["created_at"]), reason)))
+                {
+                    explainedAbsences[plan] = reason;
+                }
+            }
+
+            bool CouldBelongToAttempt(string? created, string reason)
+            {
+                if (reason == PostTestUploadFailure)
+                {
+                    // Unusable timestamps are not evidence that a listed archive is from a different attempt.
+                    return !hasAttemptWindow || !TryReadGitHubTimestamp(created, out var createdAt) ||
+                        createdAt > attemptStart && createdAt <= attemptEnd;
+                }
+                return created is null ||
+                    string.CompareOrdinal(created, startedAt) > 0 && string.CompareOrdinal(created, updatedAt) <= 0;
+            }
+
             var selectionProblems = new HashSet<TestArtifactExpectation>();
             var selectedTestArtifacts = TestResultArtifacts.SelectAvailable(
                 TestResultArtifacts.ReadArtifacts(artifacts),
                 plans,
-                Text(run["run_started_at"]) ?? "",
-                Text(run["updated_at"]) ?? "",
+                startedAt,
+                updatedAt,
                 _progress.Diagnostics,
                 (plan, message) =>
                 {
                     if (message.StartsWith("test result artifact is missing", StringComparison.Ordinal) &&
-                        explainedAbsences.Contains(plan))
+                        explainedAbsences.TryGetValue(plan, out var reason))
                     {
-                        _progress.Diagnostics.Record("artifact-selection", "runner-loss", new { job = plan.JobName, artifact = plan.ArtifactName });
+                        _progress.Diagnostics.Record("artifact-selection", reason, new { job = plan.JobName, artifact = plan.ArtifactName });
                         return;
                     }
                     selectionProblems.Add(plan);
@@ -677,7 +706,7 @@ internal sealed partial class WorkflowRunEvidenceCollector
             CaptureDiagnostic("selected-test-result-artifacts.json", selectedArtifacts);
             evidenceState = selectedArtifacts.Count == 0 ? EvidenceState.NotApplicable : EvidenceState.Complete;
             foreach (var plan in plans.Where(plan => plan.RequiresResults &&
-                !selectedTestArtifacts.Any(artifact => artifact.Expectation == plan) && !explainedAbsences.Contains(plan)))
+                !selectedTestArtifacts.Any(artifact => artifact.Expectation == plan) && !explainedAbsences.ContainsKey(plan)))
             {
                 evidenceState = EvidenceState.Unavailable;
                 if (!selectionProblems.Contains(plan))
@@ -766,12 +795,22 @@ internal sealed partial class WorkflowRunEvidenceCollector
         }
         _testState = evidenceState;
 
-        bool ExplainedRunnerLoss(string jobName)
+        string? ArtifactAbsenceReason(string jobName)
         {
             var matches = failedJobs.OfType<JsonObject>().Where(job => Text(job["name"]) == jobName).ToArray();
-            return matches.Length == 1 && _runnerFailures.ContainsKey(GetValueText(matches[0]["id"]));
+            if (matches is not [var job])
+            {
+                return null;
+            }
+            var id = GetValueText(job["id"]);
+            return _runnerFailures.ContainsKey(id) ? "runner-loss" :
+                _postTestUploadFailures.Contains(id) ? PostTestUploadFailure : null;
         }
     }
+
+    // The GitHub Actions run and artifact endpoints use UTC timestamps such as 2026-09-04T12:01:00Z.
+    private static bool TryReadGitHubTimestamp(string? value, out DateTimeOffset timestamp) =>
+        DateTimeOffset.TryParseExact(value, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out timestamp);
 
     private void ReportArtifactProblem(AnalysisProblemCategory category, string stage, string message)
     {
