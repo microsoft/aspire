@@ -79,6 +79,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     [Parameter, EditorRequired]
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
 
+    [Parameter]
+    public string? SplitTag { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SplitTagChanged { get; set; }
+
     /// <summary>
     /// Gets or sets whether the graph and table offer modern summaries and mode controls.
     /// </summary>

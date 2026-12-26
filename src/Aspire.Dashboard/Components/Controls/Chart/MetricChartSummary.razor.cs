@@ -32,6 +32,9 @@ public partial class MetricChartSummary
     [Parameter]
     public EventCallback<bool> TotalChanged { get; set; }
 
+    [Parameter]
+    public RenderFragment? AdditionalActions { get; set; }
+
     private bool IsHistogram => Instrument.Type == OtlpInstrumentType.Histogram;
 
     private bool ShowCurrentValue => !IsHistogram && !ChartDataCalculator.IsMonotonicCounter(Instrument);

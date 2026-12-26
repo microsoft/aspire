@@ -117,6 +117,8 @@
                                             OnViewChangedAsync="@OnViewChangedAsync"
                                             ShowRunningTotal="@PageViewModel.ShowRunningTotal"
                                             OnShowRunningTotalChangedAsync="@OnShowRunningTotalChangedAsync"
+                                            SplitTag="@PageViewModel.SplitTag"
+                                            SplitTagChanged="OnSplitTagChangedAsync"
                                             UseModernMetricOptions="true"
                                             Resources="@_resources"
                                             ShowResourceLabel="@IsAggregate"

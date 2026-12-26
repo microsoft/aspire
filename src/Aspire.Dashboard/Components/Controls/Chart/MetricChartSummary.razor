@@ -7,17 +7,26 @@
         <div class="metric-chart-summary-value">@FormatSummaryNumber(Values.PrimaryValue)</div>
         <div class="metric-chart-summary-label">@(ShowCurrentValue ? GetCurrentValueLabel() : GetTotalLabel())</div>
     </div>
-    @if (!ShowCurrentValue)
+    @if (!ShowCurrentValue || AdditionalActions is not null)
     {
         <div class="metric-chart-summary-actions">
-            <div class="metric-chart-current">@FormatSecondarySummary()</div>
-            @if (ShowRunningTotal is { } showTotal)
+            @if (!ShowCurrentValue)
             {
-                <div class="metric-chart-mode" role="group" aria-label="@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramGraphMode) : nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
-                    <button type="button" aria-pressed="@(!showTotal ? "true" : "false")"
-                            @onclick="() => TotalChanged.InvokeAsync(false)">@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramPercentiles) : nameof(ControlsStrings.ChartContainerCounterRate)]</button>
-                    <button type="button" aria-pressed="@(showTotal ? "true" : "false")"
-                            @onclick="() => TotalChanged.InvokeAsync(true)">@Loc[IsHistogram ? nameof(ControlsStrings.PlotlyChartCount) : nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
+                <div class="metric-chart-current">@FormatSecondarySummary()</div>
+            }
+            @if (ShowRunningTotal is not null || AdditionalActions is not null)
+            {
+                <div class="metric-chart-summary-controls">
+                    @if (ShowRunningTotal is { } showTotal)
+                    {
+                        <div class="metric-chart-mode" role="group" aria-label="@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramGraphMode) : nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
+                            <button type="button" aria-pressed="@(!showTotal ? "true" : "false")"
+                                    @onclick="() => TotalChanged.InvokeAsync(false)">@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramPercentiles) : nameof(ControlsStrings.ChartContainerCounterRate)]</button>
+                            <button type="button" aria-pressed="@(showTotal ? "true" : "false")"
+                                    @onclick="() => TotalChanged.InvokeAsync(true)">@Loc[IsHistogram ? nameof(ControlsStrings.PlotlyChartCount) : nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
+                        </div>
+                    }
+                    @AdditionalActions
                 </div>
             }
         </div>

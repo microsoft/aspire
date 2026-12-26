@@ -182,6 +182,21 @@
         <target state="needs-review-translation">显示计数</target>
         <note>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</note>
       </trans-unit>
+      <trans-unit id="ChartContainerSplit">
+        <source>Split</source>
+        <target state="new">Split</target>
+        <note>Button on the metric graph that opens a menu for drawing a separate line for each value of a tag. "Split" is a verb.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerSplitNone">
+        <source>None</source>
+        <target state="new">None</target>
+        <note>Option in the metric graph's split menu that shows all matching values as one aggregated line instead of splitting by a tag.</note>
+      </trans-unit>
+      <trans-unit id="ChartContainerSplitWithTag">
+        <source>Split by {0}</source>
+        <target state="new">Split by {0}</target>
+        <note>Metric graph button label when the graph is split by a tag. {0} is the selected OpenTelemetry tag name, for example http.response.status_code. The application displays the tag name in bold.</note>
+      </trans-unit>
       <trans-unit id="ChartContainerTableTab">
         <source>Table</source>
         <target state="needs-review-translation">表</target>

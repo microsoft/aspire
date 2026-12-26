@@ -35,6 +35,7 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
+using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Metrics.V1;
 using Aspire.Tests;
 using Xunit;
@@ -2834,6 +2835,120 @@ public partial class MetricsTests : DashboardTestContext
                 Assert.Equal(!total ? totalMode : alternativeMode, cut.Find(".metric-chart-mode [aria-pressed=true]").TextContent.Trim());
             });
         }
+    }
+
+    [Fact]
+    public async Task HistogramSplit_MenuCountsAllValuesAndGraphUsesMatchingSeries()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        const string statusTag = "http.response.status_code";
+        const string methodTag = "http.request.method";
+        var timeProvider = new TestTimeProvider { UtcNow = DateTimeOffset.UtcNow };
+        Services.AddSingleton<BrowserTimeProvider>(timeProvider);
+        var metricTime = timeProvider.GetUtcNow().UtcDateTime.AddSeconds(-5);
+        var histogram = new Histogram { AggregationTemporality = AggregationTemporality.Cumulative };
+        for (var i = 200; i < 209; i++)
+        {
+            AddPoint(i.ToString(CultureInfo.InvariantCulture), "GET", 1);
+        }
+        AddPoint("200", "POST", 3);
+        AddPoint(null, "GET", 2);
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddMetricsAsync(new AddContext(),
+        [
+            new ResourceMetrics
+            {
+                Resource = CreateResource("TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope("test-meter"),
+                        Metrics = { new Metric { Name = "http.server.request.duration", Unit = "ms", Histogram = histogram } }
+                    }
+                }
+            }
+        ]);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.MetricsUrl("TestApp", "test-meter", "http.server.request.duration", duration: 5, total: true));
+        var cut = Render<Metrics>(builder =>
+        {
+            builder.Add(m => m.ResourceName, "TestApp");
+            builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var split = cut.FindComponent<PlotlyChart>().FindComponent<AspireMenuButton>();
+            Assert.Equal("Split", split.Instance.Text);
+            Assert.Equal(new (string?, int?)[]
+            {
+                ("None", null), (null, null), (methodTag, 2), (statusTag, 10)
+            }, split.Instance.ItemsProvider().Select(item => (item.Text, item.Count)));
+            Assert.Equal("14", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        await cut.InvokeAsync(() => GetSplitChoices().Single(item => item.Text == statusTag).OnClick!());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(statusTag, HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+            Assert.Equal(statusTag, GetSplitChoices().Single(item => item.Checked).Text);
+            var splitButton = cut.Find(".metric-split-button");
+            Assert.Equal($"Split by {statusTag}", splitButton.GetAttribute("aria-label"));
+            Assert.Equal(statusTag, splitButton.QuerySelector("strong")?.TextContent);
+            var traces = GetLatestTraces();
+            Assert.Equal([Resources.ControlsStrings.LabelValueUnset, "200", "201", "202", "203", "204", "205", "206", "207", "208"], traces.Select(t => t.Name));
+            Assert.Equal([2d, 4d, 1d, 1d, 1d, 1d, 1d, 1d, 1d, 1d], traces.Select(t => t.Y.Max()));
+            Assert.Equal("14", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        var filters = cut.FindComponent<ChartFilters>().Instance;
+        var methodFilter = filters.DimensionFilters.Single(filter => filter.Name == methodTag);
+        methodFilter.SetSelectedValues(methodFilter.Values.Where(value => value.Value == "POST"));
+        await cut.InvokeAsync(() => filters.OnDimensionValuesChanged.InvokeAsync(methodFilter));
+        cut.WaitForAssertion(() =>
+        {
+            var trace = Assert.Single(GetLatestTraces());
+            Assert.Equal("200", trace.Name);
+            Assert.Equal(3d, trace.Y.Max());
+            Assert.Equal("3", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        cut.Find(".metric-chart-mode [aria-pressed=false]").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponent<PlotlyChart>().FindComponents<AspireMenuButton>()));
+        Assert.Equal(statusTag, HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+        cut.Find(".metric-chart-mode [aria-pressed=false]").Click();
+        cut.WaitForAssertion(() => Assert.Equal(statusTag, GetSplitChoices().Single(item => item.Checked).Text));
+
+        cut.Find(".metrics-chart-actions button[aria-label='Table']").Click();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<MetricTable>()));
+        Assert.Equal(statusTag, HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+        cut.Find(".metrics-chart-actions button[aria-label='Graph']").Click();
+        cut.WaitForAssertion(() => Assert.Equal(statusTag, GetSplitChoices().Single(item => item.Checked).Text));
+
+        await cut.InvokeAsync(() => GetSplitChoices().Single(item => item.Text == "None").OnClick!());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+            Assert.Null(Assert.Single(GetLatestTraces()).SplitSeriesIndex);
+        });
+
+        void AddPoint(string? status, string method, ulong count)
+        {
+            var point = HistogramTestHelpers.CreatePoint(metricTime, metricTime.AddSeconds(1), [count, 0], [10]);
+            point.Attributes.Add(new KeyValue { Key = methodTag, Value = new AnyValue { StringValue = method } });
+            if (status is not null)
+            {
+                point.Attributes.Add(new KeyValue { Key = statusTag, Value = new AnyValue { StringValue = status } });
+            }
+            histogram.DataPoints.Add(point);
+        }
+
+        IEnumerable<MenuButtonItem> GetSplitChoices() => cut.FindComponent<PlotlyChart>().FindComponent<AspireMenuButton>()
+            .Instance.ItemsProvider().Where(item => item.Role == MenuItemRole.Radio);
+
+        PlotlyTrace[] GetLatestTraces() => Assert.IsType<PlotlyTrace[]>(JSInterop.Invocations.Last(invocation => invocation.Identifier == "initializeChart").Arguments[1]);
     }
 
     [Fact]

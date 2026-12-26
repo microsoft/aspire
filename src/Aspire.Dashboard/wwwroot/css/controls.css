@@ -717,6 +717,13 @@ body {
     margin-inline-start: auto;
 }
 
+.aspire-menu-button > fluent-button.metric-split-button > svg[slot="end"] {
+    flex-basis: 12px;
+    width: 12px !important;
+    height: 20px !important;
+    margin-inline-start: var(--spacingHorizontalS);
+}
+
 .aspire-menu-button > .aspire-menu-container {
     position: absolute;
 }
@@ -782,6 +789,10 @@ body {
     inset-inline-start: auto;
     justify-self: center;
     color: var(--colorNeutralForeground1);
+}
+
+.aspire-menu-container fluent-menu-item.metric-split-menu-option > .aspire-menu-item-indicator {
+    grid-column: 1;
 }
 
 [cell-type="columnheader"] > fluent-menu fluent-menu-item {

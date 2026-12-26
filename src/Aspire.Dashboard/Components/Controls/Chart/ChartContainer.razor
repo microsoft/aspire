@@ -77,7 +77,8 @@ else
             @if (showGraph)
             {
                 <PlotlyChart InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
-                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync" />
+                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync"
+                             SplitTag="@SplitTag" SplitTagChanged="SplitTagChanged" DimensionFilters="DimensionFilters" />
             }
             else
             {

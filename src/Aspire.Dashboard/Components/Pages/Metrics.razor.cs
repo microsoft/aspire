@@ -78,6 +78,10 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     public bool? ShowRunningTotal { get; set; }
 
     [Parameter]
+    [SupplyParameterFromQuery(Name = "split")]
+    public string? SplitTag { get; set; }
+
+    [Parameter]
     [SupplyParameterFromQuery(Name = "duration")]
     public int? DurationMinutes { get; set; }
 
@@ -262,6 +266,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             InstrumentName = PageViewModel.SelectedInstrument?.Name,
             Pinned = PageViewModel.ShowPinned,
             ShowRunningTotal = PageViewModel.ShowRunningTotal,
+            SplitTag = PageViewModel.SplitTag,
             DurationMinutes = (int)PageViewModel.SelectedDuration.Id.TotalMinutes,
             ViewKind = PageViewModel.SelectedViewKind?.ToString()
         };
@@ -290,6 +295,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         viewModel.ShowAll = false;
         viewModel.SelectedViewKind = Enum.TryParse(typeof(MetricViewKind), ViewKindName, out var view) && view is MetricViewKind vk ? vk : null;
         viewModel.ShowRunningTotal = ShowRunningTotal is true;
+        viewModel.SplitTag = SplitTag;
 
         if (Pinned is true)
         {
@@ -411,7 +417,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         var scopeResourceName = resourceNames.Count == 1 ? resourceName : null;
         return DashboardUrls.MetricsUrl(
             scopeResourceName, state.MeterName, state.InstrumentName, state.DurationMinutes, state.ViewKind,
-            pinned: state.Pinned, total: state.ShowRunningTotal, chartResource: scopeResourceName is null ? state.ChartResourceName : null);
+            pinned: state.Pinned, total: state.ShowRunningTotal, chartResource: scopeResourceName is null ? state.ChartResourceName : null, splitTag: state.SplitTag);
     }
 
     private void UpdateInstruments(MetricsViewModel viewModel)
@@ -795,6 +801,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         /// Gets or sets whether a counter or histogram graph shows its total. Also controls the counter table's total.
         /// </summary>
         public bool ShowRunningTotal { get; set; }
+        public string? SplitTag { get; set; }
         public OtlpInstrumentSummary? SelectedInstrument { get; set; }
         public required SelectViewModel<ResourceTypeDetails> SelectedResource { get; set; }
         public SelectViewModel<TimeSpan> SelectedDuration { get; set; } = null!;
@@ -810,6 +817,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         public string? InstrumentName { get; set; }
         public bool Pinned { get; set; }
         public bool ShowRunningTotal { get; set; }
+        public string? SplitTag { get; set; }
         public int DurationMinutes { get; set; }
         public required string? ViewKind { get; set; }
     }
@@ -853,7 +861,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
             view: serializable.ViewKind,
             pinned: serializable.Pinned,
             total: serializable.ShowRunningTotal,
-            chartResource: resourceName is null ? serializable.ChartResourceName : null);
+            chartResource: resourceName is null ? serializable.ChartResourceName : null,
+            splitTag: serializable.SplitTag);
 
         return ResourcesLayout?.AddSelectionToUrl(url) ?? url;
     }
@@ -862,6 +871,12 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     {
         PageViewModel.ShowRunningTotal = showRunningTotal;
         await this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: false);
+    }
+
+    private Task OnSplitTagChangedAsync(string? splitTag)
+    {
+        PageViewModel.SplitTag = splitTag;
+        return this.AfterViewModelChangedAsync(_contentLayout, waitToApplyMobileChange: false);
     }
 
     private async Task OnViewChangedAsync(MetricViewKind newView)

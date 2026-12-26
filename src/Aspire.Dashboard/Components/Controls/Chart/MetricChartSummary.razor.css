@@ -38,6 +38,14 @@
     font-weight: var(--aspire-font-weight-semibold);
 }
 
+.metric-chart-summary-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacingHorizontalS);
+}
+
 .metric-chart-mode {
     display: flex;
     flex-wrap: wrap;

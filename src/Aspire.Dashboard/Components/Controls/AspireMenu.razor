@@ -13,8 +13,8 @@
             OpenedChanged="OnOpenChanged"
             Style="@Style"
             PersistOnItemClick="true"
-            aria-labelledby="@HeaderId">
-    <FluentMenuList role="menu" aria-labelledby="@HeaderId">
+            aria-labelledby="@MenuLabelId">
+    <FluentMenuList role="menu" aria-labelledby="@MenuLabelId">
         @foreach (var item in Items)
         {
             <AspireMenuItem @key="item.RenderKey"

@@ -385,6 +385,33 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Split.
+        /// </summary>
+        public static string ChartContainerSplit {
+            get {
+                return ResourceManager.GetString("ChartContainerSplit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to None.
+        /// </summary>
+        public static string ChartContainerSplitNone {
+            get {
+                return ResourceManager.GetString("ChartContainerSplitNone", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Split by {0}.
+        /// </summary>
+        public static string ChartContainerSplitWithTag {
+            get {
+                return ResourceManager.GetString("ChartContainerSplitWithTag", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Table.
         /// </summary>
         public static string ChartContainerTableTab {

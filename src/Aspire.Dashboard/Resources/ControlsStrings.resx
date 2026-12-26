@@ -141,6 +141,18 @@
     <value>Metric view</value>
     <comment>Accessible group label for the Graph and Table options beside the pin button on a metric detail page. "View" is a noun.</comment>
   </data>
+  <data name="ChartContainerSplit" xml:space="preserve">
+    <value>Split</value>
+    <comment>Button on the metric graph that opens a menu for drawing a separate line for each value of a tag. "Split" is a verb.</comment>
+  </data>
+  <data name="ChartContainerSplitNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Option in the metric graph's split menu that shows all matching values as one aggregated line instead of splitting by a tag.</comment>
+  </data>
+  <data name="ChartContainerSplitWithTag" xml:space="preserve">
+    <value>Split by {0}</value>
+    <comment>Metric graph button label when the graph is split by a tag. {0} is the selected OpenTelemetry tag name, for example http.response.status_code. The application displays the tag name in bold.</comment>
+  </data>
   <data name="OverviewGraphAccessibleLabel" xml:space="preserve">
     <value>Resource graph. The resource list shows the same resources in an accessible format</value>
     <comment>Screen-reader label for the application overview's resource relationship graph. It points to the resource list as the accessible alternative.</comment>

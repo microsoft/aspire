@@ -29,6 +29,62 @@ public class PlotlyChartTests : DashboardTestContext
 {
     private static string GetContainerHtml(string divId) => $"""<div id="{divId}" class="plotly-chart-container"></div>""";
 
+    [Fact]
+    public async Task Render_SplitDeltaCounterTotal_LeavesGapsBetweenObservations()
+    {
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "counter",
+            Unit = "widgets",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Sum,
+            AggregationTemporality = OtlpAggregationTemporality.Delta,
+            IsMonotonic = true,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var end = timeProvider.GetUtcNow();
+        var dimension = new DimensionScope(capacity: 10, [KeyValuePair.Create("region", "<east>")]);
+        dimension.AddPointValue(CreatePoint(end.AddSeconds(-4), 2), context);
+        dimension.AddPointValue(CreatePoint(end.AddSeconds(-2), 3), context);
+        var model = new InstrumentViewModel { ShowRunningTotal = true };
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            builder.Add(p => p.DataEndTime, end);
+            builder.Add(p => p.EnableSummary, true);
+            builder.Add(p => p.SplitTag, "region");
+            builder.Add(p => p.DimensionFilters, [new DimensionFilterViewModel { Name = "region" }]);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "initializeChart");
+            var trace = Assert.Single(Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]));
+            Assert.Equal("&lt;east&gt;", trace.Name);
+            var firstObservation = trace.X.IndexOf(timeProvider.ToLocalDateTimeOffset(end.AddSeconds(-4)));
+            Assert.Equal([2d, null, 5d, null], trace.Y.GetRange(firstObservation, 4));
+            Assert.Equal("5", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        static NumberDataPoint CreatePoint(DateTimeOffset end, long value) => new()
+        {
+            AsInt = value,
+            StartTimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(end.AddSeconds(-1).UtcDateTime),
+            TimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(end.UtcDateTime)
+        };
+    }
+
     [Theory]
     [InlineData(false, "Value: 1 ms", "Time: 0:59:57")]
     [InlineData(true, "1 ms [Value]", "0:59:57 [Time]")]

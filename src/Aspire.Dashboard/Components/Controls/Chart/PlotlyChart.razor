@@ -5,6 +5,11 @@
 
 @if (SummaryInstrument is { } instrument)
 {
-    <MetricChartSummary Instrument="instrument" Values="MetricSummary" ShowRunningTotal="InstrumentViewModel.ShowRunningTotal" TotalChanged="TotalChanged" />
+    RenderFragment splitMenu = @<AspireMenuButton Text="@SplitButtonText" TextMarkup="@SplitButtonMarkup" Title="@SplitButtonText"
+                                                   ButtonAppearance="ButtonAppearance.Default" ButtonClass="metric-split-button"
+                                                   Icon="@(new Icons.Regular.Size12.ChevronDown())" ItemsProvider="GetSplitMenuItems" />;
+    <MetricChartSummary Instrument="instrument" Values="MetricSummary"
+                        ShowRunningTotal="@(ShowHistogramSummary || ChartDataCalculator.IsMonotonicCounter(instrument) ? InstrumentViewModel.ShowRunningTotal : null)"
+                        TotalChanged="TotalChanged" AdditionalActions="@(CanSplit ? splitMenu : null)" />
 }
 <div id="@ChartDivId" class="plotly-chart-container"></div>

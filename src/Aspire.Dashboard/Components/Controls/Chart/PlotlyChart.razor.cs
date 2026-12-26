@@ -13,6 +13,7 @@ using Aspire.Dashboard.Resources;
 using Aspire.Dashboard.Utils;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
+using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Components;
@@ -40,6 +41,60 @@ public partial class PlotlyChart : ChartBase
 
     protected override bool AccumulateHistogramCounts => true;
 
+    [Parameter]
+    public string? SplitTag { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SplitTagChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
+
+    private bool CanSplit => SummaryInstrument is { } instrument &&
+        (instrument.Type != OtlpInstrumentType.Histogram || HistogramCountSelected) &&
+        DimensionFilters.Count > 0;
+
+    protected override string? ActiveSplitTag =>
+        CanSplit && DimensionFilters.Any(filter => filter.Name == SplitTag) ? SplitTag : null;
+
+    private string SplitButtonText => ActiveSplitTag is { } tag
+        ? Loc[nameof(ControlsStrings.ChartContainerSplitWithTag), tag]
+        : Loc[nameof(ControlsStrings.ChartContainerSplit)];
+
+    private MarkupString? SplitButtonMarkup => ActiveSplitTag is { } tag
+        ? new MarkupString(string.Format(CultureInfo.CurrentCulture,
+            HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.ChartContainerSplitWithTag)].Value),
+            $"<strong>{HttpUtility.HtmlEncode(tag)}</strong>"))
+        : null;
+
+    private IList<MenuButtonItem> GetSplitMenuItems()
+    {
+        var selectedTag = ActiveSplitTag;
+        List<MenuButtonItem> items =
+        [
+            new()
+            {
+                Text = Loc[nameof(ControlsStrings.ChartContainerSplitNone)],
+                Class = "metric-split-menu-option",
+                Role = MenuItemRole.Radio,
+                Checked = selectedTag is null,
+                OnClick = () => SplitTagChanged.InvokeAsync(null)
+            },
+            new() { IsDivider = true }
+        ];
+        items.AddRange(DimensionFilters.Select(filter => new MenuButtonItem
+        {
+            Text = filter.Name,
+            Class = "metric-split-menu-option",
+            Count = filter.Values.Count,
+            Role = MenuItemRole.Radio,
+            Checked = filter.Name == selectedTag,
+            RenderKey = filter.Name,
+            OnClick = () => SplitTagChanged.InvokeAsync(filter.Name)
+        }));
+        return items;
+    }
+
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
 
@@ -66,6 +121,7 @@ public partial class PlotlyChart : ChartBase
         var traceDtos = traces.Select(t => new PlotlyTrace
         {
             Name = HttpUtility.HtmlEncode(t.Name),
+            SplitSeriesIndex = t.SplitSeriesIndex,
             Y = t.DiffValues,
             X = xValues,
             Tooltips = t.Tooltips,

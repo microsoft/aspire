@@ -19,20 +19,20 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
     chartContainerDiv.replaceChildren(chartDiv);
 
     var themeColors = getThemeColors();
+    var isSplit = traces[0]?.splitSeriesIndex != null;
 
     var data = [];
     for (var i = 0; i < traces.length; i++) {
         // The server always sends a localized name, so there is no English fallback here.
         var name = traces[i].name;
-        // Colors are assigned by slot in a fixed order so a series keeps its color across re-renders.
-        var color = themeColors.series[i % themeColors.series.length];
+        var splitIndex = traces[i].splitSeriesIndex;
+        var color = themeColors.series[(splitIndex ?? i) % themeColors.series.length];
         var t = {
             x: traces[i].x,
             y: traces[i].y,
             name: name,
             text: traces[i].tooltips,
             hoverinfo: 'text',
-            stackgroup: "one",
             line: {
                 color: color,
                 width: 2,
@@ -41,10 +41,21 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
                 // actual values, e.g. dipping below zero between two zero-valued points.
                 shape: 'spline',
                 smoothing: 0.4
-            },
-            // A translucent fill keeps the stacked areas readable without overpowering the lines.
-            fillcolor: withAlpha(color, themeColors.isDark ? 0.22 : 0.16)
+            }
         };
+        if (splitIndex != null) {
+            // Show isolated observations and leave gaps instead of filling missing buckets with zero.
+            t.mode = 'lines+markers';
+            t.marker = { size: 4, color: color };
+            t.connectgaps = false;
+            t.line.shape = 'linear';
+            const dashStyles = ['solid', 'dash', 'dot', 'dashdot', 'longdash', 'longdashdot'];
+            t.line.dash = dashStyles[Math.floor(splitIndex / themeColors.series.length) % dashStyles.length];
+        } else {
+            t.stackgroup = "one";
+            // A translucent fill keeps the stacked areas readable without overpowering the lines.
+            t.fillcolor = withAlpha(color, themeColors.isDark ? 0.22 : 0.16);
+        }
         data.push(t);
     }
 
@@ -131,6 +142,11 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         }
     };
 
+    if (isSplit) {
+        // Keep the plot usable when a tag has enough values to make the legend scroll.
+        layout.legend.maxheight = 0.25;
+    }
+
     // Plotly 4.x flipped the `showSendToCloud` default to true and points `plotlyServerURL`
     // at https://cloud.plotly.com/newchart. That surfaces a "Share Chart" modebar button which
     // uploads the full chart JSON — i.e. the user's telemetry — to a third-party service.
@@ -150,7 +166,9 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         return;
     }
 
-    fixTraceLineRendering(chartDiv);
+    if (!isSplit) {
+        fixTraceLineRendering(chartDiv);
+    }
 
     // We only want a pointer cursor when the mouse is hovering over an exemplar point.
     // Set the drag layer cursor back to the default and then use plotly_hover/ploty_unhover events to set to pointer.
@@ -162,14 +180,14 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
     var currentPoint = null;
     chartDiv.on('plotly_hover', function (data) {
         var point = data.points[0];
-        if (point.fullData.name == exemplarTrace.name) {
+        if (point.curveNumber === traces.length) {
             currentPoint = point;
             dragLayer.style.cursor = 'pointer';
         }
     });
     chartDiv.on('plotly_unhover', function (data) {
         var point = data.points[0];
-        if (point.fullData.name == exemplarTrace.name) {
+        if (point.curveNumber === traces.length) {
             currentPoint = null;
             dragLayer.style.cursor = 'default';
         }
@@ -208,7 +226,7 @@ export function disposeChart(id) {
     chartResizeObservers.delete(id);
 }
 
-export function updateChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime) {
+export async function updateChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime) {
     var chartContainerDiv = document.getElementById(id);
     if (!chartContainerDiv) {
         console.log(`Couldn't find container '${id}' when updating chart.`);
@@ -216,43 +234,51 @@ export function updateChart(id, traces, exemplarTrace, rangeStartTime, rangeEndT
     }
 
     var chartDiv = chartContainerDiv.firstChild;
-    if (!chartDiv) {
+    if (!chartDiv?.data) {
         console.log(`Couldn't find div inside container '${id}' when updating chart. Chart may not have been successfully initialized.`);
         return;
     }
 
-    var themeColors = getThemeColors();
+    const nextTraces = [...traces, exemplarTrace];
+    const range = [rangeEndTime, rangeStartTime];
 
-    var xUpdate = [];
-    var yUpdate = [];
-    var tooltipsUpdate = [];
-    var traceData = [];
-    for (var i = 0; i < traces.length; i++) {
-        xUpdate.push(traces[i].x);
-        yUpdate.push(traces[i].y);
-        tooltipsUpdate.push(traces[i].tooltips);
-        traceData.push(traces.traceData);
+    // The live time range moves between metric exports. Updating unchanged trace data makes
+    // Plotly recalculate every series and measure the legend on each tick.
+    if (nextTraces.length === chartDiv.data.length &&
+        nextTraces.every((trace, index) => {
+            const current = chartDiv.data[index];
+            return valuesEqual(trace.x, current.x) &&
+                valuesEqual(trace.y, current.y) &&
+                valuesEqual(trace.tooltips, current.text);
+        }) &&
+        valuesEqual(exemplarTrace.traceData, chartDiv.data.at(-1).traceData,
+            (a, b) => a.traceId === b.traceId && a.spanId === b.spanId)) {
+        // The axis labels show whole seconds. Don't lay out the graph again for subsecond
+        // changes to the time range when there is no new data.
+        if (valuesEqual(range, chartDiv.layout.xaxis.range, (a, b) => toAxisSecond(a) === toAxisSecond(b))) {
+            return;
+        }
+        await Plotly.relayout(chartDiv, { 'xaxis.range': range });
+    } else {
+        await Plotly.update(chartDiv, {
+            x: nextTraces.map(trace => trace.x),
+            y: nextTraces.map(trace => trace.y),
+            text: nextTraces.map(trace => trace.tooltips),
+            traceData: nextTraces.map(trace => trace.traceData)
+        }, { 'xaxis.range': range });
     }
 
-    xUpdate.push(exemplarTrace.x);
-    yUpdate.push(exemplarTrace.y);
-    tooltipsUpdate.push(exemplarTrace.tooltips);
-    traceData.push(exemplarTrace.traceData);
+    if (chartDiv.isConnected && traces[0]?.splitSeriesIndex == null) {
+        fixTraceLineRendering(chartDiv);
+    }
+}
 
-    var data = {
-        x: xUpdate,
-        y: yUpdate,
-        text: tooltipsUpdate,
-        traceData: traceData
-    };
+function valuesEqual(left, right, equals = (a, b) => a === b) {
+    return left.length === right?.length && left.every((value, index) => equals(value, right[index]));
+}
 
-    var layout = {
-        xaxis: getXAxisLayout(themeColors, rangeStartTime, rangeEndTime)
-    };
-
-    Plotly.update(chartDiv, data, layout);
-
-    fixTraceLineRendering(chartDiv);
+function toAxisSecond(time) {
+    return Math.floor(Date.parse(time) / 1000);
 }
 
 function getXAxisLayout(themeColors, rangeStartTime, rangeEndTime) {
@@ -323,7 +349,7 @@ function fixTraceLineRendering(chartDiv) {
     // https://github.com/plotly/plotly.js/issues/6579
     var parent = chartDiv.querySelector(".scatterlayer");
 
-    if (parent.childNodes.length > 0) {
+    if (parent?.childNodes.length > 0) {
         for (var i = 1; i < parent.childNodes.length; i++) {
             var child = parent.childNodes[i];
             parent.insertBefore(child, parent.firstChild);
