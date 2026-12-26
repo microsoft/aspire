@@ -119,7 +119,7 @@
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionConfigured">
         <source>Save these settings to [user secrets]({0}) so future AppHost runs use them.</source>
-        <target state="new">Save these settings to [user secrets]({0}) so future AppHost runs use them.</target>
+        <target state="translated">Speichern Sie diese Einstellungen unter [Benutzergeheimnisse]({0}), damit sie bei zukünftigen Ausführungen von AppHost verwendet werden.</target>
         <note>Save option in the browser settings dialog. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ConfigureTrackedBrowserSaveToUserSecretsDescriptionNotConfigured">

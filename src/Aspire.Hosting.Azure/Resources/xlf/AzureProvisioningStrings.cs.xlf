@@ -291,9 +291,9 @@
         <source>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
 To learn more, see the [Azure provisioning docs]({0}).</source>
-        <target state="new">Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
+        <target state="translated">Vyberte tenanta, předplatné, skupinu prostředků a umístění Azure, které má služba Aspire použít ke zřizování.
 
-To learn more, see the [Azure provisioning docs]({0}).</target>
+Další informace najdete v [Azure provisioning docs]({0}).</target>
         <note>Provisioning settings prompt. {0} is the documentation URL (https://aka.ms/aspire/azure/provisioning). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="InputsPrimaryButtonText">

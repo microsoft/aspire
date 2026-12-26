@@ -291,9 +291,9 @@
         <source>Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
 
 To learn more, see the [Azure provisioning docs]({0}).</source>
-        <target state="new">Select the Azure tenant, subscription, resource group, and location Aspire should use for provisioning.
+        <target state="translated">選取 Aspire 應該用於佈建的 Azure 租用戶、訂用帳戶、資源群組和位置。
 
-To learn more, see the [Azure provisioning docs]({0}).</target>
+若要深入了解，請參閱 [Azure 佈建文件]({0})。</target>
         <note>Provisioning settings prompt. {0} is the documentation URL (https://aka.ms/aspire/azure/provisioning). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="InputsPrimaryButtonText">

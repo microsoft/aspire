@@ -39,12 +39,12 @@
       </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run '{1}' to initialize user secrets.</source>
-        <target state="new">Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run '{1}' to initialize user secrets.</target>
+        <target state="translated">'{0}' kaynağının yaşam süresi kalıcı ancak AppHost projesinde kullanıcı gizli dizileri yapılandırılmamış. Oluşturulan parametre değerleri (parolalar gibi) her yeniden başlatmada değişebilir ve bu da kalıcı kapsayıcıların yeniden oluşturulmasına yol açabilir. Kullanıcı gizli dizilerini başlatmak için '{1}' komutunu çalıştırın.</target>
         <note>Warning when a persistent container depends on generated parameters. {0} is the resource name (for example, redis); {1} is the command for initializing user secrets (aspire secret set).</note>
       </trans-unit>
       <trans-unit id="PublishModeNotSupportedByRunCommand">
         <source>The AppHost is in publish mode and cannot be started with '{0}'. Use '{1}' instead.</source>
-        <target state="new">The AppHost is in publish mode and cannot be started with '{0}'. Use '{1}' instead.</target>
+        <target state="translated">AppHost yayımlama modunda ve '{0}' ile başlatılamıyor. Bunun yerine '{1}' kullanın.</target>
         <note>Error when starting a publish-mode AppHost. {0} is the command the user ran (aspire run); {1} is the command to use instead (aspire publish).</note>
       </trans-unit>
       <trans-unit id="RequiredCommandNotFound">
