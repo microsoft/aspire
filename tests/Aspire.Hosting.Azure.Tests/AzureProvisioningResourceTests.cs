@@ -115,6 +115,87 @@ public class AzureProvisioningResourceTests(ITestOutputHelper testOutputHelper)
         Assert.Same(container.Resource, provisioningResource.TargetResource);
     }
 
+    [Fact]
+    public async Task WithParameter_ReferenceExpressionWithSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var secret = builder.AddParameter("subject-secret", secret: true);
+
+        var identity = builder.AddAzureUserAssignedIdentity("mi")
+            .WithParameter("fromExpression", ReferenceExpression.Create($"prefix-{secret}"));
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(identity.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithParameter_ReferenceExpressionWithoutSecret_IsNotSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var region = builder.AddParameter("region");
+
+        var identity = builder.AddAzureUserAssignedIdentity("mi")
+            .WithParameter("fromExpression", ReferenceExpression.Create($"prefix-{region}"));
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(identity.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithParameter_NestedReferenceExpressionWithSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var secret = builder.AddParameter("subject-secret", secret: true);
+
+        var inner = ReferenceExpression.Create($"key-{secret}");
+        var outer = ReferenceExpression.Create($"prefix-{inner}");
+
+        var identity = builder.AddAzureUserAssignedIdentity("mi")
+            .WithParameter("fromExpression", outer);
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(identity.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithParameter_ConnectionStringWithSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var password = builder.AddParameter("password", secret: true);
+
+        var db = builder.AddConnectionString("db", ReferenceExpression.Create($"Host=mydb;Password={password}"));
+
+        var identity = builder.AddAzureUserAssignedIdentity("mi")
+            .WithParameter("fromConnectionString", db);
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(identity.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
+    [Fact]
+    public async Task WithParameter_ReferenceExpressionWithKeyVaultSecret_IsSecure()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, testOutputHelper);
+
+        var keyVault = builder.AddAzureKeyVault("kv");
+        var secret = keyVault.GetSecret("api-key");
+
+        var identity = builder.AddAzureUserAssignedIdentity("mi")
+            .WithParameter("fromExpression", ReferenceExpression.Create($"prefix-{secret}"));
+
+        var (_, bicep) = await AzureManifestUtils.GetManifestWithBicep(identity.Resource);
+
+        await Verify(bicep, extension: "bicep");
+    }
+
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ExecuteBeforeStartHooksAsync")]
     private static extern Task ExecuteBeforeStartHooksAsync(DistributedApplication app, CancellationToken cancellationToken);
 

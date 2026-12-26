@@ -157,7 +157,7 @@ public static class AzureProvisioningResourceExtensions
 
         infrastructure.AspireResource.Parameters[parameterName] = manifestExpressionProvider;
 
-        return GetOrAddParameter(infrastructure, parameterName, isSecure);
+        return GetOrAddParameter(infrastructure, parameterName, isSecure ?? ContainsSecret(manifestExpressionProvider));
     }
 
     /// <summary>
@@ -272,8 +272,21 @@ public static class AzureProvisioningResourceExtensions
 
         infrastructure.AspireResource.Parameters[parameterName] = expression;
 
-        return GetOrAddParameter(infrastructure, parameterName);
+        return GetOrAddParameter(infrastructure, parameterName, isSecure: ContainsSecret(expression));
     }
+
+    // A value can carry a secret without being one, for example nested in an expression or a connection string.
+    // Keep ParameterResource first: ConnectionStringParameterResource is also an IResourceWithConnectionString
+    // whose expression contains the parameter itself, so matching it there would recurse forever.
+    internal static bool ContainsSecret(object? value) => value switch
+    {
+        ParameterResource parameter => parameter.Secret,
+        ReferenceExpression expression => expression.ValueProviders.Any(ContainsSecret),
+        IResourceWithConnectionString resource => ContainsSecret(resource.ConnectionStringExpression),
+        IAzureKeyVaultSecretReference => true,
+        ConnectionStringReference reference => ContainsSecret(reference.ConnectionStringExpression),
+        _ => false
+    };
 
     private static ProvisioningParameter GetOrAddParameter(AzureResourceInfrastructure infrastructure, string parameterName, bool? isSecure = null)
     {
