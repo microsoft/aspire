@@ -169,8 +169,7 @@ For select option templates, add a hidden element with `data-tooltip-option` con
 the Fluent option's pointer-selection behavior.
 
 Metrics chart points are hit-tested by Plotly rather than exposed as DOM anchors. Each chart reuses one HTML tooltip
-for its points and shares its table styling with the trace log preview. The tooltip prefers the right side of the
-hovered reading when there is room and keeps its arrow aligned with the reading when it changes sides.
+for its points. The tooltip prefers the right side of the hovered reading and moves to the left when there isn't room.
 Hovering a histogram percentile line shows its value for that interval. Percentiles with the same value share a tooltip.
 
 ### Split metrics

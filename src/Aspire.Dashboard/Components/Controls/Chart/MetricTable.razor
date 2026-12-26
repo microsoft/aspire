@@ -24,7 +24,7 @@
 {
     <div class="metric-table-summary">
         <MetricChartSummary Instrument="instrument" Values="MetricSummary"
-                            ShowRunningTotal="@(ShowHistogramSummary || ChartDataCalculator.IsMonotonicCounter(instrument) ? InstrumentViewModel.ShowRunningTotal : null)"
+                            ShowRunningTotal="InstrumentViewModel.ShowRunningTotal"
                             TotalChanged="TotalChanged" SplitTag="@ActiveSplitTag" SplitTagChanged="SplitTagChanged"
                             SplitOptions="@(CanSplit ? DimensionFilters : [])" />
     </div>

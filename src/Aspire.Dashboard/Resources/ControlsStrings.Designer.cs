@@ -232,24 +232,6 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to call.
-        /// </summary>
-        public static string ChartContainerHistogramCall {
-            get {
-                return ResourceManager.GetString("ChartContainerHistogramCall", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to calls.
-        /// </summary>
-        public static string ChartContainerHistogramCalls {
-            get {
-                return ResourceManager.GetString("ChartContainerHistogramCalls", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts..
         /// </summary>
         public static string ChartContainerHistogramGraphIncompatibleBounds {
@@ -286,24 +268,6 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to operation.
-        /// </summary>
-        public static string ChartContainerHistogramOperation {
-            get {
-                return ResourceManager.GetString("ChartContainerHistogramOperation", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to operations.
-        /// </summary>
-        public static string ChartContainerHistogramOperations {
-            get {
-                return ResourceManager.GetString("ChartContainerHistogramOperations", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to P50: {0}.
         /// </summary>
         public static string ChartContainerHistogramP50Value {
@@ -318,24 +282,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ChartContainerHistogramPercentiles {
             get {
                 return ResourceManager.GetString("ChartContainerHistogramPercentiles", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to request.
-        /// </summary>
-        public static string ChartContainerHistogramRequest {
-            get {
-                return ResourceManager.GetString("ChartContainerHistogramRequest", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to requests.
-        /// </summary>
-        public static string ChartContainerHistogramRequests {
-            get {
-                return ResourceManager.GetString("ChartContainerHistogramRequests", resourceCulture);
             }
         }
 
@@ -429,15 +375,6 @@ namespace Aspire.Dashboard.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to {0} per interval.
-        /// </summary>
-        public static string ChartContainerUnitPerInterval {
-            get {
-                return ResourceManager.GetString("ChartContainerUnitPerInterval", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to {0} per second.
         /// </summary>

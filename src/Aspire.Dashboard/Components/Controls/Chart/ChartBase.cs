@@ -41,7 +41,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
     // Full updates always run. This interval only throttles recurring tick updates.
     protected virtual TimeSpan UpdateInterval => TimeSpan.FromSeconds(0.2);
-    protected virtual bool AccumulateHistogramCounts => false;
     protected bool CanSplit => SummaryInstrument is { } instrument &&
         (instrument.Type != OtlpInstrumentType.Histogram || HistogramCountSelected) &&
         DimensionFilters.Count > 0;
@@ -237,14 +236,11 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             ? Loc[nameof(ControlsStrings.PlotlyChartCount)]
             : InstrumentUnitResolver.ResolveSeriesName(instrument, Loc);
 
-        var isCounter = ChartDataCalculator.IsMonotonicCounter(instrument);
-        var showCounterSummary = isCounter && summaryInstrument is not null;
-        var showChange = isCounter && !InstrumentViewModel.ShowRunningTotal;
-        if (showChange)
+        var showCounterSummary = summaryInstrument is not null && ChartDataCalculator.IsMonotonicCounter(instrument);
+        var showRate = showCounterSummary && !InstrumentViewModel.ShowRunningTotal;
+        if (showRate)
         {
-            unit = string.Format(CultureInfo.CurrentCulture, Loc[showCounterSummary
-                ? nameof(ControlsStrings.ChartContainerUnitPerSecond)
-                : nameof(ControlsStrings.ChartContainerUnitPerInterval)], unit);
+            unit = string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.ChartContainerUnitPerSecond)], unit);
         }
 
         var calculator = new ChartDataCalculator(GraphPointCount, Duration);
@@ -269,23 +265,14 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
                     dimensions, _currentDataStartTime, instrument.AggregationTemporality, trace.Values);
                 // The final point extends the line to the edge of the graph but represents an unfinished bucket.
                 summary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), GetLatestCompletedValue(data, rates));
-                if (showChange || !ReferenceEquals(totals, trace.Values))
+                if (showRate || !ReferenceEquals(totals, trace.Values))
                 {
-                    ReplaceTraceValues(trace, showChange ? rates : totals);
+                    ReplaceTraceValues(trace, showRate ? rates : totals);
                 }
             }
             else if (summaryInstrument is not null)
             {
                 summary = (GetLatestCompletedValue(data, data.GetSummaryTrace().Values), null);
-            }
-
-            if (showChange && !showCounterSummary)
-            {
-                // A counter reports a running total. Convert it to the increase in each interval, using the same
-                // calculation as the counter's card.
-                var trace = data.Traces.Single();
-                var increases = calculator.CalculateCounterIncreaseValues(dimensions, _currentDataStartTime, instrument.AggregationTemporality);
-                ReplaceTraceValues(trace, increases);
             }
         }
         else
@@ -298,7 +285,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             // Keep the aggregate summary and time axis, replacing just the displayed traces.
             data.Traces.Clear();
             data.Exemplars.Clear();
-            AddSplitTraces(data.Traces, calculator, dimensions, instrument, splitTag, showChange);
+            AddSplitTraces(data.Traces, calculator, dimensions, instrument, splitTag, showRate);
 
             // Values can age out of the window without the underlying dimension set changing.
             // Plotly updates by position, so replace the chart when its series change.
@@ -332,7 +319,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         await OnChartUpdatedAsync(data.Traces, data.XValues, data.Exemplars, unit, splitTag, tickUpdate, inProgressDataTime, CancellationToken);
     }
 
-    private void AddSplitTraces(List<ChartTrace> traces, ChartDataCalculator calculator, List<DimensionScope> dimensions, OtlpInstrumentSummary instrument, string tag, bool showChange)
+    private void AddSplitTraces(List<ChartTrace> traces, ChartDataCalculator calculator, List<DimensionScope> dimensions, OtlpInstrumentSummary instrument, string tag, bool showRate)
     {
         foreach (var group in dimensions.GroupBy(dimension => Array.Find(dimension.Attributes, attribute => attribute.Key == tag).Value, StringComparer.Ordinal)
                      .OrderBy(group => group.Key, StringComparer.Ordinal))
@@ -348,7 +335,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             if (ChartDataCalculator.IsMonotonicCounter(instrument))
             {
                 var (totals, rates) = calculator.CalculateCounterSeries(groupDimensions, _currentDataStartTime, instrument.AggregationTemporality, trace.Values);
-                if (showChange)
+                if (showRate)
                 {
                     ReplaceTraceValues(trace, rates);
                 }
@@ -401,7 +388,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             ? GetLatestCompletedValue(percentiles, percentiles.GetSummaryTrace().Values)
             : calculator.FindLatestHistogramP50(dimensions, _currentDataStartTime);
         summary = (totals.Take(totals.Count - 1).LastOrDefault(value => value is not null), p50);
-        if (showCount && AccumulateHistogramCounts && !ReferenceEquals(totals, trace.Values))
+        if (showCount && !ReferenceEquals(totals, trace.Values))
         {
             ReplaceTraceValues(trace, totals);
         }

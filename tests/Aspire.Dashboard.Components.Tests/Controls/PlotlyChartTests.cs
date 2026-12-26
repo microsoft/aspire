@@ -411,7 +411,6 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(false, false, 5, "{request}", "Requests per interval", null, null)]
     [InlineData(false, true, 5, "{request}", "Requests", null, null)]
     [InlineData(true, false, 5, "{request}", "Requests per second", "Total requests", "0 requests / sec")]
     [InlineData(true, true, 5, "{request}", "Requests", "Total requests", "0 requests / sec")]
@@ -419,7 +418,7 @@ public class PlotlyChartTests : DashboardTestContext
     [InlineData(true, false, 5, "1", "Value per second", "Total", "0 / sec")]
     [InlineData(true, false, null, "{request}", "Requests per second", "Total requests", "\u2014 requests / sec")]
     [InlineData(true, false, null, "1", "Value per second", "Total", "\u2014 / sec")]
-    public async Task Render_CumulativeCounter_ShowsChangeOrTotal(bool enableCounterSummary, bool showRunningTotal, int? total, string unit,
+    public async Task Render_CumulativeCounter_ShowsRateOrTotal(bool enableCounterSummary, bool showRunningTotal, int? total, string unit,
         string expectedTrace, string? expectedTotalLabel, string? expectedRate)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -628,16 +627,11 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData("http.server.request.duration", OtlpAggregationTemporality.Delta, false, false, "Total requests in view")]
-    [InlineData("http.client.request.duration", OtlpAggregationTemporality.Delta, true, false, "Total requests in view")]
-    [InlineData("rpc.client.call.duration", OtlpAggregationTemporality.Cumulative, false, false, "Total calls")]
-    [InlineData("db.client.operation.duration", OtlpAggregationTemporality.Cumulative, true, false, "Total operations")]
-    [InlineData("custom.request.duration", OtlpAggregationTemporality.Delta, true, false, "Total observations in view")]
-    [InlineData("http.server.request.duration", OtlpAggregationTemporality.Cumulative, false, true, "Total request")]
-    [InlineData("rpc.client.call.duration", OtlpAggregationTemporality.Delta, true, true, "Total call in view")]
-    [InlineData("db.client.operation.duration", OtlpAggregationTemporality.Cumulative, true, true, "Total operation")]
-    [InlineData("custom.request.duration", OtlpAggregationTemporality.Delta, false, true, "Total observation in view")]
-    public async Task Render_HistogramSummary_ShowsTotalAndLatestCompletedP50(string name, OtlpAggregationTemporality temporality,
+    [InlineData(OtlpAggregationTemporality.Delta, false, false, "Total observations in view")]
+    [InlineData(OtlpAggregationTemporality.Delta, true, false, "Total observations in view")]
+    [InlineData(OtlpAggregationTemporality.Cumulative, false, false, "Total observations")]
+    [InlineData(OtlpAggregationTemporality.Cumulative, true, true, "Total observation")]
+    public async Task Render_HistogramSummary_ShowsTotalAndLatestCompletedP50(OtlpAggregationTemporality temporality,
         bool showRunningTotal, bool singleObservation, string expectedLabel)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -649,7 +643,7 @@ public class PlotlyChartTests : DashboardTestContext
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var summary = new OtlpInstrumentSummary
         {
-            Name = name,
+            Name = "duration",
             Unit = "ms",
             Description = string.Empty,
             Parent = new OtlpScope("meter", string.Empty, []),

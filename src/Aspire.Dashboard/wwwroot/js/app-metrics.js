@@ -3,7 +3,6 @@ import './plotly-basic-4.4.0.min.js'
 const chartLabelFontSize = 12;
 const tooltipEdgeInset = 4;
 const tooltipPointOffset = 13;
-const chartResizeObservers = new Map();
 
 export async function initializeChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime, serverLocale, chartInterop) {
     registerLocale(serverLocale);
@@ -16,7 +15,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
 
     // Reusing a div can create issues with chart lines appearing beyond the end range.
     // Workaround this issue by replacing the chart div. Ensures we start from a new state.
-    disposeChart(id);
+    chartContainerDiv.firstChild?.resizeObserver?.disconnect();
     var chartDiv = document.createElement("div");
     chartContainerDiv.replaceChildren(chartDiv);
 
@@ -168,7 +167,9 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
 
     // Observe the viewport rather than the Plotly element, whose size changes as a result of resizing the plot.
     const resizeObserver = new ResizeObserver(entries => {
+        // Removing the container notifies the observer because its size becomes zero.
         if (!chartDiv.isConnected) {
+            resizeObserver.disconnect();
             return;
         }
 
@@ -185,7 +186,7 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
             }
         }
     });
-    chartResizeObservers.set(id, resizeObserver);
+    chartDiv.resizeObserver = resizeObserver;
     resizeObserver.observe(chartContainerDiv);
     resizeObserver.observe(chartTooltip.element, { box: 'border-box' });
 }
@@ -194,12 +195,11 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
     const tooltip = document.createElement('div');
     tooltip.className = 'metric-chart-tooltip';
     tooltip.hidden = true;
-    tooltip.style.setProperty('--metric-tooltip-edge-inset', `${tooltipEdgeInset}px`);
+    tooltip.style.setProperty('--metric-tooltip-side-space', `${tooltipPointOffset + tooltipEdgeInset}px`);
 
     const title = document.createElement('div');
     title.className = 'metric-chart-tooltip-title';
     const table = document.createElement('table');
-    table.className = 'tooltip-details-table';
     const body = table.createTBody();
     tooltip.append(title, table);
     chartDiv.append(tooltip);
@@ -232,31 +232,15 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
 
         // ResizeObserver supplies the card size so hover events don't force synchronous layout.
         const { xPixel: x, yPixel: y } = currentPoint;
+        // The card is narrower than half the graph, so it always fits on one side of the reading.
         const right = x + tooltipPointOffset;
-        const left = x - tooltipPointOffset - tooltipWidth;
         const fitsRight = right + tooltipWidth <= chartWidth - tooltipEdgeInset;
-        let placement, cardLeft, cardTop, arrowOffset;
-        if (fitsRight || left >= tooltipEdgeInset) {
-            placement = fitsRight ? 'right' : 'left';
-            cardLeft = fitsRight ? right : left;
-            cardTop = Math.max(tooltipEdgeInset, Math.min(y - tooltipHeight / 2, chartHeight - tooltipHeight - tooltipEdgeInset));
-            arrowOffset = y - cardTop;
-        } else {
-            // A wide card may not fit on either side. Prefer above, where it won't sit under the cursor.
-            const above = y - tooltipPointOffset - tooltipHeight;
-            const below = y + tooltipPointOffset;
-            const fitsBelow = below + tooltipHeight <= chartHeight - tooltipEdgeInset;
-            const placeAbove = above >= tooltipEdgeInset || (!fitsBelow && y >= chartHeight / 2);
-            placement = placeAbove ? 'above' : 'below';
-            cardLeft = Math.max(tooltipEdgeInset, Math.min(x - tooltipWidth / 2, chartWidth - tooltipWidth - tooltipEdgeInset));
-            cardTop = placeAbove ? above : below;
-            arrowOffset = x - cardLeft;
-        }
+        const cardTop = Math.max(tooltipEdgeInset, Math.min(y - tooltipHeight / 2, chartHeight - tooltipHeight - tooltipEdgeInset));
 
-        tooltip.style.left = `${cardLeft}px`;
+        tooltip.style.left = `${fitsRight ? right : x - tooltipPointOffset - tooltipWidth}px`;
         tooltip.style.top = `${cardTop}px`;
-        tooltip.style.setProperty('--metric-tooltip-arrow-offset', `${arrowOffset}px`);
-        tooltip.dataset.placement = placement;
+        tooltip.style.setProperty('--metric-tooltip-arrow-offset', `${y - cardTop}px`);
+        tooltip.dataset.placement = fitsRight ? 'right' : 'left';
     }
 
     function hideTooltip() {
@@ -287,7 +271,6 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
                 const row = document.createElement('tr');
                 const heading = document.createElement('th');
                 heading.scope = 'row';
-                heading.className = 'label-column';
                 heading.textContent = label;
                 row.append(heading, document.createElement('td'));
                 row.cells[1].textContent = value;
@@ -337,11 +320,6 @@ function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
     });
 
     return { element: tooltip, setViewportSize, setSize };
-}
-
-export function disposeChart(id) {
-    chartResizeObservers.get(id)?.disconnect();
-    chartResizeObservers.delete(id);
 }
 
 export async function updateChart(id, traces, exemplarTrace, rangeStartTime, rangeEndTime) {

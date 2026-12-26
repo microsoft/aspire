@@ -28,7 +28,7 @@ public partial class MetricChartSummary
     public required (double? PrimaryValue, double? SecondaryValue) Values { get; set; }
 
     [Parameter]
-    public bool? ShowRunningTotal { get; set; }
+    public bool ShowRunningTotal { get; set; }
 
     [Parameter]
     public EventCallback<bool> TotalChanged { get; set; }
@@ -96,7 +96,7 @@ public partial class MetricChartSummary
     {
         var pluralize = InstrumentUnitResolverExtensions.UsePluralUnit(Values.PrimaryValue);
         var unit = IsHistogram
-            ? GetHistogramObservationUnit(Instrument.Name, pluralize)
+            ? Loc[pluralize ? nameof(ControlsStrings.ChartContainerHistogramObservations) : nameof(ControlsStrings.ChartContainerHistogramObservation)]
             : string.IsNullOrWhiteSpace(Instrument.Unit)
                 ? string.Empty
                 : InstrumentUnitResolver.ResolveDisplayedUnit(Instrument, capitalize: false, pluralize);
@@ -108,18 +108,6 @@ public partial class MetricChartSummary
 
         return Loc[isWindowTotal ? nameof(ControlsStrings.ChartContainerCounterWindowTotalWithUnit) : nameof(ControlsStrings.ChartContainerCounterTotalWithUnit), unit];
     }
-
-    // The sample unit (e.g. "s") does not identify what was counted. Recognize only exact OTel metric names.
-    // https://opentelemetry.io/docs/specs/semconv/http/http-metrics/
-    // https://opentelemetry.io/docs/specs/semconv/rpc/rpc-metrics/
-    // https://opentelemetry.io/docs/specs/semconv/db/database-metrics/
-    private string GetHistogramObservationUnit(string name, bool pluralize) => Loc[name switch
-    {
-        "http.server.request.duration" or "http.client.request.duration" => pluralize ? nameof(ControlsStrings.ChartContainerHistogramRequests) : nameof(ControlsStrings.ChartContainerHistogramRequest),
-        "rpc.server.call.duration" or "rpc.client.call.duration" => pluralize ? nameof(ControlsStrings.ChartContainerHistogramCalls) : nameof(ControlsStrings.ChartContainerHistogramCall),
-        "db.client.operation.duration" => pluralize ? nameof(ControlsStrings.ChartContainerHistogramOperations) : nameof(ControlsStrings.ChartContainerHistogramOperation),
-        _ => pluralize ? nameof(ControlsStrings.ChartContainerHistogramObservations) : nameof(ControlsStrings.ChartContainerHistogramObservation)
-    }];
 
     private MarkupString FormatSecondarySummary()
     {

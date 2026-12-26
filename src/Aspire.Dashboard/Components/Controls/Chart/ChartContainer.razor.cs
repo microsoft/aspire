@@ -68,13 +68,13 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required IReadOnlyList<string> PinResourceNames { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter or histogram graph shows its total. Also controls the counter table's total.
+    /// Gets or sets whether a counter or histogram shows its total.
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowRunningTotal { get; set; }
 
     /// <summary>
-    /// Raised when the user switches the graph's total mode or the counter table's total, so the page can keep the choice in the URL.
+    /// Raised when the user switches between the total and the alternative view, so the page can keep the choice in the URL.
     /// </summary>
     [Parameter, EditorRequired]
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }

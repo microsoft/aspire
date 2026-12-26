@@ -137,6 +137,59 @@ public class MetricTableTests : DashboardTestContext
         });
     }
 
+    [Fact]
+    public async Task Render_DeltaHistogramCount_ShowsRunningTotals()
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        FluentUISetupHelpers.SetupFluentDataGrid(this);
+        MetricsSetupHelpers.SetupChartContainer(this);
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+
+        var endTime = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var instrument = new OtlpInstrumentSummary
+        {
+            Name = "duration",
+            Unit = "ms",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Histogram,
+            AggregationTemporality = OtlpAggregationTemporality.Delta,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var dimension = new DimensionScope(capacity: 100, []);
+        AddPoint(secondsBeforeEnd: 17, count: 3);
+        AddPoint(secondsBeforeEnd: 7, count: 10);
+
+        var model = new InstrumentViewModel { ShowRunningTotal = true };
+        await model.UpdateDataAsync(instrument, [dimension], hasOverflow: false);
+        var cut = Render<MetricTable>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromMinutes(5));
+            builder.Add(p => p.DataEndTime, endTime);
+            builder.Add(p => p.EnableSummary, true);
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("13", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            Assert.Equal(["Time", "Count"], cut.FindAll("th").Select(column => column.TextContent.Trim()));
+            Assert.Equal(["13", "3"], cut.FindAll("[role='gridcell']:has([aria-label='Value increased'])").Select(cell => cell.TextContent.Trim()));
+        });
+
+        void AddPoint(int secondsBeforeEnd, ulong count) => dimension.AddHistogramValue(new HistogramDataPoint
+        {
+            StartTimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(endTime.AddSeconds(-secondsBeforeEnd).UtcDateTime),
+            TimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(endTime.AddSeconds(2 - secondsBeforeEnd).UtcDateTime),
+            Count = count,
+            ExplicitBounds = { 10 },
+            BucketCounts = { count, 0 }
+        }, instrument.AggregationTemporality, context);
+    }
+
     [Theory]
     [InlineData("Número")]
     [InlineData("<b>Bold</b>")]

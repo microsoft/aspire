@@ -305,14 +305,6 @@
     <value>Show count</value>
     <comment>Metrics histogram switch that shows the number of observations instead of percentile values. Match this label in the incompatible bucket boundaries message.</comment>
   </data>
-  <data name="ChartContainerHistogramCall" xml:space="preserve">
-    <value>call</value>
-    <comment>Singular noun for one remote procedure call counted by a histogram. Inserted into the total label above the graph or table (for example, Total call).</comment>
-  </data>
-  <data name="ChartContainerHistogramCalls" xml:space="preserve">
-    <value>calls</value>
-    <comment>Plural noun for remote procedure calls counted by a histogram. Inserted into the total label above the graph (for example, Total calls).</comment>
-  </data>
   <data name="ChartContainerHistogramGraphIncompatibleBounds" xml:space="preserve">
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</value>
     <comment>Warning above a histogram graph or table when incompatible buckets prevent percentile calculations. {0} is the mode button label (for example, Count).</comment>
@@ -323,19 +315,11 @@
   </data>
   <data name="ChartContainerHistogramObservation" xml:space="preserve">
     <value>observation</value>
-    <comment>Singular noun for one recorded measurement when the histogram does not identify a more specific entity. Inserted into the total label above the graph or table (for example, Total observation).</comment>
+    <comment>Singular noun for one recorded measurement. Inserted into the total label above the graph or table (for example, Total observation).</comment>
   </data>
   <data name="ChartContainerHistogramObservations" xml:space="preserve">
     <value>observations</value>
-    <comment>Plural noun for recorded measurements when the histogram does not identify a more specific entity. Inserted into the total label above the graph.</comment>
-  </data>
-  <data name="ChartContainerHistogramOperation" xml:space="preserve">
-    <value>operation</value>
-    <comment>Singular noun for one database operation counted by a histogram. Inserted into the total label above the graph or table (for example, Total operation).</comment>
-  </data>
-  <data name="ChartContainerHistogramOperations" xml:space="preserve">
-    <value>operations</value>
-    <comment>Plural noun for database operations counted by a histogram. Inserted into the total label above the graph (for example, Total operations).</comment>
+    <comment>Plural noun for recorded measurements. Inserted into the total label above the graph.</comment>
   </data>
   <data name="ChartContainerHistogramP50Value" xml:space="preserve">
     <value>P50: {0}</value>
@@ -344,14 +328,6 @@
   <data name="ChartContainerHistogramPercentiles" xml:space="preserve">
     <value>Percentiles</value>
     <comment>Histogram graph or table mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</comment>
-  </data>
-  <data name="ChartContainerHistogramRequest" xml:space="preserve">
-    <value>request</value>
-    <comment>Singular noun for one HTTP request counted by a histogram. Inserted into the total label above the graph or table (for example, Total request).</comment>
-  </data>
-  <data name="ChartContainerHistogramRequests" xml:space="preserve">
-    <value>requests</value>
-    <comment>Plural noun for HTTP requests counted by a histogram. Inserted into the total label above the graph (for example, Total requests).</comment>
   </data>
   <data name="ChartContainerIncompatibleHistogramBounds" xml:space="preserve">
     <value>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</value>
@@ -756,10 +732,6 @@
   <data name="Download" xml:space="preserve">
     <value>Download</value>
     <comment>Button and accessible name in the text visualizer that saves the displayed content as a file.</comment>
-  </data>
-  <data name="ChartContainerUnitPerInterval" xml:space="preserve">
-    <value>{0} per interval</value>
-    <comment>Unit label for the Metrics counter table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</comment>
   </data>
   <data name="ChartContainerUnitPerSecond" xml:space="preserve">
     <value>{0} per second</value>

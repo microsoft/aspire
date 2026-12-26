@@ -14,26 +14,23 @@
             {
                 <div class="metric-chart-current">@FormatSecondarySummary()</div>
             }
-            @if (ShowRunningTotal is not null || SplitOptions.Count > 0)
-            {
-                <div class="metric-chart-summary-controls">
-                    @if (ShowRunningTotal is { } showTotal)
-                    {
-                        <div class="metric-chart-mode" role="group" aria-label="@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramGraphMode) : nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
-                            <button type="button" aria-pressed="@(!showTotal ? "true" : "false")"
-                                    @onclick="() => TotalChanged.InvokeAsync(false)">@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramPercentiles) : nameof(ControlsStrings.ChartContainerCounterRate)]</button>
-                            <button type="button" aria-pressed="@(showTotal ? "true" : "false")"
-                                    @onclick="() => TotalChanged.InvokeAsync(true)">@Loc[IsHistogram ? nameof(ControlsStrings.PlotlyChartCount) : nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
-                        </div>
-                    }
-                    @if (SplitOptions.Count > 0)
-                    {
-                        <AspireMenuButton Text="@SplitButtonText" TextMarkup="@SplitButtonMarkup" Title="@SplitButtonText"
-                                          ButtonAppearance="ButtonAppearance.Default" ButtonClass="metric-split-button"
-                                          Icon="@(new Icons.Regular.Size12.ChevronDown())" ItemsProvider="GetSplitMenuItems" />
-                    }
-                </div>
-            }
+            <div class="metric-chart-summary-controls">
+                @if (!ShowCurrentValue)
+                {
+                    <div class="metric-chart-mode" role="group" aria-label="@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramGraphMode) : nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
+                        <button type="button" aria-pressed="@(!ShowRunningTotal ? "true" : "false")"
+                                @onclick="() => TotalChanged.InvokeAsync(false)">@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramPercentiles) : nameof(ControlsStrings.ChartContainerCounterRate)]</button>
+                        <button type="button" aria-pressed="@(ShowRunningTotal ? "true" : "false")"
+                                @onclick="() => TotalChanged.InvokeAsync(true)">@Loc[IsHistogram ? nameof(ControlsStrings.PlotlyChartCount) : nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
+                    </div>
+                }
+                @if (SplitOptions.Count > 0)
+                {
+                    <AspireMenuButton Text="@SplitButtonText" TextMarkup="@SplitButtonMarkup" Title="@SplitButtonText"
+                                      ButtonAppearance="ButtonAppearance.Default" ButtonClass="metric-split-button"
+                                      Icon="@(new Icons.Regular.Size12.ChevronDown())" ItemsProvider="GetSplitMenuItems" />
+                }
+            </div>
         </div>
     }
 </div>

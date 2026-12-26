@@ -294,7 +294,7 @@ internal static class DashboardUrls
         }
         if (total)
         {
-            // A counter shows its rate in the graph or its change per interval in the table by default.
+            // A counter shows its rate and a histogram shows its percentiles by default.
             url = AddQueryString(url, "total", "true");
         }
 

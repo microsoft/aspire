@@ -34,7 +34,6 @@ internal static class MetricsSetupHelpers
         var module = context.JSInterop.SetupModule("/js/app-metrics.js");
         module.SetupVoid("initializeChart", _ => true).SetVoidResult();
         module.SetupVoid("updateChart", _ => true).SetVoidResult();
-        module.SetupVoid("disposeChart", _ => true).SetVoidResult();
 
         context.Services.AddSingleton<IInstrumentUnitResolver, TestInstrumentUnitResolver>();
     }

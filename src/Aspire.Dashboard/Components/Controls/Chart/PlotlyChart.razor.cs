@@ -38,8 +38,6 @@ public partial class PlotlyChart : ChartBase
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
-    protected override bool AccumulateHistogramCounts => true;
-
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
 
@@ -257,21 +255,7 @@ public partial class PlotlyChart : ChartBase
         if (disposing)
         {
             _chartInteropReference?.Dispose();
-            if (_jsModule is { } module)
-            {
-                try
-                {
-                    await module.InvokeVoidAsync("disposeChart", ChartDivId);
-                }
-                catch (JSDisconnectedException)
-                {
-                    // The circuit and its chart are already gone.
-                }
-                finally
-                {
-                    await JSInteropHelpers.SafeDisposeAsync(module);
-                }
-            }
+            await JSInteropHelpers.SafeDisposeAsync(_jsModule);
         }
     }
 

@@ -1499,15 +1499,10 @@ fluent-badge.property-details-accordion-badge {
     white-space: pre-wrap;
 }
 
-.log-tooltip,
-.metric-chart-tooltip {
-    --tooltip-details-max-width: 350px;
-    max-width: var(--tooltip-details-max-width);
-}
-
 /* Log previews retain their compact layout instead of the viewport-sized text tooltip. */
 .log-tooltip {
     width: auto;
+    max-width: 350px;
     flex-direction: column;
     overflow-wrap: normal;
 }
@@ -1531,42 +1526,44 @@ fluent-badge.property-details-accordion-badge {
     margin-top: 4px;
 }
 
-.tooltip-details-table {
+.log-tooltip .log-tooltip-table {
     margin-bottom: 0;
     width: 100%;
     font-size: 12px;
 }
 
-.tooltip-details-table .label-column {
+.log-tooltip .log-tooltip-table td.label-column {
     white-space: nowrap;
     padding-right: var(--spacingHorizontalL);
     width: 20%;
 }
 
-.tooltip-details-table :is(th, td) {
+.log-tooltip .log-tooltip-table td {
     padding: 3.5px 0;
     border-bottom: var(--strokeWidthThin) solid var(--colorNeutralStroke3);
     align-content: start;
     word-break: break-word;
 }
 
-.tooltip-details-table tr:last-child :is(th, td) {
+.log-tooltip .log-tooltip-table tr:last-child td {
     border-bottom: none;
     padding-bottom: var(--spacingVerticalXXS);
 }
 
 .metric-chart-tooltip {
-    --metric-tooltip-row-gap: 4px;
     position: absolute;
     z-index: 1;
     box-sizing: border-box;
     width: max-content;
-    max-width: min(var(--tooltip-details-max-width), calc(100% - 2 * var(--metric-tooltip-edge-inset)));
+    /* Always leave room for the card on one side of the reading. */
+    max-width: min(350px, calc(50% - var(--metric-tooltip-side-space)));
     padding: var(--spacingVerticalS) var(--spacingHorizontalS);
     border: var(--strokeWidthThin) solid var(--metric-series-color);
     border-radius: var(--aspire-radius-small);
     background: color-mix(in srgb, var(--colorNeutralBackground1) 84%, var(--metric-series-color));
     color: var(--colorNeutralForeground1);
+    font-size: 12px;
+    line-height: var(--lineHeightBase200);
     pointer-events: none;
     visibility: hidden;
 }
@@ -1578,31 +1575,14 @@ fluent-badge.property-details-accordion-badge {
 .metric-chart-tooltip::after {
     content: "";
     position: absolute;
-    bottom: 100%;
-    left: calc(var(--metric-tooltip-arrow-offset) - var(--strokeWidthThin));
-    translate: -50%;
-    width: 10px;
-    height: 6px;
-    background: var(--metric-series-color);
-    clip-path: polygon(0 100%, 50% 0, 100% 100%);
-}
-
-.metric-chart-tooltip[data-placement="above"]::after {
-    top: 100%;
-    bottom: auto;
-    rotate: 180deg;
-}
-
-.metric-chart-tooltip:is([data-placement="left"], [data-placement="right"])::after {
     top: calc(var(--metric-tooltip-arrow-offset) - var(--strokeWidthThin));
-    bottom: auto;
     translate: 0 -50%;
     width: 6px;
     height: 10px;
+    background: var(--metric-series-color);
 }
 
 .metric-chart-tooltip[data-placement="right"]::after {
-    left: auto;
     right: 100%;
     clip-path: polygon(0 50%, 100% 0, 100% 100%);
 }
@@ -1612,9 +1592,10 @@ fluent-badge.property-details-accordion-badge {
     clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
-.metric-chart-tooltip .tooltip-details-table {
+.metric-chart-tooltip table {
     display: grid;
     grid-template-columns: minmax(0, max-content) minmax(0, auto);
+    margin: 0;
     text-align: start;
 }
 
@@ -1625,41 +1606,27 @@ fluent-badge.property-details-accordion-badge {
 }
 
 .metric-chart-tooltip tbody {
-    row-gap: var(--metric-tooltip-row-gap);
-}
-
-.metric-chart-tooltip .tooltip-details-table tr :is(th, td) {
-    padding-block: 0;
-    border-bottom: none;
-}
-
-.metric-chart-tooltip :is(.metric-chart-tooltip-title, .tooltip-details-table) {
-    line-height: var(--lineHeightBase200);
+    row-gap: 4px;
 }
 
 .metric-chart-tooltip-title {
-    margin-block-end: var(--metric-tooltip-row-gap);
-    font-size: 12px;
+    margin-block-end: 4px;
     font-weight: var(--aspire-font-weight-semibold);
 }
 
 .metric-chart-tooltip-title,
 .metric-chart-tooltip :is(th, td) {
     overflow: hidden;
+    padding: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .metric-chart-tooltip th {
-    font-weight: normal;
-}
-
-.metric-chart-tooltip .label-column {
     box-sizing: border-box;
-    width: auto;
     max-inline-size: 150px;
-    padding-right: 0;
     padding-inline-end: var(--spacingHorizontalL);
+    font-weight: normal;
 }
 
 .plotly-chart-container .nsewdrag {

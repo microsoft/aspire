@@ -97,16 +97,6 @@
         <target state="needs-review-translation">Graph</target>
         <note>Option in the metric view switch that displays a plotted time series instead of the data table. "Graph" is a noun.</note>
       </trans-unit>
-      <trans-unit id="ChartContainerHistogramCall">
-        <source>call</source>
-        <target state="new">call</target>
-        <note>Singular noun for one remote procedure call counted by a histogram. Inserted into the total label above the graph or table (for example, Total call).</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerHistogramCalls">
-        <source>calls</source>
-        <target state="new">calls</target>
-        <note>Plural noun for remote procedure calls counted by a histogram. Inserted into the total label above the graph (for example, Total calls).</note>
-      </trans-unit>
       <trans-unit id="ChartContainerHistogramGraphIncompatibleBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</source>
         <target state="new">Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Select {0} to view observation counts.</target>
@@ -120,22 +110,12 @@
       <trans-unit id="ChartContainerHistogramObservation">
         <source>observation</source>
         <target state="new">observation</target>
-        <note>Singular noun for one recorded measurement when the histogram does not identify a more specific entity. Inserted into the total label above the graph or table (for example, Total observation).</note>
+        <note>Singular noun for one recorded measurement. Inserted into the total label above the graph or table (for example, Total observation).</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramObservations">
         <source>observations</source>
         <target state="new">observations</target>
-        <note>Plural noun for recorded measurements when the histogram does not identify a more specific entity. Inserted into the total label above the graph.</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerHistogramOperation">
-        <source>operation</source>
-        <target state="new">operation</target>
-        <note>Singular noun for one database operation counted by a histogram. Inserted into the total label above the graph or table (for example, Total operation).</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerHistogramOperations">
-        <source>operations</source>
-        <target state="new">operations</target>
-        <note>Plural noun for database operations counted by a histogram. Inserted into the total label above the graph (for example, Total operations).</note>
+        <note>Plural noun for recorded measurements. Inserted into the total label above the graph.</note>
       </trans-unit>
       <trans-unit id="ChartContainerHistogramP50Value">
         <source>P50: {0}</source>
@@ -146,16 +126,6 @@
         <source>Percentiles</source>
         <target state="new">Percentiles</target>
         <note>Histogram graph or table mode button that shows the 50th, 90th and 99th percentiles. A plural noun.</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerHistogramRequest">
-        <source>request</source>
-        <target state="new">request</target>
-        <note>Singular noun for one HTTP request counted by a histogram. Inserted into the total label above the graph or table (for example, Total request).</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerHistogramRequests">
-        <source>requests</source>
-        <target state="new">requests</target>
-        <note>Plural noun for HTTP requests counted by a histogram. Inserted into the total label above the graph (for example, Total requests).</note>
       </trans-unit>
       <trans-unit id="ChartContainerIncompatibleHistogramBounds">
         <source>Some histograms have no shared bucket boundaries. Percentiles cannot be calculated for those intervals. Use Show count to view observation counts.</source>
@@ -206,11 +176,6 @@
         <source>Unable to display chart</source>
         <target state="needs-review-translation">Liste görüntülenemiyor</target>
         <note>Message shown in place of a metric chart when it cannot be rendered.</note>
-      </trans-unit>
-      <trans-unit id="ChartContainerUnitPerInterval">
-        <source>{0} per interval</source>
-        <target state="needs-review-translation">{0}/aralık</target>
-        <note>Unit label for the Metrics counter table header when showing changes instead of totals. {0} is the instrument's displayed unit (for example, Requests), which may be supplied by the app; do not translate the inserted unit.</note>
       </trans-unit>
       <trans-unit id="ChartContainerUnitPerSecond">
         <source>{0} per second</source>
