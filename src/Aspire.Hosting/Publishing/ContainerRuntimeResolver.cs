@@ -23,6 +23,10 @@ internal sealed class ContainerRuntimeResolver : IContainerRuntimeResolver
     private readonly object _lock = new();
     private Task<IContainerRuntime>? _cachedTask;
 
+    // Replaceable in tests: real detection starts every installed runtime, and wslc.exe boots a VM.
+    internal Func<ILogger, CancellationToken, Task<ContainerRuntimeInfo?>> DetectRuntimeAsync { get; init; } =
+        static (logger, cancellationToken) => ContainerRuntimeDetector.FindAvailableRuntimeAsync(logger: logger, cancellationToken: cancellationToken);
+
     public ContainerRuntimeResolver(
         IServiceProvider serviceProvider,
         IOptions<DcpOptions> dcpOptions,
@@ -79,9 +83,7 @@ internal sealed class ContainerRuntimeResolver : IContainerRuntimeResolver
 
         // Auto-detect: probe available runtimes asynchronously.
         // See https://github.com/microsoft/dcp/blob/main/internal/containers/runtimes/runtime.go
-        var detected = await ContainerRuntimeDetector.FindAvailableRuntimeAsync(
-            logger: _logger,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var detected = await DetectRuntimeAsync(_logger, cancellationToken).ConfigureAwait(false);
         var runtimeKey = detected?.Key ?? KnownContainerRuntimes.Docker;
 
         if (detected is { IsHealthy: true })
