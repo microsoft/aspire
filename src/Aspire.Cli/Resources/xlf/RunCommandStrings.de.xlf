@@ -104,7 +104,7 @@
       </trans-unit>
       <trans-unit id="FormatRequiresDetach">
         <source>The {0} option can only be used together with {1}.</source>
-        <target state="new">The {0} option can only be used together with {1}.</target>
+        <target state="translated">Die Option {0} kann nur zusammen mit {1} verwendet werden.</target>
         <note>Error when requesting an output format for a non-detached run. {0} and {1} are the fixed options --format and --detach.</note>
       </trans-unit>
       <trans-unit id="Health">
@@ -149,12 +149,12 @@
       </trans-unit>
       <trans-unit id="NoBuildNotSupportedInExtensionTerminal">
         <source>The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</source>
-        <target state="new">The {0} option is not supported when {1} starts the AppHost through the Aspire VS Code extension.</target>
+        <target state="translated">Die Option „{0}“ wird nicht unterstützt, wenn „{1}“ den AppHost über die Aspire-Erweiterung für VS Code startet.</target>
         <note>Error when skipping a build in the VS Code terminal. {0} is the fixed option --no-build. {1} is the command aspire run.</note>
       </trans-unit>
       <trans-unit id="PressCtrlCToStopAppHost">
         <source>Press {0} to stop the AppHost and exit.</source>
-        <target state="new">Press {0} to stop the AppHost and exit.</target>
+        <target state="translated">Drücken Sie „{0}“, um den AppHost zu stoppen und zu beenden.</target>
         <note>Keyboard instruction displayed while the AppHost is running. {0} is the shortcut (CTRL+C), already styled by the terminal renderer.</note>
       </trans-unit>
       <trans-unit id="ProcessId">
@@ -209,12 +209,12 @@
       </trans-unit>
       <trans-unit id="StartingDebugSessionInExtensionWithCommand">
         <source>Detected {0} inside the Aspire extension, starting a debug session in VS Code...</source>
-        <target state="new">Detected {0} inside the Aspire extension, starting a debug session in VS Code...</target>
+        <target state="translated">„{0}“ in der Aspire-Erweiterung erkannt. Eine Debugsitzung wird in VS Code gestartet ...</target>
         <note>VS Code terminal status when starting debugging. {0} is the fixed CLI command (for example, aspire run).</note>
       </trans-unit>
       <trans-unit id="StartingRunSessionInExtension">
         <source>Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</source>
-        <target state="new">Detected {0} inside the Aspire extension, running app in VS Code. To start a debug session, add {1}.</target>
+        <target state="translated">„{0}“ in der Aspire-Erweiterung erkannt; die App wird in VS Code ausgeführt. Fügen Sie „{1}“ hinzu, um eine Debugsitzung zu starten.</target>
         <note>VS Code terminal status when running without debugging. {0} is the fixed CLI command (for example, aspire run). {1} is the fixed debug option --start-debug-session.</note>
       </trans-unit>
       <trans-unit id="State">

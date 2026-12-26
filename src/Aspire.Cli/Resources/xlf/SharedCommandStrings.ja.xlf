@@ -54,7 +54,7 @@
       </trans-unit>
       <trans-unit id="AppHostNotRunningAtPath">
         <source>No AppHost is currently running for '{0}'. Use '{1}' to start it first.</source>
-        <target state="new">No AppHost is currently running for '{0}'. Use '{1}' to start it first.</target>
+        <target state="translated">現在、'{0}' で実行されている AppHost はありません。'{1}' を使用して最初に開始します。</target>
         <note>CLI message when the specified AppHost is not running. {0} is the AppHost path (for example, apphost.cs). {1} is the command that starts the AppHost (aspire run).</note>
       </trans-unit>
       <trans-unit id="AppHostNotRunningInCurrentWorktree">
