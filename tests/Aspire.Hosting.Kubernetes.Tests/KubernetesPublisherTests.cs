@@ -950,6 +950,33 @@ public class KubernetesPublisherTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task PublishAsync_ResolvesEndpointsOfExcludedResourceWithBindMount()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.AddKubernetesEnvironment("env").WithDashboard(false);
+
+        var dependency = builder.AddContainer("dependency", "nginx")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithBindMount("./data", "/data")
+            .ExcludeFromManifest();
+        var endpoint = dependency.GetEndpoint("http");
+        builder.AddContainer("consumer", "busybox")
+            .WithEnvironment("TARGET", endpoint)
+            .WithEnvironment("TARGET_HOST", endpoint.Property(EndpointProperty.Host))
+            .WithEnvironment("TARGET_PORT", endpoint.Property(EndpointProperty.Port))
+            .WaitFor(dependency);
+
+        using var app = builder.Build();
+        app.Run();
+
+        Assert.Empty(dependency.Resource.Annotations.OfType<DeploymentTargetAnnotation>());
+        var template = Assert.Single(Directory.GetDirectories(Path.Combine(workspace.Path, "templates")));
+        Assert.Equal("consumer", Path.GetFileName(template));
+        await Verify(await File.ReadAllTextAsync(Path.Combine(workspace.Path, "values.yaml")), "yaml");
+    }
+
+    [Fact]
     public void PublishAsync_BindMountErrorIdentifiesResourceAndMount()
     {
         using var workspace = TemporaryWorkspace.Create(outputHelper);

@@ -1,0 +1,7 @@
+﻿parameters: {}
+secrets: {}
+config:
+  consumer:
+    TARGET: "http://dependency-service:8080"
+    TARGET_HOST: "dependency-service"
+    TARGET_PORT: "8080"

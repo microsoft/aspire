@@ -215,10 +215,17 @@ public partial class KubernetesResource(string name, IResource resource, Kuberne
 
     internal async Task ProcessResourceAsync(KubernetesEnvironmentContext context, DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
     {
+        ProcessEndpoints();
+
+        // A published consumer can still reference an excluded resource's endpoints.
+        // Only the endpoint mappings are needed because there is no workload to publish.
+        if (resource.IsExcludedFromPublish())
+        {
+            return;
+        }
+
         // Collect independent errors so users can fix every unsupported setting in one pass.
         var errors = new List<Exception>();
-
-        ProcessEndpoints();
 
         try
         {
