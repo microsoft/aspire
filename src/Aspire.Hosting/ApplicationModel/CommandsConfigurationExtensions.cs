@@ -133,7 +133,8 @@ internal static class CommandsConfigurationExtensions
 
         // Treat "Unknown" as stopped so the command to start the resource is available when "Unknown".
         // There is a situation where a container can be stopped with this state: https://github.com/microsoft/aspire/issues/5977
-        static bool IsStopped(string? state) => KnownResourceStates.TerminalStates.Contains(state) || state == KnownResourceStates.NotStarted || state == "Unknown";
+        // "Terminated" is also treated as stopped because DCP reports it when its controller killed the executable, and snapshots pass it through unchanged.
+        static bool IsStopped(string? state) => KnownResourceStates.TerminalStates.Contains(state) || state == KnownResourceStates.NotStarted || state == "Unknown" || state == "Terminated";
         static bool IsStopping(string? state) => state == KnownResourceStates.Stopping;
         static bool IsStarting(string? state) => state == KnownResourceStates.Starting || state == KnownResourceStates.UnresolvedParameters;
         static bool IsWaiting(string? state) => state == KnownResourceStates.Waiting;
