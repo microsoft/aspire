@@ -28,28 +28,28 @@ internal sealed class ResourceLogSource<TResource>(
     IAsyncEnumerable<IReadOnlyList<ResourceLogEntry>>
     where TResource : CustomResource, IKubernetesStaticMetadata
 {
+    private const int LogChannelCapacity = 1024;
+    private const int MaxLogBatchSize = 256;
+
     public async IAsyncEnumerator<IReadOnlyList<ResourceLogEntry>> GetAsyncEnumerator(CancellationToken cancellationToken)
     {
-        // For follow mode, we require a cancellable token to stop streaming.
-        // For non-follow mode (snapshot), streams complete naturally so we create our own cancellable token if needed.
-        CancellationTokenSource? ownedCts = null;
-        if (!cancellationToken.CanBeCanceled)
+        if (follow && !cancellationToken.CanBeCanceled)
         {
-            if (follow)
-            {
-                throw new ArgumentException("Cancellation token must be cancellable in order to prevent leaking resources when following logs.", nameof(cancellationToken));
-            }
-            // Create our own cancellable token for the APIs that require it.
-            // For non-follow mode, streams complete naturally when all logs are read.
-            ownedCts = new CancellationTokenSource();
-            cancellationToken = ownedCts.Token;
+            throw new ArgumentException("Cancellation token must be cancellable in order to prevent leaking resources when following logs.", nameof(cancellationToken));
         }
 
-        var channel = Channel.CreateUnbounded<ResourceLogEntry>(new UnboundedChannelOptions
+        // A consumer can stop enumerating without cancelling its token. Give the stream readers
+        // their own token so disposal can also unblock writers waiting for space in the channel.
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var streamToken = streamCts.Token;
+
+        // DCP can replay a resource's entire history much faster than a client can read it.
+        // Wait for space rather than dropping lines or buffering the entire history in the AppHost.
+        var channel = Channel.CreateBounded<ResourceLogEntry>(new BoundedChannelOptions(LogChannelCapacity)
         {
-            AllowSynchronousContinuations = false,
             SingleReader = true,
-            SingleWriter = false
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait
         });
 
         // DCP emits Cwd only at debug verbosity for process execution. IDE run-session requests do not
@@ -64,7 +64,7 @@ internal sealed class ResourceLogSource<TResource>(
         {
             try
             {
-                await foreach (var rawLine in ReadLogLinesAsync(stream, cancellationToken).ConfigureAwait(false))
+                await foreach (var rawLine in ReadLogLinesAsync(stream, streamToken).ConfigureAwait(false))
                 {
                     var lineIsError = isError;
                     DateTime? timestamp = null;
@@ -88,58 +88,48 @@ internal sealed class ResourceLogSource<TResource>(
                     {
                         line = NormalizeCarriageReturns(rawLine);
                     }
-                    var succeeded = channel.Writer.TryWrite(new ResourceLogEntry(line, lineIsError, timestamp, rawContent));
-                    if (!succeeded)
-                    {
-                        logger.LogWarning("Failed to write log entry to channel. Logs for {Kind} {Name} may be incomplete", resource.Kind, resource.Metadata.Name);
-                        channel.Writer.TryComplete();
-                        return;
-                    }
+                    await channel.Writer.WriteAsync(new ResourceLogEntry(line, lineIsError, timestamp, rawContent), streamToken).ConfigureAwait(false);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (streamToken.IsCancellationRequested)
             {
                 // Expected
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Unexpected error happened when capturing logs for {Kind} {Name}", resource.Kind, resource.Metadata.Name);
-                channel.Writer.TryComplete(ex);
+                // Only report the original failure. Other writers can observe the closed channel.
+                if (channel.Writer.TryComplete(ex))
+                {
+                    logger.LogError(ex, "Unexpected error happened when capturing logs for {Kind} {Name}", resource.Kind, resource.Metadata.Name);
+                }
             }
+        }
+
+        var streamTasks = new List<Task>();
+
+        async Task StartStreamAsync(string streamType, bool isError = false, bool parseDcpLogs = false)
+        {
+            var stream = await kubernetesService.GetLogStreamAsync(resource, streamType, streamToken, follow: follow, timestamps: true).ConfigureAwait(false);
+            // Once opened, the stream must reach the StreamReader's disposal path even if cancellation
+            // races with scheduling the task or opening the next stream fails.
+            streamTasks.Add(Task.Run(() => StreamLogsAsync(stream, isError, parseDcpLogs), CancellationToken.None));
         }
 
         try
         {
-            var streamTasks = new List<Task>();
-
-            var startupStderrStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStartupStdErr, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
-            var startupStdoutStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStartupStdOut, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
-
-            var startupStdoutStreamTask = Task.Run(() => StreamLogsAsync(startupStdoutStream, isError: false, parseDcpLogs: false), cancellationToken);
-            streamTasks.Add(startupStdoutStreamTask);
-
-            var startupStderrStreamTask = Task.Run(() => StreamLogsAsync(startupStderrStream, isError: false, parseDcpLogs: false), cancellationToken);
-            streamTasks.Add(startupStderrStreamTask);
+            await StartStreamAsync(Logs.StreamTypeStartupStdErr).ConfigureAwait(false);
+            await StartStreamAsync(Logs.StreamTypeStartupStdOut).ConfigureAwait(false);
 
             // Terminal-backed Executables bridge stdout/stderr through the PTY instead of DCP log files.
             // DCP rejects those sources while keeping startup and system logs available.
             // https://github.com/microsoft/dcp/blob/main/internal/logs/stdiologs/stdio_log_streamer.go
             if (resource is not Executable { Spec.Terminal: not null })
             {
-                var stdoutStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStdOut, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
-                var stderrStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeStdErr, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
-
-                var stdoutStreamTask = Task.Run(() => StreamLogsAsync(stdoutStream, isError: false, parseDcpLogs: false), cancellationToken);
-                streamTasks.Add(stdoutStreamTask);
-
-                var stderrStreamTask = Task.Run(() => StreamLogsAsync(stderrStream, isError: true, parseDcpLogs: false), cancellationToken);
-                streamTasks.Add(stderrStreamTask);
+                await StartStreamAsync(Logs.StreamTypeStdOut).ConfigureAwait(false);
+                await StartStreamAsync(Logs.StreamTypeStdErr, isError: true).ConfigureAwait(false);
             }
 
-            var systemStream = await kubernetesService.GetLogStreamAsync(resource, Logs.StreamTypeSystem, cancellationToken, follow: follow, timestamps: true).ConfigureAwait(false);
-
-            var systemStreamTask = Task.Run(() => StreamLogsAsync(systemStream, isError: false, parseDcpLogs: true), cancellationToken);
-            streamTasks.Add(systemStreamTask);
+            await StartStreamAsync(Logs.StreamTypeSystem, parseDcpLogs: true).ConfigureAwait(false);
 
             // End the enumeration when all streams have been read to completion.
             async Task WaitForStreamsToCompleteAsync()
@@ -150,14 +140,14 @@ internal sealed class ResourceLogSource<TResource>(
 
             _ = WaitForStreamsToCompleteAsync();
 
-            await foreach (var batch in channel.GetBatchesAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+            await foreach (var batch in channel.GetBatchesAsync(maxBatchSize: MaxLogBatchSize, cancellationToken: cancellationToken).ConfigureAwait(false))
             {
                 yield return batch;
             }
         }
         finally
         {
-            ownedCts?.Dispose();
+            await streamCts.CancelAsync().ConfigureAwait(false);
         }
     }
 

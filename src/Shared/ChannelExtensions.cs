@@ -9,7 +9,7 @@ namespace Aspire;
 internal static class ChannelExtensions
 {
     /// <summary>
-    /// Reads batches, grabbing all available messages and returning them as one batch before yielding.
+    /// Reads available messages in batches without waiting for a full batch.
     /// This can give a better downstream experience, as there's less per-item overhead.
     /// </summary>
     /// <remarks>
@@ -20,13 +20,17 @@ internal static class ChannelExtensions
     /// <typeparam name="T">The type of items in the channel and returned batch.</typeparam>
     /// <param name="channel">The channel to read values from.</param>
     /// <param name="minReadInterval">The minimum read interval. The enumerable will wait this long before returning the next available result.</param>
+    /// <param name="maxBatchSize">The maximum number of messages to return per batch.</param>
     /// <param name="cancellationToken">A token that signals a loss of interest in the operation.</param>
     /// <returns></returns>
     public static async IAsyncEnumerable<IReadOnlyList<T>> GetBatchesAsync<T>(
         this Channel<T> channel,
         TimeSpan? minReadInterval = null,
+        int maxBatchSize = int.MaxValue,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBatchSize);
+
         DateTime? lastRead = null;
 
         while (!cancellationToken.IsCancellationRequested)
@@ -44,11 +48,15 @@ internal static class ChannelExtensions
                     }
                 }
 
-                // Read everything in the channel into a batch.
+                // Writers can refill even a bounded channel while we drain it.
                 while (!cancellationToken.IsCancellationRequested && channel.Reader.TryRead(out var log))
                 {
                     batch ??= [];
                     batch.Add(log);
+                    if (batch.Count == maxBatchSize)
+                    {
+                        break;
+                    }
                 }
 
                 if (!cancellationToken.IsCancellationRequested && batch is not null)
