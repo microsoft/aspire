@@ -1667,16 +1667,16 @@ namespace Aspire.Hosting.Kubernetes.Resources
     public sealed partial class LifecycleHandlerV1
     {
         [YamlDotNet.Serialization.YamlMember(Alias = "exec")]
-        public ExecActionV1 Exec { get { throw null; } set { } }
+        public ExecActionV1? Exec { get { throw null; } set { } }
 
         [YamlDotNet.Serialization.YamlMember(Alias = "httpGet")]
-        public HttpGetActionV1 HttpGet { get { throw null; } set { } }
+        public HttpGetActionV1? HttpGet { get { throw null; } set { } }
 
         [YamlDotNet.Serialization.YamlMember(Alias = "sleep")]
-        public SleepActionV1 Sleep { get { throw null; } set { } }
+        public SleepActionV1? Sleep { get { throw null; } set { } }
 
         [YamlDotNet.Serialization.YamlMember(Alias = "tcpSocket")]
-        public TcpSocketActionV1 TcpSocket { get { throw null; } set { } }
+        public TcpSocketActionV1? TcpSocket { get { throw null; } set { } }
     }
 
     [YamlDotNet.Serialization.YamlSerializable]

@@ -15,18 +15,45 @@ namespace Aspire.Hosting
         public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsAppResource> AddAzureFunctionsApp(this IDistributedApplicationBuilder builder, string name, string appDirectory, Azure.AzureFunctionsLanguage language) { throw null; }
 
         [AspireExport]
+        [System.Obsolete("Use AddDotnetAzureFunction(name, projectPath) instead. The replacement returns an AzureFunctionsResource using coordinated .NET project builds.")]
         public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsProjectResource> AddAzureFunctionsProject(this IDistributedApplicationBuilder builder, string name, string projectPath) { throw null; }
 
         [AspireExportIgnore(Reason = "TProject : IProjectMetadata is a .NET-specific generic constraint not compatible with ATS. Use the project path overload instead.")]
+        [System.Obsolete("Use AddDotnetAzureFunction(name, projectPath) instead. The replacement returns an AzureFunctionsResource using coordinated .NET project builds.")]
         public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsProjectResource> AddAzureFunctionsProject<TProject>(this IDistributedApplicationBuilder builder, string name)
             where TProject : IProjectMetadata, new() { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> AddDotnetAzureFunction(this IDistributedApplicationBuilder builder, string name, string projectPath, Azure.DotnetAzureFunctionOptions? options = null) { throw null; }
+
+        [AspireExport("disableAzureFunctionsForwardedHeaders", MethodName = "disableForwardedHeaders")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> DisableForwardedHeaders(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder) { throw null; }
+
+        [AspireExportIgnore(Reason = "Raw Action callbacks use the .NET build environment context; polyglot AppHosts use the name/value overload.")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithBuildEnvironment(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder, System.Action<ApplicationModel.EnvironmentCallbackContext> callback) { throw null; }
+
+        [AspireExportIgnore(Reason = "Raw Func callbacks use the .NET build environment context; polyglot AppHosts use the name/value overload.")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithBuildEnvironment(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder, System.Func<ApplicationModel.EnvironmentCallbackContext, System.Threading.Tasks.Task> callback) { throw null; }
+
+        [AspireExport("withAzureFunctionsBuildEnvironment", MethodName = "withBuildEnvironment")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithBuildEnvironment(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder, string name, string value) { throw null; }
+
+        [AspireExportIgnore(Reason = "Uses Func<EndpointAnnotation, bool>; polyglot AppHosts use the endpoint-name dispatcher.")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithEndpointsInEnvironment(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder, System.Func<ApplicationModel.EndpointAnnotation, bool> filter) { throw null; }
 
         [AspireExport("withAzureFunctionsAppHostStorage", MethodName = "withHostStorage")]
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZUREFUNCTIONS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
         public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsAppResource> WithHostStorage(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsAppResource> builder, ApplicationModel.IResourceBuilder<Azure.AzureStorageResource> storage) { throw null; }
 
         [AspireExport]
+        [System.Obsolete("Use WithHostStorage on the AzureFunctionsResource returned by AddDotnetAzureFunction instead.")]
         public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsProjectResource> WithHostStorage(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsProjectResource> builder, ApplicationModel.IResourceBuilder<Azure.AzureStorageResource> storage) { throw null; }
+
+        [AspireExport("withAzureFunctionsHostStorage", MethodName = "withHostStorage")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithHostStorage(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder, ApplicationModel.IResourceBuilder<Azure.AzureStorageResource> storage) { throw null; }
+
+        [AspireExportIgnore(Reason = "Polyglot AppHosts use the standard withReference dispatcher, which preserves Functions binding settings.")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithReference(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> destination, ApplicationModel.IResourceBuilder<ApplicationModel.IResourceWithConnectionString> source, string? connectionName = null, bool optional = false) { throw null; }
 
         [AspireExportIgnore(Reason = "IResourceWithAzureFunctionsConfig is an internal interface constraint not compatible with ATS.")]
         [System.Diagnostics.CodeAnalysis.Experimental("ASPIREAZUREFUNCTIONS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
@@ -34,8 +61,12 @@ namespace Aspire.Hosting
             where TSource : ApplicationModel.IResourceWithConnectionString, Azure.IResourceWithAzureFunctionsConfig { throw null; }
 
         [AspireExportIgnore(Reason = "IResourceWithAzureFunctionsConfig is an internal interface constraint not compatible with ATS.")]
+        [System.Obsolete("Use WithReference on the AzureFunctionsResource returned by AddDotnetAzureFunction instead.")]
         public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsProjectResource> WithReference<TSource>(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsProjectResource> destination, ApplicationModel.IResourceBuilder<TSource> source, string? connectionName = null)
             where TSource : ApplicationModel.IResourceWithConnectionString, Azure.IResourceWithAzureFunctionsConfig { throw null; }
+
+        [AspireExport("withAzureFunctionsReplicas", MethodName = "withReplicas")]
+        public static ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> WithReplicas(this ApplicationModel.IResourceBuilder<Azure.AzureFunctionsResource> builder, int replicas) { throw null; }
     }
 
     public static partial class DurableTaskResourceExtensions
@@ -94,11 +125,28 @@ namespace Aspire.Hosting.Azure
         JavaScript = 1
     }
 
+    [System.Obsolete("Use AzureFunctionsResource and AddDotnetAzureFunction instead. This legacy resource retains ProjectResource compatibility.")]
     public partial class AzureFunctionsProjectResource : ApplicationModel.ProjectResource, ApplicationModel.IResource, ApplicationModel.IResourceWithCustomWithReference<AzureFunctionsProjectResource>
     {
         public AzureFunctionsProjectResource(string name) : base(default!) { }
 
         static ApplicationModel.IResourceBuilder<TDestination>? ApplicationModel.IResourceWithCustomWithReference<AzureFunctionsProjectResource>.TryWithReference<TDestination>(ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> source, string? connectionName, bool optional, string? name) { throw null; }
+    }
+
+    [AspireExport(ExposeProperties = true)]
+    public partial class AzureFunctionsResource : Dotnet.DotnetProjectResource, ApplicationModel.IResource, ApplicationModel.IResourceWithCustomWithReference<AzureFunctionsResource>
+    {
+        public AzureFunctionsResource(string name, string workingDirectory) : base(default!, default!) { }
+
+        static ApplicationModel.IResourceBuilder<TDestination>? ApplicationModel.IResourceWithCustomWithReference<AzureFunctionsResource>.TryWithReference<TDestination>(ApplicationModel.IResourceBuilder<TDestination> builder, ApplicationModel.IResourceBuilder<ApplicationModel.IResource> source, string? connectionName, bool optional, string? name) { throw null; }
+    }
+
+    [AspireDto]
+    public sealed partial class DotnetAzureFunctionOptions
+    {
+        public bool ExcludeLaunchProfile { get { throw null; } init { } }
+
+        public string? LaunchProfileName { get { throw null; } init { } }
     }
 }
 
