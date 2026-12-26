@@ -3060,6 +3060,45 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task ChangingMeterOrInstrument_ScrollsToTop_OtherChangesDoNot()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        await AddTwoMetersAsync();
+
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        var cut = Render<Metrics>(builder =>
+        {
+            builder.Add(m => m.ResourceName, "TestApp");
+            builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        cut.WaitForState(() => cut.Instance.PageViewModel.Instruments?.Count == 3);
+        AssertScrollCount(0);
+
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter1"));
+        cut.WaitForAssertion(() => Assert.Equal("test-meter1", cut.Instance.PageViewModel.SelectedMeter));
+        cut.WaitForAssertion(() => AssertScrollCount(1));
+
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter2"));
+        cut.WaitForAssertion(() => AssertScrollCount(2));
+
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter2", instrument: "queue.length"));
+        cut.WaitForAssertion(() => AssertScrollCount(3));
+
+        // The same instrument over another time range keeps the user's place, as does a live update.
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter2", instrument: "queue.length", duration: 15));
+        cut.WaitForAssertion(() => Assert.Equal(TimeSpan.FromMinutes(15), cut.Instance.PageViewModel.SelectedDuration.Id));
+        cut.Render();
+        AssertScrollCount(3);
+
+        cut.Find(".metric-group-all").Click();
+        cut.WaitForAssertion(() => AssertScrollCount(4));
+
+        Task NavigateAsync(string url) => cut.InvokeAsync(() => navigationManager.NavigateTo(url));
+
+        void AssertScrollCount(int expected) => Assert.Equal(expected, JSInterop.Invocations["scrollToTop"].Count);
+    }
+
+    [Fact]
     public async Task SingleResource_OffersGroupingAndSortingWithoutResourceOptions()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);

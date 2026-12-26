@@ -43,6 +43,7 @@ internal static class MetricsSetupHelpers
         var metricsModule = context.JSInterop.SetupModule("/Components/Pages/Metrics.razor.js");
         metricsModule.Setup<bool>("registerMetricsSplitter", _ => true).SetResult(true);
         metricsModule.SetupVoid("unregisterMetricsSplitter", _ => true).SetVoidResult();
+        context.JSInterop.SetupVoid("scrollToTop", _ => true).SetVoidResult();
 
         var meterOverviewModule = context.JSInterop.SetupModule("/Components/Controls/Chart/MeterOverview.razor.js");
         meterOverviewModule.SetupModule("observeCards", _ => true).SetupVoid("dispose", _ => true).SetVoidResult();

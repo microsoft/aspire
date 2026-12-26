@@ -42,6 +42,7 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
     private Subscription? _resourcesSubscription;
     private Subscription? _metricsSubscription;
     private MetricsPageState? _linkedMetricsState;
+    private DisplayedContent? _lastRenderedContent;
 
     public string BasePath => DashboardUrls.MetricsBasePath;
     public string SessionStorageKey => BrowserStorageKeys.MetricsPageState;
@@ -133,6 +134,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await ScrollToTopOnContentChangeAsync(firstRender);
+
         if (_isDisposed || !ViewportInformation.IsDesktop || PageViewModel.Instruments is not { Count: > 0 } ||
             _registeredMetricsSplitterElementId == _metricsSplitterElement.Id)
         {
@@ -166,6 +169,23 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         }
         catch (JSDisconnectedException) when (_isDisposed)
         {
+        }
+    }
+
+    private async Task ScrollToTopOnContentChangeAsync(bool firstRender)
+    {
+        var content = new DisplayedContent(
+            PageViewModel.SelectedMeter, PageViewModel.SelectedInstrument?.Name,
+            PageViewModel.ShowPinned, PageViewModel.ShowAll, PageViewModel.ShowFilterResults);
+        var contentChanged = content != _lastRenderedContent;
+        _lastRenderedContent = content;
+
+        // The splitter pane that scrolls the content is reused when the selection changes, so the browser keeps the
+        // previous content's scroll position. Other renders, such as new metrics or a different duration or view of
+        // the same instrument, must leave the position alone.
+        if (contentChanged && !firstRender && !_isDisposed)
+        {
+            await JS.InvokeVoidAsync("scrollToTop", ".fluent-multi-splitter-pane:has(> .metrics-content)");
         }
     }
 
@@ -821,6 +841,8 @@ public partial class Metrics : IAsyncDisposable, IComponentWithTelemetry, IPageW
         public int DurationMinutes { get; set; }
         public required string? ViewKind { get; set; }
     }
+
+    private sealed record DisplayedContent(string? MeterName, string? InstrumentName, bool ShowPinned, bool ShowAll, bool ShowFilterResults);
 
     public enum MetricViewKind
     {
