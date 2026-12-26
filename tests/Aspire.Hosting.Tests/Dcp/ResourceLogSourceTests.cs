@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Concurrent;
+using System.IO.Pipelines;
 using System.Text;
 using Aspire.Hosting.Dcp;
 using Aspire.Hosting.Dcp.Model;
@@ -13,6 +14,78 @@ namespace Aspire.Hosting.Tests.Dcp;
 [Trait("Partition", "4")]
 public sealed class ResourceLogSourceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LargeLogHistoryIsDeliveredInBoundedBatchesWithoutDroppingLines(bool follow)
+    {
+        var stdout = Enumerable.Range(0, 10_000).Select(i => $"out {i}").ToArray();
+        var stderr = Enumerable.Range(0, 10_000).Select(i => $"err {i}").ToArray();
+        var kubernetesService = new TestKubernetesService(startStream: (_, streamType) => streamType switch
+        {
+            Logs.StreamTypeStdOut => new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', stdout))),
+            Logs.StreamTypeStdErr => new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', stderr))),
+            _ => Stream.Null
+        });
+        var source = new ResourceLogSource<Executable>(NullLogger.Instance, kubernetesService, Executable.Create("app", "command"), follow);
+        using var cts = AsyncTestHelpers.CreateDefaultTimeoutTokenSource();
+        var received = new List<ResourceLogEntry>();
+
+        await foreach (var batch in source.WithCancellation(cts.Token))
+        {
+            Assert.InRange(batch.Count, 1, 256);
+            received.AddRange(batch);
+        }
+
+        // The two readers can interleave, but each stream must retain its order and error flag.
+        Assert.Equal(stdout, received.Where(entry => !entry.IsErrorMessage).Select(entry => entry.Content));
+        Assert.Equal(stderr, received.Where(entry => entry.IsErrorMessage).Select(entry => entry.Content));
+    }
+
+    [Fact]
+    public async Task DisposingSnapshotStopsReadingBeforeTheEntireHistoryIsBuffered()
+    {
+        // Keep the flush pending until the reader consumes every byte or closes the pipe.
+        // Closing the reader early is observable without relying on producer scheduling or delays.
+        var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
+        var flush = pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(new string('\n', 32_768)));
+        var kubernetesService = new TestKubernetesService(startStream: (_, streamType) =>
+            streamType == Logs.StreamTypeStdOut ? pipe.Reader.AsStream() : Stream.Null);
+        var source = new ResourceLogSource<Executable>(NullLogger.Instance, kubernetesService, Executable.Create("app", "command"), follow: false);
+
+        await using (var enumerator = source.GetAsyncEnumerator(CancellationToken.None))
+        {
+            Assert.True(await enumerator.MoveNextAsync().DefaultTimeout());
+        }
+
+        var result = await flush.DefaultTimeout();
+        await pipe.Writer.CompleteAsync();
+        Assert.True(result.IsCompleted);
+    }
+
+    [Fact]
+    public async Task FailureOpeningStderrClosesStdoutAndPreservesTheOriginalError()
+    {
+        var stdout = new Pipe(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
+        var flush = stdout.Writer.WriteAsync(Encoding.UTF8.GetBytes(new string('\n', 32_768)));
+        var failure = new IOException("Failed to open stderr.");
+        var kubernetesService = new TestKubernetesService(startStream: (_, streamType) => streamType switch
+        {
+            Logs.StreamTypeStdOut => stdout.Reader.AsStream(),
+            Logs.StreamTypeStdErr => throw failure,
+            _ => Stream.Null
+        });
+        var source = new ResourceLogSource<Executable>(NullLogger.Instance, kubernetesService, Executable.Create("app", "command"), follow: false);
+        await using var enumerator = source.GetAsyncEnumerator(CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<IOException>(() => enumerator.MoveNextAsync().DefaultTimeout());
+
+        Assert.Same(failure, exception);
+        var result = await flush.DefaultTimeout();
+        await stdout.Writer.CompleteAsync();
+        Assert.True(result.IsCompleted);
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("", true)]
