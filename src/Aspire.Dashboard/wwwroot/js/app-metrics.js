@@ -1,4 +1,4 @@
-import './plotly-basic-4.0.0-rc.0.min.js'
+import './plotly-basic-4.4.0.min.js'
 
 const chartLabelFontSize = 12;
 const chartResizeObservers = new Map();
@@ -31,8 +31,9 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
             x: traces[i].x,
             y: traces[i].y,
             name: name,
-            text: traces[i].tooltips,
-            hoverinfo: 'text',
+            tooltips: traces[i].tooltips,
+            // 'none' hides Plotly's label but still allows point hover events and spikes.
+            hoverinfo: 'none',
             line: {
                 color: color,
                 width: 2,
@@ -63,8 +64,8 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         x: exemplarTrace.x,
         y: exemplarTrace.y,
         name: exemplarTrace.name,
-        text: exemplarTrace.tooltips,
-        hoverinfo: 'text',
+        tooltips: exemplarTrace.tooltips,
+        hoverinfo: 'none',
         traceData: exemplarTrace.traceData,
         mode: 'markers',
         type: 'scatter',
@@ -76,11 +77,6 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
                 color: themeColors.backgroundColor,
                 width: 2
             }
-        },
-        hoverlabel: {
-            bgcolor: themeColors.pointColor,
-            bordercolor: themeColors.pointColor,
-            font: { color: themeColors.pointTextColor }
         }
     };
     data.push(points);
@@ -112,16 +108,9 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
             tickfont: { color: themeColors.mutedTextColor, size: chartLabelFontSize }
         },
         hovermode: "closest",
-        hoverlabel: {
-            bgcolor: themeColors.surfaceColor,
-            bordercolor: themeColors.strokeColor,
-            font: {
-                family: themeColors.fontFamily,
-                color: themeColors.textColor,
-                size: 12
-            },
-            align: 'left'
-        },
+        // Emit current hover data even if a live redraw leaves the same trace and point indices under the pointer.
+        // https://plotly.com/javascript/reference/layout/#layout-hoveranywhere
+        hoveranywhere: true,
         showlegend: true,
         legend: {
             orientation: "h",
@@ -166,50 +155,19 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
         return;
     }
 
+    useLocalClipPaths(chartDiv);
+    chartDiv.on('plotly_afterplot', () => useLocalClipPaths(chartDiv));
+
     if (!isSplit) {
         fixTraceLineRendering(chartDiv);
     }
 
-    // We only want a pointer cursor when the mouse is hovering over an exemplar point.
-    // Set the drag layer cursor back to the default and then use plotly_hover/ploty_unhover events to set to pointer.
-    var dragLayer = chartDiv.querySelector('.nsewdrag');
-    dragLayer.style.cursor = 'default';
-
-    // Use mousedown instead of plotly_click event because plotly_click has issues with updating charts.
-    // The current point is tracked by setting it with hover/unhover events and then mousedown uses the current value.
-    var currentPoint = null;
-    chartDiv.on('plotly_hover', function (data) {
-        var point = data.points[0];
-        if (point.curveNumber === traces.length) {
-            currentPoint = point;
-            dragLayer.style.cursor = 'pointer';
-        }
-    });
-    chartDiv.on('plotly_unhover', function (data) {
-        var point = data.points[0];
-        if (point.curveNumber === traces.length) {
-            currentPoint = null;
-            dragLayer.style.cursor = 'default';
-        }
-    });
-    chartDiv.addEventListener("mousedown", (e) => {
-        if (currentPoint) {
-            var point = currentPoint;
-            var pointTraceData = point.data.traceData[point.pointIndex];
-
-            var traceId = pointTraceData.traceId;
-            var spanId = pointTraceData.spanId;
-
-            // If the exemplar has trace and span details then navigate to the span on click.
-            if (traceId && spanId) {
-                chartInterop.invokeMethodAsync('ViewSpan', traceId, spanId);
-            }
-        }
-    });
+    const setTooltipViewportSize = attachChartTooltip(chartDiv, traces.length, chartInterop);
 
     // Observe the viewport rather than the Plotly element, whose size changes as a result of resizing the plot.
     const resizeObserver = new ResizeObserver(([entry]) => {
         if (chartDiv.isConnected && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+            setTooltipViewportSize(entry.contentRect);
             Plotly.Plots.resize(chartDiv).catch(error => {
                 if (chartDiv.isConnected && chartContainerDiv.clientWidth > 0 && chartContainerDiv.clientHeight > 0) {
                     console.error(`Failed to resize metric chart '${id}'.`, error);
@@ -219,6 +177,105 @@ export async function initializeChart(id, traces, exemplarTrace, rangeStartTime,
     });
     chartResizeObservers.set(id, resizeObserver);
     resizeObserver.observe(chartContainerDiv);
+}
+
+function attachChartTooltip(chartDiv, exemplarIndex, chartInterop) {
+    const tooltip = document.createElement('div');
+    tooltip.className = 'metric-chart-tooltip';
+    tooltip.hidden = true;
+
+    const title = document.createElement('div');
+    title.className = 'metric-chart-tooltip-title';
+    const table = document.createElement('table');
+    table.className = 'tooltip-details-table';
+    const body = table.createTBody();
+    tooltip.append(title, table);
+    chartDiv.append(tooltip);
+
+    let chartHeight;
+    function setViewportSize({ width, height }) {
+        chartHeight = height;
+        tooltip.style.setProperty('--metric-tooltip-viewport-width', `${width}px`);
+    }
+    setViewportSize({ width: chartDiv.clientWidth, height: chartDiv.clientHeight });
+
+    let displayedData;
+    let displayedColor;
+    let currentPoint;
+    let pointerInside = false;
+
+    function hideTooltip() {
+        if (currentPoint) {
+            currentPoint = undefined;
+            tooltip.hidden = true;
+            chartDiv.classList.remove('metric-chart-exemplar-hovered');
+        }
+    }
+
+    chartDiv.on('plotly_hover', ({ points: [point] }) => {
+        if (!pointerInside) {
+            return;
+        }
+
+        const trace = point && chartDiv.data[point.curveNumber];
+        const tooltipData = trace?.tooltips?.[point.pointIndex];
+        if (!tooltipData) {
+            hideTooltip();
+            return;
+        }
+
+        if (tooltipData !== displayedData) {
+            displayedData = tooltipData;
+            title.hidden = !tooltipData.title;
+            title.textContent = tooltipData.title;
+            const rows = tooltipData.rows.map(({ label, value }) => {
+                const row = document.createElement('tr');
+                const heading = document.createElement('th');
+                heading.scope = 'row';
+                heading.className = 'label-column';
+                heading.textContent = label;
+                row.append(heading, document.createElement('td'));
+                row.cells[1].textContent = value;
+                return row;
+            });
+            body.replaceChildren(...rows);
+        }
+
+        const isExemplar = point.curveNumber === exemplarIndex;
+        const color = isExemplar ? trace.marker.color : trace.line.color;
+        if (color !== displayedColor) {
+            displayedColor = color;
+            tooltip.style.setProperty('--metric-series-color', color);
+        }
+        if (currentPoint?.xPixel !== point.xPixel || currentPoint?.yPixel !== point.yPixel) {
+            tooltip.style.setProperty('--metric-tooltip-x', `${point.xPixel}px`);
+            tooltip.style.setProperty('--metric-tooltip-y', `${point.yPixel}px`);
+        }
+        tooltip.classList.toggle('metric-chart-tooltip-above', point.yPixel >= chartHeight / 2);
+        chartDiv.classList.toggle('metric-chart-exemplar-hovered', isExemplar);
+        if (tooltip.hidden) {
+            tooltip.hidden = false;
+        }
+        currentPoint = point;
+    });
+    chartDiv.on('plotly_unhover', hideTooltip);
+    chartDiv.addEventListener('pointerenter', () => { pointerInside = true; });
+    chartDiv.addEventListener('pointerleave', () => {
+        pointerInside = false;
+        hideTooltip();
+    });
+
+    // Use mousedown instead of plotly_click because updating the chart can interrupt the click.
+    chartDiv.addEventListener('mousedown', () => {
+        if (currentPoint?.curveNumber === exemplarIndex) {
+            const { traceId, spanId } = chartDiv.data[exemplarIndex].traceData[currentPoint.pointIndex];
+            if (traceId && spanId) {
+                chartInterop.invokeMethodAsync('ViewSpan', traceId, spanId);
+            }
+        }
+    });
+
+    return setViewportSize;
 }
 
 export function disposeChart(id) {
@@ -249,7 +306,7 @@ export async function updateChart(id, traces, exemplarTrace, rangeStartTime, ran
             const current = chartDiv.data[index];
             return valuesEqual(trace.x, current.x) &&
                 valuesEqual(trace.y, current.y) &&
-                valuesEqual(trace.tooltips, current.text);
+                valuesEqual(trace.tooltips, current.tooltips, tooltipsEqual);
         }) &&
         valuesEqual(exemplarTrace.traceData, chartDiv.data.at(-1).traceData,
             (a, b) => a.traceId === b.traceId && a.spanId === b.spanId)) {
@@ -263,7 +320,7 @@ export async function updateChart(id, traces, exemplarTrace, rangeStartTime, ran
         await Plotly.update(chartDiv, {
             x: nextTraces.map(trace => trace.x),
             y: nextTraces.map(trace => trace.y),
-            text: nextTraces.map(trace => trace.tooltips),
+            tooltips: nextTraces.map(trace => trace.tooltips),
             traceData: nextTraces.map(trace => trace.traceData)
         }, { 'xaxis.range': range });
     }
@@ -277,8 +334,25 @@ function valuesEqual(left, right, equals = (a, b) => a === b) {
     return left.length === right?.length && left.every((value, index) => equals(value, right[index]));
 }
 
+function tooltipsEqual(a, b) {
+    return a === b || (a != null && b != null && a.title === b.title &&
+        valuesEqual(a.rows, b.rows, (left, right) => left.label === right.label && left.value === right.value));
+}
+
 function toAxisSecond(time) {
     return Math.floor(Date.parse(time) / 1000);
+}
+
+function useLocalClipPaths(chartDiv) {
+    // With a <base> element, Plotly emits url('https://host/metrics?...#clip123xyplot').
+    // Use a local SVG fragment so Blazor URL changes don't break clipping between redraws.
+    // https://github.com/plotly/plotly.js/issues/5871
+    for (const element of chartDiv.querySelectorAll('svg [clip-path]')) {
+        const match = /^url\('.+(#[\w-]+)'\)$/.exec(element.getAttribute('clip-path'));
+        if (match) {
+            element.setAttribute('clip-path', `url(${match[1]})`);
+        }
+    }
 }
 
 function getXAxisLayout(themeColors, rangeStartTime, rangeEndTime) {
@@ -319,23 +393,22 @@ function getThemeColors() {
         isDark: isDark,
         series: isDark ? darkSeriesColors : lightSeriesColors,
         backgroundColor: style.getPropertyValue("--colorNeutralBackground2").trim(),
-        surfaceColor: style.getPropertyValue("--colorNeutralBackground1").trim(),
         textColor: style.getPropertyValue("--colorNeutralForeground1").trim(),
         mutedTextColor: style.getPropertyValue("--colorNeutralForeground3").trim(),
         gridColor: style.getPropertyValue("--colorNeutralStroke2").trim(),
         strokeColor: style.getPropertyValue("--colorNeutralStroke1").trim(),
         pointColor: style.getPropertyValue("--colorBrandBackground").trim(),
-        pointTextColor: style.getPropertyValue("--colorNeutralForegroundOnBrand").trim() || "#ffffff",
         fontFamily: style.fontFamily
     };
 }
 
 function withAlpha(hexColor, alpha) {
-    // Expects '#rrggbb' from the series palette and returns an rgba() string for translucent fills.
-    var r = parseInt(hexColor.substring(1, 3), 16);
-    var g = parseInt(hexColor.substring(3, 5), 16);
-    var b = parseInt(hexColor.substring(5, 7), 16);
+    const [r, g, b] = parseHexColor(hexColor);
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function parseHexColor(color) {
+    return [1, 3, 5].map(index => parseInt(color.substring(index, index + 2), 16));
 }
 
 function fixTraceLineRendering(chartDiv) {

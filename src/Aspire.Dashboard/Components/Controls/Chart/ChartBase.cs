@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using System.Web;
 using Aspire.Dashboard.Extensions;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
@@ -212,18 +211,19 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         return CancellationToken.IsCancellationRequested ? Task.CompletedTask : InvokeAsync(StateHasChanged);
     }
 
-    private string FormatTooltip(string name, double yValue, DateTimeOffset xValue, string? splitTag, string? splitValue)
+    private PlotlyTooltip FormatTooltip(string name, double yValue, DateTimeOffset xValue, string? splitTag, string? splitValue)
     {
         var value = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 6, CultureInfo.CurrentCulture);
-        var tagField = splitTag is not null && splitValue is not null ? $"{FormatTooltipField(splitTag, splitValue)}<br />" : string.Empty;
-        return $"<b>{HttpUtility.HtmlEncode(InstrumentViewModel.Instrument?.Name)}</b><br />{tagField}{FormatTooltipField(name, value)}<br />{FormatTooltipTime(xValue)}";
+        var valueRow = new PlotlyTooltipRow(name, value);
+        var timeRow = FormatTooltipTime(xValue);
+
+        return new PlotlyTooltip(Title: null, splitTag is not null && splitValue is not null
+            ? [new PlotlyTooltipRow(splitTag, splitValue), valueRow, timeRow]
+            : [valueRow, timeRow]);
     }
 
-    protected string FormatTooltipField(string label, string value) =>
-        HttpUtility.HtmlEncode(string.Format(CultureInfo.CurrentCulture, Loc[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)], label, value));
-
-    protected string FormatTooltipTime(DateTimeOffset time) =>
-        FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
+    protected PlotlyTooltipRow FormatTooltipTime(DateTimeOffset time) =>
+        new(Loc[nameof(ControlsStrings.PlotlyChartTime)], FormatHelpers.FormatTime(TimeProvider, time));
 
     private async Task UpdateChartAsync(bool tickUpdate, DateTimeOffset inProgressDataTime, string? splitTag)
     {
@@ -319,8 +319,6 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
 
         // Add tooltips to traces. The calculator produces values and diff values
         // but omits tooltips to keep it free of UI/localization concerns.
-        // Tooltips are added before encoding trace names because FormatTooltip
-        // encodes the name parameter internally.
         foreach (var trace in data.Traces)
         {
             for (var i = 0; i < data.XValues.Count; i++)

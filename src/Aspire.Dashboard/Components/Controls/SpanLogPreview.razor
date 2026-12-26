@@ -10,7 +10,7 @@
         <div class="log-tooltip-title-container">
             <span class="log-tooltip-title">@(logEntry.EventName ?? Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsEntryDetails)])</span> <span class="log-tooltip-subtitle">@logEntry.ScopeName</span><br />
         </div>
-        <table class="log-tooltip-table">
+        <table class="tooltip-details-table">
             <tr>
                 <td class="label-column">@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsLevelColumnHeader)]</td>
                 <td>@logEntry.Severity</td>

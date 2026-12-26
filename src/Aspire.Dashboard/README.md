@@ -168,6 +168,9 @@ Use `AspireTemplateColumn` and `AspirePropertyColumn` for grid columns so cell t
 For select option templates, add a hidden element with `data-tooltip-option` containing the tooltip text; this preserves
 the Fluent option's pointer-selection behavior.
 
+Metrics chart points are hit-tested by Plotly rather than exposed as DOM anchors. Each chart reuses one HTML tooltip
+for its points and shares its table styling with the trace log preview.
+
 ### Aspire AppHost
 
 The AppHost automatically configures the dashboard, but you can override values if needed. The recommended way to configure the dashboard from the Aspire AppHost is by adding environment variables to the _launchSettings.json_ file. The `:` delimiter must be replaced with double underscore (`__`) in environment variable names. For example, `Dashboard:TelemetryLimits:MaxLogCount` is `DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT` as an environment variable.

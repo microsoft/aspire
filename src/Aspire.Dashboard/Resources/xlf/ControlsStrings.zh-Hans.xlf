@@ -312,11 +312,6 @@
         <target state="needs-review-translation">{0} 捕获已暂停</target>
         <note>Banner title and tooltip text while data capture is paused. {0} is the localized type of captured data (for example, Console logs or Metrics).</note>
       </trans-unit>
-      <trans-unit id="PlotlyChartTooltipFieldFormat">
-        <source>{0}: {1}</source>
-        <target state="new">{0}: {1}</target>
-        <note>Label and value on a line of a Metrics chart tooltip. {0} is the field label or the series name (for example, "Time" or "Value"). {1} is the formatted timestamp or measurement (for example, "14:30:25" or "5 bytes per second"). Use punctuation and spacing appropriate for your language.</note>
-      </trans-unit>
       <trans-unit id="ResourcesContainerGraphAccessibleLabel">
         <source>Graph. For an accessible view please navigate to the Resources tab</source>
         <target state="needs-review-translation">图。有关可访问的视图，请导航到“资源”选项卡</target>
@@ -590,7 +585,7 @@
       <trans-unit id="PlotlyChartTime">
         <source>Time</source>
         <target state="needs-review-translation">时间</target>
-        <note>Label for the time of a measurement in a Metrics chart tooltip. The punctuation and timestamp come from PlotlyChartTooltipFieldFormat.</note>
+        <note>Label in the Metrics chart tooltip table for the row showing the time of the measurement.</note>
       </trans-unit>
       <trans-unit id="PlotlyChartTrace">
         <source>Trace</source>

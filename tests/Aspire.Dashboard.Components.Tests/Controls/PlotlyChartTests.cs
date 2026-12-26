@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Web;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
@@ -11,11 +10,9 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Resources;
-using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Utils;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Metrics.V1;
 using Xunit;
@@ -74,6 +71,12 @@ public class PlotlyChartTests : DashboardTestContext
             Assert.Equal("&lt;east&gt;", trace.Name);
             var firstObservation = trace.X.IndexOf(timeProvider.ToLocalDateTimeOffset(end.AddSeconds(-4)));
             Assert.Equal([2d, null, 5d, null], trace.Y.GetRange(firstObservation, 4));
+            var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[firstObservation]);
+            Assert.Null(tooltip.Title);
+            Assert.Equal(
+                [new("region", "<east>"), new("widgets", "2"), new(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, trace.X[firstObservation]))],
+                tooltip.Rows);
+            Assert.Null(trace.Tooltips[firstObservation + 1]);
             Assert.Equal("5", cut.Find(".metric-chart-summary-value").TextContent);
         });
 
@@ -85,23 +88,12 @@ public class PlotlyChartTests : DashboardTestContext
         };
     }
 
-    [Theory]
-    [InlineData(false, "Value: 1 ms", "Time: 0:59:57")]
-    [InlineData(true, "1 ms [Value]", "0:59:57 [Time]")]
-    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips(bool reorderFields, string expectedValueField, string expectedTimeField)
+    [Fact]
+    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips()
     {
         var timeProvider = new TestTimeProvider { ConfiguredTimeFormat = TimeFormat.TwentyFourHour };
         FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         MetricsSetupHelpers.SetupPlotlyChart(this);
-        if (reorderFields)
-        {
-            var localizer = new TestStringLocalizer<ControlsStrings>();
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)] = "{1} [{0}]";
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTime)] = "Time";
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartValue)] = "Value";
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTrace)] = "Trace";
-            Services.AddSingleton<IStringLocalizer<ControlsStrings>>(localizer);
-        }
         var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var summary = new OtlpInstrumentSummary
@@ -143,13 +135,12 @@ public class PlotlyChartTests : DashboardTestContext
             Assert.All(trace.X, time => Assert.Equal(TimeSpan.FromHours(1), time.Offset));
             Assert.Equal([1d, 1d], trace.Y);
             Assert.Equal(2, trace.TraceData.Count);
-            Assert.All(trace.Tooltips, tooltip => Assert.Equal(
-                $"""
-                <b>Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}</b><br />
-                {expectedValueField}<br />
-                {expectedTimeField}
-                """,
-                tooltip, ignoreLineEndingDifferences: true));
+            Assert.All(trace.Tooltips, tooltip =>
+            {
+                var details = Assert.IsType<PlotlyTooltip>(tooltip);
+                Assert.Equal($"Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}", details.Title);
+                Assert.Equal([new("Value", "1 ms"), new("Time", "0:59:57")], details.Rows);
+            });
         });
     }
 
@@ -243,7 +234,9 @@ public class PlotlyChartTests : DashboardTestContext
                 Assert.Collection((IEnumerable<PlotlyTrace>)i.Arguments[1]!, trace =>
                 {
                     Assert.Equal("Unit-&lt;b&gt;Bold&lt;/b&gt;", trace.Name);
-                    Assert.Equal($"<b>Name-&lt;b&gt;Bold&lt;/b&gt;</b><br />Unit-&lt;b&gt;Bold&lt;/b&gt;: 1<br />Time: {expectedTooltipTime}", trace.Tooltips[0], ignoreWhiteSpaceDifferences: true);
+                    var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[0]);
+                    Assert.Null(tooltip.Title);
+                    Assert.Equal([new("Unit-<b>Bold</b>", "1"), new("Time", expectedTooltipTime)], tooltip.Rows);
                 });
                 Assert.Equal(expectedPlotlyTimeFormat, Assert.IsType<PlotlyUserLocale>(i.Arguments[5]).Time);
             });
@@ -334,9 +327,8 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.All(trace.X.Zip(trace.Tooltips), pair =>
         {
             var (time, tooltip) = pair;
-            var timeField = string.Format(CultureInfo.CurrentCulture, ControlsStrings.PlotlyChartTooltipFieldFormat,
-                ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, time));
-            Assert.EndsWith($"<br />{HttpUtility.HtmlEncode(timeField)}", tooltip, StringComparison.Ordinal);
+            var details = Assert.IsType<PlotlyTooltip>(tooltip);
+            Assert.Equal(new PlotlyTooltipRow(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, time)), details.Rows[^1]);
         });
         var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
         var formatInfo = PlotlyChart.GetGregorianFormatInfo(CultureInfo.CurrentCulture);

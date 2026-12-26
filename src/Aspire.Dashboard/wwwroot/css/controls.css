@@ -1499,10 +1499,15 @@ fluent-badge.property-details-accordion-badge {
     white-space: pre-wrap;
 }
 
+.log-tooltip,
+.metric-chart-tooltip {
+    --tooltip-details-max-width: 350px;
+    max-width: var(--tooltip-details-max-width);
+}
+
 /* Log previews retain their compact layout instead of the viewport-sized text tooltip. */
 .log-tooltip {
     width: auto;
-    max-width: 350px;
     flex-direction: column;
     overflow-wrap: normal;
 }
@@ -1526,28 +1531,99 @@ fluent-badge.property-details-accordion-badge {
     margin-top: 4px;
 }
 
-.log-tooltip .log-tooltip-table {
+.tooltip-details-table {
     margin-bottom: 0;
     width: 100%;
     font-size: 12px;
 }
 
-.log-tooltip .log-tooltip-table td.label-column {
+.tooltip-details-table .label-column {
     white-space: nowrap;
     padding-right: var(--spacingHorizontalL);
     width: 20%;
 }
 
-.log-tooltip .log-tooltip-table td {
+.tooltip-details-table :is(th, td) {
     padding: 3.5px 0;
     border-bottom: var(--strokeWidthThin) solid var(--colorNeutralStroke3);
     align-content: start;
     word-break: break-word;
 }
 
-.log-tooltip .log-tooltip-table tr:last-child td {
+.tooltip-details-table tr:last-child :is(th, td) {
     border-bottom: none;
     padding-bottom: var(--spacingVerticalXXS);
+}
+
+.metric-chart-tooltip {
+    position: absolute;
+    z-index: 1;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(var(--tooltip-details-max-width), calc(100% - 8px));
+    left: var(--metric-tooltip-x);
+    top: calc(var(--metric-tooltip-y) + 8px);
+    /* Center using the tooltip's own width, but keep both edges inside the plot. */
+    translate: clamp(calc(4px - var(--metric-tooltip-x)), -50%, calc(var(--metric-tooltip-viewport-width) - var(--metric-tooltip-x) - 4px - 100%));
+    padding: var(--spacingVerticalXS) var(--spacingHorizontalS);
+    border: var(--strokeWidthThin) solid var(--metric-series-color);
+    border-radius: var(--aspire-radius-small);
+    background: color-mix(in srgb, var(--colorNeutralBackground1) 84%, var(--metric-series-color));
+    color: var(--colorNeutralForeground1);
+    pointer-events: none;
+}
+
+.metric-chart-tooltip-above {
+    top: calc(var(--metric-tooltip-y) - 8px);
+    transform: translateY(-100%);
+}
+
+.metric-chart-tooltip .tooltip-details-table {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, auto);
+    text-align: start;
+}
+
+.metric-chart-tooltip :is(tbody, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+.metric-chart-tooltip .tooltip-details-table tr :is(th, td) {
+    border-bottom: none;
+}
+
+.metric-chart-tooltip-title {
+    font-size: 12px;
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.metric-chart-tooltip-title,
+.metric-chart-tooltip :is(th, td) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.metric-chart-tooltip th {
+    font-weight: normal;
+}
+
+.metric-chart-tooltip .label-column {
+    box-sizing: border-box;
+    width: auto;
+    max-inline-size: 150px;
+    padding-right: 0;
+    padding-inline-end: var(--spacingHorizontalL);
+}
+
+.plotly-chart-container .nsewdrag {
+    cursor: default;
+}
+
+.plotly-chart-container .metric-chart-exemplar-hovered .nsewdrag {
+    cursor: pointer;
 }
 
 .resource-hidden-icon {

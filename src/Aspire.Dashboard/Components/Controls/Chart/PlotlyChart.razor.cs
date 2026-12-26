@@ -98,18 +98,15 @@ public partial class PlotlyChart : ChartBase
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
 
-    private string FormatTooltip(string title, double yValue, DateTimeOffset xValue)
+    private PlotlyTooltip FormatExemplarTooltip(string title, double yValue, DateTimeOffset xValue)
     {
         var formattedValue = FormatHelpers.FormatNumberWithOptionalDecimalPlaces(yValue, maxDecimalPlaces: 3, CultureInfo.CurrentCulture);
         if (InstrumentViewModel?.Instrument is { } instrument && !(ShowHistogramSummary && InstrumentViewModel.ShowRunningTotal))
         {
             formattedValue = InstrumentUnitResolver.ResolveValueFormat(instrument, yValue).FormatText(formattedValue);
         }
-        return $"""
-                <b>{HttpUtility.HtmlEncode(title)}</b><br />
-                {FormatTooltipField(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue)}<br />
-                {FormatTooltipTime(xValue)}
-                """;
+
+        return new PlotlyTooltip(title, [new(Loc[nameof(ControlsStrings.PlotlyChartValue)], formattedValue), FormatTooltipTime(xValue)]);
     }
 
     protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
@@ -218,7 +215,7 @@ public partial class PlotlyChart : ChartBase
             Name = HttpUtility.HtmlEncode(Loc[nameof(ControlsStrings.PlotlyChartExemplars)]),
             Y = new List<double?>(),
             X = new List<DateTimeOffset>(),
-            Tooltips = new List<string?>(),
+            Tooltips = [],
             TraceData = []
         };
 
@@ -240,7 +237,7 @@ public partial class PlotlyChart : ChartBase
                 title = Loc[nameof(ControlsStrings.PlotlyChartExemplar)];
             }
 
-            var tooltip = FormatTooltip(title, exemplar.Value, exemplar.Start);
+            var tooltip = FormatExemplarTooltip(title, exemplar.Value, exemplar.Start);
 
             exemplarTraceDto.X.Add(TimeProvider.ToLocalDateTimeOffset(exemplar.Start));
             exemplarTraceDto.Y.Add(exemplar.Value);
