@@ -1,12 +1,15 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire.Dashboard.Components.Tests.Shared;
+using Aspire.Dashboard.Configuration;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
-using Aspire.Dashboard.Components.Tests.Shared;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.FluentUI.AspNetCore.Components;
 using Xunit;
 
@@ -79,6 +82,41 @@ public class ChartFiltersTests : DashboardTestContext
     }
 
     [Fact]
+    public void ToggleFilters_ShowsRowCountAndPreservesSelectedValues()
+    {
+        SetupChartFilters();
+        var methodFilter = CreateDimensionFilter();
+        methodFilter.SetSelectedValues([methodFilter.Values.Single(v => v.Text == "GET")]);
+        var statusFilter = new DimensionFilterViewModel { Name = "http.status_code" };
+        statusFilter.Values.Add(new DimensionValueViewModel { Text = "200", Value = "200" });
+        var cut = RenderChartFilters(methodFilter);
+        cut.Render(builder => builder.Add(p => p.DimensionFilters, [methodFilter, statusFilter]));
+
+        var toggle = cut.Find(".metrics-filters-heading button");
+        var grid = $"#{toggle.GetAttribute("aria-controls")} .metrics-dimension-grid";
+        Assert.Equal("true", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("2", toggle.QuerySelector(".aspire-count-badge")?.TextContent);
+        Assert.Equal(2, cut.FindAll($"{grid} .chart-filter-button").Count);
+
+        cut.Find($"{grid} .chart-filter-button").Click();
+        Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover[opened=true]").GetAttribute("opened"));
+        toggle.Click();
+
+        toggle = cut.Find(".metrics-filters-heading button");
+        Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("2", toggle.QuerySelector(".aspire-count-badge")?.TextContent);
+        Assert.Empty(cut.FindAll(grid));
+
+        toggle.Click();
+
+        Assert.Equal("true", cut.Find(".metrics-filters-heading button").GetAttribute("aria-expanded"));
+        Assert.Equal(2, cut.FindAll($"{grid} .chart-filter-button").Count);
+        Assert.Equal("Filtered tags", cut.Find($"{grid} .chart-filter-button").GetAttribute("aria-label"));
+        Assert.Equal("false", cut.Find($"{grid} .chart-filter-button").GetAttribute("aria-expanded"));
+        Assert.Equal("GET", Assert.Single(methodFilter.SelectedValues).Text);
+    }
+
+    [Fact]
     public void Render_AllValuesSelected_ShowsAllState()
     {
         SetupChartFilters();
@@ -90,8 +128,9 @@ public class ChartFiltersTests : DashboardTestContext
         Assert.DoesNotContain("(None)", cut.Markup);
         Assert.Single(cut.FindAll(".chart-filter-button-container"));
         Assert.Contains("aria-label=\"All tags\"", cut.Markup);
-        Assert.NotNull(cut.Find(".dimension-popup-container"));
-        Assert.All(cut.FindAll(".dimension-popup fluent-field"), field => Assert.Contains("aspire-checkbox", field.ClassList));
+        cut.Find(".chart-filter-button").Click();
+        Assert.True(cut.Find(".filter-popover-reset").HasAttribute("disabled"));
+        Assert.All(cut.FindAll(".filter-options fluent-field"), field => Assert.Contains("aspire-checkbox", field.ClassList));
         Assert.Equal("0", cut.Find(".dimension-overflow").GetAttribute("threshold"));
         var overflowItems = cut.FindAll(".dimension-overflow > div:not(.fluent-overflow-more)");
         Assert.Equal("ellipsis", overflowItems[0].GetAttribute("behavior"));
@@ -146,6 +185,7 @@ public class ChartFiltersTests : DashboardTestContext
         dimensionFilter.SetSelectedValues([dimensionFilter.Values[0]]);
 
         var cut = RenderChartFilters(dimensionFilter);
+        cut.Find(".chart-filter-button").Click();
         var allCheckbox = cut.FindComponents<FluentCheckbox>()[0].Instance;
 
         Assert.False(allCheckbox.Value);
@@ -159,6 +199,7 @@ public class ChartFiltersTests : DashboardTestContext
         var dimensionFilter = CreateDimensionFilter();
         dimensionFilter.AreAllValuesSelected = true;
         var cut = RenderChartFilters(dimensionFilter);
+        cut.Find(".chart-filter-button").Click();
         var popover = cut.FindComponent<ChartFilterPopover>();
         var buttonId = cut.Find(".chart-filter-button").Id;
         var checkboxes = popover.FindComponents<FluentCheckbox>();
@@ -168,7 +209,7 @@ public class ChartFiltersTests : DashboardTestContext
         await cut.InvokeAsync(() => checkboxes[1].Instance.ValueChanged.InvokeAsync(false));
         AssertButtonAppearance(highlighted: true);
 
-        await cut.InvokeAsync(() => checkboxes[0].Instance.CheckStateChanged.InvokeAsync(true));
+        await cut.Find(".filter-popover-reset").ClickAsync(new MouseEventArgs());
         AssertButtonAppearance(highlighted: false);
 
         await cut.InvokeAsync(() => checkboxes[0].Instance.CheckStateChanged.InvokeAsync(false));
@@ -176,6 +217,8 @@ public class ChartFiltersTests : DashboardTestContext
 
         await cut.InvokeAsync(() => checkboxes[0].Instance.CheckStateChanged.InvokeAsync(true));
         AssertButtonAppearance(highlighted: false);
+        await cut.Find(".filter-popover-done").ClickAsync(new MouseEventArgs());
+        Assert.Equal("false", cut.Find(".chart-filter-button").GetAttribute("aria-expanded"));
 
         void AssertButtonAppearance(bool highlighted)
         {
@@ -185,7 +228,7 @@ public class ChartFiltersTests : DashboardTestContext
                 Assert.Equal(buttonId, button.Id);
                 Assert.Equal(highlighted ? "primary" : "transparent", button.GetAttribute("appearance"));
                 Assert.Equal(highlighted ? "Filtered tags" : "All tags", button.GetAttribute("aria-label"));
-                var icon = cut.FindComponent<FluentIcon<Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size20.Filter>>().Instance;
+                var icon = cut.FindComponents<FluentIcon<Microsoft.FluentUI.AspNetCore.Components.Icons.Regular.Size16.Filter>>()[0].Instance;
                 Assert.Equal(Color.Custom, icon.Color);
                 Assert.Equal(highlighted ? "currentColor" : "var(--colorBrandForeground1)", icon.CustomColor);
             });
@@ -193,7 +236,7 @@ public class ChartFiltersTests : DashboardTestContext
     }
 
     [Fact]
-    public void Click_FilterButton_KeepsStableAnchorAndOpensPopover()
+    public void Click_FilterButton_KeepsStableAnchorAndFocusesOptionsOnEachOpen()
     {
         SetupChartFilters();
         var dimensionFilter = CreateDimensionFilter();
@@ -208,6 +251,40 @@ public class ChartFiltersTests : DashboardTestContext
         Assert.Equal(buttonId, popover.GetAttribute("anchor-id"));
         Assert.Equal("true", popover.GetAttribute("opened"));
         Assert.Contains("chart-filter-popover", popover.ClassList);
+
+        var allCheckboxId = cut.Find(".filter-options fluent-checkbox").Id;
+        Assert.Equal(allCheckboxId, Assert.Single(JSInterop.Invocations["focusElement"]).Arguments.Single());
+
+        cut.Find(".chart-filter-button").Click();
+        Assert.Equal("false", cut.Find("fluent-popover-b").GetAttribute("opened"));
+        Assert.Single(JSInterop.Invocations["focusElement"]);
+
+        cut.Find(".chart-filter-button").Click();
+        Assert.Equal([allCheckboxId, allCheckboxId], JSInterop.Invocations["focusElement"].Select(invocation => Assert.IsType<string>(invocation.Arguments.Single())));
+    }
+
+    [Theory]
+    [InlineData(OtlpInstrumentType.Gauge, "By", "0 bytes", "4.235 bytes")]
+    [InlineData(OtlpInstrumentType.Gauge, "1", "0", "4.235")]
+    [InlineData(OtlpInstrumentType.Histogram, "ms", "0", "4")]
+    public void Render_BadgeValues_FormatsUnitsWithoutChangingMissingValues(
+        OtlpInstrumentType type, string unit, string expectedZero, string expectedTotal)
+    {
+        SetupChartFilters();
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+        var dimensionFilter = CreateDimensionFilter();
+        dimensionFilter.Values.Add(new DimensionValueViewModel { Text = "PUT", Value = "PUT" });
+        var value = type == OtlpInstrumentType.Histogram ? 1 : 1.23456;
+        var values = new (string? Tag, double Value)[] { ("GET", 0), ("PUT", value), ("PUT", 3) }.ToLookup(row => row.Tag, row => row.Value);
+        var cut = RenderChartFilters(dimensionFilter);
+        cut.Render(builder => builder
+            .Add(p => p.Instrument, CreateInstrument(type, unit))
+            .Add(p => p.GetBadgeValuesAsync, (_, _) => Task.FromResult(values)));
+
+        cut.Find(".chart-filter-button").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([expectedZero, "\u2014", expectedTotal],
+            cut.FindAll(".filter-count").Select(badge => badge.TextContent.Trim())));
     }
 
     [Fact]
@@ -258,7 +335,7 @@ public class ChartFiltersTests : DashboardTestContext
         Assert.Equal(buttonId, cut.Find(".chart-filter-button").Id);
         Assert.Equal(buttonId, cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("anchor-id"));
         Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened"));
-        Assert.Equal(4, cut.FindAll(".dimension-popup fluent-field").Count);
+        Assert.Equal(4, cut.FindAll(".filter-options fluent-field").Count);
     }
 
     [Fact]
@@ -346,54 +423,37 @@ public class ChartFiltersTests : DashboardTestContext
         Assert.Equal(["DELETE", "GET", "POST"], ordered);
     }
 
-    [Theory]
-    [InlineData(OtlpInstrumentType.Sum, true, true)]
-    [InlineData(OtlpInstrumentType.Sum, false, false)]
-    [InlineData(OtlpInstrumentType.Gauge, false, false)]
-    public async Task Render_Counter_ShowsChangePerIntervalOption(OtlpInstrumentType instrumentType, bool isCounter, bool expectOption)
-    {
-        SetupChartFilters();
-        bool? changedValue = null;
-
-        var cut = Render<ChartFilters>(builder =>
-        {
-            builder.Add(p => p.InstrumentType, instrumentType);
-            builder.Add(p => p.ShowCount, false);
-            builder.Add(p => p.IsCounter, isCounter);
-            builder.Add(p => p.ShowChangePerInterval, true);
-            builder.Add(p => p.ShowChangePerIntervalChanged, EventCallback.Factory.Create<bool>(this, value => changedValue = value));
-            builder.Add(p => p.DimensionFilters, []);
-        });
-
-        var switches = cut.FindComponents<FluentSwitch>().Where(s => s.Instance.Class?.Contains("counter-change-per-interval-switch") == true).ToList();
-        if (!expectOption)
-        {
-            Assert.Empty(switches);
-            return;
-        }
-
-        var optionSwitch = Assert.Single(switches);
-        Assert.True(optionSwitch.Instance.Value);
-        await cut.InvokeAsync(() => optionSwitch.Instance.ValueChanged.InvokeAsync(false));
-        Assert.False(changedValue);
-    }
-
     private IRenderedComponent<ChartFilters> RenderChartFilters(
         DimensionFilterViewModel dimensionFilter,
         Action<DimensionFilterViewModel>? onDimensionValuesChanged = null)
     {
         return Render<ChartFilters>(builder =>
         {
-            builder.Add(p => p.InstrumentType, OtlpInstrumentType.Sum);
-            builder.Add(p => p.ShowCount, false);
-            builder.Add(p => p.IsCounter, false);
-            builder.Add(p => p.ShowChangePerInterval, true);
+            builder.Add(p => p.Instrument, CreateInstrument(OtlpInstrumentType.Sum, string.Empty));
             builder.Add(p => p.DimensionFilters, [dimensionFilter]);
+            builder.Add(p => p.GetBadgeValuesAsync, (_, _) => Task.FromResult(Enumerable.Empty<double>().ToLookup(_ => (string?)null)));
             if (onDimensionValuesChanged is not null)
             {
                 builder.Add(p => p.OnDimensionValuesChanged, EventCallback.Factory.Create(this, onDimensionValuesChanged));
             }
         });
+    }
+
+    private static OtlpInstrumentSummary CreateInstrument(OtlpInstrumentType type, string unit)
+    {
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        return new OtlpInstrumentSummary
+        {
+            Name = "test",
+            Unit = unit,
+            Description = string.Empty,
+            Parent = new OtlpScope("test-meter", string.Empty, []),
+            Type = type,
+            AggregationTemporality = OtlpAggregationTemporality.Cumulative,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
     }
 
     private void SetupChartFilters()

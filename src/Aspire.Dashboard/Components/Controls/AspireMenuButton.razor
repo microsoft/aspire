@@ -3,7 +3,7 @@
 @inherits FluentComponentBase
 
 @{
-    var hasText = !string.IsNullOrWhiteSpace(Text);
+    var hasText = TextMarkup is not null || !string.IsNullOrWhiteSpace(Text);
     var iconOnly = !hasText && IconStart is null;
     var additionalButtonAttributes = new Dictionary<string, object>(AdditionalAttributes ?? ImmutableDictionary<string, object>.Empty)
     {
@@ -30,7 +30,14 @@
         }
         else
         {
-            @Text
+            @if (TextMarkup is { } markup)
+            {
+                <span>@markup</span>
+            }
+            else
+            {
+                @Text
+            }
 
             @if (!HideIcon)
             {

@@ -717,6 +717,13 @@ body {
     margin-inline-start: auto;
 }
 
+.aspire-menu-button > fluent-button.metric-split-button > svg[slot="end"] {
+    flex-basis: 12px;
+    width: 12px !important;
+    height: 20px !important;
+    margin-inline-start: var(--spacingHorizontalS);
+}
+
 .aspire-menu-button > .aspire-menu-container {
     position: absolute;
 }
@@ -782,6 +789,10 @@ body {
     inset-inline-start: auto;
     justify-self: center;
     color: var(--colorNeutralForeground1);
+}
+
+.aspire-menu-container fluent-menu-item.metric-split-menu-option > .aspire-menu-item-indicator {
+    grid-column: 1;
 }
 
 [cell-type="columnheader"] > fluent-menu fluent-menu-item {
@@ -1251,6 +1262,10 @@ table.aspire-scroll-border-grid:not(:has(tr[row-state="empty-content"], tr[row-s
     --aspire-data-grid-cell-border-color: var(--datagrid-border-color);
 }
 
+.property-grid .fluent-data-grid > tbody > tr[hover]:hover > td {
+    cursor: default;
+}
+
 [data-theme="dark"] .property-grid {
     --datagrid-hover-color: var(--property-grid-row-hover-color);
 }
@@ -1272,7 +1287,8 @@ table.aspire-scroll-border-grid:not(:has(tr[row-state="empty-content"], tr[row-s
     padding: 4px 16px 4px 0 !important;
 }
 
-.property-grid-container tbody tr:last-child td {
+.property-grid-container tbody tr:last-child td,
+.metrics-dimension-grid > tbody > tr:last-child > td {
     border-bottom: none !important;
 }
 
@@ -1398,6 +1414,42 @@ fluent-badge.property-details-accordion-badge {
     white-space: nowrap;
 }
 
+.metric-source-pill {
+    box-sizing: border-box;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 6px;
+    border: 1px solid var(--colorNeutralStroke2);
+    border-radius: var(--aspire-radius-small);
+    background: transparent;
+    font-size: var(--aspire-font-size-caption);
+    line-height: 16px;
+}
+
+.metric-resource-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aspire-space-1);
+    max-width: 100%;
+    border-color: var(--metric-resource-color, var(--colorNeutralStroke2));
+}
+
+.metric-resource-pill-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--metric-resource-color, var(--colorNeutralStroke2));
+}
+
+.metric-resource-pill-name {
+    overflow: hidden;
+    padding-block: 2px;
+    font-size: var(--aspire-font-size-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .metric-instrument-value {
     display: flex;
     align-items: baseline;
@@ -1498,12 +1550,100 @@ fluent-badge.property-details-accordion-badge {
     padding-bottom: var(--spacingVerticalXXS);
 }
 
+.metric-chart-tooltip {
+    position: absolute;
+    z-index: 1;
+    box-sizing: border-box;
+    width: max-content;
+    /* Always leave room for the card on one side of the reading. */
+    max-width: min(350px, calc(50% - var(--metric-tooltip-side-space)));
+    padding: var(--spacingVerticalS) var(--spacingHorizontalS);
+    border: var(--strokeWidthThin) solid var(--metric-series-color);
+    border-radius: var(--aspire-radius-small);
+    background: color-mix(in srgb, var(--colorNeutralBackground1) 84%, var(--metric-series-color));
+    color: var(--colorNeutralForeground1);
+    font-size: 12px;
+    line-height: var(--lineHeightBase200);
+    pointer-events: none;
+    visibility: hidden;
+}
+
+.metric-chart-tooltip[data-placement] {
+    visibility: visible;
+}
+
+.metric-chart-tooltip::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--metric-tooltip-arrow-offset) - var(--strokeWidthThin));
+    translate: 0 -50%;
+    width: 6px;
+    height: 10px;
+    background: var(--metric-series-color);
+}
+
+.metric-chart-tooltip[data-placement="right"]::after {
+    right: 100%;
+    clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+.metric-chart-tooltip[data-placement="left"]::after {
+    left: 100%;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.metric-chart-tooltip table {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, auto);
+    margin: 0;
+    text-align: start;
+}
+
+.metric-chart-tooltip :is(tbody, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+.metric-chart-tooltip tbody {
+    row-gap: 4px;
+}
+
+.metric-chart-tooltip-title {
+    margin-block-end: 4px;
+    font-weight: var(--aspire-font-weight-semibold);
+}
+
+.metric-chart-tooltip-title,
+.metric-chart-tooltip :is(th, td) {
+    overflow: hidden;
+    padding: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.metric-chart-tooltip th {
+    box-sizing: border-box;
+    max-inline-size: 150px;
+    padding-inline-end: var(--spacingHorizontalL);
+    font-weight: normal;
+}
+
+.plotly-chart-container .nsewdrag {
+    cursor: default;
+}
+
+/* Outrank Plotly's cursor rule, which is injected after the dashboard stylesheet. */
+.plotly-chart-container .js-plotly-plot.metric-chart-exemplar-hovered .nsewdrag {
+    cursor: pointer;
+}
+
 .resource-hidden-icon {
     vertical-align: text-bottom;
     margin-inline-start: var(--inline-icon-margin);
 }
 
-/* A section header that expands and collapses the section when clicked. Used by the Metrics page's meters and the resource
+/* A section header that expands and collapses the section when clicked. Used by Metrics and the resource
    list's groups. Each sets its own size and hover background. */
 .aspire-section-toggle {
     display: flex;
@@ -1523,6 +1663,28 @@ fluent-badge.property-details-accordion-badge {
 
 .aspire-section-toggle:focus-visible {
     outline: 2px solid var(--colorStrokeFocus2);
+}
+
+.metrics-section-toggle {
+    width: 100%;
+    min-height: 24px;
+    padding: 0 4px;
+    border-radius: var(--aspire-radius-small);
+}
+
+.metrics-section-toggle:hover {
+    background: light-dark(
+        var(--colorNeutralBackground3),
+        color-mix(in srgb, var(--aspire-control-background) 96%, var(--colorNeutralForeground1)));
+}
+
+.metrics-section-toggle:focus-visible {
+    outline-offset: 1px;
+}
+
+.metrics-section-toggle .metrics-section-chevron {
+    flex: 0 0 auto;
+    color: var(--colorNeutralForeground1);
 }
 
 /* The dotted rule runs to the chevron at the end, so the header reads as one collapsible row. */

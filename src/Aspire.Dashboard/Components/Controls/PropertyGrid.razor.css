@@ -1,7 +1,3 @@
-.property-grid ::deep .fluent-data-grid tr[hover]:hover > td {
-    cursor: default;
-}
-
 .property-grid-compact ::deep .button-container {
     --aspire-grid-icon-button-size: 26px;
 }

@@ -1,10 +1,24 @@
 ﻿.metric-table-container {
-    width: 1200px;
+    width: 100%;
+    max-width: var(--metrics-graph-max-width, 1200px);
+    min-width: 0;
     max-height: 40vh;
     min-height: 120px;
     overflow-y: auto;
 }
 
-::deep fluent-switch::part(label) {
-    width: 500px;
+.metric-table-summary {
+    width: 100%;
+    min-width: 0;
+}
+
+.metric-table-container ::deep .fluent-data-grid > thead > tr > th [col-title] {
+    min-width: 0;
+}
+
+.metric-table-container ::deep .fluent-data-grid > tbody > tr:not([row-state="empty-content"]) > td {
+    min-width: 0;
+    padding-inline: min(16px, 10%);
+    overflow: hidden;
+    text-overflow: ellipsis;
 }

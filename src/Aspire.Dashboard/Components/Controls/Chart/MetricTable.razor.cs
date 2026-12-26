@@ -19,18 +19,19 @@ namespace Aspire.Dashboard.Components.Controls;
 
 public partial class MetricTable : ChartBase
 {
-    private SortedList<DateTimeOffset, MetricViewBase> _metrics = [];
+    private List<MetricViewBase> _metrics = [];
     private List<ChartExemplar> _exemplars = [];
     private string _unitColumnHeader = string.Empty;
     private IJSObjectReference? _jsModule;
 
     private OtlpInstrumentSummary? _instrument;
     private bool _showCount;
+    private string? _displayedSplitTag;
     private bool _hasUpdated;
 
     protected override TimeSpan UpdateInterval => TimeSpan.FromSeconds(1);
 
-    private IEnumerable<MetricViewBase> _metricsView => _metrics.Values.Reverse();
+    private IEnumerable<MetricViewBase> _metricsView => Enumerable.Reverse(_metrics);
 
     [Inject]
     public required IJSRuntime JS { get; init; }
@@ -43,21 +44,25 @@ public partial class MetricTable : ChartBase
 
     public bool OnlyShowValueChangesInTable { get; set; } = true;
 
-    protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
+    protected override async Task OnChartUpdatedAsync(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars, string unit, string? splitTag, bool tickUpdate, DateTimeOffset inProgressDataTime, CancellationToken cancellationToken)
     {
         Debug.Assert(_jsModule != null, "The module should be initialized before chart data is sent to control.");
 
-        if (!Equals(_instrument?.Name, InstrumentViewModel.Instrument?.Name) || _showCount != InstrumentViewModel.ShowCount)
-        {
-            _metrics.Clear();
-        }
+        var showCount = HistogramCountSelected;
+        var latestCurrentMetric = _instrument?.GetKey() == InstrumentViewModel.Instrument?.GetKey() &&
+            _showCount == showCount && _displayedSplitTag == splitTag && _metrics.Count > 0
+            ? _metrics[^1].DateTime
+            : (DateTimeOffset?)null;
 
         // Store local values from view model on data update.
         // This keeps the instrument and data consistent while the view model is updated.
         _instrument = InstrumentViewModel.Instrument;
-        _showCount = InstrumentViewModel.ShowCount;
+        _showCount = showCount;
+        _displayedSplitTag = splitTag;
+        _unitColumnHeader = unit;
 
-        _metrics = UpdateMetrics(out var xValuesToAnnounce, traces, xValues, exemplars);
+        var metrics = splitTag is null ? UpdateMetrics(traces, xValues, exemplars) : CreateSplitRows(traces, xValues);
+        _metrics = metrics;
         _exemplars = exemplars;
         // A newly activated table can calculate before its first live tick reaches the current data window.
         // Keep showing the loading state until rows are available or a tick confirms that the window is empty.
@@ -66,7 +71,7 @@ public partial class MetricTable : ChartBase
         // Render the updated rows before delaying their accessibility announcement.
         await InvokeAsync(StateHasChanged);
 
-        if (xValuesToAnnounce.Count == 0)
+        if (metrics.Count == 0 || (latestCurrentMetric is { } latest && metrics[^1].DateTime <= latest))
         {
             return;
         }
@@ -74,15 +79,15 @@ public partial class MetricTable : ChartBase
         // Give the data grid time to render the new rows before announcing their positions to screen readers.
         await Task.Delay(500, cancellationToken);
 
-        var metricView = _metricsView.ToList();
-        List<int> indices = [];
-
-        for (var i = 0; i < metricView.Count; i++)
+        if (_metrics != metrics)
         {
-            if (xValuesToAnnounce.Contains(metricView[i].DateTime))
-            {
-                indices.Add(i);
-            }
+            return;
+        }
+
+        List<int> indices = [];
+        for (var i = metrics.Count - 1; i >= 0 && (latestCurrentMetric is null || metrics[i].DateTime > latestCurrentMetric); i--)
+        {
+            indices.Add(metrics.Count - 1 - i);
         }
 
         try
@@ -114,16 +119,55 @@ public partial class MetricTable : ChartBase
         await DialogService.ShowDialogAsync<ExemplarsDialog>(vm, parameters);
     }
 
-    private SortedList<DateTimeOffset, MetricViewBase> UpdateMetrics(out ISet<DateTimeOffset> addedXValues, List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars)
+    private List<MetricViewBase> CreateSplitRows(List<ChartTrace> traces, List<DateTimeOffset> xValues)
     {
-        var newMetrics = new SortedList<DateTimeOffset, MetricViewBase>();
+        var rows = new List<MetricViewBase>();
+        var previousValues = new double?[traces.Count];
 
-        _unitColumnHeader = traces.First().Name;
+        // The leading bucket is outside the visible window. Build oldest first so each reading
+        // can be compared to the previous observation of the same series, even across gaps.
+        for (var i = 1; i < xValues.Count; i++)
+        {
+            // Reverse series order here so the newest-first grid shows ascending tag values for ties.
+            for (var series = traces.Count - 1; series >= 0; series--)
+            {
+                var trace = traces[series];
+                if (trace.Values[i] is not { } value)
+                {
+                    continue;
+                }
+
+                var previousValue = previousValues[series];
+                var difference = value - previousValue;
+                previousValues[series] = value;
+                if (OnlyShowValueChangesInTable && DoubleEquals(difference, 0d))
+                {
+                    continue;
+                }
+
+                rows.Add(new MetricValueView
+                {
+                    DateTime = xValues[i],
+                    TagValue = trace.Name,
+                    SplitSeriesIndex = trace.SplitSeriesIndex,
+                    Value = value,
+                    ValueChange = difference is not null ? GetDirectionChange(difference) : null,
+                    Exemplars = []
+                });
+            }
+        }
+
+        return rows;
+    }
+
+    private List<MetricViewBase> UpdateMetrics(List<ChartTrace> traces, List<DateTimeOffset> xValues, List<ChartExemplar> exemplars)
+    {
+        var newMetrics = new List<MetricViewBase>();
 
         for (var i = 0; i < xValues.Count; i++)
         {
             var xValue = xValues[i];
-            var previousMetric = newMetrics.LastOrDefault(dt => dt.Key < xValue).Value;
+            var previousMetric = newMetrics.LastOrDefault();
 
             if (IsHistogramInstrument() && !_showCount)
             {
@@ -159,7 +203,7 @@ public partial class MetricTable : ChartBase
                     continue;
                 }
 
-                newMetrics.Add(xValue, CreateHistogramMetricView());
+                newMetrics.Add(CreateHistogramMetricView());
 
                 MetricViewBase CreateHistogramMetricView()
                 {
@@ -195,7 +239,7 @@ public partial class MetricTable : ChartBase
                     continue;
                 }
 
-                newMetrics.Add(xValue, CreateMetricView());
+                newMetrics.Add(CreateMetricView());
 
                 MetricViewBase CreateMetricView()
                 {
@@ -213,18 +257,15 @@ public partial class MetricTable : ChartBase
         // Associate exemplars with rows. Need to happen after rows are calculated because they could be skipped (e.g. unchanged data)
         for (var i = newMetrics.Count - 1; i >= 0; i--)
         {
-            var current = newMetrics.GetValueAtIndex(i);
+            var current = newMetrics[i];
             var endTime = (i != newMetrics.Count - 1) ? current.DateTime : (DateTimeOffset?)null;
-            var startTime = (i > 0) ? newMetrics.GetKeyAtIndex(i - 1) : (DateTimeOffset?)null;
+            var startTime = (i > 0) ? newMetrics[i - 1].DateTime : (DateTimeOffset?)null;
 
             var currentExemplars = exemplars.Where(exemplar => IsExemplarInInterval(exemplar, startTime, endTime)).ToList();
             current.Exemplars.AddRange(currentExemplars);
         }
 
-        Debug.Assert(exemplars.Count == newMetrics.Sum(m => m.Value.Exemplars.Count), $"Expected {exemplars.Count} exemplars but got {newMetrics.Sum(m => m.Value.Exemplars.Count)} exemplars.");
-
-        var latestCurrentMetric = _metrics.Keys.OfType<DateTimeOffset?>().LastOrDefault();
-        addedXValues = newMetrics.Keys.Where(newKey => newKey > latestCurrentMetric || latestCurrentMetric == null).ToHashSet();
+        Debug.Assert(exemplars.Count == newMetrics.Sum(m => m.Exemplars.Count), $"Expected {exemplars.Count} exemplars but got {newMetrics.Sum(m => m.Exemplars.Count)} exemplars.");
         return newMetrics;
     }
 
@@ -272,7 +313,11 @@ public partial class MetricTable : ChartBase
         return IsHistogramInstrument() && !_showCount;
     }
 
-    private Task SettingsChangedAsync() => InvokeAsync(StateHasChanged);
+    private Task SettingsChangedAsync()
+    {
+        RequestDataRefresh();
+        return InvokeAsync(StateHasChanged);
+    }
 
     private static ValueDirectionChange GetDirectionChange(double? comparisonResult)
     {
@@ -297,11 +342,13 @@ public partial class MetricTable : ChartBase
     public abstract record MetricViewBase
     {
         public required DateTimeOffset DateTime { get; set; }
+        public int? SplitSeriesIndex { get; init; }
         public required List<ChartExemplar> Exemplars { get; set; }
     }
 
     public record MetricValueView : MetricViewBase
     {
+        public string? TagValue { get; init; }
         public required double? Value { get; set; }
         public required ValueDirectionChange? ValueChange { get; init; }
     }

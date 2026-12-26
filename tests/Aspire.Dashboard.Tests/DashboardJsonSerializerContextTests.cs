@@ -23,7 +23,7 @@ public class DashboardJsonSerializerContextTests
                 Name = "requests",
                 X = [new DateTimeOffset(2026, 8, 23, 1, 2, 3, TimeSpan.Zero)],
                 Y = [1.5, null],
-                Tooltips = ["request", null],
+                Tooltips = [new PlotlyTooltip("request", [new PlotlyTooltipRow("Value", "1.5")]), null],
                 TraceData = [new PlotlyTraceData("trace-id", "span-id")]
             }
         };
@@ -33,7 +33,7 @@ public class DashboardJsonSerializerContextTests
             DashboardJsonSerializerContext.Default.PlotlyTraceArray);
 
         Assert.Equal(
-            """[{"name":"requests","x":["2026-08-23T01:02:03+00:00"],"y":[1.5,null],"tooltips":["request",null],"traceData":[{"traceId":"trace-id","spanId":"span-id"}]}]""",
+            """[{"name":"requests","splitSeriesIndex":null,"x":["2026-08-23T01:02:03+00:00"],"y":[1.5,null],"tooltips":[{"title":"request","rows":[{"label":"Value","value":"1.5"}]},null],"traceData":[{"traceId":"trace-id","spanId":"span-id"}]}]""",
             json);
     }
 

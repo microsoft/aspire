@@ -36,6 +36,8 @@ public readonly record struct MetricValueFormat(string Format, string Unit, stri
 
 internal static class InstrumentUnitResolverExtensions
 {
+    public static bool UsePluralUnit(double? value) => value != 1;
+
     /// <summary>
     /// Gets the name of a chart series, which is shown in chart legends and table headers.
     /// </summary>

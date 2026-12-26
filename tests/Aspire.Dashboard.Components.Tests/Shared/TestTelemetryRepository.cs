@@ -88,6 +88,8 @@ internal sealed class TestTelemetryRepository(ITelemetryRepository inner) : ITel
     public OtlpInstrumentSummary? GetInstrumentSummary(ResourceKey resourceKey, string meterName, string instrumentName) => inner.GetInstrumentSummary(resourceKey, meterName, instrumentName);
     public Task<OtlpInstrumentData?> GetInstrumentAsync(GetInstrumentRequest request, CancellationToken cancellationToken) =>
         GetInstrumentAsyncHandler?.Invoke(request, cancellationToken) ?? inner.GetInstrumentAsync(request, cancellationToken);
+    public Task<ILookup<string?, double>> GetMetricDimensionValuesAsync(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken) =>
+        inner.GetMetricDimensionValuesAsync(request, dimensionName, cancellationToken);
     public DateTime? GetInstrumentLatestEndTime(ResourceKey resourceKey, string meterName, string instrumentName) => inner.GetInstrumentLatestEndTime(resourceKey, meterName, instrumentName);
 
     public IAsyncEnumerable<OtlpSpan> WatchSpansAsync(WatchSpansRequest request, CancellationToken cancellationToken) => inner.WatchSpansAsync(request, cancellationToken);

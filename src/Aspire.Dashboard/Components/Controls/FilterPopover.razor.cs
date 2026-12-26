@@ -3,6 +3,7 @@
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 
 namespace Aspire.Dashboard.Components;
 
@@ -14,6 +15,11 @@ namespace Aspire.Dashboard.Components;
 /// </remarks>
 public partial class FilterPopover
 {
+    private bool _wasOpened;
+
+    [Inject]
+    public required IJSRuntime JS { get; init; }
+
     /// <summary>
     /// Gets or sets the id of the button that opens the popover. The button's style must set
     /// <c>anchor-name: --{AnchorId}</c>.
@@ -32,6 +38,9 @@ public partial class FilterPopover
 
     [Parameter, EditorRequired]
     public required bool Opened { get; set; }
+
+    [Parameter]
+    public string? InitialFocusId { get; set; }
 
     [Parameter, EditorRequired]
     public required EventCallback<bool> OpenedChanged { get; set; }
@@ -53,6 +62,21 @@ public partial class FilterPopover
 
     [Parameter, EditorRequired]
     public required RenderFragment ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_wasOpened == Opened)
+        {
+            return;
+        }
+
+        _wasOpened = Opened;
+        if (Opened && InitialFocusId is { } id)
+        {
+            // Unlike Fluent's autofocus, this checks for the element in the browser after a rapid close can remove it.
+            await JS.InvokeVoidAsync("focusElement", id);
+        }
+    }
 
     private async Task OnKeyDownAsync(KeyboardEventArgs args)
     {

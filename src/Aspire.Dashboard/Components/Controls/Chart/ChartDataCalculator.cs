@@ -13,6 +13,8 @@ namespace Aspire.Dashboard.Components.Controls.Chart;
 /// </summary>
 internal sealed class ChartDataCalculator
 {
+    internal const int MedianPercentile = 50;
+
     private readonly int _pointCount;
     private readonly TimeSpan _duration;
 
@@ -22,12 +24,12 @@ internal sealed class ChartDataCalculator
         _duration = duration;
     }
 
-    public ChartData CalculateChartValues(List<DimensionScope> dimensions, DateTimeOffset startTime, Func<DateTimeOffset, DateTimeOffset> toLocal, string yLabel)
+    public ChartData CalculateChartValues(List<DimensionScope> dimensions, DateTimeOffset startTime, Func<DateTimeOffset, DateTimeOffset> toLocal, string yLabel, bool checkHistogramBounds = true)
     {
         var pointDuration = _duration / _pointCount;
         var yValues = new List<double?>();
         var xValues = new List<DateTimeOffset>();
-        var isHistogram = dimensions.Exists(static dimension => dimension.Values.Count > 0 && dimension.Values[0] is HistogramValue);
+        var checkBounds = checkHistogramBounds && dimensions.Exists(static dimension => dimension.Values.Count > 0 && dimension.Values[0] is HistogramValue);
         var hasIncompatibleBounds = false;
 
         // Generate the points in reverse order so that the chart is drawn from right to left.
@@ -50,7 +52,7 @@ internal sealed class ChartDataCalculator
 
             // Compatibility is a property of the histogram data, not the selected visualization.
             // Count mode only intersects contributing bounds; it does not accumulate percentile buckets.
-            if (isHistogram && !hasIncompatibleBounds &&
+            if (checkBounds && !hasIncompatibleBounds &&
                 TryAggregateHistogram(dimensions, start, end, collectBucketCounts: false, exemplars: null, out _, out var bounds))
             {
                 hasIncompatibleBounds = bounds!.Length == 0;
@@ -82,7 +84,7 @@ internal sealed class ChartDataCalculator
         var pointDuration = _duration / _pointCount;
         var traces = new Dictionary<int, ChartTrace>
         {
-            [50] = new() { Name = $"P50 {yLabel}", Percentile = 50 },
+            [MedianPercentile] = new() { Name = $"P50 {yLabel}", Percentile = MedianPercentile },
             [90] = new() { Name = $"P90 {yLabel}", Percentile = 90 },
             [99] = new() { Name = $"P99 {yLabel}", Percentile = 99 }
         };
@@ -157,6 +159,61 @@ internal sealed class ChartDataCalculator
     /// Calculates a counter's increase in each interval of <see cref="CalculateChartValues"/>.
     /// </summary>
     public List<double?> CalculateCounterIncreaseValues(List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality)
+        => CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval: null);
+
+    public (List<double?> Totals, List<double?> Rates) CalculateCounterSeries(
+        List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, List<double?> cumulativeTotals)
+    {
+        var secondsPerInterval = (_duration / _pointCount).TotalSeconds;
+        if (temporality != OtlpAggregationTemporality.Delta)
+        {
+            return (cumulativeTotals, CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval));
+        }
+
+        var increases = CalculateDeltaIncreases(dimensions, startTime);
+        return (AccumulateWindowTotals(increases), [.. increases.Select(increase => increase is { } value ? ToFinite(value / secondsPerInterval) : (double?)null)]);
+    }
+
+    internal static List<double?> AccumulateWindowTotals(List<double?> increases)
+    {
+        var totals = new List<double?>(increases.Count) { null };
+        var runningTotal = new FiniteSum();
+        var hasTotal = false;
+        // Delta exports have no lifetime total. Accumulate only from the start of the displayed window,
+        // excluding the leading point whose interval ends at that boundary.
+        for (var i = 1; i < increases.Count; i++)
+        {
+            if (increases[i] is { } increase)
+            {
+                runningTotal.Add(increase);
+                hasTotal = true;
+            }
+            totals.Add(hasTotal ? runningTotal.Value : null);
+        }
+
+        return totals;
+    }
+
+    public double? FindLatestHistogramP50(List<DimensionScope> dimensions, DateTimeOffset startTime)
+    {
+        var pointDuration = _duration / _pointCount;
+        // Skip the unfinished bucket and the extra bucket before the visible range.
+        for (var pointIndex = 1; pointIndex <= _pointCount; pointIndex++)
+        {
+            var start = CalcOffset(pointIndex, startTime, pointDuration);
+            var end = CalcOffset(pointIndex - 1, startTime, pointDuration);
+            if (TryAggregateHistogram(dimensions, start, end, collectBucketCounts: true, exemplars: null, out var counts, out var bounds) &&
+                CalculatePercentile(MedianPercentile, counts!, bounds!) is { } p50)
+            {
+                return p50;
+            }
+        }
+
+        return null;
+    }
+
+    private List<double?> CalculateCounterIncreaseValues(
+        List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, double? secondsPerInterval)
     {
         if (temporality == OtlpAggregationTemporality.Delta)
         {
@@ -172,7 +229,7 @@ internal sealed class ChartDataCalculator
         foreach (var dimension in dimensions)
         {
             var values = CalculateChartValues([dimension], startTime, static t => t, string.Empty).Traces[0].Values;
-            var increases = CalculateCounterIncreases(values, temporality);
+            var increases = CalculateCounterIncreases(values, temporality, secondsPerInterval);
             for (var i = 0; i < increases.Count; i++)
             {
                 if (increases[i] is { } increase)
@@ -264,7 +321,7 @@ internal sealed class ChartDataCalculator
     /// </summary>
     internal static double ToFinite(double value) => Math.Clamp(value, double.MinValue, double.MaxValue);
 
-    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality)
+    internal static List<double?> CalculateCounterIncreases(IReadOnlyList<double?> values, OtlpAggregationTemporality temporality, double? secondsPerInterval = null)
     {
         // Delta counters already report the change per export, so their values are the increases.
         if (temporality == OtlpAggregationTemporality.Delta)
@@ -279,17 +336,28 @@ internal sealed class ChartDataCalculator
         // After a reset the total starts again from zero, so the new value itself is the increase.
         var increases = new List<double?>(values.Count);
         double? previous = null;
-        foreach (var value in values)
+        var previousIndex = 0;
+        for (var i = 0; i < values.Count; i++)
         {
-            if (value is not { } current)
+            if (values[i] is not { } current)
             {
                 increases.Add(null);
                 continue;
             }
 
             // The first point has nothing to compare against.
-            increases.Add(previous is { } last ? (current >= last ? ToFinite(current - last) : current) : null);
+            if (previous is { } last)
+            {
+                var increase = current >= last ? ToFinite(current - last) : current;
+                // A rate spans the elapsed time between observations, not just the bucket it lands in.
+                increases.Add(secondsPerInterval is { } seconds ? ToFinite(increase / ((i - previousIndex) * seconds)) : increase);
+            }
+            else
+            {
+                increases.Add(null);
+            }
             previous = current;
+            previousIndex = i;
         }
 
         return increases;

@@ -35,6 +35,7 @@ using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.FluentUI.AspNetCore.Components;
+using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Metrics.V1;
 using Aspire.Tests;
 using Xunit;
@@ -125,15 +126,14 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
             builder.Add(component => component.ShowRunningTotal, false);
             builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowChangePerIntervalOption, true);
+            builder.Add(component => component.UseModernMetricOptions, true);
             builder.Add(component => component.Resources, [resource]);
         });
 
+        var warning = string.Format(CultureInfo.CurrentCulture, Resources.ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds, Resources.ControlsStrings.PlotlyChartCount);
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
-                Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
-                cut.Find(".block-warning").TextContent.Trim());
+            Assert.Equal(warning, cut.Find(".block-warning").TextContent.Trim());
             if (view == MetricViewKind.Graph)
             {
                 AssertUnavailablePercentiles();
@@ -146,16 +146,15 @@ public partial class MetricsTests : DashboardTestContext
         Assert.True(instrumentViewModel.HasIncompatibleHistogramBounds);
         Assert.False(instrumentViewModel.HasOverflow);
 
-        var filters = cut.FindComponent<ChartFilters>();
-        await cut.InvokeAsync(() => filters.Instance.ShowCountChanged.InvokeAsync(true));
+        await cut.Find(".metric-chart-mode [aria-pressed=false]").ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
-                Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
-                cut.Find(".block-warning").TextContent.Trim());
+            Assert.Equal(warning, cut.Find(".block-warning").TextContent.Trim());
+            Assert.Equal("8", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            Assert.Equal("P50: \u2014", cut.Find(".metric-chart-current").TextContent.Trim());
+            Assert.True(instrumentViewModel.ShowRunningTotal);
             if (view == MetricViewKind.Graph)
             {
-                Assert.True(cut.FindComponent<PlotlyChart>().Instance.InstrumentViewModel.ShowCount);
                 var invocation = JSInterop.Invocations.Last(i => i.Identifier is "initializeChart" or "updateChart");
                 var trace = Assert.Single(Assert.IsAssignableFrom<IEnumerable<PlotlyTrace>>(invocation.Arguments[1]));
                 Assert.Equal("Count", trace.Name);
@@ -163,20 +162,26 @@ public partial class MetricsTests : DashboardTestContext
             }
             else
             {
-                Assert.True(cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowCount);
                 Assert.Equal(["Time", "Count"], cut.FindComponent<MetricTable>().FindAll("th").Select(column => column.TextContent.Trim()));
             }
         });
 
-        await cut.InvokeAsync(() => filters.Instance.ShowCountChanged.InvokeAsync(false));
+        await cut.Find(".metric-chart-mode [aria-pressed=false]").ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(
-                Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
-                cut.Find(".block-warning").TextContent.Trim());
+            Assert.Equal(warning, cut.Find(".block-warning").TextContent.Trim());
             if (view == MetricViewKind.Graph)
             {
                 AssertUnavailablePercentiles();
+            }
+            else
+            {
+                var columns = cut.FindComponent<MetricTable>().FindAll("th");
+                Assert.Collection(columns,
+                    column => Assert.Equal("Time", column.TextContent.Trim()),
+                    column => Assert.StartsWith("P50 ", column.TextContent.Trim()),
+                    column => Assert.StartsWith("P90 ", column.TextContent.Trim()),
+                    column => Assert.StartsWith("P99 ", column.TextContent.Trim()));
             }
         });
 
@@ -198,9 +203,7 @@ public partial class MetricsTests : DashboardTestContext
 
         timeProvider.UtcNow = timeProvider.UtcNow.AddSeconds(2);
         await cut.InvokeAsync(() => instrumentViewModel.UpdateDataAsync(instrument, dimensions, hasOverflow: false));
-        cut.WaitForAssertion(() => Assert.Equal(
-            Resources.ControlsStrings.ChartContainerIncompatibleHistogramBounds,
-            Assert.Single(cut.FindAll(".block-warning")).TextContent.Trim()));
+        cut.WaitForAssertion(() => Assert.Equal(warning, Assert.Single(cut.FindAll(".block-warning")).TextContent.Trim()));
 
         void AssertUnavailablePercentiles()
         {
@@ -264,7 +267,7 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
             builder.Add(component => component.ShowRunningTotal, false);
             builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowChangePerIntervalOption, true);
+            builder.Add(component => component.UseModernMetricOptions, true);
             builder.Add(component => component.Resources, [resource]);
         });
         cut.WaitForState(() => cut.FindComponents<MetricTable>().Count == 1);
@@ -556,16 +559,17 @@ public partial class MetricsTests : DashboardTestContext
         var page = cut.FindComponent<Metrics>();
         page.WaitForAssertion(() => Assert.Equal(expectedCardCount, page.FindAll(".meter-card-link").Count));
         var cardUrl = page.FindAll(".meter-card-link")
-            .Single(card => card.QuerySelector(".meter-card-resource")?.GetAttribute("data-tooltip") == "api")
+            .Single(card => card.QuerySelector(".metric-resource-pill")?.TextContent.Trim() == "api")
             .GetAttribute("href")!;
         AssertChartUrl(cardUrl, view: null);
         navigationManager.NavigateTo(cardUrl);
 
         var chart = page.WaitForComponent<ChartContainer>();
         Assert.Equal("api", chart.Instance.ResourceKey.Name);
+        chart.WaitForAssertion(() => Assert.Equal("api", chart.Find(".metrics-chart-title h3 + .metric-resource-pill").TextContent.Trim()));
         Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
         Assert.Equal(!multiSelection, cut.Find(".resource-row-all").ClassList.Contains("selected"));
-        await cut.InvokeAsync(() => chart.Instance.OnViewChangedAsync(MetricViewKind.Table));
+        await chart.Find(".metrics-chart-actions button[aria-label='Table']").ClickAsync(new MouseEventArgs());
 
         var tableUrl = navigationManager.Uri;
         AssertChartUrl(tableUrl, MetricViewKind.Table.ToString());
@@ -579,7 +583,13 @@ public partial class MetricsTests : DashboardTestContext
         navigationManager.NavigateTo(tableUrl);
         page.WaitForComponent<ChartContainer>();
         await SelectResourceAsync("worker", "/metrics/resource/worker?meter=test-meter&instrument=test-instrument&duration=5&view=Table");
-        Assert.Equal("worker", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
+        page.WaitForAssertion(() =>
+        {
+            var workerChart = page.FindComponent<ChartContainer>();
+            Assert.Equal("worker", workerChart.Instance.ResourceKey.Name);
+            Assert.Equal("test-instrument", workerChart.Find(".metrics-chart-title h3").TextContent);
+            Assert.Empty(workerChart.FindAll(".metric-resource-pill"));
+        });
 
         await SelectResourceAsync("api", "/metrics/resource/api?meter=test-meter&instrument=test-instrument&duration=5&view=Table");
         Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
@@ -672,7 +682,7 @@ public partial class MetricsTests : DashboardTestContext
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".meter-card-link").Count));
         Assert.Equal(multiSelection, cut.Instance.IsMultiSelection);
         var chartUrl = page.FindAll(".meter-card-link")
-            .Single(link => link.QuerySelector(".meter-card-resource")?.GetAttribute("data-tooltip") == "api")
+            .Single(link => link.QuerySelector(".metric-resource-pill")?.TextContent.Trim() == "api")
             .GetAttribute("href")!;
         navigationManager.NavigateTo(chartUrl);
         Assert.Equal("api", page.WaitForComponent<ChartContainer>().Instance.ResourceKey.Name);
@@ -1009,7 +1019,7 @@ public partial class MetricsTests : DashboardTestContext
             // This test checks table rows and formatting, so show the counter's reported values, not its change per interval.
             builder.Add(component => component.ShowRunningTotal, true);
             builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowChangePerIntervalOption, true);
+            builder.Add(component => component.UseModernMetricOptions, true);
             builder.Add(component => component.Resources, [resource]);
         });
         cut.WaitForAssertion(() =>
@@ -1045,6 +1055,7 @@ public partial class MetricsTests : DashboardTestContext
         var filterButtonId = cut.Find(".chart-filter-button").Id;
         cut.Find(".chart-filter-button").Click();
         cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("fluent-popover-b.chart-filter-popover").GetAttribute("opened")));
+        cut.WaitForAssertion(() => Assert.Equal("1 widget", cut.Find(".filter-count").TextContent.Trim()));
 
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -1096,9 +1107,76 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(MetricViewKind.Graph, false)]
+    [InlineData(MetricViewKind.Table, false)]
+    [InlineData(MetricViewKind.Graph, true)]
+    public async Task ChartContainer_ViewSwitch_ShowsOnlyTheSelectedInstrumentsSummaryDuringImport(MetricViewKind initialView, bool changeInstrument)
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var now = DateTimeOffset.UtcNow;
+        Services.AddSingleton<BrowserTimeProvider>(new TestTimeProvider { UtcNow = now });
+        Services.AddSingleton<TimeProvider>(new FakeTimeProvider(now));
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await telemetryRepository.AddMetricsAsync(new AddContext(),
+        [
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics =
+                        {
+                            CreateSumMetric(metricName: "instrument-1", startTime: now.UtcDateTime.AddMinutes(-1), value: 17),
+                            CreateSumMetric(metricName: "instrument-2", startTime: now.UtcDateTime.AddMinutes(-1), value: 42)
+                        }
+                    }
+                }
+            }
+        ]);
+        var resource = telemetryRepository.GetResources().Single();
+        var nextView = initialView == MetricViewKind.Graph ? MetricViewKind.Table : MetricViewKind.Graph;
+        var import = TestJSObjectReference.SetupImport(this, nextView == MetricViewKind.Table
+            ? "/Components/Controls/Chart/MetricTable.razor.js"
+            : "/js/app-metrics.js");
+        var cut = Render<ChartContainer>(builder => builder
+            .Add(c => c.ResourceKey, resource.ResourceKey)
+            .Add(c => c.Resources, [resource])
+            .Add(c => c.MeterName, "test-meter")
+            .Add(c => c.InstrumentName, "instrument-1")
+            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.UseModernMetricOptions, true)
+            .Add(c => c.ActiveView, initialView));
+        cut.WaitForAssertion(() => Assert.Equal("17", cut.Find(".metric-chart-summary-value").TextContent.Trim()));
+
+        var nextInstrument = changeInstrument ? "instrument-2" : "instrument-1";
+        try
+        {
+            cut.Render(builder => builder
+                .Add(c => c.InstrumentName, nextInstrument)
+                .Add(c => c.ActiveView, nextView));
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(import.Invocations);
+                Assert.Equal(nextInstrument, cut.Find(".metrics-chart-title h3").TextContent);
+                Assert.Equal(changeInstrument ? "\u2014" : "17", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            });
+        }
+        finally
+        {
+            import.SetResult(new TestJSObjectReference());
+        }
+
+        cut.WaitForAssertion(() => Assert.Equal(changeInstrument ? "42" : "17", cut.Find(".metric-chart-summary-value").TextContent.Trim()));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ChartContainer_Counter_ShowsChangePerIntervalOptionOnlyWhenOffered(bool showOption)
+    public async Task ChartContainer_Counter_ShowsTableModeOnlyInModernView(bool modern)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -1125,7 +1203,6 @@ public partial class MetricsTests : DashboardTestContext
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         var resource = telemetryRepository.GetResources().Single();
 
-        // The previous experience passes the running total without the option, which is how it showed counters before.
         var cut = Render<ChartContainer>(builder =>
         {
             builder.Add(component => component.ResourceKey, resource.ResourceKey);
@@ -1134,16 +1211,15 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(component => component.Duration, TimeSpan.FromMinutes(5));
             builder.Add(component => component.ActiveView, MetricViewKind.Table);
             builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowRunningTotal, !showOption);
+            builder.Add(component => component.ShowRunningTotal, !modern);
             builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowChangePerIntervalOption, showOption);
+            builder.Add(component => component.UseModernMetricOptions, modern);
             builder.Add(component => component.Resources, [resource]);
         });
 
-        cut.WaitForState(() => cut.FindComponents<ChartFilters>().Count == 1);
-        Assert.Equal(showOption, cut.FindComponent<ChartFilters>().Instance.IsCounter);
-        Assert.Equal(showOption ? 1 : 0, cut.FindAll(".counter-change-per-interval-switch").Count);
-        Assert.Equal(!showOption, cut.FindComponent<MetricTable>().Instance.InstrumentViewModel.ShowRunningTotal);
+        cut.WaitForState(() => cut.FindComponents<MetricTable>().Count == 1);
+        Assert.Equal(modern ? 1 : 0, cut.FindAll(".metric-chart-mode").Count);
+        Assert.Empty(cut.FindAll(".metrics-filters-container fluent-switch"));
     }
 
     [Fact]
@@ -1186,7 +1262,7 @@ public partial class MetricsTests : DashboardTestContext
             // This test checks table rows and formatting, so show the counter's reported values, not its change per interval.
             builder.Add(component => component.ShowRunningTotal, true);
             builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowChangePerIntervalOption, true);
+            builder.Add(component => component.UseModernMetricOptions, true);
             builder.Add(component => component.Resources, [resource]);
         });
 
@@ -1280,7 +1356,7 @@ public partial class MetricsTests : DashboardTestContext
                 // This test checks table rows and formatting, so show the counter's reported values, not its change per interval.
                 builder.Add(component => component.ShowRunningTotal, true);
                 builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-                builder.Add(component => component.ShowChangePerIntervalOption, true);
+                builder.Add(component => component.UseModernMetricOptions, true);
                 builder.Add(component => component.Resources, [resource]);
             });
 
@@ -1578,7 +1654,7 @@ public partial class MetricsTests : DashboardTestContext
             builder.Add(component => component.OnViewChangedAsync, _ => Task.CompletedTask);
             builder.Add(component => component.ShowRunningTotal, true);
             builder.Add(component => component.OnShowRunningTotalChangedAsync, _ => Task.CompletedTask);
-            builder.Add(component => component.ShowChangePerIntervalOption, true);
+            builder.Add(component => component.UseModernMetricOptions, true);
             builder.Add(component => component.Resources, [resource]);
             builder.Add(component => component.PinResourceNames, [resource.ResourceName]);
         });
@@ -2566,6 +2642,71 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task MeterOverview_ShowsLoadingUntilCardsHaveValuesOrAreEmpty()
+    {
+        var releaseReads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        Services.AddSingleton<ITelemetryRepository>(provider =>
+        {
+            var inner = provider.GetRequiredService<SqliteTelemetryRepository>();
+            return new TestTelemetryRepository(inner)
+            {
+                GetInstrumentAsyncHandler = async (request, cancellationToken) =>
+                {
+                    await releaseReads.Task.WaitAsync(cancellationToken);
+                    return request.InstrumentName == "empty.count" ? null : await inner.GetInstrumentAsync(request, cancellationToken);
+                }
+            };
+        });
+        await FluentUISetupHelpers.ConfigureTelemetryRepository(this, readOnly: true, repository => repository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope(name: "test-meter"),
+                        Metrics =
+                        {
+                            CreateSumMetric(metricName: "empty.count", startTime: s_testTime, value: 1),
+                            CreateSumMetric(metricName: "populated.count", startTime: s_testTime, value: 10)
+                        }
+                    }
+                }
+            }
+        }));
+
+        var repository = Services.GetRequiredService<DashboardDataSource>().TelemetryRepository;
+        var resource = Assert.Single(repository.GetResources());
+        var cut = Render<MeterOverview>(builder => builder
+            .Add(c => c.ResourceKey, resource.ResourceKey)
+            .Add(c => c.Instruments, repository.GetInstrumentSummaries(resource.ResourceKey))
+            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.ShowMeterName, false)
+            .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}")
+            .Add(c => c.PinResourceNames, [resource.ResourceName]));
+
+        try
+        {
+            Assert.Equal(["Loading...", "Loading..."], GetStatuses());
+        }
+        finally
+        {
+            releaseReads.TrySetResult();
+        }
+
+        await cut.WaitForAssertionAsync(() =>
+        {
+            Assert.Equal(["No data"], GetStatuses());
+            Assert.Equal("10", cut.Find(".meter-card-value-number").TextContent);
+        });
+
+        IEnumerable<string> GetStatuses() => cut.FindAll(".meter-card-status").Select(status => status.TextContent.Trim());
+    }
+
+    [Fact]
     public async Task MeterOverview_VisibleCardsReported_RefreshesOnlyVisibleCardsUntilOthersAreShown()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
@@ -2677,20 +2818,40 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InitialLoad_TotalQuery_SetsCounterRunningTotal(bool total)
+    [InlineData(false, false, MetricViewKind.Graph)]
+    [InlineData(true, false, MetricViewKind.Graph)]
+    [InlineData(false, true, MetricViewKind.Graph)]
+    [InlineData(true, true, MetricViewKind.Graph)]
+    [InlineData(false, false, MetricViewKind.Table)]
+    [InlineData(true, false, MetricViewKind.Table)]
+    [InlineData(false, true, MetricViewKind.Table)]
+    [InlineData(true, true, MetricViewKind.Table)]
+    public async Task InitialLoad_TotalQuery_RestoresAndUpdatesMetricMode(bool total, bool histogram, MetricViewKind view)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
 
-        Services.GetRequiredService<NavigationManager>().NavigateTo(DashboardUrls.MetricsUrl(
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.MetricsUrl(
             resource: "TestApp",
             meter: "test-meter",
             instrument: "test-instrument",
             duration: 5,
-            view: MetricViewKind.Graph.ToString(),
+            view: view.ToString(),
             total: total));
 
+        var metricTime = s_testTime.AddMinutes(1);
+        var metric = histogram
+            ? new Metric
+            {
+                Name = "test-instrument",
+                Unit = "ms",
+                Histogram = new Histogram
+                {
+                    AggregationTemporality = AggregationTemporality.Cumulative,
+                    DataPoints = { HistogramTestHelpers.CreatePoint(metricTime, metricTime.AddSeconds(1), [1, 0], [10]) }
+                }
+            }
+            : CreateSumMetric(metricName: "test-instrument", startTime: metricTime);
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
         {
@@ -2702,7 +2863,7 @@ public partial class MetricsTests : DashboardTestContext
                     new ScopeMetrics
                     {
                         Scope = CreateScope(name: "test-meter"),
-                        Metrics = { CreateSumMetric(metricName: "test-instrument", startTime: s_testTime.AddMinutes(1)) }
+                        Metrics = { metric }
                     }
                 }
             }
@@ -2714,12 +2875,157 @@ public partial class MetricsTests : DashboardTestContext
             builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
-        // The URL keeps the choice, so a link or back navigation shows the same view of the counter.
+        var alternativeMode = histogram ? "Percentiles" : "Rate";
+        var totalMode = histogram ? "Count" : "Total";
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(total, cut.Instance.PageViewModel.ShowRunningTotal);
-            Assert.Equal(total, cut.FindComponent<ChartContainer>().Instance.ShowRunningTotal);
+            Assert.Equal(total ? totalMode : alternativeMode, cut.Find(".metric-chart-mode [aria-pressed=true]").TextContent.Trim());
+            Assert.Empty(cut.FindAll(".metrics-filters-container fluent-switch"));
         });
+
+        cut.Find(".metric-chart-mode [aria-pressed=false]").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(!total, cut.Instance.PageViewModel.ShowRunningTotal);
+            Assert.Equal(!total ? totalMode : alternativeMode, cut.Find(".metric-chart-mode [aria-pressed=true]").TextContent.Trim());
+            Assert.Equal($"/metrics/resource/TestApp?meter=test-meter&instrument=test-instrument&duration=5&view={view}{(total ? "" : "&total=true")}",
+                new Uri(navigation.Uri).PathAndQuery);
+        });
+
+        if (view == MetricViewKind.Table)
+        {
+            await cut.Find(".metrics-chart-actions button[aria-label='Graph']").ClickAsync(new MouseEventArgs());
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(cut.FindComponents<PlotlyChart>());
+                Assert.Equal(!total ? totalMode : alternativeMode, cut.Find(".metric-chart-mode [aria-pressed=true]").TextContent.Trim());
+            });
+        }
+    }
+
+    [Fact]
+    public async Task HistogramSplit_MenuCountsAllValuesAndGraphUsesMatchingSeries()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        const string statusTag = "http.response.status_code";
+        const string methodTag = "http.request.method";
+        var timeProvider = new TestTimeProvider { UtcNow = DateTimeOffset.UtcNow };
+        Services.AddSingleton<BrowserTimeProvider>(timeProvider);
+        var metricTime = timeProvider.GetUtcNow().UtcDateTime.AddSeconds(-5);
+        var histogram = new Histogram { AggregationTemporality = AggregationTemporality.Cumulative };
+        for (var i = 200; i < 209; i++)
+        {
+            AddPoint(i.ToString(CultureInfo.InvariantCulture), "GET", 1);
+        }
+        AddPoint("200", "POST", 3);
+        AddPoint(null, "GET", 2);
+
+        var repository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        await repository.AddMetricsAsync(new AddContext(),
+        [
+            new ResourceMetrics
+            {
+                Resource = CreateResource("TestApp"),
+                ScopeMetrics =
+                {
+                    new ScopeMetrics
+                    {
+                        Scope = CreateScope("test-meter"),
+                        Metrics = { new Metric { Name = "http.server.request.duration", Unit = "ms", Histogram = histogram } }
+                    }
+                }
+            }
+        ]);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(DashboardUrls.MetricsUrl("TestApp", "test-meter", "http.server.request.duration", duration: 5, total: true));
+        var cut = Render<Metrics>(builder =>
+        {
+            builder.Add(m => m.ResourceName, "TestApp");
+            builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var split = cut.FindComponent<PlotlyChart>().FindComponent<AspireMenuButton>();
+            Assert.Equal("Split", split.Instance.Text);
+            Assert.Equal(new (string?, int?)[]
+            {
+                ("None", null), (null, null), (methodTag, 2), (statusTag, 10)
+            }, split.Instance.ItemsProvider().Select(item => (item.Text, item.Count)));
+            Assert.Equal("14", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        await cut.InvokeAsync(() => GetSplitChoices().Single(item => item.Text == statusTag).OnClick!());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(statusTag, HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+            Assert.Equal(statusTag, GetSplitChoices().Single(item => item.Checked).Text);
+            var splitButton = cut.Find(".metric-split-button");
+            Assert.Equal($"Split by {statusTag}", splitButton.GetAttribute("aria-label"));
+            Assert.Equal(statusTag, splitButton.QuerySelector("strong")?.TextContent);
+            var traces = GetLatestTraces();
+            Assert.Equal([Resources.ControlsStrings.LabelValueUnset, "200", "201", "202", "203", "204", "205", "206", "207", "208"], traces.Select(t => t.Name));
+            Assert.Equal([2d, 4d, 1d, 1d, 1d, 1d, 1d, 1d, 1d, 1d], traces.Select(t => t.Y.Max()));
+            Assert.Equal("14", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        var filters = cut.FindComponent<ChartFilters>().Instance;
+        var methodFilter = filters.DimensionFilters.Single(filter => filter.Name == methodTag);
+        methodFilter.SetSelectedValues(methodFilter.Values.Where(value => value.Value == "POST"));
+        await cut.InvokeAsync(() => filters.OnDimensionValuesChanged.InvokeAsync(methodFilter));
+        cut.WaitForAssertion(() =>
+        {
+            var trace = Assert.Single(GetLatestTraces());
+            Assert.Equal("200", trace.Name);
+            Assert.Equal(3d, trace.Y.Max());
+            Assert.Equal("3", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        cut.Find(".metric-chart-mode [aria-pressed=false]").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponent<PlotlyChart>().FindComponents<AspireMenuButton>()));
+        Assert.Equal(statusTag, HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+        cut.Find(".metric-chart-mode [aria-pressed=false]").Click();
+        cut.WaitForAssertion(() => Assert.Equal(statusTag, GetSplitChoices().Single(item => item.Checked).Text));
+
+        cut.Find(".metrics-chart-actions button[aria-label='Table']").Click();
+        cut.WaitForState(() => cut.FindComponents<MetricTable>().Count == 1);
+        var table = cut.FindComponent<MetricTable>();
+        table.WaitForAssertion(() =>
+        {
+            Assert.Equal(statusTag, HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+            Assert.Equal(statusTag, table.Find(".metric-split-button").QuerySelector("strong")?.TextContent);
+            Assert.Equal(["Time", statusTag, "Count"], table.FindAll("th").Select(cell => cell.TextContent.Trim()));
+            var cells = table.FindAll("[role='gridcell']");
+            Assert.Equal(3, cells.Count);
+            Assert.Equal(["200", "3.000"], cells.Skip(1).Select(cell => cell.TextContent.Trim()));
+        });
+
+        await cut.InvokeAsync(() => table.FindComponent<AspireMenuButton>().Instance.ItemsProvider().Single(item => item.Text == "None").OnClick!());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Null(HttpUtility.ParseQueryString(new Uri(navigation.Uri).Query)["split"]);
+            Assert.Equal(["Time", "Count"], table.FindAll("th").Select(cell => cell.TextContent.Trim()));
+        });
+
+        cut.Find(".metrics-chart-actions button[aria-label='Graph']").Click();
+        cut.WaitForAssertion(() => Assert.Null(Assert.Single(GetLatestTraces()).SplitSeriesIndex));
+
+        void AddPoint(string? status, string method, ulong count)
+        {
+            var point = HistogramTestHelpers.CreatePoint(metricTime, metricTime.AddSeconds(1), [count, 0], [10]);
+            point.Attributes.Add(new KeyValue { Key = methodTag, Value = new AnyValue { StringValue = method } });
+            if (status is not null)
+            {
+                point.Attributes.Add(new KeyValue { Key = statusTag, Value = new AnyValue { StringValue = status } });
+            }
+            histogram.DataPoints.Add(point);
+        }
+
+        IEnumerable<MenuButtonItem> GetSplitChoices() => cut.FindComponent<PlotlyChart>().FindComponent<AspireMenuButton>()
+            .Instance.ItemsProvider().Where(item => item.Role == MenuItemRole.Radio);
+
+        PlotlyTrace[] GetLatestTraces() => Assert.IsType<PlotlyTrace[]>(JSInterop.Invocations.Last(invocation => invocation.Identifier == "initializeChart").Arguments[1]);
     }
 
     [Fact]
@@ -2751,6 +3057,45 @@ public partial class MetricsTests : DashboardTestContext
             Assert.Empty(cut.FindAll(".metric-group.selected:not(.metric-group-all)"));
             Assert.Equal("/metrics/resource/TestApp?duration=5", new Uri(navigationManager.Uri).PathAndQuery);
         });
+    }
+
+    [Fact]
+    public async Task ChangingMeterOrInstrument_ScrollsToTop_OtherChangesDoNot()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        await AddTwoMetersAsync();
+
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        var cut = Render<Metrics>(builder =>
+        {
+            builder.Add(m => m.ResourceName, "TestApp");
+            builder.AddCascadingValue(new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        cut.WaitForState(() => cut.Instance.PageViewModel.Instruments?.Count == 3);
+        AssertScrollCount(0);
+
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter1"));
+        cut.WaitForAssertion(() => Assert.Equal("test-meter1", cut.Instance.PageViewModel.SelectedMeter));
+        cut.WaitForAssertion(() => AssertScrollCount(1));
+
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter2"));
+        cut.WaitForAssertion(() => AssertScrollCount(2));
+
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter2", instrument: "queue.length"));
+        cut.WaitForAssertion(() => AssertScrollCount(3));
+
+        // The same instrument over another time range keeps the user's place, as does a live update.
+        await NavigateAsync(DashboardUrls.MetricsUrl("TestApp", meter: "test-meter2", instrument: "queue.length", duration: 15));
+        cut.WaitForAssertion(() => Assert.Equal(TimeSpan.FromMinutes(15), cut.Instance.PageViewModel.SelectedDuration.Id));
+        cut.Render();
+        AssertScrollCount(3);
+
+        cut.Find(".metric-group-all").Click();
+        cut.WaitForAssertion(() => AssertScrollCount(4));
+
+        Task NavigateAsync(string url) => cut.InvokeAsync(() => navigationManager.NavigateTo(url));
+
+        void AssertScrollCount(int expected) => Assert.Equal(expected, JSInterop.Invocations["scrollToTop"].Count);
     }
 
     [Fact]
@@ -2857,7 +3202,7 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
-    public async Task InstrumentChart_OnlyShowsPinButtonInTitleAndCanReturnViaGroupPicker()
+    public async Task InstrumentChart_ShowsPinAndViewSwitchInTitleAndCanReturnViaGroupPicker()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
         // Freeze the chart's background tick. With the real clock, a tick 200ms after the chart is
@@ -2886,8 +3231,30 @@ public partial class MetricsTests : DashboardTestContext
         chart.WaitForAssertion(() =>
         {
             Assert.Equal("queue.length", chart.Find(".metrics-chart-title h3").TextContent);
-            var button = Assert.Single(chart.FindAll(".metrics-chart-title fluent-button"));
-            Assert.Equal("Unpin metric", button.GetAttribute("aria-label"));
+            var actions = chart.Find(".metrics-chart-title .metrics-chart-actions");
+            Assert.Collection(actions.Children,
+                pin => Assert.Equal("Unpin metric", pin.GetAttribute("aria-label")),
+                viewSwitch => Assert.Collection(viewSwitch.QuerySelectorAll("button"),
+                    graph =>
+                    {
+                        Assert.Equal("Graph", graph.GetAttribute("aria-label"));
+                        Assert.Empty(graph.TextContent.Trim());
+                        Assert.Equal("true", graph.GetAttribute("aria-pressed"));
+                    },
+                    table =>
+                    {
+                        Assert.Equal("Table", table.GetAttribute("aria-label"));
+                        Assert.Empty(table.TextContent.Trim());
+                        Assert.Equal("false", table.GetAttribute("aria-pressed"));
+                    }));
+        });
+
+        await chart.Find(".metrics-chart-actions button[aria-label='Table']").ClickAsync(new MouseEventArgs());
+        chart.WaitForAssertion(() =>
+        {
+            Assert.Equal("true", chart.Find(".metrics-chart-actions button[aria-label='Table']").GetAttribute("aria-pressed"));
+            Assert.Single(chart.FindComponents<MetricTable>());
+            Assert.Empty(chart.FindComponents<PlotlyChart>());
         });
 
         cut.Find(".metric-group.pinned").Click();

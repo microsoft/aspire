@@ -4,12 +4,14 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Aspire.Dashboard.Components.Controls;
 using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Storage;
 using Aspire.Dashboard.Resources;
 using Microsoft.AspNetCore.Components;
-using Microsoft.FluentUI.AspNetCore.Components;
+using Microsoft.Extensions.Localization;
+using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons;
 
 namespace Aspire.Dashboard.Components;
 
@@ -56,6 +58,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     [Parameter, EditorRequired]
     public required List<OtlpResource> Resources { get; set; }
 
+    [Parameter]
+    public bool ShowResourceLabel { get; set; }
+
     /// <summary>
     /// Gets or sets the names of the resources that pinning the instrument applies to: those of the current selection.
     /// </summary>
@@ -63,27 +68,34 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required IReadOnlyList<string> PinResourceNames { get; set; }
 
     /// <summary>
-    /// Gets or sets whether a counter shows its running total instead of its change per interval.
+    /// Gets or sets whether a counter or histogram shows its total.
     /// </summary>
     [Parameter, EditorRequired]
     public required bool ShowRunningTotal { get; set; }
 
     /// <summary>
-    /// Raised when the user switches between a counter's change per interval and its running total,
-    /// so the page can keep the choice in the URL.
+    /// Raised when the user switches between the total and the alternative view, so the page can keep the choice in the URL.
     /// </summary>
     [Parameter, EditorRequired]
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
 
+    [Parameter]
+    public string? SplitTag { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SplitTagChanged { get; set; }
+
     /// <summary>
-    /// Gets or sets whether a counter offers the choice between its change per interval and its running total.
-    /// The previous dashboard experience doesn't offer it and always shows the running total, as it did before.
+    /// Gets or sets whether the graph and table offer modern summaries and mode controls.
     /// </summary>
     [Parameter, EditorRequired]
-    public required bool ShowChangePerIntervalOption { get; set; }
+    public required bool UseModernMetricOptions { get; set; }
 
     [Inject]
     public required DashboardDataSource DataSource { get; init; }
+
+    [Inject]
+    public required IStringLocalizer<ControlsStrings> Loc { get; init; }
 
     public ITelemetryRepository TelemetryRepository => DataSource.TelemetryRepository;
 
@@ -103,6 +115,12 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required TimeProvider TimeProvider { get; init; }
 
     public ImmutableList<DimensionFilterViewModel> DimensionFilters { get; set; } = [];
+
+    private IReadOnlyList<IconToggleOption<Pages.Metrics.MetricViewKind>> ViewOptions =>
+    [
+        new(Pages.Metrics.MetricViewKind.Graph, new Icons.Regular.Size24.DataArea(), Loc[nameof(ControlsStrings.ChartContainerGraphTab)]),
+        new(Pages.Metrics.MetricViewKind.Table, new Icons.Regular.Size24.Table(), Loc[nameof(ControlsStrings.ChartContainerTableTab)])
+    ];
 
     protected override async Task OnInitializedAsync()
     {
@@ -223,15 +241,47 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         await UpdateInstrumentDataAsync(_instrument);
     }
 
-    private async Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
+    private Task UpdateInstrumentDataAsync(OtlpInstrumentData instrument)
     {
-        // Only update data in plotly
-        await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
+        // Keep data and the shared summary on the renderer, even when the background tick publishes an update.
+        return InvokeAsync(() => _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow));
     }
 
-    private async Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval)
+    private Task<ILookup<string?, double>> GetDimensionBadgeValuesAsync(string dimensionName, CancellationToken cancellationToken)
     {
-        var showRunningTotal = !showChangePerInterval;
+        var endTime = GetMetricWindowEnd(ResourceKey, MeterName, InstrumentName);
+        return TelemetryRepository.GetMetricDimensionValuesAsync(new GetInstrumentRequest
+        {
+            ResourceKey = ResourceKey,
+            MeterName = MeterName,
+            InstrumentName = InstrumentName,
+            StartTime = endTime.Subtract(Duration),
+            EndTime = endTime,
+            DimensionFilters = GetActiveDimensionFilters(excludedDimension: dimensionName)
+        }, dimensionName, cancellationToken);
+    }
+
+    private Dictionary<string, IReadOnlyList<string?>> GetActiveDimensionFilters(string? excludedDimension) =>
+        DimensionFilters
+            .Where(filter => filter.Name != excludedDimension && filter.AreAllValuesSelected is not true)
+            .ToDictionary(
+                filter => filter.Name,
+                filter => (IReadOnlyList<string?>)filter.SelectedValues.Select(value => value.Value).ToArray());
+
+    private DateTime GetMetricWindowEnd(ResourceKey resourceKey, string meterName, string instrumentName)
+    {
+        if (TelemetryRepository.IsReadOnly)
+        {
+            EnsureDataEndTime(resourceKey, meterName, instrumentName);
+            return _dataEndTime?.UtcDateTime ?? DateTime.UtcNow;
+        }
+
+        // Keep data and filter counts in the paused window when metrics are paused.
+        return PauseManager.AreMetricsPaused(out var pausedAt) ? pausedAt.Value : DateTime.UtcNow;
+    }
+
+    private async Task ChangeTotalAsync(bool showRunningTotal)
+    {
         if (_instrumentViewModel.ShowRunningTotal == showRunningTotal)
         {
             return;
@@ -352,11 +402,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         var meterName = MeterName;
         var instrumentName = InstrumentName;
         var duration = Duration;
-        var dimensionFilters = DimensionFilters
-            .Where(filter => filter.AreAllValuesSelected is not true)
-            .ToDictionary(
-                filter => filter.Name,
-                filter => (IReadOnlyList<string?>)filter.SelectedValues.Select(value => value.Value).ToArray());
+        var dimensionFilters = GetActiveDimensionFilters(excludedDimension: null);
 
         var instrumentSummary = TelemetryRepository.GetInstrumentSummary(resourceKey, meterName, instrumentName);
         if (instrumentSummary is null)
@@ -369,18 +415,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             return (updateVersion, Instrument: null);
         }
 
-        DateTime endDate;
-        if (TelemetryRepository.IsReadOnly)
-        {
-            EnsureDataEndTime(resourceKey, meterName, instrumentName);
-            endDate = _dataEndTime?.UtcDateTime ?? DateTime.UtcNow;
-        }
-        else
-        {
-            // When paused, use the paused time to keep the data window stable.
-            // This ensures filter changes while paused still show the same data.
-            endDate = PauseManager.AreMetricsPaused(out var pausedAt) ? pausedAt.Value : DateTime.UtcNow;
-        }
+        var endDate = GetMetricWindowEnd(resourceKey, meterName, instrumentName);
 
         var dataPointInterval = MetricDataPointInterval.Get(duration);
         var includeExemplars = instrumentSummary.Type == OtlpInstrumentType.Histogram;
@@ -611,19 +646,9 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         return true;
     }
 
-    private Task OnTabChangeAsync(FluentTab? newTab)
+    private Task ChangeViewAsync(Pages.Metrics.MetricViewKind viewKind)
     {
-        if (_isDisposing)
-        {
-            return Task.CompletedTask;
-        }
-
-        var id = newTab?.Id?.Substring("tab-".Length);
-
-        if (id is null
-            || !Enum.TryParse(typeof(Pages.Metrics.MetricViewKind), id, out var o)
-            || o is not Pages.Metrics.MetricViewKind viewKind
-            || _activeView == viewKind)
+        if (_isDisposing || _activeView == viewKind)
         {
             return Task.CompletedTask;
         }

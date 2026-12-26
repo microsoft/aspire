@@ -30,7 +30,8 @@ public sealed partial class SqliteTelemetryRepository
                 p.histogram_count,
                 p.histogram_aggregation_start_unix_nano,
                 p.histogram_aggregation_id,
-                i.aggregation_temporality
+                i.aggregation_temporality,
+                i.is_monotonic
             FROM telemetry_metric_points p
             JOIN telemetry_metric_dimensions d ON d.dimension_id = p.dimension_id
             JOIN telemetry_metric_instruments i ON i.instrument_id = d.instrument_id
@@ -233,6 +234,63 @@ public sealed partial class SqliteTelemetryRepository
         };
     }
 
+    private ILookup<string?, double> GetMetricDimensionValuesFromDatabase(GetInstrumentRequest request, string dimensionName, CancellationToken cancellationToken)
+    {
+        var instruments = GetCachedInstruments(request.ResourceKey, request.MeterName, request.InstrumentName);
+        if (instruments.Count == 0)
+        {
+            return Enumerable.Empty<double>().ToLookup(_ => (string?)null);
+        }
+
+        using var connection = _database.OpenConnection();
+        using var interrupt = connection.RegisterInterrupt(cancellationToken);
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var dimensions = GetMetricDimensions(connection, transaction, instruments, request.DimensionFilters, knownAttributeValues: null, out _);
+        if (dimensions.Count == 0)
+        {
+            return Enumerable.Empty<double>().ToLookup(_ => (string?)null);
+        }
+
+        var parameters = new DynamicParameters();
+        parameters.Add("StartUnixNano", GetMetricQueryTimeUnixNano(request.StartTime ?? DateTime.UnixEpoch, upperBound: false));
+        parameters.Add("EndUnixNano", GetMetricQueryTimeUnixNano(request.EndTime ?? DateTime.MaxValue, upperBound: true));
+        var rangesSql = CreateMetricDimensionQueryRangesCte(dimensions, [], request.StartTime, parameters);
+        // Use one snapshot per series for levels and cumulative totals. For numeric snapshots, rank by
+        // export end after excluding future reads; stored starts can be shared with the previous export.
+        // Delta counter values and delta histogram counts are summed instead.
+        var values = connection.Query<MetricDimensionValue>($"""
+            WITH {rangesSql},
+            {s_effectiveMetricPointsCteSql},
+            latest_snapshots AS (
+                SELECT dimension_id, COALESCE(histogram_count, integer_value, double_value) AS snapshot_value,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY dimension_id
+                        ORDER BY CASE WHEN point_type = {HistogramPointType} THEN start_time_unix_nano ELSE end_time_unix_nano END DESC,
+                            point_id DESC) AS snapshot_rank
+                FROM selected_metric_points
+                WHERE (point_type = {HistogramPointType} AND aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta})
+                   OR (point_type <> {HistogramPointType}
+                       AND (NOT is_monotonic OR aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta})
+                       AND end_time_unix_nano <= @EndUnixNano)
+            )
+            SELECT dimension_id AS DimensionId, TOTAL(COALESCE(histogram_count, integer_value, double_value)) AS Value
+            FROM effective_metric_points
+            WHERE aggregation_temporality = {(int)OtlpAggregationTemporality.Delta}
+              AND ((point_type = {HistogramPointType} AND start_time_unix_nano >= @StartUnixNano AND start_time_unix_nano <= @EndUnixNano)
+                   OR is_monotonic)
+            GROUP BY dimension_id
+            UNION ALL
+            SELECT dimension_id AS DimensionId, CAST(snapshot_value AS REAL) AS Value
+            FROM latest_snapshots
+            WHERE snapshot_rank = 1;
+            """, parameters, transaction);
+
+        return dimensions
+            .Join(values, dimension => dimension.DimensionId, row => row.DimensionId,
+                (dimension, row) => (Tag: (string?)dimension.Scope.Attributes.FirstOrDefault(attribute => attribute.Key == dimensionName).Value, row.Value))
+            .ToLookup(row => row.Tag, row => row.Value);
+    }
+
     private DateTime? GetInstrumentLatestEndTimeFromDatabase(ResourceKey resourceKey, string meterName, string instrumentName)
     {
         using var connection = _database.OpenConnection();
@@ -385,7 +443,7 @@ public sealed partial class SqliteTelemetryRepository
         SqliteTransaction transaction,
         IReadOnlyList<CachedInstrument> instruments,
         IReadOnlyDictionary<string, IReadOnlyList<string?>> dimensionFilters,
-        Dictionary<string, List<string?>> knownAttributeValues,
+        Dictionary<string, List<string?>>? knownAttributeValues,
         out bool hasOverflow)
     {
         var dimensionRecords = connection.Query<MetricDimensionAttributeRecord>("""
@@ -426,7 +484,10 @@ public sealed partial class SqliteTelemetryRepository
                     AttributeValue = attribute.Value
                 }))
             .ToLookup(record => record.OwnerId);
-        PopulateKnownAttributeValues(dimensionIds, attributes, knownAttributeValues);
+        if (knownAttributeValues is not null)
+        {
+            PopulateKnownAttributeValues(dimensionIds, attributes, knownAttributeValues);
+        }
 
         return dimensionIds
             .Where(dimensionId => MatchesDimensionFilters(attributes[dimensionId], dimensionFilters))
@@ -693,6 +754,12 @@ public sealed partial class SqliteTelemetryRepository
     }
 
     private sealed record StoredMetricDimension(long DimensionId, DimensionScope Scope);
+
+    internal sealed class MetricDimensionValue
+    {
+        public required long DimensionId { get; init; }
+        public required double Value { get; init; }
+    }
 
     /// <summary>
     /// Identifies a point within a dimension. Reads use it for the effective point or rollup that a stored point belongs to,

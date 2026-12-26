@@ -255,7 +255,7 @@ internal static class DashboardUrls
         return url;
     }
 
-    public static string MetricsUrl(string? resource = null, string? meter = null, string? instrument = null, int? duration = null, string? view = null, bool pinned = false, bool total = false, string? chartResource = null)
+    public static string MetricsUrl(string? resource = null, string? meter = null, string? instrument = null, int? duration = null, string? view = null, bool pinned = false, bool total = false, string? chartResource = null, string? splitTag = null)
     {
         var url = $"/{MetricsBasePath}";
         if (resource != null)
@@ -278,6 +278,10 @@ internal static class DashboardUrls
                 {
                     url = AddQueryString(url, MetricsChartResourceQueryName, chartResource);
                 }
+                if (splitTag is not null)
+                {
+                    url = AddQueryString(url, "split", splitTag);
+                }
             }
         }
         if (duration != null)
@@ -290,7 +294,7 @@ internal static class DashboardUrls
         }
         if (total)
         {
-            // A counter shows its change per interval by default; this keeps the running total in links.
+            // A counter shows its rate and a histogram shows its percentiles by default.
             url = AddQueryString(url, "total", "true");
         }
 

@@ -7,68 +7,65 @@
 <div class="metrics-filters-container">
     @if (DimensionFilters.Count > 0)
     {
-        <div class="metrics-filters-section">
-            <h5>@Loc[nameof(ControlsStrings.ChartContainerFiltersHeader)]</h5>
-            <FluentDataGrid Class="aspire-spaced-grid" ItemsProvider="@EnumerableGridItemsProvider.Create(() => DimensionFilters)"
-                            ItemKey="@(filter => filter.Name)"
-                            GridTemplateColumns="200px 1fr auto"
-                            GenerateHeader="DataGridGeneratedHeaderType.None"
-                            RowSize="DataGridRowSize.Medium">
-                <ChildContent>
-                    <AspirePropertyColumn Tooltip="true" TooltipText="@(c => c.Name)" Property="@(c => c.Name)"/>
-                    <AspireTemplateColumn>
-                        <ChartFilterTags @key="context"
-                                         Filter="context"
-                                         OnSelectionChanged="OnDimensionValuesChanged"
-                                         OnShowPopover="ShowPopup" />
-                    </AspireTemplateColumn>
-                    <AspireTemplateColumn>
-                        <span class="chart-filter-button-container">
-                            <FluentButton id="@GetFilterButtonId(context)"
-                                          Class="chart-filter-button"
-                                          Style="@($"anchor-name: --{GetFilterButtonId(context)}")"
-                                          IconOnly="true"
-                                          Appearance="@(context.AreAllValuesSelected is true ? ButtonAppearance.Transparent : ButtonAppearance.Primary)"
-                                          @onclick="() => TogglePopup(context)"
-                                          aria-label="@(context.AreAllValuesSelected is true ? Loc[nameof(ControlsStrings.ChartContainerAllTags)] : Loc[nameof(ControlsStrings.ChartContainerFilteredTags)])">
-                                <FluentIcon Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Custom" CustomColor="@(context.AreAllValuesSelected is true ? "var(--colorBrandForeground1)" : "currentColor")" />
-                            </FluentButton>
-                        </span>
-                    </AspireTemplateColumn>
-                </ChildContent>
-            </FluentDataGrid>
-            @foreach (var filter in DimensionFilters)
-            {
-                <ChartFilterPopover @key="filter.Name"
-                                    AnchorId="@GetFilterButtonId(filter)"
-                                    Filter="filter"
-                                    Opened="@IsPopupOpen(filter)"
-                                    OpenedChanged="@(opened => SetPopupOpen(filter, opened))"
-                                    OnSelectionChanged="OnFilterSelectionChangedAsync" />
-            }
-        </div>
-    }
-    @if (InstrumentType == OtlpInstrumentType.Histogram)
-    {
-        <div class="metrics-filters-section">
-            <h5>@Loc[nameof(ControlsStrings.ChartContainerOptionsHeader)]</h5>
-            <div>
-                <FluentSwitch Class="table-switch"
-                              Label="@Loc[nameof(ControlsStrings.ChartContainerShowCountLabel)]"
-                              Value="@ShowCount"
-                              ValueChanged="@OnShowCountChangedAsync"/>
-            </div>
-        </div>
-    }
-    else if (IsCounter)
-    {
-        <div class="metrics-filters-section">
-            <h5>@Loc[nameof(ControlsStrings.ChartContainerOptionsHeader)]</h5>
-            <div>
-                <FluentSwitch Class="table-switch counter-change-per-interval-switch"
-                              Label="@Loc[nameof(ControlsStrings.ChartContainerShowChangePerIntervalLabel)]"
-                              Value="@ShowChangePerInterval"
-                              ValueChanged="@OnShowChangePerIntervalChangedAsync"/>
+        <div class="metrics-filters-section property-grid">
+            <h4 class="metrics-filters-heading">
+                <button type="button"
+                        class="aspire-section-toggle metrics-section-toggle"
+                        aria-expanded="@(_isCollapsed ? "false" : "true")"
+                        aria-controls="@FilterGridId"
+                        @onclick="ToggleFilters">
+                    <span>@Loc[nameof(ControlsStrings.ChartContainerFiltersHeader)]</span>
+                    <span class="aspire-count-badge aspire-count-badge-compact">@DimensionFilters.Count</span>
+                    <span class="aspire-section-rule" aria-hidden="true"></span>
+                    <FluentIcon Class="metrics-section-chevron" Value="@(_isCollapsed ? (Icon)new Icons.Regular.Size16.ChevronRight() : new Icons.Regular.Size16.ChevronDown())" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                </button>
+            </h4>
+            <div id="@FilterGridId">
+                @if (!_isCollapsed)
+                {
+                    <FluentDataGrid Class="metrics-dimension-grid" ItemsProvider="@EnumerableGridItemsProvider.Create(() => DimensionFilters)"
+                                    ItemKey="@(filter => filter.Name)"
+                                    GridTemplateColumns="min(35%, 220px) minmax(0, 1fr) auto"
+                                    GenerateHeader="DataGridGeneratedHeaderType.None"
+                                    RowSize="DataGridRowSize.Small"
+                                    ShowHover="true">
+                        <ChildContent>
+                            <AspirePropertyColumn Tooltip="true" TooltipText="@(c => c.Name)" Property="@(c => c.Name)"/>
+                            <AspireTemplateColumn>
+                                <ChartFilterTags @key="context"
+                                                 Filter="context"
+                                                 OnSelectionChanged="OnDimensionValuesChanged"
+                                                 OnShowPopover="ShowPopup" />
+                            </AspireTemplateColumn>
+                            <AspireTemplateColumn>
+                                <span class="chart-filter-button-container">
+                                    <FluentButton id="@GetFilterButtonId(context)"
+                                                  Class="chart-filter-button"
+                                                  Style="@($"anchor-name: --{GetFilterButtonId(context)}")"
+                                                  IconOnly="true"
+                                                  Appearance="@(context.AreAllValuesSelected is true ? ButtonAppearance.Transparent : ButtonAppearance.Primary)"
+                                                  @onclick="() => TogglePopup(context)"
+                                                  aria-haspopup="dialog"
+                                                  aria-expanded="@(IsPopupOpen(context) ? "true" : "false")"
+                                                  aria-label="@(context.AreAllValuesSelected is true ? Loc[nameof(ControlsStrings.ChartContainerAllTags)] : Loc[nameof(ControlsStrings.ChartContainerFilteredTags)])">
+                                        <FluentIcon Value="@(new Icons.Regular.Size16.Filter())" Color="Color.Custom" CustomColor="@(context.AreAllValuesSelected is true ? "var(--colorBrandForeground1)" : "currentColor")" />
+                                    </FluentButton>
+                                </span>
+                            </AspireTemplateColumn>
+                        </ChildContent>
+                    </FluentDataGrid>
+                    @foreach (var filter in DimensionFilters)
+                    {
+                        <ChartFilterPopover @key="filter.Name"
+                                            AnchorId="@GetFilterButtonId(filter)"
+                                            Filter="filter"
+                                            Instrument="Instrument"
+                                            Opened="@IsPopupOpen(filter)"
+                                            OpenedChanged="@(opened => SetPopupOpen(filter, opened))"
+                                            GetBadgeValuesAsync="@GetBadgeValuesAsync"
+                                            OnSelectionChanged="OnFilterSelectionChangedAsync" />
+                    }
+                }
             </div>
         </div>
     }

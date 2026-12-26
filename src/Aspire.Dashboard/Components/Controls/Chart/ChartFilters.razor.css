@@ -1,24 +1,32 @@
 /* Tag-related styles are in ChartFilterTags.razor.css */
 
-.chart-filter-button-container {
-	display: inline-flex;
-	width: 32px;
-	height: 32px;
+.metrics-filters-container {
+	max-width: 100%;
+	min-width: 0;
 }
 
-.chart-filter-button-container ::deep .chart-filter-button {
-	width: 32px;
-	min-width: 32px;
-	max-width: 32px;
-	height: 32px;
-	flex: 0 0 32px;
-	font-weight: var(--aspire-font-weight-regular);
+.metrics-filters-heading {
+	margin: 0 0 var(--spacingVerticalS);
+}
+
+.metrics-filters-container ::deep .metrics-dimension-grid {
+	--aspire-grid-icon-button-size: 24px;
+	padding-inline-start: var(--aspire-space-1);
+}
+
+.metrics-filters-container ::deep .metrics-dimension-grid > tbody > tr > td {
+	padding-block: 0;
+	padding-inline: 0 var(--aspire-space-2);
+}
+
+.chart-filter-button-container {
+	display: flex;
+	align-items: center;
 }
 
 .chart-filter-button-container ::deep .chart-filter-button::part(control) {
-	width: 32px;
-	min-width: 32px;
-	height: 32px;
+	width: var(--aspire-grid-icon-button-size);
+	min-width: var(--aspire-grid-icon-button-size);
+	height: var(--aspire-grid-icon-button-size);
 	padding: 0;
-	font-weight: var(--aspire-font-weight-regular);
 }

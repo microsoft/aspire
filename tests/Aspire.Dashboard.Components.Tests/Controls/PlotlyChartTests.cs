@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Web;
 using Aspire.Dashboard.Components.Resize;
 using Aspire.Dashboard.Components.Tests.Shared;
 using Aspire.Dashboard.Configuration;
@@ -11,11 +10,9 @@ using Aspire.Dashboard.Model;
 using Aspire.Dashboard.Otlp.Model;
 using Aspire.Dashboard.Otlp.Model.MetricValues;
 using Aspire.Dashboard.Resources;
-using Aspire.Dashboard.Tests;
 using Aspire.Dashboard.Utils;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Metrics.V1;
 using Xunit;
@@ -29,23 +26,74 @@ public class PlotlyChartTests : DashboardTestContext
 {
     private static string GetContainerHtml(string divId) => $"""<div id="{divId}" class="plotly-chart-container"></div>""";
 
-    [Theory]
-    [InlineData(false, "Value: 1 ms", "Time: 0:59:57")]
-    [InlineData(true, "1 ms [Value]", "0:59:57 [Time]")]
-    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips(bool reorderFields, string expectedValueField, string expectedTimeField)
+    [Fact]
+    public async Task Render_SplitDeltaCounterTotal_LeavesGapsBetweenObservations()
+    {
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "counter",
+            Unit = "widgets",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Sum,
+            AggregationTemporality = OtlpAggregationTemporality.Delta,
+            IsMonotonic = true,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var end = timeProvider.GetUtcNow();
+        var dimension = new DimensionScope(capacity: 10, [KeyValuePair.Create("region", "<east>")]);
+        dimension.AddPointValue(CreatePoint(end.AddSeconds(-4), 2), context);
+        dimension.AddPointValue(CreatePoint(end.AddSeconds(-2), 3), context);
+        var model = new InstrumentViewModel { ShowRunningTotal = true };
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            builder.Add(p => p.DataEndTime, end);
+            builder.Add(p => p.EnableSummary, true);
+            builder.Add(p => p.SplitTag, "region");
+            builder.Add(p => p.DimensionFilters, [new DimensionFilterViewModel { Name = "region" }]);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, invocation => invocation.Identifier == "initializeChart");
+            var trace = Assert.Single(Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]));
+            Assert.Equal("&lt;east&gt;", trace.Name);
+            var firstObservation = trace.X.IndexOf(timeProvider.ToLocalDateTimeOffset(end.AddSeconds(-4)));
+            Assert.Equal([2d, null, 5d, null], trace.Y.GetRange(firstObservation, 4));
+            var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[firstObservation]);
+            Assert.Null(tooltip.Title);
+            Assert.Equal(
+                [new("region", "<east>"), new("widgets", "2"), new(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, trace.X[firstObservation]))],
+                tooltip.Rows);
+            Assert.Null(trace.Tooltips[firstObservation + 1]);
+            Assert.Equal("5", cut.Find(".metric-chart-summary-value").TextContent);
+        });
+
+        static NumberDataPoint CreatePoint(DateTimeOffset end, long value) => new()
+        {
+            AsInt = value,
+            StartTimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(end.AddSeconds(-1).UtcDateTime),
+            TimeUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(end.UtcDateTime)
+        };
+    }
+
+    [Fact]
+    public async Task Render_HistogramExemplars_PreservesBrowserLocalPositionsAndTooltips()
     {
         var timeProvider = new TestTimeProvider { ConfiguredTimeFormat = TimeFormat.TwentyFourHour };
         FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
         MetricsSetupHelpers.SetupPlotlyChart(this);
-        if (reorderFields)
-        {
-            var localizer = new TestStringLocalizer<ControlsStrings>();
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTooltipFieldFormat)] = "{1} [{0}]";
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTime)] = "Time";
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartValue)] = "Value";
-            localizer.Overrides[nameof(ControlsStrings.PlotlyChartTrace)] = "Trace";
-            Services.AddSingleton<IStringLocalizer<ControlsStrings>>(localizer);
-        }
         var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var summary = new OtlpInstrumentSummary
@@ -87,13 +135,64 @@ public class PlotlyChartTests : DashboardTestContext
             Assert.All(trace.X, time => Assert.Equal(TimeSpan.FromHours(1), time.Offset));
             Assert.Equal([1d, 1d], trace.Y);
             Assert.Equal(2, trace.TraceData.Count);
-            Assert.All(trace.Tooltips, tooltip => Assert.Equal(
-                $"""
-                <b>Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}</b><br />
-                {expectedValueField}<br />
-                {expectedTimeField}
-                """,
-                tooltip, ignoreLineEndingDifferences: true));
+            Assert.All(trace.Tooltips, tooltip =>
+            {
+                var details = Assert.IsType<PlotlyTooltip>(tooltip);
+                Assert.Equal($"Trace: {OtlpHelpers.ToShortenedId(first.TraceId.ToHexString())}", details.Title);
+                Assert.Equal([new("Value", "1 ms"), new("Time", "0:59:57")], details.Rows);
+            });
+        });
+    }
+
+    [Theory]
+    [InlineData(25, 0)]
+    [InlineData(20, 5)]
+    public async Task Render_HistogramPercentileTooltips_GroupOnlyEqualReadings(int middleCount, int upperCount)
+    {
+        var timeProvider = new TestTimeProvider();
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "histogram",
+            Unit = "ms",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Histogram,
+            AggregationTemporality = OtlpAggregationTemporality.Delta,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var end = timeProvider.GetUtcNow();
+        var point = CreatePoint(end.AddSeconds(-3).UtcDateTime, end.AddSeconds(-2).UtcDateTime, [75, (ulong)middleCount, (ulong)upperCount, 0], [10, 50, 100]);
+        var dimension = new DimensionScope(capacity: 10, []);
+        dimension.AddHistogramValue(point, summary.AggregationTemporality, context);
+        var model = new InstrumentViewModel();
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            builder.Add(p => p.DataEndTime, end);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+            var traces = Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]);
+            var bucket = traces[0].X.IndexOf(timeProvider.ToLocalDateTimeOffset(end.AddSeconds(-2)));
+            var time = new PlotlyTooltipRow(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, traces[0].X[bucket]));
+            var p90 = new PlotlyTooltipRow("P90 ms", "50");
+            var p99 = new PlotlyTooltipRow("P99 ms", upperCount == 0 ? "50" : "100");
+            Assert.Collection(traces,
+                trace => Assert.Equal([new("P50 ms", "10"), time], Assert.IsType<PlotlyTooltip>(trace.Tooltips[bucket]).Rows),
+                trace => Assert.Equal(upperCount == 0 ? [p90, p99, time] : [p90, time], Assert.IsType<PlotlyTooltip>(trace.Tooltips[bucket]).Rows),
+                trace => Assert.Equal(upperCount == 0 ? [p90, p99, time] : [p99, time], Assert.IsType<PlotlyTooltip>(trace.Tooltips[bucket]).Rows));
         });
     }
 
@@ -187,7 +286,9 @@ public class PlotlyChartTests : DashboardTestContext
                 Assert.Collection((IEnumerable<PlotlyTrace>)i.Arguments[1]!, trace =>
                 {
                     Assert.Equal("Unit-&lt;b&gt;Bold&lt;/b&gt;", trace.Name);
-                    Assert.Equal($"<b>Name-&lt;b&gt;Bold&lt;/b&gt;</b><br />Unit-&lt;b&gt;Bold&lt;/b&gt;: 1<br />Time: {expectedTooltipTime}", trace.Tooltips[0], ignoreWhiteSpaceDifferences: true);
+                    var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[0]);
+                    Assert.Null(tooltip.Title);
+                    Assert.Equal([new("Unit-<b>Bold</b>", "1"), new("Time", expectedTooltipTime)], tooltip.Rows);
                 });
                 Assert.Equal(expectedPlotlyTimeFormat, Assert.IsType<PlotlyUserLocale>(i.Arguments[5]).Time);
             });
@@ -278,9 +379,8 @@ public class PlotlyChartTests : DashboardTestContext
         Assert.All(trace.X.Zip(trace.Tooltips), pair =>
         {
             var (time, tooltip) = pair;
-            var timeField = string.Format(CultureInfo.CurrentCulture, ControlsStrings.PlotlyChartTooltipFieldFormat,
-                ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, time));
-            Assert.EndsWith($"<br />{HttpUtility.HtmlEncode(timeField)}", tooltip, StringComparison.Ordinal);
+            var details = Assert.IsType<PlotlyTooltip>(tooltip);
+            Assert.Equal(new PlotlyTooltipRow(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(timeProvider, time)), details.Rows[^1]);
         });
         var locale = Assert.IsType<PlotlyUserLocale>(invocation.Arguments[5]);
         var formatInfo = PlotlyChart.GetGregorianFormatInfo(CultureInfo.CurrentCulture);
@@ -311,19 +411,26 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Render_Counter_ShowsChangePerIntervalUnlessRunningTotalSelected(bool showRunningTotal)
+    [InlineData(false, true, 5, "{request}", "Requests", null, null)]
+    [InlineData(true, false, 5, "{request}", "Requests per second", "Total requests", "0 requests / sec")]
+    [InlineData(true, true, 5, "{request}", "Requests", "Total requests", "0 requests / sec")]
+    [InlineData(true, true, 1, "{request}", "Requests", "Total request", "0 requests / sec")]
+    [InlineData(true, false, 5, "1", "Value per second", "Total", "0 / sec")]
+    [InlineData(true, false, null, "{request}", "Requests per second", "Total requests", "\u2014 requests / sec")]
+    [InlineData(true, false, null, "1", "Value per second", "Total", "\u2014 / sec")]
+    public async Task Render_CumulativeCounter_ShowsRateOrTotal(bool enableCounterSummary, bool showRunningTotal, int? total, string unit,
+        string expectedTrace, string? expectedTotalLabel, string? expectedRate)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         MetricsSetupHelpers.SetupPlotlyChart(this);
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
 
         var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
         var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
         var instrumentSummary = new OtlpInstrumentSummary
         {
             Name = "requests",
-            Unit = "{request}",
+            Unit = unit,
             Description = string.Empty,
             Parent = new OtlpScope("meter", string.Empty, []),
             Type = OtlpInstrumentType.Sum,
@@ -332,17 +439,21 @@ public class PlotlyChartTests : DashboardTestContext
             ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
         };
 
-        // A running total of 5 that doesn't change during the chart's time range.
-        var dimension = new DimensionScope(capacity: 100, []);
-        dimension.AddPointValue(new NumberDataPoint { AsInt = 5, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
-
+        var dimensions = new List<DimensionScope>();
+        if (total is { } value)
+        {
+            var dimension = new DimensionScope(capacity: 100, []);
+            dimension.AddPointValue(new NumberDataPoint { AsInt = value, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+            dimensions.Add(dimension);
+        }
         var model = new InstrumentViewModel { ShowRunningTotal = showRunningTotal };
-        await model.UpdateDataAsync(instrumentSummary, [dimension], hasOverflow: false);
+        await model.UpdateDataAsync(instrumentSummary, dimensions, hasOverflow: false);
 
         var cut = Render<PlotlyChart>(builder =>
         {
             builder.Add(p => p.InstrumentViewModel, model);
             builder.Add(p => p.Duration, TimeSpan.FromSeconds(1));
+            builder.Add(p => p.EnableSummary, enableCounterSummary);
             builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
         });
 
@@ -350,18 +461,261 @@ public class PlotlyChartTests : DashboardTestContext
         {
             var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
             var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
+            Assert.Equal(expectedTrace, trace.Name);
             var values = trace.Y.OfType<double>().ToList();
-            Assert.NotEmpty(values);
-            if (showRunningTotal)
+            if (total is { } runningTotal)
             {
-                Assert.Equal("{request}", trace.Name);
-                Assert.All(values, v => Assert.Equal(5, v));
+                Assert.NotEmpty(values);
+                Assert.All(values, v => Assert.Equal(showRunningTotal ? runningTotal : 0, v));
             }
             else
             {
-                // The total doesn't grow, so nothing happened in any interval.
-                Assert.Equal("{request} per interval", trace.Name);
-                Assert.All(values, v => Assert.Equal(0, v));
+                Assert.Empty(values);
+            }
+
+            if (enableCounterSummary)
+            {
+                Assert.Equal(total?.ToString(CultureInfo.InvariantCulture) ?? "\u2014", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+                var rate = cut.Find(".metric-chart-current");
+                Assert.Equal(expectedRate, rate.TextContent.Trim());
+                if (total is not null)
+                {
+                    Assert.Equal("0", Assert.Single(rate.QuerySelectorAll("strong")).TextContent);
+                }
+                else
+                {
+                    Assert.Empty(rate.QuerySelectorAll("strong"));
+                }
+                Assert.Equal(expectedTotalLabel, cut.Find(".metric-chart-summary-label").TextContent.Trim());
+            }
+            else
+            {
+                Assert.Empty(cut.FindAll(".metric-chart-summary"));
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(true, false, 10, "13", "Total requests in view", "1 request / sec", "Requests per second", 1d)]
+    [InlineData(true, true, 10, "13", "Total requests in view", "1 request / sec", "Requests", 13d)]
+    [InlineData(false, true, -10, "-10", "Current requests", null, "Requests", -10d)]
+    [InlineData(false, true, 1, "1", "Current request", null, "Requests", 1d)]
+    public async Task Render_DeltaSum_ShowsTotalAndRateOrCurrentValue(bool isMonotonic, bool showRunningTotal, int lastValue,
+        string expectedSummaryValue, string expectedLabel, string? expectedRate, string expectedTrace, double expectedLastCompletedValue)
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+
+        var endTime = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "requests",
+            Unit = "{request}",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Sum,
+            AggregationTemporality = OtlpAggregationTemporality.Delta,
+            IsMonotonic = isMonotonic,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var dimension = new DimensionScope(capacity: 100, []);
+        foreach (var (end, value) in new[] { (-305, 100), (-15, 3), (-5, lastValue), (5, 500) })
+        {
+            dimension.Values.Add(new MetricValue<long>(value, endTime.AddSeconds(end - 2).UtcDateTime, endTime.AddSeconds(end).UtcDateTime));
+        }
+
+        var model = new InstrumentViewModel { ShowRunningTotal = showRunningTotal };
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromMinutes(5));
+            builder.Add(p => p.DataEndTime, endTime);
+            builder.Add(p => p.EnableSummary, true);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+            var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
+            Assert.Equal(expectedTrace, trace.Name);
+            Assert.Equal(expectedLastCompletedValue, trace.Y[^2]);
+            Assert.Equal(expectedSummaryValue, cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            Assert.Equal(expectedLabel, cut.Find(".metric-chart-summary-label").TextContent.Trim());
+            if (isMonotonic)
+            {
+                Assert.Equal(expectedRate, cut.Find(".metric-chart-current").TextContent.Trim());
+            }
+            else
+            {
+                Assert.Empty(cut.FindAll(".metric-chart-summary-actions"));
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("ms", 2.5, true, "2.5", "Current milliseconds")]
+    [InlineData("ms", 1d, true, "1", "Current millisecond")]
+    [InlineData("{connection}", null, true, "\u2014", "Current connections")]
+    [InlineData("1", null, true, "\u2014", "Current value")]
+    [InlineData("ms", 2.5, false, null, null)]
+    public async Task Render_Gauge_ShowsLatestCompletedValueOnlyInModernGraph(
+        string unit, double? sampleValue, bool enableSummary, string? expectedValue, string? expectedLabel)
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+
+        var endTime = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "gauge",
+            Unit = unit,
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var dimension = new DimensionScope(capacity: 100, []);
+        void Add(double offset, double value)
+        {
+            var sampleTime = endTime.AddSeconds(offset).UtcDateTime;
+            dimension.Values.Add(new MetricValue<double>(value, sampleTime, sampleTime));
+        }
+
+        Add(-30.5, 100);
+        if (sampleValue is { } value)
+        {
+            Add(-18.5, 20);
+            Add(-2.5, value);
+        }
+        Add(0.5, 500);
+
+        var model = new InstrumentViewModel();
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            builder.Add(p => p.DataEndTime, endTime);
+            builder.Add(p => p.EnableSummary, enableSummary);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+            if (enableSummary)
+            {
+                Assert.Equal(expectedValue, cut.Find(".metric-chart-summary-value").TextContent.Trim());
+                Assert.Equal(expectedLabel, cut.Find(".metric-chart-summary-label").TextContent.Trim());
+                Assert.Empty(cut.FindAll(".metric-chart-summary-actions"));
+            }
+            else
+            {
+                Assert.Empty(cut.FindAll(".metric-chart-summary"));
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(OtlpAggregationTemporality.Delta, false, false, "Total observations in view")]
+    [InlineData(OtlpAggregationTemporality.Delta, true, false, "Total observations in view")]
+    [InlineData(OtlpAggregationTemporality.Cumulative, false, false, "Total observations")]
+    [InlineData(OtlpAggregationTemporality.Cumulative, true, true, "Total observation")]
+    public async Task Render_HistogramSummary_ShowsTotalAndLatestCompletedP50(OtlpAggregationTemporality temporality,
+        bool showRunningTotal, bool singleObservation, string expectedLabel)
+    {
+        FluentUISetupHelpers.AddCommonDashboardServices(this);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+        Services.AddSingleton<IInstrumentUnitResolver, DefaultInstrumentUnitResolver>();
+
+        var endTime = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "duration",
+            Unit = "ms",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Histogram,
+            AggregationTemporality = temporality,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+        var dimension = new DimensionScope(capacity: 100, []);
+        void Add(double start, ulong[] counts) => dimension.AddHistogramValue(
+            CreatePoint(endTime.AddSeconds(start).UtcDateTime, endTime.AddSeconds(start + 0.25).UtcDateTime, counts, [10, 50]), temporality, context);
+
+        if (temporality == OtlpAggregationTemporality.Delta)
+        {
+            Add(-30.5, [100, 0, 0]); // The extra bucket before the visible range.
+            if (!singleObservation)
+            {
+                Add(-18.5, [20, 0, 0]);
+            }
+            Add(-2.5, [0, singleObservation ? 1UL : 5UL, 0]);
+            Add(0.5, [500, 0, 0]); // The unfinished bucket must not affect the summary.
+        }
+        else
+        {
+            Add(-0.5, [0, singleObservation ? 1UL : 25UL, 0]);
+        }
+
+        var model = new InstrumentViewModel { ShowRunningTotal = showRunningTotal, ShowCount = true };
+        await model.UpdateDataAsync(summary, [dimension], hasOverflow: false);
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromSeconds(30));
+            builder.Add(p => p.DataEndTime, endTime);
+            builder.Add(p => p.EnableSummary, true);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
+            var traces = Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]);
+            Assert.Equal(singleObservation ? "1" : "25", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            Assert.Equal(expectedLabel, cut.Find(".metric-chart-summary-label").TextContent.Trim());
+            var p50 = cut.Find(".metric-chart-current");
+            Assert.Equal("P50: 50 milliseconds", p50.TextContent.Trim());
+            Assert.Equal("50", Assert.Single(p50.QuerySelectorAll("strong")).TextContent);
+            if (showRunningTotal)
+            {
+                var trace = Assert.Single(traces);
+                Assert.Equal("Count", trace.Name);
+                Assert.Equal(singleObservation ? 1d : 25d, trace.Y[^2]);
+                if (temporality == OtlpAggregationTemporality.Delta && !singleObservation)
+                {
+                    Assert.Contains(20d, trace.Y);
+                }
+            }
+            else
+            {
+                Assert.Equal(["P50 Milliseconds", "P90 Milliseconds", "P99 Milliseconds"], traces.Select(t => t.Name));
+                var overlappingBucket = traces[0].Y.FindIndex(value => value == 50);
+                var emptyBucket = traces[0].Y.FindIndex(value => value is null);
+                Assert.Equal([50d, 0d, 0d], traces.Select(trace => trace.Y[overlappingBucket]));
+                Assert.All(traces, trace =>
+                {
+                    var tooltip = Assert.IsType<PlotlyTooltip>(trace.Tooltips[overlappingBucket]);
+                    Assert.Equal(
+                        [new("P50 Milliseconds", "50"), new("P90 Milliseconds", "50"), new("P99 Milliseconds", "50"),
+                            new(ControlsStrings.PlotlyChartTime, FormatHelpers.FormatTime(cut.Instance.TimeProvider, trace.X[overlappingBucket]))],
+                        tooltip.Rows);
+                    Assert.Null(trace.Tooltips[emptyBucket]);
+                });
             }
         });
     }

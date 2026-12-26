@@ -66,7 +66,7 @@ public sealed class DefaultInstrumentUnitResolver(IStringLocalizer<ControlsStrin
 
     public MetricValueFormat ResolveValueFormat(OtlpInstrumentSummary instrument, double value)
     {
-        var pluralize = value != 1;
+        var pluralize = InstrumentUnitResolverExtensions.UsePluralUnit(value);
         if (instrument.Unit is { Length: > 0 } rawUnit &&
             TryGetRate(OtlpUnits.RemoveAnnotations(rawUnit), pluralize, out var rate))
         {

@@ -1,0 +1,36 @@
+@namespace Aspire.Dashboard.Components.Controls.Chart
+
+@using Aspire.Dashboard.Resources
+
+<div class="metric-chart-summary">
+    <div>
+        <div class="metric-chart-summary-value">@FormatSummaryNumber(Values.PrimaryValue)</div>
+        <div class="metric-chart-summary-label">@(ShowCurrentValue ? GetCurrentValueLabel() : GetTotalLabel())</div>
+    </div>
+    @if (!ShowCurrentValue || SplitOptions.Count > 0)
+    {
+        <div class="metric-chart-summary-actions">
+            @if (!ShowCurrentValue)
+            {
+                <div class="metric-chart-current">@FormatSecondarySummary()</div>
+            }
+            <div class="metric-chart-summary-controls">
+                @if (!ShowCurrentValue)
+                {
+                    <div class="metric-chart-mode" role="group" aria-label="@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramGraphMode) : nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
+                        <button type="button" aria-pressed="@(!ShowRunningTotal ? "true" : "false")"
+                                @onclick="() => TotalChanged.InvokeAsync(false)">@Loc[IsHistogram ? nameof(ControlsStrings.ChartContainerHistogramPercentiles) : nameof(ControlsStrings.ChartContainerCounterRate)]</button>
+                        <button type="button" aria-pressed="@(ShowRunningTotal ? "true" : "false")"
+                                @onclick="() => TotalChanged.InvokeAsync(true)">@Loc[IsHistogram ? nameof(ControlsStrings.PlotlyChartCount) : nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
+                    </div>
+                }
+                @if (SplitOptions.Count > 0)
+                {
+                    <AspireMenuButton Text="@SplitButtonText" TextMarkup="@SplitButtonMarkup" Title="@SplitButtonText"
+                                      ButtonAppearance="ButtonAppearance.Default" ButtonClass="metric-split-button"
+                                      Icon="@(new Icons.Regular.Size12.ChevronDown())" ItemsProvider="GetSplitMenuItems" />
+                }
+            </div>
+        </div>
+    }
+</div>

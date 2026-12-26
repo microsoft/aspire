@@ -1,9 +1,9 @@
 ﻿@namespace Aspire.Dashboard.Components
 
 @using Aspire.Dashboard.Components.Controls.Chart
+@using Aspire.Dashboard.Otlp.Model
 @using Aspire.Dashboard.Resources
 @using Metrics = Aspire.Dashboard.Components.Pages.Metrics
-@inject IStringLocalizer<ControlsStrings> Loc
 
 @if (_instrument is null)
 {
@@ -11,11 +11,33 @@
 }
 else
 {
+    var showGraph = _activeView == Metrics.MetricViewKind.Graph;
+    var showLegacyHistogramCountToggle = !UseModernMetricOptions && _instrument.Summary.Type == OtlpInstrumentType.Histogram;
     <div class="metrics-chart">
         <div class="metrics-chart-header">
             <div class="metrics-chart-title">
-                <h3>@_instrument.Summary.Name</h3>
-                <MetricPinButton InstrumentKey="@_instrument.Summary.GetKey()" ResourceNames="@PinResourceNames" Bordered="true" />
+                <div class="metrics-chart-identity">
+                    <h3>@_instrument.Summary.Name</h3>
+                    @if (ShowResourceLabel)
+                    {
+                        <MetricResourcePill ResourceName="@OtlpHelpers.GetResourceName(_instrument.Summary.ResourceView.Resource, Resources)" />
+                    }
+                </div>
+                <div class="metrics-chart-actions">
+                    @if (showLegacyHistogramCountToggle)
+                    {
+                        <FluentSwitch Label="@Loc[nameof(ControlsStrings.ChartContainerShowCountLabel)]"
+                                      Value="_instrumentViewModel.ShowCount"
+                                      ValueChanged="ShowCountChangedAsync" />
+                    }
+                    <MetricPinButton InstrumentKey="@_instrument.Summary.GetKey()" ResourceNames="@PinResourceNames" Bordered="true" />
+                    <IconToggleGroup TValue="Metrics.MetricViewKind"
+                                     Label="@Loc[nameof(ControlsStrings.ChartContainerViewLabel)]"
+                                     Options="@ViewOptions"
+                                     Value="@_activeView"
+                                     ValueChanged="@ChangeViewAsync"
+                                     ShowCurrentLabel="false" />
+                </div>
             </div>
             <p>@_instrument.Summary.Description</p>
 
@@ -27,7 +49,9 @@ else
                     </div>
 
                     <div class="block-warning-message">
-                        @Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)]
+                        @(showLegacyHistogramCountToggle
+                            ? Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)]
+                            : Loc[nameof(ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds), Loc[nameof(ControlsStrings.PlotlyChartCount)]])
                     </div>
                 </div>
             }
@@ -47,28 +71,23 @@ else
                 </div>
             }
         </div>
-        <FluentTabs Class="aspire-content-tabs" ActiveTabId="@($"tab-{_activeView}")" ActiveTabChanged="@OnTabChangeAsync" Size="null">
-            <FluentTab HeaderClass="tab-label"
-                       Id="@($"tab-{Metrics.MetricViewKind.Graph}")"
-                       DeferredLoading="true"
-                       aria-label="@Loc[nameof(ControlsStrings.ChartContainerGraphAccessibleLabel)]"
-                       Header="@Loc[nameof(ControlsStrings.ChartContainerGraphTab)]"
-                       IconStart="@(new Icons.Regular.Size24.DataArea())">
-                <div class="metrics-chart-container metric-tab">
-                    <PlotlyChart InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged" />
-                    <ChartFilters @key="(MeterName, InstrumentName)" InstrumentType="_instrument.Summary.Type" ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync" IsCounter="@(ShowChangePerIntervalOption && ChartDataCalculator.IsMonotonicCounter(_instrument.Summary))" ShowChangePerInterval="@(!_instrumentViewModel.ShowRunningTotal)" ShowChangePerIntervalChanged="ShowChangePerIntervalChangedAsync" DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" />
-                </div>
-            </FluentTab>
-            <FluentTab HeaderClass="tab-label"
-                       Id="@($"tab-{Metrics.MetricViewKind.Table}")"
-                       DeferredLoading="true"
-                       Header="@Loc[nameof(ControlsStrings.ChartContainerTableTab)]"
-                       IconStart="@(new Icons.Regular.Size24.Table())">
-                <div class="metrics-chart-container metric-tab">
-                    <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged" />
-                    <ChartFilters @key="(MeterName, InstrumentName)" InstrumentType="_instrument.Summary.Type" ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync" IsCounter="@(ShowChangePerIntervalOption && ChartDataCalculator.IsMonotonicCounter(_instrument.Summary))" ShowChangePerInterval="@(!_instrumentViewModel.ShowRunningTotal)" ShowChangePerIntervalChanged="ShowChangePerIntervalChangedAsync" DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" />
-                </div>
-            </FluentTab>
-        </FluentTabs>
+        <div class="metrics-chart-container"
+             role="@(showGraph ? "region" : null)"
+             aria-label="@(showGraph ? Loc[nameof(ControlsStrings.ChartContainerGraphAccessibleLabel)].Value : null)">
+            @if (showGraph)
+            {
+                <PlotlyChart InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
+                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync"
+                             SplitTag="@SplitTag" SplitTagChanged="SplitTagChanged" DimensionFilters="DimensionFilters" />
+            }
+            else
+            {
+                <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
+                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync"
+                             SplitTag="@SplitTag" SplitTagChanged="SplitTagChanged" DimensionFilters="DimensionFilters" />
+            }
+            <ChartFilters @key="(MeterName, InstrumentName)" Instrument="_instrument.Summary"
+                          DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" GetBadgeValuesAsync="@GetDimensionBadgeValuesAsync" />
+        </div>
     </div>
 }

@@ -146,7 +146,7 @@ public partial class MeterOverview : LiveSparklinesBase
     private IEnumerable<OtlpInstrumentSummary> GetOrderedInstruments()
     {
         // OrderBy is stable, so each key keeps the order of the keys before it.
-        var ordered = Instruments.OrderBy(i => GetSparkline(i).LatestValue is null);
+        var ordered = Instruments.OrderBy(i => GetSparkline(i)?.LatestValue is null);
         string ResourceLabel(OtlpInstrumentSummary i) => GetResourceLabel?.Invoke(i) ?? string.Empty;
 
         IEnumerable<OtlpInstrumentSummary> sorted = SortBy switch
@@ -154,8 +154,8 @@ public partial class MeterOverview : LiveSparklinesBase
             MetricSortBy.Instrument => ordered.ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(ResourceLabel, StringComparer.OrdinalIgnoreCase),
             MetricSortBy.Resource => ordered.ThenBy(ResourceLabel, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
             // Values of different units aren't comparable, but within a group they usually are, e.g. request counts.
-            MetricSortBy.ValueDescending => ordered.ThenByDescending(i => GetSparkline(i).LatestValue).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
-            MetricSortBy.ValueAscending => ordered.ThenBy(i => GetSparkline(i).LatestValue).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            MetricSortBy.ValueDescending => ordered.ThenByDescending(i => GetSparkline(i)?.LatestValue).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            MetricSortBy.ValueAscending => ordered.ThenBy(i => GetSparkline(i)?.LatestValue).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
             _ => ordered
         };
 

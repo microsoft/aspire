@@ -6,13 +6,18 @@ namespace Aspire.Dashboard.Model;
 public class PlotlyTrace
 {
     public required string Name { get; init; }
+    public int? SplitSeriesIndex { get; init; }
     public required List<DateTimeOffset> X { get; init; }
     public required List<double?> Y { get; init; }
-    public required List<string?> Tooltips { get; init; }
+    public required List<PlotlyTooltip?> Tooltips { get; init; }
     public required List<PlotlyTraceData> TraceData { get; init; }
 }
 
 public sealed record PlotlyTraceData(string? TraceId, string? SpanId);
+
+public sealed record PlotlyTooltip(string? Title, PlotlyTooltipRow[] Rows);
+
+public sealed record PlotlyTooltipRow(string Label, string Value);
 
 public class PlotlyUserLocale
 {

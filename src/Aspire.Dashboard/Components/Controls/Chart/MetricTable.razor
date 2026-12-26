@@ -1,6 +1,7 @@
 ﻿@namespace Aspire.Dashboard.Components.Controls
 
 @using Aspire.Dashboard.Resources
+@using Aspire.Dashboard.Components.Controls.Chart
 @using Aspire.Dashboard.Components.Controls.Grid
 
 @inherits Aspire.Dashboard.Components.Controls.Chart.ChartBase
@@ -9,24 +10,45 @@
     // these colors line up with P50/P90/P99 colors for the plotly graph
     var percentileColumns = new List<(int Percentile, string UnderlineColor)> { (50, "#89B5D3"), (90, "#F9B980"), (99, "#8FC98F") };
     var columnCount = ShowPercentiles() ? percentileColumns.Count + 1 : 2;
+    if (_displayedSplitTag is not null)
+    {
+        columnCount++;
+    }
     if (_exemplars.Count > 0)
     {
         columnCount++;
     }
 }
 
+@if (SummaryInstrument is { } instrument)
+{
+    <div class="metric-table-summary">
+        <MetricChartSummary Instrument="instrument" Values="MetricSummary"
+                            ShowRunningTotal="InstrumentViewModel.ShowRunningTotal"
+                            TotalChanged="TotalChanged" SplitTag="@ActiveSplitTag" SplitTagChanged="SplitTagChanged"
+                            SplitOptions="@(CanSplit ? DimensionFilters : [])" />
+    </div>
+}
+
 <div id="metric-table-container" class="metric-table-container">
-    @* ItemKey is to preserve row focus by associating rows with their associated time *@
+    @* Keep focus on the same timestamp and series as the live window moves. *@
     <FluentDataGrid Class="aspire-spaced-grid"
         ItemsProvider="@EnumerableGridItemsProvider.Create(() => _metricsView)"
         ItemSize="46"
         Virtualize="true"
-        GridTemplateColumns="@string.Join(" ", Enumerable.Repeat("1fr", columnCount))"
-        ItemKey="@(item => item.DateTime)">
+        GridTemplateColumns="@($"repeat({columnCount}, minmax(0, 1fr))")"
+        ItemKey="@(item => (_displayedSplitTag, item.DateTime, item.SplitSeriesIndex))">
         <ChildContent>
             <AspireTemplateColumn Title="@Loc[nameof(ControlsStrings.MetricTableStartColumnHeader)]">
                 @FormatHelpers.FormatTimeWithOptionalDate(TimeProvider, context.DateTime)
             </AspireTemplateColumn>
+
+            @if (_displayedSplitTag is not null)
+            {
+                <AspireTemplateColumn Title="@_displayedSplitTag">
+                    @((context as MetricValueView)?.TagValue)
+                </AspireTemplateColumn>
+            }
 
             @if (ShowPercentiles())
             {
@@ -56,7 +78,7 @@
                     </AspireTemplateColumn>
                 }
             }
-            else if (_metrics.Values.All(value => value is MetricValueView))
+            else if (_metrics.Count == 0 || _metrics[0] is MetricValueView)
             {
                 <!-- if we're switching between grid types, this could be false -->
                 <AspireTemplateColumn Title="@_unitColumnHeader">
@@ -87,11 +109,11 @@
                 <AspireTemplateColumn Title="@Loc[nameof(ControlsStrings.MetricTableExemplarsColumnHeader)]">
                     @if (context.Exemplars.Count > 0)
                     {
-                        @* min-width ensures a consistent button width up to 999 metrics *@
+                        @* Keep a consistent button width up to 999 exemplars when the column has room. *@
                         <FluentButton Appearance="ButtonAppearance.Primary"
                                       aria-label="@Loc[nameof(ControlsStrings.MetricTableViewExemplarsLabel)]"
                                       @onclick="() => OpenExemplarsDialogAsync(context)"
-                                      Style="min-width: 45px">@context.Exemplars.Count</FluentButton>
+                                      Style="min-width: min(45px, 100%)">@context.Exemplars.Count</FluentButton>
                     }
                     else
                     {
