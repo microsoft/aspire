@@ -131,3 +131,4 @@ Aspire.Hosting.Yarp/withTransformResponseTrailersAllowed(allowedHeaders: string[
 Aspire.Hosting.Yarp/withTransforms(transforms: Aspire.Hosting/Dict<string,string>[]) -> Aspire.Hosting.Yarp/Aspire.Hosting.Yarp.YarpRoute
 Aspire.Hosting.Yarp/withTransformUseOriginalHostHeader(useOriginal?: boolean) -> Aspire.Hosting.Yarp/Aspire.Hosting.Yarp.YarpRoute
 Aspire.Hosting.Yarp/withTransformXForwarded(headerPrefix?: string, xDefault?: enum:Yarp.ReverseProxy.Transforms.ForwardedTransformActions, xFor?: enum:Yarp.ReverseProxy.Transforms.ForwardedTransformActions, xHost?: enum:Yarp.ReverseProxy.Transforms.ForwardedTransformActions, xProto?: enum:Yarp.ReverseProxy.Transforms.ForwardedTransformActions, xPrefix?: enum:Yarp.ReverseProxy.Transforms.ForwardedTransformActions) -> Aspire.Hosting.Yarp/Aspire.Hosting.Yarp.YarpRoute
+Aspire.Hosting.Yarp/withYarp(configurationBuilder: callback) -> Aspire.Hosting/Aspire.Hosting.ApplicationModel.ExecutableResource
