@@ -209,7 +209,7 @@
       </trans-unit>
       <trans-unit id="HostingIntegrationsFeatureNotEnabled">
         <source>Hosting integrations authored outside .NET are experimental and disabled by default. Run '{0}' to enable them.</source>
-        <target state="new">Hosting integrations authored outside .NET are experimental and disabled by default. Run '{0}' to enable them.</target>
+        <target state="translated">.NET 以外で作成されたホスティング統合は試験段階であり、既定で無効になっています。'{0}' を実行して有効にします。</target>
         <note>Error when hosting integrations authored outside .NET are disabled. {0} is the command that enables the preview feature (aspire config set features.experimentalHostingIntegrations true).</note>
       </trans-unit>
       <trans-unit id="IntegrationBuildFailed">
@@ -334,7 +334,7 @@
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
         <source>The {1} path '{0}' is reserved. Choose a path outside the Aspire home's {2} and {3} directories.</source>
-        <target state="new">The {1} path '{0}' is reserved. Choose a path outside the Aspire home's {2} and {3} directories.</target>
+        <target state="translated">{1} パス '{0}' は予約されています。Aspire ホームの {2} ディレクトリと {3} ディレクトリの外部のパスを選択してください。</target>
         <note>Error when the requested log path is reserved. {0} is the requested file path (for example, /tmp/aspire.log). {1} is the file path flag (--log-file). {2} is the log directory name (logs). {3} is the CLI directory name (cli).</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">

@@ -49,12 +49,12 @@
       </trans-unit>
       <trans-unit id="CertificatesNotTrustedNonInteractive">
         <source>Developer certificates are not trusted. Trust them interactively by running '{0}'.</source>
-        <target state="new">Developer certificates are not trusted. Trust them interactively by running '{0}'.</target>
+        <target state="translated">Сертификаты разработчика не являются доверенными. Подтвердите доверие к ним в интерактивном режиме, выполнив "{0}".</target>
         <note>Non-interactive warning when development certificates are not trusted. {0} is the certificate trust command (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="CertificatesPartiallyTrustedNonInteractive">
         <source>Developer certificates are only partially trusted. Trust them interactively by running '{0}'.</source>
-        <target state="new">Developer certificates are only partially trusted. Trust them interactively by running '{0}'.</target>
+        <target state="translated">Сертификаты разработчика являются лишь частично доверенными. Подтвердите доверие к ним в интерактивном режиме, выполнив "{0}".</target>
         <note>Non-interactive warning when development certificates are only partly trusted. {0} is the certificate trust command (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="CodegenDebugHeader">
@@ -209,7 +209,7 @@
       </trans-unit>
       <trans-unit id="HostingIntegrationsFeatureNotEnabled">
         <source>Hosting integrations authored outside .NET are experimental and disabled by default. Run '{0}' to enable them.</source>
-        <target state="new">Hosting integrations authored outside .NET are experimental and disabled by default. Run '{0}' to enable them.</target>
+        <target state="translated">Интеграции размещения, созданные вне .NET, являются экспериментальными и отключены по умолчанию. Запустите '{0}', чтобы включить их.</target>
         <note>Error when hosting integrations authored outside .NET are disabled. {0} is the command that enables the preview feature (aspire config set features.experimentalHostingIntegrations true).</note>
       </trans-unit>
       <trans-unit id="IntegrationBuildFailed">
@@ -334,7 +334,7 @@
       </trans-unit>
       <trans-unit id="ReservedLogFilePath">
         <source>The {1} path '{0}' is reserved. Choose a path outside the Aspire home's {2} and {3} directories.</source>
-        <target state="new">The {1} path '{0}' is reserved. Choose a path outside the Aspire home's {2} and {3} directories.</target>
+        <target state="translated">Путь {1} '{0}' зарезервирован. Выберите путь за пределами {2} и {3} Aspire дома.</target>
         <note>Error when the requested log path is reserved. {0} is the requested file path (for example, /tmp/aspire.log). {1} is the file path flag (--log-file). {2} is the log directory name (logs). {3} is the CLI directory name (cli).</note>
       </trans-unit>
       <trans-unit id="SdkExportGeneratorPackageNotExportable">

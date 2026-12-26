@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="HelpHint">
         <source>Use "{0}" for more information about a command.</source>
-        <target state="new">Use "{0}" for more information about a command.</target>
+        <target state="translated">Verwenden Sie "{0}", um weitere Informationen zu einem Befehl zu erhalten.</target>
         <note>Footer in CLI help. {0} is an example of the command-specific help syntax (aspire &lt;command&gt; --help).</note>
       </trans-unit>
       <trans-unit id="Monitoring">

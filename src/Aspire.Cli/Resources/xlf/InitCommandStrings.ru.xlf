@@ -84,7 +84,7 @@
       </trans-unit>
       <trans-unit id="FileBasedRequiresCSharp">
         <source>The {0} option requires C#. Select {1} or omit {0}.</source>
-        <target state="new">The {0} option requires C#. Select {1} or omit {0}.</target>
+        <target state="translated">Для параметра {0} требуется C#. Выберите {1} или пропустите {0}.</target>
         <note>Error selecting a file-based AppHost for a language other than C#. {0} is the file-based AppHost flag (--file-based). {1} is the option that selects C# (--language csharp).</note>
       </trans-unit>
       <trans-unit id="FixOrRemoveConfigAndRerun">

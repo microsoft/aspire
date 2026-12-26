@@ -85,8 +85,8 @@
       <trans-unit id="ConfirmationPromptUnavailable">
         <source>Cannot show the confirmation prompt: {0}
 Rerun in an interactive terminal.</source>
-        <target state="new">Cannot show the confirmation prompt: {0}
-Rerun in an interactive terminal.</target>
+        <target state="translated">確認プロンプトを表示できません: {0}
+対話型ターミナルで再実行します。</target>
         <note>Error shown when a yes/no prompt can't be displayed because input or output is redirected. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</note>
       </trans-unit>
       <trans-unit id="ConfirmationYesKey">
@@ -251,32 +251,32 @@ Rerun in an interactive terminal.</target>
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
         <source>The {0} option specified a project that does not exist.</source>
-        <target state="new">The {0} option specified a project that does not exist.</target>
+        <target state="translated">{0} オプションで、存在しないプロジェクトが指定されました。</target>
         <note>Error when the selected AppHost project does not exist. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
         <source>The {0} option was not specified and multiple AppHost project files were detected.</source>
-        <target state="new">The {0} option was not specified and multiple AppHost project files were detected.</target>
+        <target state="translated">{0} オプションが指定されておらず、複数の AppHost プロジェクト ファイルが検出されました。</target>
         <note>Error when automatic discovery finds multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
         <source>The {0} option was not specified and no AppHost project files were detected.</source>
-        <target state="new">The {0} option was not specified and no AppHost project files were detected.</target>
+        <target state="translated">{0} オプションが指定されておらず、AppHost プロジェクト ファイルが検出されませんでした。</target>
         <note>Error when automatic discovery does not find an AppHost. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
         <source>The {0} option specified a directory that contains multiple AppHost project files.</source>
-        <target state="new">The {0} option specified a directory that contains multiple AppHost project files.</target>
+        <target state="translated">{0} オプションで指定したディレクトリに、複数の AppHost プロジェクト ファイルが含まれています。</target>
         <note>Error when the specified directory contains multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsNoAppHosts">
         <source>The {0} option specified a directory that does not contain any AppHost project files.</source>
-        <target state="new">The {0} option specified a directory that does not contain any AppHost project files.</target>
+        <target state="translated">{0} オプションで指定したディレクトリに、AppHost プロジェクト ファイルが含まれていません。</target>
         <note>Error when the specified directory contains no AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="PromptUnavailableInNonInteractiveMode">
         <source>Cannot show the prompt in non-interactive mode: {0}</source>
-        <target state="new">Cannot show the prompt in non-interactive mode: {0}</target>
+        <target state="translated">非対話型モードではプロンプトを表示できません: {0}</target>
         <note>Error shown when a text, yes/no, or selection prompt can't be displayed because the CLI runs in non-interactive mode, for example from --non-interactive, ASPIRE_NON_INTERACTIVE, or a CI environment. {0} is the text of the prompt, for example 'Enter the secret value:'.</note>
       </trans-unit>
       <trans-unit id="RequiredCapability">
@@ -356,8 +356,8 @@ Use {1} or rerun in an interactive terminal with ANSI support.</source>
       <trans-unit id="TextPromptUnavailable">
         <source>Cannot show the text prompt: {0}
 Rerun in an interactive terminal.</source>
-        <target state="new">Cannot show the text prompt: {0}
-Rerun in an interactive terminal.</target>
+        <target state="translated">テキスト プロンプトを表示できません: {0}
+対話型ターミナルで再実行します。</target>
         <note>Error shown when a prompt for typed text can't be displayed because input or output is redirected. {0} is the text of the prompt, for example 'Enter the project name:'.</note>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">
