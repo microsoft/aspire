@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledMessage">
         <source>Container runtime could not be found. See {0} for more details on supported container runtimes.</source>
-        <target state="new">Container runtime could not be found. See {0} for more details on supported container runtimes.</target>
+        <target state="translated">コンテナー ランタイムが見つかりませんでした。サポートされているコンテナー ランタイムの詳細については、{0} を参照してください。</target>
         <note>Startup warning when the container runtime is missing. {0} is the documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledTitle">
@@ -64,7 +64,7 @@
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedMessage">
         <source>The most recent development certificate isn't fully trusted. See {0} for more information.</source>
-        <target state="new">The most recent development certificate isn't fully trusted. See {0} for more information.</target>
+        <target state="translated">最新の開発証明書は完全に信頼されていません。詳細については、{0} を参照してください。</target>
         <note>Startup warning when a development certificate is only partly trusted. {0} is the documentation URL (https://aka.ms/aspire/devcerts).</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedTitle">
@@ -74,7 +74,7 @@
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedMessage">
         <source>No trusted development certificate was found. See {0} for more information.</source>
-        <target state="new">No trusted development certificate was found. See {0} for more information.</target>
+        <target state="translated">信頼された開発証明書が見つかりませんでした。詳細については、{0} を参照してください。</target>
         <note>Startup warning when there is no trusted development certificate. {0} is the documentation URL (https://aka.ms/aspire/devcerts).</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedTitle">

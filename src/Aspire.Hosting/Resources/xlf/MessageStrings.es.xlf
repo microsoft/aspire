@@ -39,12 +39,12 @@
       </trans-unit>
       <trans-unit id="PersistentContainerWithoutUserSecrets">
         <source>Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run '{1}' to initialize user secrets.</source>
-        <target state="new">Resource '{0}' has a persistent lifetime but the AppHost project does not have user secrets configured. Generated parameter values (such as passwords) may change on each restart, causing persistent containers to be recreated. Run '{1}' to initialize user secrets.</target>
+        <target state="translated">El recurso '{0}' tiene una duración persistente, pero el proyecto AppHost no tiene secretos de usuario configurados. Los valores de parámetros generados (como las contraseñas) pueden cambiar en cada reinicio, lo que hace que se vuelvan a crear contenedores persistentes. Ejecute '{1}' para inicializar los secretos de usuario.</target>
         <note>Warning when a persistent container depends on generated parameters. {0} is the resource name (for example, redis); {1} is the command for initializing user secrets (aspire secret set).</note>
       </trans-unit>
       <trans-unit id="PublishModeNotSupportedByRunCommand">
         <source>The AppHost is in publish mode and cannot be started with '{0}'. Use '{1}' instead.</source>
-        <target state="new">The AppHost is in publish mode and cannot be started with '{0}'. Use '{1}' instead.</target>
+        <target state="translated">AppHost está en modo de publicación y no se puede iniciar con '{0}'. Use '{1}' en su lugar.</target>
         <note>Error when starting a publish-mode AppHost. {0} is the command the user ran (aspire run); {1} is the command to use instead (aspire publish).</note>
       </trans-unit>
       <trans-unit id="RequiredCommandNotFound">

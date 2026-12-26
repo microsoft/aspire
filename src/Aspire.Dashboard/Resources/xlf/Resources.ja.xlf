@@ -289,7 +289,7 @@
       </trans-unit>
       <trans-unit id="HomeStatusFilterLabel">
         <source>Filter resources by status</source>
-        <target state="new">Filter resources by status</target>
+        <target state="translated">状態でリソースをフィルター処理</target>
         <note>Accessible label for the group of status count buttons in the Dashboard resource overview.</note>
       </trans-unit>
       <trans-unit id="HomeSummaryLandmark">
@@ -519,7 +519,7 @@
       </trans-unit>
       <trans-unit id="ResourceFilterNonZeroExitCodeTooltip">
         <source>Reported a non-zero exit code.</source>
-        <target state="new">Reported a non-zero exit code.</target>
+        <target state="translated">ゼロ以外の終了コードが報告されました。</target>
         <note>Tooltip for the Exited (Non-zero) and Finished (Non-zero) checkboxes in the Dashboard resource list's State filter. It describes the matching resources.</note>
       </trans-unit>
       <trans-unit id="ResourceFilterOptionEmpty">
@@ -529,7 +529,7 @@
       </trans-unit>
       <trans-unit id="ResourceFilterStateWithOverviewStatus">
         <source>{0} ({1})</source>
-        <target state="new">{0} ({1})</target>
+        <target state="translated">{0} ({1})</target>
         <note>Checkbox label in the Dashboard resource list's State filter when the same state name appears in more than one Overview status. {0} is the resource state name (for example, Initializing). {1} is the Overview status label (for example, Pending).</note>
       </trans-unit>
       <trans-unit id="ResourceGraphGameExit">
@@ -639,7 +639,7 @@
       </trans-unit>
       <trans-unit id="ResourceOverviewInternalEndpointTooltip">
         <source>A secondary URL, such as a management, health check, or alternate address. Marking a URL as internal doesn't restrict access to it.</source>
-        <target state="new">A secondary URL, such as a management, health check, or alternate address. Marking a URL as internal doesn't restrict access to it.</target>
+        <target state="translated">管理用 URL、正常性チェック用 URL、代替アドレスなどのセカンダリ URLです。URL を内部用としてマークしても、その URL へのアクセスが制限されるわけではありません。</target>
         <note>Tooltip of the "Internal" badge next to an endpoint on the resource overview. Explains what an internal URL is. "Internal" means the app author or Aspire marked the URL as secondary, not that it is on a private network</note>
       </trans-unit>
       <trans-unit id="ResourceOverviewLogsTitle">
@@ -829,22 +829,22 @@
       </trans-unit>
       <trans-unit id="ResourceStateExitedNonZero">
         <source>Exited (Non-zero)</source>
-        <target state="new">Exited (Non-zero)</target>
+        <target state="translated">終了 (ゼロ以外)</target>
         <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource exited and reported an exit code other than zero.</note>
       </trans-unit>
       <trans-unit id="ResourceStateFinishedNonZero">
         <source>Finished (Non-zero)</source>
-        <target state="new">Finished (Non-zero)</target>
+        <target state="translated">完了 (ゼロ以外)</target>
         <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource finished and reported an exit code other than zero.</note>
       </trans-unit>
       <trans-unit id="ResourceStateRunningDegraded">
         <source>Running (Degraded)</source>
-        <target state="new">Running (Degraded)</target>
+        <target state="translated">実行中 (低下)</target>
         <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report a degraded status, which is less severe than unhealthy.</note>
       </trans-unit>
       <trans-unit id="ResourceStateRunningUnhealthy">
         <source>Running (Unhealthy)</source>
-        <target state="new">Running (Unhealthy)</target>
+        <target state="translated">実行中 (異常)</target>
         <note>Dashboard resource state shown in resource rows and the Status card, and as a checkbox in the State filter. The resource is running, but its health checks report an unhealthy status.</note>
       </trans-unit>
       <trans-unit id="ResourceTagsAdd">

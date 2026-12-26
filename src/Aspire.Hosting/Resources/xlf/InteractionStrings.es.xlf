@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledMessage">
         <source>Container runtime could not be found. See {0} for more details on supported container runtimes.</source>
-        <target state="new">Container runtime could not be found. See {0} for more details on supported container runtimes.</target>
+        <target state="translated">No se encontró el entorno de ejecución del contenedor. Consulte {0} para obtener más detalles sobre los runtimes de contenedor admitidos.</target>
         <note>Startup warning when the container runtime is missing. {0} is the documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeNotInstalledTitle">
@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="DeleteParameterMessageWithName">
         <source>Are you sure you want to delete the value for parameter {0}?</source>
-        <target state="new">Are you sure you want to delete the value for parameter {0}?</target>
+        <target state="translated">¿Está seguro de que desea eliminar el valor del parámetro {0}?</target>
         <note>Parameter deletion confirmation. {0} is the parameter name already formatted as Markdown code (for example, `api-key`).</note>
       </trans-unit>
       <trans-unit id="DeleteParameterPrimaryButtonText">
@@ -64,7 +64,7 @@
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedMessage">
         <source>The most recent development certificate isn't fully trusted. See {0} for more information.</source>
-        <target state="new">The most recent development certificate isn't fully trusted. See {0} for more information.</target>
+        <target state="translated">El certificado de desarrollo más reciente no es de plena confianza. Consulte {0} para obtener más información.</target>
         <note>Startup warning when a development certificate is only partly trusted. {0} is the documentation URL (https://aka.ms/aspire/devcerts).</note>
       </trans-unit>
       <trans-unit id="DeveloperCertificateNotFullyTrustedTitle">
@@ -74,7 +74,7 @@
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedMessage">
         <source>No trusted development certificate was found. See {0} for more information.</source>
-        <target state="new">No trusted development certificate was found. See {0} for more information.</target>
+        <target state="translated">No se encontró ningún certificado de desarrollo de confianza. Consulte {0} para obtener más información.</target>
         <note>Startup warning when there is no trusted development certificate. {0} is the documentation URL (https://aka.ms/aspire/devcerts).</note>
       </trans-unit>
       <trans-unit id="NoDeveloperCertificateTrustedTitle">
@@ -99,7 +99,7 @@
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteDescription">
         <source>Delete a value that is saved in [user secrets]({0}).</source>
-        <target state="new">Delete a value that is saved in [user secrets]({0}).</target>
+        <target state="translated">Elimina un valor guardado en [user secrets]({0}).</target>
         <note>Parameter prompt delete option. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsDeleteLabel">
@@ -109,7 +109,7 @@
       </trans-unit>
       <trans-unit id="ParametersInputsMessage">
         <source>Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use.</source>
-        <target state="new">Please provide values for the unresolved parameters. Parameters can be saved to [user secrets]({0}) for future use.</target>
+        <target state="translated">Proporcione valores para los parámetros sin resolver. Los parámetros se pueden guardar en [secretos de usuario]({0}) para su uso futuro.</target>
         <note>Parameter prompt. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsMessagePublishMode">
@@ -129,12 +129,12 @@
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionConfigured">
         <source>Save value to [user secrets]({0}) for future use.</source>
-        <target state="new">Save value to [user secrets]({0}) for future use.</target>
+        <target state="translated">Guarde el valor en [user secrets]({0}) para usarlo en el futuro.</target>
         <note>Parameter prompt save option. {0} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberDescriptionNotConfigured">
         <source>Requires user secrets to be configured for the AppHost. Run `{0}` to initialize user secrets, or see [user secrets]({1}) for more information.</source>
-        <target state="new">Requires user secrets to be configured for the AppHost. Run `{0}` to initialize user secrets, or see [user secrets]({1}) for more information.</target>
+        <target state="translated">Requiere que se configuren secretos de usuario para AppHost. Ejecute '{0}' para inicializar los secretos de usuario o consulte [user secrets]({1}) para obtener más información.</target>
         <note>Disabled save option in the parameter prompt. {0} is the command example (aspire secret set &lt;key&gt; &lt;value&gt;); {1} is the user secrets documentation URL (https://aka.ms/aspire/user-secrets). Keep the Markdown code and link syntax.</note>
       </trans-unit>
       <trans-unit id="ParametersInputsRememberLabel">
