@@ -71,6 +71,10 @@ namespace Aspire.Hosting
 
         [AspireExportIgnore(Reason = "A single internal export with an optional sourcePath parameter provides the polyglot API without changing the public C# overloads.")]
         public static ApplicationModel.IResourceBuilder<Yarp.YarpResource> WithStaticFiles(this ApplicationModel.IResourceBuilder<Yarp.YarpResource> builder) { throw null; }
+
+        [AspireExport(RunSyncOnBackgroundThread = true)]
+        public static ApplicationModel.IResourceBuilder<TResource> WithYarp<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, System.Action<IYarpConfigurationBuilder> configurationBuilder)
+            where TResource : ApplicationModel.ExecutableResource { throw null; }
     }
 }
 
