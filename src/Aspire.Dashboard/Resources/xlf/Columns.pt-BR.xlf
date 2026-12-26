@@ -25,8 +25,8 @@
       <trans-unit id="StateColumnResourceContainerRuntimeUnhealthy">
         <source>Container runtime was found but appears to be unhealthy. Ensure that it is running.
 For more information, see {0}.</source>
-        <target state="new">Container runtime was found but appears to be unhealthy. Ensure that it is running.
-For more information, see {0}.</target>
+        <target state="translated">O runtime do contêiner foi encontrado, mas parece não estar íntegro. Certifique-se de que ele esteja em execução.
+Para obter mais informações, confira {0}.</target>
         <note>Tooltip for an unhealthy container runtime. Keep the line break. {0} is the troubleshooting URL (https://aka.ms/aspire/container-runtime-unhealthy).</note>
       </trans-unit>
       <trans-unit id="StateColumnResourceExited">

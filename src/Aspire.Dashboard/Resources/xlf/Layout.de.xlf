@@ -424,7 +424,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneGroupSelectAll">
         <source>Select all</source>
-        <target state="new">Select all</target>
+        <target state="translated">Alle auswählen</target>
         <note>Action in the menu of a group header in the Dashboard's resource list. Selects every resource, parameter or telemetry source in that group.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneGrouping">
@@ -519,22 +519,22 @@
       </trans-unit>
       <trans-unit id="ResourcePaneParameterWithoutMetrics">
         <source>Parameters do not produce metrics.</source>
-        <target state="new">Parameters do not produce metrics.</target>
+        <target state="translated">Parameter erzeugen keine Metriken.</target>
         <note>Tooltip on a parameter row in the resource list while the Metrics tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterWithoutStructuredLogs">
         <source>Parameters do not produce structured logs.</source>
-        <target state="new">Parameters do not produce structured logs.</target>
+        <target state="translated">Parameter erzeugen keine strukturierten Protokolle.</target>
         <note>Tooltip on a parameter row in the resource list while the Structured logs tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterWithoutTerminal">
         <source>Parameters do not support terminal sessions.</source>
-        <target state="new">Parameters do not support terminal sessions.</target>
+        <target state="translated">Parameter unterstützen keine Terminalsitzungen.</target>
         <note>Tooltip on a parameter row in the resource list while the Terminal tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no interactive terminal.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneParameterWithoutTraces">
         <source>Parameters do not produce traces.</source>
-        <target state="new">Parameters do not produce traces.</target>
+        <target state="translated">Parameter erzeugen keine Traces.</target>
         <note>Tooltip on a parameter row in the resource list while the Traces tab is open. "Parameters" refers to Aspire parameter resources, which have no process and therefore no telemetry.</note>
       </trans-unit>
       <trans-unit id="ResourcePaneReferences">
@@ -549,7 +549,7 @@
       </trans-unit>
       <trans-unit id="ResourcePaneResetFilters">
         <source>Reset filters</source>
-        <target state="new">Reset filters</target>
+        <target state="translated">Filter zurücksetzen</target>
         <note>Tooltip and accessible name of an icon button beside the search box in the Dashboard resource picker. It's an action that clears every active resource filter</note>
       </trans-unit>
       <trans-unit id="ResourcePaneResize">

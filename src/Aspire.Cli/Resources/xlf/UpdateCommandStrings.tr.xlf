@@ -79,7 +79,7 @@
       </trans-unit>
       <trans-unit id="CheckingPackageFormat">
         <source>Checking package {0}...</source>
-        <target state="new">Checking package {0}...</target>
+        <target state="translated">{0} paketi denetleniyor...</target>
         <note>CLI progress while checking for package updates. {0} is the package ID (for example, Aspire.Hosting.Redis). Keep the ID unchanged.</note>
       </trans-unit>
       <trans-unit id="CliDownloadInterruptedFormat">
@@ -436,7 +436,7 @@
       </trans-unit>
       <trans-unit id="ResolvingUpdateChannelFormat">
         <source>Resolving update channel {0}...</source>
-        <target state="new">Resolving update channel {0}...</target>
+        <target state="translated">{0} güncelleştirme kanalı çözümleniyor...</target>
         <note>CLI progress while looking up an update. {0} is the channel name (for example, stable). Keep the name unchanged.</note>
       </trans-unit>
       <trans-unit id="RestoreRepositoryDotNetToolFormat">
@@ -546,7 +546,7 @@
       </trans-unit>
       <trans-unit id="VerifyingCliChecksum">
         <source>Verifying CLI archive checksum...</source>
-        <target state="new">Verifying CLI archive checksum...</target>
+        <target state="translated">CLI arşivinin sağlama toplamı doğrulanıyor...</target>
         <note>CLI progress while checking the integrity of the downloaded archive before installation.</note>
       </trans-unit>
       <trans-unit id="WhichDirectoryNuGetConfigPrompt">

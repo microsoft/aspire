@@ -1135,7 +1135,7 @@ For more information about using AI agents with the dashboard, including setting
       </trans-unit>
       <trans-unit id="TelemetryHelpApiKeyDescription">
         <source>Set {0} to {1}, replacing {2} with the dashboard's configured OTLP API key.</source>
-        <target state="new">Set {0} to {1}, replacing {2} with the dashboard's configured OTLP API key.</target>
+        <target state="translated">Nastavte {0} na {1} a nahraďte {2} nakonfigurovaným klíčem rozhraní API OTLP řídicího panelu.</target>
         <note>Dashboard telemetry setup instructions. {0} is the environment variable (OTEL_EXPORTER_OTLP_HEADERS); {1} is the example header assignment (x-otlp-api-key=&lt;your-api-key&gt;); {2} identifies the part of the example to replace (&lt;your-api-key&gt;).</note>
       </trans-unit>
       <trans-unit id="TelemetryHelpButtonText">
