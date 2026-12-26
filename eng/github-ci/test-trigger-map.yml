@@ -237,7 +237,7 @@ path_rules:
 
   - paths:
       - eng/scripts/hide-wslc.ps1
-    targets: [DOTNET_TESTS, job:extension-e2e]
+    targets: [DOTNET_TESTS, job:extension-e2e, job:extension-unit]
     reason: Windows test jobs run this script before their tests
 
   # Matrix, enumeration, and runner infrastructure can silently omit or misclassify arbitrary tests.

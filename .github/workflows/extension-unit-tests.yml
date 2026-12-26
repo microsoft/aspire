@@ -23,6 +23,11 @@ jobs:
         with:
           # The translator note check compares a PR merge commit with its first parent.
           fetch-depth: 2
+      - name: Hide wslc
+        # Precaution: starting wslc.exe can freeze the runner; see the script.
+        working-directory: ${{ github.workspace }}
+        shell: pwsh
+        run: ./eng/scripts/hide-wslc.ps1
       - name: Setup Node.js environment
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
