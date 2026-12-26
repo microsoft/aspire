@@ -21,6 +21,184 @@ public abstract class MetricsTests : TelemetryRepositoryTestBase
     private static readonly DateTime s_testTime = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     [Theory]
+    [InlineData(false, 2d, 1d, 1d)]
+    [InlineData(true, 84d, 42.5d, 42d)]
+    public async Task GetMetricDimensionValueCountsAsync_CountsDeltaValuesInTimeRangeAndMatchingDimensions(
+        bool isMonotonic, double expectedGet, double expectedPost, double expectedUnset)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var repository = repositoryContext.Repository;
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = isMonotonic };
+        AddPoint(5, "GET", "ok");
+        AddPoint(15, "GET", "ok");
+        AddPoint(20, "GET", "ok");
+        AddPoint(25, "POST", "ok", doubleValue: 42.5);
+        AddPoint(30, null, "ok");
+        AddPoint(35, "POST", "error");
+        AddPoint(45, "GET", "ok");
+
+        var context = new AddContext();
+        await repository.AsWriter().AddMetricsAsync(context, [new ResourceMetrics
+        {
+            Resource = CreateResource(),
+            ScopeMetrics =
+            {
+                new ScopeMetrics
+                {
+                    Scope = CreateScope(name: "test-meter"),
+                    Metrics = { new Metric { Name = "test", Sum = sum } }
+                }
+            }
+        }]);
+        Assert.Equal(0, context.FailureCount);
+
+        var resource = Assert.Single(repository.GetResources());
+        var counts = await repository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_testTime.AddSeconds(10),
+            EndTime = s_testTime.AddSeconds(40),
+            DimensionFilters = new Dictionary<string, IReadOnlyList<string?>> { ["status"] = ["ok"] }
+        }, "method", Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, counts.Count);
+        Assert.Equal(expectedGet, counts["GET"].Sum());
+        Assert.Equal(expectedPost, counts["POST"].Sum());
+        Assert.Equal(expectedUnset, counts[null].Sum());
+
+        void AddPoint(int seconds, string? method, string status, double? doubleValue = null)
+        {
+            var point = new NumberDataPoint
+            {
+                TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(seconds))
+            };
+            if (doubleValue is { } value)
+            {
+                point.AsDouble = value;
+            }
+            else
+            {
+                point.AsInt = 42;
+            }
+            point.Attributes.Add(new KeyValue { Key = "status", Value = new AnyValue { StringValue = status } });
+            if (method is not null)
+            {
+                point.Attributes.Add(new KeyValue { Key = "method", Value = new AnyValue { StringValue = method } });
+            }
+            sum.DataPoints.Add(point);
+        }
+    }
+
+    [Fact]
+    public async Task GetMetricDimensionValueCountsAsync_UsesLatestCumulativeCounterValueAfterReset()
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var repository = repositoryContext.Repository;
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Cumulative, IsMonotonic = true };
+        sum.DataPoints.Add(CreatePoint(15, 1500, "/"));
+        sum.DataPoints.Add(CreatePoint(20, 1700, "/"));
+        sum.DataPoints.Add(CreatePoint(25, 12, "/"));
+        sum.DataPoints.Add(CreatePoint(30, 12, "/"));
+        sum.DataPoints.Add(CreatePoint(25, 240, "/health"));
+        sum.DataPoints.Add(CreatePoint(30, 275, "/health"));
+        sum.DataPoints.Add(CreatePoint(5, 100, "/expired"));
+
+        var context = new AddContext();
+        await repository.AsWriter().AddMetricsAsync(context, [new ResourceMetrics
+        {
+            Resource = CreateResource(),
+            ScopeMetrics =
+            {
+                new ScopeMetrics
+                {
+                    Scope = CreateScope(name: "test-meter"),
+                    Metrics = { new Metric { Name = "test", Sum = sum } }
+                }
+            }
+        }]);
+        Assert.Equal(0, context.FailureCount);
+
+        var counts = await repository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        {
+            ResourceKey = Assert.Single(repository.GetResources()).ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_testTime.AddSeconds(10),
+            EndTime = s_testTime.AddSeconds(40)
+        }, "http.route", Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(12d, counts["/"].Sum());
+        Assert.Equal(275d, counts["/health"].Sum());
+        Assert.Equal(0d, counts["/expired"].Sum());
+
+        static NumberDataPoint CreatePoint(int seconds, long value, string route) => new()
+        {
+            AsInt = value,
+            TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(seconds)),
+            Attributes = { new KeyValue { Key = "http.route", Value = new AnyValue { StringValue = route } } }
+        };
+    }
+
+    [Theory]
+    [InlineData(AggregationTemporality.Delta, 1250L)]
+    [InlineData(AggregationTemporality.Cumulative, 750L)]
+    public async Task GetMetricDimensionValueCountsAsync_CountsHistogramObservations(AggregationTemporality temporality, long expectedGetCount)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        var repository = repositoryContext.Repository;
+        var histogram = new Histogram { AggregationTemporality = temporality };
+        AddPoint(1, 15, 4000, "GET");
+        AddPoint(15, 20, 500, "GET");
+        AddPoint(temporality == AggregationTemporality.Delta ? 20 : 15, 30, 750, "GET");
+        AddPoint(20, 30, 25, "POST");
+        AddPoint(41, 45, 5000, "GET");
+
+        var context = new AddContext();
+        await repository.AsWriter().AddMetricsAsync(context, [new ResourceMetrics
+        {
+            Resource = CreateResource(),
+            ScopeMetrics =
+            {
+                new ScopeMetrics
+                {
+                    Scope = CreateScope(name: "test-meter"),
+                    Metrics = { new Metric { Name = "test", Histogram = histogram } }
+                }
+            }
+        }]);
+        Assert.Equal(0, context.FailureCount);
+
+        var resource = Assert.Single(repository.GetResources());
+        var counts = await repository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_testTime.AddSeconds(10),
+            EndTime = s_testTime.AddSeconds(40)
+        }, "method", Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, counts.Count);
+        Assert.Equal((double)expectedGetCount, counts["GET"].Sum());
+        Assert.Equal(25d, counts["POST"].Sum());
+
+        void AddPoint(int startSeconds, int endSeconds, ulong count, string method)
+        {
+            histogram.DataPoints.Add(new HistogramDataPoint
+            {
+                StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(startSeconds)),
+                TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(endSeconds)),
+                Count = count,
+                ExplicitBounds = { 1 },
+                BucketCounts = { count, 0 },
+                Attributes = { new KeyValue { Key = "method", Value = new AnyValue { StringValue = method } } }
+            });
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RepeatedDeltaNumbers_KeepTheirTimes(bool omitStartTime)

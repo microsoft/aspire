@@ -161,7 +161,7 @@ internal sealed class ChartDataCalculator
     public List<double?> CalculateCounterIncreaseValues(List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality)
         => CalculateCounterIncreaseValues(dimensions, startTime, temporality, secondsPerInterval: null);
 
-    public (List<double?> Totals, List<double?> Rates) CalculateCounterGraphSeries(
+    public (List<double?> Totals, List<double?> Rates) CalculateCounterSeries(
         List<DimensionScope> dimensions, DateTimeOffset startTime, OtlpAggregationTemporality temporality, List<double?> cumulativeTotals)
     {
         var secondsPerInterval = (_duration / _pointCount).TotalSeconds;

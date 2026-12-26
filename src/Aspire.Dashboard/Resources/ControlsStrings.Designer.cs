@@ -115,7 +115,7 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Counter graph mode.
+        ///   Looks up a localized string similar to Counter display mode.
         /// </summary>
         public static string ChartContainerCounterGraphMode {
             get {
@@ -232,6 +232,15 @@ namespace Aspire.Dashboard.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to call.
+        /// </summary>
+        public static string ChartContainerHistogramCall {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramCall", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to calls.
         /// </summary>
         public static string ChartContainerHistogramCalls {
@@ -259,11 +268,29 @@ namespace Aspire.Dashboard.Resources {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to observation.
+        /// </summary>
+        public static string ChartContainerHistogramObservation {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramObservation", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to observations.
         /// </summary>
         public static string ChartContainerHistogramObservations {
             get {
                 return ResourceManager.GetString("ChartContainerHistogramObservations", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to operation.
+        /// </summary>
+        public static string ChartContainerHistogramOperation {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramOperation", resourceCulture);
             }
         }
 
@@ -291,6 +318,15 @@ namespace Aspire.Dashboard.Resources {
         public static string ChartContainerHistogramPercentiles {
             get {
                 return ResourceManager.GetString("ChartContainerHistogramPercentiles", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to request.
+        /// </summary>
+        public static string ChartContainerHistogramRequest {
+            get {
+                return ResourceManager.GetString("ChartContainerHistogramRequest", resourceCulture);
             }
         }
 
@@ -345,15 +381,6 @@ namespace Aspire.Dashboard.Resources {
         public static string ChartContainerOverflowTitle {
             get {
                 return ResourceManager.GetString("ChartContainerOverflowTitle", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Show change per interval.
-        /// </summary>
-        public static string ChartContainerShowChangePerIntervalLabel {
-            get {
-                return ResourceManager.GetString("ChartContainerShowChangePerIntervalLabel", resourceCulture);
             }
         }
         

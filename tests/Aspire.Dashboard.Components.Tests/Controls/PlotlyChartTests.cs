@@ -311,14 +311,15 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData(false, false, true, "{request}", "Requests per interval", null, null)]
-    [InlineData(false, true, true, "{request}", "Requests", null, null)]
-    [InlineData(true, false, true, "{request}", "Requests per second", "Total requests", "0 requests / sec")]
-    [InlineData(true, true, true, "{request}", "Requests", "Total requests", "0 requests / sec")]
-    [InlineData(true, false, true, "1", "Value per second", "Total", "0 / sec")]
-    [InlineData(true, false, false, "{request}", "Requests per second", "Total requests", "\u2014 requests / sec")]
-    [InlineData(true, false, false, "1", "Value per second", "Total", "\u2014 / sec")]
-    public async Task Render_CumulativeCounter_ShowsChangeOrTotal(bool enableCounterSummary, bool showRunningTotal, bool hasData, string unit,
+    [InlineData(false, false, 5, "{request}", "Requests per interval", null, null)]
+    [InlineData(false, true, 5, "{request}", "Requests", null, null)]
+    [InlineData(true, false, 5, "{request}", "Requests per second", "Total requests", "0 requests / sec")]
+    [InlineData(true, true, 5, "{request}", "Requests", "Total requests", "0 requests / sec")]
+    [InlineData(true, true, 1, "{request}", "Requests", "Total request", "0 requests / sec")]
+    [InlineData(true, false, 5, "1", "Value per second", "Total", "0 / sec")]
+    [InlineData(true, false, null, "{request}", "Requests per second", "Total requests", "\u2014 requests / sec")]
+    [InlineData(true, false, null, "1", "Value per second", "Total", "\u2014 / sec")]
+    public async Task Render_CumulativeCounter_ShowsChangeOrTotal(bool enableCounterSummary, bool showRunningTotal, int? total, string unit,
         string expectedTrace, string? expectedTotalLabel, string? expectedRate)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -340,11 +341,10 @@ public class PlotlyChartTests : DashboardTestContext
         };
 
         var dimensions = new List<DimensionScope>();
-        if (hasData)
+        if (total is { } value)
         {
-            // A running total of 5 that doesn't change during the chart's time range.
             var dimension = new DimensionScope(capacity: 100, []);
-            dimension.AddPointValue(new NumberDataPoint { AsInt = 5, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
+            dimension.AddPointValue(new NumberDataPoint { AsInt = value, StartTimeUnixNano = 0, TimeUnixNano = long.MaxValue }, context);
             dimensions.Add(dimension);
         }
         var model = new InstrumentViewModel { ShowRunningTotal = showRunningTotal };
@@ -364,10 +364,10 @@ public class PlotlyChartTests : DashboardTestContext
             var trace = Assert.Single((IEnumerable<PlotlyTrace>)invocation.Arguments[1]!);
             Assert.Equal(expectedTrace, trace.Name);
             var values = trace.Y.OfType<double>().ToList();
-            if (hasData)
+            if (total is { } runningTotal)
             {
                 Assert.NotEmpty(values);
-                Assert.All(values, v => Assert.Equal(showRunningTotal ? 5 : 0, v));
+                Assert.All(values, v => Assert.Equal(showRunningTotal ? runningTotal : 0, v));
             }
             else
             {
@@ -376,10 +376,10 @@ public class PlotlyChartTests : DashboardTestContext
 
             if (enableCounterSummary)
             {
-                Assert.Equal(hasData ? "5" : "\u2014", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+                Assert.Equal(total?.ToString(CultureInfo.InvariantCulture) ?? "\u2014", cut.Find(".metric-chart-summary-value").TextContent.Trim());
                 var rate = cut.Find(".metric-chart-current");
                 Assert.Equal(expectedRate, rate.TextContent.Trim());
-                if (hasData)
+                if (total is not null)
                 {
                     Assert.Equal("0", Assert.Single(rate.QuerySelectorAll("strong")).TextContent);
                 }
@@ -528,12 +528,17 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
-    [InlineData("http.server.request.duration", OtlpAggregationTemporality.Delta, false, "Total requests in view")]
-    [InlineData("http.client.request.duration", OtlpAggregationTemporality.Delta, true, "Total requests in view")]
-    [InlineData("rpc.client.call.duration", OtlpAggregationTemporality.Cumulative, false, "Total calls")]
-    [InlineData("db.client.operation.duration", OtlpAggregationTemporality.Cumulative, true, "Total operations")]
-    [InlineData("custom.request.duration", OtlpAggregationTemporality.Delta, true, "Total observations in view")]
-    public async Task Render_HistogramSummary_ShowsTotalAndLatestCompletedP50(string name, OtlpAggregationTemporality temporality, bool showRunningTotal, string expectedLabel)
+    [InlineData("http.server.request.duration", OtlpAggregationTemporality.Delta, false, false, "Total requests in view")]
+    [InlineData("http.client.request.duration", OtlpAggregationTemporality.Delta, true, false, "Total requests in view")]
+    [InlineData("rpc.client.call.duration", OtlpAggregationTemporality.Cumulative, false, false, "Total calls")]
+    [InlineData("db.client.operation.duration", OtlpAggregationTemporality.Cumulative, true, false, "Total operations")]
+    [InlineData("custom.request.duration", OtlpAggregationTemporality.Delta, true, false, "Total observations in view")]
+    [InlineData("http.server.request.duration", OtlpAggregationTemporality.Cumulative, false, true, "Total request")]
+    [InlineData("rpc.client.call.duration", OtlpAggregationTemporality.Delta, true, true, "Total call in view")]
+    [InlineData("db.client.operation.duration", OtlpAggregationTemporality.Cumulative, true, true, "Total operation")]
+    [InlineData("custom.request.duration", OtlpAggregationTemporality.Delta, false, true, "Total observation in view")]
+    public async Task Render_HistogramSummary_ShowsTotalAndLatestCompletedP50(string name, OtlpAggregationTemporality temporality,
+        bool showRunningTotal, bool singleObservation, string expectedLabel)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
         MetricsSetupHelpers.SetupPlotlyChart(this);
@@ -560,13 +565,16 @@ public class PlotlyChartTests : DashboardTestContext
         if (temporality == OtlpAggregationTemporality.Delta)
         {
             Add(-30.5, [100, 0, 0]); // The extra bucket before the visible range.
-            Add(-18.5, [20, 0, 0]);
-            Add(-2.5, [0, 5, 0]);
+            if (!singleObservation)
+            {
+                Add(-18.5, [20, 0, 0]);
+            }
+            Add(-2.5, [0, singleObservation ? 1UL : 5UL, 0]);
             Add(0.5, [500, 0, 0]); // The unfinished bucket must not affect the summary.
         }
         else
         {
-            Add(-0.5, [0, 25, 0]);
+            Add(-0.5, [0, singleObservation ? 1UL : 25UL, 0]);
         }
 
         var model = new InstrumentViewModel { ShowRunningTotal = showRunningTotal, ShowCount = true };
@@ -584,7 +592,7 @@ public class PlotlyChartTests : DashboardTestContext
         {
             var invocation = Assert.Single(JSInterop.Invocations, i => i.Identifier == "initializeChart");
             var traces = Assert.IsType<PlotlyTrace[]>(invocation.Arguments[1]);
-            Assert.Equal("25", cut.Find(".metric-chart-summary-value").TextContent.Trim());
+            Assert.Equal(singleObservation ? "1" : "25", cut.Find(".metric-chart-summary-value").TextContent.Trim());
             Assert.Equal(expectedLabel, cut.Find(".metric-chart-summary-label").TextContent.Trim());
             var p50 = cut.Find(".metric-chart-current");
             Assert.Equal("P50: 50 milliseconds", p50.TextContent.Trim());
@@ -593,8 +601,8 @@ public class PlotlyChartTests : DashboardTestContext
             {
                 var trace = Assert.Single(traces);
                 Assert.Equal("Count", trace.Name);
-                Assert.Equal(25d, trace.Y[^2]);
-                if (temporality == OtlpAggregationTemporality.Delta)
+                Assert.Equal(singleObservation ? 1d : 25d, trace.Y[^2]);
+                if (temporality == OtlpAggregationTemporality.Delta && !singleObservation)
                 {
                     Assert.Contains(20d, trace.Y);
                 }

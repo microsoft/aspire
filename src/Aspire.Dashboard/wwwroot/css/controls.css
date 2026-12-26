@@ -1276,7 +1276,8 @@ table.aspire-scroll-border-grid:not(:has(tr[row-state="empty-content"], tr[row-s
     padding: 4px 16px 4px 0 !important;
 }
 
-.property-grid-container tbody tr:last-child td {
+.property-grid-container tbody tr:last-child td,
+.metrics-dimension-grid > tbody > tr:last-child > td {
     border-bottom: none !important;
 }
 

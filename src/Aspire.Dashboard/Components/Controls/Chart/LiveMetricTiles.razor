@@ -7,7 +7,7 @@
 <ul class="overview-metric-tiles">
     @foreach (var instrument in Instruments)
     {
-        var sparkline = GetSparkline(instrument);
+        var sparkline = GetSparkline(instrument) ?? SparklineData.Empty;
         @* The meter isn't shown, to keep tiles compact; the tooltip still names it. *@
         <li @key="instrument.GetKey()">
             <a class="overview-metric-tile live-metric-tile"

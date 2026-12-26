@@ -44,7 +44,7 @@ else
 
                     <div class="block-warning-message">
                         @(showHistogramSummary
-                            ? Loc[nameof(ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds), Loc[nameof(ControlsStrings.ChartContainerCounterTotal)]]
+                            ? Loc[nameof(ControlsStrings.ChartContainerHistogramGraphIncompatibleBounds), Loc[nameof(ControlsStrings.PlotlyChartCount)]]
                             : Loc[nameof(ControlsStrings.ChartContainerIncompatibleHistogramBounds)])
                     </div>
                 </div>
@@ -75,11 +75,12 @@ else
             }
             else
             {
-                <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged" />
+                <MetricTable InstrumentViewModel="_instrumentViewModel" Duration="Duration" Resources="Resources" DataEndTime="_dataEndTime" InstrumentChanged="StateHasChanged"
+                             EnableSummary="UseModernMetricOptions" TotalChanged="ChangeTotalAsync" />
             }
             <ChartFilters @key="(MeterName, InstrumentName)" InstrumentType="_instrument.Summary.Type" HideHistogramCountOption="showHistogramSummary"
-                          ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync" IsCounter="@(!showGraph && UseModernMetricOptions && ChartDataCalculator.IsMonotonicCounter(_instrument.Summary))"
-                          ShowChangePerInterval="@(!_instrumentViewModel.ShowRunningTotal)" ShowChangePerIntervalChanged="ShowChangePerIntervalChangedAsync" DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" />
+                          ShowCount="_instrumentViewModel.ShowCount" ShowCountChanged="ShowCountChangedAsync"
+                          DimensionFilters="@DimensionFilters" OnDimensionValuesChanged="DimensionValuesChangedAsync" GetBadgeValuesAsync="@GetDimensionBadgeValuesAsync" />
         </div>
     </div>
 }

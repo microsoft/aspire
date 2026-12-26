@@ -100,8 +100,9 @@
 }
 
 .meter-card-body {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(var(--lineHeightBase500), auto) 40px;
     gap: var(--aspire-space-1);
     margin-top: auto;
     padding-top: var(--spacingVerticalXS);
@@ -111,10 +112,13 @@
     font-family: var(--aspire-font-display);
 }
 
-.meter-card-no-data {
-    display: flex;
-    align-items: center;
-    height: 70px;
+.meter-card-body ::deep .metric-sparkline {
+    height: 100%;
+}
+
+.meter-card-status {
+    grid-row: 1 / -1;
+    align-self: center;
     color: var(--colorNeutralForeground4);
 }
 

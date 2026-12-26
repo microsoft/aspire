@@ -1,37 +1,42 @@
 @namespace Aspire.Dashboard.Components
 
-@using Aspire.Dashboard.Components.Controls.Grid
 @using Aspire.Dashboard.Resources
 @inject IStringLocalizer<ControlsStrings> Loc
 
-<span class="chart-filter-popover-container">
-    <FluentPopover AnchorId="@AnchorId"
-                   Opened="@Opened"
-                   OpenedChanged="@OpenedChanged"
-                   Class="content-list-popover chart-filter-popover"
-                   Style="@($"--chart-filter-anchor: --{AnchorId};")">
-        <strong>@Filter.Name</strong>
-        <div class="dimension-popup-container">
-            <FluentStack Orientation="Orientation.Vertical" Class="content-list-popover-items dimension-popup">
-                <FluentCheckbox Label="@Loc[nameof(ControlsStrings.LabelAll)]"
+<FilterPopover AnchorId="@AnchorId"
+               Title="@Filter.Name"
+               Class="chart-filter-popover"
+               Opened="@Opened"
+               OpenedChanged="@OpenedChanged"
+               InitialFocusId="@AllCheckboxId"
+               IsFiltered="@(Filter.AreAllValuesSelected is not true)"
+               OnReset="@(() => OnAllValuesSelectionChangedAsync(true))">
+    <div class="filter-options">
+        <FluentCheckbox Label="@Loc[nameof(ControlsStrings.LabelAll)]"
+                        Class="aspire-checkbox"
+                        Id="@AllCheckboxId"
+                        ThreeState="true"
+                        ShowIndeterminate="false"
+                        ThreeStateOrderUncheckToIntermediate="true"
+                        Value="@(Filter.AreAllValuesSelected is true)"
+                        @bind-CheckState:get="Filter.AreAllValuesSelected"
+                        @bind-CheckState:set="@(v => OnAllValuesSelectionChangedAsync(v))" />
+        @foreach (var (tag, index) in ChartFilterTags.GetOrderedValues(Filter.Values).Select((tag, index) => (tag, index)))
+        {
+            var isChecked = Filter.SelectedValues.Contains(tag);
+            var countId = _counts is not null ? $"{AnchorId}-count-{index}" : null;
+            <div class="filter-option" @key="tag.Value">
+                <FluentCheckbox Label="@tag.Text"
                                 Class="aspire-checkbox"
-                                ThreeState="true"
-                                ShowIndeterminate="false"
-                                ThreeStateOrderUncheckToIntermediate="true"
-                                Value="@(Filter.AreAllValuesSelected is true)"
-                                @bind-CheckState:get="Filter.AreAllValuesSelected"
-                                @bind-CheckState:set="@(v => OnAllValuesSelectionChangedAsync(v))"/>
-                @foreach (var tag in ChartFilterTags.GetOrderedValues(Filter.Values))
+                                data-tooltip="@tag.Text"
+                                aria-describedby="@countId"
+                                @bind-Value:get="isChecked"
+                                @bind-Value:set="c => OnTagSelectionChangedAsync(tag, c)" />
+                @if (_counts is not null)
                 {
-                    var isChecked = Filter.SelectedValues.Contains(tag);
-                    <FluentCheckbox Label="@tag.Text"
-                                    Class="aspire-checkbox"
-                                    data-tooltip="@tag.Text"
-                                    @key=tag
-                                    @bind-Value:get="isChecked"
-                                    @bind-Value:set="c => OnTagSelectionChangedAsync(tag, c)"/>
+                    <span id="@countId" class="filter-count">@FormatHelpers.FormatNumberWithOptionalDecimalPlaces(_counts[tag.Value].Sum(), maxDecimalPlaces: 3)</span>
                 }
-            </FluentStack>
-        </div>
-    </FluentPopover>
-</span>
+            </div>
+        }
+    </div>
+</FilterPopover>

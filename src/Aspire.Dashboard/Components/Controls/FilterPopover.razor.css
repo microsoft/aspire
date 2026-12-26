@@ -20,7 +20,7 @@
     max-height: calc(100% - 18px);
     /* A candidate must fit the non-scrolling header and footer before it can win
        collision placement; otherwise flex shrinking can conceal the action buttons. */
-    min-height: 112px;
+    min-height: 116px;
     padding: 0;
     overflow: hidden;
     cursor: default;
@@ -34,6 +34,7 @@
 
 /* Hosts such as grid column headers center their content; the popover always reads left to right. */
 .filter-popover-content {
+    --filter-popover-inline-inset: var(--aspire-space-2);
     text-align: start;
     font-weight: var(--aspire-font-weight-regular);
     display: flex;
@@ -45,17 +46,16 @@
 .filter-popover-header {
     flex-shrink: 0;
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: 18px minmax(0, 1fr);
+    column-gap: var(--aspire-space-2);
     align-items: center;
     box-sizing: border-box;
-    min-height: 36px;
+    min-height: 40px;
     margin-bottom: 4px;
-    padding: 0 8px 4px 4px;
+    padding-inline: calc(2 * var(--filter-popover-inline-inset)) var(--filter-popover-inline-inset);
     border-bottom: var(--strokeWidthThin) solid var(--colorNeutralStroke2);
-    /* The same as a menu's header (see .aspire-menu-header). */
     color: var(--colorNeutralForeground2);
     font-size: var(--aspire-font-size-body);
-    font-weight: var(--aspire-font-weight-semibold);
     line-height: 20px;
 }
 
@@ -67,6 +67,7 @@
 .filter-popover-header-title {
     grid-column: 2;
     min-width: 0;
+    font-weight: var(--aspire-font-weight-semibold);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -94,14 +95,16 @@
     scrollbar-gutter: stable;
     scrollbar-width: thin;
     scrollbar-color: var(--colorNeutralStroke1) transparent;
-    padding: 6px 4px 8px 8px;
+    padding: 6px 4px 8px;
+    padding-inline-start: var(--filter-popover-inline-inset);
 }
 
 .filter-popover-body ::deep .filter-options {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 2px 4px 6px 8px;
+    padding: 2px 4px 6px;
+    padding-inline-start: var(--filter-popover-inline-inset);
 }
 
 .filter-popover-body ::deep .filter-options fluent-field {

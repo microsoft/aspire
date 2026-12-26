@@ -1,6 +1,7 @@
 ﻿@namespace Aspire.Dashboard.Components.Controls
 
 @using Aspire.Dashboard.Resources
+@using Aspire.Dashboard.Components.Controls.Chart
 @using Aspire.Dashboard.Components.Controls.Grid
 
 @inherits Aspire.Dashboard.Components.Controls.Chart.ChartBase
@@ -13,6 +14,15 @@
     {
         columnCount++;
     }
+}
+
+@if (SummaryInstrument is { } instrument)
+{
+    <div class="metric-table-summary">
+        <MetricChartSummary Instrument="instrument" Values="MetricSummary"
+                            ShowRunningTotal="@(ChartDataCalculator.IsMonotonicCounter(instrument) ? InstrumentViewModel.ShowRunningTotal : null)"
+                            TotalChanged="TotalChanged" />
+    </div>
 }
 
 <div id="metric-table-container" class="metric-table-container">

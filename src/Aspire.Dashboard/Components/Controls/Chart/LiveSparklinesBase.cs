@@ -164,9 +164,10 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    protected SparklineData GetSparkline(OtlpInstrumentSummary instrument)
+    protected SparklineData? GetSparkline(OtlpInstrumentSummary instrument)
     {
-        return _sparklines.TryGetValue((GetResourceKey(instrument), instrument.GetKey()), out var data) ? data : SparklineData.Empty;
+        // A missing entry is still loading. SparklineData.Empty is a completed read with no measurements.
+        return _sparklines.GetValueOrDefault((GetResourceKey(instrument), instrument.GetKey()));
     }
 
     protected MarkupString FormatInstrumentValue(OtlpInstrumentSummary instrument, double value, string numberClass)

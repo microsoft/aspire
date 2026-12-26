@@ -1,29 +1,10 @@
 ﻿@namespace Aspire.Dashboard.Components
 
-@using Aspire.Dashboard.Otlp.Model
-@using Aspire.Dashboard.Resources
-@inherits Aspire.Dashboard.Components.Controls.Chart.ChartBase;
+@using Aspire.Dashboard.Components.Controls.Chart
+@inherits ChartBase
 
 @if (SummaryInstrument is { } instrument)
 {
-    var isHistogram = instrument.Type == OtlpInstrumentType.Histogram;
-    <div class="metric-chart-summary">
-        <div>
-            <div class="metric-chart-summary-value">@FormatSummaryNumber(MetricSummary.PrimaryValue)</div>
-            <div class="metric-chart-summary-label">@(ShowCurrentValueSummary ? GetCurrentValueLabel(instrument) : GetTotalLabel(instrument))</div>
-        </div>
-        @if (!ShowCurrentValueSummary)
-        {
-            <div class="metric-chart-summary-actions">
-                <div class="metric-chart-current">@FormatSecondarySummary(instrument, MetricSummary.SecondaryValue, isHistogram)</div>
-                <div class="metric-chart-mode" role="group" aria-label="@Loc[isHistogram ? nameof(ControlsStrings.ChartContainerHistogramGraphMode) : nameof(ControlsStrings.ChartContainerCounterGraphMode)]">
-                    <button type="button" aria-pressed="@(!InstrumentViewModel.ShowRunningTotal ? "true" : "false")"
-                            @onclick="() => TotalChanged.InvokeAsync(false)">@Loc[isHistogram ? nameof(ControlsStrings.ChartContainerHistogramPercentiles) : nameof(ControlsStrings.ChartContainerCounterRate)]</button>
-                    <button type="button" aria-pressed="@(InstrumentViewModel.ShowRunningTotal ? "true" : "false")"
-                            @onclick="() => TotalChanged.InvokeAsync(true)">@Loc[nameof(ControlsStrings.ChartContainerCounterTotal)]</button>
-                </div>
-            </div>
-        }
-    </div>
+    <MetricChartSummary Instrument="instrument" Values="MetricSummary" ShowRunningTotal="InstrumentViewModel.ShowRunningTotal" TotalChanged="TotalChanged" />
 }
 <div id="@ChartDivId" class="plotly-chart-container"></div>

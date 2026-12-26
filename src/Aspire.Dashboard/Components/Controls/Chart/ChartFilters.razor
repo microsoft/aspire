@@ -31,6 +31,8 @@
                                           IconOnly="true"
                                           Appearance="@(context.AreAllValuesSelected is true ? ButtonAppearance.Transparent : ButtonAppearance.Primary)"
                                           @onclick="() => TogglePopup(context)"
+                                          aria-haspopup="dialog"
+                                          aria-expanded="@(IsPopupOpen(context) ? "true" : "false")"
                                           aria-label="@(context.AreAllValuesSelected is true ? Loc[nameof(ControlsStrings.ChartContainerAllTags)] : Loc[nameof(ControlsStrings.ChartContainerFilteredTags)])">
                                 <FluentIcon Value="@(new Icons.Regular.Size16.Filter())" Color="Color.Custom" CustomColor="@(context.AreAllValuesSelected is true ? "var(--colorBrandForeground1)" : "currentColor")" />
                             </FluentButton>
@@ -45,6 +47,7 @@
                                     Filter="filter"
                                     Opened="@IsPopupOpen(filter)"
                                     OpenedChanged="@(opened => SetPopupOpen(filter, opened))"
+                                    GetBadgeValuesAsync="@GetBadgeValuesAsync"
                                     OnSelectionChanged="OnFilterSelectionChangedAsync" />
             }
         </div>
@@ -58,18 +61,6 @@
                               Label="@Loc[nameof(ControlsStrings.ChartContainerShowCountLabel)]"
                               Value="@ShowCount"
                               ValueChanged="@OnShowCountChangedAsync"/>
-            </div>
-        </div>
-    }
-    else if (IsCounter)
-    {
-        <div class="metrics-filters-section">
-            <h5>@Loc[nameof(ControlsStrings.ChartContainerOptionsHeader)]</h5>
-            <div>
-                <FluentSwitch Class="table-switch counter-change-per-interval-switch"
-                              Label="@Loc[nameof(ControlsStrings.ChartContainerShowChangePerIntervalLabel)]"
-                              Value="@ShowChangePerInterval"
-                              ValueChanged="@OnShowChangePerIntervalChangedAsync"/>
             </div>
         </div>
     }

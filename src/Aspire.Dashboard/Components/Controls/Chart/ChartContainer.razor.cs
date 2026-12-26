@@ -80,8 +80,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
     public required Func<bool, Task> OnShowRunningTotalChangedAsync { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the chart offers modern graph summaries and mode controls for counters and histograms,
-    /// and whether the counter table offers a change-per-interval toggle.
+    /// Gets or sets whether the graph and table offer modern summaries and mode controls.
     /// </summary>
     [Parameter, EditorRequired]
     public required bool UseModernMetricOptions { get; set; }
@@ -242,7 +241,38 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         await _instrumentViewModel.UpdateDataAsync(instrument.Summary, instrument.Dimensions, instrument.HasOverflow);
     }
 
-    private Task ShowChangePerIntervalChangedAsync(bool showChangePerInterval) => ChangeTotalAsync(!showChangePerInterval);
+    private Task<ILookup<string?, double>> GetDimensionBadgeValuesAsync(string dimensionName, CancellationToken cancellationToken)
+    {
+        var endTime = GetMetricWindowEnd(ResourceKey, MeterName, InstrumentName);
+        return TelemetryRepository.GetMetricDimensionValueCountsAsync(new GetInstrumentRequest
+        {
+            ResourceKey = ResourceKey,
+            MeterName = MeterName,
+            InstrumentName = InstrumentName,
+            StartTime = endTime.Subtract(Duration),
+            EndTime = endTime,
+            DimensionFilters = GetActiveDimensionFilters(excludedDimension: dimensionName)
+        }, dimensionName, cancellationToken);
+    }
+
+    private Dictionary<string, IReadOnlyList<string?>> GetActiveDimensionFilters(string? excludedDimension) =>
+        DimensionFilters
+            .Where(filter => filter.Name != excludedDimension && filter.AreAllValuesSelected is not true)
+            .ToDictionary(
+                filter => filter.Name,
+                filter => (IReadOnlyList<string?>)filter.SelectedValues.Select(value => value.Value).ToArray());
+
+    private DateTime GetMetricWindowEnd(ResourceKey resourceKey, string meterName, string instrumentName)
+    {
+        if (TelemetryRepository.IsReadOnly)
+        {
+            EnsureDataEndTime(resourceKey, meterName, instrumentName);
+            return _dataEndTime?.UtcDateTime ?? DateTime.UtcNow;
+        }
+
+        // Keep data and filter counts in the paused window when metrics are paused.
+        return PauseManager.AreMetricsPaused(out var pausedAt) ? pausedAt.Value : DateTime.UtcNow;
+    }
 
     private async Task ChangeTotalAsync(bool showRunningTotal)
     {
@@ -366,11 +396,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
         var meterName = MeterName;
         var instrumentName = InstrumentName;
         var duration = Duration;
-        var dimensionFilters = DimensionFilters
-            .Where(filter => filter.AreAllValuesSelected is not true)
-            .ToDictionary(
-                filter => filter.Name,
-                filter => (IReadOnlyList<string?>)filter.SelectedValues.Select(value => value.Value).ToArray());
+        var dimensionFilters = GetActiveDimensionFilters(excludedDimension: null);
 
         var instrumentSummary = TelemetryRepository.GetInstrumentSummary(resourceKey, meterName, instrumentName);
         if (instrumentSummary is null)
@@ -383,18 +409,7 @@ public partial class ChartContainer : ComponentBase, IAsyncDisposable
             return (updateVersion, Instrument: null);
         }
 
-        DateTime endDate;
-        if (TelemetryRepository.IsReadOnly)
-        {
-            EnsureDataEndTime(resourceKey, meterName, instrumentName);
-            endDate = _dataEndTime?.UtcDateTime ?? DateTime.UtcNow;
-        }
-        else
-        {
-            // When paused, use the paused time to keep the data window stable.
-            // This ensures filter changes while paused still show the same data.
-            endDate = PauseManager.AreMetricsPaused(out var pausedAt) ? pausedAt.Value : DateTime.UtcNow;
-        }
+        var endDate = GetMetricWindowEnd(resourceKey, meterName, instrumentName);
 
         var dataPointInterval = MetricDataPointInterval.Get(duration);
         var includeExemplars = instrumentSummary.Type == OtlpInstrumentType.Histogram;

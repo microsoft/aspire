@@ -38,79 +38,10 @@ public partial class PlotlyChart : ChartBase
     [CascadingParameter]
     public required ViewportInformation ViewportInformation { get; set; }
 
-    [Parameter]
-    public bool EnableSummary { get; set; }
-
-    [Parameter]
-    public EventCallback<bool> TotalChanged { get; set; }
-
-    protected override bool ShowCounterSummary => SummaryInstrument is { } instrument && ChartDataCalculator.IsMonotonicCounter(instrument);
-
-    protected override bool ShowHistogramSummary => SummaryInstrument is { Type: OtlpInstrumentType.Histogram };
-
-    protected override bool ShowCurrentValueSummary =>
-        SummaryInstrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum } && !ShowCounterSummary;
-
-    private OtlpInstrumentSummary? SummaryInstrument =>
-        EnableSummary && InstrumentViewModel.Instrument is { Type: OtlpInstrumentType.Gauge or OtlpInstrumentType.Sum or OtlpInstrumentType.Histogram } instrument
-            ? instrument
-            : null;
+    protected override bool UseRunningTotalForHistogram => true;
 
     private DotNetObjectReference<ChartInterop>? _chartInteropReference;
     private IJSObjectReference? _jsModule;
-
-    private string GetCurrentValueLabel(OtlpInstrumentSummary instrument)
-    {
-        var unit = InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false,
-            pluralize: InstrumentUnitResolverExtensions.UsePluralUnit(MetricSummary.PrimaryValue));
-        return string.IsNullOrWhiteSpace(unit)
-            ? Loc[nameof(ControlsStrings.ChartContainerCurrentValue)]
-            : Loc[nameof(ControlsStrings.ChartContainerCurrentValueWithUnit), unit];
-    }
-
-    private string GetTotalLabel(OtlpInstrumentSummary instrument)
-    {
-        var unit = instrument.Type == OtlpInstrumentType.Histogram
-            ? GetHistogramObservationUnit(instrument.Name)
-            : string.IsNullOrWhiteSpace(instrument.Unit)
-                ? string.Empty
-                : InstrumentUnitResolver.ResolveDisplayedUnit(instrument, capitalize: false, pluralize: true);
-        var isWindowTotal = instrument.AggregationTemporality == OtlpAggregationTemporality.Delta;
-        if (string.IsNullOrWhiteSpace(unit))
-        {
-            return Loc[isWindowTotal ? nameof(ControlsStrings.ChartContainerCounterWindowTotal) : nameof(ControlsStrings.ChartContainerCounterTotal)];
-        }
-
-        return Loc[isWindowTotal ? nameof(ControlsStrings.ChartContainerCounterWindowTotalWithUnit) : nameof(ControlsStrings.ChartContainerCounterTotalWithUnit), unit];
-    }
-
-    // The sample unit (e.g. "s") does not identify what was counted. Recognize only exact OTel metric names.
-    // https://opentelemetry.io/docs/specs/semconv/http/http-metrics/
-    // https://opentelemetry.io/docs/specs/semconv/rpc/rpc-metrics/
-    // https://opentelemetry.io/docs/specs/semconv/db/database-metrics/
-    private string GetHistogramObservationUnit(string name) => Loc[name switch
-    {
-        "http.server.request.duration" or "http.client.request.duration" => nameof(ControlsStrings.ChartContainerHistogramRequests),
-        "rpc.server.call.duration" or "rpc.client.call.duration" => nameof(ControlsStrings.ChartContainerHistogramCalls),
-        "db.client.operation.duration" => nameof(ControlsStrings.ChartContainerHistogramOperations),
-        _ => nameof(ControlsStrings.ChartContainerHistogramObservations)
-    }];
-
-    private MarkupString FormatSecondarySummary(OtlpInstrumentSummary instrument, double? value, bool isHistogram)
-    {
-        var number = HttpUtility.HtmlEncode(FormatSummaryNumber(value));
-        var numberMarkup = new MarkupString(value is null ? number : $"<strong>{number}</strong>");
-        // Use the plural unit for a missing value, but keep the dash as the displayed value.
-        var formattedValue = string.IsNullOrWhiteSpace(instrument.Unit)
-            ? numberMarkup
-            : InstrumentUnitResolver.ResolveValueFormat(instrument, value ?? 0).FormatWithNumberMarkup(numberMarkup);
-        var format = Loc[isHistogram ? nameof(ControlsStrings.ChartContainerHistogramP50Value) : nameof(ControlsStrings.ChartContainerCounterRateValue)];
-        return new MarkupString(string.Format(CultureInfo.CurrentCulture, HttpUtility.HtmlEncode(format.Value), formattedValue.Value));
-    }
-
-    private static string FormatSummaryNumber(double? value) => value is { } number
-        ? FormatHelpers.FormatNumberWithOptionalDecimalPlaces(number, maxDecimalPlaces: 3, CultureInfo.CurrentCulture)
-        : "\u2014";
 
     private string FormatTooltip(string title, double yValue, DateTimeOffset xValue)
     {

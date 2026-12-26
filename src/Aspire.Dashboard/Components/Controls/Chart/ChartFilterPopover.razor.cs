@@ -9,6 +9,12 @@ namespace Aspire.Dashboard.Components;
 public partial class ChartFilterPopover : IDisposable
 {
     private DimensionFilterViewModel? _subscribedFilter;
+    private readonly CancellationTokenSource _disposeCts = new();
+    private ILookup<string?, double>? _counts;
+    private bool _wasOpened;
+    private int _countRequest;
+
+    private string AllCheckboxId => $"{AnchorId}-all";
 
     [Parameter, EditorRequired]
     public required string AnchorId { get; set; }
@@ -25,16 +31,41 @@ public partial class ChartFilterPopover : IDisposable
     [Parameter, EditorRequired]
     public required EventCallback<DimensionFilterViewModel> OnSelectionChanged { get; set; }
 
-    protected override void OnParametersSet()
+    [Parameter, EditorRequired]
+    public required Func<string, CancellationToken, Task<ILookup<string?, double>>> GetBadgeValuesAsync { get; set; }
+
+    protected override async Task OnParametersSetAsync()
     {
-        if (ReferenceEquals(_subscribedFilter, Filter))
+        if (!ReferenceEquals(_subscribedFilter, Filter))
+        {
+            _subscribedFilter?.NotifyStateChanged -= OnFilterStateChanged;
+            Filter.NotifyStateChanged += OnFilterStateChanged;
+            _subscribedFilter = Filter;
+        }
+
+        if (_wasOpened == Opened)
         {
             return;
         }
 
-        _subscribedFilter?.NotifyStateChanged -= OnFilterStateChanged;
-        Filter.NotifyStateChanged += OnFilterStateChanged;
-        _subscribedFilter = Filter;
+        _wasOpened = Opened;
+        var request = ++_countRequest;
+        _counts = null;
+        if (Opened)
+        {
+            var cancellationToken = _disposeCts.Token;
+            try
+            {
+                var counts = await GetBadgeValuesAsync(Filter.Name, cancellationToken);
+                if (request == _countRequest && !cancellationToken.IsCancellationRequested)
+                {
+                    _counts = counts;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+        }
     }
 
     private void OnFilterStateChanged()
@@ -59,5 +90,7 @@ public partial class ChartFilterPopover : IDisposable
     public void Dispose()
     {
         _subscribedFilter?.NotifyStateChanged -= OnFilterStateChanged;
+        _disposeCts.Cancel();
+        _disposeCts.Dispose();
     }
 }
