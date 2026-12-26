@@ -24,7 +24,7 @@ internal sealed class ContainerRuntimeResolver : IContainerRuntimeResolver
     private Task<IContainerRuntime>? _cachedTask;
 
     // Replaceable in tests: real detection starts every installed runtime, and wslc.exe boots a VM.
-    internal Func<ILogger, CancellationToken, Task<ContainerRuntimeInfo?>> DetectRuntimeAsync { get; set; } =
+    internal Func<ILogger, CancellationToken, Task<ContainerRuntimeInfo?>> DetectRuntimeAsync { get; init; } =
         static (logger, cancellationToken) => ContainerRuntimeDetector.FindAvailableRuntimeAsync(logger: logger, cancellationToken: cancellationToken);
 
     public ContainerRuntimeResolver(

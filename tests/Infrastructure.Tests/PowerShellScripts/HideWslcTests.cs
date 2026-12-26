@@ -26,13 +26,15 @@ public sealed class HideWslcTests(ITestOutputHelper output) : IDisposable
         Assert.False(File.Exists(second));
         Assert.True(File.Exists(first + ".hidden"));
         Assert.True(File.Exists(second + ".hidden"));
-        Assert.DoesNotContain("::warning::", result.Output);
+        Assert.Equal($"Hid {first}.{Environment.NewLine}Hid {second}.", result.Output);
     }
 
     [Fact]
     [RequiresTools(["pwsh"])]
     public async Task WarnsWithoutFailingWhenWslcStaysOnPath()
     {
+        Assert.SkipWhen(!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess, "Root can rename files in a read-only directory.");
+
         var path = CreateWslc("locked");
         var directory = Path.GetDirectoryName(path)!;
 

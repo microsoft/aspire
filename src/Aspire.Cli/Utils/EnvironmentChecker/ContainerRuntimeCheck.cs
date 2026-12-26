@@ -32,7 +32,7 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
     public const string MinimumWslcVersion = "3.0.4.0";
 
     // Replaceable in tests: a real check starts the runtime, and wslc.exe boots a VM.
-    internal Func<string, ILogger?, CancellationToken, Task<ContainerRuntimeInfo>> CheckRuntimeAsync { get; set; } =
+    internal Func<string, ILogger?, CancellationToken, Task<ContainerRuntimeInfo>> CheckRuntimeAsync { get; init; } =
         ContainerRuntimeDetector.CheckRuntimeAsync;
 
     public int Order => 40; // Process check - more expensive
@@ -61,8 +61,8 @@ internal sealed class ContainerRuntimeCheck(ILogger<ContainerRuntimeCheck> logge
 
             if (configuredRuntime is not null)
             {
-                var runtime = await ContainerRuntimeDetector.FindAvailableRuntimeAsync(configuredRuntime, logger, cancellationToken)
-                    ?? throw new InvalidOperationException($"No detection result was returned for configured container runtime '{configuredRuntime}'.");
+                logger.LogDebug("Checking explicitly configured runtime: {Runtime}", configuredRuntime);
+                var runtime = await CheckRuntimeAsync(configuredRuntime, logger, cancellationToken);
 
                 return [BuildRuntimeResult(runtime, isSelected: true, hasHealthyRuntime: false, configuredRuntime, cancellationToken)];
             }

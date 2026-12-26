@@ -190,7 +190,22 @@ public class ContainerRuntimeCheckTests
         Assert.All(results, result => Assert.Equal(EnvironmentCheckCategories.Container, result.Category));
     }
 
-    // Auto-detection must not reach the installed runtimes: starting the real wslc.exe boots a VM that
+    [Theory]
+    [InlineData("ASPIRE_CONTAINER_RUNTIME")]
+    [InlineData("DOTNET_ASPIRE_CONTAINER_RUNTIME")]
+    public async Task CheckAsync_ConfiguredRuntime_ChecksOnlyThatRuntime(string variableName)
+    {
+        var environment = new TestEnvironment(new Dictionary<string, string?> { [variableName] = KnownContainerRuntimes.Podman });
+        var checkedKeys = new List<string>();
+        var check = CreateCheckWithFakeRuntimes(environment, checkedKeys);
+
+        var result = Assert.Single(await check.CheckAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(EnvironmentCheckCategories.Container, result.Category);
+        Assert.Equal([KnownContainerRuntimes.Podman], checkedKeys);
+    }
+
+    // These tests must not reach the installed runtimes: starting the real wslc.exe boots a VM that
     // can freeze hosted Windows runners. See https://github.com/microsoft/aspire/issues/21570
     private static ContainerRuntimeCheck CreateCheckWithFakeRuntimes(TestEnvironment environment, List<string> checkedKeys)
     {

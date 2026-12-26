@@ -8,6 +8,7 @@ using Aspire.Hosting.Publishing;
 using Aspire.Hosting.Utils;
 using Aspire.Shared;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -17,7 +18,8 @@ public class ContainerRuntimeResolverTests
 {
     private static ContainerRuntimeResolver CreateResolver(
         string? configuredRuntime = null,
-        IServiceProvider? serviceProvider = null)
+        IServiceProvider? serviceProvider = null,
+        Func<ILogger, CancellationToken, Task<ContainerRuntimeInfo?>>? detectRuntimeAsync = null)
     {
         var services = new ServiceCollection();
         services.AddKeyedSingleton<IContainerRuntime, FakeContainerRuntime>("docker");
@@ -26,7 +28,12 @@ public class ContainerRuntimeResolverTests
         var sp = serviceProvider ?? services.BuildServiceProvider();
 
         var dcpOptions = Options.Create(new DcpOptions { ContainerRuntime = configuredRuntime });
-        return new ContainerRuntimeResolver(sp, dcpOptions, NullLoggerFactory.Instance);
+        return new ContainerRuntimeResolver(sp, dcpOptions, NullLoggerFactory.Instance)
+        {
+            // Detection must not reach the installed runtimes: starting the real wslc.exe boots a VM that
+            // can freeze hosted Windows runners. See https://github.com/microsoft/aspire/issues/21570
+            DetectRuntimeAsync = detectRuntimeAsync ?? ((_, _) => throw new InvalidOperationException("This test should not detect a container runtime."))
+        };
     }
 
     [Fact]
@@ -103,11 +110,8 @@ public class ContainerRuntimeResolverTests
     [Fact]
     public async Task ResolveAsync_AfterCancellation_RetriesWithNewToken()
     {
-        var resolver = CreateResolver(configuredRuntime: null);
         var detections = 0;
-        // Detection must not reach the installed runtimes: starting the real wslc.exe boots a VM that
-        // can freeze hosted Windows runners. See https://github.com/microsoft/aspire/issues/21570
-        resolver.DetectRuntimeAsync = (_, cancellationToken) =>
+        var resolver = CreateResolver(detectRuntimeAsync: (_, cancellationToken) =>
         {
             detections++;
             cancellationToken.ThrowIfCancellationRequested();
@@ -119,7 +123,7 @@ public class ContainerRuntimeResolverTests
                 IsInstalled = true,
                 IsRunning = true
             });
-        };
+        });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => resolver.ResolveAsync(new CancellationToken(canceled: true)));
 
