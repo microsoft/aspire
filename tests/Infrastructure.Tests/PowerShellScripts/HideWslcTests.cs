@@ -31,12 +31,13 @@ public sealed class HideWslcTests(ITestOutputHelper output) : IDisposable
 
     [Fact]
     [RequiresTools(["pwsh"])]
-    public async Task WarnsWithoutFailingWhenWslcStaysOnPath()
+    public async Task WarnsAndHidesRemainingWslcWhenOneCannotBeRenamed()
     {
         Assert.SkipWhen(!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess, "Root can rename files in a read-only directory.");
 
         var path = CreateWslc("locked");
         var directory = Path.GetDirectoryName(path)!;
+        var other = CreateWslc("other");
 
         // Block the rename: Windows refuses to move an open file, Unix needs a writable directory.
         using var handle = OperatingSystem.IsWindows() ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
@@ -47,11 +48,18 @@ public sealed class HideWslcTests(ITestOutputHelper output) : IDisposable
 
         try
         {
-            var result = await RunScript(directory);
+            var result = await RunScript(directory, Path.GetDirectoryName(other)!);
 
             result.EnsureSuccessful();
             Assert.True(File.Exists(path));
-            Assert.Contains("::warning::wslc.exe is still on PATH", result.Output);
+            Assert.False(File.Exists(other));
+            Assert.True(File.Exists(other + ".hidden"));
+            // The rename error text comes from the OS, so match only the start of that line.
+            Assert.Collection(
+                result.Output.Split(Environment.NewLine),
+                line => Assert.StartsWith($"Could not hide {path}: ", line),
+                line => Assert.Equal($"Hid {other}.", line),
+                line => Assert.StartsWith($"::warning::wslc.exe is still on PATH ({path})", line));
         }
         finally
         {

@@ -235,6 +235,12 @@ path_rules:
     targets: [ALL]
     reason: macOS test keychain setup is shared across regular run-tests lanes, so keep it conservative
 
+  # The native archive builds that also run this script are unconditional, so they need no target.
+  - paths:
+      - eng/scripts/hide-wslc.ps1
+    targets: [DOTNET_TESTS, job:extension-e2e]
+    reason: Windows test jobs run this script before their tests
+
   # Matrix, enumeration, and runner infrastructure can silently omit or misclassify arbitrary tests.
   - paths:
       - eng/scripts/split-test-matrix-by-deps.ps1
@@ -659,7 +665,6 @@ path_rules:
       - eng/scripts/aspire-skills-bundle.common.ps1
       - eng/scripts/pack-cli-npm-package.pointer.README.md
       - eng/scripts/generate-template-cgmanifest.ps1
-      - eng/scripts/hide-wslc.ps1
       - src/Aspire.ProjectTemplates/Aspire.ProjectTemplates.csproj
       # Resource metadata and native-publish configuration checks.
       - src/Aspire.Cli/Aspire.Cli.csproj
