@@ -1425,112 +1425,112 @@
       <trans-unit id="++CODE++ef8450e658541f6717ceae78f54fd36fbe07a158fa48822ff9e72605433ab8d0">
         <source xml:lang="en">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</source>
         <note>{0} is an example of Windows variable syntax; {1} and {2} are file extensions; {3} is the Windows shell executable; {4} is the setting ID; {5} is the Aspire CLI executable.</note>
-        <target state="new">Arguments containing {0} cannot be forwarded through a Windows {1} or {2} shim, because {3} expands them before the Aspire CLI receives the value. Configure {4} to point at {5} instead of the {1} shim and try again.</target>
+        <target state="translated">Argumenty obsahující {0} nejde ve Windows předat přes zprostředkující soubor s příponou {1} nebo {2}. Prostředí {3} je totiž rozbalí dřív, než Aspire CLI obdrží hodnotu. Nakonfigurujte položku {4} tak, aby odkazovala na spustitelný soubor {5} místo na zprostředkující soubor s příponou {1}, a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="++CODE++23b451539f805b0f9cbed1220fd72b617370f892a51841632a9be626df2cdd78">
         <source xml:lang="en">Aspire launch configuration already exists in {0}.</source>
         <note>{0} is the launch configuration file name.</note>
-        <target state="new">Aspire launch configuration already exists in {0}.</target>
+        <target state="translated">V souboru {0} už existuje konfigurace pro spuštění Aspire.</target>
       </trans-unit>
       <trans-unit id="++CODE++444d2f239989cac066f5f9193e5bdf9a66df7df47832e9667081650805d2738a">
         <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</source>
         <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
-        <target state="new">Azure Functions launch arguments containing "{0}" are not supported by {1} because delayed environment variable expansion may change them. Configure {2} to use PowerShell and try again.</target>
+        <target state="translated">Prostředí {1} nepodporuje argumenty pro spuštění služby Azure Functions, které obsahují znak {0}, protože je může změnit opožděné rozbalování proměnných prostředí. Nakonfigurujte položku {2} tak, aby používala PowerShell, a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="++CODE++470f8cfef1322a0cc0b45c3eac90f05dc6267283f6249e3a7a216c7076e51934">
         <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</source>
         <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
-        <target state="new">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</target>
+        <target state="translated">Prostředí {1} nepodporuje argumenty pro spuštění služby Azure Functions, které obsahují znak {0}. Nakonfigurujte položku {2} tak, aby používala PowerShell, a zkuste to znovu.</target>
       </trans-unit>
       <trans-unit id="++CODE++f626e93f37c2ef01062edb6440c67d888c62d0c40ff6c48222c31c2311934f58">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the error; {1} is the CLI command.</note>
-        <target state="new">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</target>
+        <target state="translated">Při získávání informací o konfiguraci Aspire došlo k chybě: {0}. Zkuste Aspire CLI aktualizovat tímto příkazem: {1}.</target>
       </trans-unit>
       <trans-unit id="++CODE++35065dff8a406c23b7a706f37e9d6cbdc8e76bbf7f9b099e483296d2b8c5e391">
         <source xml:lang="en">Failed to configure {0}: {1}.</source>
         <note>{0} is the launch configuration file name; {1} is the error.</note>
-        <target state="new">Failed to configure {0}: {1}.</target>
+        <target state="translated">Nepodařilo se nakonfigurovat soubor {0}: {1}.</target>
       </trans-unit>
       <trans-unit id="++CODE++8679371b5d2952bf1b2b37a08331e3ddf1a1484ef04e4675dc7e19e81fcd0975">
         <source xml:lang="en">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the exit code; {1} is the CLI command.</note>
-        <target state="new">Failed to get Aspire config info (exit code: {0}). Try updating the Aspire CLI with: {1}</target>
+        <target state="translated">Nepovedlo se získat informace o konfiguraci Aspire (ukončovací kód: {0}). Zkuste aktualizovat Aspire CLI pomocí: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++00602b8fd62b2eb62d0dd270eb97592385583c094afd7839346cc76f279c4eea">
         <source xml:lang="en">Failed to get {1}: {0}.</source>
         <note>{0} is the error; {1} is the MSBuild property name.</note>
-        <target state="new">Failed to get {1}: {0}.</target>
+        <target state="translated">Nepodařilo se získat vlastnost {1}: {0}.</target>
       </trans-unit>
       <trans-unit id="++CODE++1a73bcd23912e4518e273cfe05429399569a82388765a9a96d0432734e6fa54e">
         <source xml:lang="en">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
         <note>{0} is the parse error; {1} is the CLI command.</note>
-        <target state="new">Failed to parse Aspire config info: {0}. Try updating the Aspire CLI with: {1}</target>
+        <target state="translated">Nepovedlo se parsovat informace o konfiguraci Aspire: {0}. Zkuste aktualizovat Aspire CLI pomocí: {1}</target>
       </trans-unit>
       <trans-unit id="++CODE++340b99488a9fdbf12315ca17a42294fa97d190af49619d35ea69a9482cef65d5">
         <source xml:lang="en">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</source>
         <note>{0} is the setting ID; {1} is the environment variable name.</note>
-        <target state="new">Forwards {0} as {1} so MSBuild bundle resolution and integrated terminals use the configured Aspire CLI.</target>
+        <target state="translated">Předává nastavení {0} jako proměnnou prostředí {1}, aby se při vyhledávání balíčku v nástroji MSBuild i v integrovaných terminálech používalo nakonfigurované Aspire CLI.</target>
       </trans-unit>
       <trans-unit id="++CODE++e5148ccd0cc6b089b0fa212d952d0cecc82540930bd0bb4fcb7ebda680f6f763">
         <source xml:lang="en">Launch profile '{0}' contains property values that {1} does not support.</source>
         <note>{0} is the launch profile name; {1} is the CLI command.</note>
-        <target state="new">Launch profile '{0}' contains property values that {1} does not support.</target>
+        <target state="translated">Profil spuštění '{0}' obsahuje hodnoty vlastností, které {1} nepodporuje.</target>
       </trans-unit>
       <trans-unit id="++CODE++efd7a749a24db9b256b523403114108725a9be502033a722feb82dbe69717a60">
         <source xml:lang="en">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</source>
         <note>{0} is the launch profile name; {1} is the CLI command; {2} and {3} are property values; {4} is the launchSettings.json property name.</note>
-        <target state="new">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</target>
+        <target state="translated">Profil spouštění '{0}' používá {4}, který {1} nepodporuje. Použijte '{2}' nebo '{3}'.</target>
       </trans-unit>
       <trans-unit id="++CODE++7fd4e1ba5e853be746425b356ff1c7faa2a8fd3c7447f5e15b9c23ddb5ef4c68">
         <source xml:lang="en">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</source>
         <note>{0} is the launch profile name; {1} is a property value; {2} and {3} are launchSettings.json property names.</note>
-        <target state="new">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</target>
+        <target state="translated">Profil spuštění '{0}' používá {2} '{1}' , ale neurčuje {3}. Přidejte {3} do profilu spuštění.</target>
       </trans-unit>
       <trans-unit id="++CODE++5e976be6a074b9b936ac35d10b901441e025558bcc704337a5200abc704033c6">
         <source xml:lang="en">Running {0} ({1}/{2} projects) ...</source>
         <note>{0} is the CLI command; {1} is the number of finished projects; {2} is the total.</note>
-        <target state="new">Running {0} ({1}/{2} projects) ...</target>
+        <target state="translated">Spouští se příkaz {0} (dokončené projekty: {1}/{2})...</target>
       </trans-unit>
       <trans-unit id="++CODE++17d5c2a18a67d29fb241eb93d58f9fb6814afe602c955483313fedff23093a0c">
         <source xml:lang="en">Running {0} on {1} ...</source>
         <note>{0} is the CLI command; {1} is the configuration path.</note>
-        <target state="new">Running {0} on {1} ...</target>
+        <target state="translated">Spouští se příkaz {0} pro cestu {1}...</target>
       </trans-unit>
       <trans-unit id="++CODE++abb7be4092aa2ad4343b35702e3e7b6ec3635ed78bd99ab0132752ac7b8d8415">
         <source xml:lang="en">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.</source>
         <note>{0} is the configured path; {1} is the setting ID; {2} is the executable name.</note>
-        <target state="new">The configured Aspire CLI path could not be used, so a different Aspire CLI is running instead: {0}. Check that {1} points to the {2} executable itself and that it runs.</target>
+        <target state="translated">Nakonfigurovanou cestu {0} k nástroji Aspire CLI nešlo použít, takže místo něj běží jiný nástroj Aspire CLI. Zkontrolujte, jestli nastavení {1} odkazuje přímo na spustitelný soubor {2} a jestli se tento soubor dá spustit.</target>
       </trans-unit>
       <trans-unit id="++CODE++210ccb4b9d2ceb901be9671e86b2f199dd867aa11fddef8b2504e9b6a4774cfd">
         <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</source>
         <note>{0} is the setting ID; {1}, {2}, and {3} are shell names.</note>
-        <target state="new">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</target>
+        <target state="translated">Nakonfigurované prostředí úloh VS Code se pro argumenty spuštění služby Azure Functions nepodporuje. Nakonfigurujte {0} tak, aby používal PowerShell, příkazový řádek, {1}, {2}, {3} nebo WSL.</target>
       </trans-unit>
       <trans-unit id="++CODE++25d94ce411a543f147ffc7a7513b0df917f2d65e70388537e323e6195556a483">
         <source xml:lang="en">Workspace view selected because {0} found one buildable AppHost.</source>
         <note>{0} is the CLI command.</note>
-        <target state="new">Workspace view selected because {0} found one buildable AppHost.</target>
+        <target state="translated">Vybralo se zobrazení pracovního prostoru, protože příkaz {0} našel jeden projekt AppHost, který jde sestavit.</target>
       </trans-unit>
       <trans-unit id="++CODE++2fbba077fdb155c95cb94dce643888dd717048de28f067cc0f025250dc1674db">
         <source xml:lang="en">Workspace view selected because {0} found one buildable {1} AppHost.</source>
         <note>{0} is the CLI command; {1} is the AppHost language.</note>
-        <target state="new">Workspace view selected because {0} found one buildable {1} AppHost.</target>
+        <target state="translated">Vybralo se zobrazení pracovního prostoru, protože příkaz {0} našel jeden sestavitelný projekt AppHost v jazyce {1}.</target>
       </trans-unit>
       <trans-unit id="++CODE++91076f9a6b3a52cca943207cf7fc853ca5298206b72fab6490c439f2e6dadfd4">
         <source xml:lang="en">Workspace view selected because {0} found {1} buildable AppHosts.</source>
         <note>{0} is the CLI command; {1} is the number of AppHosts.</note>
-        <target state="new">Workspace view selected because {0} found {1} buildable AppHosts.</target>
+        <target state="translated">Vybralo se zobrazení pracovního prostoru, protože příkaz {0} našel tento počet projektů AppHost, které jde sestavit: {1}.</target>
       </trans-unit>
       <trans-unit id="++CODE++3f0e5d9089f7e697125c6f67f5f76a59c14e8b3f354591d618e83cfbe5d9e8e1">
         <source xml:lang="en">{0} failed for {1}: {2}</source>
         <note>{0} is the CLI command; {1} is the configuration path; {2} is the error.</note>
-        <target state="new">{0} failed for {1}: {2}</target>
+        <target state="translated">Příkaz {0} pro cestu {1} selhal: {2}.</target>
       </trans-unit>
       <trans-unit id="++CODE++0fbcb1ffba9d5a4982a06a29f45591dce08b3aa9fa4d83fb9040ddf23940a363">
         <source xml:lang="en">{0} returned an invalid run-command response.</source>
         <note>{0} is the CLI command.</note>
-        <target state="new">{0} returned an invalid run-command response.</target>
+        <target state="translated">Příkaz {0} vrátil neplatnou odpověď na příkaz run-command.</target>
       </trans-unit>
     </body>
   </file>

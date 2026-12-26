@@ -59,17 +59,17 @@
       </trans-unit>
       <trans-unit id="DeprecatedConfigManualFix">
         <source>Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</source>
-        <target state="new">Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</target>
+        <target state="translated">Ręcznie zaktualizuj '{1}', aby '{2}' w '{0}', zachowując niestandardowe polecenie, argumenty i ustawienia</target>
         <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json); {1} is the deprecated CLI subcommand (mcp start); {2} is its replacement (agent mcp).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
         <source>Update {0} config to use new '{1}' command</source>
-        <target state="new">Update {0} config to use new '{1}' command</target>
+        <target state="translated">Zaktualizuj konfigurację {0}, aby użyć nowego polecenia „{1}”</target>
         <note>Change listed by Aspire agent setup. {0} is the client name (for example, Claude Code); {1} is the replacement CLI subcommand (agent mcp).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigWarning">
         <source>{0} config uses deprecated '{1}' command</source>
-        <target state="new">{0} config uses deprecated '{1}' command</target>
+        <target state="translated">Konfiguracja{0} używa przestarzałego polecenia „{1}”</target>
         <note>Warning in aspire doctor. {0} is the client name (for example, Claude Code); {1} is the deprecated CLI subcommand (mcp start).</note>
       </trans-unit>
       <trans-unit id="Description">
@@ -296,7 +296,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
         <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
-        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <target state="translated">Obecne są zarządzane preferencje OpenCode, dlatego platforma Aspire nie może potwierdzić, że skonfigurowany katalog umiejętności jest aktywny.</target>
         <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">

@@ -59,12 +59,12 @@
       </trans-unit>
       <trans-unit id="DeprecatedConfigManualFix">
         <source>Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</source>
-        <target state="new">Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</target>
+        <target state="translated">カスタム コマンド、引数、設定を保持したまま、'{1}' を手動で更新して '{0}' で '{2}' する</target>
         <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json); {1} is the deprecated CLI subcommand (mcp start); {2} is its replacement (agent mcp).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
         <source>Update {0} config to use new '{1}' command</source>
-        <target state="new">Update {0} config to use new '{1}' command</target>
+        <target state="translated">新しい '{1}' コマンドを使用するように {0} 構成を更新する</target>
         <note>Change listed by Aspire agent setup. {0} is the client name (for example, Claude Code); {1} is the replacement CLI subcommand (agent mcp).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigWarning">
@@ -296,7 +296,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
         <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
-        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <target state="translated">OpenCode の管理対象設定が存在するため、構成済みのスキル カタログが有効かどうかを Aspire で確認できませんでした。</target>
         <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">

@@ -1440,7 +1440,7 @@
       <trans-unit id="++CODE++470f8cfef1322a0cc0b45c3eac90f05dc6267283f6249e3a7a216c7076e51934">
         <source xml:lang="en">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</source>
         <note>{0} is the unsupported character; {1} is the shell executable; {2} is the setting ID.</note>
-        <target state="new">Azure Functions launch arguments containing "{0}" are not supported by {1}. Configure {2} to use PowerShell and try again.</target>
+        <target state="translated">"{0}" içeren Azure İşlevleri başlatma bağımsız değişkenleri {1} tarafından desteklenmiyor. PowerShell'i kullanmak için {2} yapılandırıp yeniden deneyin.</target>
       </trans-unit>
       <trans-unit id="++CODE++f626e93f37c2ef01062edb6440c67d888c62d0c40ff6c48222c31c2311934f58">
         <source xml:lang="en">Error getting Aspire config info: {0}. Try updating the Aspire CLI with: {1}</source>
@@ -1475,17 +1475,17 @@
       <trans-unit id="++CODE++e5148ccd0cc6b089b0fa212d952d0cecc82540930bd0bb4fcb7ebda680f6f763">
         <source xml:lang="en">Launch profile '{0}' contains property values that {1} does not support.</source>
         <note>{0} is the launch profile name; {1} is the CLI command.</note>
-        <target state="new">Launch profile '{0}' contains property values that {1} does not support.</target>
+        <target state="translated">Başlatma profili '{0}' {1} desteklemediği özellik değerleri içeriyor.</target>
       </trans-unit>
       <trans-unit id="++CODE++efd7a749a24db9b256b523403114108725a9be502033a722feb82dbe69717a60">
         <source xml:lang="en">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</source>
         <note>{0} is the launch profile name; {1} is the CLI command; {2} and {3} are property values; {4} is the launchSettings.json property name.</note>
-        <target state="new">Launch profile '{0}' uses a {4} that {1} does not support. Use '{2}' or '{3}'.</target>
+        <target state="translated">Başlatma profili '{0}', {1} desteklemediği bir {4} kullanıyor. '{2}' veya '{3}' kullanın.</target>
       </trans-unit>
       <trans-unit id="++CODE++7fd4e1ba5e853be746425b356ff1c7faa2a8fd3c7447f5e15b9c23ddb5ef4c68">
         <source xml:lang="en">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</source>
         <note>{0} is the launch profile name; {1} is a property value; {2} and {3} are launchSettings.json property names.</note>
-        <target state="new">Launch profile '{0}' uses {2} '{1}' but does not specify an {3}. Add an {3} to the launch profile.</target>
+        <target state="translated">Başlatma profili '{0}' {2} '{1}' kullanıyor ancak bir {3} belirtmiyor. Başlatma profiline bir {3} ekleyin.</target>
       </trans-unit>
       <trans-unit id="++CODE++5e976be6a074b9b936ac35d10b901441e025558bcc704337a5200abc704033c6">
         <source xml:lang="en">Running {0} ({1}/{2} projects) ...</source>
@@ -1505,7 +1505,7 @@
       <trans-unit id="++CODE++210ccb4b9d2ceb901be9671e86b2f199dd867aa11fddef8b2504e9b6a4774cfd">
         <source xml:lang="en">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</source>
         <note>{0} is the setting ID; {1}, {2}, and {3} are shell names.</note>
-        <target state="new">The configured VS Code task shell is not supported for Azure Functions launch arguments. Configure {0} to use PowerShell, Command Prompt, {1}, {2}, {3}, or WSL.</target>
+        <target state="translated">Yapılandırılan VS Code görev kabuğu, Azure İşlevleri Azure İşlevleri başlatma bağımsız değişkenleri için desteklenmiyor. PowerShell, Komut İstemi, {1}, {2}, {3} veya WSL kullanmak için {0} yapılandırın.</target>
       </trans-unit>
       <trans-unit id="++CODE++25d94ce411a543f147ffc7a7513b0df917f2d65e70388537e323e6195556a483">
         <source xml:lang="en">Workspace view selected because {0} found one buildable AppHost.</source>

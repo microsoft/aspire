@@ -4,7 +4,7 @@
     <body>
       <trans-unit id="ApiNotFound">
         <source>API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</source>
-        <target state="new">API item '{0}' not found. Use '{1}' or '{2}' to find available identifiers.</target>
+        <target state="translated">API 항목 '{0}' 찾을 수 없습니다. 사용 가능한 식별자를 찾으려면 '{1}' 또는 '{2}'를 사용하세요.</target>
         <note>API lookup error. {0} is the requested API identifier (for example, AddRedis). {1} is the search command (aspire docs api search). {2} is the scoped list command (aspire docs api list &lt;scope&gt;).</note>
       </trans-unit>
       <trans-unit id="Description">

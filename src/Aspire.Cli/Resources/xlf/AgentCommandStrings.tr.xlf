@@ -59,7 +59,7 @@
       </trans-unit>
       <trans-unit id="DeprecatedConfigManualFix">
         <source>Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</source>
-        <target state="new">Manually update '{1}' to '{2}' in '{0}', preserving your custom command, arguments, and settings</target>
+        <target state="translated">Özel komutunuzu, bağımsız değişkenlerinizi ve ayarlarınızı koruyarak '{0}''de '{2}' için '{1}' el ile güncelleştirin</target>
         <note>Manual repair advice in aspire doctor for a deprecated MCP configuration. {0} is the relative path to the configuration file (for example, .vscode/mcp.json); {1} is the deprecated CLI subcommand (mcp start); {2} is its replacement (agent mcp).</note>
       </trans-unit>
       <trans-unit id="DeprecatedConfigUpdate_Description">
@@ -296,7 +296,7 @@
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesManagedPreferences">
         <source>OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</source>
-        <target state="new">OpenCode managed preferences are present, so Aspire couldn't confirm the configured skill catalog is active.</target>
+        <target state="translated">OpenCode için yönetilen tercihler bulunduğundan Aspire, yapılandırılan beceri kataloğunun etkin olduğunu doğrulayamadı.</target>
         <note>Explanation shown under the kept-skill-copies heading in aspire agent init output.</note>
       </trans-unit>
       <trans-unit id="InitCommand_SkillCopiesRequirePlugin">
