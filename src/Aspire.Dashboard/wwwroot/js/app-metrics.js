@@ -422,6 +422,8 @@ function getXAxisLayout(themeColors, rangeStartTime, rangeEndTime) {
         range: [rangeEndTime, rangeStartTime],
         fixedrange: true,
         tickformat: "%X",
+        // Avoid measuring each time label for overflow on every live redraw.
+        ticklabeloverflow: 'allow',
         showgrid: false,
         zeroline: false,
         showline: true,
