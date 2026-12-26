@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">'{0}' 命令需要 CLI 套件，但找不到套件配置。搭售方案提供儀表板二進位和支援檔案。執行 '{1}' 以擷取套件，或重新安裝 Aspire CLI。</target>
         <note>Error when launching the Dashboard from a missing CLI bundle. {0} is the Dashboard command (aspire dashboard). {1} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
@@ -89,7 +89,7 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">找到 CLI 搭售方案版面配置，但遺漏儀表板可執行檔。搭售方案可能已損毀或不完整。執行 '{0}' 以重新擷取套件，或重新安裝 Aspire CLI。</target>
         <note>Error when the Dashboard executable is missing from the CLI bundle. {0} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">

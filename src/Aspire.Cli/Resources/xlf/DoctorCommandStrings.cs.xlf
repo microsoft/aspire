@@ -169,7 +169,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallWindowsFix">
         <source>Install Docker Desktop: {0} or Podman: {1} or WSLc: {2}</source>
-        <target state="new">Install Docker Desktop: {0} or Podman: {1} or WSLc: {2}</target>
+        <target state="translated">Nainstalujte Docker Desktop: {0} nebo Podman: {1} nebo WSLc: {2}</target>
         <note>Container setup advice on Windows in aspire doctor. {0} is the Docker Desktop URL (https://www.docker.com/products/docker-desktop); {1} is the Podman URL (https://podman.io/getting-started/installation); {2} is the WSLc documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeInstallWslcFix">
@@ -239,7 +239,7 @@
       </trans-unit>
       <trans-unit id="ContainerRuntimeUpgradeWslcFixFormat">
         <source>Upgrade WSLc to version {0} or later. See: {1}</source>
-        <target state="new">Upgrade WSLc to version {0} or later. See: {1}</target>
+        <target state="translated">Upgradujte WSLc na verzi {0} nebo novější. Odkazy: {1}</target>
         <note>Upgrade advice in aspire doctor. {0} is the minimum WSLc version (for example, 3.0.4.0); {1} is the documentation URL (https://aka.ms/aspire/containers).</note>
       </trans-unit>
       <trans-unit id="ContainerRuntimeVersionSuffixFormat">
@@ -484,7 +484,7 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingDetailsFormat">
         <source>The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="new">The OpenSSL certificate cache at '{0}' does not contain certificate {1} from the .NET current user certificate store. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</target>
+        <target state="translated">Mezipaměť certifikátů OpenSSL v '{0}' neobsahuje {1} certifikátů z úložiště certifikátů aktuálního uživatele .NET. Spusťte '{2}' a pak '{3}', abyste odebrali zastaralé nebo poškozené certifikáty a znovu vygenerovali důvěryhodné certifikáty pro vývoj.</target>
         <note>Certificate cache diagnosis in aspire doctor. {0} is the OpenSSL cache directory (for example, /certs). {1} is a list of certificate thumbprints (for example, A1B2, C3D4). {2} is the command that removes development certificates (aspire certs clean). {3} is the command that creates and trusts a development certificate (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheMissingHashLinkDetailsFormat">
@@ -499,7 +499,7 @@
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableFilesDetailsFormat">
         <source>Could not read certificate files under '{0}': {1}. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</source>
-        <target state="new">Could not read certificate files under '{0}': {1}. Run '{2}' and then '{3}' to remove stale or corrupt certificates and regenerate trusted development certificates.</target>
+        <target state="translated">Nelze číst soubory certifikátů v '{0}': {1}. Spusťte '{2}' a pak '{3}', abyste odebrali zastaralé nebo poškozené certifikáty a znovu vygenerovali důvěryhodné certifikáty pro vývoj.</target>
         <note>Certificate cache diagnosis in aspire doctor. {0} is the OpenSSL cache directory (for example, /certs). {1} is a list of unreadable file names (for example, a.pem, b.pem). {2} is the command that removes development certificates (aspire certs clean). {3} is the command that creates and trusts a development certificate (aspire certs trust).</note>
       </trans-unit>
       <trans-unit id="DevCertsOpenSslCacheUnreadableMessage">
@@ -509,7 +509,7 @@
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedDetailsFormat">
         <source>The certificate is in the trusted store, but {1} is not configured to include '{0}'. Some applications may not trust the certificate. '{2}' will configure this automatically.</source>
-        <target state="new">The certificate is in the trusted store, but {1} is not configured to include '{0}'. Some applications may not trust the certificate. '{2}' will configure this automatically.</target>
+        <target state="translated">Certifikát je v důvěryhodném úložišti, ale {1} není nakonfigurován tak, aby zahrnoval '{0}'. Některé aplikace nemusí certifikátu důvěřovat. '{2}' to nakonfiguruje automaticky.</target>
         <note>Partial certificate trust diagnosis in aspire doctor. {0} is the certificate trust directory (for example, /certs). {1} is the environment variable (SSL_CERT_DIR). {2} is the CLI command (aspire run).</note>
       </trans-unit>
       <trans-unit id="DevCertsPartiallyTrustedFixFormat">
@@ -590,8 +590,8 @@
       <trans-unit id="LegacySettingsDetectedFix">
         <source>Run '{0}' (or any {1} command) to migrate to {2}.
 The legacy file continues to work — this is a non-blocking warning.</source>
-        <target state="new">Run '{0}' (or any {1} command) to migrate to {2}.
-The legacy file continues to work — this is a non-blocking warning.</target>
+        <target state="translated">Spuštěním '{0}' (nebo jakéhokoli příkazu {1}) migrujte do {2}.
+Starší soubor dál funguje – toto je neblokující upozornění.</target>
         <note>Legacy configuration repair advice in aspire doctor. {0} is the CLI initialization command (aspire init). {1} is a shorthand list of CLI commands (aspire run/add/update/pipeline). {2} is the new file name (aspire.config.json).</note>
       </trans-unit>
       <trans-unit id="LegacySettingsDetectedMessageFormat">

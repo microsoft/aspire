@@ -9,7 +9,7 @@
       </trans-unit>
       <trans-unit id="ClearCacheRequiresNewerAppHost">
         <source>The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</source>
-        <target state="new">The AppHost uses Aspire Hosting version '{0}', which cannot safely clear deployment state without confirmation. Use --yes to confirm, or update the AppHost to Aspire {1} or later.</target>
+        <target state="translated">Der AppHost verwendet Aspire Hosting in der Version „{0}“. Diese Version kann den Bereitstellungsstatus nicht sicher löschen, ohne dass eine Bestätigung vorliegt. Verwenden Sie --yes zur Bestätigung, oder aktualisieren Sie den AppHost auf Aspire {1} oder höher.</target>
         <note>Shown as a CLI error when aspire deploy --clear-cache runs non-interactively without --yes and the AppHost uses an older Aspire Hosting version. {0} is the Aspire Hosting version the AppHost uses (for example, 13.2.0). {1} is the minimum Aspire version required to proceed without --yes (for example, 13.3.0). Keep the --yes option spelling unchanged.</note>
       </trans-unit>
       <trans-unit id="DeploymentCanceled">
@@ -39,7 +39,7 @@
       </trans-unit>
       <trans-unit id="YesOptionDescription">
         <source>Do not prompt for confirmation before clearing deployment state</source>
-        <target state="new">Do not prompt for confirmation before clearing deployment state</target>
+        <target state="translated">Keine Bestätigung anfordern, bevor der Bereitstellungsstatus gelöscht wird</target>
         <note>Shown in the aspire deploy --help output as the description of the --yes (-y) option. There are no numbered placeholders.</note>
       </trans-unit>
     </body>

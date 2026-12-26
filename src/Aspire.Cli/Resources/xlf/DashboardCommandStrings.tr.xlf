@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">'{0}' komutu CLI paketi gerektiriyor, ancak paket düzeni bulunamadı. Paket, pano ikili dosyasını ve destekleyici dosyaları sağlar. Paketi ayıklamak için '{1}' çalıştırın veya Aspire CLI'yı yeniden yükleyin.</target>
         <note>Error when launching the Dashboard from a missing CLI bundle. {0} is the Dashboard command (aspire dashboard). {1} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
@@ -89,7 +89,7 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">CLI paketinin dizin yapısı bulundu ancak Pano için gereken yürütülebilir dosya eksik. Paket bozuk veya eksik olabilir. Paketi yeniden ayıklamak için '{0}' komutunu çalıştırın veya Aspire CLI'yi yeniden yükleyin.</target>
         <note>Error when the Dashboard executable is missing from the CLI bundle. {0} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">

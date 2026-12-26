@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">La commande « {0} » nécessite le pack CLI, mais nous n’avons trouvé aucune structure de pack. Le pack fournit le binaire du tableau de bord et les fichiers secondaires. Exécutez « {1} » pour extraire le pack ou réinstallez l’interface de ligne de commande Aspire.</target>
         <note>Error when launching the Dashboard from a missing CLI bundle. {0} is the Dashboard command (aspire dashboard). {1} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
@@ -89,7 +89,7 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">Nous avons trouvé la structure du pack CLI, mais l’exécutable du tableau de bord est manquant. Le pack peut être endommagé ou incomplet. Exécutez « {0} » pour extraire à nouveau le pack ou réinstallez l’interface de ligne de commande Aspire.</target>
         <note>Error when the Dashboard executable is missing from the CLI bundle. {0} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">

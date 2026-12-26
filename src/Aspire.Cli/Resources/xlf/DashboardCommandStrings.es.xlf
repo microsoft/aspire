@@ -14,7 +14,7 @@
       </trans-unit>
       <trans-unit id="BundleLayoutNotFound">
         <source>The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The '{0}' command requires the CLI bundle, but no bundle layout was found. The bundle provides the dashboard binary and supporting files. Run '{1}' to extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">El comando '{0}' requiere el paquete de CLI, pero no se encontró ningún diseño de lote. El paquete proporciona el binario del panel y los archivos auxiliares. Ejecute '{1}' para extraer el paquete o reinstale la CLI de Aspire.</target>
         <note>Error when launching the Dashboard from a missing CLI bundle. {0} is the Dashboard command (aspire dashboard). {1} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="BundleNotAvailable">
@@ -89,7 +89,7 @@
       </trans-unit>
       <trans-unit id="ManagedBinaryNotFound">
         <source>The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</source>
-        <target state="new">The CLI bundle layout was found, but the Dashboard executable is missing. The bundle may be corrupted or incomplete. Run '{0}' to re-extract the bundle, or reinstall the Aspire CLI.</target>
+        <target state="translated">Se encontró el diseño del lote de la CLI, pero falta el ejecutable del panel. Es posible que la agrupación esté dañada o incompleta. Ejecute '{0}' para volver a extraer el paquete o reinstale la CLI de Aspire.</target>
         <note>Error when the Dashboard executable is missing from the CLI bundle. {0} is the bundle extraction command (aspire setup --force).</note>
       </trans-unit>
       <trans-unit id="OtlpGrpcLabel">
