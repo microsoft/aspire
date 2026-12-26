@@ -49,7 +49,7 @@
       </trans-unit>
       <trans-unit id="InvalidConfiguredTemplateSource">
         <source>Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</source>
-        <target state="new">Expected a source object with an absolute '{0}', or a '{1}' and optional '{2}'/'{0}'. Use '{3}' to configure a source.</target>
+        <target state="translated">절대 '{0}' 또는 '{1}' 및 선택적 '{2}'/'{0}'가 있는 원본 개체가 필요합니다. '{3}' 사용하여 원본을 구성합니다.</target>
         <note>Error when a template source configuration is invalid. {0} is the template source path property (path). {1} is the repository property (repository). {2} is the Git ref property (ref). {3} is the source configuration command (aspire template source add).</note>
       </trans-unit>
       <trans-unit id="InvalidProjectName">
@@ -114,7 +114,7 @@
       </trans-unit>
       <trans-unit id="NonInteractiveTemplateRequired">
         <source>A template must be specified when running in non-interactive mode. Use '{0}'.</source>
-        <target state="new">A template must be specified when running in non-interactive mode. Use '{0}'.</target>
+        <target state="translated">대화형이 아닌 모드에서 실행하는 경우 템플릿을 지정해야 합니다. '{0}' 사용합니다.</target>
         <note>Error when no template was specified in non-interactive mode. {0} is the example command for specifying a template (aspire new &lt;template&gt;).</note>
       </trans-unit>
       <trans-unit id="OutputArgumentDescription">
@@ -249,7 +249,7 @@
       </trans-unit>
       <trans-unit id="TemplateSourceCannotExtendStringWithDeleteCommand">
         <source>This source is a string. Delete it with '{0}' before setting object fields.</source>
-        <target state="new">This source is a string. Delete it with '{0}' before setting object fields.</target>
+        <target state="translated">이 원본은 문자열입니다. 개체 필드를 설정하기 전에 '{0}' 명령으로 삭제하세요.</target>
         <note>Error when setting fields on a template source that is stored as a string. {0} is the full command to delete the source (for example, aspire config delete templateSources.team --global).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceCommandDescription">
@@ -279,7 +279,7 @@
       </trans-unit>
       <trans-unit id="TemplateSourceLegacyConfiguration">
         <source>Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</source>
-        <target state="new">Template sources require {0}. Run '{1}' to migrate your legacy global configuration, then retry.</target>
+        <target state="translated">템플릿 소스에 {0}이(가) 필요합니다. 레거시 전역 구성을 마이그레이션하려면 '{1}'을(를) 실행한 다음 다시 시도하세요.</target>
         <note>Error when configuring template sources with a legacy configuration. {0} is the current configuration file name (aspire.config.json). {1} is the command that migrates the settings (aspire config info).</note>
       </trans-unit>
       <trans-unit id="TemplateSourceListDescription">

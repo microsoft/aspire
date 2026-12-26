@@ -85,8 +85,8 @@
       <trans-unit id="ConfirmationPromptUnavailable">
         <source>Cannot show the confirmation prompt: {0}
 Rerun in an interactive terminal.</source>
-        <target state="new">Cannot show the confirmation prompt: {0}
-Rerun in an interactive terminal.</target>
+        <target state="translated">無法顯示確認提示: {0}
+請在互動式終端機中重新執行。</target>
         <note>Error shown when a yes/no prompt can't be displayed because input or output is redirected. {0} is the text of the yes/no prompt, for example 'Do you want to continue?'.</note>
       </trans-unit>
       <trans-unit id="ConfirmationYesKey">
@@ -251,32 +251,32 @@ Rerun in an interactive terminal.</target>
       </trans-unit>
       <trans-unit id="ProjectOptionDoesntExist">
         <source>The {0} option specified a project that does not exist.</source>
-        <target state="new">The {0} option specified a project that does not exist.</target>
+        <target state="translated">{0} 選項指定了不存在的專案。</target>
         <note>Error when the selected AppHost project does not exist. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedMultipleAppHostsFound">
         <source>The {0} option was not specified and multiple AppHost project files were detected.</source>
-        <target state="new">The {0} option was not specified and multiple AppHost project files were detected.</target>
+        <target state="translated">未指定 {0} 選項，且偵測到多個 AppHost 專案檔案。</target>
         <note>Error when automatic discovery finds multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionNotSpecifiedNoAppHostsFound">
         <source>The {0} option was not specified and no AppHost project files were detected.</source>
-        <target state="new">The {0} option was not specified and no AppHost project files were detected.</target>
+        <target state="translated">未指定 {0} 選項，且未偵測到任何 AppHost 專案檔案。</target>
         <note>Error when automatic discovery does not find an AppHost. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsMultipleAppHosts">
         <source>The {0} option specified a directory that contains multiple AppHost project files.</source>
-        <target state="new">The {0} option specified a directory that contains multiple AppHost project files.</target>
+        <target state="translated">{0} 選項指定了包含多個 AppHost 專案檔的目錄。</target>
         <note>Error when the specified directory contains multiple AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="ProjectOptionSpecifiedDirectoryContainsNoAppHosts">
         <source>The {0} option specified a directory that does not contain any AppHost project files.</source>
-        <target state="new">The {0} option specified a directory that does not contain any AppHost project files.</target>
+        <target state="translated">{0} 選項指定的目錄不包含任何 AppHost 專案檔。</target>
         <note>Error when the specified directory contains no AppHosts. {0} is the AppHost selection flag (--apphost).</note>
       </trans-unit>
       <trans-unit id="PromptUnavailableInNonInteractiveMode">
         <source>Cannot show the prompt in non-interactive mode: {0}</source>
-        <target state="new">Cannot show the prompt in non-interactive mode: {0}</target>
+        <target state="translated">無法在非互動模式中顯示提示: {0}</target>
         <note>Error shown when a text, yes/no, or selection prompt can't be displayed because the CLI runs in non-interactive mode, for example from --non-interactive, ASPIRE_NON_INTERACTIVE, or a CI environment. {0} is the text of the prompt, for example 'Enter the secret value:'.</note>
       </trans-unit>
       <trans-unit id="RequiredCapability">
@@ -356,8 +356,8 @@ Use {1} or rerun in an interactive terminal with ANSI support.</source>
       <trans-unit id="TextPromptUnavailable">
         <source>Cannot show the text prompt: {0}
 Rerun in an interactive terminal.</source>
-        <target state="new">Cannot show the text prompt: {0}
-Rerun in an interactive terminal.</target>
+        <target state="translated">無法顯示文字提示: {0}
+請在互動式終端機中重新執行。</target>
         <note>Error shown when a prompt for typed text can't be displayed because input or output is redirected. {0} is the text of the prompt, for example 'Enter the project name:'.</note>
       </trans-unit>
       <trans-unit id="ToUpdateRunCommand">

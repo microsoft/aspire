@@ -24,7 +24,7 @@
       </trans-unit>
       <trans-unit id="DeprecatedCommandWarning">
         <source>Warning: '{0}' commands are deprecated and will be removed in a future release. Please use '{1}' instead.</source>
-        <target state="new">Warning: '{0}' commands are deprecated and will be removed in a future release. Please use '{1}' instead.</target>
+        <target state="translated">Ostrzeżenie: polecenia '{0}' są przestarzałe i zostaną usunięte w przyszłej wersji. Zamiast tego użyj '{1}'.</target>
         <note>Warning printed for deprecated MCP commands. {0} is the deprecated command group (aspire mcp). {1} is its replacement (aspire agent).</note>
       </trans-unit>
       <trans-unit id="Description">
