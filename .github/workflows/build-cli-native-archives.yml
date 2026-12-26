@@ -66,18 +66,6 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Pin container runtime to Docker (Windows)
-        # Match run-tests.yml. See https://github.com/microsoft/aspire/issues/21570
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: '"ASPIRE_CONTAINER_RUNTIME=docker" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
-
-      - name: Hide wslc (Windows)
-        # Smoke tests can bypass the pin above. Starting wslc.exe can freeze the runner; see the script.
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./eng/scripts/hide-wslc.ps1
-
       # Node.js is required because PackDotnetTool now depends on PackNpmPackage,
       # which shells out to `npm pack` to produce the @microsoft/aspire-cli npm
       # tarballs alongside the existing dotnet tool packages. GitHub-hosted

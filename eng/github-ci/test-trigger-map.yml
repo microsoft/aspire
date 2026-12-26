@@ -235,7 +235,6 @@ path_rules:
     targets: [ALL]
     reason: macOS test keychain setup is shared across regular run-tests lanes, so keep it conservative
 
-  # The native archive builds that also run this script are unconditional, so they need no target.
   - paths:
       - eng/scripts/hide-wslc.ps1
     targets: [DOTNET_TESTS, job:extension-e2e]
