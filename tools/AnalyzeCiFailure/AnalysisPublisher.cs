@@ -22,6 +22,7 @@ internal sealed partial class AnalysisPublisher
     private readonly string _historyDirectory;
     private readonly string _repository;
     private readonly string _observedAt;
+    private readonly string _analyzedAt;
     private readonly string _workingDirectory;
     private AnalyzerCommandExecutor _command;
     private readonly AnalysisDiagnostics _diagnostics;
@@ -35,6 +36,7 @@ internal sealed partial class AnalysisPublisher
     /// <param name="historyDirectory">Local checkout of the cause-history branch.</param>
     /// <param name="repository">GitHub repository in owner/name form.</param>
     /// <param name="observedAt">Timestamp recorded for new run occurrences.</param>
+    /// <param name="analyzedAt">Timestamp recorded as the run summary's <c>analyzed_at</c>.</param>
     /// <param name="diagnostics">Caller-owned decisions and confirmed publication receipts.</param>
     /// <param name="github">Client for every GitHub effect except the check run.</param>
     /// <param name="checksGitHub">Client that creates the check run. It can be <paramref name="github"/>.</param>
@@ -44,6 +46,7 @@ internal sealed partial class AnalysisPublisher
         string historyDirectory,
         string repository,
         string observedAt,
+        string analyzedAt,
         AnalysisDiagnostics diagnostics,
         GitHubApiClient github,
         GitHubApiClient checksGitHub)
@@ -60,11 +63,20 @@ internal sealed partial class AnalysisPublisher
         {
             throw new ValidationException("Invalid observation timestamp");
         }
+        if (!DateTimeOffset.TryParse(
+            analyzedAt,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out _))
+        {
+            throw new ValidationException("Invalid analysis timestamp");
+        }
 
         _requestDirectory = requestDirectory;
         _historyDirectory = historyDirectory;
         _repository = repository;
         _observedAt = observedAt;
+        _analyzedAt = analyzedAt;
         _workingDirectory = workingDirectory;
         _command = new AnalyzerCommandExecutor(workingDirectory);
         _diagnostics = diagnostics;
@@ -492,7 +504,7 @@ internal sealed partial class AnalysisPublisher
         store.CreateRecordDirectories();
         var runPath = store.RunPath(GetValueText(runId));
         var storedRun = File.Exists(runPath) ? Read(runPath) as JsonObject : null;
-        var record = (JsonObject)ToNode(RunSummaryBuilder.Create(analysis.Report, analysis.Evidence, evidence, _observedAt))!;
+        var record = (JsonObject)ToNode(RunSummaryBuilder.Create(analysis.Report, analysis.Evidence, evidence, _analyzedAt))!;
         if (storedRun?["overflow_issue_url"] is { } overflow)
         {
             record["overflow_issue_url"] = overflow.DeepClone();

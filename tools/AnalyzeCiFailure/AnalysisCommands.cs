@@ -29,7 +29,7 @@ internal static class AnalysisCommands
         var repositoryOption = CreateSingleUseStringOption("--repo", "Repository in owner/name form.");
         repositoryOption.Required = true;
 
-        var observedAtOption = CreateSingleUseStringOption("--observed-at", "Observation timestamp. Defaults to when the collected run attempt completed, or the current UTC time when that is unknown.");
+        var observedAtOption = CreateSingleUseStringOption("--observed-at", "Observation timestamp. Defaults to when the collected run attempt completed, or the current UTC time when that is unknown. When passed, it is also the run summary's analysis time.");
 
         var collectCommand = new CliCommand("collect", "Fetch CI failure evidence from GitHub and generate analysis views.");
         var replayCommand = new CliCommand("replay", "Regenerate analysis views from captured evidence without contacting GitHub.");
@@ -159,13 +159,17 @@ internal static class AnalysisCommands
                 progress.SubjectPrNumber = analysis.Bundle.SubjectPr?.Number;
                 progress.HasRelevantFailures = true;
                 progress.Stage = "publication";
+                var observedAt = parseResult.GetValue(observedAtOption);
+                var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
                 var pending = await new AnalysisPublisher(
                     workingDirectory,
                     scratch.Requests,
                     historyDirectory,
                     parseResult.GetValue(repositoryOption)!,
-                    parseResult.GetValue(observedAtOption) ?? analysis.Bundle.Run.CompletedAt ??
-                        DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+                    observedAt ?? analysis.Bundle.Run.CompletedAt ?? now,
+                    // The run summary records when publication analyzed the run, not when the run failed.
+                    // An explicit --observed-at still pins both, so fixtures stay deterministic.
+                    observedAt ?? now,
                     progress.Diagnostics,
                     github,
                     checksGitHub ?? github)

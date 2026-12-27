@@ -973,6 +973,8 @@ dotnet run --project tools/AnalyzeCiFailure/AnalyzeCiFailure.csproj -- replay \
 `--observed-at` dates new occurrences; it defaults to when the collected run
 attempt completed (the attempt's `updated_at`), so publishing an old run later
 records when it failed, and to the current UTC time for evidence without it.
+The run summary's `analyzed_at` is the current UTC time, or `--observed-at`
+when it is passed.
 `replay --evidence-dir` regenerates views from an existing bundle into a fresh
 invocation's `replay/`, without modifying the saved evidence package.
 `collect` requires `--repo` and `--run-id`; an omitted `--run-attempt` selects the

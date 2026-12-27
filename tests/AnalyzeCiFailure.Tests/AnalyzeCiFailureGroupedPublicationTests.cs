@@ -208,6 +208,38 @@ public sealed partial class AnalyzeCiFailureGroupedPublicationTests(ITestOutputH
         Assert.Equal(expected, Assert.Single(history["occurrences"]!.AsArray())!["observed_at"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2026-10-21T01:00:00Z")]
+    [RequiresTools(["git"])]
+    public async Task RunSummaryRecordsWhenItWasAnalyzedNotWhenTheRunCompleted(string? observedAt)
+    {
+        await WriteGroupedFixtureAsync();
+        var (bundle, proposal) = AnalyzeCiFailureFixtures.Read(_workspace.Path);
+        await File.WriteAllTextAsync(Path.Combine(EvidenceDirectory, "evidence.json"), TransientJson.Write(bundle with
+        {
+            Run = bundle.Run with { CompletedAt = "2026-09-04T12:30:00Z" },
+        }));
+        await File.WriteAllTextAsync(Path.Combine(_workspace.Path, "ci-analysis-output/proposal.json"), TransientJson.Write(proposal));
+        await InitializePublicationRemoteAsync(history: null);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+        var result = await RunTypedPublicationCommandAsync(observedAt);
+
+        Assert.True(result.ExitCode == 0, result.Output);
+        var after = DateTimeOffset.UtcNow.AddSeconds(1);
+        var summary = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_workspace.Path, "memory-repo/runs/123.json")))!;
+        var analyzedAt = summary["analyzed_at"]!.GetValue<string>();
+        if (observedAt is null)
+        {
+            Assert.InRange(DateTimeOffset.Parse(analyzedAt, System.Globalization.CultureInfo.InvariantCulture), before, after);
+        }
+        else
+        {
+            Assert.Equal(observedAt, analyzedAt);
+        }
+    }
+
     [Fact]
     [RequiresTools(["git"])]
     public async Task ReplayedOccurrenceCollapsesItsStoredJobsLikeAFreshRow()

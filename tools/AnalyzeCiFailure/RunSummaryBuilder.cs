@@ -13,7 +13,7 @@ internal static class RunSummaryBuilder
         AnalysisReport analysis,
         RunEvidence evidence,
         PublicationEvidence publication,
-        string observedAt)
+        string analyzedAt)
     {
         var context = evidence.Context;
         var main = context.RunScope == RunScope.Main;
@@ -30,7 +30,7 @@ internal static class RunSummaryBuilder
             RunAttempt = context.RunAttempt,
             RunUrl = DisplayText(evidence.Metadata.HtmlUrl, limit: 1000),
             RunScope = context.RunScope,
-            AnalyzedAt = observedAt,
+            AnalyzedAt = analyzedAt,
             Verdict = analysis.Verdict,
             PullRequest = !main && context.RunScope == RunScope.PullRequest && AsNormalizedNumber(pr?.Number) is not null
                 ? new PullRequestSummary

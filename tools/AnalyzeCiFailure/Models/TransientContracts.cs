@@ -33,9 +33,10 @@ internal sealed record CollectedWorkflowRun
     public required string Url { get; init; }
 
     /// <summary>
-    /// When the collected attempt last changed (its <c>updated_at</c>, UTC <c>yyyy-MM-ddTHH:mm:ssZ</c>), or
-    /// <see langword="null"/> when unknown. Publication dates occurrences with it, so publishing an old run later
-    /// records when it failed rather than when it was published.
+    /// The collected attempt's last update time (its <c>updated_at</c>, UTC <c>yyyy-MM-ddTHH:mm:ssZ</c>), used as
+    /// its completion time because the runs API has no completion timestamp; <see langword="null"/> when unknown.
+    /// Publication dates occurrences with it, so publishing an old run later records when it failed rather than
+    /// when it was published.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CompletedAt { get; init; }
