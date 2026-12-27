@@ -14,7 +14,7 @@ namespace AnalyzeCiFailure;
 internal static partial class AnalysisCommands
 {
     internal static RootCommand CreateRootCommand(
-        Func<GitHubApiClient> createGitHubClient, Func<HttpClient> createAzureHttpClient, Func<string?> getAzureToken)
+        Func<GitHubApiClient> createGitHubClient, Func<HttpClient> createAzureHttpClient, Func<AzureDevOpsCredential?> getAzureToken)
     {
         var workingDirectoryOption = CreateSingleUseStringOption("--working-dir", "Repository checkout directory used for relative paths and subprocesses. Defaults to the current directory.");
 
@@ -191,7 +191,7 @@ internal static partial class AnalysisCommands
     }
 
     private static Command CreateAnalyzeCommand(
-        Func<GitHubApiClient> createGitHubClient, Func<HttpClient> createAzureHttpClient, Func<string?> getAzureToken,
+        Func<GitHubApiClient> createGitHubClient, Func<HttpClient> createAzureHttpClient, Func<AzureDevOpsCredential?> getAzureToken,
         Option<string?> workingDirectoryOption)
     {
         var command = new Command("analyze", "Analyze a GitHub Actions run or Azure DevOps build locally without publishing.");

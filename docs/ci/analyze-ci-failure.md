@@ -194,8 +194,12 @@ and names the cause and the remedy:
 | `az` exits non-zero, for example not signed in | the CLI's exit code and first stderr line |
 | `az` runs over 60 seconds | the CLI was stopped at the timeout |
 | `az` prints no single token | no usable access token |
-| HTTP 401, 203 or a sign-in redirect | the token was rejected |
+| HTTP 401, 203 or a sign-in redirect (301, 302, 303, 307, 308) | the token was rejected |
 | HTTP 403 | the identity cannot read the build |
+
+For a rejected token or a 403, the remedy follows the token's source: replace
+or unset `ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN` when it supplied the token,
+otherwise sign in again with `az login`.
 | HTTP 404 on build or timeline metadata | the build was not found or the project is not visible |
 
 The command verifies the requested organization, project and build against

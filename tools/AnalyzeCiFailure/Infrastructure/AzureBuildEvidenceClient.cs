@@ -48,8 +48,23 @@ internal sealed partial record AzureBuildLink(string Organization, string Projec
     private static partial Regex BuildResultsPattern();
 }
 
-internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBuildLink build, string token)
+/// <summary>Where an Azure DevOps access token came from, so a rejection can name the remedy that applies to it.</summary>
+internal enum AzureDevOpsCredentialSource
 {
+    /// <summary>The host's Azure CLI sign-in (<c>az account get-access-token</c>).</summary>
+    AzureCli,
+
+    /// <summary>The <see cref="AzureBuildEvidenceClient.TokenVariable"/> environment variable.</summary>
+    Variable,
+}
+
+/// <summary>An Azure DevOps bearer token and its source. The token is never written to output or diagnostics.</summary>
+internal sealed record AzureDevOpsCredential(string Token, AzureDevOpsCredentialSource Source);
+
+internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBuildLink build, AzureDevOpsCredential credential)
+{
+    private readonly string token = credential.Token;
+
     internal const string TokenVariable = "ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN";
 
     /// <summary>The Azure DevOps resource (application) ID that Microsoft Entra tokens for Azure DevOps are issued for.</summary>
@@ -76,18 +91,18 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
     /// another identity), otherwise the host's Azure CLI login. Throws a <see cref="ValidationException"/> that names
     /// what is missing and how to provide it when no usable token is available.
     /// </summary>
-    internal static string ResolveToken(string? variable, Func<string> readAzureCliToken)
+    internal static AzureDevOpsCredential ResolveToken(string? variable, Func<string> readAzureCliToken)
     {
         if (variable is null)
         {
-            return readAzureCliToken();
+            return new(readAzureCliToken(), AzureDevOpsCredentialSource.AzureCli);
         }
         if (string.IsNullOrWhiteSpace(variable))
         {
             throw new ValidationException(
                 $"{CredentialUnavailable}: {TokenVariable} is set but empty. Set it to an Azure DevOps Microsoft Entra access token, or unset it to use the Azure CLI sign-in ('az login').");
         }
-        return variable.Trim();
+        return new(variable.Trim(), AzureDevOpsCredentialSource.Variable);
     }
 
     /// <summary>
@@ -142,12 +157,17 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
     }
 
     private static Task<ProcessResult> RunAzureCliAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var (fileName, processArguments) = AzureCliCommand(arguments, OperatingSystem.IsWindows());
+        return ProcessRunner.RunAsync(fileName, processArguments, Environment.CurrentDirectory, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>The executable and arguments that run the Azure CLI with <paramref name="arguments"/>.</summary>
+    internal static (string FileName, IReadOnlyList<string> Arguments) AzureCliCommand(IReadOnlyList<string> arguments, bool windows)
         // On Windows the Azure CLI is the az.cmd batch shim, which CreateProcess does not run by its bare name.
         // cmd.exe resolves it through PATHEXT. The arguments are constants, so cmd's quoting rules don't apply.
         // https://learn.microsoft.com/cli/azure/install-azure-cli-windows
-        => OperatingSystem.IsWindows()
-            ? ProcessRunner.RunAsync("cmd.exe", ["/d", "/c", "az", .. arguments], Environment.CurrentDirectory, cancellationToken: cancellationToken)
-            : ProcessRunner.RunAsync("az", arguments, Environment.CurrentDirectory, cancellationToken: cancellationToken);
+        => windows ? ("cmd.exe", ["/d", "/c", "az", .. arguments]) : ("az", arguments);
 
     private const int MaxMetadataBytes = 4 * 1024 * 1024;
     private const int MaxLogBytes = 1024 * 1024;
@@ -184,16 +204,22 @@ internal sealed partial class AzureBuildEvidenceClient(HttpClient http, AzureBui
     internal string DescribeFailedRequest(string operation, HttpStatusCode status)
     {
         var target = $"build {build.Id.ToString(CultureInfo.InvariantCulture)} in {build.Organization}/{build.Project}";
+        var fromVariable = credential.Source == AzureDevOpsCredentialSource.Variable;
         return status switch
         {
             // 401 is the documented answer to a rejected token. Azure DevOps can also answer an unaccepted credential
             // with 203 and an HTML sign-in page, or a redirect to sign-in (redirects are not followed here). None of
             // these is a usable build response, so report all of them as a credential problem.
             HttpStatusCode.Unauthorized or HttpStatusCode.NonAuthoritativeInformation or
-                HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect =>
-                $"{CredentialUnavailable}: Azure DevOps rejected the access token for {operation} (HTTP {(int)status}); it is expired, malformed or not issued for Azure DevOps. Run 'az login' again, or set {TokenVariable} to a current Azure DevOps Microsoft Entra access token.",
-            HttpStatusCode.Forbidden =>
-                $"{CredentialUnavailable}: the signed-in identity cannot read {operation} of {target} (HTTP 403). Use an identity with read access to the project's builds, through 'az login' or {TokenVariable}.",
+                HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or
+                HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect =>
+                $"{CredentialUnavailable}: Azure DevOps rejected the access token for {operation} (HTTP {(int)status}); it is expired, malformed or not issued for Azure DevOps. " +
+                (fromVariable
+                    ? $"Set {TokenVariable} to a current Azure DevOps Microsoft Entra access token, or unset it to use the Azure CLI sign-in ('az login')."
+                    : $"Run 'az login' again, or set {TokenVariable} to a current Azure DevOps Microsoft Entra access token."),
+            HttpStatusCode.Forbidden => fromVariable
+                ? $"{CredentialUnavailable}: the identity of the {TokenVariable} token cannot read {operation} of {target} (HTTP 403). Set it to a token for an identity with read access to the project's builds."
+                : $"{CredentialUnavailable}: the Azure CLI signed-in identity cannot read {operation} of {target} (HTTP 403). Sign in with 'az login' as an identity with read access to the project's builds, or set {TokenVariable}.",
             HttpStatusCode.NotFound =>
                 $"{CredentialUnavailable}: {target} was not found (HTTP 404) reading {operation}. Check the build URL; a project the identity cannot access also reads as not found.",
             _ => $"Azure DevOps {operation} request failed (HTTP {(int)status}).",

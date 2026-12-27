@@ -12,7 +12,7 @@ internal static partial class AzureBuildAnalysis
     private const int MaxLogs = 8;
     private const int MaxFindings = 200;
 
-    internal static Command CreateCommand(Func<HttpClient> createHttpClient, Func<string?> getToken)
+    internal static Command CreateCommand(Func<HttpClient> createHttpClient, Func<AzureDevOpsCredential?> getToken)
     {
         var command = new Command("analyze-azure", "Diagnose a failed Azure DevOps build locally without publishing anything.");
         var url = CommandLineOptions.CreateSingleUseStringOption("--build-url", "Canonical Azure DevOps Services build-result URL.");
@@ -25,20 +25,21 @@ internal static partial class AzureBuildAnalysis
     }
 
     internal static async Task<int> WriteReportAsync(
-        AzureBuildLink link, TextWriter output, Func<HttpClient> createHttpClient, Func<string?> getToken,
+        AzureBuildLink link, TextWriter output, Func<HttpClient> createHttpClient, Func<AzureDevOpsCredential?> getToken,
         CancellationToken cancellationToken)
     {
-        var token = getToken();
+        var credential = getToken();
         using var http = createHttpClient();
-        var analysis = await AnalyzeAsync(http, link, token, cancellationToken);
+        var analysis = await AnalyzeAsync(http, link, credential, cancellationToken);
         // Use JSON's default escaping so upstream text is inert, including on stdout.
         output.WriteLine(JsonSerializer.Serialize(analysis, JsonSerializerOptions.Web));
         return analysis.UnexaminedDetailTimelines == 0 && analysis.MissingDiagnosticRecords == 0 && analysis.OmittedFindings == 0 ? 0 : 1;
     }
 
-    internal static async Task<AzureFailureReport> AnalyzeAsync(HttpClient http, AzureBuildLink link, string? token, CancellationToken cancellationToken)
+    internal static async Task<AzureFailureReport> AnalyzeAsync(HttpClient http, AzureBuildLink link, AzureDevOpsCredential? credential, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(token) || token.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '.' and not '-' and not '_' and not '~' and not '+' and not '/' and not '='))
+        var token = credential?.Token;
+        if (credential is null || string.IsNullOrWhiteSpace(token) || token.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '.' and not '-' and not '_' and not '~' and not '+' and not '/' and not '='))
         {
             throw new ValidationException($"Azure DevOps evidence unavailable: the access token is empty or not a bearer token. Set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token, or leave it unset and sign in with 'az login'.");
         }
@@ -47,7 +48,7 @@ internal static partial class AzureBuildAnalysis
         deadline.CancelAfter(TimeSpan.FromSeconds(60));
         try
         {
-            var client = new AzureBuildEvidenceClient(http, link, token);
+            var client = new AzureBuildEvidenceClient(http, link, credential);
             using var build = await client.ReadMetadataAsync(null, deadline.Token);
             var (projectId, result) = ValidateBuild(build.RootElement, link);
             using var timeline = await client.ReadMetadataAsync("/timeline", deadline.Token);
