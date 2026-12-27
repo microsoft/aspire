@@ -416,6 +416,50 @@ internal sealed class ChartDataCalculator
         return increases;
     }
 
+    /// <summary>
+    /// Gets the most recently exported level of a gauge or up-down counter, added up across the series that are still reporting.
+    /// The chart's points are the largest value in each interval, which can be higher than the current level.
+    /// </summary>
+    public double? FindLatestLevel(List<DimensionScope> dimensions, DateTimeOffset endTime)
+    {
+        var startTime = (endTime - _duration).UtcDateTime;
+        var endUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(endTime.UtcDateTime);
+
+        // An instrument's integer and double values are rolled up separately, so the last value isn't always the latest.
+        var latestValues = dimensions
+            .Select(dimension => dimension.Values.Where(IsExportedInRange).MaxBy(value => value.EndTimeUnixNano))
+            .OfType<MetricValueBase>()
+            .ToList();
+        if (latestValues.Count == 0)
+        {
+            return null;
+        }
+
+        // Series that stopped reporting, such as closed connections, aren't part of the current total. A series is only
+        // considered stopped once its next export is overdue, because resources can export infrequently and at different times.
+        var latestEndUnixNano = latestValues.Max(value => Math.Min(value.EndTimeUnixNano, endUnixNano));
+        var toleranceUnixNano = (ulong)(_duration / _pointCount).Ticks * TimeSpan.NanosecondsPerTick;
+        var sum = new FiniteSum();
+        foreach (var value in latestValues)
+        {
+            if (value.EndTimeUnixNano + GetExportInterval(value) + toleranceUnixNano >= latestEndUnixNano)
+            {
+                sum.Add(GetNumber(value));
+            }
+        }
+        return sum.Value;
+
+        // A repeated value is stored once, from the export before it to its last export, so it can end after the range.
+        // It's in the range if its first export is, which is about one export interval after its start.
+        bool IsExportedInRange(MetricValueBase value) =>
+            value.End > startTime &&
+            value.StartTimeUnixNano <= endUnixNano &&
+            (value.EndTimeUnixNano <= endUnixNano || value.StartTimeUnixNano + GetExportInterval(value) <= endUnixNano);
+
+        static ulong GetExportInterval(MetricValueBase value) =>
+            value.EndTimeUnixNano > value.StartTimeUnixNano ? (value.EndTimeUnixNano - value.StartTimeUnixNano) / value.Count : 0;
+    }
+
     internal static bool TryCalculatePoint(List<DimensionScope> dimensions, DateTimeOffset start, DateTimeOffset end, out double pointValue)
     {
         var hasValue = false;

@@ -276,6 +276,61 @@ public class ChartDataCalculatorTests
     }
 
     [Fact]
+    public void FindLatestLevel_UsesLatestValueOfEachReportingSeries()
+    {
+        // Integer and double values are rolled up separately, so the last value in the list isn't always the latest.
+        var changedType = CreateLevels((80, -20, -4, 16), (3d, -20, -1, 3), (70, -20, -10, 1));
+        var stopped = CreateLevels((5, -290, -100, 190));
+        // Exports every 60 seconds, so its last one being 40 seconds ago doesn't mean it stopped.
+        var infrequent = CreateLevels((7, -280, -40, 4));
+
+        Assert.Equal(10, FindLatestLevel(changedType, stopped, infrequent));
+    }
+
+    [Theory]
+    // Exported once, after the end of the range.
+    [InlineData(1, 3d)]
+    // Repeated every second since before the end of the range.
+    [InlineData(10, 80d)]
+    public void FindLatestLevel_ValueEndsAfterRange_IsUsedWhenExportedInRange(int exportCount, double expected)
+    {
+        Assert.Equal(expected, FindLatestLevel(CreateLevels((3, -10, -5, 5), (80, -5, 5, exportCount))));
+    }
+
+    [Fact]
+    public void FindLatestLevel_RepeatedPastRange_DoesNotMakeOtherSeriesLookStopped()
+    {
+        var repeated = CreateLevels((4, -60, 600, 660));
+        var ended = CreateLevels((6, -60, 0, 60));
+
+        Assert.Equal(10, FindLatestLevel(repeated, ended));
+    }
+
+    [Fact]
+    public void FindLatestLevel_ValuesOutsideRange_ReturnsNull()
+    {
+        Assert.Null(FindLatestLevel(CreateLevels((1, -400, -300, 100), (2, 1, 2, 1))));
+    }
+
+    private static double? FindLatestLevel(params DimensionScope[] dimensions)
+        => new ChartDataCalculator(pointCount: 30, duration: TimeSpan.FromMinutes(5)).FindLatestLevel([.. dimensions], s_startTime);
+
+    // Start and end are in seconds from the end of the range.
+    private static DimensionScope CreateLevels(params (object Value, int Start, int End, int ExportCount)[] levels)
+    {
+        var dimension = new DimensionScope(capacity: 100, []);
+        foreach (var (value, startSeconds, endSeconds, exportCount) in levels)
+        {
+            var start = s_startTime.AddSeconds(startSeconds).UtcDateTime;
+            var end = s_startTime.AddSeconds(endSeconds).UtcDateTime;
+            MetricValueBase level = value is int integer ? new MetricValue<long>(integer, start, end) : new MetricValue<double>((double)value, start, end);
+            level.Count = (ulong)exportCount;
+            dimension.Values.Add(level);
+        }
+        return dimension;
+    }
+
+    [Fact]
     public void CalculateChartValues_ProducesCorrectStructure()
     {
         var context = CreateContext();

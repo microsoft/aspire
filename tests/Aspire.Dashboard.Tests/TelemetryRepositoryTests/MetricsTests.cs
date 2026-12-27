@@ -3146,6 +3146,65 @@ public sealed class SqliteMetricsTests : MetricsTests
         Assert.Equal(3, exemplar.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetInstrumentAsync_Rollup_LevelKeepsLargestAndLatestNumbers(bool upDownCounter)
+    {
+        using var repositoryContext = await CreateRepositoryAsync();
+        // One export spikes to 80, with exports of 3 before it and for a minute after it.
+        var points = Enumerable.Range(1, 70).Select(seconds => new NumberDataPoint
+        {
+            AsInt = seconds == 11 ? 80 : 3,
+            StartTimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime),
+            TimeUnixNano = DateTimeToUnixNanoseconds(s_queryTestTime.AddSeconds(seconds)),
+            Exemplars = { CreateExemplar(s_queryTestTime.AddSeconds(seconds), seconds) }
+        }).ToList();
+        var metric = new Metric { Name = "test", Unit = "widget" };
+        if (upDownCounter)
+        {
+            metric.Sum = new Sum { AggregationTemporality = AggregationTemporality.Cumulative, IsMonotonic = false, DataPoints = { points } };
+        }
+        else
+        {
+            metric.Gauge = new Gauge { DataPoints = { points } };
+        }
+
+        var addContext = new AddContext();
+        await repositoryContext.Repository.AsWriter().AddMetricsAsync(addContext, new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(),
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { metric } } }
+            }
+        });
+        Assert.Equal(0, addContext.FailureCount);
+
+        var resource = Assert.Single(repositoryContext.Repository.GetResources());
+        var instrument = await repositoryContext.Repository.GetInstrumentAsync(new GetInstrumentRequest
+        {
+            ResourceKey = resource.ResourceKey,
+            MeterName = "test-meter",
+            InstrumentName = "test",
+            StartTime = s_queryTestTime,
+            EndTime = s_queryTestTime.AddSeconds(70),
+            DataPointInterval = TimeSpan.FromSeconds(5),
+            IncludeExemplars = true
+        }, CancellationToken.None);
+
+        // The spike ends when it was exported, instead of lasting as long as the repeated value that follows it.
+        var dimension = Assert.Single(instrument!.Dimensions);
+        Assert.Equal(
+            [(3L, 10), (80L, 11), (3L, 70)],
+            dimension.Values.Cast<MetricValue<long>>().Select(value => (value.Value, (int)(value.End - s_queryTestTime).TotalSeconds)));
+        Assert.Equal(70, dimension.Values.Sum(value => value.Exemplars.Count));
+
+        var calculator = new ChartDataCalculator(pointCount: 7, duration: TimeSpan.FromSeconds(70));
+        var end = new DateTimeOffset(s_queryTestTime.AddSeconds(70), TimeSpan.Zero);
+        Assert.Equal(3, calculator.FindLatestLevel(instrument.Dimensions, end));
+    }
+
     [Fact]
     public async Task GetInstrument_IncrementalRollup_RecomputesCompleteLatestBucket()
     {

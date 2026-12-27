@@ -89,8 +89,11 @@ public sealed partial class SqliteTelemetryRepository
 
     // An aggregation identity separates cumulative resets within one rollup. Delta points each
     // have their own identity and retain their interval start, so no delta observations are discarded.
-    // A rollup keeps the largest number, which is right for a level, but delta numbers are changes that the
-    // counter charts add up, so the ones in a rollup become their sum, observed once. Each one is observed at its end,
+    // A rollup of a level, such as a gauge, keeps its largest number for the graph and its latest number, which is the
+    // current level. Each keeps its own end, because the latest can be repeated long after the rollup and the largest
+    // would otherwise appear to last as long. A cumulative counter's largest number is also its latest.
+    // Delta numbers are changes that the counter charts add up, so the ones in a rollup become their sum, observed
+    // once. Each one is observed at its end,
     // and its start is the previous export's end however long ago that was, so delta numbers are grouped by their end:
     // grouping by start would move a sparse export into the rollup of an earlier one. Like a chart interval, a group
     // includes its end and not its start, so an export at 120s is in the same chart interval as its group. SUM throws when integers
@@ -138,7 +141,11 @@ public sealed partial class SqliteTelemetryRepository
                         CASE WHEN p.point_type = {HistogramPointType} THEN p.start_time_unix_nano END DESC,
                         p.integer_value DESC,
                         p.double_value DESC,
-                        p.point_id DESC) AS rollup_rank
+                        p.point_id DESC) AS rollup_rank,
+                NOT p.is_monotonic AND p.point_type <> {HistogramPointType} AND p.aggregation_temporality <> {(int)OtlpAggregationTemporality.Delta} AS is_level,
+                ROW_NUMBER() OVER (
+                    PARTITION BY p.dimension_id, p.point_type, p.rollup_start_time_unix_nano, p.histogram_aggregation_id
+                    ORDER BY p.end_time_unix_nano DESC, p.point_id DESC) AS rollup_latest_rank
             FROM measured_metric_points p
         ),
         rolled_up_metric_points AS (
@@ -154,9 +161,10 @@ public sealed partial class SqliteTelemetryRepository
                     WHEN p.point_type = {HistogramPointType} THEN p.rollup_source_start_time_unix_nano
                     ELSE p.rollup_start_time_unix_nano
                 END AS start_time_unix_nano,
-                p.rollup_end_time_unix_nano AS end_time_unix_nano,
+                CASE WHEN p.is_level THEN p.end_time_unix_nano ELSE p.rollup_end_time_unix_nano END AS end_time_unix_nano,
                 CASE
                     WHEN p.point_type <> {HistogramPointType} AND p.aggregation_temporality = {(int)OtlpAggregationTemporality.Delta} THEN 1
+                    WHEN p.is_level THEN p.repeat_count
                     ELSE p.rollup_repeat_count
                 END AS repeat_count,
                 CASE
@@ -174,7 +182,7 @@ public sealed partial class SqliteTelemetryRepository
                 p.histogram_aggregation_id,
                 p.aggregation_temporality
             FROM ranked_rollup_metric_points p
-            WHERE p.rollup_rank = 1
+            WHERE p.rollup_rank = 1 OR (p.is_level AND p.rollup_latest_rank = 1)
         )
         """;
     private static readonly string s_fullFidelityMetricPointsCteSql = $"""
@@ -652,13 +660,15 @@ public sealed partial class SqliteTelemetryRepository
         // is the previous export's end, which a resent interval repeats. Exports of (2s, 3s], (1s, 2s] again and (3s, 4s]
         // are stored as [2s, 3s], [3s, 2s] and [2s, 4s], so two effective points share a start of 2s but not an end.
         var temporalities = new Dictionary<long, int>();
+        var pointIds = new Dictionary<MetricPointKey, long>();
         foreach (var point in points)
         {
             temporalities[point.DimensionId] = point.AggregationTemporality;
+            // The largest and latest points of a level's rollup share a key. Either can hold the rollup's exemplars.
+            pointIds.TryAdd(
+                GetPointKey(point.DimensionId, point.SourcePointType, point.SourceStartTimeUnixNano, point.SourceEndTimeUnixNano, point.HistogramAggregationId),
+                point.PointId);
         }
-        var pointIds = points.ToDictionary(
-            point => GetPointKey(point.DimensionId, point.SourcePointType, point.SourceStartTimeUnixNano, point.SourceEndTimeUnixNano, point.HistogramAggregationId),
-            point => point.PointId);
         var mappedRecords = new List<(long PointId, MetricExemplarRecord Record)>();
         foreach (var record in records)
         {

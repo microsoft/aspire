@@ -381,6 +381,8 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
             return new SparklineData(latestValue, SparklineKind.Bars, SparklinePath.BuildBars(values, SparklineWidth, SparklineHeight), string.Empty);
         }
 
+        // The line shows the largest value in each interval, which can be higher than the current level.
+        latestValue = calculator.FindLatestLevel(data.Dimensions, endTimeOffset) ?? latestValue;
         var (line, area) = SparklinePath.Build(values, SparklineWidth, SparklineHeight);
         return new SparklineData(latestValue, SparklineKind.Line, line, area);
     }

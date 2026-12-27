@@ -272,7 +272,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             }
             else if (summaryInstrument is not null)
             {
-                summary = (GetLatestCompletedValue(data, data.GetSummaryTrace().Values), null);
+                summary = (calculator.FindLatestLevel(dimensions, _currentDataStartTime), null);
             }
         }
         else

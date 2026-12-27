@@ -2707,6 +2707,43 @@ public partial class MetricsTests : DashboardTestContext
     }
 
     [Fact]
+    public async Task MeterOverview_LevelDrops_ShowsLatestValue()
+    {
+        MetricsSetupHelpers.SetupMetricsPage(this);
+        var timeProvider = (TestTimeProvider)Services.GetRequiredService<BrowserTimeProvider>();
+        timeProvider.UtcNow = s_testTime.AddMinutes(2);
+
+        var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
+        // The drop from 80 to 3 is in one sparkline interval.
+        var upDownCounter = CreateSumMetric(metricName: "queue.length", startTime: s_testTime.AddSeconds(62), value: 5);
+        upDownCounter.Sum.IsMonotonic = false;
+        upDownCounter.Sum.DataPoints.AddRange(new[] { (Seconds: 63, Value: 80), (Seconds: 64, Value: 3) }.Select(export => new NumberDataPoint
+        {
+            AsInt = export.Value,
+            StartTimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(62)),
+            TimeUnixNano = DateTimeToUnixNanoseconds(s_testTime.AddSeconds(export.Seconds))
+        }));
+        await telemetryRepository.AddMetricsAsync(new AddContext(), new RepeatedField<ResourceMetrics>
+        {
+            new ResourceMetrics
+            {
+                Resource = CreateResource(name: "TestApp"),
+                ScopeMetrics = { new ScopeMetrics { Scope = CreateScope(name: "test-meter"), Metrics = { upDownCounter } } }
+            }
+        });
+
+        var resource = Assert.Single(telemetryRepository.GetResources());
+        var cut = Render<MeterOverview>(builder => builder
+            .Add(c => c.ResourceKey, resource.ResourceKey)
+            .Add(c => c.Instruments, telemetryRepository.GetInstrumentSummaries(resource.ResourceKey))
+            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.ShowMeterName, false)
+            .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}"));
+
+        cut.WaitForAssertion(() => Assert.Equal("3", cut.Find(".meter-card-value-number").TextContent));
+    }
+
+    [Fact]
     public async Task MeterOverview_VisibleCardsReported_RefreshesOnlyVisibleCardsUntilOthersAreShown()
     {
         MetricsSetupHelpers.SetupMetricsPage(this);

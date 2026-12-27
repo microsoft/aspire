@@ -580,7 +580,7 @@ public class PlotlyChartTests : DashboardTestContext
     [InlineData("{connection}", null, true, "\u2014", "Current connections")]
     [InlineData("1", null, true, "\u2014", "Current value")]
     [InlineData("ms", 2.5, false, null, null)]
-    public async Task Render_Gauge_ShowsLatestCompletedValueOnlyInModernGraph(
+    public async Task Render_Gauge_ShowsLatestValueOnlyInModernGraph(
         string unit, double? sampleValue, bool enableSummary, string? expectedValue, string? expectedLabel)
     {
         FluentUISetupHelpers.AddCommonDashboardServices(this);
@@ -612,6 +612,8 @@ public class PlotlyChartTests : DashboardTestContext
         if (sampleValue is { } value)
         {
             Add(-18.5, 20);
+            // A higher value in the same graph interval, which the graph shows but isn't current.
+            Add(-2.8, 400);
             Add(-2.5, value);
         }
         Add(0.5, 500);
