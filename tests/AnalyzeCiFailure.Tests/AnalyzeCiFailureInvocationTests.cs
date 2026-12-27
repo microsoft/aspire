@@ -40,7 +40,7 @@ public sealed partial class AnalyzeCiFailureWorkflowCommandsTests
 
         Assert.Equal(1, result.ExitCode);
         Assert.Empty(_lastStandardOutput);
-        Assert.Contains("Set ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Azure DevOps evidence unavailable: ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN is set but empty.", result.Output, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(_workspace.Path));
     }
 

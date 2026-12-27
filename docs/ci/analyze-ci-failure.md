@@ -176,12 +176,27 @@ After setting up the repository SDK with `./restore.sh`, sign in to Azure CLI
 ```
 
 The bearer comes from `ASPIRE_AZURE_DEVOPS_ACCESS_TOKEN` when that variable is
-set, even to an empty value, so an explicit token never falls back to another
-identity. When it is unset, the analyzer runs
+set, so an explicit token never falls back to another identity. When it is
+unset, the analyzer runs
 `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798`
-for the [Azure DevOps Entra resource ID][entra-token] and keeps the token in
-memory; it is never passed as an argument or printed. A missing CLI, a lost
-sign-in or a CLI call over 60 seconds reports the missing token.
+for the [Azure DevOps Entra resource ID][entra-token] (through `cmd.exe` on
+Windows, where the CLI is the `az.cmd` shim) and keeps the token in memory; it
+is never passed as an argument or printed.
+
+When no usable credential is available, no request is sent and the command
+exits `1` with an error that starts with `Azure DevOps evidence unavailable:`
+and names the cause and the remedy:
+
+| Cause | Reported as |
+|-------|-------------|
+| Variable set but empty | the variable is set but empty |
+| `az` not on PATH (or `cmd.exe` exit 9009) | the Azure CLI was not found on PATH |
+| `az` exits non-zero, for example not signed in | the CLI's exit code and first stderr line |
+| `az` runs over 60 seconds | the CLI was stopped at the timeout |
+| `az` prints no single token | no usable access token |
+| HTTP 401, 203 or a sign-in redirect | the token was rejected |
+| HTTP 403 | the identity cannot read the build |
+| HTTP 404 on build or timeline metadata | the build was not found or the project is not visible |
 
 The command verifies the requested organization, project and build against
 the returned build and timeline. It reports failed and continued errors

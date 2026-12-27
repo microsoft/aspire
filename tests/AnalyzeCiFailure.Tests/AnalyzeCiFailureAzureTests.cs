@@ -541,16 +541,21 @@ public class AnalyzeCiFailureAzureTests
             "timeline" => "build timeline",
             _ => "build log 5",
         };
-        var remedy = status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-            ? $" Provide a current Azure DevOps Microsoft Entra access token in {AzureBuildEvidenceClient.TokenVariable} with permission to read the build."
-            : "";
-        Assert.Equal($"Azure DevOps {description} request failed (HTTP {(int)status}).{remedy}", exception.Message);
+        var variable = AzureBuildEvidenceClient.TokenVariable;
+        Assert.Equal(status switch
+        {
+            HttpStatusCode.Unauthorized => $"Azure DevOps evidence unavailable: Azure DevOps rejected the access token for {description} (HTTP 401); it is expired, malformed or not issued for Azure DevOps. Run 'az login' again, or set {variable} to a current Azure DevOps Microsoft Entra access token.",
+            HttpStatusCode.Forbidden => $"Azure DevOps evidence unavailable: the signed-in identity cannot read {description} of build 42 in example/Build Lab (HTTP 403). Use an identity with read access to the project's builds, through 'az login' or {variable}.",
+            HttpStatusCode.NotFound => $"Azure DevOps evidence unavailable: build 42 in example/Build Lab was not found (HTTP 404) reading {description}. Check the build URL; a project the identity cannot access also reads as not found.",
+            _ => $"Azure DevOps {description} request failed (HTTP {(int)status}).",
+        }, exception.Message);
     }
 
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.Redirect)]
+    [InlineData(HttpStatusCode.NonAuthoritativeInformation)]
     public async Task StopsAtFailedHttpResponseWithoutExposingHeadersOrBody(HttpStatusCode status)
     {
         using var http = CreateClient(request =>
@@ -563,7 +568,9 @@ public class AnalyzeCiFailureAzureTests
 
         var exception = await Assert.ThrowsAsync<ValidationException>(() => AnalyzeAsync(http));
 
-        Assert.StartsWith($"Azure DevOps build metadata request failed (HTTP {(int)status}).", exception.Message);
+        Assert.StartsWith(status == HttpStatusCode.Forbidden
+            ? "Azure DevOps evidence unavailable: the signed-in identity cannot read build metadata of build 42"
+            : $"Azure DevOps evidence unavailable: Azure DevOps rejected the access token for build metadata (HTTP {(int)status});", exception.Message);
         Assert.DoesNotContain(Token, exception.Message);
     }
 
@@ -675,8 +682,8 @@ public class AnalyzeCiFailureAzureTests
 
     [Theory]
     [InlineData(null, "cli-token", 1)]
-    [InlineData("", "", 0)]
     [InlineData("explicit-token", "explicit-token", 0)]
+    [InlineData(" explicit-token\n", "explicit-token", 0)]
     public void TokenVariableWinsWhenSetAndOnlyAnUnsetOneFallsBackToTheAzureCli(string? variable, string expected, int cliCalls)
     {
         var calls = 0;
@@ -689,6 +696,138 @@ public class AnalyzeCiFailureAzureTests
 
         Assert.Equal((expected, cliCalls), (token, calls));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void EmptyTokenVariableIsReportedInsteadOfFallingBackToAnotherIdentity(string variable)
+    {
+        var exception = Assert.Throws<ValidationException>(() => AzureBuildEvidenceClient.ResolveToken(
+            variable, () => throw new InvalidOperationException("An explicitly set variable must not fall back to the Azure CLI.")));
+
+        Assert.Equal(
+            $"Azure DevOps evidence unavailable: {AzureBuildEvidenceClient.TokenVariable} is set but empty. Set it to an Azure DevOps Microsoft Entra access token, or unset it to use the Azure CLI sign-in ('az login').",
+            exception.Message);
+    }
+
+    [Fact]
+    public void AzureCliTokenIsReadWithTheAzureDevOpsResourceAndTrimmed()
+    {
+        IReadOnlyList<string>? arguments = null;
+
+        var token = AzureBuildEvidenceClient.ReadAzureCliToken((args, _) =>
+        {
+            arguments = args;
+            return Task.FromResult(new Aspire.TestTools.ProcessResult(0, "cli-token\n", ""));
+        }, TimeSpan.FromSeconds(5));
+
+        Assert.Equal("cli-token", token);
+        Assert.Equal(["account", "get-access-token", "--resource", AzureBuildEvidenceClient.AzureDevOpsResource, "--query", "accessToken", "-o", "tsv"], arguments);
+    }
+
+    [Fact]
+    public void MissingAzureCliIsReportedWithHowToProvideAToken()
+    {
+        var exception = Assert.Throws<ValidationException>(() => AzureBuildEvidenceClient.ReadAzureCliToken(
+            (_, _) => throw new System.ComponentModel.Win32Exception("No such file or directory"), TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(MissingAzureCliMessage, exception.Message);
+    }
+
+    [Fact]
+    public void WindowsCommandNotFoundExitIsReportedAsAMissingAzureCli()
+    {
+        // cmd.exe /c az exits with 9009 when no az.cmd is on PATH.
+        var exception = Assert.Throws<ValidationException>(() => AzureBuildEvidenceClient.ReadAzureCliToken(
+            (_, _) => Task.FromResult(new Aspire.TestTools.ProcessResult(9009, "", "'az' is not recognized as an internal or external command,")),
+            TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(MissingAzureCliMessage, exception.Message);
+    }
+
+    [Fact]
+    public void AzureCliSignInFailureReportsTheCliReasonButNeverItsOutput()
+    {
+        var exception = Assert.Throws<ValidationException>(() => AzureBuildEvidenceClient.ReadAzureCliToken(
+            (_, _) => Task.FromResult(new Aspire.TestTools.ProcessResult(1, "partial-secret-output",
+                "ERROR: Please run 'az login' to setup account.\nTraceback follows")),
+            TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(
+            "Azure DevOps evidence unavailable: the Azure CLI could not issue an Azure DevOps token (exit code 1): ERROR: Please run 'az login' to setup account. " +
+            $"Sign in with 'az login', or set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token.",
+            exception.Message);
+        Assert.DoesNotContain("partial-secret-output", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HungAzureCliIsStoppedAtItsTimeoutAndReported()
+    {
+        var cancelled = false;
+
+        var exception = await Task.Run(() => Assert.Throws<ValidationException>(() => AzureBuildEvidenceClient.ReadAzureCliToken(
+            async (_, ct) =>
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                    throw;
+                }
+                return new Aspire.TestTools.ProcessResult(0, "late-token", "");
+            },
+            TimeSpan.FromMilliseconds(50)))).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.True(cancelled, "The Azure CLI run must be cancelled so the runner stops the process.");
+        Assert.Equal(
+            "Azure DevOps evidence unavailable: the Azure CLI did not return a token within 0.05 seconds and was stopped. " +
+            $"Sign in with 'az login', or set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token.",
+            exception.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n")]
+    [InlineData("two words")]
+    public void AzureCliOutputThatIsNotATokenIsNotUsed(string output)
+    {
+        var exception = Assert.Throws<ValidationException>(() => AzureBuildEvidenceClient.ReadAzureCliToken(
+            (_, _) => Task.FromResult(new Aspire.TestTools.ProcessResult(0, output, "")), TimeSpan.FromSeconds(5)));
+
+        Assert.Equal(
+            "Azure DevOps evidence unavailable: the Azure CLI returned no usable access token. " +
+            $"Sign in with 'az login', or set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token.",
+            exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AzureCommandsReportAnUnavailableCredentialWithoutAnyRequest(bool useProviderCommand)
+    {
+        var root = AnalysisCommands.CreateRootCommand(
+            () => throw new InvalidOperationException("Azure analysis must not create a GitHub client."),
+            () => CreateClient(_ => throw new InvalidOperationException("No request may be sent without a credential.")),
+            () => AzureBuildEvidenceClient.ReadAzureCliToken(
+                (_, _) => throw new System.ComponentModel.Win32Exception("No such file or directory"), TimeSpan.FromSeconds(5)));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await root.Parse(useProviderCommand ? ["analyze-azure", "--build-url", Results] : ["analyze", Results])
+            .InvokeAsync(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false },
+                TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("", output.ToString());
+        Assert.Contains(MissingAzureCliMessage, error.ToString(), StringComparison.Ordinal);
+    }
+
+    private static string MissingAzureCliMessage =>
+        "Azure DevOps evidence unavailable: the Azure CLI ('az') was not found on PATH. Install it and run 'az login', " +
+        $"or set {AzureBuildEvidenceClient.TokenVariable} to an Azure DevOps Microsoft Entra access token.";
 
     private static Task<AzureFailureReport> AnalyzeAsync(HttpClient http)
         => AzureBuildAnalysis.AnalyzeAsync(http, AzureBuildLink.Parse(Results), Token, TestContext.Current.CancellationToken);
