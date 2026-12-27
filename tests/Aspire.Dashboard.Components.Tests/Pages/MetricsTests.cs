@@ -2707,12 +2707,15 @@ public partial class MetricsTests : DashboardTestContext
         IEnumerable<string> GetStatuses() => cut.FindAll(".meter-card-status").Select(status => status.TextContent.Trim());
     }
 
-    [Fact]
-    public async Task MeterOverview_LevelDrops_ShowsLatestValue()
+    [Theory]
+    [InlineData(5, 120)]
+    // The exports are in one rollup, and the latest is within the second that the sparkline allows for delayed metrics.
+    [InlineData(720, 64.5)]
+    public async Task MeterOverview_LevelDrops_ShowsLatestValue(int durationMinutes, double currentSeconds)
     {
         MetricsSetupHelpers.SetupMetricsPage(this);
         var timeProvider = (TestTimeProvider)Services.GetRequiredService<BrowserTimeProvider>();
-        timeProvider.UtcNow = s_testTime.AddMinutes(2);
+        timeProvider.UtcNow = s_testTime.AddSeconds(currentSeconds);
 
         var telemetryRepository = Services.GetRequiredService<SqliteTelemetryRepository>();
         // The drop from 80 to 3 is in one sparkline interval.
@@ -2737,7 +2740,7 @@ public partial class MetricsTests : DashboardTestContext
         var cut = Render<MeterOverview>(builder => builder
             .Add(c => c.ResourceKey, resource.ResourceKey)
             .Add(c => c.Instruments, telemetryRepository.GetInstrumentSummaries(resource.ResourceKey))
-            .Add(c => c.Duration, TimeSpan.FromMinutes(5))
+            .Add(c => c.Duration, TimeSpan.FromMinutes(durationMinutes))
             .Add(c => c.ShowMeterName, false)
             .Add(c => c.GetInstrumentUrl, instrument => $"/metrics/{instrument.Name}"));
 

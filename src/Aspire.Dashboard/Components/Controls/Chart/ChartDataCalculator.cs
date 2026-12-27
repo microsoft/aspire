@@ -420,6 +420,10 @@ internal sealed class ChartDataCalculator
     /// Gets the most recently exported level of a gauge or up-down counter, added up across the series that are still reporting.
     /// The chart's points are the largest value in each interval, which can be higher than the current level.
     /// </summary>
+    /// <remarks>
+    /// For live data, <paramref name="endTime"/> should be the current time. Each rollup only has its largest and latest
+    /// values, so an earlier time that excludes the latest value gives the rollup's largest value instead.
+    /// </remarks>
     public double? FindLatestLevel(List<DimensionScope> dimensions, DateTimeOffset endTime)
     {
         // Known limitation: the result is wrong for sums that are both non-monotonic and delta. Their values are changes

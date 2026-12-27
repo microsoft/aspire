@@ -296,6 +296,7 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
     private async Task<SparklineData> GetSparklineDataAsync(ResourceKey resourceKey, TimeSpan duration, OtlpInstrumentSummary instrument, CancellationToken cancellationToken)
     {
         DateTime endTime;
+        DateTime latestLevelTime;
         if (TelemetryRepository.IsReadOnly)
         {
             // Imported telemetry is historical, so anchor each sparkline to that instrument's last data.
@@ -304,14 +305,19 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
             {
                 return SparklineData.Empty;
             }
-            endTime = latestEndTime.Value;
+            endTime = latestLevelTime = latestEndTime.Value;
+        }
+        else if (PauseManager.AreMetricsPaused(out var pausedAt))
+        {
+            endTime = latestLevelTime = pausedAt.Value;
         }
         else
         {
-            endTime = PauseManager.AreMetricsPaused(out var pausedAt)
-                ? pausedAt.Value
-                // Compensate for delay in receiving metrics from services, matching the main chart.
-                : TimeProvider.GetUtcNow().UtcDateTime.Subtract(TimeSpan.FromSeconds(1));
+            // A value exported while the data is read is after this time, so it isn't used as the current level.
+            // That's fine because the query isn't slow enough for it to make a difference.
+            latestLevelTime = TimeProvider.GetUtcNow().UtcDateTime;
+            // Compensate for delay in receiving metrics from services, matching the main chart.
+            endTime = latestLevelTime.Subtract(TimeSpan.FromSeconds(1));
         }
 
         var dataPointInterval = MetricDataPointInterval.Get(duration);
@@ -382,7 +388,7 @@ public abstract class LiveSparklinesBase : ComponentBase, IAsyncDisposable
         }
 
         // The line shows the largest value in each interval, which can be higher than the current level.
-        latestValue = calculator.FindLatestLevel(data.Dimensions, endTimeOffset) ?? latestValue;
+        latestValue = calculator.FindLatestLevel(data.Dimensions, new DateTimeOffset(latestLevelTime, TimeSpan.Zero)) ?? latestValue;
         var (line, area) = SparklinePath.Build(values, SparklineWidth, SparklineHeight);
         return new SparklineData(latestValue, SparklineKind.Line, line, area);
     }

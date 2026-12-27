@@ -272,7 +272,7 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
             }
             else if (summaryInstrument is not null)
             {
-                summary = (calculator.FindLatestLevel(dimensions, _currentDataStartTime), null);
+                summary = (calculator.FindLatestLevel(dimensions, GetLatestLevelTime()), null);
             }
         }
         else
@@ -460,6 +460,13 @@ public abstract class ChartBase : ComponentBase, IAsyncDisposable
         isTimeFrozen = false;
         // Compensate for delay in receiving metrics from services.
         return TimeProvider.GetUtcNow().Subtract(TimeSpan.FromSeconds(1));
+    }
+
+    // The current level doesn't wait for an interval to finish or allow for delayed metrics, unlike the graph.
+    private DateTimeOffset GetLatestLevelTime()
+    {
+        var dataTime = GetCurrentDataTime(out var isTimeFrozen);
+        return isTimeFrozen ? dataTime : TimeProvider.GetUtcNow();
     }
 
     protected void RequestDataRefresh() => _refreshRequested = true;

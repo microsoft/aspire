@@ -646,6 +646,58 @@ public class PlotlyChartTests : DashboardTestContext
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateDataAsync_LiveOrPausedLevelDropsInUnfinishedInterval_ShowsLatestValue(bool pause)
+    {
+        // Pausing uses the system clock, so the chart opens before it to have time to pass before the pause.
+        var openedTime = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var timeProvider = new TestTimeProvider { UtcNow = openedTime };
+        FluentUISetupHelpers.AddCommonDashboardServices(this, browserTimeProvider: timeProvider);
+        MetricsSetupHelpers.SetupPlotlyChart(this);
+
+        var context = new OtlpContext { Options = new TelemetryLimitOptions(), Logger = NullLogger.Instance };
+        var resource = new OtlpResource("resource", instanceId: null, uninstrumentedPeer: false, context);
+        var summary = new OtlpInstrumentSummary
+        {
+            Name = "gauge",
+            Unit = "widgets",
+            Description = string.Empty,
+            Parent = new OtlpScope("meter", string.Empty, []),
+            Type = OtlpInstrumentType.Gauge,
+            AggregationTemporality = OtlpAggregationTemporality.Unspecified,
+            IsMonotonic = false,
+            ResourceView = new OtlpResourceView(resource, Array.Empty<KeyValuePair<string, string>>())
+        };
+
+        // A rollup has its largest and latest values, which both start when the rollup does.
+        static DimensionScope CreateRollup(DateTimeOffset latestTime, long largest, long latest)
+        {
+            var dimension = new DimensionScope(capacity: 10, []);
+            var startTime = latestTime.AddMinutes(-1).UtcDateTime;
+            dimension.Values.Add(new MetricValue<long>(largest, startTime, latestTime.AddSeconds(-30).UtcDateTime));
+            dimension.Values.Add(new MetricValue<long>(latest, startTime, latestTime.UtcDateTime));
+            return dimension;
+        }
+
+        var model = new InstrumentViewModel();
+        await model.UpdateDataAsync(summary, [CreateRollup(openedTime.AddSeconds(-0.5), largest: 100, latest: 5)], hasOverflow: false);
+        var cut = Render<PlotlyChart>(builder =>
+        {
+            builder.Add(p => p.InstrumentViewModel, model);
+            builder.Add(p => p.Duration, TimeSpan.FromHours(12));
+            builder.Add(p => p.EnableSummary, true);
+            builder.Add(p => p.ViewportInformation, new ViewportInformation(IsDesktop: true, IsUltraLowHeight: false, IsUltraLowWidth: false));
+        });
+        cut.WaitForAssertion(() => Assert.Equal("5", cut.Find(".metric-chart-summary-value").TextContent.Trim()));
+
+        // The graph's intervals are 24 minutes, so the one that these are in hasn't finished.
+        Services.GetRequiredService<PauseManager>().SetMetricsPaused(pause);
+        timeProvider.UtcNow = openedTime.AddMinutes(10);
+        await cut.InvokeAsync(() => model.UpdateDataAsync(summary, [CreateRollup(timeProvider.UtcNow.AddSeconds(-0.5), largest: 80, latest: 7)], hasOverflow: false));
+        cut.WaitForAssertion(() => Assert.Equal("7", cut.Find(".metric-chart-summary-value").TextContent.Trim()));
+    }
+    [Theory]
     [InlineData(OtlpAggregationTemporality.Delta, false, false, "Total observations in view")]
     [InlineData(OtlpAggregationTemporality.Delta, true, false, "Total observations in view")]
     [InlineData(OtlpAggregationTemporality.Cumulative, false, false, "Total observations")]
