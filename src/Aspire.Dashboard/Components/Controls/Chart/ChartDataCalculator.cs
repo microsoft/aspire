@@ -422,6 +422,20 @@ internal sealed class ChartDataCalculator
     /// </summary>
     public double? FindLatestLevel(List<DimensionScope> dimensions, DateTimeOffset endTime)
     {
+        // Known limitation: the result is wrong for sums that are both non-monotonic and delta. Their values are changes
+        // rather than levels, so exports of +10 then -2 give -2 (or 8 if a longer range rolls them up into one value), and
+        // the UI labels that as the current value. The readings in the metric filters have the same problem.
+        //
+        // This isn't addressed because it's uncommon. OpenTelemetry SDKs export up-down counters as cumulative, even when
+        // delta is preferred, so apps that send telemetry straight to the dashboard aren't affected. The known sources are
+        // the OpenTelemetry Collector's StatsD (by default) and Datadog receivers, which export counts this way.
+        //
+        // Adding up the changes to get a level isn't a fix. Changes sent before the dashboard started or while metrics were
+        // paused are never received, and StatsD and Datadog counts are usually numbers of events, which have no current level.
+        // If this needs to be supported, show the total for the selected range, as is done for delta counters.
+        // See:
+        // - https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/metrics/sdk_exporters/otlp.md
+        // - https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/receiver/statsdreceiver/README.md
         var startTime = (endTime - _duration).UtcDateTime;
         var endUnixNano = OtlpHelpers.DateTimeToUnixNanoseconds(endTime.UtcDateTime);
 
